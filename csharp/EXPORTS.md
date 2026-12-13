@@ -83,9 +83,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `IsPublicSuffix` | Pending |
 | `@udibo/oauth2/server` | `RedirectUriPatternRule` | RedirectUriPatternRule |
 | `@udibo/oauth2/server` | `RedirectUriPatternViolation` | RedirectUriPatternViolation |
-| `@udibo/oauth2/server/authorization` | `EndSessionContext` | Pending |
-| `@udibo/oauth2/server/authorization` | `EndSessionResult` | Pending |
-| `@udibo/oauth2/server/authorization` | `EndSessionFn` | Pending |
+| `@udibo/oauth2/server/authorization` | `EndSessionContext` | EndSessionContext<TClient> |
+| `@udibo/oauth2/server/authorization` | `EndSessionResult` | EndSessionResult |
+| `@udibo/oauth2/server/authorization` | `EndSessionFn` | AuthorizationServerOptions<TClient, TUser>.EndSessionAsync |
 | `@udibo/oauth2/server/authorization` | `UncheckedServices` | Pending |
 | `@udibo/oauth2/server/authorization` | `ServedBy` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerGrants` | Pending |

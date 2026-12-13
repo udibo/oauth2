@@ -216,6 +216,8 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public int MaxAccessTokenBytes { get; init; } = ProtocolDefaults.MaxAccessTokenBytes;
     /// <summary>Require signing keys during static validation and every dynamic resolution.</summary>
     public bool RequireOidc { get; init; }
+    /// <summary>Ends the browser session. Null disables the end-session endpoint. A hint alone never authenticates a user.</summary>
+    public Func<EndSessionContext<TClient>, CancellationToken, Task<EndSessionResult>>? EndSessionAsync { get; init; }
     /// <summary>Maximum encoded ID token length. An oversize ID token is omitted on refresh and refused on initial issuance.</summary>
     public int MaxIdTokenBytes { get; init; } = ProtocolDefaults.MaxIdTokenBytes;
 }
@@ -271,6 +273,15 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         if (request.Method != HttpMethod.Post) throw Invalid("method must be POST");
         if (request.Content is not { } content || !string.Equals(content.Headers.ContentType?.MediaType, "application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
             throw Invalid("content-type header must be application/x-www-form-urlencoded");
+        var form = await ReadBoundedFormAsync(content, cancellationToken).ConfigureAwait(false);
+        Single(form, "client_id");
+        Single(form, "client_secret");
+        return form;
+    }
+
+    private async Task<IReadOnlyList<KeyValuePair<string, string>>> ReadBoundedFormAsync(HttpContent? content, CancellationToken cancellationToken)
+    {
+        if (content == null) return [];
         OAuth2Exception TooLarge() => new(ErrorCode.InvalidRequest, new() { OversizedRequest = true, Message = FormattableString.Invariant($"request body exceeds {options.MaxBodyBytes} bytes") });
         if (content.Headers.ContentLength > options.MaxBodyBytes) throw TooLarge();
         try
@@ -278,10 +289,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             await content.LoadIntoBufferAsync(options.MaxBodyBytes, cancellationToken).ConfigureAwait(false);
             var bytes = await content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
             if (bytes.Length > options.MaxBodyBytes) throw TooLarge();
-            var form = ProtocolText.DecodeForm(bytes);
-            Single(form, "client_id");
-            Single(form, "client_secret");
-            return form;
+            return ProtocolText.DecodeForm(bytes);
         }
         catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ConfigurationLimitExceeded) { throw TooLarge(); }
         catch (Exception e) when (e is IOException or HttpRequestException or FormatException)

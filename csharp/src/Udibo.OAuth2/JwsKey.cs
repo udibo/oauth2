@@ -211,7 +211,9 @@ public sealed class JwsKey : IDisposable
     public JsonElement? Verify(Secret token, TimeProvider clock, TimeSpan skew = default) =>
         VerifyCompact(token, clock, skew, false)?.Payload;
 
-    private (JsonElement Header, JsonElement Payload, long Now)? VerifyCompact(Secret token, TimeProvider clock, TimeSpan skew, bool requireExpiry)
+    internal JsonElement? VerifyLogoutHint(Secret token, TimeProvider clock) => VerifyCompact(token, clock, default, false, true)?.Payload;
+
+    private (JsonElement Header, JsonElement Payload, long Now)? VerifyCompact(Secret token, TimeProvider clock, TimeSpan skew, bool requireExpiry, bool ignoreExpiry = false)
     {
         ArgumentNullException.ThrowIfNull(token);
         ArgumentNullException.ThrowIfNull(clock);
@@ -251,7 +253,7 @@ public sealed class JwsKey : IDisposable
         }
         payload.TryGetProperty("exp", out var exp);
         long now = clock.GetUtcNow().ToUnixTimeSeconds();
-        return Expiry.IsJwtExpired(now, exp, requireExpiry, skew) ? null : (header, payload, now);
+        return !ignoreExpiry && Expiry.IsJwtExpired(now, exp, requireExpiry, skew) ? null : (header, payload, now);
     }
 
     /// <summary>Verifies an RFC 9068 JWT's signature, claims, issuer, audience and validity window.
