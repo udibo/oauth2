@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><Description>OAuth 2.0 and OpenID Connect for .NET.</Description></PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="public-suffix-list.txt" LogicalName="Udibo.OAuth2.public-suffix-list.txt"/>
     <InternalsVisibleTo Include="Tests"/>
     <PackageReference Include="Udibo.HttpError"/>
   </ItemGroup>

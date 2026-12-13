@@ -17,6 +17,10 @@ Fuzzer.LibFuzzer.Run(bytes =>
     string input = Encoding.UTF8.GetString(bytes);
     switch (target)
     {
+        case "redirect-uri":
+            _ = RedirectUris.CheckPattern(input, PublicSuffixList.IsPublicSuffix);
+            _ = RedirectUris.Match(["http://127.0.0.1/cb", "https://*.example.org/cb"], input, PublicSuffixList.IsPublicSuffix);
+            break;
         case "form":
             _ = ProtocolText.DecodeForm(bytes);
             break;

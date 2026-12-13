@@ -83,4 +83,36 @@ public sealed class NetworkVectors
         Assert.Equal([new IPEndPoint(first, 443), new IPEndPoint(second, 443)], attempts);
         await Assert.ThrowsAsync<HttpRequestException>(() => PublicNetwork.ConnectAsync([first], 443, Dial, ct));
     }
+
+    [Fact]
+    public void Redirects()
+    {
+        var cases = Cases("redirect-uri.json");
+        Assert.NotEmpty(cases);
+        foreach (var row in cases)
+        {
+            var registered = row.GetProperty("registered").EnumerateArray().Select(item => item.GetString()!).ToArray();
+            string requested = row.GetProperty("redirect_uri").GetString()!;
+            Func<string, bool>? checker = row.GetProperty("public_suffix_list").GetBoolean() ? PublicSuffixList.IsPublicSuffix : null;
+            var expected = row.GetProperty("match").GetString();
+            Assert.Equal(expected, RedirectUris.Match(registered, requested, checker));
+            if (expected != null) Assert.Null(RedirectUris.CheckPattern(expected, checker));
+            if (checker == null)
+                foreach (var entry in registered.Where(RedirectUris.IsPattern))
+                    Assert.NotNull(RedirectUris.CheckPattern(entry));
+        }
+    }
+
+    [Fact]
+    public void HostConfiguration()
+    {
+        Assert.True(PublicSuffixList.IsPublicSuffix("\ud800"));
+        Assert.True(PublicSuffixList.IsPublicSuffix("co.uk\u3002"));
+        Assert.True(PublicSuffixList.IsPublicSuffix("com"));
+        foreach (string value in new[] { "https://*.0.0.1/cb", "https://*.example.0x7f/cb", "https://*.example.org:99999/cb", "https://*.\ud800.example/cb", "*.example.org" })
+            Assert.Equal(RedirectUriPatternRule.Syntax, RedirectUris.CheckPattern(value, PublicSuffixList.IsPublicSuffix)?.Rule);
+        Assert.Equal(RedirectUriPatternRule.WildcardPlacement, RedirectUris.CheckPattern("https://*@example.org/cb")?.Rule);
+        Assert.Equal(RedirectUriPatternRule.ParentDomain, RedirectUris.CheckPattern("https://*/cb")?.Rule);
+        Assert.Null(RedirectUris.CheckPattern("https://*.example.org:443/cb", PublicSuffixList.IsPublicSuffix));
+    }
 }
