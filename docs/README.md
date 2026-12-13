@@ -20,6 +20,7 @@ has its own guides.
 | Python     | `pip install udibo-oauth2`                 | [Python](../python/README.md)          | [Read the Docs](https://udibo-oauth2.readthedocs.io/)           |
 | Java       | `com.udibo:udibo-oauth2` (Maven Central)   | [Java](../java/README.md)              | [javadoc.io](https://javadoc.io/doc/com.udibo/udibo-oauth2)     |
 | C# | Unreleased | [C#](../csharp/README.md) | [In development](https://github.com/udibo/oauth2/issues/691) |
+| PHP | Unreleased | [PHP](../php/README.md) | [In development](https://github.com/udibo/oauth2/issues/664) |
 
 ## Start with what your application needs
 
