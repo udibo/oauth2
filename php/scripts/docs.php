@@ -120,8 +120,8 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator('src')) as
     }
 }
 foreach ($examples as $example) {
-    if (str_ends_with($example, 'Test.php')) {
-        continue; // The consumer job runs these with PHPUnit.
+    if (str_ends_with($example, 'Test.php') || $example === 'examples/web.php') {
+        continue; // Consumer and loopback jobs run these separately.
     }
     (static function (string $example): void {
         require __DIR__ . "/../$example";

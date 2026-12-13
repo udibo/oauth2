@@ -33,6 +33,8 @@ The example runs against the development checkout. It assumes the application
 has already verified the access token. A parsed scope alone cannot authenticate
 a request.
 
+See the [three loopback HTTP examples](examples/README.md) for runnable routes.
+
 ## Connect a client
 
 Use [DirectClient](docs/guides/add-sign-in.md) for server-side sign-in.
