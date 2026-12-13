@@ -1,0 +1,178 @@
+using System.Buffers.Text;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace Udibo.OAuth2;
+
+/// <summary>One relying party and one user session. Never share a session between users. Give each token and refresh store pair a single active DirectClient writer.</summary>
+public sealed class DirectClientOptions
+{
+    internal DirectClient? KeyOwner { get; init; }
+    /// <summary>Trusted ID and logout token algorithms. Discovery may further restrict these.</summary>
+    public IReadOnlyCollection<SigningAlgorithm> IdTokenAlgorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
+    /// <summary>Issuer used for discovery and exact ID token verification.</summary>
+    public required Uri Issuer { get; init; }
+    /// <summary>Explicit addresses disable discovery. The expected issuer remains required.</summary>
+    public AuthorizationServerEndpoints? Endpoints { get; init; }
+    /// <summary>Registered OAuth client identifier.</summary>
+    public required string ClientId { get; init; }
+    /// <summary>Confidential client secret. Omit for a public client.</summary>
+    public Secret? ClientSecret { get; init; }
+    /// <summary>Defaults to Basic for confidential clients and none for public clients.</summary>
+    public ClientAuthenticationMethod? AuthenticationMethod { get; init; }
+    /// <summary>Registered callback address sent with authorization and token requests.</summary>
+    public Uri? RedirectUri { get; init; }
+    /// <summary>Scope to request when login supplies no override.</summary>
+    public Scope? Scope { get; init; }
+    /// <summary>Caller-owned proof key. Retain it for the lifetime of bound tokens.</summary>
+    public DpopKey? ProofKey { get; init; }
+    /// <summary>A random, private session binding of at least 32 bytes. Supply the same secret to resume a sign-in across instances.
+    /// Defaults to a fresh binding per instance. Isolate store capacity per client.</summary>
+    public Secret? SessionBinding { get; init; }
+    /// <summary>Pending sign-ins. Defaults to a private bounded in-memory store.</summary>
+    public IAuthRequestStorage? AuthRequestStorage { get; init; }
+    /// <summary>Access and verified identity token storage. Defaults to session-local memory.</summary>
+    public ITokenStorage? TokenStorage { get; init; }
+    /// <summary>Refresh credentials. Defaults to session-local memory.</summary>
+    public IRefreshTokenStorage? RefreshTokenStorage { get; init; }
+    /// <summary>Cache shared only by clients using the same network trust policy.</summary>
+    public IDiscoveryCache? DiscoveryCache { get; init; }
+    /// <summary>Caller-owned transport. Disable automatic redirects and cookies. The default permits public addresses only.</summary>
+    public HttpClient? TrustedHttpClient { get; init; }
+    /// <summary>Clock for claims and session deadlines.</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+    /// <summary>Deadline per HTTP exchange. Defaults to ten seconds.</summary>
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
+    /// <summary>Allow HTTP beyond local development hosts. Use only for controlled tests.</summary>
+    public bool AllowInsecureEndpoints { get; init; }
+}
+
+/// <summary>Parameters specific to one sign-in.</summary>
+public sealed class LoginOptions
+{
+    internal Secret? ReplacesSession { get; init; }
+    /// <summary>Replaces the configured scope for this request.</summary>
+    public Scope? Scope { get; init; }
+    /// <summary>Application path retained locally until the callback.</summary>
+    public string? ReturnTo { get; init; }
+    /// <summary>Additional authorization fields. Protocol-owned names are reserved regardless of case.</summary>
+    public IReadOnlyDictionary<string, string>? ExtraParameters { get; init; }
+}
+
+/// <summary>Location and correlation value for an authorization redirect. Keep both out of logs.</summary>
+public sealed class AuthorizationRedirect
+{
+    internal AuthorizationRedirect(Uri url, string state) { Url = url; State = state; }
+    /// <summary>Navigate the user agent to this authorization URL.</summary>
+    public Uri Url { get; }
+    /// <summary>Unpredictable correlation value. Bind it to the current browser session.</summary>
+    public string State { get; }
+}
+
+/// <summary>A session-scoped OAuth client with issuer validation and S256 proof keys.</summary>
+public sealed partial class DirectClient
+{
+    private static readonly HashSet<string> Owned = new(StringComparer.OrdinalIgnoreCase)
+        {"response_type","client_id","redirect_uri","state","code_challenge","code_challenge_method","scope","nonce","request","request_uri"};
+    private readonly Secret binding;
+    internal string RequestKey(string state)
+    {
+        var key = Encoding.UTF8.GetBytes(binding.Expose());
+        try
+        {
+            var bytes = Encoding.UTF8.GetBytes(string.Join('\0', options.Issuer.OriginalString, options.ClientId, options.RedirectUri?.OriginalString, options.Endpoints?.Token?.OriginalString, options.Endpoints?.Authorization?.OriginalString, state));
+            return Base64Url.EncodeToString(HMACSHA256.HashData(key, bytes));
+        }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+    private readonly DirectClientOptions options;
+    private readonly HashSet<string> identityAlgorithms = new(StringComparer.Ordinal);
+    private readonly IssuerDiscovery discovery;
+    private readonly IAuthRequestStorage pending;
+    private readonly ClientAuthenticationMethod authentication;
+    private readonly EndpointHttp transport;
+    private readonly ITokenStorage tokens;
+    private readonly IRefreshTokenStorage refresh;
+
+    /// <summary>Validates configuration without contacting the issuer. The caller owns injected transports and keys.</summary>
+    public DirectClient(DirectClientOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.Clock);
+        IdTokenValidation.AddAlgorithms(identityAlgorithms, options.IdTokenAlgorithms);
+        ArgumentException.ThrowIfNullOrEmpty(options.ClientId);
+        if (options.ClientId.Any(char.IsControl)) throw new ArgumentException("Invalid client identifier.", nameof(options));
+        binding = options.SessionBinding ?? Pkce.GenerateVerifier();
+        if (Encoding.UTF8.GetByteCount(binding.Expose()) < 32) throw new ArgumentException("Session binding is too short.", nameof(options));
+        if (options.Endpoints is { Jwks: null } configured && (configured.Authorization != null || configured.DeviceAuthorization != null))
+            throw new ArgumentException("Authorization and device endpoints require a JWKS endpoint.", nameof(options));
+        if (options.RedirectUri is { } callback && (!callback.IsAbsoluteUri || callback.Fragment.Length != 0 ||
+            callback.UserInfo.Length != 0 || callback.OriginalString.Any(c => char.IsControl(c) || c == '\\') ||
+            (callback.Scheme is "http" or "https" ? !EndpointHttp.Safe(callback, options.AllowInsecureEndpoints) : !callback.Scheme.Contains('.', StringComparison.Ordinal)) ||
+            callback.Query.Length > 1 && ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(callback.Query[1..])).Any(x => x.Key is "code" or "state" or "iss" or "error" or "error_description" or "error_uri")))
+            throw new ArgumentException("Expected a registered absolute callback without a fragment.", nameof(options));
+        authentication = options.AuthenticationMethod ?? (options.ClientSecret is null ? ClientAuthenticationMethod.None : ClientAuthenticationMethod.ClientSecretBasic);
+        if (!authentication.IsKnown || (authentication == ClientAuthenticationMethod.None) != (options.ClientSecret is null) || options.ClientSecret?.Expose().Length == 0)
+            throw new ArgumentException("Client authentication method and credentials disagree.", nameof(options));
+        options.Endpoints?.Validate(options.AllowInsecureEndpoints);
+        discovery = new(options.Issuer, options.TrustedHttpClient, options.DiscoveryCache, options.Clock, options.Timeout, options.AllowInsecureEndpoints);
+        transport = new(options.TrustedHttpClient ?? EndpointHttp.PublicClient, options.Clock, options.Timeout);
+        pending = options.AuthRequestStorage ?? new MemoryAuthRequestStorage(options.Clock);
+        tokens = options.TokenStorage ?? new MemoryTokenStorage();
+        refresh = options.RefreshTokenStorage ?? new MemoryRefreshTokenStorage();
+        this.options = options;
+    }
+
+    private async Task<(AuthorizationServerEndpoints Endpoints, JsonElement? Metadata)> ResolveAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (options.Endpoints is { } endpoints) return (endpoints, null);
+        var entry = await discovery.DiscoverAsync(cancellationToken).ConfigureAwait(false);
+        return (AuthorizationServerEndpoints.Read(entry.Metadata, options.AllowInsecureEndpoints), entry.Metadata);
+    }
+
+    /// <summary>Builds an authorization code redirect and stores a single-use PKCE verifier.</summary>
+    public async Task<AuthorizationRedirect> LoginAsync(LoginOptions? login = null, CancellationToken cancellationToken = default)
+    {
+        var extra = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (login?.ExtraParameters is { } supplied)
+            foreach (var (name, value) in supplied)
+            {
+                if (string.IsNullOrEmpty(name) || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') || Owned.Contains(name))
+                    throw new ArgumentException("Invalid or reserved authorization parameter.", nameof(login));
+                ArgumentNullException.ThrowIfNull(value);
+                extra.Add(name, value);
+            }
+        var (endpoints, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        var endpoint = endpoints.Authorization ?? throw EndpointHttp.Invalid("Missing authorization endpoint.");
+        var state = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+        var verifier = Pkce.GenerateVerifier();
+        var scope = login?.Scope ?? options.Scope;
+        var fields = new List<KeyValuePair<string, string>>();
+        if (endpoint.Query.Length > 1)
+            foreach (var pair in ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(endpoint.Query[1..])))
+                if (!Owned.Contains(pair.Key) && !extra.ContainsKey(pair.Key)) fields.Add(pair);
+        fields.Add(new("response_type", "code"));
+        fields.Add(new("client_id", options.ClientId));
+        fields.Add(new("state", state));
+        fields.Add(new("code_challenge", Pkce.Challenge(verifier)));
+        fields.Add(new("code_challenge_method", "S256"));
+        if (options.RedirectUri is { } redirect) fields.Add(new("redirect_uri", redirect.OriginalString));
+        if (scope is { Tokens.Count: > 0 }) fields.Add(new("scope", scope.ToString()));
+        fields.AddRange(extra);
+        var ages = fields.Where(x => x.Key == "max_age").Select(x => x.Value).ToArray();
+        var maxAge = Presence<long>.Null;
+        if (ages.Length > 0)
+        {
+            if (ages.Length != 1 || ProtocolText.ParseNonNegativeInteger(ages[0]) is not { } seconds || scope?.Tokens.Contains("openid") != true)
+                throw new ArgumentException("max_age requires openid scope and one nonnegative safe integer.", nameof(login));
+            maxAge = Presence<long>.FromValue(seconds);
+        }
+        using var form = new FormUrlEncodedContent(fields);
+        var query = await form.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        var url = new UriBuilder(endpoint) { Query = query }.Uri;
+        await pending.SetAsync(RequestKey(state), new(verifier, options.Clock.GetUtcNow()) { MaxAge = maxAge, Scope = scope, ReturnTo = login?.ReturnTo, ReplacesSession = login?.ReplacesSession }, cancellationToken).ConfigureAwait(false);
+        return new(url, state);
+    }
+}
