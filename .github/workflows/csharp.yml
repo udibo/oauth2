@@ -88,6 +88,7 @@ jobs:
           python3 scripts/release-age.py
           python3 scripts/release-test.py
           bash scripts/check-secret-flow.sh
+          bash scripts/fuzz.sh 5
           bash scripts/check-consumer.sh
       - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
         if: runner.os == 'Linux' && matrix.runtime == '10'

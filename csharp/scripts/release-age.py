@@ -17,14 +17,24 @@ def dependencies(root):
                     yield name.lower(), package["resolved"].lower()
 
 
-def published(pair):
-    name, version = pair
-    url = f"https://api.nuget.org/v3/registration5-gz-semver2/{name}/{version}.json"
+def metadata(url):
+    if not url.startswith("https://api.nuget.org/v3/"):
+        raise ValueError("Unexpected NuGet metadata location")
     with urlopen(url, timeout=30) as response:
         body = response.read()
-        record = json.loads(gzip.decompress(body) if body.startswith(b"\x1f\x8b") else body)
+        return json.loads(gzip.decompress(body) if body.startswith(b"\x1f\x8b") else body)
+
+
+def published(pair):
+    name, version = pair
+    record = metadata(f"https://api.nuget.org/v3/registration5-gz-semver2/{name}/{version}.json")
     if not record["listed"]:
-        raise ValueError(f"Unlisted package: {name} {version}")
+        # NuGet substitutes 1900 for unlisted versions. Require the catalog
+        # commit itself to be old enough, including subsequent edits.
+        entry = metadata(record["catalogEntry"])
+        if entry["id"].lower() != name or entry["version"].lower() != version:
+            raise ValueError(f"Incorrect catalog entry for {pair}")
+        return max(datetime.fromisoformat(entry[key]) for key in ("created", "catalog:commitTimeStamp"))
     return datetime.fromisoformat(record["published"])
 
 

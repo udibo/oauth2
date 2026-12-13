@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="SharpFuzz" Version="2.3.0"/>
     <PackageVersion Include="Microsoft.Data.Sqlite.Core" Version="10.0.16"/>
     <PackageVersion Include="SQLitePCLRaw.provider.sqlite3" Version="2.1.11"/>
     <PackageVersion Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11"/>
