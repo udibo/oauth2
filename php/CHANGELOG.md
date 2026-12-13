@@ -16,3 +16,4 @@
 - Add MFA stores with encrypted PDO records and atomic enrollment, replay and recovery claims.
 - Add memory and PDO passkey stores with global credential uniqueness and atomic counter updates.
 - Add identity session listing, counted revocation and reusable PHPUnit contracts.
+- Add identity accounts, typed failures, imported password upgrades and resets atomic with session revocation.
