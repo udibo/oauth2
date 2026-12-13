@@ -161,7 +161,7 @@ public sealed class JwsKey : IDisposable
     }
 
     // JsonElement defers UTF-8 and surrogate validation until a string is read.
-    private static void ValidateJson(ReadOnlySpan<byte> json)
+    internal static void ValidateJson(ReadOnlySpan<byte> json)
     {
         var reader = new Utf8JsonReader(json);
         while (reader.Read())

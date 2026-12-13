@@ -261,7 +261,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `AuthorizationCallbackResult` | Pending |
 | `@udibo/oauth2/client` | `AuthorizationRedirect` | Pending |
 | `@udibo/oauth2/client` | `AuthorizedRequest` | Pending |
-| `@udibo/oauth2/client` | `AuthorizationServerEndpoints` | Pending |
+| `@udibo/oauth2/client` | `AuthorizationServerEndpoints` | AuthorizationServerEndpoints |
 | `@udibo/oauth2/client` | `DeviceAuthorizationOptions` | Pending |
 | `@udibo/oauth2/client` | `DirectClient` | Pending |
 | `@udibo/oauth2/client` | `DirectClientOptions` | Pending |
@@ -283,7 +283,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `DiscoveryCache` | IDiscoveryCache |
 | `@udibo/oauth2/client` | `DiscoveryCacheEntry` | DiscoveryCacheEntry |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCache` | MemoryDiscoveryCache |
-| `@udibo/oauth2/client` | `MemoryDiscoveryCacheOptions` | Pending |
+| `@udibo/oauth2/client` | `MemoryDiscoveryCacheOptions` | MemoryDiscoveryCache |
 | `@udibo/oauth2/client` | `AuthenticatedEvent` | Pending |
 | `@udibo/oauth2/client` | `ErrorEvent` | Pending |
 | `@udibo/oauth2/client` | `LoggedOutEvent` | Pending |
@@ -453,7 +453,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity/external` | `DiscoveryCache` | IDiscoveryCache |
 | `@udibo/oauth2/identity/external` | `DiscoveryCacheEntry` | DiscoveryCacheEntry |
 | `@udibo/oauth2/identity/external` | `MemoryDiscoveryCache` | MemoryDiscoveryCache |
-| `@udibo/oauth2/identity/external` | `MemoryDiscoveryCacheOptions` | Pending |
+| `@udibo/oauth2/identity/external` | `MemoryDiscoveryCacheOptions` | MemoryDiscoveryCache |
 | `@udibo/oauth2/identity/external` | `googleProvider` | Pending |
 | `@udibo/oauth2/identity/external` | `GoogleProviderOptions` | Pending |
 | `@udibo/oauth2/identity/external` | `githubProvider` | Pending |

@@ -682,3 +682,25 @@ static Udibo.OAuth2.DpopKey.Generate(System.TimeProvider? clock = null) -> Udibo
 Udibo.OAuth2.DpopTarget.Binding.get -> Udibo.OAuth2.TokenConfirmation?
 Udibo.OAuth2.DpopTarget.Binding.init -> void
 static Udibo.OAuth2.DpopKey.ImportPrivate(Udibo.OAuth2.Secret! jwk, System.TimeProvider? clock = null) -> Udibo.OAuth2.DpopKey!
+Udibo.OAuth2.AuthorizationServerEndpoints
+Udibo.OAuth2.AuthorizationServerEndpoints.Authorization.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Authorization.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.AuthorizationServerEndpoints() -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.DeviceAuthorization.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.DeviceAuthorization.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.EndSession.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.EndSession.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Introspection.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Introspection.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Jwks.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Jwks.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Revocation.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Revocation.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Token.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Token.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.UserInfo.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.UserInfo.init -> void
+Udibo.OAuth2.IssuerDiscovery
+Udibo.OAuth2.IssuerDiscovery.DiscoverAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DiscoveryCacheEntry!>!
+Udibo.OAuth2.IssuerDiscovery.GetEndpointsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationServerEndpoints!>!
+Udibo.OAuth2.IssuerDiscovery.IssuerDiscovery(System.Uri! issuer, System.Net.Http.HttpClient? trustedHttpClient = null, Udibo.OAuth2.IDiscoveryCache? cache = null, System.TimeProvider? clock = null, System.TimeSpan? timeout = null, bool allowInsecureEndpoints = false) -> void

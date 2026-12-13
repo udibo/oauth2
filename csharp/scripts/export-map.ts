@@ -50,6 +50,8 @@ mapped.set("DpopNonceOptions","IDpopNoncePolicy");
 members.set("generateDpopKey","DpopKey.Generate");
 members.set("createDpopProof","DpopKey.CreateProof");
 members.set("verifyDpopProof","DpopVerifier.VerifyAsync");
+mapped.set("AuthorizationServerEndpoints","AuthorizationServerEndpoints");
+mapped.set("MemoryDiscoveryCacheOptions","MemoryDiscoveryCache");
 mapped.set("AuthRequestRecord","AuthRequestRecord");
 mapped.set("StoredAuthRequestRecord","StoredAuthRequestRecord");
 mapped.set("AuthRequestStorage","IAuthRequestStorage");
