@@ -25,7 +25,7 @@ scenarios:
       - *items
       - browser: GET /api/items?page=2
         kind: fetch
-        headers: { x-csrf: "1" }
+        headers: { x-csrf: "1", x-request-id: trace-1, x-app-private: local-only }
         expect:
           status: 200
           json: { items: [1, 2] }
@@ -39,6 +39,8 @@ scenarios:
               authorization: Bearer at-1
               cookie: { $absent: true }
               x-csrf: { $absent: true }
+              x-request-id: trace-1
+              x-app-private: { $absent: true }
 
   - id: bff.proxy.inbound-authorization-replaced
     title: An Authorization header from the browser never reaches the upstream

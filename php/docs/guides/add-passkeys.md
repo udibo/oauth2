@@ -1,0 +1,33 @@
+# Add passkeys
+
+Choose the relying-party ID and allowed origins from trusted configuration.
+Bind registration to a recently authenticated user. Use a stable, opaque
+handle of at most 64 bytes. The example starts a single registration.
+
+
+```php
+<?php
+use Udibo\OAuth2\Identity\{DefaultRateLimiter,PasskeyRelyingParty,PasskeyService,PasskeyUser};
+use Udibo\OAuth2\Store\{MemoryPasskeyStore,MemoryPasskeyChallengeStore,MemoryRateLimitStore};
+use Udibo\OAuth2\Testing\ManualClock;
+
+$clock = new ManualClock(new DateTimeImmutable());
+$limits = new DefaultRateLimiter(new MemoryRateLimitStore());
+$keys = new PasskeyService(new MemoryPasskeyStore(), new MemoryPasskeyChallengeStore($clock), $clock, rateLimiter: $limits);
+$rp = new PasskeyRelyingParty('app.example', 'Reports', ['https://app.example']);
+$start = $keys->startRegistration($rp, new PasskeyUser('42', 'alice'), rateLimitKey: 'registration:42');
+assert(isset($start->options['challenge']));
+```
+
+Keep ceremonyId bound to the browser session. Send only the options to
+the browser. Submit the credential response to finishRegistration with
+the same relying party, handle and ceremony ID. Accept PasskeyRegistered
+and show a generic error for a refusal.
+
+For sign-in, call startAuthentication and finishAuthentication. Supply a
+stable rateLimitKey for the caller and establish the account only from
+PasskeyVerified. Require user verification when your policy needs it.
+
+Limit both start endpoints before issuing challenges. The assertion
+limiter alone does not cap starts. Use PdoPasskeyStore,
+PdoPasskeyChallengeStore and a shared PdoWindowStore for multiple workers.
