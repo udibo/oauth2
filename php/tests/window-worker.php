@@ -50,6 +50,10 @@ if ($expiry === 'exchange-code' || $expiry === 'claim-code') {
 if ($expiry === 'request') {
     $requests = new Udibo\OAuth2\Store\PdoAuthRequestStorage($pdo, $clock, 'owner', new Udibo\OAuth2\Secret(str_repeat('t', 32)));
 }
+if ($expiry === 'lockout') {
+    require_once __DIR__ . '/LockoutWorkers.php';
+    $lockouts = new Udibo\OAuth2\Store\PdoLockoutStore($pdo);
+}
 echo "ready\n";
 if (fgets(STDIN) !== "go\n") {
     throw new RuntimeException('Barrier closed');
@@ -82,6 +86,8 @@ if ($expiry === 'compete' && $index === 1) {
     $result = $tokens->exchangeCode($key, $code, $candidate) instanceof Udibo\OAuth2\Store\Exchanged;
 } elseif ($expiry === 'claim-code') {
     $result = $codes->revoke($key);
+} elseif ($expiry === 'lockout') {
+    $result = lockoutWorker($lockouts, $window, $index, Udibo\OAuth2\Store\Database::instant($now));
 } elseif ($expiry === 'request') {
     $request = $requests->take($key[$index]);
     $result = $request === null ? null : Udibo\OAuth2\Store\StoredAuthRequestRecord::fromRecord($request)->document()->expose();

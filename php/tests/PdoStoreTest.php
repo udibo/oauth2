@@ -13,6 +13,7 @@ use Udibo\OAuth2\Testing\ManualClock;
 
 require_once __DIR__ . '/DirectoryFixtures.php';
 require_once __DIR__ . '/TokenFixtures.php';
+require_once __DIR__ . '/LockoutWorkers.php';
 
 final class PdoStoreTest extends TestCase
 {
@@ -27,6 +28,8 @@ final class PdoStoreTest extends TestCase
     use RateLimitStoreContract;
 
     use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
+
+    use Udibo\OAuth2\Testing\Contract\LockoutStoreContract;
 
     protected function raceDecisions(string $action, int $workers): array
     {
@@ -233,6 +236,8 @@ final class PdoStoreTest extends TestCase
         $connection->exec('DELETE FROM udibo_codes');
         $connection->exec(file_get_contents(__DIR__ . '/../schema/devices.sql'));
         $connection->exec('DELETE FROM udibo_devices');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/lockout.sql'));
+        $connection->exec('DELETE FROM udibo_lockouts');
         $schema = file_get_contents(__DIR__ . '/../schema/tokens.sql');
         if ($this->file === null) {
             $schemaName = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_schema()';
@@ -496,5 +501,30 @@ final class PdoStoreTest extends TestCase
         $this->reject(fn() => $devices->getByDeviceCode('device'), UnexpectedValueException::class);
         $db->exec("UPDATE udibo_devices SET payload = '{}'");
         $this->reject(fn() => $devices->getByDeviceCode('device'), UnexpectedValueException::class);
+    }
+
+    protected function lockouts(): Udibo\OAuth2\Store\LockoutStoreInterface
+    {
+        return new Udibo\OAuth2\Store\PdoLockoutStore($this->connection());
+    }
+
+    protected function raceLockouts(string $action, DateTimeImmutable $now): array
+    {
+        return $this->race(8, [$this->dsn, 'A', 'lockout', $action, Udibo\OAuth2\Store\Database::ms($now)]);
+    }
+
+    public function testLockoutAdapterFaults(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/lockout.sql'));
+        $store = new Udibo\OAuth2\Store\PdoLockoutStore($db);
+        $store->increment('a', $this->attemptTime());
+        $db->exec('CREATE TRIGGER skip BEFORE UPDATE ON udibo_lockouts BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->increment('a', $this->attemptTime()), RuntimeException::class);
+        self::assertSame(1, $store->get('a', $this->attemptTime())->failures);
+        $db->exec('DROP TRIGGER skip');
+        $db->exec("UPDATE udibo_lockouts SET failures = 'invalid'");
+        $this->reject(fn() => $store->increment('a', $this->attemptTime()), UnexpectedValueException::class);
+        self::assertFalse($db->inTransaction());
     }
 }
