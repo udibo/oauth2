@@ -431,11 +431,11 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/external` | `ExternalAuthError` | `Udibo::OAuth2::Identity::ExternalError` |
 | `@udibo/oauth2/identity/external` | `ExternalAuthErrorCode` | `Udibo::OAuth2::Identity::ExternalError#code` (Error code) |
 | `@udibo/oauth2/identity/external` | `isExternalAuthError` | `Udibo::OAuth2::Identity::ExternalError` (Use is_a?) |
-| `@udibo/oauth2/identity/external` | `ExternalAuthorizationUrlInput` | Pending |
+| `@udibo/oauth2/identity/external` | `ExternalAuthorizationUrlInput` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider duck type, authorization endpoint and options) |
 | `@udibo/oauth2/identity/external` | `ExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#start` (Keywords and pending sign-in) |
 | `@udibo/oauth2/identity/external` | `ExternalProfile` | `Udibo::OAuth2::Identity::ExternalAuthFlow#finish` (Keywords and profile) |
-| `@udibo/oauth2/identity/external` | `ExternalProfileInput` | Pending |
-| `@udibo/oauth2/identity/external` | `ExternalProvider` | Pending |
+| `@udibo/oauth2/identity/external` | `ExternalProfileInput` | `Udibo::OAuth2::Identity::ExternalAuthFlow#finish` (Provider callback keywords with wrapped credentials) |
+| `@udibo/oauth2/identity/external` | `ExternalProvider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider duck type, authorization endpoint and options) |
 | `@udibo/oauth2/identity/external` | `restoreExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#restore_transient` (Validate and wrap the stored attempt) |
 | `@udibo/oauth2/identity/external` | `StoredExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#stored_transient` (Plain JSON for encrypted storage) |
 | `@udibo/oauth2/identity/external` | `storedExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#stored_transient` (Plain JSON for encrypted storage) |
@@ -459,10 +459,10 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/external` | `githubProvider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` |
 | `@udibo/oauth2/identity/external` | `GithubProviderOptions` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
 | `@udibo/oauth2/identity/external` | `OAuth2ProfileMapper` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
-| `@udibo/oauth2/identity/external` | `OAuth2ProfileMapping` | Pending |
+| `@udibo/oauth2/identity/external` | `OAuth2ProfileMapping` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Profile mapper input and return fields) |
 | `@udibo/oauth2/identity/external` | `oauth2Provider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` |
 | `@udibo/oauth2/identity/external` | `OAuth2ProviderOptions` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
-| `@udibo/oauth2/identity/external` | `OAuth2TokenResult` | Pending |
+| `@udibo/oauth2/identity/external` | `OAuth2TokenResult` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Profile mapper input and return fields) |
 | `@udibo/oauth2/identity/external` | `discordProvider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` |
 | `@udibo/oauth2/identity/external` | `DiscordProviderOptions` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
 | `@udibo/oauth2/identity/external` | `appleProvider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` |

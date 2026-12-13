@@ -32,7 +32,11 @@ module Udibo
           when "github" then github(data, authorization)
           when "discord" then discord(data)
           else
-            fields = @mapper.call(data)
+            wrapped = tokens.to_h.dup
+            %w[access_token refresh_token id_token].each do |name|
+              wrapped[name] = Secret.new(wrapped[name]) if wrapped.key?(name)
+            end
+            fields = @mapper.call(profile: url ? data : wrapped, tokens: wrapped.freeze)
             profile(fields.fetch("subject"), fields, url ? data : {})
           end
         end

@@ -5,7 +5,16 @@ module Udibo::OAuth2::Identity
     def initialize: (String) -> void
   end
 
+  interface _ExternalProvider
+    def id: () -> String
+    def default_scopes: () -> Array[String]
+    def authorization_endpoint: () -> String
+    def uses_pkce?: () -> bool
+    def uses_nonce?: () -> bool
+    def fetch_profile: (client_id: String, redirect_uri: String, code: secret, issuer: String?, code_verifier: secret?, nonce: secret?) -> Hash[String, untyped]
+  end
   class ExternalAuthFlow
+    @adapter: _ExternalProvider?
     DEFAULT_MAX_TRANSIENT_AGE_MS: Integer
     def stored_transient: (secret) -> data
     def restore_transient: (data) -> secret
@@ -32,12 +41,12 @@ module Udibo::OAuth2::Identity
     @issuer: untyped
     @fixed: data?
     @apple: _AppleFactory?
-    def initialize: (provider: String, client_id: String, ?client_secret: secret?, ?issuer: String?,
+    def initialize: (provider: String | _ExternalProvider, client_id: String, ?client_secret: secret?, ?issuer: String?,
                      ?authorization_endpoint: String?, ?token_endpoint: String?, ?userinfo_endpoint: String?,
                      ?require_iss: bool, ?uses_pkce: bool, ?authorization_params: Hash[String, String],
                      ?scopes: Array[String]?, ?scope_separator: String, ?max_transient_age_ms: Integer,
                      ?apple_client_secret: _AppleFactory?, ?apple_expires_in: Integer,
-                     ?team_id: String?, ?key_id: String?, ?private_key: secret?, ?azp: String, ?profile_mapper: untyped,
+                     ?team_id: String?, ?key_id: String?, ?private_key: secret?, ?azp: String, ?profile_mapper: (^(profile: data, tokens: data) -> data)?,
                      ?clock: untyped, ?transport: untyped) -> void
     def start: (redirect_uri: String, ?scopes: Array[String]?, ?prompt: String?) -> Hash[Symbol, secret]
     def finish: (params: Hash[String, String | Array[String]], transient: secret) -> result
