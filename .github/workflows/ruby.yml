@@ -40,15 +40,14 @@ jobs:
           package_json_file: conformance/runner/package.json
       - run: pnpm install --frozen-lockfile --ignore-scripts
         working-directory: conformance/runner
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: typescript
       - run: node scripts/export-map.ts --check
       - run: bundle exec ruby scripts/error_catalog.rb --check
       - run: bundle exec ruby scripts/protocol.rb --check
       - run: bundle exec ruby scripts/public_suffix.rb --check
       - run: bundle exec ruby scripts/licenses.rb
       - run: CONTRACT_COVERAGE=1 COVERAGE=1 bundle exec rake
-      - if: matrix.ruby == '3.4'
-        working-directory: typescript
-        run: pnpm install --frozen-lockfile
       - if: matrix.ruby == '3.4'
         run: bash scripts/client-cross.sh
       - run: ruby scripts/coverage.rb | tee -a "$GITHUB_STEP_SUMMARY"

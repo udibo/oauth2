@@ -41,6 +41,8 @@ jobs:
           package_json_file: conformance/runner/package.json
       - run: pnpm install --frozen-lockfile --ignore-scripts
         working-directory: conformance/runner
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: typescript
       - id: plan
         env:
           RELEASE_NOTES: ${{ runner.temp }}/notes.md

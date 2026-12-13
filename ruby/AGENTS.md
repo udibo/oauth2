@@ -51,3 +51,8 @@ harness at a real account or use real provider keys.
 
 Run the local provider with `bundle exec ruby udibo-oauth2/exe/udibo-oauth2 idp dev --port 0`.
 Use the loopback default. The development fixtures grant consent automatically.
+
+Install the TypeScript dependencies with `pnpm install --frozen-lockfile --ignore-scripts`
+in `../typescript` before running `bundle exec rake`. Run just the hosted
+service test double with `bundle exec ruby test/tenant_test.rb`. Its local
+adapter supplies the fixture to the TypeScript tenant contract.

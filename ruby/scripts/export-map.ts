@@ -117,6 +117,8 @@ const api = new Map([
   ["signJwt", "Udibo::OAuth2::Jwt.sign"],
   ["verifyJwt", "Udibo::OAuth2::Jwt.verify"],
   ["Clock", "Udibo::OAuth2::Clock"],
+  ["FakeTenant", "Udibo::OAuth2::Testing::FakeTenant"],
+  ["createFakeTenant", "Udibo::OAuth2::Testing::FakeTenant.new"],
   ["ManualClock", "Udibo::OAuth2::Testing::ManualClock"],
   ["validateCodeVerifier", "Udibo::OAuth2::Crypto.valid_verifier?"],
   ["toOAuth2Error", "Udibo::OAuth2::Error.at_boundary"],

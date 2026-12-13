@@ -737,8 +737,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerGrants` | Pending |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerHarness` | Pending |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerUserSeed` | Pending |
-| `@udibo/oauth2/testing` | `createFakeTenant` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenant` | Pending |
+| `@udibo/oauth2/testing` | `createFakeTenant` | `Udibo::OAuth2::Testing::FakeTenant.new` |
+| `@udibo/oauth2/testing` | `FakeTenant` | `Udibo::OAuth2::Testing::FakeTenant` |
 | `@udibo/oauth2/testing` | `FakeTenantClient` | Pending |
 | `@udibo/oauth2/testing` | `FakeTenantGrant` | Pending |
 | `@udibo/oauth2/testing` | `FakeTenantLinkedAccount` | Pending |

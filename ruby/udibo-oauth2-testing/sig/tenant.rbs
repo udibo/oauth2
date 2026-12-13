@@ -1,0 +1,77 @@
+module Udibo::OAuth2::Testing
+  class FakeTenant
+    type row = Hash[Symbol, untyped]
+    type wire = Hash[String, untyped]
+    type reply = Udibo::OAuth2::Response
+    type secret = Udibo::OAuth2::Secret
+    TIERS: Array[String]
+    Client: untyped
+    User: untyped
+    class Policy < Udibo::OAuth2::TokenPolicy
+      def accepted_scope: (client: untyped, ?scope: Udibo::OAuth2::Scope?, **untyped) -> (:reject | :accept)
+    end
+    @issuer: String
+    @clock: Udibo::OAuth2::Jwt::_Clock
+    @lock: Mutex
+    @server: Udibo::OAuth2::AuthorizationServer
+    @users: MemoryUserService
+    @clients: MemoryClientService
+    @tokens: MemoryTokenStore
+    @people: Hash[String,row]
+    @organizations: Hash[String,row]
+    @roles: Hash[String,row]
+    @grants: Array[row]
+    @removed: Array[String]
+    @sessions: Hash[String,row]
+    @bindings: Hash[String,row]
+    @browsers: Hash[String,String]
+    @redirects: Array[String]
+    @choice: [String,String?]?
+    @current: String?
+    def initialize: (?issuer: String, ?clock: Udibo::OAuth2::Jwt::_Clock) -> void
+    def add_client: (id: String, redirect_uris: Array[String], ?secret: secret?) -> String
+    def add_machine_client: (id: String, scopes: Array[String], permissions: Array[String], ?secret: secret?) -> String
+    def add_user: (?id: String, ?permissions: Array[String], ?email: String?, ?verified: bool, ?password: bool) -> String
+    def link_account: (String, provider: String, ?email: String?) -> String
+    def add_organization: (slug: String, ?id: String, ?name: String) -> String
+    def add_member: (String, String, ?permissions: Array[String]) -> void
+    def remove_member: (String, String) -> void
+    def define_role: (slug: String, permissions: Array[String]) -> String
+    def deregister_permission: (String) -> void
+    def grant: (resource: Hash[String,String], subject: Hash[String,String], permissions: Array[String]) -> String
+    def sign_in_as: (String, ?organization: String?) -> void
+    def call: (Udibo::OAuth2::Request) -> reply
+    private
+    def timestamp: () -> String
+    def register: (String, secret?, Array[String], Array[String], Array[String], Array[String]) -> void
+    def digest: (String) -> String
+    def json: (untyped, ?Integer) -> reply
+    def oauth: (Udibo::OAuth2::Request, URI::Generic) -> reply
+    def authorize: (Udibo::OAuth2::Request, URI::Generic) -> reply
+    def claims: (String?, row?) -> row
+    def api: (Udibo::OAuth2::Request, URI::Generic) -> reply
+    def create_org: (String, String, String) -> String
+    def assign: (row, String, String, ?accepted: bool) -> String
+    def clear_member: (row, String) -> void
+    def tiers: (row, String) -> Array[String]
+    def memberships: (String) -> Array[String]
+    def list_memberships: (String) -> reply
+    def permissions: (String?, ?String?) -> Array[String]
+    def effective: (String, String?, String?) -> Array[String]
+    def check: (String, row, wire, bool) -> reply
+    def resources: (untyped, URI::Generic) -> reply
+    def account: (String, String, String, String, wire) -> reply
+    def missing: () -> reply
+    def page: (Array[untyped]) -> reply
+    def organization: (String, String, URI::Generic, wire) -> reply
+    def collection: (String, String, wire) -> reply
+    def manage: (row, bool, String, Array[String], URI::Generic, wire) -> reply
+    def member: (row, row) -> row
+    def invite: (row, bool, wire) -> reply
+    def offers: (String) -> reply
+    def accept: (String, String) -> reply
+    def revoke_tier: (row, bool, String, String) -> reply
+    def role_options: (URI::Generic) -> reply
+    def app_roles: (row, String, String, Array[String], wire) -> reply
+  end
+end
