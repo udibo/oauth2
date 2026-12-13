@@ -9,6 +9,10 @@ module Udibo
     class TransportError < StandardError
     end
 
+    # The requested host resolved to a destination outside the network policy.
+    class PrivateNetworkRefusedError < TransportError
+    end
+
     # A connection or the complete request outlived its deadline.
     class TransportTimeout < TransportError
     end
@@ -83,7 +87,7 @@ module Udibo
                       Addrinfo.getaddrinfo(host, nil, nil, :STREAM).map { |info| IPAddr.new(info.ip_address) }
                     end
         if addresses.empty? || (!@allow_private && !addresses.all? { |ip| NetworkAddress.public?(ip) })
-          raise TransportError, "address refused"
+          raise PrivateNetworkRefusedError, "address refused"
         end
 
         addresses.fetch(0).to_s

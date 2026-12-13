@@ -33,6 +33,8 @@ end
 module Udibo::OAuth2
   class TransportError < StandardError
   end
+  class PrivateNetworkRefusedError < TransportError
+  end
   class TransportTimeout < TransportError
   end
   class ResponseTooLarge < TransportError
