@@ -803,3 +803,4 @@ Udibo.OAuth2.Testing.FakeTenant.AddMachineClient(System.Collections.Generic.IEnu
 Udibo.OAuth2.Testing.FakeTenant.LinkAccount(string! userId, string! provider, string? email = null, string? displayName = null) -> string!
 Udibo.OAuth2.Testing.FakeTenant.SignInAsync(string! userId, string? organizationId = null, bool sameBrowser = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Testing.FakeTenantTokens!>!
 Udibo.OAuth2.Testing.FakeTenant.AddUser(System.Collections.Generic.IEnumerable<string!>! permissions, string? username = null, string? email = null, bool emailVerified = true, bool password = true, System.Text.Json.Nodes.JsonObject? userMetadata = null) -> string!
+Udibo.OAuth2.Testing.FakeTenant.AddRole(System.Collections.Generic.IEnumerable<string!>! permissions, string? slug = null, string? name = null) -> string!

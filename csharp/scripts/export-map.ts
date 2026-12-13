@@ -22,6 +22,8 @@ members.set("readTestSession", "Testing.BffTestSessions.ReadAsync");
 mapped.set("createFakeTenant", "Testing.FakeTenant");
 mapped.set("FakeTenant", "Testing.FakeTenant");
 mapped.set("FakeTenantClient", "Testing.FakeTenantClient");
+mapped.set("FakeTenantOptions","Testing.FakeTenant");
+for (const [name, method] of Object.entries({FakeTenantGrant:"GrantResource", FakeTenantSubject:"GrantResource", FakeTenantLinkedAccount:"LinkAccount", FakeTenantMachinePermission:"AddMachineClient", FakeTenantMembership:"AddMember", FakeTenantOrganization:"AddOrganization", FakeTenantOrganizationRole:"AddRole", FakeTenantSignIn:"SignInAsync", FakeTenantUser:"AddUser"})) members.set(name, "Testing.FakeTenant."+method);
 mapped.set("Secret", "Secret");
 mapped.set("OAuth2Error", "OAuth2Exception");
 mapped.set("OAuth2ErrorCode", "ErrorCode");
