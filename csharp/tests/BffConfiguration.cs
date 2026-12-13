@@ -23,6 +23,10 @@ public sealed class BffConfiguration
         Assert.Throws<ArgumentException>(() => new Bff(Valid with { DefaultReturnTo = "//example.org" }));
         Assert.Throws<ArgumentException>(() => new Bff(Valid with { SessionMaxAge = TimeSpan.Zero }));
         Assert.Throws<ArgumentException>(() => new Bff(Valid with { Origin = new("https://app.example/path") }));
+        using var bounded = new EncryptedCookieSessionStore(Pkce.GenerateVerifier(), maxAge: TimeSpan.FromMilliseconds(1500));
+        Assert.Throws<ArgumentException>(() => new Bff(Valid with { Sessions = bounded, SessionMaxAge = TimeSpan.FromSeconds(1) }));
+        _ = new Bff(Valid with { Sessions = bounded, SessionMaxAge = TimeSpan.FromMilliseconds(1001) });
+        _ = new Bff(Valid with { Sessions = bounded, SessionMaxAge = TimeSpan.FromSeconds(3) });
         var bff = new Bff(Valid);
         using var request = new HttpRequestMessage(HttpMethod.Get, Valid.Origin);
         Assert.Null(await bff.ReadSessionAsync(request, TestContext.Current.CancellationToken));
