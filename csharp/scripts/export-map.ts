@@ -49,6 +49,19 @@ mapped.set("DeviceAuthorizationKey", "DeviceAuthorizationKey");
 mapped.set("DeviceAuthorizationService", "IDeviceAuthorizationService<TClient, TUser>");
 mapped.set("MemoryDeviceAuthorizationService", "Testing.MemoryDeviceAuthorizationService<TClient, TUser>");
 members.set("deviceAuthorizationKey", "DeviceAuthorizationKey.From");
+mapped.set("TokenExchangeContractOptions","Testing.Contracts.BindingFixture<TClient, TUser>");
+mapped.set("DpopTokenStorageContractOptions","Testing.Contracts.BindingFixture<TClient, TUser>");
+members.set("runCodeExchangeContractTests","Testing.Contracts.ExchangeContracts.Codes");
+members.set("runDeviceCodeExchangeContractTests","Testing.Contracts.ExchangeContracts.Devices");
+for (const prefix of ["CodeExchange","DeviceCodeExchange"]) {
+  mapped.set(prefix+"ContractOptions","Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>");
+  mapped.set(prefix+"ContractServices","Testing.Contracts.ExchangeHandle<TService, TStore>");
+}
+members.set("runTokenRotationContractTests","Testing.Contracts.RotationContracts.Cases");
+mapped.set("TokenRotationContractOptions","Testing.Contracts.RotationFixture<TClient, TUser>");
+mapped.set("TokenRotationContractServices","Testing.Contracts.RotationHandle<TClient, TUser>");
+members.set("runTokenExchangeContractTests","Testing.Contracts.TokenContracts.Exchanges");
+members.set("runDpopTokenStorageContractTests","Testing.Contracts.TokenContracts.SenderBindings");
 members.set("runTokenReaderContractTests","Testing.Contracts.TokenContracts.Readers");
 members.set("runTokenStoreContractTests","Testing.Contracts.TokenContracts.Stores");
 mapped.set("TokenReaderContractFixture","Testing.Contracts.TokenReaderFixture<TClient, TUser>");
