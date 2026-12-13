@@ -528,7 +528,7 @@ for (const [name, member] of Object.entries({
   DEFAULT_MAX_ACCESS_TOKEN_BYTES: "AuthorizationServerOptions<TClient, TUser>.MaxAccessTokenBytes",
   DEFAULT_MAX_ID_TOKEN_BYTES: "AuthorizationServerOptions<TClient, TUser>.MaxIdTokenBytes",
   DEFAULT_MAX_TRANSIENT_AGE_MS: "Identity.ExternalAuthFlow.ExternalAuthFlow",
-  ExchangeOptions: "DirectClient.HandleAuthorizationCallbackAsync",
+  ExchangeOptions: "DirectClient.ExchangeAuthorizationCodeAsync",
   GenerateAuthorizationCodeOptions: "IAuthorizationCodeService<TClient, TUser>.GenerateCodeAsync",
   GenerateSigningKeyOptions: "SigningKey.Generate",
   IntrospectionResponse: "AuthorizationServer<TClient, TUser>.HandleIntrospectionRequestAsync",
@@ -536,7 +536,7 @@ for (const [name, member] of Object.entries({
   LogoutRedirect: "DirectClient.LogoutAsync",
   Pbkdf2VerifierOptions: "Identity.LegacyPasswordVerifier.Pbkdf2",
   PollDeviceTokenOptions: "DirectClient.PollDeviceTokenAsync",
-  RefreshExchangeOptions: "DirectClient.RefreshAsync",
+  RefreshExchangeOptions: "DirectClient.ExchangeRefreshTokenAsync",
   VerifyJwtOptions: "JwsKey.Verify",
   sealJson: "SealKey.Seal",
   unsealJson: "SealKey.Unseal",
@@ -620,6 +620,33 @@ for (const {specifier, name} of symbols) {
   if (!target) throw Error("Unmapped TypeScript export " + specifier + " " + name);
   lines.push("| `" + specifier + "` | `" + name + "` | " + target + " |");
 }
+// The formatted TypeScript class keeps declarations at two spaces and its
+// closing brace at column zero. Reject unknown forms instead of skipping them.
+const directSource = readFileSync("../typescript/src/client/direct-client.ts", "utf8");
+const directBody = /^export class DirectClient [^{]+\{\n([\s\S]*?)^\}/m.exec(directSource)?.[1];
+if (!directBody) throw Error("Cannot find DirectClient declarations");
+const aliases = new Map([
+  ["subscribe", "SessionChanged"], ["fetch", "SendAsync"],
+  ["decodeIdToken", "DecodeUnverifiedIdToken"],
+]);
+const directMembers = new Map<string, string>();
+for (const line of directBody.split("\n")) {
+  if (!/^  [A-Za-z_$]/.test(line) || /^  (?:protected |private |constructor\(|(?:readonly |async |get |set )*#)/.test(line)) continue;
+  const declaration = /^  (?:public )?(?:(async|get) )?([\w$]+)\(/.exec(line);
+  if (!declaration) throw Error("Unrecognized DirectClient declaration: " + line);
+  const [, kind, name] = declaration;
+  const target = aliases.get(name) ?? name[0].toUpperCase() + name.slice(1) + (kind === "get" ? "" : "Async");
+  const prefix = "Udibo.OAuth2.DirectClient." + target;
+  const suffix = kind === "get" ? ".get -> " : name === "subscribe" ? " -> " : "(";
+  if (!api.some(symbol => symbol.replace(/^static /, "").startsWith(prefix + suffix)))
+    throw Error("Missing DirectClient member for " + name);
+  directMembers.set(name, target);
+}
+for (const name of ["login", "getSession", "discover", ...aliases.keys()]) {
+  if (!directMembers.has(name)) throw Error("Expected DirectClient member " + name);
+}
+lines.push("", "## DirectClient members", "", "| TypeScript | C# |", "| --- | --- |");
+for (const [name, target] of directMembers) lines.push("| `" + name + "` | `" + target + "` |");
 const output = lines.join("\n") + "\n";
 if (process.argv.includes("--check")) {
   if (readFileSync("EXPORTS.md", "utf8") !== output) throw Error("Regenerate EXPORTS.md");

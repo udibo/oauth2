@@ -45,15 +45,8 @@ public sealed partial class DirectClient
     internal static JsonElement? OriginalClaims(Secret? original)
     {
         if (original is null) return null;
-        var parts = original.Expose().Split('.', 4);
-        if (parts.Length != 3 || !CryptoProvider.TryDecode(parts[1], out var bytes)) throw InvalidSession();
-        try
-        {
-            var claims = JsonElement.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
-            if (claims.ValueKind != JsonValueKind.Object) throw InvalidSession();
-            return claims;
-        }
-        catch (JsonException) { throw InvalidSession(); }
+        try { return DecodeUnverifiedIdToken(original); }
+        catch (FormatException) { throw InvalidSession(); }
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Complete all waiters with the original store or exchange error.")]

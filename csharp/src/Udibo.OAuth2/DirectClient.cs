@@ -216,12 +216,96 @@ public sealed partial class DirectClient
         this.options = options;
     }
 
+    private sealed record Snapshot(AuthorizationServerEndpoints Endpoints, JsonElement Document, DateTimeOffset? ExpiresAt);
+    private readonly Lock discoveryGate = new();
+    private TaskCompletionSource<Snapshot>? discoveryLoad;
+    private volatile Snapshot? lastDiscovery;
+
+    /// <summary>Public identifier sent with authorization requests.</summary>
+    public string ClientId => options.ClientId;
+    /// <summary>Effective callback address after applying the configured public origin.</summary>
+    public Uri? RedirectUri => callbackUri;
+    /// <summary>Whether the client is configured to send proof-of-possession requests.</summary>
+    public bool UsesDpop => options.ProofKey != null;
+    /// <summary>Last successfully validated issuer document, possibly expired. Reading never starts I/O.</summary>
+    public JsonElement? Metadata => lastDiscovery?.Document;
+    /// <summary>Configured or last discovered authorization endpoint before applying AuthorizationOrigin. Reading never starts I/O.</summary>
+    public Uri? AuthorizationEndpoint => (options.Endpoints ?? lastDiscovery?.Endpoints)?.Authorization;
+    /// <summary>Configured or last discovered logout endpoint. Reading never starts I/O.</summary>
+    public Uri? EndSessionEndpoint => (options.Endpoints ?? lastDiscovery?.Endpoints)?.EndSession;
+
+    /// <summary>Resolve and validate the issuer document using the configured cache. Unavailable when explicit endpoints disable discovery.</summary>
+    public async Task<JsonElement> DiscoverAsync(CancellationToken cancellationToken = default) =>
+        (await DiscoverSnapshotAsync(cancellationToken).ConfigureAwait(false)).Document;
+
+    private Task<Snapshot> DiscoverSnapshotAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (options.Endpoints != null) throw new InvalidOperationException("Explicit endpoints disable discovery.");
+        var now = options.Clock.GetUtcNow().ToUnixTimeMilliseconds();
+        TaskCompletionSource<Snapshot> load;
+        lock (discoveryGate)
+        {
+            if (lastDiscovery is { } snapshot && (snapshot.ExpiresAt == null || snapshot.ExpiresAt.Value.ToUnixTimeMilliseconds() > now))
+                return Task.FromResult(snapshot);
+            if (discoveryLoad != null) return discoveryLoad.Task.WaitAsync(cancellationToken);
+            discoveryLoad = load = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        _ = LoadDiscoveryAsync(load);
+        return load.Task.WaitAsync(cancellationToken);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Deliver the original failure to every waiter.")]
+    private async Task LoadDiscoveryAsync(TaskCompletionSource<Snapshot> load)
+    {
+        try
+        {
+            var entry = await discovery.DiscoverAsync(CancellationToken.None).ConfigureAwait(false);
+            var snapshot = new Snapshot(AuthorizationServerEndpoints.Read(entry.Metadata, options.AllowInsecureEndpoints), entry.Metadata, entry.ExpiresAt);
+            lock (discoveryGate)
+            {
+                lastDiscovery = snapshot;
+                discoveryLoad = null;
+                load.SetResult(snapshot);
+            }
+        }
+        catch (Exception error)
+        {
+            lock (discoveryGate)
+            {
+                discoveryLoad = null;
+                if (error is OperationCanceledException cancelled) load.SetCanceled(cancelled.CancellationToken);
+                else
+                {
+                    load.SetException(error);
+                    _ = load.Task.Exception;
+                }
+            }
+        }
+    }
+
+    /// <summary>Read claims from a token already verified by this client. This method performs no authentication.
+    /// For tokens from other sources call VerifyIdTokenAsync instead.</summary>
+    public static JsonElement DecodeUnverifiedIdToken(Secret idToken)
+    {
+        ArgumentNullException.ThrowIfNull(idToken);
+        var parts = idToken.Expose().Split('.', 4);
+        if (parts.Length != 3 || !CryptoProvider.TryDecode(parts[1], out var bytes)) throw new FormatException("Invalid ID token payload.");
+        try
+        {
+            var claims = JsonElement.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            if (claims.ValueKind != JsonValueKind.Object) throw new FormatException("Invalid ID token payload.");
+            return claims;
+        }
+        catch (JsonException e) { throw new FormatException("Invalid ID token payload.", e); }
+    }
+
     private async Task<(AuthorizationServerEndpoints Endpoints, JsonElement? Metadata)> ResolveAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (options.Endpoints is { } endpoints) return (endpoints, null);
-        var entry = await discovery.DiscoverAsync(cancellationToken).ConfigureAwait(false);
-        return (AuthorizationServerEndpoints.Read(entry.Metadata, options.AllowInsecureEndpoints), entry.Metadata);
+        var snapshot = await DiscoverSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        return (snapshot.Endpoints, snapshot.Document);
     }
 
     /// <summary>Builds an authorization code redirect and stores a single-use PKCE verifier.</summary>
