@@ -17,6 +17,10 @@ Fuzzer.LibFuzzer.Run(bytes =>
     string input = Encoding.UTF8.GetString(bytes);
     switch (target)
     {
+        case "passkeys":
+            try { _ = Udibo.OAuth2.Identity.AuthenticatorData.Parse(bytes); } catch (FormatException) { }
+            try { _ = Udibo.OAuth2.Identity.PasskeyCbor.Map(bytes, false); } catch (FormatException) { }
+            break;
         case "phc":
             if (input != Secret.Placeholder) _ = Udibo.OAuth2.Identity.PhcHash.Parse(new Secret(input));
             break;
