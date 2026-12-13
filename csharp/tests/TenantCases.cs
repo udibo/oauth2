@@ -113,6 +113,23 @@ public sealed class TenantCases
     }
 
     [Fact]
+    public void TenantDiagnosticsOnlyReportPositionsAndCounts()
+    {
+        const string report = """
+            {"testResults":[{"assertionResults":[
+              {"ancestorTitles":["Udibo Identity tenant contract"],"fullName":"first","status":"passed"},
+              {"ancestorTitles":["Udibo Identity tenant contract"],"fullName":"sensitive","status":"failed","failureMessages":["sensitive"]}
+            ]}]}
+            """;
+        var failure = Assert.Throws<InvalidDataException>(() => TenantContract.CheckReport(1, report));
+        Assert.Contains("[2]", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("sensitive", failure.ToString(), StringComparison.Ordinal);
+        var malformed = Assert.Throws<InvalidDataException>(() => TenantContract.CheckReport(1, "sensitive"));
+        Assert.DoesNotContain("sensitive", malformed.ToString(), StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => TenantContract.CheckReport(0, "{}"));
+    }
+
+    [Fact]
     public async Task SharedTenantContractAsync()
     {
         using var tenant = new FakeTenant();

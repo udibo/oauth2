@@ -92,13 +92,28 @@ internal static class TenantContract
             finally { if (!process.HasExited) process.Kill(true); }
             await app.StopAsync(ct).ConfigureAwait(false);
             await Task.WhenAll(output, errors).ConfigureAwait(false);
-            if (process.ExitCode != 0) throw new InvalidOperationException($"The shared tenant suite failed (exit {process.ExitCode}). Output may contain credentials and was discarded.");
-            var summary = JsonNode.Parse(await File.ReadAllTextAsync(report, ct).ConfigureAwait(false))!;
-            var cases = summary["testResults"]!.AsArray().SelectMany(file => file!["assertionResults"]!.AsArray())
-                .Where(row => row!["ancestorTitles"] is JsonArray { Count: > 0 } names && (string?)names[0] == "Udibo Identity tenant contract").ToArray();
-            if (cases.Any(row => (string?)row!["status"] != "passed") || cases.Select(row => (string?)row!["fullName"]).Distinct(StringComparer.Ordinal).Count() < 92)
-                throw new InvalidOperationException("Incomplete tenant contract suite.");
+            CheckReport(process.ExitCode, await File.ReadAllTextAsync(report, ct).ConfigureAwait(false));
         }
         finally { File.Delete(report); }
+    }
+
+    // Never echo Vitest names, assertion messages or raw process output. They may contain credentials.
+    internal static void CheckReport(int exitCode, string report)
+    {
+        try
+        {
+            var summary = JsonNode.Parse(report);
+            if (summary?["testResults"] is JsonArray files)
+            {
+                var cases = files.SelectMany(file => file?["assertionResults"]?.AsArray() ?? throw new InvalidOperationException())
+                    .Where(row => row?["ancestorTitles"] is JsonArray { Count: > 0 } names && (string?)names[0] == "Udibo Identity tenant contract").ToArray();
+                var failed = Enumerable.Range(1, cases.Length).Where(i => (string?)cases[i - 1]!["status"] != "passed").ToArray();
+                var distinct = cases.Select(row => (string?)row!["fullName"]).Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.Ordinal).Count();
+                if (exitCode == 0 && failed.Length == 0 && distinct >= 92) return;
+                throw new InvalidDataException($"Tenant suite exited {exitCode} with {distinct} distinct cases. Non-passing positions (one-based) [{string.Join(", ", failed)}].");
+            }
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException or ArgumentException) { }
+        throw new InvalidDataException($"Tenant suite exited {exitCode} without a readable test report.");
     }
 }
