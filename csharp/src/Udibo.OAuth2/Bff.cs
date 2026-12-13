@@ -5,8 +5,39 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Udibo.OAuth2;
+
+/// <summary>Browser-facing session snapshot. Contains only the user profile, expiration delay and logout path.</summary>
+public sealed class BffSessionState
+{
+    internal BffSessionState(SessionData? data, string logoutPath, TimeProvider clock)
+    {
+        if (data == null) return;
+        IsAuthenticated = true;
+        profile = data.User;
+        LogoutPath = logoutPath;
+        if (data.Tokens.AccessTokenExpiresAt is { } end)
+            SessionExpiresIn = Math.Max(0, (long)Math.Round((end - clock.GetUtcNow()).TotalSeconds, MidpointRounding.AwayFromZero));
+    }
+    private readonly JsonObject? profile;
+    /// <summary>Whether an active session exists.</summary>
+    [JsonPropertyName("isAuthenticated")]
+    public bool IsAuthenticated { get; }
+    /// <summary>A detached copy of the application-supplied user profile when available.</summary>
+    [JsonPropertyName("user")]
+    public JsonObject? User => profile?.DeepClone().AsObject();
+    /// <summary>Seconds until the current access token expires, or null if unknown.</summary>
+    [JsonPropertyName("sessionExpiresIn")]
+    public long? SessionExpiresIn { get; }
+    /// <summary>The local logout path for an authenticated browser.</summary>
+    [JsonPropertyName("logoutUrl")]
+    public string? LogoutPath { get; }
+}
+
+[JsonSerializable(typeof(BffSessionState))]
+internal sealed partial class BffJsonContext : JsonSerializerContext;
 
 /// <summary>Distinct absolute paths on the trusted application origin.</summary>
 public sealed record BffPaths
@@ -52,7 +83,7 @@ public sealed record BffCallbackError(ErrorCode Code, string Description)
 public sealed class SessionCookieTooLargeException : Exception
 {
     /// <summary>Report the encoded name and value length in bytes, without retaining the cookie.</summary>
-    public SessionCookieTooLargeException(int size, int limit) : base("The session cookie exceeds the browser storage limit. Use a stateful session store.")
+    public SessionCookieTooLargeException(int size, int limit) : base(FormattableString.Invariant($"The {size}-byte session cookie exceeds the {limit}-byte limit. Use a stateful session store."))
     {
         Size = size;
         Limit = limit;
@@ -296,11 +327,12 @@ public sealed partial class Bff
     }
     private bool MissingCsrf(HttpRequestMessage request, Secret? cookie) => options.CsrfEnabled && cookie is not null &&
         (!request.Headers.TryGetValues(options.CsrfHeader, out var values) || !values.Any(v => !string.IsNullOrWhiteSpace(v) && (options.CsrfValue == null || options.CsrfValue == v)));
-    /// <summary>Read the session for server rendering. Never serialize its credentials into the page.</summary>
-    public Task<SessionData?> ReadSessionAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    /// <summary>Read the same profile and expiry information as the session route for private, uncached server rendering.</summary>
+    public async Task<BffSessionState> ReadSessionAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return ReadAsync(Cookie(request), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new(await ReadAsync(Cookie(request), cancellationToken).ConfigureAwait(false), Paths.Logout, options.Clock);
     }
     private async Task<SessionData?> ReadAsync(Secret? cookie, CancellationToken ct)
     {
@@ -335,15 +367,8 @@ public sealed partial class Bff
                 var cookie = Cookie(request);
                 if (MissingCsrf(request, cookie)) return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
                 var data = await ReadAsync(cookie, cancellationToken).ConfigureAwait(false);
-                var answer = new JsonObject
-                {
-                    ["isAuthenticated"] = data != null,
-                    ["user"] = data?.User,
-                    ["logoutUrl"] = data == null ? null : Paths.Logout,
-                    ["sessionExpiresIn"] = null
-                };
-                if (data?.Tokens.AccessTokenExpiresAt is { } end) answer["sessionExpiresIn"] = Math.Max(0, (long)Math.Round((end - options.Clock.GetUtcNow()).TotalSeconds, MidpointRounding.AwayFromZero));
-                var result = Json(answer);
+                var state = new BffSessionState(data, Paths.Logout, options.Clock);
+                var result = Json(JsonSerializer.SerializeToNode(state, BffJsonContext.Default.BffSessionState)!.AsObject());
                 if (data == null && cookie is not null) BffCookies.Write(result, cookieName, options.Cookie, null, null);
                 return result;
             }

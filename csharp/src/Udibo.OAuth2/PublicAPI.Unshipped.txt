@@ -1425,7 +1425,6 @@ override Udibo.OAuth2.BffOptions.GetHashCode() -> int
 override Udibo.OAuth2.BffOptions.ToString() -> string!
 static Udibo.OAuth2.BffOptions.operator !=(Udibo.OAuth2.BffOptions? left, Udibo.OAuth2.BffOptions? right) -> bool
 static Udibo.OAuth2.BffOptions.operator ==(Udibo.OAuth2.BffOptions? left, Udibo.OAuth2.BffOptions? right) -> bool
-Udibo.OAuth2.Bff.ReadSessionAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.SessionData?>!
 Udibo.OAuth2.BffOptions.AuthorizationParameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
 Udibo.OAuth2.BffOptions.AuthorizationParameters.init -> void
 Udibo.OAuth2.BffOptions.CsrfValue.get -> string?
@@ -1664,3 +1663,9 @@ Udibo.OAuth2.SessionCookieTooLargeException
 Udibo.OAuth2.SessionCookieTooLargeException.Limit.get -> int
 Udibo.OAuth2.SessionCookieTooLargeException.SessionCookieTooLargeException(int size, int limit) -> void
 Udibo.OAuth2.SessionCookieTooLargeException.Size.get -> int
+Udibo.OAuth2.Bff.ReadSessionAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.BffSessionState!>!
+Udibo.OAuth2.BffSessionState
+Udibo.OAuth2.BffSessionState.IsAuthenticated.get -> bool
+Udibo.OAuth2.BffSessionState.LogoutPath.get -> string?
+Udibo.OAuth2.BffSessionState.SessionExpiresIn.get -> long?
+Udibo.OAuth2.BffSessionState.User.get -> System.Text.Json.Nodes.JsonObject?

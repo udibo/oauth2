@@ -252,7 +252,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `LogoutOptions` | Pending |
 | `@udibo/oauth2/client` | `LogoutRedirect` | Pending |
 | `@udibo/oauth2/client` | `OAuth2Client` | Pending |
-| `@udibo/oauth2/client` | `SessionState` | Pending |
+| `@udibo/oauth2/client` | `SessionState` | BffSessionState |
 | `@udibo/oauth2/client` | `SIGNED_OUT` | Pending |
 | `@udibo/oauth2/client` | `UserInfoClaims` | Pending |
 | `@udibo/oauth2/client` | `BffClient` | Pending |

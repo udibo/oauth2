@@ -147,9 +147,11 @@ public sealed partial class Bff
         var next = lease != null
             ? await lease.UpdateAsync(replacement, ct).ConfigureAwait(false)
             : await options.Sessions.UpdateAsync(cookie, replacement, ct).ConfigureAwait(false);
-        if (next.Expose().Length == 0 || cookieName.Length + 1 + Uri.EscapeDataString(next.Expose()).Length > 3900)
+        var size = cookieName.Length + 1 + Uri.EscapeDataString(next.Expose()).Length;
+        if (next.Expose().Length == 0 || size > 3900)
         {
             await options.Sessions.DestroyAsync(next, CancellationToken.None).ConfigureAwait(false);
+            if (size > 3900) throw new SessionCookieTooLargeException(size, 3900);
             throw new InvalidOperationException("Invalid updated session cookie.");
         }
         return new(next, replacement);

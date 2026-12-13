@@ -91,7 +91,7 @@ public sealed class BffConfiguration
         Assert.Equal("/start?return_to=%2Fhome", limited.LoginContinuation("/long"));
         var bff = new Bff(Valid);
         using var request = new HttpRequestMessage(HttpMethod.Get, Valid.Origin);
-        Assert.Null(await bff.ReadSessionAsync(request, TestContext.Current.CancellationToken));
+        Assert.False((await bff.ReadSessionAsync(request, TestContext.Current.CancellationToken)).IsAuthenticated);
         using var response = await bff.HandleAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }
