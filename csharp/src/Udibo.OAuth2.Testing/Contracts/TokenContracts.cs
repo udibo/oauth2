@@ -28,6 +28,15 @@ public sealed record TokenStoreFixture<TClient, TUser>(IAuthorizationCodeTokenSt
     TClient Client, TClient OtherClient, TUser User, TUser OtherUser, ManualClock Clock, Func<Task>? Cleanup = null)
     where TClient : class, IClient where TUser : class, IUser;
 
+/// <summary>Basic token storage fixture for delegation and sender binding checks.</summary>
+/// <param name="Store">Token persistence under test.</param>
+/// <param name="Client">Subject client.</param>
+/// <param name="User">Resource owner.</param>
+/// <param name="OtherClient">Distinct acting client required only for exchange tests.</param>
+/// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
+public sealed record BindingFixture<TClient, TUser>(ITokenStore<TClient, TUser> Store, TClient Client, TUser User, TClient? OtherClient = null, Func<Task>? Cleanup = null)
+    where TClient : class, IClient where TUser : class, IUser;
+
 /// <summary>Shared token reader and persistence contracts. An implementation ignoring client or verifier checks fails closed here.</summary>
 public static class TokenContracts
 {
@@ -239,6 +248,105 @@ public static class TokenContracts
         ]);
     }
 
+    /// <summary>Checks sender binding during access, refresh and revoked lookups.</summary>
+    public static IReadOnlyList<ContractCase> SenderBindings<TClient, TUser>(Func<CancellationToken, Task<BindingFixture<TClient, TUser>>> create)
+        where TClient : class, IClient where TUser : class, IUser
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        ContractCase Case(string tag, string rule, bool bound) => new(tag, rule, async ct =>
+        {
+            var f = await create(ct).ConfigureAwait(false);
+            try { await new BindingScenario<TClient, TUser>(f, ct).BindingKeyAsync(bound).ConfigureAwait(false); }
+            finally { if (f.Cleanup != null) await f.Cleanup().ConfigureAwait(false); }
+        });
+        return Array.AsReadOnly<ContractCase>([
+            Case("[contract:dpop-token-storage/keeps-bound-tokens-confirmation-through]","Keeps a bound token's confirmation through every read",true),
+            Case("[contract:dpop-token-storage/reads-token-saved-without-confirmation]","Reads a token saved without a confirmation back without one",false)]);
+    }
+
+    /// <summary>Checks actor chains and directional, recursive revocation of exchanged tokens.</summary>
+    public static IReadOnlyList<ContractCase> Exchanges<TClient, TUser>(Func<CancellationToken, Task<BindingFixture<TClient, TUser>>> create)
+        where TClient : class, IClient where TUser : class, IUser
+    {
+        ArgumentNullException.ThrowIfNull(create);
+        ContractCase Case(string tag, string rule, Func<BindingScenario<TClient, TUser>, Task> run) => new(tag, rule, async ct =>
+        {
+            var f = await create(ct).ConfigureAwait(false);
+            try
+            {
+                Check(f.OtherClient != null && f.Client.Id != f.OtherClient.Id);
+                await run(new BindingScenario<TClient, TUser>(f, ct)).ConfigureAwait(false);
+            }
+            finally { if (f.Cleanup != null) await f.Cleanup().ConfigureAwait(false); }
+        });
+        return Array.AsReadOnly<ContractCase>([
+            Case("[contract:token-exchange/round-trips-nested-actor-chain]","Round-trips a nested actor chain and the exchange link",s=>s.ActorAsync(true)),
+            Case("[contract:token-exchange/leaves-token-saved-without-actor]","Leaves a token saved without an actor without one",s=>s.ActorAsync(false)),
+            Case("[contract:token-exchange/ends-exchanged-tokens-recursively-subject]","Ends exchanged tokens, recursively, when the subject is revoked",s=>s.CascadeAsync(true)),
+            Case("[contract:token-exchange/keeps-subject-exchanged-token-revoked]","Keeps the subject when an exchanged token is revoked",s=>s.CascadeAsync(false))]);
+    }
+
+
+    private sealed class BindingScenario<TClient, TUser>(BindingFixture<TClient, TUser> f, CancellationToken ct)
+        where TClient : class, IClient where TUser : class, IUser
+    {
+        private ITokenStore<TClient, TUser> Store => f.Store;
+        private static string Id() => Guid.NewGuid().ToString("N");
+        private Token<TClient, TUser> NewAccess() => new(new(Id()), f.Client, f.User);
+        private Task<Token<TClient, TUser>?> ReadAsync(Token<TClient, TUser> t) => Store.GetTokenAsync(t.AccessToken.Expose(), ct);
+        internal async Task BindingKeyAsync(bool bound)
+        {
+            TokenConfirmation? confirmation = bound ? new("0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I") : null;
+            var token = new Token<TClient, TUser>(new(Id()), f.Client, f.User) { Confirmation = confirmation };
+            var pair = new RefreshToken<TClient, TUser>(token, new(Id()));
+            await Store.SaveRefreshTokenAsync(pair, ct).ConfigureAwait(false);
+            var access = await ReadAsync(token).ConfigureAwait(false);
+            var refresh = await Store.GetRefreshTokenAsync(pair.Credential.Expose(), ct).ConfigureAwait(false);
+            Check(access != null && access.Confirmation == confirmation && refresh != null && refresh.Token.Confirmation == confirmation);
+            Check(await Store.RevokeAsync(pair.Credential.Expose(), TokenTypeHint.RefreshToken, ct).ConfigureAwait(false));
+            var revoked = await Store.GetRevokedRefreshTokenAsync(pair.Credential.Expose(), ct).ConfigureAwait(false);
+            Check(revoked != null && revoked.Token.Confirmation == confirmation);
+        }
+        private static string ParentHash(Secret secret)
+        {
+            byte[] bytes = System.Text.Encoding.UTF8.GetBytes(secret.Expose());
+            try { return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes)); }
+            finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
+        }
+        private async Task<Token<TClient, TUser>> ChildAsync(Token<TClient, TUser> parent, ActorClaim actor)
+        {
+            var child = new Token<TClient, TUser>(new(Id()), f.OtherClient!, f.User) { Actor = actor, ExchangedFrom = ParentHash(parent.AccessToken) };
+            await Store.SaveAsync(child, ct).ConfigureAwait(false);
+            var read = await ReadAsync(child).ConfigureAwait(false);
+            Check(read != null && read.Actor == actor && read.ExchangedFrom == child.ExchangedFrom);
+            return child;
+        }
+        internal async Task ActorAsync(bool delegated)
+        {
+            var parent = NewAccess();
+            await Store.SaveAsync(parent, ct).ConfigureAwait(false);
+            if (delegated) await ChildAsync(parent, new(f.OtherClient!.Id, f.OtherClient.Id, new("earlier", "earlier-client"))).ConfigureAwait(false);
+            else
+            {
+                var read = await ReadAsync(parent).ConfigureAwait(false);
+                Check(read != null && read.Actor == null && read.ExchangedFrom == null);
+            }
+        }
+        internal async Task CascadeAsync(bool source)
+        {
+            var parent = NewAccess();
+            await Store.SaveAsync(parent, ct).ConfigureAwait(false);
+            var actor = new ActorClaim(f.OtherClient!.Id, f.OtherClient.Id);
+            var child = await ChildAsync(parent, actor).ConfigureAwait(false);
+            var second = await ChildAsync(child, actor).ConfigureAwait(false);
+            var third = await ChildAsync(second, actor).ConfigureAwait(false);
+            Check(await Store.RevokeAsync((source ? parent : child).AccessToken.Expose(), TokenTypeHint.AccessToken, ct).ConfigureAwait(false));
+            foreach (var link in new[] { child, second, third }) Check(await ReadAsync(link).ConfigureAwait(false) == null);
+            var result = await ReadAsync(parent).ConfigureAwait(false);
+            Check(source ? result == null : result != null && result.AccessToken.Matches(parent.AccessToken));
+        }
+
+    }
     private enum Replay { ForeignClient, CorrectClient, RotatedClient, RequireClient, WrongVerifier, CorrectVerifier, Mixed, Missing, Authenticated, RotatedVerifier, RequireVerifier }
     private sealed class Scenario<TClient, TUser>(TokenStoreFixture<TClient, TUser> f, CancellationToken ct)
         where TClient : class, IClient where TUser : class, IUser
@@ -371,7 +479,7 @@ public static class TokenContracts
         internal async Task UnknownCodeAsync() => Check(!await ReplayAsync().ConfigureAwait(false));
         internal async Task CodeAsync(bool rotate)
         {
-            var single = await Store.SaveAsync(NewAccess(grant: code), ct).ConfigureAwait(false);
+            var single = rotate ? null : await Store.SaveAsync(NewAccess(grant: code), ct).ConfigureAwait(false);
             var first = await SaveAsync(NewPair(grant: code)).ConfigureAwait(false);
             var second = await SaveAsync(NewPair(Id(), grant: code)).ConfigureAwait(false);
             var other = await SaveAsync(NewPair(Id(), grant: new(Id()))).ConfigureAwait(false);
@@ -383,7 +491,7 @@ public static class TokenContracts
             }
             await LiveAsync(first, true).ConfigureAwait(false);
             Check(await ReplayAsync(rotate ? f.Client : null).ConfigureAwait(false));
-            Check(await ReadAsync(single).ConfigureAwait(false) == null);
+            if (single != null) Check(await ReadAsync(single).ConfigureAwait(false) == null);
             Check(!await Rotation.HasLiveRefreshTokenAsync(family, ct).ConfigureAwait(false));
             await LiveAsync(first, false).ConfigureAwait(false);
             await LiveAsync(second, false).ConfigureAwait(false);
