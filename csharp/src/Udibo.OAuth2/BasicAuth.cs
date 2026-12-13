@@ -34,6 +34,12 @@ public sealed class BasicAuth
     /// <summary>Reads a Basic header or returns null when its syntax is invalid.</summary>
     public static BasicAuth? ParseOrNull(string? authorization) => ParseOrNull(authorization, out _);
 
+    /// <summary>Reads an OAuth client credential or throws a local invalid_client error.
+    /// Parsing does not authenticate the client.</summary>
+    public static BasicAuth Parse(string? authorization) =>
+        ParseOrNull(authorization, out var failure) ?? throw new OAuth2Exception(ErrorCode.InvalidClient,
+            new() { Message = string.IsNullOrEmpty(authorization) ? "authorization header required" : failure });
+
     internal static BasicAuth? ParseOrNull(string? authorization, out string failure)
     {
         failure = "unsupported authorization header";

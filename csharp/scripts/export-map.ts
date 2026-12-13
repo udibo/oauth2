@@ -474,6 +474,21 @@ for (const name of platform.keys())
 members.set("DEFAULT_MAX_RETURN_TO_LENGTH", "RedirectUris.DefaultMaxReturnToLength");
 for (const name of ["safeReturnTo", "SafeReturnToOptions"]) members.set(name, "RedirectUris.SafeReturnTo");
 for (const name of ["loginContinuation", "LoginContinuationOptions"]) members.set(name, "RedirectUris.LoginContinuation");
+for (const [name, member] of Object.entries({
+  CODE_VERIFIER_MIN_LENGTH: "Pkce.MinVerifierLength",
+  CODE_VERIFIER_MAX_LENGTH: "Pkce.MaxVerifierLength",
+  CODE_VERIFIER_PATTERN: "Pkce.IsValidVerifier",
+  validateCodeChallenge: "Pkce.IsValidChallenge",
+  generateState: "Pkce.GenerateState",
+  isGrantType: "GrantType.TryParse",
+  parseBasicAuth: "BasicAuth.Parse",
+  publicSuffixListInfo: "PublicSuffixList.Source",
+  IsPublicSuffix: "PublicSuffixList.IsPublicSuffix",
+  ChallengeMethod: "AuthorizationCodeGrant.ChallengeMethods",
+  ChallengeMethods: "AuthorizationCodeGrant.ChallengeMethods",
+  challengeMethods: "AuthorizationCodeGrant.ChallengeMethods",
+  getChallengeMethod: "AuthorizationCodeGrant.ChallengeMethods",
+})) members.set(name, member);
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

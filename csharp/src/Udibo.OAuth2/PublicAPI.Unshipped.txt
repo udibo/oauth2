@@ -1669,3 +1669,14 @@ Udibo.OAuth2.BffSessionState.IsAuthenticated.get -> bool
 Udibo.OAuth2.BffSessionState.LogoutPath.get -> string?
 Udibo.OAuth2.BffSessionState.SessionExpiresIn.get -> long?
 Udibo.OAuth2.BffSessionState.User.get -> System.Text.Json.Nodes.JsonObject?
+const Udibo.OAuth2.Pkce.MaxVerifierLength = 128 -> int
+const Udibo.OAuth2.Pkce.MinVerifierLength = 43 -> int
+static Udibo.OAuth2.BasicAuth.Parse(string? authorization) -> Udibo.OAuth2.BasicAuth!
+static Udibo.OAuth2.GrantType.TryParse(string? text, out Udibo.OAuth2.GrantType grant) -> bool
+static Udibo.OAuth2.Pkce.GenerateState() -> string!
+static Udibo.OAuth2.Pkce.IsValidChallenge(string? challenge, string? method = null) -> bool
+static Udibo.OAuth2.PublicSuffixList.Retrieved.get -> System.DateOnly
+static Udibo.OAuth2.PublicSuffixList.RuleCount.get -> int
+static Udibo.OAuth2.PublicSuffixList.Sha256.get -> string!
+static Udibo.OAuth2.PublicSuffixList.Source.get -> System.Uri!
+static Udibo.OAuth2.Pkce.Verify(Udibo.OAuth2.Secret! verifier, string! challenge, string! method) -> bool

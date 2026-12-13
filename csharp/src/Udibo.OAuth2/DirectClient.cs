@@ -153,7 +153,7 @@ public sealed partial class DirectClient
             }
         var (endpoints, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
         var endpoint = endpoints.Authorization ?? throw EndpointHttp.Invalid("Missing authorization endpoint.");
-        var state = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
+        var state = Pkce.GenerateState();
         var verifier = Pkce.GenerateVerifier();
         var scope = login?.Scope ?? options.Scope;
         var fields = new List<KeyValuePair<string, string>>();
