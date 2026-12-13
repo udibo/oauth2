@@ -22,3 +22,63 @@ ML-DSA-87 keys, signed with a nil digest and verified with public keys
 reloaded from DER. Calling PKey#oid on the 65 key raised ArgumentError.
 Feature detection must exercise signing and verification. This probe does
 not establish JOSE support or enable an algorithm by default.
+
+## JOSE
+
+The signing set follows TypeScript's `server/signing-keys.ts`. ES256 and
+RS256 are portable. Requesting an ML-DSA algorithm explicitly imports its
+32-byte seed using PKCS#8 and verifies a signature against its public half.
+A missing provider rejects configuration. The resource profile additionally
+supports ES384, ES512, RS384, RS512 and the three RSA-PSS variants. The
+algorithm argument comes from trusted configuration. Generic JWT checks
+do not establish issuer, audience, subject or token use.
+
+Private JWK JSON and compact tokens use Secret. Public exports select only
+the required key fields and public metadata. RSA size is measured in bits.
+The OpenSSL adapter converts ECDSA integer pairs between DER and JOSE's
+fixed-width encoding.
+
+## URI handling
+
+Ruby's URI parser does not preserve every spelling allowed by RFC 3986.
+Resource indicators therefore use a syntax check and retain the exact input.
+Loopback comparison reads the raw authority and permits only a canonical
+decimal port to differ. Wildcard redirects require an explicit public suffix
+checker. The optional checker uses the TypeScript ICANN and private suffix
+snapshot. Regenerate it with `ruby scripts/public_suffix.rb`.
+
+SimpleIDN supplies Punycode conversion for wildcard hosts. Ruby rejects
+control characters and non-round-tripping A-labels. The wildcard matcher
+currently requires an ASCII URI and compares paths as written. Full WHATWG
+normalization beyond the shared vectors remains pending in #711.
+
+## Direct client
+
+A DirectClient holds one session. A mutex protects one-time state consumption
+and credential replacement. Requests through the same session serialize,
+including refresh. Discovery caches can be shared across sessions. The
+transport limits concurrent workers and joins each with a deadline covering
+DNS, connect, headers and body. Net::HTTP receives the checked address
+through ipaddr, so TLS still checks the original hostname.
+
+The client harness enables HTTP and private networks for the local runner.
+Production callers must enable each separately. Device polling currently
+performs one grant request per call. Automatic scheduling, pluggable session
+storage and the remaining client methods are pending.
+
+## Resource and authorization servers
+
+| Decision | Reason |
+| --- | --- |
+| ResourceServer authenticates a Request or yields the token to a block | A block can return the application response without exposing credentials to Rack environment keys. |
+| AuthorizationServer resolves services and grant slots in its constructor | A missing code exchange, device exchange or rotation operation fails before traffic reaches the server. |
+| Client authentication returns a client and method pair | A registration can allow Basic and POST. Replay and public client checks depend on how this request authenticated. |
+| A login callback returns a decision with string keys | Claim names and the difference between omitted and explicit fields survive the application boundary. |
+| An extra grant maps its unique grant type to a callable | It receives the authenticated client, authentication method and parameters, and supplies a user for the same issuance pipeline. |
+| The HTTP boundary uses generated protocol tables | The gem works outside this repository. CI checks the tables against the shared YAML files. |
+| Both harnesses use a loopback Puma listener inside Minitest | The Node runner exercises the real Rack adapter and its work counts towards Ruby coverage. |
+
+The server harness refuses deterministic randomness and unsupported seed
+options. The current implementation serves the shared server scenarios.
+Custom endpoint paths, framework integration and the full set of provider
+extension points still need work. The in-memory stores are test doubles.

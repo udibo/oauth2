@@ -13,3 +13,18 @@ From this directory use Ruby 3.4+ and Bundler 4.1.2.
 - Use shared vectors and spec cases for behavior. Record outstanding files
   in [VECTORS.md](VECTORS.md). Keep secret material out of assertion messages.
 - The owner controls release activation. Never publish or tag manually.
+
+## Client conformance
+
+Install the shared runner with `cd ../conformance/runner && pnpm install --frozen-lockfile --ignore-scripts`.
+From Ruby, `bundle exec ruby -Itest test/client_suite_test.rb` runs the shared
+client suite against a local Puma server. The coverage run includes this
+test in-process. Run `bash scripts/client-cross.sh` after installing the
+TypeScript dependencies to exercise the Ruby client against TypeScript.
+Use `bundle exec ruby conformance/client.rb --port 0` for a standalone harness.
+
+Use `bundle exec ruby -Itest test/server_suite_test.rb` for the shared
+server cases and `bash scripts/server-cross.sh` for the TypeScript client
+against Ruby. Run `bundle exec ruby scripts/protocol.rb --check` after
+changes to defaults, metadata, errors or endpoints. Start the standalone
+server harness with `bundle exec ruby conformance/server.rb --port 0`.
