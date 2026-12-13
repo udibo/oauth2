@@ -1,9 +1,15 @@
 import unittest
-from release import Commit, plan, with_entry
+from release import Commit, shipped, plan, with_entry
 from datetime import UTC, datetime
 
 
 class Planner(unittest.TestCase):
+    def test_adapter(self):
+        for path in ("examples/routes.php", "src/ResourceMiddleware.php", "composer.json", "README.md", "LICENSE"):
+            self.assertTrue(shipped("php/laravel/" + path))
+            self.assertTrue(shipped("php/symfony/" + path))
+        self.assertFalse(shipped("php/laravel/tests/LaravelTest.php"))
+
     def test_versions(self):
         last = (0, 1, 0)
         for subject, version in [

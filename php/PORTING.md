@@ -463,3 +463,21 @@ and validation. The metadata test evaluates the full condition matrix in
 | Combine the durable request cases with one clearing policy (rule 20). | Independent connections do not determine whether clear removes all requests or just expired ones. |
 | Use issuer-relative metadata in the in-process server and normalize both sides of the authorization endpoint comparison with PSR-17 (rules 17 and 24). | The fixture exercises DirectClient discovery under a path and accepts equivalent host case and default port representations. Explicit endpoint overrides still take precedence. |
 | Inject CryptoSafeEngine for generated BFF fixture credentials (rule 24). | Each test can supply its own source and production defaults use the system generator. |
+| Accept one permission or a list on PermissionClient and copy each list entry. | PHP references can otherwise change the requested names during a transport callback. The result exposes a fresh stdClass from results() to preserve numeric names and prevent mutation. |
+| Map permission-check failures to upstream exceptions (rules 8 and 14). | The HTTP status determines the error even when closing a rejected response fails. A stalled body is temporary, while an oversized or malformed answer cannot authorize access. |
+| Use a PSR-18 client and PSR-15 handler on one FakeTenant fixture (rules 13 and 17). | Inject a PSR-17 factory and clock. Ordinary PHP named arguments replace seed option bags. addApplication supplies the default code and refresh grants. addClient respects an explicit ClientRegistration, including no grants. |
+| Run the reference tenant contract inside the PHPUnit coverage process (rules 20 and 27). | A private Unix socket carries fixture operations and PSR messages between the unchanged Vitest cases and PHP. A missing case, skip or failed process fails PHP CI. No browser or network listener is needed. |
+| Publish TenantContract as 92 independent PHPUnit methods (rule 20). | A fixture interface provides the application credentials, ClientHttp and named seeding operations. Each test creates its own fixture and releases it through PHPUnit After. Credential fields use Secret and TokenBundle (rule 14). |
+| Separate optional permission deregistration into PermissionDeregistrationFixtureInterface (rule 2). | Applications without permission lifecycle controls skip that case. The bundled fixture implements it and CI requires all 92 cases. |
+| Keep the optional HttpFoundation conversion shared between the adapters (rule 17). | Both use Symfony messages. The application provides the PSR-17 factory and installs symfony/psr-http-message-bridge. The core has no runtime dependency on Symfony or a PSR-7 implementation. |
+| Resolve Laravel PSR-15 handlers by a fixed container binding on each invocation. | Rules 17 and 22. Route metadata can be cached and a long-lived router need not retain the handler. Adapter tags use Composer self.version to pair with the tested core. |
+| Bind named Symfony handlers at container compilation. Use a stateless firewall and a principal with a user or client prefix. | Rules 14 and 17. The principal distinguishes client credentials from users without copying the access token into the security token or session. |
+| Restore the raw query and the Content-Type header after conversion. | The framework query bag loses dotted and repeated fields. Suppressing eager JSON parsing preserves a seekable body and lets each endpoint enforce its own size cap. |
+| Keep the PSR response cache directives and SameSite spelling. | HttpFoundation normally adds private to no-store and lowercases SameSite. Cookies use the framework's name, domain and path key. A later cookie with the same key replaces an earlier one. |
+
+- Rule 26. In Symfony 7.4.26 the URL matcher can reject a malformed proxy
+  path before the BFF receives the request. The bundle checks proxy.prefix
+  on kernel.request before routing, using the core proxy path validator.
+  On a dedicated kernel only, malformed paths select the configured BFF
+  controller without sending a response. The firewall and BFF decide the
+  outcome in order (CSRF, session, then path). Valid paths route normally.

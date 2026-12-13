@@ -7,8 +7,8 @@ The release workflow refuses a development path dependency.
 
 ## Owner setup
 
-1. Create the read-only udibo/oauth2-php mirror, and separate mirrors for each
-   framework adapter when it ships. Set PHP_MIRROR_TOKEN to a mirror-only
+1. Create the read-only udibo/oauth2-php, udibo/oauth2-laravel-php and
+   udibo/oauth2-symfony-php mirrors. Set PHP_MIRROR_TOKEN to a mirror-only
    contents-write credential in a protected php-release environment restricted
    to main and php/v* tags. Allow the source workflow to commit and tag main.
 2. Claim the udibo vendor on Packagist and connect the mirror for automatic
@@ -33,3 +33,10 @@ Fixes, dependency updates, performance changes and reverts bump patch.
 A prepared higher version, changelog and skill pin take precedence. The
 workflow commits the release, tags php/vX.Y.Z, splits history and creates
 a GitHub release. Never publish or push release tags by hand.
+
+The core and adapter mirrors receive the same plain tag. Each adapter
+requires the core through Composer's self.version constraint so the
+tested pair resolves together. Connect each mirror to Packagist and
+grant the mirror token write access to each before enabling releases.
+Run `bash php/scripts/split.sh HEAD "" laravel` to verify the adapter split locally.
+Use the same command with symfony in place of laravel to verify the bundle.

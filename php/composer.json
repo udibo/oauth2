@@ -25,6 +25,7 @@
         "psr/http-server-middleware": "^1.0"
     },
     "suggest": {
+        "symfony/psr-http-message-bridge": "Install for the optional HttpFoundation bridge used by Laravel and Symfony",
         "react/http": "Install react/http and nyholm/psr7 for the local idp dev command",
         "nyholm/psr7": "PSR-17 factories for idp dev only",
         "ext-ffi": "Optional native Argon2 and scrypt import adapters on Linux with libargon2.so.1 and libcrypto.so.3",
@@ -43,9 +44,25 @@
         "react/http": "^1.11 || ^2.0 || ^3.0",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "symfony/yaml": "^7.2 || ^8.0",
-        "revolt/event-loop": "^1.0"
+        "symfony/psr-http-message-bridge": "^6.4 || ^7.4 || ^8.1",
+        "symfony/http-foundation": "^6.4 || ^7.4 || ^8.1",
+        "revolt/event-loop": "^1.0",
+        "illuminate/contracts": "^12.0 || ^13.0",
+        "illuminate/http": "^12.0 || ^13.0",
+        "illuminate/routing": "^12.0 || ^13.0",
+        "illuminate/support": "^12.0 || ^13.0",
+        "illuminate/events": "^12.0 || ^13.0",
+        "illuminate/container": "^12.0 || ^13.0",
+        "symfony/config": "^6.4 || ^7.4 || ^8.1",
+        "symfony/dependency-injection": "^6.4 || ^7.4 || ^8.1",
+        "symfony/http-kernel": "^6.4 || ^7.4 || ^8.1",
+        "symfony/routing": "^6.4 || ^7.4 || ^8.1",
+        "symfony/security-core": "^6.4 || ^7.4 || ^8.1",
+        "symfony/security-http": "^6.4 || ^7.4 || ^8.1"
     },
-    "bin": ["bin/udibo-oauth2"],
+    "bin": [
+        "bin/udibo-oauth2"
+    ],
     "autoload": {
         "psr-4": {
             "Udibo\\OAuth2\\": "src/"
@@ -71,7 +88,9 @@
             "/.php-cs-fixer.php",
             "/conformance",
             "/coverage.xml",
-            "/vendor"
+            "/vendor",
+            "/laravel",
+            "/symfony"
         ]
     },
     "repositories": [
@@ -86,5 +105,11 @@
                 "reference": "config"
             }
         }
-    ]
+    ],
+    "autoload-dev": {
+        "psr-4": {
+            "Udibo\\OAuth2\\Laravel\\": "laravel/src/",
+            "Udibo\\OAuth2\\Symfony\\": "symfony/src/"
+        }
+    }
 }

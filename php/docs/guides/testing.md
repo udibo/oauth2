@@ -30,7 +30,7 @@ worker. Start every test with an empty store.
 
 For a private client, use AuthRequestStorageContract. If clear only prunes
 expired entries, use ScopedAuthRequestStorageContract and provide the
-lifetime in seconds. Both contracts require an atomic take. For PDO, use
+lifetime in seconds. Both contracts require an atomic take. For PDO, pair either with
 DurableAuthRequestStorageContract to check independent handles too.
 
 Use OtpStoreContract for overlapping deliveries, as in the memory and PDO
@@ -46,7 +46,9 @@ client with S256 and refresh rotation. Give each worker an independent store
 handle. Pause the first request after it has claimed the parent and before
 it inserts tokens, while the transaction is still open. For the rotation
 ordering case, use the earlier barrier requested by the scheduler.
-A competing claim must lose without leaving credentials behind. Run the
+Return all generated access and refresh candidates from `grantCandidates()`,
+including discarded ones. The contract checks that only the winning pair
+remains live. Run the
 unrelated-family cases on a backend that supports concurrent writers.
 SQLite serializes writers, so our suite also runs on MariaDB, MySQL and
 PostgreSQL.
@@ -62,3 +64,25 @@ tests, before it accepts the report.
 
 Run `vendor/bin/phpunit --log-junit /tmp/php-results.xml` and
 `php scripts/contract-results.php /tmp/php-results.xml` from `php/`.
+
+### Test your integration with Udibo
+
+Use \`FakeTenant\` as the PSR-18 transport in tests. Provide the same issuer URL
+your application uses in its test configuration, a PSR-17 factory and a clock.
+Use \`addApplication\` to register your callback, \`addUser\` to seed a profile,
+and \`signInAs\` to choose who signs in. Send the browser request to the
+fixture and pass its Location header to \`DirectClient::callback\`. For API
+tests, \`issueAccessToken\` supplies a credential without a browser session.
+
+### Run the tenant contract in PHPUnit
+
+Install PHPUnit 12 or 13. Mix \`Udibo\OAuth2\Testing\Contract\TenantContract\`
+into a test class and implement \`protected function tenantFixture():
+TenantContractFixtureInterface\`. Return a fresh fixture for each case.
+These tests create and delete accounts, sessions, grants, and organizations.
+Use a disposable test application. Implement \`cleanup()\` to remove its data
+after each test. Use \`PermissionDeregistrationFixtureInterface\` when your
+fixture can withdraw a permission key.
+
+The supplied [fixture](../../tests/TenantContractTest.php) uses
+\`FakeTenant\` and \`DirectClient\` and needs no running service.

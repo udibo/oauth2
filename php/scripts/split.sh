@@ -2,8 +2,13 @@
 # From the repository root. With no destination, verify against a disposable bare repository.
 set -euo pipefail
 ref=${1:-HEAD}
-split=$(git subtree split --prefix=php "$ref")
-test "$(git rev-parse "$ref:php")" = "$(git rev-parse "$split^{tree}")"
+case "${3:-core}" in
+  core) prefix=php ;;
+  laravel|symfony) prefix=php/$3 ;;
+  *) exit 2 ;;
+esac
+split=$(git subtree split --prefix="$prefix" "$ref")
+test "$(git rev-parse "$ref:$prefix")" = "$(git rev-parse "$split^{tree}")"
 if [[ -z ${2:-} ]]; then
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT
