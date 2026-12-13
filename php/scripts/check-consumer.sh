@@ -17,7 +17,7 @@ for path in "$PWD" "$work/package"; do
     composer update --no-dev --no-plugins --no-scripts --no-interaction
     vendor/bin/udibo-oauth2 oidc keygen --help > /dev/null
     if vendor/bin/udibo-oauth2 idp dev 2>error; then exit 1; fi
-    grep -q "composer require --dev "nyholm/psr7:^1.8.3" react/http nyholm/psr7" error
+    grep -q "composer require --dev react/http nyholm/psr7" error
     php -r 'require "vendor/autoload.php"; exit((new Udibo\OAuth2\Scope("0"))->jsonSerialize() === "0" ? 0 : 1);'
     php -r '
       require "vendor/autoload.php";
