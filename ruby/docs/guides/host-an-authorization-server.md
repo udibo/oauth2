@@ -32,6 +32,19 @@ The issuer must match the public URL. Route requests to the handler without
 normalizing away repeated form values. Preserve the response status, cache
 headers, body and every authentication challenge.
 
+## Mount on Rack
+
+Pass the public origin without a path. Preserve the original Host field
+at your reverse proxy. The adapter checks it before reading the body
+and uses the configured scheme even when TLS ends at the proxy.
+
+```ruby
+app = oauth::Rack::Endpoint.new(server, origin: "https://issuer.example")
+status, _, _ = app.call("REQUEST_METHOD" => "GET", "HTTP_HOST" => "issuer.example",
+                        "PATH_INFO" => "/.well-known/oauth-authorization-server")
+raise unless status == 200
+```
+
 ## Enable the browser flow
 
 Register exact callbacks. Authenticate the user, bind the pending request

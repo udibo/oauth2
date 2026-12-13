@@ -40,42 +40,13 @@ module Udibo
       end
 
       # Convert a core handler to a Rails mount with a fixed public origin.
-      class Endpoint
+      class Endpoint < OAuth2::Rack::Endpoint
         # Supply an authorization server, identity handler or BFF.
         # @example
         #   Udibo::OAuth2::Rails::Endpoint.new(->(_) { Udibo::OAuth2::Response.new(status: 204) },
         #                                    origin: "https://app.example")
-        def initialize(handler, origin:, logger: ::Rails.logger)
-          uri = URI.parse(origin)
-          unless uri.is_a?(URI::HTTP) && uri.hostname && !uri.userinfo && !uri.query && !uri.fragment &&
-                 uri.path.to_s.empty?
-            raise ArgumentError, "expected an origin"
-          end
-
-          @handler = handler
-          @origin = origin.dup.freeze
-          @logger = logger
-        end
-
-        # Handle a Rack request without parsing Rails parameters or folding cookies.
-        # @example
-        #   endpoint = Udibo::OAuth2::Rails::Endpoint.new(->(_) { Udibo::OAuth2::Response.new(status: 204) },
-        #                                                origin: "https://app.example")
-        #   endpoint.call(::Rack::MockRequest.env_for("/"))
-        def call(env)
-          begin
-            request = OAuth2::Rack.request(env, origin: @origin)
-          rescue BodyTooLarge
-            return Udibo::HttpError.new(status: 413).to_rack
-          rescue ArgumentError, KeyError
-            return Udibo::HttpError.new(status: 400).to_rack
-          end
-          OAuth2::Rack.response(@handler.call(request))
-        rescue Udibo::HttpError => e
-          e.to_rack
-        rescue StandardError
-          @logger&.error("OAuth endpoint failed")
-          Udibo::HttpError.new(status: 500).to_rack
+        def initialize(handler, origin:, max_bytes: 65_536, logger: ::Rails.logger)
+          super
         end
       end
 

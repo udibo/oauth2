@@ -4,12 +4,8 @@ module Udibo::OAuth2::Rails
   def self.install: (untyped) -> void
   class Railtie < ::Rails::Railtie
   end
-  class Endpoint
-    @handler: untyped
-    @origin: String
-    @logger: untyped
-    def initialize: (untyped, origin: String, ?logger: untyped) -> void
-    def call: (Hash[String,untyped]) -> untyped
+  class Endpoint < Udibo::OAuth2::Rack::Endpoint
+    def initialize: (untyped, origin: String, ?max_bytes: Integer, ?logger: untyped) -> void
   end
   module Routes
     def mount_oauth2: (untyped, at: String, as: Symbol | String, origin: String) -> untyped

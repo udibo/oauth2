@@ -552,8 +552,8 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/hono/authorization-server` | `HonoHandleConsentFn` | `Udibo::OAuth2::AuthorizationServer::consent` (Keyword callable shared across adapters) |
 | `@udibo/oauth2/hono/authorization-server` | `HonoRoutesOptions` | `Udibo::OAuth2::Rails::Routes#mount_oauth2` (Mount keywords) |
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizeHandlerOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Login and consent callbacks on the mounted server) |
-| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
-| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
+| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | `Udibo::OAuth2::Rack::Endpoint.new` (Mount the same server on Rack or Rails) |
+| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | `Udibo::OAuth2::Rack::Endpoint.new` (Mount the same server on Rack or Rails) |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutSubject` | `Udibo::OAuth2::MemorySessionStore#logout` (Subject and session selectors) |
 | `@udibo/oauth2/hono/bff` | `BffCallbackError` | `Udibo::OAuth2::Bff.new` (on_callback_error receives the request and a sanitized Error) |
 | `@udibo/oauth2/hono/bff` | `HonoBff` | `Udibo::OAuth2::Bff` |
@@ -614,8 +614,8 @@ Regenerate with `node scripts/export-map.ts`. Every reference export needs a Rub
 | `@udibo/oauth2/express/authorization-server` | `ExpressHandleConsentFn` | `Udibo::OAuth2::AuthorizationServer::consent` (Keyword callable shared across adapters) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressRoutesOptions` | `Udibo::OAuth2::Rails::Routes#mount_oauth2` (Mount keywords) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizeHandlerOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Login and consent callbacks on the mounted server) |
-| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServerConstructor` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
-| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServer` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
+| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServerConstructor` | `Udibo::OAuth2::Rack::Endpoint.new` (Mount the same server on Rack or Rails) |
+| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServer` | `Udibo::OAuth2::Rack::Endpoint.new` (Mount the same server on Rack or Rails) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressMiddleware` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/authorization-server` | `ExpressNextFunction` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/authorization-server` | `ExpressRequestLike` | Framework-specific JS request plumbing |

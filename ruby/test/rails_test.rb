@@ -128,15 +128,15 @@ class RailsTest < Minitest::Test
     log = StringIO.new
     bad = Adapter::Endpoint.new(->(_) { raise "sensitive" }, origin: ORIGIN, logger: Logger.new(log))
 
-    assert_equal 413, bad.call(Rack::MockRequest.env_for("/", input: "x" * 65_537)).first
+    assert_equal 413, bad.call(Rack::MockRequest.env_for("/", "HTTP_HOST" => "api.example", input: "x" * 65_537)).first
     assert_equal 400, bad.call({}).first
-    result = bad.call(Rack::MockRequest.env_for("/"))
+    result = bad.call(Rack::MockRequest.env_for("/", "HTTP_HOST" => "api.example"))
 
     assert_equal 500, result.first
     refute_includes result.last.join, "sensitive"
     refute_includes log.string, "sensitive"
     error = Adapter::Endpoint.new(->(_) { raise Udibo::HttpError.new(status: 409) }, origin: ORIGIN)
 
-    assert_equal 409, error.call(Rack::MockRequest.env_for("/")).first
+    assert_equal 409, error.call(Rack::MockRequest.env_for("/", "HTTP_HOST" => "api.example")).first
   end
 end

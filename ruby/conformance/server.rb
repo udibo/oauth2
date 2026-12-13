@@ -47,7 +47,7 @@ class ServerHarness
       end
       return OAuth::Rack::Protection.new(endpoint, server: resource, origin: @origin).call(env)
     end
-    OAuth::Rack.response(server.call(OAuth::Rack.request(env, origin: @origin)))
+    OAuth::Rack::Endpoint.new(server, origin: @origin).call(env)
   rescue StandardError
     reply(400, { "error" => "invalid_request", "error_description" => "invalid harness request" })
   end

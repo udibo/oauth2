@@ -537,3 +537,13 @@ input remains readable by the application. It returns downstream response
 bodies unchanged and lets the host handle downstream exceptions. Pass
 scope_satisfied to ResourceServer to customize scope satisfaction. Only
 a true result authorizes the request.
+
+### Rack and Rails authority
+
+Both mounts use `Rack::Endpoint`. For authorization servers the Host
+field must name the configured authority. DNS case and an explicit
+default port do not change it. The configured scheme survives TLS
+termination. Proxies must preserve Host. A directly mounted `Bff`
+instead ignores Host for routing and builds callbacks from its fixed
+origin, as required by `bff.origin.configured-redirect-uri`. Applications
+using the lower-level `Rack.request` conversion own the dispatch check.
