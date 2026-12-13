@@ -4,6 +4,14 @@ import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const symbols = publicSymbols(fileURLToPath(new URL("../../typescript/", import.meta.url)));
 const mapped = new Map([["Scope", "Scope"], ["ManualClock", "Testing.ManualClock"]]);
+const members = new Map([
+  ["SECRET_PLACEHOLDER", "Secret.Placeholder"], ["encodeBasicAuth", "BasicAuth.Encode"],
+  ["tryParseBasicAuth", "BasicAuth.ParseOrNull"], ["generateCodeChallenge", "Pkce.Challenge"],
+  ["generateCodeVerifier", "Pkce.GenerateVerifier"], ["verifyCodeChallenge", "Pkce.Verify"],
+  ["validateCodeVerifier", "Pkce.IsValidVerifier"],
+]);
+mapped.set("Secret", "Secret");
+mapped.set("BasicAuth", "BasicAuth");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
@@ -11,11 +19,15 @@ for (const [name, target] of mapped) {
   if (!symbols.some(s => s.name === name) || !api.includes("Udibo.OAuth2." + target))
     throw Error("Stale export mapping for " + name);
 }
+for (const [name, target] of members) {
+  if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "("))))
+    throw Error("Stale member mapping for " + name);
+}
 const lines = ["# TypeScript to C# export map", "",
   "Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tracked in [#691](https://github.com/udibo/oauth2/issues/691).", "",
   "| Import | TypeScript | C# |", "| --- | --- | --- |"];
 for (const {specifier, name} of symbols) {
-  const target = mapped.get(name) ?? (name === "ScopeSyntaxError" ? "System.FormatException" :
+  const target = mapped.get(name) ?? members.get(name) ?? (name === "ScopeSyntaxError" ? "System.FormatException" :
     specifier.includes("/react") ? "React UI stays in TypeScript" : "Pending");
   lines.push("| `" + specifier + "` | `" + name + "` | " + target + " |");
 }
