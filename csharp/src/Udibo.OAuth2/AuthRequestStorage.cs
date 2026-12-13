@@ -50,9 +50,27 @@ public sealed class AuthRequestRecord
     public bool IsLive(TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(clock);
-        return LiveAt(clock.GetUtcNow().ToUnixTimeMilliseconds());
+        return IsLive(clock, Lifetime);
     }
-    internal bool LiveAt(long now) => now - CreatedAt.ToUnixTimeMilliseconds() is >= 0 and < 600000;
+    /// <summary>Check an application-specific lifetime. A future creation time is always refused.</summary>
+    public bool IsLive(TimeProvider clock, TimeSpan lifetime)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        ValidateLifetime(lifetime);
+        return LiveAt(clock.GetUtcNow().ToUnixTimeMilliseconds(), lifetime);
+    }
+
+    internal static void ValidateLifetime(TimeSpan lifetime)
+    {
+        if (lifetime != Timeout.InfiniteTimeSpan && lifetime < TimeSpan.FromMilliseconds(1))
+            throw new ArgumentOutOfRangeException(nameof(lifetime));
+    }
+
+    internal bool LiveAt(long now, TimeSpan lifetime)
+    {
+        var age = now - CreatedAt.ToUnixTimeMilliseconds();
+        return age >= 0 && (lifetime == Timeout.InfiniteTimeSpan || age < lifetime.Ticks / TimeSpan.TicksPerMillisecond);
+    }
 
     /// <summary>Creates the explicit persistence form. Protect this record at rest.</summary>
     public StoredAuthRequestRecord ToStored() => new(this);
@@ -130,15 +148,18 @@ public sealed class MemoryAuthRequestStorage : IAuthRequestStorage
     private readonly int capacity;
     private readonly TimeProvider clock;
     private readonly bool shared;
+    private readonly TimeSpan lifetime;
     /// <summary>Configures the record cap and time source. Set shared to true to preserve other users' pending sign-ins on clear.</summary>
-    public MemoryAuthRequestStorage(TimeProvider? clock = null, int maxEntries = 1000, bool shared = false)
+    public MemoryAuthRequestStorage(TimeProvider? clock = null, int maxEntries = 1000, bool shared = false, TimeSpan? lifetime = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxEntries);
         this.clock = clock ?? TimeProvider.System;
         capacity = maxEntries;
         this.shared = shared;
+        this.lifetime = lifetime ?? AuthRequestRecord.Lifetime;
+        AuthRequestRecord.ValidateLifetime(this.lifetime);
     }
-    private MemoryAuthRequestStorage(MemoryAuthRequestStorage source) : this(source.clock, source.capacity, source.shared) => data = source.data;
+    private MemoryAuthRequestStorage(MemoryAuthRequestStorage source) : this(source.clock, source.capacity, source.shared, source.lifetime) => data = source.data;
     /// <summary>Opens another handle over this client's state.</summary>
     public MemoryAuthRequestStorage OpenHandle() => new(this);
 
@@ -150,7 +171,7 @@ public sealed class MemoryAuthRequestStorage : IAuthRequestStorage
             cancellationToken.ThrowIfCancellationRequested();
             if (string.IsNullOrEmpty(state) || state == Secret.Placeholder || !data.Entries.TryGetValue(state, out var entry)) return null;
             var request = entry.Value.Restore();
-            bool live = request.LiveAt(now);
+            bool live = request.LiveAt(now, lifetime);
             if (consume || !live) data.Remove(state);
             return live ? request : null;
         }
@@ -172,7 +193,7 @@ public sealed class MemoryAuthRequestStorage : IAuthRequestStorage
     private void Prune(long now)
     {
         foreach (var entry in data.Entries)
-            if (!entry.Value.Value.Restore().LiveAt(now)) data.Remove(entry.Key);
+            if (!entry.Value.Value.Restore().LiveAt(now, lifetime)) data.Remove(entry.Key);
     }
     /// <inheritdoc/>
     public Task SetAsync(string state, AuthRequestRecord value, CancellationToken cancellationToken = default)
@@ -185,7 +206,7 @@ public sealed class MemoryAuthRequestStorage : IAuthRequestStorage
             var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
             cancellationToken.ThrowIfCancellationRequested();
             data.Remove(state);
-            if (!value.LiveAt(now)) return Task.CompletedTask;
+            if (!value.LiveAt(now, lifetime)) return Task.CompletedTask;
             if (data.Entries.Count >= capacity) Prune(now);
             if (data.Entries.Count >= capacity) data.Remove(data.Order.First!.Value);
             data.Entries.Add(state, (data.Order.AddLast(state), value.ToStored()));

@@ -57,7 +57,7 @@ public sealed partial class DirectClient
         if (code.Expose() is "" or Secret.Placeholder) throw InvalidResponse();
         cancellationToken.ThrowIfCancellationRequested();
         var request = await pending.TakeAsync(RequestKey(state), cancellationToken).ConfigureAwait(false);
-        if (request == null || !request.IsLive(options.Clock) || !Pkce.IsValidVerifier(request.CodeVerifier.Expose())) throw InvalidSession();
+        if (request == null || !request.IsLive(options.Clock, options.AuthRequestLifetime) || !Pkce.IsValidVerifier(request.CodeVerifier.Expose())) throw InvalidSession();
         var (endpoints, metadata) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
         var result = await RedeemAsync(code, request, endpoints, metadata, cancellationToken).ConfigureAwait(false);
         return new(result, request, request.ReturnTo == null ? null : RedirectUris.SafeReturnTo(request.ReturnTo, options.DefaultReturnTo, options.MaxReturnToLength));

@@ -8,6 +8,9 @@ namespace Udibo.OAuth2;
 /// <summary>One relying party and one user session. Never share a session between users. Give each token and refresh store pair a single active DirectClient writer.</summary>
 public sealed class DirectClientOptions
 {
+    /// <summary>Maximum age of pending sign-in state. Defaults to ten minutes. An injected store may expire records earlier.
+    /// Timeout.InfiniteTimeSpan disables this age check. Keep a short finite deadline for browser sign-in.</summary>
+    public TimeSpan AuthRequestLifetime { get; init; } = AuthRequestRecord.Lifetime;
     internal string DefaultReturnTo { get; init; } = "/";
     internal Presence<long> LegacyMaxAge { get; init; }
     internal int MaxReturnToLength { get; init; } = RedirectUris.DefaultMaxReturnToLength;
@@ -124,6 +127,7 @@ public sealed partial class DirectClient
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Clock);
+        AuthRequestRecord.ValidateLifetime(options.AuthRequestLifetime);
         IdTokenValidation.AddAlgorithms(identityAlgorithms, options.IdTokenAlgorithms);
         ArgumentException.ThrowIfNullOrEmpty(options.ClientId);
         if (options.ClientId.Any(char.IsControl)) throw new ArgumentException("Invalid client identifier.", nameof(options));
@@ -153,7 +157,7 @@ public sealed partial class DirectClient
             if (callbackUri != null) callbackUri = new(Retarget(callbackUri, authority));
         }
         transport = new(options.TrustedHttpClient ?? EndpointHttp.PublicClient, options.Clock, options.Timeout);
-        pending = options.AuthRequestStorage ?? new MemoryAuthRequestStorage(options.Clock);
+        pending = options.AuthRequestStorage ?? new MemoryAuthRequestStorage(options.Clock, lifetime: options.AuthRequestLifetime);
         tokens = options.TokenStorage ?? new MemoryTokenStorage();
         refresh = options.RefreshTokenStorage ?? new MemoryRefreshTokenStorage();
         this.options = options;

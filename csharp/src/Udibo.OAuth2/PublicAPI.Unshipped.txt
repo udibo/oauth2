@@ -607,7 +607,6 @@ Udibo.OAuth2.MemoryAuthRequestStorage
 Udibo.OAuth2.MemoryAuthRequestStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Udibo.OAuth2.MemoryAuthRequestStorage.DeleteAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Udibo.OAuth2.MemoryAuthRequestStorage.GetAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
-Udibo.OAuth2.MemoryAuthRequestStorage.MemoryAuthRequestStorage(System.TimeProvider? clock = null, int maxEntries = 1000, bool shared = false) -> void
 Udibo.OAuth2.MemoryAuthRequestStorage.OpenHandle() -> Udibo.OAuth2.MemoryAuthRequestStorage!
 Udibo.OAuth2.MemoryAuthRequestStorage.SetAsync(string! state, Udibo.OAuth2.AuthRequestRecord! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Udibo.OAuth2.MemoryAuthRequestStorage.TakeAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
@@ -1820,3 +1819,11 @@ Udibo.OAuth2.DirectClient.GetAuthorizationHeadersAsync(System.Net.Http.HttpMetho
 Udibo.OAuth2.DirectClient.GetSessionAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.ClientSessionState!>!
 Udibo.OAuth2.DirectClient.GetUserAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement?>!
 Udibo.OAuth2.DirectClient.RenewSessionAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.ClientSessionState!>!
+Udibo.OAuth2.AuthRequestRecord.IsLive(System.TimeProvider! clock, System.TimeSpan lifetime) -> bool
+Udibo.OAuth2.BffOptions.AuthRequestLifetime.get -> System.TimeSpan
+Udibo.OAuth2.BffOptions.AuthRequestLifetime.init -> void
+Udibo.OAuth2.BffOptions.LoginStateLifetime.get -> System.TimeSpan
+Udibo.OAuth2.BffOptions.LoginStateLifetime.init -> void
+Udibo.OAuth2.DirectClientOptions.AuthRequestLifetime.get -> System.TimeSpan
+Udibo.OAuth2.DirectClientOptions.AuthRequestLifetime.init -> void
+Udibo.OAuth2.MemoryAuthRequestStorage.MemoryAuthRequestStorage(System.TimeProvider? clock = null, int maxEntries = 1000, bool shared = false, System.TimeSpan? lifetime = null) -> void

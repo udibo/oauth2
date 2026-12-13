@@ -122,7 +122,7 @@ public sealed partial class DirectClient
             lock (gate) barrier = lastWrite;
             await barrier.ConfigureAwait(false);
             var request = await pending.TakeAsync(RequestKey(state), CancellationToken.None).ConfigureAwait(false);
-            if (request == null || !request.IsLive(options.Clock) || !Pkce.IsValidVerifier(request.CodeVerifier.Expose()) ||
+            if (request == null || !request.IsLive(options.Clock, options.AuthRequestLifetime) || !Pkce.IsValidVerifier(request.CodeVerifier.Expose()) ||
                 current <= Volatile.Read(ref committed)) throw InvalidSession();
             if (error != null)
             {
