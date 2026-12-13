@@ -8,6 +8,10 @@ namespace Udibo.OAuth2.Identity;
 /// <param name="RpId">Relying party domain.</param>
 /// <param name="PublicKey">Encoded COSE key.</param>
 /// <param name="CreatedAt">Registration time.</param>
+/// <example><code>
+/// static Task&lt;System.Collections.Immutable.ImmutableArray&lt;Passkey&gt;&gt; ListAsync(IPasskeyStore store, string id) =&gt;
+///     store.ListAsync(id, "app.example");
+/// </code></example>
 public sealed record Passkey(string CredentialId, string UserId, string RpId, ImmutableArray<byte> PublicKey, DateTimeOffset CreatedAt)
 {
     /// <summary>Latest accepted signature counter.</summary>
@@ -27,6 +31,9 @@ public sealed record Passkey(string CredentialId, string UserId, string RpId, Im
 }
 
 /// <summary>Atomic insertion outcome.</summary>
+/// <example><code>
+/// static bool Saved(PasskeyAddResult value) =&gt; value == PasskeyAddResult.Added;
+/// </code></example>
 public enum PasskeyAddResult
 {
     /// <summary>The credential was registered.</summary>
@@ -42,9 +49,16 @@ public enum PasskeyAddResult
 /// <param name="SignCount">New counter.</param>
 /// <param name="BackedUp">Current backup state.</param>
 /// <param name="UsedAt">Time of verification.</param>
+/// <example><code>
+/// static bool CounterAdvanced(PasskeyUse value) =&gt; value.SignCount &gt; value.PreviousSignCount;
+/// </code></example>
 public sealed record PasskeyUse(uint PreviousSignCount, uint SignCount, bool BackedUp, DateTimeOffset UsedAt);
 
 /// <summary>Application persistence for WebAuthn credentials. Each mutation must be atomic.</summary>
+/// <example><code>
+/// static Task&lt;System.Collections.Immutable.ImmutableArray&lt;Passkey&gt;&gt; ListAsync(IPasskeyStore store, string id) =&gt;
+///     store.ListAsync(id, "app.example");
+/// </code></example>
 public interface IPasskeyStore
 {
     /// <summary>List oldest first, optionally filtering by relying party.</summary>
@@ -62,6 +76,9 @@ public interface IPasskeyStore
 }
 
 /// <summary>Purpose of a single-use challenge.</summary>
+/// <example><code>
+/// static bool Enrolling(PasskeyChallenge item) =&gt; item.Ceremony == PasskeyCeremonyKind.Registration;
+/// </code></example>
 public enum PasskeyCeremonyKind
 {
     /// <summary>Create a credential.</summary>
@@ -76,9 +93,15 @@ public enum PasskeyCeremonyKind
 /// <param name="RpId">Relying party domain.</param>
 /// <param name="UserId">Bound subject, absent for discoverable sign-in.</param>
 /// <param name="ExpiresAt">Exclusive expiry.</param>
+/// <example><code>
+/// static bool Enrolling(PasskeyChallenge item) =&gt; item.Ceremony == PasskeyCeremonyKind.Registration;
+/// </code></example>
 public sealed record PasskeyChallenge(string Challenge, PasskeyCeremonyKind Ceremony, string RpId, string? UserId, DateTimeOffset ExpiresAt);
 
 /// <summary>Persistence for pending ceremonies.</summary>
+/// <example><code>
+/// static Task&lt;PasskeyChallenge?&gt; ClaimAsync(IPasskeyChallengeStore store, string id) =&gt; store.TakeAsync(id);
+/// </code></example>
 public interface IPasskeyChallengeStore
 {
     /// <summary>Save a pending ceremony.</summary>
@@ -88,6 +111,12 @@ public interface IPasskeyChallengeStore
 }
 
 /// <summary>In-process challenge storage for tests and local development.</summary>
+/// <example><code>
+/// static PasskeyServiceOptions ForTests() =&gt; new()
+/// {
+///     Challenges = new MemoryPasskeyChallengeStore(), Store = new MemoryPasskeyStore()
+/// };
+/// </code></example>
 public sealed class MemoryPasskeyChallengeStore(TimeProvider? clock = null) : IPasskeyChallengeStore
 {
     private readonly TimeProvider time = clock ?? TimeProvider.System;
@@ -115,6 +144,12 @@ public sealed class MemoryPasskeyChallengeStore(TimeProvider? clock = null) : IP
 }
 
 /// <summary>In-process WebAuthn credential storage for tests and local development.</summary>
+/// <example><code>
+/// static PasskeyServiceOptions ForTests() =&gt; new()
+/// {
+///     Challenges = new MemoryPasskeyChallengeStore(), Store = new MemoryPasskeyStore()
+/// };
+/// </code></example>
 public sealed class MemoryPasskeyStore : IPasskeyStore
 {
     private readonly Lock gate = new();

@@ -7,6 +7,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Provider-specific profile mapping before adding the trusted provider identifier.</summary>
+/// <example><code>
+/// static bool HasVerifiedEmail(OAuth2ProfileMapping value) =&gt; value.EmailVerified == true &amp;&amp; !string.IsNullOrEmpty(value.Email);
+/// </code></example>
 public sealed record OAuth2ProfileMapping
 {
     /// <summary>Stable account identifier at the provider.</summary>
@@ -27,6 +30,10 @@ public sealed record OAuth2ProfileMapping
     public override string ToString() => nameof(OAuth2ProfileMapping);
 }
 /// <summary>Token response for provider-specific mapping only.</summary>
+/// <example><code>
+/// static OAuth2ProfileMapping Map(System.Text.Json.Nodes.JsonObject profile, OAuth2TokenResult tokens,
+///     OAuth2ProfileMapper mapper) =&gt; mapper(profile, tokens);
+/// </code></example>
 public sealed class OAuth2TokenResult
 {
     private readonly JsonObject raw;
@@ -37,8 +44,15 @@ public sealed class OAuth2TokenResult
     public JsonObject Expose() => raw;
 }
 /// <summary>Map provider fields to an account. Profile contains the sensitive token response when no profile endpoint is set.</summary>
+/// <example><code>
+/// static OAuth2ProfileMapping Map(System.Text.Json.Nodes.JsonObject profile, OAuth2TokenResult tokens,
+///     OAuth2ProfileMapper mapper) =&gt; mapper(profile, tokens);
+/// </code></example>
 public delegate OAuth2ProfileMapping OAuth2ProfileMapper(JsonObject profile, OAuth2TokenResult tokens);
 /// <summary>Fixed endpoints and provider-specific mapping for OAuth sign-in without an ID token.</summary>
+/// <example><code>
+/// static IExternalProvider Configure(OAuth2ProviderOptions options) =&gt; new OAuth2Provider(options);
+/// </code></example>
 public sealed record OAuth2ProviderOptions
 {
     /// <summary>Clock for outbound request deadlines.</summary>
@@ -153,6 +167,9 @@ internal static class ProviderHttp
 }
 
 /// <summary>OAuth code flow with fixed provider endpoints. Use an OIDC connector for signed identity tokens.</summary>
+/// <example><code>
+/// static IExternalProvider Configure(OAuth2ProviderOptions options) =&gt; new OAuth2Provider(options);
+/// </code></example>
 public sealed class OAuth2Provider : IExternalProvider
 {
     private readonly OAuth2ProviderOptions options;

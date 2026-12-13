@@ -4,6 +4,9 @@ using System.Text;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>A stored email code. Persist only the digest of the code.</summary>
+/// <example><code>
+/// static bool IsForSignIn(OtpRecord value) =&gt; value.Purpose == TokenPurpose.SignIn;
+/// </code></example>
 public sealed record OtpRecord
 {
     /// <summary>Unique non-secret record identifier.</summary>
@@ -25,6 +28,10 @@ public sealed record OtpRecord
 }
 
 /// <summary>Atomic email code storage keyed by normalized email and purpose.</summary>
+/// <example><code>
+/// static Task&lt;OtpRecord?&gt; PendingAsync(IOtpStore store, string email) =&gt;
+///     store.FindActiveAsync(email, TokenPurpose.SignIn);
+/// </code></example>
 public interface IOtpStore
 {
     /// <summary>Insert an active record.</summary>
@@ -42,6 +49,9 @@ public interface IOtpStore
 }
 
 /// <summary>Thread-safe in-memory email code store for tests. Retains inactive records for counting concurrent attempts.</summary>
+/// <example><code>
+/// static IOtpStore ForTests() =&gt; new MemoryOtpStore();
+/// </code></example>
 public sealed class MemoryOtpStore : IOtpStore
 {
     private readonly bool oneActiveCode;
@@ -121,6 +131,9 @@ public sealed class MemoryOtpStore : IOtpStore
 }
 
 /// <summary>Internal verification detail. Present the same refusal for every failure to unauthenticated callers.</summary>
+/// <example><code>
+/// static bool Verified(VerifyOtpResult value) =&gt; value == VerifyOtpResult.Success;
+/// </code></example>
 public enum VerifyOtpResult
 {
     /// <summary>Missing or incorrect code.</summary>
@@ -136,9 +149,16 @@ public enum VerifyOtpResult
 /// <summary>Metadata for a newly delivered code.</summary>
 /// <param name="Id">Identifier for invalidating this particular delivery.</param>
 /// <param name="ExpiresAt">First invalid instant.</param>
+/// <example><code>
+/// static bool Expired(RequestedOtp value) =&gt; value.ExpiresAt &lt;= TimeProvider.System.GetUtcNow();
+/// </code></example>
 public sealed record RequestedOtp(string Id, DateTimeOffset ExpiresAt);
 
 /// <summary>Short-lived numeric email codes. Configure request throttling in addition to the per-code attempt budget.</summary>
+/// <example><code>
+/// static Task&lt;VerifyOtpResult&gt; CheckAsync(EmailOtpService service, string email, Secret code) =&gt;
+///     service.VerifyAsync(email, TokenPurpose.SignIn, code);
+/// </code></example>
 public sealed class EmailOtpService
 {
     private readonly IOtpStore store;

@@ -9,6 +9,9 @@ using Microsoft.Extensions.Logging;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Supported COSE signature algorithms.</summary>
+/// <example><code>
+/// static PasskeyAlgorithm Preferred() =&gt; PasskeyAlgorithm.ES256;
+/// </code></example>
 public enum PasskeyAlgorithm
 {
     /// <summary>Ed25519.</summary>
@@ -26,6 +29,9 @@ public enum PasskeyAlgorithm
 }
 
 /// <summary>Trusted WebAuthn domain and browser origins.</summary>
+/// <example><code>
+/// static PasskeyRelyingParty Site() =&gt; new("app.example", "Notes", ["https://app.example"]);
+/// </code></example>
 public sealed class PasskeyRelyingParty
 {
     /// <summary>Validate all serialized origins before accepting ceremonies.</summary>
@@ -55,22 +61,40 @@ public sealed class PasskeyRelyingParty
 /// <param name="Id">Subject encoded as the user handle.</param>
 /// <param name="Name">Account name.</param>
 /// <param name="DisplayName">Optional friendly name.</param>
+/// <example><code>
+/// static Task&lt;PasskeyCeremony&gt; EnrollAsync(PasskeyService service, PasskeyRelyingParty site) =&gt;
+///     service.StartRegistrationAsync(site, new PasskeyUser("user-7", "alex"));
+/// </code></example>
 public sealed record PasskeyUser(string Id, string Name, string? DisplayName = null);
 /// <summary>Keep the ceremony ID in protected session state. Send only Options to the browser.</summary>
 /// <param name="CeremonyId">Single-use challenge lookup key.</param>
 /// <param name="Options">Public-key options in browser JSON form.</param>
+/// <example><code>
+/// static Task&lt;PasskeyCeremony&gt; EnrollAsync(PasskeyService service, PasskeyRelyingParty site) =&gt;
+///     service.StartRegistrationAsync(site, new PasskeyUser("user-7", "alex"));
+/// </code></example>
 public sealed record PasskeyCeremony(Secret CeremonyId, JsonObject Options);
 
 /// <summary>Outcome of a registration or assertion. Apply account and MFA policy before creating a session.</summary>
+/// <example><code>
+/// static bool Verified(PasskeyResult result) =&gt; result is PasskeyResult.Accepted { UserVerified: true };
+/// </code></example>
 public abstract record PasskeyResult
 {
     private PasskeyResult() { }
     /// <summary>The operation committed.</summary>
     /// <param name="Passkey">Credential after the operation.</param>
     /// <param name="UserVerified">Whether the authenticator verified the user.</param>
+    /// <example><code>
+    /// static bool Verified(PasskeyResult result) =&gt; result is PasskeyResult.Accepted { UserVerified: true };
+    /// </code></example>
     public sealed record Accepted(Passkey Passkey, bool UserVerified) : PasskeyResult;
     /// <summary>The operation was refused.</summary>
     /// <param name="Reason">Stable failure reason for internal use.</param>
+    /// <example><code>
+    /// static bool Expired(PasskeyResult result) =&gt;
+    ///     result is PasskeyResult.Refused { Reason: PasskeyFailure.ExpiredChallenge };
+    /// </code></example>
     public sealed record Refused(PasskeyFailure Reason) : PasskeyResult;
 }
 
@@ -85,6 +109,12 @@ public sealed partial class IdentityEvent
 }
 
 /// <summary>WebAuthn persistence, policy and audit configuration.</summary>
+/// <example><code>
+/// static PasskeyServiceOptions ForTests() =&gt; new()
+/// {
+///     Challenges = new MemoryPasskeyChallengeStore(), Store = new MemoryPasskeyStore()
+/// };
+/// </code></example>
 public sealed record PasskeyServiceOptions
 {
     /// <summary>Account credentials.</summary>
@@ -327,6 +357,10 @@ public sealed class PasskeyService
 }
 
 /// <summary>Internal refusal categories. Avoid exposing account details to the browser.</summary>
+/// <example><code>
+/// static bool Expired(PasskeyResult result) =&gt;
+///     result is PasskeyResult.Refused { Reason: PasskeyFailure.ExpiredChallenge };
+/// </code></example>
 public enum PasskeyFailure
 {
     /// <summary>The ceremony did not verify.</summary>

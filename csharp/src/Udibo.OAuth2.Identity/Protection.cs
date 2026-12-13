@@ -8,22 +8,42 @@ namespace Udibo.OAuth2.Identity;
 /// <summary>Trusted request attributes supplied to the CAPTCHA verifier.</summary>
 /// <param name="Ip">Client address obtained from a trusted transport or proxy.</param>
 /// <param name="Action">Operation the challenge was issued for.</param>
+/// <example><code>
+/// static Task&lt;CaptchaVerifyResult&gt; VerifyAsync(CaptchaProvider provider, Secret token, CaptchaVerifyContext context) =&gt;
+///     provider(token, context);
+/// </code></example>
 public sealed record CaptchaVerifyContext(string? Ip = null, string? Action = null);
 /// <summary>Provider verdict after checking the token and its context.</summary>
 /// <param name="Success">True only if the challenge was accepted.</param>
 /// <param name="Score">Optional provider confidence score.</param>
+/// <example><code>
+/// static Task&lt;CaptchaVerifyResult&gt; VerifyAsync(CaptchaProvider provider, Secret token, CaptchaVerifyContext context) =&gt;
+///     provider(token, context);
+/// </code></example>
 public sealed record CaptchaVerifyResult(bool Success, double? Score = null);
 /// <summary>Verify a challenge token server-side.</summary>
+/// <example><code>
+/// static Task&lt;CaptchaVerifyResult&gt; VerifyAsync(CaptchaProvider provider, Secret token, CaptchaVerifyContext context) =&gt;
+///     provider(token, context);
+/// </code></example>
 public delegate Task<CaptchaVerifyResult> CaptchaProvider(Secret token, CaptchaVerifyContext? context, CancellationToken cancellationToken = default);
 /// <summary>Application decision, including whether the provider was available.</summary>
 /// <param name="Passed">Whether the caller may proceed.</param>
 /// <param name="Challenged">Whether a provider was configured.</param>
 /// <param name="Degraded">Whether an outage policy determined the result.</param>
 /// <param name="Score">Confidence supplied with a real verdict.</param>
+/// <example><code>
+/// static Task&lt;CaptchaOutcome&gt; ChallengeAsync(CaptchaProvider provider, Secret token) =&gt;
+///     Captcha.VerifyAsync(provider, token, failOpen: false);
+/// </code></example>
 public sealed record CaptchaOutcome(bool Passed, bool Challenged, bool Degraded, double? Score = null);
 
 #pragma warning disable CA1031 // Callers choose the outage policy for injected providers and transports. Caller cancellation propagates.
 /// <summary>Evaluate an optional CAPTCHA before running a protected operation.</summary>
+/// <example><code>
+/// static Task&lt;CaptchaOutcome&gt; ChallengeAsync(CaptchaProvider provider, Secret token) =&gt;
+///     Captcha.VerifyAsync(provider, token, failOpen: false);
+/// </code></example>
 public static class Captcha
 {
     /// <summary>Missing tokens and refusals always fail when configured. Specify failOpen only to allow requests during a provider outage.</summary>
@@ -54,6 +74,9 @@ public sealed partial class IdentityEvent
 }
 
 /// <summary>Options for the Pwned Passwords range API. Use an HttpClient with redirects disabled and PublicNetwork.CreateHandler for public endpoints.</summary>
+/// <example><code>
+/// static BreachedPasswordOptions Strict() =&gt; new() { FailOpen = false };
+/// </code></example>
 public sealed record BreachedPasswordOptions
 {
     /// <summary>Whether to accept a password if the API is unavailable. Choose explicitly.</summary>
@@ -72,6 +95,10 @@ public sealed record BreachedPasswordOptions
     public ILogger? Logger { get; init; }
 }
 /// <summary>Check a candidate password by disclosing only the first five hexadecimal digest characters.</summary>
+/// <example><code>
+/// static Task&lt;string?&gt; CheckAsync(BreachedPasswordValidator validator, Secret password) =&gt;
+///     validator.ValidateAsync(password);
+/// </code></example>
 public sealed class BreachedPasswordValidator
 {
     private readonly HttpClient http;

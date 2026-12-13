@@ -5,9 +5,15 @@ namespace Udibo.OAuth2.Identity;
 /// <param name="SecretBase32">Active key, if enrolled.</param>
 /// <param name="LastStep">Highest accepted time step.</param>
 /// <param name="PendingSecretBase32">Key awaiting confirmation.</param>
+/// <example><code>
+/// static Task&lt;MfaTotpRecord?&gt; LookupAsync(IMfaStore store, string userId) =&gt; store.GetTotpAsync(userId);
+/// </code></example>
 public sealed record MfaTotpRecord(Secret? SecretBase32 = null, long? LastStep = null, Secret? PendingSecretBase32 = null);
 
 /// <summary>Each write must be atomic across all callers, including separate application instances.</summary>
+/// <example><code>
+/// static Task&lt;MfaTotpRecord?&gt; LookupAsync(IMfaStore store, string userId) =&gt; store.GetTotpAsync(userId);
+/// </code></example>
 public interface IMfaStore
 {
     /// <summary>Read a detached credential snapshot.</summary>
@@ -29,6 +35,9 @@ public interface IMfaStore
 }
 
 /// <summary>In-process authenticator and recovery storage for testing.</summary>
+/// <example><code>
+/// static MfaService ForTests() =&gt; new(new MfaOptions { Store = new MemoryMfaStore() });
+/// </code></example>
 public sealed class MemoryMfaStore : IMfaStore
 {
     private readonly Lock gate = new();

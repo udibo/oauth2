@@ -3,6 +3,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Purpose namespace for single-use links. Applications may define additional values.</summary>
+/// <example><code>
+/// static Task&lt;TokenStatus.Valid?&gt; ConsumeAsync(TokenFlowService links, Secret token) =&gt;
+///     links.ConsumeAsync(TokenPurpose.PasswordReset, token);
+/// </code></example>
 public readonly record struct TokenPurpose
 {
     /// <summary>Create a case-sensitive purpose.</summary>
@@ -26,6 +30,9 @@ public readonly record struct TokenPurpose
 }
 
 /// <summary>Persisted link metadata. Store only the digest of the bearer token.</summary>
+/// <example><code>
+/// static Task&lt;TokenFlowRecord?&gt; FindAsync(ITokenFlowStore store, string tokenHash) =&gt; store.GetAsync(tokenHash);
+/// </code></example>
 public sealed class TokenFlowRecord
 {
     /// <summary>Lowercase hexadecimal SHA-256 digest.</summary>
@@ -55,6 +62,9 @@ public sealed class TokenFlowRecord
 }
 
 /// <summary>Atomic storage operations for one-time links.</summary>
+/// <example><code>
+/// static Task&lt;TokenFlowRecord?&gt; FindAsync(ITokenFlowStore store, string tokenHash) =&gt; store.GetAsync(tokenHash);
+/// </code></example>
 public interface ITokenFlowStore
 {
     /// <summary>Persist a detached record.</summary>
@@ -70,6 +80,9 @@ public interface ITokenFlowStore
 }
 
 /// <summary>Process-local link store for testing. Retains consumed and expired records for inspection.</summary>
+/// <example><code>
+/// static TokenFlowService ForTests() =&gt; new(new MemoryTokenFlowStore());
+/// </code></example>
 public sealed class MemoryTokenFlowStore : ITokenFlowStore
 {
     private readonly Lock gate = new();
@@ -127,28 +140,49 @@ public sealed class MemoryTokenFlowStore : ITokenFlowStore
 /// <summary>Link credential returned only at issuance.</summary>
 /// <param name="Token">Bearer credential to deliver privately.</param>
 /// <param name="ExpiresAt">First invalid instant.</param>
+/// <example><code>
+/// static bool Expired(CreatedToken value) =&gt; value.ExpiresAt &lt;= TimeProvider.System.GetUtcNow();
+/// </code></example>
 public sealed record CreatedToken(Secret Token, DateTimeOffset ExpiresAt);
 
 #pragma warning disable CA1034 // Qualify the closed set of result cases with their parent type.
 /// <summary>Outcome of inspecting a link. Only a valid link discloses account data.</summary>
+/// <example><code>
+/// static bool NeedsNewLink(TokenStatus status) =&gt; status is not TokenStatus.Valid;
+/// </code></example>
 public abstract record TokenStatus
 {
     private TokenStatus() { }
     private protected abstract string CaseName { get; }
     /// <summary>Unknown token or mismatched purpose.</summary>
+    /// <example><code>
+    /// static bool IsInvalid(TokenStatus status) =&gt; status is TokenStatus.Invalid;
+    /// </code></example>
     public sealed record Invalid : TokenStatus { private protected override string CaseName => nameof(Invalid); }
     /// <summary>Link is outside its lifetime.</summary>
+    /// <example><code>
+    /// static bool IsExpired(TokenStatus status) =&gt; status is TokenStatus.Expired;
+    /// </code></example>
     public sealed record Expired : TokenStatus { private protected override string CaseName => nameof(Expired); }
     /// <summary>Link was previously claimed.</summary>
+    /// <example><code>
+    /// static bool IsConsumed(TokenStatus status) =&gt; status is TokenStatus.Consumed;
+    /// </code></example>
     public sealed record Consumed : TokenStatus { private protected override string CaseName => nameof(Consumed); }
     /// <summary>Usable link bound to the specified subject and optional data.</summary>
     /// <param name="Subject">Account or application subject.</param>
     /// <param name="Data">Issuance metadata.</param>
+    /// <example><code>
+    /// static bool IsValid(TokenStatus status) =&gt; status is TokenStatus.Valid;
+    /// </code></example>
     public sealed record Valid(string Subject, JsonObject? Data) : TokenStatus { private protected override string CaseName => nameof(Valid); }
 }
 
 #pragma warning restore CA1034
 /// <summary>Issue, inspect and atomically claim single-use links.</summary>
+/// <example><code>
+/// static TokenFlowService ForTests() =&gt; new(new MemoryTokenFlowStore());
+/// </code></example>
 public sealed class TokenFlowService
 {
     private readonly ITokenFlowStore store;

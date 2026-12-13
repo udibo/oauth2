@@ -3,6 +3,9 @@ using System.Text;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>The lookup selected for a sign-in identifier.</summary>
+/// <example><code>
+/// static bool IsEmail(string input) =&gt; Identifiers.Classify(input).Kind == IdentifierKind.Email;
+/// </code></example>
 public enum IdentifierKind
 {
     /// <summary>An account name.</summary>
@@ -14,6 +17,9 @@ public enum IdentifierKind
 }
 
 /// <summary>Sign-in identifier classification and email lookup keys.</summary>
+/// <example><code>
+/// static bool IsEmail(string input) =&gt; Identifiers.Classify(input).Kind == IdentifierKind.Email;
+/// </code></example>
 public static class Identifiers
 {
     private static readonly UTF8Encoding Strict = new(false, true);
@@ -72,6 +78,10 @@ public static class Identifiers
 }
 
 /// <summary>Dispatch a sign-in identifier to exactly one configured account lookup. Give callers the same response for a missing lookup and an unknown account.</summary>
+/// <example><code>
+/// static Task&lt;IUser?&gt; FindAsync(IdentifierResolver&lt;IUser&gt; directory, string identifier) =&gt;
+///     directory.ResolveAsync(identifier);
+/// </code></example>
 public sealed class IdentifierResolver<TUser> where TUser : class
 {
     /// <summary>Lookup for email identifiers. The callback receives the original case.</summary>

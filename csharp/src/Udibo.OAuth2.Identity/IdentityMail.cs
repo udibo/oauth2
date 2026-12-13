@@ -6,6 +6,9 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>Browser nonce and public SHA-256 binding for a sign-in link. Keep the nonce in an HttpOnly cookie.</summary>
+/// <example><code>
+/// static SignInLinkBinding NewBinding() =&gt; SignInLinkBinding.Create();
+/// </code></example>
 public sealed class SignInLinkBinding
 {
     /// <summary>URL parameter carrying a sign-in link's browser binding.</summary>
@@ -29,6 +32,9 @@ public sealed class SignInLinkBinding
 }
 
 /// <summary>Private delivery data for a single-use email. Never log the message or its address.</summary>
+/// <example><code>
+/// static bool IsReset(DeliveryMessage value) =&gt; value.Purpose == TokenPurpose.PasswordReset;
+/// </code></example>
 public sealed class DeliveryMessage
 {
     internal DeliveryMessage(TokenPurpose purpose, string to, string subject, CreatedToken created, string? binding, Uri? baseUrl)
@@ -78,6 +84,9 @@ public sealed class DeliveryMessage
 }
 
 /// <summary>Shared delivery service and lifetimes for account emails.</summary>
+/// <example><code>
+/// static TimeSpan LinkLifetime(IdentityMail mail) =&gt; mail.PasswordResetLifetime;
+/// </code></example>
 public sealed class IdentityMail
 {
     /// <summary>Shared service for issuing and claiming links.</summary>
@@ -103,6 +112,9 @@ public sealed class IdentityMail
     }
 }
 
+/// <example><code>
+/// static IdentityService&lt;IUser&gt; Configure(IdentityServiceOptions&lt;IUser&gt; options) =&gt; new(options);
+/// </code></example>
 public sealed partial class IdentityServiceOptions<TUser>
 {
     /// <summary>Email delivery and token lifetime configuration.</summary>
@@ -115,6 +127,9 @@ public sealed partial class IdentityServiceOptions<TUser>
     public IRevocableSessionService? Sessions { get; init; }
 }
 
+/// <example><code>
+/// static bool HasError(IdentityEvent notice) =&gt; notice.Error is not null;
+/// </code></example>
 public sealed partial class IdentityEvent
 {
     /// <summary>Email address used for this operation.</summary>
@@ -132,6 +147,9 @@ public sealed partial class IdentityEvent
 }
 
 /// <summary>Possible outcomes of presenting a one-time link.</summary>
+/// <example><code>
+/// static bool NeedsLogin(LinkResult result) =&gt; result.Status == LinkStatus.SignInRequired;
+/// </code></example>
 public enum LinkStatus
 {
     /// <summary>Unrecognized, used, or no longer bound to this account.</summary>
@@ -149,6 +167,9 @@ public enum LinkStatus
 }
 
 /// <summary>Result of attempting to redeem a one-time link.</summary>
+/// <example><code>
+/// static bool NeedsLogin(LinkResult result) =&gt; result.Status == LinkStatus.SignInRequired;
+/// </code></example>
 public sealed class LinkResult
 {
     internal LinkResult(LinkStatus status, string? userId = null, string? email = null) => (Status, UserId, Email) = (status, userId, email);
@@ -161,6 +182,10 @@ public sealed class LinkResult
 }
 
 #pragma warning disable CA1031 // Delivery diagnostics exclude arbitrary hook exceptions and sensitive data.
+/// <example><code>
+/// static Task&lt;IUser?&gt; AuthenticateAsync(IdentityService&lt;IUser&gt; service, string identifier, Secret password) =&gt;
+///     service.SignInAsync(identifier, password);
+/// </code></example>
 public sealed partial class IdentityService<TUser>
 {
     private readonly IRateLimiter mailLimiter;

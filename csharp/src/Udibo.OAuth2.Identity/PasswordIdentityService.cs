@@ -6,9 +6,19 @@ namespace Udibo.OAuth2.Identity;
 /// <summary>Work factor recorded when a password was hashed.</summary>
 /// <param name="Algorithm">Exact algorithm identifier.</param>
 /// <param name="Iterations">Derivation cost.</param>
+/// <example><code>
+/// static int WorkFactor(PasswordHashParams parameters) =&gt; parameters.Iterations;
+/// </code></example>
 public sealed record PasswordHashParams(string Algorithm, int Iterations);
 
 /// <summary>Stored verifier and its derivation settings. Persist the hash explicitly in a protected credential store.</summary>
+/// <example><code>
+/// static Task&lt;PasswordCredential&gt; HashAsync(Secret password)
+/// {
+///     IPasswordHasher hasher = new PasswordIdentityService();
+///     return hasher.HashAsync(password);
+/// }
+/// </code></example>
 public sealed class PasswordCredential
 {
     /// <summary>Digest protected against accidental disclosure.</summary>
@@ -20,6 +30,13 @@ public sealed class PasswordCredential
 }
 
 /// <summary>Application password hashing and migration policy.</summary>
+/// <example><code>
+/// static Task&lt;PasswordCredential&gt; HashAsync(Secret password)
+/// {
+///     IPasswordHasher hasher = new PasswordIdentityService();
+///     return hasher.HashAsync(password);
+/// }
+/// </code></example>
 public interface IPasswordHasher
 {
     /// <summary>Hash with a fresh salt.</summary>
@@ -31,6 +48,13 @@ public interface IPasswordHasher
 }
 
 /// <summary>PBKDF2-HMAC-SHA-256 password service. Use one instance per policy and authenticate only trusted stored records.</summary>
+/// <example><code>
+/// static Task&lt;PasswordCredential&gt; HashAsync(Secret password)
+/// {
+///     IPasswordHasher hasher = new PasswordIdentityService();
+///     return hasher.HashAsync(password);
+/// }
+/// </code></example>
 public sealed class PasswordIdentityService : IPasswordHasher
 {
     /// <summary>PBKDF2 cost for new credentials.</summary>
@@ -97,6 +121,10 @@ public sealed class PasswordIdentityService : IPasswordHasher
 }
 
 /// <summary>All issues found by the configured password validators.</summary>
+/// <example><code>
+/// static Task&lt;PasswordPolicyResult&gt; CheckAsync(PasswordPolicy policy, Secret password) =&gt;
+///     policy.CheckAsync(password);
+/// </code></example>
 public sealed class PasswordPolicyResult
 {
     internal PasswordPolicyResult(ImmutableArray<string> issues) => Issues = issues;
@@ -107,6 +135,10 @@ public sealed class PasswordPolicyResult
 }
 
 /// <summary>Length limits in UTF-16 code units and optional asynchronous validation callbacks.</summary>
+/// <example><code>
+/// static Task&lt;PasswordPolicyResult&gt; CheckAsync(PasswordPolicy policy, Secret password) =&gt;
+///     policy.CheckAsync(password);
+/// </code></example>
 public sealed class PasswordPolicy
 {
     /// <summary>Minimum allowed password length.</summary>
