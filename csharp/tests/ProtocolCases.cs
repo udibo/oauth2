@@ -12,6 +12,58 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ProtocolCases
 {
     [Fact]
+    public void ScopeChecks()
+    {
+        var users = new MemoryUserService<AppUser>();
+        var clients = new MemoryClientService<AppClient, AppUser>(users);
+        var store = new MemoryTokenStore<AppClient, AppUser>(clients, users);
+        var containment = new ResourceServer<AppClient, AppUser>(store);
+        var always = new ResourceServer<AppClient, AppUser>(store, new() { ScopeSatisfies = (_, _) => true });
+        foreach (YamlMappingNode row in Rows("scope.yaml", "cases").Children)
+        {
+            var server = row["predicate"].ToString() switch
+            {
+                "containment" => containment,
+                "always" => always,
+                _ => throw new InvalidDataException("Unknown shared scope predicate.")
+            };
+            var granted = row.Children.TryGetValue("granted", out var value) ? Scope.Parse(value.ToString()) : null;
+            Assert.Equal(bool.Parse(row["satisfied"].ToString()), server.ScopeSatisfies(granted, Scope.Parse(row["required"].ToString())));
+        }
+    }
+
+    [Fact]
+    public void PresenceForms()
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (YamlMappingNode field in Rows("presence.yaml", "fields").Children)
+        {
+            Assert.True(names.Add(field["name"].ToString()));
+            foreach (string shape in new[] { "absent", "null", "value" })
+            {
+                Assert.False(string.IsNullOrWhiteSpace(field[shape].ToString()));
+                switch (field["name"].ToString())
+                {
+                    case "auth-request-max-age":
+                        var age = shape switch { "absent" => Presence<long>.Absent, "null" => Presence<long>.Null, _ => Presence<long>.FromValue(0) };
+                        var request = new AuthRequestRecord(Pkce.GenerateVerifier(), DateTimeOffset.UnixEpoch) { MaxAge = age };
+                        var stored = request.ToStored().ExposeJson();
+                        Assert.Equal(shape != "absent", stored.ContainsKey("maxAge"));
+                        Assert.Equal(age, StoredAuthRequestRecord.FromJson(stored).Restore().MaxAge);
+                        break;
+                    case "passkey-assertion-user-handle":
+                        var json = shape switch { "absent" => "{}", "null" => """{"userHandle":null}""", _ => """{"userHandle":"YQ"}""" };
+                        var handle = JsonElement.Parse(json).Field("userHandle");
+                        Assert.Equal(shape switch { "absent" => JsonValueKind.Undefined, "null" => JsonValueKind.Null, _ => JsonValueKind.String }, handle.ValueKind);
+                        break;
+                    default: throw new InvalidDataException("Unknown presence field.");
+                }
+            }
+        }
+        Assert.Equal(2, names.Count);
+    }
+
+    [Fact]
     public void BrowserDefaults()
     {
         var options = new BffOptions
