@@ -13,6 +13,20 @@ public sealed class AccountCases
 
     internal static IEnumerable<ContractCase> Cases()
     {
+        foreach (var test in DeviceContracts.Cases<TestClient, TestUser>(_ =>
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            var users = new MemoryUserService<TestUser>();
+            var clients = new MemoryClientService<TestClient, TestUser>(users);
+            var first = new TestUser("u1", "pat");
+            var other = new TestUser("u2", "sam");
+            users.Register(first, first.Username, new("test"));
+            users.Register(other, other.Username, new("test"));
+            var client = new TestClient("device");
+            clients.Register(client);
+            var service = new MemoryDeviceAuthorizationService<TestClient, TestUser>(clients, users, clock);
+            return Task.FromResult(new DeviceFixture<TestClient, TestUser>(service, service.OpenHandle, client, first, other, clock));
+        })) yield return test;
         foreach (var test in AuthorizationCodeContracts.Cases<TestClient, TestUser>(_ =>
         {
             var clock = new ManualClock(DateTimeOffset.UnixEpoch);

@@ -110,3 +110,27 @@ Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.RevokeAsyn
 Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.SaveAsync(Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>! authorization, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
 Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.UpdateLastPolledAsync(Udibo.OAuth2.DeviceAuthorizationKey! key, System.TimeSpan interval, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
 Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient, TUser>.Lifetime.get -> System.TimeSpan
+Udibo.OAuth2.Testing.Contracts.DeviceContracts
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Client.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Deconstruct(out Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>! Service, out System.Func<Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>!>! OpenHandle, out TClient! Client, out TUser! User, out TUser! Other, out System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.DeviceFixture(Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>! Service, System.Func<Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>!>! OpenHandle, TClient! Client, TUser! User, TUser! Other, System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.OpenHandle.get -> System.Func<Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.OpenHandle.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Other.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Other.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Service.get -> Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Service.init -> void
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.User.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.User.init -> void
+override Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.DeviceContracts.Cases<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+~Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>!
+~Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.Equals(Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? other) -> bool
+~static Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.DeviceFixture<TClient, TUser>? right) -> bool
