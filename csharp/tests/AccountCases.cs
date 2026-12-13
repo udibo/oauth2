@@ -13,6 +13,12 @@ public sealed class AccountCases
 
     internal static IEnumerable<ContractCase> Cases()
     {
+        foreach (var test in IssuanceContracts.Policies<TestClient, TestUser>(_ =>
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            return Task.FromResult(new IssuanceFixture<ITokenPolicy<TestClient, TestUser>, TestClient, TestUser>(new DefaultTokenPolicy<TestClient, TestUser>(clock), new("app"), new("sub", "lee"), Scope.Parse("read"), clock));
+        })) yield return test;
+        foreach (var test in IssuanceContracts.Generators<TestClient, TestUser>(_ => Task.FromResult(new IssuanceFixture<ITokenGenerator<TestClient, TestUser>, TestClient, TestUser>(new OpaqueTokenGenerator<TestClient, TestUser>(), new("app"), new("sub", "lee"), Scope.Parse("read"), TimeProvider.System)))) yield return test;
         foreach (var test in DeviceContracts.Cases<TestClient, TestUser>(_ =>
         {
             var clock = new ManualClock(DateTimeOffset.UnixEpoch);
