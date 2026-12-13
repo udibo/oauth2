@@ -16,7 +16,7 @@ final readonly class IdentityEvent
         /** Canonical identifier used for this lookup. */
         public ?string $identifier = null,
         /** Classification of a rejected attempt. */
-        public SignInFailureReason|LinkFailureReason|SignInCodeFailureReason|MfaVerifyFailureReason|null $reason = null,
+        public SignInFailureReason|LinkFailureReason|SignInCodeFailureReason|MfaVerifyFailureReason|PasskeyRegistrationFailureReason|PasskeyVerifyFailureReason|null $reason = null,
         /** Whether protection blocked the attempt. */
         public ?bool $enforced = null,
         /** Delay until another attempt is permitted. */
@@ -45,5 +45,11 @@ final readonly class IdentityEvent
         public ?string $validator = null,
         /** Whether the policy allowed an unavailable check. */
         public ?bool $failedOpen = null,
+        /** Public credential involved in a ceremony. */
+        public ?string $credentialId = null,
+        /** Whether the credential is eligible for backup. */
+        public ?bool $multiDevice = null,
+        /** Whether the authenticator verified its user. */
+        public ?bool $userVerified = null,
     ) {}
 }

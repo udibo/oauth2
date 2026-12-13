@@ -371,3 +371,13 @@ and validation. The metadata test evaluates the full condition matrix in
 | IdentityRoutes implements PSR-15 middleware and accepts PSR-17 factories. | Applications own session creation and the next handler. Read seekable bodies from the start and preserve raw form keys and repeated values. |
 | Supply CAPTCHA proofs and passwords as Secret (rule 14). | The validator sends only a five-character SHA-1 prefix. Provider failures use sanitized diagnostics. |
 | CaptchaOutcome::verify and BreachedPasswordValidator default to failOpen true during provider outages. | This matches TypeScript. Set failOpen to false on each to refuse requests during outages. Missing CAPTCHA proof always fails with a configured provider. |
+
+## Passkeys
+
+| PHP decision | Reason |
+| --- | --- |
+| Keep the ceremony ID as Secret in the initiating session and send only the typed options to the browser (rules 14 and 24). | An injected CryptoSafeEngine supplies fresh random bytes. Each completion takes the challenge exactly once. |
+| Decode browser responses as stdClass and retain integer and text CBOR labels separately. | PHP arrays conflate integer and numeric string keys. The reader bounds nesting and collection sizes and retains the original COSE bytes. |
+| Follow the Rust expectation for Firefox 117 in passkey-authenticator-data.json (rule 26, [#680](https://github.com/udibo/oauth2/issues/680)). | Refuse trailing bytes after the declared map. TypeScript repairs this historical encoding. |
+| PasskeyService accepts an optional assertion limiter. | As in TypeScript, configure it explicitly and provide a rateLimitKey for discoverable sign-in. Apply a start limit at the HTTP boundary before allocating challenges. |
+| Use sodium for Ed25519 and OpenSSL for ES256, RS256 and optional ML-DSA. | Refuse unsupported ML-DSA configurations at construction under the same runtime limits as JOSE. Attestation is never requested or trusted. |

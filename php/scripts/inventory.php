@@ -7,7 +7,7 @@ use Symfony\Component\Yaml\Yaml;
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../tests/VectorsTest.php';
 
-$active = array_map(static fn($v) => "$v.json", [...VectorsTest::FILES, 'seal', 'jws', 'jwk-thumbprint', 'pbkdf2', 'phc', 'totp', 'recovery-codes']);
+$active = array_map(static fn($v) => "$v.json", [...VectorsTest::FILES, 'seal', 'jws', 'jwk-thumbprint', 'pbkdf2', 'phc', 'totp', 'recovery-codes', 'passkey-authenticator-data', 'passkey-ceremonies']);
 $pending = [];
 foreach (['../spec/*.yaml', '../conformance/vectors/*.json'] as $pattern) {
     foreach (glob($pattern) as $path) {
@@ -17,13 +17,13 @@ foreach (['../spec/*.yaml', '../conformance/vectors/*.json'] as $pattern) {
         } else {
             json_decode(file_get_contents($path), flags: JSON_THROW_ON_ERROR);
         }
-        if (!in_array($file, $active, true) && !in_array($file, ['scope.yaml', 'expiry.yaml', 'endpoints.yaml', 'exchange.yaml', 'metadata.yaml'], true)) {
+        if (!in_array($file, $active, true) && !in_array($file, ['scope.yaml', 'expiry.yaml', 'endpoints.yaml', 'exchange.yaml', 'metadata.yaml', 'passkeys.yaml'], true)) {
             $pending[] = $file;
         }
     }
 }
 $document = "# Vector and specification coverage\n\nRegenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.\n\n## Replayed\n\n";
-foreach ([...$active, 'scope.yaml', 'expiry.yaml', 'endpoints.yaml', 'exchange.yaml', 'metadata.yaml'] as $file) {
+foreach ([...$active, 'scope.yaml', 'expiry.yaml', 'endpoints.yaml', 'exchange.yaml', 'metadata.yaml', 'passkeys.yaml'] as $file) {
     $document .= "- `$file`\n";
 }
 $document .= "\n## Pending or partially covered under [#688](https://github.com/udibo/oauth2/issues/688)\n\n";
