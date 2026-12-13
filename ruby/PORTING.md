@@ -177,3 +177,10 @@ invalid-token challenge can rotate credentials during the call. Refresh
 writes happen before the proxy retries. The lease belongs to the yielding
 fiber and expires in ensure. Conditional deletion compares the credential
 that actually failed. Sealed cookies remain a separate deployment mode.
+
+### Permission checks
+
+`Udibo::OAuth2.check_permissions` takes a Secret and a configured HTTPS
+endpoint. A single string stays a string on the wire. Resource and answer
+keys remain exact JSON strings. The result is an immutable hash limited to
+the requested permission names, with upstream errors for malformed replies.

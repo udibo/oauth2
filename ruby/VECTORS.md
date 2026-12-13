@@ -7,7 +7,7 @@ The file inventory is checked against the repository. Pending files have no pass
 - Replayed `conformance/vectors/bff-cookie-header.json`
 - Replayed `conformance/vectors/bff-proxy-url.json`
 - Replayed `conformance/vectors/bff-session-cookie.json`
-- Pending `conformance/vectors/check-answer.json`
+- Replayed `conformance/vectors/check-answer.json`
 - Replayed `conformance/vectors/error-responses.json`
 - Replayed `conformance/vectors/grant-type.json`
 - Replayed `conformance/vectors/jwk-thumbprint.json`
@@ -27,7 +27,7 @@ The file inventory is checked against the repository. Pending files have no pass
 - Replayed `conformance/vectors/text.json`
 - Replayed `conformance/vectors/totp.json`
 - Replayed `spec/bff.yaml`
-- Pending `spec/check.yaml`
+- Replayed `spec/check.yaml`
 - Replayed `spec/defaults.yaml`
 - Replayed `spec/endpoints.yaml`
 - Replayed `spec/errors.yaml`

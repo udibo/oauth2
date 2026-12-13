@@ -309,7 +309,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `Secret` | `Udibo::OAuth2::Secret` |
 | `@udibo/oauth2/client` | `SECRET_PLACEHOLDER` | Pending |
 | `@udibo/oauth2/client` | `SecretInput` | Pending |
-| `@udibo/oauth2/client` | `checkPermissions` | Pending |
+| `@udibo/oauth2/client` | `checkPermissions` | `Udibo::OAuth2.check_permissions` |
 | `@udibo/oauth2/client` | `CheckPermissionsOptions` | Pending |
 | `@udibo/oauth2/client` | `CheckPermissionsResult` | Pending |
 | `@udibo/oauth2/client` | `CheckResource` | Pending |
