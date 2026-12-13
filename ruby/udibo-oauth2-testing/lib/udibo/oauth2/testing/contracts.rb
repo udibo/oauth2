@@ -96,6 +96,91 @@ module Udibo
           end
         end
 
+        # Check a fresh code store with the supplied registered client and user.
+        # @example
+        #   kit = Udibo::OAuth2::Testing
+        #   users = kit::MemoryUserService.new
+        #   clients = kit::MemoryClientService.new
+        #   model = Data.define(:id)
+        #   client = clients.add(model.new("app"))
+        #   user = users.add(model.new("me"))
+        #   kit::Contracts.authorization_code_service(client: client, user: user) do
+        #     kit::MemoryAuthorizationCodeService.new(clients: clients, users: users)
+        #   end
+        def self.authorization_code_service(client:, user:, clock: Clock.new)
+          scenarios = {
+            "[contract:authorization-code-service/generatecode-returns-unique-strings]" => :unique,
+            "[contract:authorization-code-service/expiresat-returns-future-date]" => :lifetime,
+            "[contract:authorization-code-service/save-get-round-trips-authorization]" => :bindings,
+            "[contract:authorization-code-service/preserves-exact-resource-through-save]" => :resource,
+            "[contract:authorization-code-service/preserves-actor-through-save]" => :actor,
+            "[contract:authorization-code-service/get-returns-undefined-unknown-code]" => :unknown,
+            "[contract:authorization-code-service/get-finds-nothing-by-placeholder-code]" => :placeholder,
+            "[contract:authorization-code-service/revoke-deletes-code-string]" => :revoke,
+            "[contract:authorization-code-service/revoke-returns-false-unknown-code]" => :missing,
+            "[contract:authorization-code-service/revoke-answers-false-code-already]" => :repeated,
+            "[contract:authorization-code-service/revoke-claims-saved-code-exactly]" => :race
+          }
+          scenarios.to_h do |tag, scenario|
+            id = tag.delete_prefix("[contract:").delete_suffix("]")
+            [id, lambda do
+              store = yield
+              code = store.generate_code(client: client, user: user)
+              expires_at = store.expires_at(client: client, user: user)
+              actor = { "sub" => "support", "act" => { "sub" => "agent" } }
+              resource = "https://api.example/A%2Fb/"
+              record = AuthorizationCode.new(code: code, expires_at: expires_at, client: client, user: user,
+                                             redirect_uri: "https://app.example/cb", challenge: "abc",
+                                             challenge_method: "S256", nonce: "nonce-1",
+                                             actor: scenario == :actor ? actor : nil,
+                                             resource: scenario == :resource ? resource : nil)
+              saved = store.save(record)
+              raw = code.expose
+              ok = case scenario
+                   when :unique
+                     !code.matches?(store.generate_code(client: client, user: user).expose)
+                   when :lifetime then expires_at > clock.now
+                   when :bindings
+                     found = store.get(raw)
+                     found&.code&.matches?(raw) && found.client.id == client.id && found.user.id == user.id &&
+                     found.redirect_uri == record.redirect_uri && found.challenge == record.challenge &&
+                     found.challenge_method == record.challenge_method && found.nonce == record.nonce &&
+                     found.expires_at == expires_at
+                   when :resource then saved.resource == resource && store.get(raw)&.resource == resource
+                   when :actor then saved.actor == actor && store.get(raw)&.actor == actor
+                   when :unknown then store.get("unknown").nil?
+                   when :placeholder then store.get("[REDACTED]").nil?
+                   when :revoke then store.revoke(raw) && store.get(raw).nil?
+                   when :missing then store.revoke("unknown") == false
+                   when :repeated then store.revoke(raw) && store.revoke(raw) == false
+                   when :race then race { store.revoke(raw) }.count(true) == 1 && store.get(raw).nil?
+                   end
+              raise "Failed #{id}" unless ok
+
+              true
+            end]
+          end
+        end
+
+        def self.race(&)
+          ready = Queue.new
+          start = Queue.new
+          workers = Array.new(8) do
+            Thread.new do
+              ready << true
+              start.pop
+              yield
+            end
+          end
+          workers.size.times { ready.pop }
+          start.close
+          workers.map(&:value)
+        ensure
+          start&.close
+          workers&.each(&:join)
+        end
+        private_class_method :race
+
         # Check a cache that coalesces concurrent loads for the same issuer.
         # @example
         #   Udibo::OAuth2::Testing::Contracts.discovery_cache { Udibo::OAuth2::MemoryDiscoveryCache.new }

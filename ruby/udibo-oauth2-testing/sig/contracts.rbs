@@ -5,6 +5,8 @@ module Udibo::OAuth2::Testing::Contracts
   type cases = Hash[String, ^() -> bool]
   def self.client_service: () { () -> Udibo::OAuth2::_ClientService } -> cases
   def self.user_service: () { () -> Udibo::OAuth2::_UserService } -> cases
+  def self.authorization_code_service: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_AuthorizationCodeService } -> cases
+  def self.race: () { () -> bool } -> Array[bool]
   def self.discovery_cache: () { () -> Udibo::OAuth2::_DiscoveryCache } -> cases
   def self.minitest: (untyped, cases) -> void
   def self.rspec: (untyped, cases) -> void
