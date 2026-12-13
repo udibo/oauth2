@@ -23,6 +23,8 @@ public sealed record BffOptions
     public Scope? Scope { get; init; }
     /// <summary>Session storage dedicated to this application and issuer.</summary>
     public required ISessionStore Sessions { get; init; }
+    /// <summary>Optional authenticated proxy for a trusted API.</summary>
+    public BffProxyOptions? Proxy { get; init; }
     /// <summary>Shared pending sign-in storage. Supply either Pending or CookiePending.</summary>
     public IAuthRequestStorage? Pending { get; init; }
     /// <summary>Stateless alternative to Pending. Caller owns the key lifetime.</summary>
@@ -97,6 +99,7 @@ public sealed partial class Bff
         if (options.BackchannelLogout is { } receiver && (options.Sessions is not IBackchannelLogoutStore || receiver.MaxBodyBytes <= 0 || receiver.ReplayStore == null))
             throw new ArgumentException("Back-channel logout requires a searchable store, a replay store and a positive body limit.", nameof(options));
         this.options = options with { AuthorizationParameters = options.AuthorizationParameters?.ToDictionary(StringComparer.Ordinal) };
+        if (options.Proxy != null) ConfigureProxy(options.Proxy);
         cookieName = options.Cookie.Resolve("oauth2_session");
         loginCookie = options.Cookie with { Name = null, SameSite = BffSameSite.Lax };
         loginName = loginCookie.Resolve("oauth2_login_state");
@@ -168,7 +171,7 @@ public sealed partial class Bff
         if (data == null) return null;
         var age = options.Clock.GetUtcNow().ToUnixTimeMilliseconds() - data.CreatedAt.ToUnixTimeMilliseconds();
         if (age >= 0 && age <= options.SessionMaxAge.TotalMilliseconds) return data;
-        await options.Sessions.DestroyAsync(cookie, ct).ConfigureAwait(false);
+        await DestroyAsync(cookie, ct).ConfigureAwait(false);
         return null;
     }
 
@@ -198,6 +201,8 @@ public sealed partial class Bff
                 if (data == null && cookie is not null) BffCookies.Write(result, cookieName, options.Cookie, null, null);
                 return result;
             }
+            if (options.Proxy is { } proxy && (url.AbsolutePath == proxy.Prefix || url.AbsolutePath.StartsWith(proxy.Prefix + "/", StringComparison.Ordinal)))
+                return await ProxyAsync(request, url, proxy, cancellationToken).ConfigureAwait(false);
             return new(HttpStatusCode.NotFound);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -283,17 +288,17 @@ public sealed partial class Bff
                 try
                 {
                     if (cookieName.Length + 1 + Uri.EscapeDataString(fresh.Expose()).Length > 3900) throw new InvalidOperationException("Session cookie is too large.");
-                    if (previous is not null) await options.Sessions.DestroyAsync(previous, ct).ConfigureAwait(false);
+                    if (previous is not null) await DestroyAsync(previous, ct).ConfigureAwait(false);
                     if (result.ReplacesSession is { } old && (previous is null || !previous.Matches(old)))
-                        await options.Sessions.DestroyAsync(old, ct).ConfigureAwait(false);
+                        await DestroyAsync(old, ct).ConfigureAwait(false);
                     if (recorded is not null && (previous is null || !previous.Matches(recorded)) &&
                         (result.ReplacesSession is null || !result.ReplacesSession.Matches(recorded)))
-                        await options.Sessions.DestroyAsync(recorded, ct).ConfigureAwait(false);
+                        await DestroyAsync(recorded, ct).ConfigureAwait(false);
                     recorded = fresh;
                 }
                 catch
                 {
-                    await options.Sessions.DestroyAsync(fresh, CancellationToken.None).ConfigureAwait(false);
+                    await DestroyAsync(fresh, CancellationToken.None).ConfigureAwait(false);
                     throw;
                 }
                 BffCookies.Write(response, cookieName, options.Cookie, fresh, options.SessionMaxAge);

@@ -43,7 +43,7 @@ public sealed class ClientConformance
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        string[] args = bff ? ["../../csharp/scripts/bff-scenarios.ts", app.Urls.Single()] : ["src/cli.ts", identity ? "--identity-target" : server ? "--target" : "--client-target", app.Urls.Single(), "--lang", "csharp"];
+        string[] args = ["src/cli.ts", bff ? "--bff-target" : identity ? "--identity-target" : server ? "--target" : "--client-target", app.Urls.Single(), "--lang", "csharp"];
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync(ct);

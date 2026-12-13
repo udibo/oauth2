@@ -1451,3 +1451,33 @@ static Udibo.OAuth2.BffBackchannelOptions.operator ==(Udibo.OAuth2.BffBackchanne
 Udibo.OAuth2.BffBackchannelOptions.VerifyAsync.get -> System.Func<Udibo.OAuth2.Secret!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.LogoutTokenSubject?>!>?
 Udibo.OAuth2.BffBackchannelOptions.VerifyAsync.init -> void
 Udibo.OAuth2.LogoutTokenSubject.LogoutTokenSubject(string? sub, string? sid, string! jti, System.DateTimeOffset expiresAt) -> void
+Udibo.OAuth2.BffOptions.Proxy.get -> Udibo.OAuth2.BffProxyOptions?
+Udibo.OAuth2.BffOptions.Proxy.init -> void
+Udibo.OAuth2.BffProxyOptions
+Udibo.OAuth2.BffProxyOptions.<Clone>$() -> Udibo.OAuth2.BffProxyOptions!
+Udibo.OAuth2.BffProxyOptions.BffProxyOptions() -> void
+Udibo.OAuth2.BffProxyOptions.Equals(Udibo.OAuth2.BffProxyOptions? other) -> bool
+Udibo.OAuth2.BffProxyOptions.ForwardHeaders.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.BffProxyOptions.ForwardHeaders.init -> void
+Udibo.OAuth2.BffProxyOptions.Prefix.get -> string!
+Udibo.OAuth2.BffProxyOptions.Prefix.init -> void
+Udibo.OAuth2.BffProxyOptions.RefreshSkew.get -> System.TimeSpan
+Udibo.OAuth2.BffProxyOptions.RefreshSkew.init -> void
+Udibo.OAuth2.BffProxyOptions.RetryOnUnauthorized.get -> bool
+Udibo.OAuth2.BffProxyOptions.RetryOnUnauthorized.init -> void
+Udibo.OAuth2.BffProxyOptions.Timeout.get -> System.TimeSpan
+Udibo.OAuth2.BffProxyOptions.Timeout.init -> void
+Udibo.OAuth2.BffProxyOptions.TrustedHttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.BffProxyOptions.TrustedHttpClient.init -> void
+Udibo.OAuth2.BffProxyOptions.Upstream.get -> System.Uri!
+Udibo.OAuth2.BffProxyOptions.Upstream.init -> void
+override Udibo.OAuth2.BffProxyOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.BffProxyOptions.GetHashCode() -> int
+override Udibo.OAuth2.BffProxyOptions.ToString() -> string!
+static Udibo.OAuth2.BffProxyOptions.DefaultForwardHeaders.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Udibo.OAuth2.BffProxyOptions.operator !=(Udibo.OAuth2.BffProxyOptions? left, Udibo.OAuth2.BffProxyOptions? right) -> bool
+static Udibo.OAuth2.BffProxyOptions.operator ==(Udibo.OAuth2.BffProxyOptions? left, Udibo.OAuth2.BffProxyOptions? right) -> bool
+Udibo.OAuth2.BffProxyOptions.MaxRotatedCookies.get -> int
+Udibo.OAuth2.BffProxyOptions.MaxRotatedCookies.init -> void
+Udibo.OAuth2.BffProxyOptions.RotatedCookieGrace.get -> System.TimeSpan
+Udibo.OAuth2.BffProxyOptions.RotatedCookieGrace.init -> void

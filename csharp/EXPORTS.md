@@ -571,7 +571,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorageOptions` | Pending |
 | `@udibo/oauth2/hono/bff` | `MemoryAuthRequestStorageFactory` | Pending |
 | `@udibo/oauth2/hono/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | Pending |
-| `@udibo/oauth2/hono/bff` | `HonoBffProxyOptions` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBffProxyOptions` | BffProxyOptions |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutStore` | IBackchannelLogoutStore |
 | `@udibo/oauth2/hono/bff` | `BoundedSessionStore` | IBoundedSessionStore |
 | `@udibo/oauth2/hono/bff` | `DEFAULT_SESSION_MAX_AGE_MS` | Pending |

@@ -68,9 +68,18 @@ internal sealed class BffControl
             sessions = new(secret, origin.OriginalString, clock: clock);
             pending = new(secret, origin.OriginalString, attributes with { SameSite = BffSameSite.Lax }, clock);
         }
+        BffProxyOptions? proxy = null;
+        if (upstream != null)
+        {
+            proxy = new() { Upstream = upstream, TrustedHttpClient = http };
+            if (body["api_prefix"] != null) proxy = proxy with { Prefix = (string)body["api_prefix"]! };
+            if (body["refresh_skew_seconds"] != null) proxy = proxy with { RefreshSkew = TimeSpan.FromSeconds((int)body["refresh_skew_seconds"]!) };
+        }
+        else if (body["api_prefix"] != null || body["refresh_skew_seconds"] != null) throw new FormatException();
         bff = new(new()
         {
             Origin = origin,
+            Proxy = proxy,
             Issuer = issuer,
             ClientId = (string)body["client_id"]!,
             ClientSecret = body["client_secret"] != null ? new((string)body["client_secret"]!) : null,
