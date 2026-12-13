@@ -11,6 +11,11 @@ const members = new Map([
   ["validateCodeVerifier", "Pkce.IsValidVerifier"],
 ]);
 mapped.set("Secret", "Secret");
+mapped.set("OAuth2Error", "OAuth2Exception");
+mapped.set("OAuth2ErrorCode", "ErrorCode");
+mapped.set("OAuth2ErrorOptions", "OAuth2ErrorOptions");
+mapped.set("TokenTypeHint", "TokenTypeHint");
+members.set("toOAuth2Error", "OAuth2Exception.FromException");
 mapped.set("BasicAuth", "BasicAuth");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>

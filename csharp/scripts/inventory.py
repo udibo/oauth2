@@ -11,5 +11,5 @@ for path, test in entries:
     if test == "Pending #691":
         continue
     cls, name = test.split(".")
-    if f"void {name}(" not in Path(f"tests/{cls}.cs").read_text():
+    if not re.search(rf"(?:void|Task) {name}\(", Path(f"tests/{cls}.cs").read_text()):
         raise ValueError(f"{path} lists a missing replay")

@@ -16,3 +16,8 @@ govern this port. No behavior divergences are recorded.
 | BasicAuth.ParseOrNull and Encode | A nullable result handles malformed input without exceptions. Encoding returns a Secret so diagnostic output cannot disclose the Authorization header. |
 | Pkce uses S256 | The default method is the only one the core verifier accepts. Challenges compare as exact ASCII text. |
 | Roslyn analyzer built against the pinned SDK | Conversion operations reveal implicit object and interface sinks, including dictionary assignments. The BCL null guard is safe. |
+| OAuth2Exception and separate sealed UpstreamOAuth2Exception | Only local codes in the catalog can become responses. Unknown upstream codes stay diagnostic data. An exception carrying a request cancellation propagates with its original stack. |
+| ErrorUri is exact text | Converting a wire value through System.Uri can normalize its spelling. Problem Details includes both type and error_uri. |
+| Readonly record structs for protocol values | Equality compares exact wire text. The default struct is never a recognized value. |
+| Presence of T | The zero value means absent. A separate null value supports fields that distinguish omitted members from JSON null. |
+| Expiry receives TimeProvider and TimeSpan | Stored instants compare in epoch milliseconds. JWT expiry compares whole current seconds with an unrounded NumericDate. |

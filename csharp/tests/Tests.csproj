@@ -5,6 +5,8 @@
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="YamlDotNet"/>
+    <Content Include="../../spec/*.yaml" Link="spec/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
     <PackageReference Include="Microsoft.Data.Sqlite.Core"/>
     <PackageReference Include="SQLitePCLRaw.provider.sqlite3"/>
