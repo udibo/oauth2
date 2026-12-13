@@ -30,6 +30,8 @@ mapped.set("BasicAuth", "BasicAuth");
 mapped.set("IdentifierKind", "Identity.IdentifierKind");
 for(const type of ["LockoutRecord","LockoutStatus","DefaultAccountLockout","MemoryLockoutStore"])mapped.set(type,"Identity."+type);
 mapped.set("LockoutStore","Identity.ILockoutStore");
+mapped.set("LockoutStoreContractOptions","Testing.Contracts.LockoutFixture");
+members.set("runLockoutStoreContractTests","Testing.Contracts.LockoutContracts.Cases");
 mapped.set("AccountLockout","Identity.IAccountLockout");
 mapped.set("LockoutFailureResult","Identity.LockoutStatus");
 mapped.set("TotpAlgorithm","Identity.TotpAlgorithm");

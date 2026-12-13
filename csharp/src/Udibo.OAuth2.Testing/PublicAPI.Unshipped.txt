@@ -384,3 +384,25 @@ override Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.ToString() -> string!
 static Udibo.OAuth2.Testing.Contracts.DpopReplayContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.DpopReplayFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.operator !=(Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? left, Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.operator ==(Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? left, Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.LockoutContracts
+Udibo.OAuth2.Testing.Contracts.LockoutFixture
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.LockoutFixture!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Deconstruct(out Udibo.OAuth2.Identity.ILockoutStore! Store, out System.TimeProvider! Clock, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Equals(Udibo.OAuth2.Testing.Contracts.LockoutFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.LockoutFixture(Udibo.OAuth2.Identity.ILockoutStore! Store, System.TimeProvider! Clock, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Store.get -> Udibo.OAuth2.Identity.ILockoutStore!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.Store.init -> void
+override Udibo.OAuth2.Testing.Contracts.LockoutFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.LockoutFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.LockoutFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.LockoutContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.LockoutFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.LockoutFixture.operator !=(Udibo.OAuth2.Testing.Contracts.LockoutFixture? left, Udibo.OAuth2.Testing.Contracts.LockoutFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.LockoutFixture.operator ==(Udibo.OAuth2.Testing.Contracts.LockoutFixture? left, Udibo.OAuth2.Testing.Contracts.LockoutFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.OtherUserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.OtherUserId.init -> void
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.UserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.LockoutFixture.UserId.init -> void

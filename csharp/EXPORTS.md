@@ -806,8 +806,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `runOtpStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `RateLimitStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runRateLimitStoreContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `LockoutStoreContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runLockoutStoreContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `LockoutStoreContractOptions` | Testing.Contracts.LockoutFixture |
+| `@udibo/oauth2/testing/contract` | `runLockoutStoreContractTests` | Testing.Contracts.LockoutContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `AuthRequestStorageContractOptions` | Testing.Contracts.AuthRequestFixture |
 | `@udibo/oauth2/testing/contract` | `runAuthRequestStorageContractTests` | Testing.Contracts.AuthRequestContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `DiscoveryCacheContractOptions` | Pending |
