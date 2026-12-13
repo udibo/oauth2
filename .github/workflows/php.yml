@@ -65,6 +65,7 @@ jobs:
         env:
           XDEBUG_MODE: coverage
       - run: php scripts/contract-results.php /tmp/php-results.xml
+      - run: php scripts/inventory.php --junit /tmp/php-results.xml
       - run: python3 scripts/coverage.py
       - run: unset COMPOSER && bash scripts/check-consumer.sh
       - name: Record native signing coverage
@@ -86,7 +87,6 @@ jobs:
           node scripts/jws-interop.ts
           php scripts/errors.php
           php scripts/check-secrets.php
-          php scripts/inventory.php
           (cd ../typescript && node scripts/contract-coverage.ts --language php)
           php scripts/fuzz.php 2
           python3 scripts/mutations.py
