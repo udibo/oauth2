@@ -1,6 +1,6 @@
 # TypeScript to C# export map
 
-Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tracked in [#691](https://github.com/udibo/oauth2/issues/691).
+Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped C# names against the public API and refuses unaccounted exports.
 
 | Import | TypeScript | C# |
 | --- | --- | --- |
@@ -562,7 +562,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | BffOptions |
 | `@udibo/oauth2/hono/bff` | `HonoBffOptions` | BffOptions |
 | `@udibo/oauth2/hono/bff` | `HonoBffPaths` | BffPaths |
-| `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Bff.ProtectAsync |
 | `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | SessionCookieTooLargeException |
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | BffCookieOptions |
 | `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | IAuthRequestStorage |

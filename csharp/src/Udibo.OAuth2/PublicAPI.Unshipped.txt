@@ -1789,3 +1789,10 @@ Udibo.OAuth2.DirectClient.VerifyAuthorizationResponseIssuerAsync(System.Uri! cal
 Udibo.OAuth2.DirectClientOptions.AuthorizationOrigin.get -> System.Uri?
 Udibo.OAuth2.DirectClientOptions.AuthorizationOrigin.init -> void
 Udibo.OAuth2.DirectClient.VerifyAuthorizationResponseIssuerFieldsAsync(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>! fields, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Bff.ProtectAsync<TClient, TUser>(System.Net.Http.HttpRequestMessage! request, Udibo.OAuth2.ResourceServer<TClient!, TUser!>! resourceServer, System.Func<Udibo.OAuth2.AuthenticatedContext<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!>! handler, Udibo.OAuth2.RequireConditions? conditions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.BffOptions.MaxRotatedCookies.get -> int
+Udibo.OAuth2.BffOptions.MaxRotatedCookies.init -> void
+Udibo.OAuth2.BffOptions.RefreshSkew.get -> System.TimeSpan
+Udibo.OAuth2.BffOptions.RefreshSkew.init -> void
+Udibo.OAuth2.BffOptions.RotatedCookieGrace.get -> System.TimeSpan
+Udibo.OAuth2.BffOptions.RotatedCookieGrace.init -> void
