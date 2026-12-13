@@ -16,6 +16,8 @@ for package in Udibo.OAuth2 Udibo.OAuth2.Testing Udibo.OAuth2.Identity Udibo.OAu
 done
 sed -n '/^```csharp$/,/^```$/ { /^```/!p; }' "$root/README.md" > Program.cs
 dotnet run --no-restore
+python3 "$root/scripts/doc-check.py" Program.cs
+dotnet run --no-restore -p:TreatWarningsAsErrors=true
 dotnet tool install Udibo.OAuth2.Cli --tool-path "$consumer/tools" --source "$root/artifacts"
 "$consumer/tools/udibo-oauth2" --version
 "$consumer/tools/udibo-oauth2" oidc rotate --help
