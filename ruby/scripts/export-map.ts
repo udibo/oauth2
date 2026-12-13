@@ -3,6 +3,12 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
+  ["ClientService", "Udibo::OAuth2::ClientService"],
+  ["MemoryClientService", "Udibo::OAuth2::Testing::MemoryClientService"],
+  ["runClientServiceContractTests", "Udibo::OAuth2::Testing::Contracts.client_service"],
+  ["UserService", "Udibo::OAuth2::UserService"],
+  ["MemoryUserService", "Udibo::OAuth2::Testing::MemoryUserService"],
+  ["runUserServiceContractTests", "Udibo::OAuth2::Testing::Contracts.user_service"],
   ["Scope", "Udibo::OAuth2::Scope"],
   ["DiscoveryCache", "Udibo::OAuth2::DiscoveryCache"],
   ["DiscoveryCacheEntry", "Udibo::OAuth2::DiscoveryCacheEntry"],

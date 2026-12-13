@@ -3,6 +3,8 @@ module Udibo::OAuth2::Testing::Contracts
     def assert: (bool) -> void
   end
   type cases = Hash[String, ^() -> bool]
+  def self.client_service: () { () -> Udibo::OAuth2::_ClientService } -> cases
+  def self.user_service: () { () -> Udibo::OAuth2::_UserService } -> cases
   def self.discovery_cache: () { () -> Udibo::OAuth2::_DiscoveryCache } -> cases
   def self.minitest: (untyped, cases) -> void
   def self.rspec: (untyped, cases) -> void
