@@ -34,3 +34,7 @@ module Udibo::OAuth2::Rails::Controller
     def before_action: (**untyped) { () -> untyped } -> void
   end
 end
+
+class Gem::Specification
+  def version: () -> Gem::Version
+end

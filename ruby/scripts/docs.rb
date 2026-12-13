@@ -2,6 +2,7 @@
 
 require "yard"
 require "udibo/oauth2"
+require "udibo/oauth2/cli"
 require "udibo/oauth2/identity"
 require "udibo/oauth2/rails"
 require "udibo/oauth2/testing"
