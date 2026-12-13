@@ -270,7 +270,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `ExchangeResult` | Pending |
 | `@udibo/oauth2/client` | `IntrospectionResult` | Pending |
 | `@udibo/oauth2/client` | `LoginOptions` | LoginOptions |
-| `@udibo/oauth2/client` | `LogoutTokenSubject` | Pending |
+| `@udibo/oauth2/client` | `LogoutTokenSubject` | LogoutTokenSubject |
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | Pending |
 | `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | Pending |
 | `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |

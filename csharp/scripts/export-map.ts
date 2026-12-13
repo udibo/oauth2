@@ -135,6 +135,7 @@ mapped.set("TokenExchangeGrantOptions","TokenExchangeGrant<TClient, TUser>");
 mapped.set("TokenExchangeGrantServices","AuthorizationServices<TClient, TUser>");
 mapped.set("TokenExchangeContext","TokenExchangeContext<TClient, TUser>");
 mapped.set("TokenExchangeEvent","TokenExchangeEvent<TClient, TUser>");
+mapped.set("LogoutTokenSubject","LogoutTokenSubject");
 mapped.set("Grant","ExtensionGrant<TClient, TUser>");
 mapped.set("GrantOptions","ExtensionGrant<TClient, TUser>");
 mapped.set("GrantServices","AuthorizationServices<TClient, TUser>");

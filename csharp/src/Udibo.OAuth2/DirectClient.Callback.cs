@@ -82,6 +82,10 @@ public sealed partial class DirectClient
             var error = fields.GetValueOrDefault("error");
             if ((error == null) == (code == null) || code is "" or Secret.Placeholder ||
                 fields.GetValueOrDefault("state") is not { Length: > 0 } state) throw InvalidResponse();
+            // Wait for an earlier logout without serializing independent state lookups.
+            Task barrier;
+            lock (gate) barrier = lastWrite;
+            await barrier.ConfigureAwait(false);
             var request = await pending.TakeAsync(RequestKey(state), CancellationToken.None).ConfigureAwait(false);
             if (request == null || !request.IsLive(options.Clock) || !Pkce.IsValidVerifier(request.CodeVerifier.Expose()) ||
                 current <= Volatile.Read(ref committed)) throw InvalidSession();
@@ -140,14 +144,26 @@ public sealed partial class DirectClient
             if (maxAge.HasValue) throw EndpointHttp.Invalid("An ID token is required to verify authentication age.");
             return result;
         }
+        var claims = await VerifyIdentityAsync(identity, endpoints, metadata, original, false, cancellationToken).ConfigureAwait(false);
+        if (maxAge.HasValue)
+        {
+            long now = options.Clock.GetUtcNow().ToUnixTimeSeconds();
+            if (!claims.TryGetProperty("auth_time", out var time) || time.ValueKind != JsonValueKind.Number || !time.TryGetDouble(out var at) || !double.IsFinite(at) ||
+                at > now + 60 || (maxAge.Value == 0 ? at < now - 660 : at < now - maxAge.Value - 60)) throw EndpointHttp.Invalid("Authentication age did not verify.");
+        }
+        return result;
+    }
+
+    private async Task<JsonElement> VerifyIdentityAsync(Secret identity, AuthorizationServerEndpoints endpoints, JsonElement? metadata, JsonElement? original, bool logout, CancellationToken cancellationToken)
+    {
         var address = endpoints.Jwks ?? throw EndpointHttp.Invalid("No ID token verification key source.");
-        var allowed = new HashSet<string>(StringComparer.Ordinal) { "ES256", "RS256" };
+        var allowed = new HashSet<string>(identityAlgorithms, StringComparer.Ordinal);
         if (metadata is { } doc && doc.TryGetProperty("id_token_signing_alg_values_supported", out var offered))
         {
             if (offered.ValueKind != JsonValueKind.Array) throw EndpointHttp.Invalid("Invalid signing algorithm metadata.");
             allowed.IntersectWith(offered.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!));
         }
-        var header = IdTokenValidation.Header(identity, allowed);
+        var header = IdTokenValidation.Header(identity, allowed, logout: logout);
         IssuerKeyCache cache;
         lock (gate)
         {
@@ -158,14 +174,7 @@ public sealed partial class DirectClient
         try { set = await cache.GetAsync(header, cancellationToken).ConfigureAwait(false); }
         catch (UpstreamOAuth2Exception) { throw EndpointHttp.Invalid("ID token verification keys are unavailable."); }
         var validation = new IdTokenValidation(metadata?.GetProperty("issuer").GetString() ?? options.Issuer.OriginalString, options.ClientId, options.Clock);
-        var claims = validation.Verify(identity, set, allowed, original: original);
-        if (maxAge.HasValue)
-        {
-            long now = options.Clock.GetUtcNow().ToUnixTimeSeconds();
-            if (!claims.TryGetProperty("auth_time", out var time) || time.ValueKind != JsonValueKind.Number || !time.TryGetDouble(out var at) || !double.IsFinite(at) ||
-                at > now + 60 || (maxAge.Value == 0 ? at < now - 660 : at < now - maxAge.Value - 60)) throw EndpointHttp.Invalid("Authentication age did not verify.");
-        }
-        return result;
+        return validation.Verify(identity, set, allowed, original: original, logout: logout);
     }
 
     private Task<TokenBundle> SaveAsync(long current, PendingTokens result, bool preserveRefresh, CancellationToken cancellationToken)
