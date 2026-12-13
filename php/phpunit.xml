@@ -1,5 +1,5 @@
 <phpunit bootstrap="vendor/autoload.php" cacheDirectory=".phpunit.cache" failOnWarning="true" failOnRisky="true">
-  <testsuites><testsuite name="OAuth2"><directory>tests</directory></testsuite></testsuites>
-  <source><include><directory>src</directory></include></source>
+  <testsuites><testsuite name="OAuth2"><directory>tests</directory><directory>laravel/tests</directory><directory>symfony/tests</directory></testsuite></testsuites>
+  <source><include><directory>src</directory><directory>laravel/src</directory><directory>symfony/src</directory></include></source>
   <php><ini name="memory_limit" value="512M"/></php>
 </phpunit>

@@ -59,7 +59,7 @@ final readonly class ClientHttp
     }
 
     /** @internal */
-    public function send(#[\SensitiveParameter] RequestInterface $request, ?int $limit = null): ResponseInterface
+    public function send(#[\SensitiveParameter] RequestInterface $request, ?int $limit = null, bool $successOnly = false): ResponseInterface
     {
         self::endpoint((string) $request->getUri());
         $start = ($this->ticks)();
@@ -80,7 +80,7 @@ final readonly class ClientHttp
             throw new \RuntimeException('OAuth HTTP request failed');
         }
         $this->checkTime($start);
-        if ($limit === null) {
+        if ($limit === null || ($successOnly && ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300))) {
             return $response;
         }
         $stream = $response->getBody();
@@ -91,7 +91,10 @@ final readonly class ClientHttp
             if ($chunk === '' && $stream->eof()) {
                 break;
             }
-            if ($chunk === '' || strlen($body) + strlen($chunk) > $limit) {
+            if ($chunk === '') {
+                throw new \RuntimeException('Upstream stream stalled');
+            }
+            if (strlen($body) + strlen($chunk) > $limit) {
                 throw new \UnexpectedValueException('Invalid or oversized upstream response');
             }
             $body .= $chunk;

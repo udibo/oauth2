@@ -100,3 +100,17 @@ if ($missing !== []) {
     throw new LogicException('No result for ' . implode(', ', $missing));
 }
 printf("%d contracts passed, %d conditional skips verified.\n", count($passed), count($skipped));
+
+$tenantCases = [];
+foreach ($report->xpath('//testcase[@class="TenantContractTest"]') as $test) {
+    $name = (string) $test['name'];
+    if (!str_starts_with($name, 'testTenant') || isset($test->failure) || isset($test->error)
+        || isset($test->skipped) || (int) $test['assertions'] < 1 || isset($tenantCases[$name])) {
+        throw new LogicException("Unexpected tenant case result for $name");
+    }
+    $tenantCases[$name] = true;
+}
+if (count($tenantCases) !== 92) {
+    throw new LogicException('Expected all 92 tenant cases to pass');
+}
+echo "92 tenant cases passed.\n";

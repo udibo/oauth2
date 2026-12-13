@@ -27,25 +27,13 @@ final readonly class BffProxy
         if (str_contains($upstream, '?') || !str_starts_with($prefix, '/') || str_starts_with($prefix, '//') || str_ends_with($prefix, '/') || strpbrk($prefix, "?#\\") !== false) {
             throw new \InvalidArgumentException('Expected a fixed upstream and path prefix');
         }
-        self::checkPath($this->path);
-        self::checkPath($prefix);
+        ProxyTarget::checkPath($this->path);
+        ProxyTarget::checkPath($prefix);
     }
     /** Whether a path belongs to this mount. */
     public function matches(string $path): bool
     {
         return $path === $this->prefix || str_starts_with($path, $this->prefix . '/');
-    }
-    private static function checkPath(string $path): void
-    {
-        if (preg_match('/%(?![a-fA-F0-9]{2})/', $path) !== 0) {
-            throw new \InvalidArgumentException('Malformed proxy path');
-        }
-        for ($i = 0;$i < 3;++$i) {
-            if (!mb_check_encoding($path, 'UTF-8') || preg_match('~[\x00-\x1f\x7f]|(?:^|/)\.{1,2}(?:/|;|$)~', str_replace('\\', '/', $path)) !== 0) {
-                throw new \InvalidArgumentException('Invalid proxy path');
-            }
-            $path = rawurldecode($path);
-        }
     }
     /** @return list<string> */
     private static function named(MessageInterface $message): array
@@ -60,7 +48,7 @@ final readonly class BffProxy
             throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
         try {
-            self::checkPath($path);
+            ProxyTarget::checkPath($path);
         } catch (\InvalidArgumentException) {
             throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
@@ -121,7 +109,7 @@ final readonly class BffProxy
             return null;
         }
         try {
-            self::checkPath($target);
+            ProxyTarget::checkPath($target);
         } catch (\InvalidArgumentException) {
             return null;
         }

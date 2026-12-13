@@ -1,5 +1,5 @@
 {
   "total": 98,
   "file": 90,
-  "packages": {"udibo/oauth2": 98}
+  "packages": {"udibo/oauth2": 98, "udibo/oauth2-laravel": 98, "udibo/oauth2-symfony": 98}
 }
