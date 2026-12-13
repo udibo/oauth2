@@ -1,6 +1,6 @@
 # Shared vectors and specifications
 
-The file inventory is checked against the repository. Pending files have no passing claim.
+The file inventory is checked against the repository. Coverage runs must read every listed input through its tests.
 
 - Replayed `conformance/vectors/basic-auth.json`
 - Replayed `conformance/vectors/bff-auth-request-cookie.json`

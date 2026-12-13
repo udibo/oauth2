@@ -18,7 +18,7 @@ class InventoryTest < Minitest::Test
 
   def test_inventory
     files = Dir["../spec/*.yaml", "../conformance/vectors/*.json"].map { |path| path.delete_prefix("../") }
-    listed = File.read("VECTORS.md").scan(/^- (?:Replayed|Pending) `([^`]+)`$/).flatten
+    listed = File.read("VECTORS.md").scan(/^- Replayed `([^`]+)`$/).flatten
 
     assert_equal files.sort, listed.sort
   end

@@ -65,7 +65,7 @@ class IdentityCryptoTest < Minitest::Test
 
   def test_pbkdf2
     hasher = Identity::PasswordHasher.new
-    JSON.parse(File.read("../conformance/vectors/pbkdf2.json")).fetch("cases").each do |row|
+    SharedInputs.vector("pbkdf2").fetch("cases").each do |row|
       actual = hasher.derive(Secret.new(row.fetch("password")), salt: row.fetch("salt"), iterations: row.fetch("iterations"))
 
       assert_equal row.fetch("hash"), actual.expose.unpack1("H*")
@@ -74,7 +74,7 @@ class IdentityCryptoTest < Minitest::Test
 
   def test_phc
     binary = %w[salt hash]
-    JSON.parse(File.read("../conformance/vectors/phc.json")).fetch("cases").each do |row|
+    SharedInputs.vector("phc").fetch("cases").each do |row|
       actual = Identity::LegacyVerifier.parse_phc(row.fetch("input"))
       unless row["result"]
         assert_nil actual, row["name"]
@@ -87,7 +87,7 @@ class IdentityCryptoTest < Minitest::Test
   end
 
   def test_imports
-    data = JSON.parse(File.read("../conformance/vectors/legacy-password-hashes.json"))
+    data = SharedInputs.vector("legacy-password-hashes")
     data.except("description").each do |format, rows|
       verifier = Identity::LegacyVerifier.new(format.to_sym)
       rows.each do |row|
@@ -99,7 +99,7 @@ class IdentityCryptoTest < Minitest::Test
   end
 
   def test_totp
-    JSON.parse(File.read("../conformance/vectors/totp.json")).fetch("cases").each do |row|
+    SharedInputs.vector("totp").fetch("cases").each do |row|
       totp = Identity::Totp.new(**row.slice("algorithm", "digits", "period_seconds").transform_keys(&:to_sym))
       key = if row["secret_hex"]
               Identity::Totp.encode(Secret.new([row["secret_hex"]].pack("H*")))
@@ -115,7 +115,7 @@ class IdentityCryptoTest < Minitest::Test
   end
 
   def test_recovery
-    data = JSON.parse(File.read("../conformance/vectors/recovery-codes.json"))
+    data = SharedInputs.vector("recovery-codes")
     codes = Identity::RecoveryCodes
     data.fetch("cases").each do |row|
       code = Secret.new(row["input"])

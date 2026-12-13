@@ -45,4 +45,4 @@ module SharedInputs
   end
 end
 
-Minitest.after_run { SharedInputs.verify! } if ENV["CONTRACT_COVERAGE"]
+Minitest.after_run { SharedInputs.verify! } if ENV["COVERAGE"]

@@ -9,8 +9,8 @@ class PermissionsTest < Minitest::Test
               permissions: "write" }.freeze
 
   def test_check_answer
-    rules = YAML.safe_load_file("../spec/check.yaml").fetch("rules").map { |rule| rule.fetch("id") }
-    cases = JSON.parse(File.read("../conformance/vectors/check-answer.json")).fetch("cases")
+    rules = SharedInputs.spec("check").fetch("rules").map { |rule| rule.fetch("id") }
+    cases = SharedInputs.vector("check-answer").fetch("cases")
 
     assert_equal rules.sort, cases.map { |row| row.fetch("rule") }.uniq.sort
     cases.each do |row|
