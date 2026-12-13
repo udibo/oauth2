@@ -16,6 +16,19 @@ for path in "$PWD" "$work/package"; do
     }' > composer.json
     composer update --no-dev --no-plugins --no-scripts --no-interaction
     php -r 'require "vendor/autoload.php"; exit((new Udibo\OAuth2\Scope("0"))->jsonSerialize() === "0" ? 0 : 1);'
+    php -r '
+      require "vendor/autoload.php";
+      $clock = new class implements Psr\Clock\ClockInterface {
+        public function now(): DateTimeImmutable { return new DateTimeImmutable("@123"); }
+      };
+      $cache = new Udibo\OAuth2\Client\MemoryDiscoveryCache($clock);
+      try {
+        new Udibo\OAuth2\Client\CoalescingDiscoveryCache($cache);
+        exit(1);
+      } catch (InvalidArgumentException $e) {
+        if (!str_contains($e->getMessage(), "revolt/event-loop")) { throw $e; }
+      }
+    '
     composer licenses --format=json | jq -e 'all(.dependencies[]; .license | length > 0 and all(.[]; IN("Apache-2.0","BSD-2-Clause","BSD-3-Clause","ISC","MIT","Unicode-3.0","Zlib")))'
   )
   mv "$work/app" "$work/consumer-$(basename "$path")"

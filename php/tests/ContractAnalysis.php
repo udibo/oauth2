@@ -38,3 +38,13 @@ abstract class ContractAnalysis extends TestCase
     /** @use TokenGeneratorContract<C,U> */
     use TokenGeneratorContract;
 }
+
+abstract class IndependentCacheAnalysis extends TestCase
+{
+    use Udibo\OAuth2\Testing\Contract\IndependentDiscoveryCacheContract;
+}
+
+abstract class CoalescingCacheAnalysis extends TestCase
+{
+    use Udibo\OAuth2\Testing\Contract\CoalescingDiscoveryCacheContract;
+}

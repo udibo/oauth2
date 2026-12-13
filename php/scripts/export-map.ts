@@ -6,6 +6,11 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  DiscoveryCache: "Client\\DiscoveryCacheInterface", DiscoveryCacheEntry: "Client\\DiscoveryCacheEntry",
+  MemoryDiscoveryCache: "Client\\MemoryDiscoveryCache", MemoryDiscoveryCacheOptions: "Client\\MemoryDiscoveryCache::__construct",
+  DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: "Client\\MemoryDiscoveryCache::DEFAULT_MAX_ENTRIES",
+  DEFAULT_DISCOVERY_TTL_MS: "Client\\MemoryDiscoveryCache::DEFAULT_TTL_MS",
+  runDiscoveryCacheContractTests: "Testing\\Contract\\DiscoveryCacheContract",
   SigningKey: "Crypto\\SigningKey", importSigningKeyJwk: "Crypto\\SigningKey::__construct",
   signJwt: "Crypto\\SigningKey::sign", verifyJwt: "Crypto\\VerificationKey::verify",
   hashPassword: "Crypto\\Password::hash", verifyPassword: "Crypto\\Password::verify",
