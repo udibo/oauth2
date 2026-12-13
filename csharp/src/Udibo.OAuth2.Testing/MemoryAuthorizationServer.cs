@@ -70,6 +70,8 @@ public sealed record MemoryAuthorizationServerOptions<TClient, TUser> where TCli
     public Func<AuthorizeAuthenticationRequest<TClient>, LoginResult<TUser>, Scope?, CancellationToken, Task<ConsentResult>>? HandleConsentAsync { get; init; }
     /// <summary>Optional additional profile claims.</summary>
     public Func<TUser, Scope?, AuthenticationContext?, CancellationToken, Task<JsonObject>>? UserClaimsAsync { get; init; }
+    /// <summary>Restrict authenticated introspection clients to particular issued tokens.</summary>
+    public Func<TClient, IssuedToken<TClient, TUser>, CancellationToken, Task<bool>>? CanIntrospectAsync { get; init; }
     /// <summary>Optional introspection claims.</summary>
     public Func<IssuedToken<TClient, TUser>, CancellationToken, Task<JsonObject>>? IntrospectionClaimsAsync { get; init; }
 }
@@ -147,6 +149,7 @@ public sealed class MemoryAuthorizationServer<TClient, TUser> where TClient : cl
             VerificationUri = options.VerificationUri ?? new Uri(Issuer.OriginalString.TrimEnd('/') + "/device"),
             Policy = Policy,
             Generator = Generator,
+            CanIntrospectAsync = options.CanIntrospectAsync,
             IntrospectionClaimsAsync = options.IntrospectionClaimsAsync,
             AuthenticateUserAsync = options.AuthenticateUserAsync ?? ((request, details, _) =>
             {
