@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Udibo\OAuth2\Identity\{AccountLockoutInterface,DefaultRateLimiter,IdentityError,IdentityErrorCode,IdentityService,LockoutFailureResult,LockoutStatus,PasswordCredential,PasswordHashParams,PasswordPolicy,Pbkdf2PasswordHasher};
+use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore,MemoryRateLimitStore};
+use Udibo\OAuth2\Testing\ManualClock;
+
+final class IdentityRuntimeTest extends TestCase
+{
+    private function accounts(): MemoryIdentityUserStore
+    {
+        return new MemoryIdentityUserStore(new MemoryIdentitySessionService(new ManualClock(new DateTimeImmutable())));
+    }
+    public function testRealSleepAndMonotonicTimer(): void
+    {
+        $service = new IdentityService($this->accounts(), new Pbkdf2PasswordHasher(1));
+        $start = hrtime(true);
+        self::assertNull($service->signIn('missing', new Secret('')));
+        self::assertGreaterThanOrEqual(250000000, hrtime(true) - $start);
+        $limiter = new DefaultRateLimiter(new MemoryRateLimitStore());
+        self::assertGreaterThan(intdiv($start, 1000000), $limiter->check('test')->resetAtMs);
+    }
+    public function testConfigurationFailures(): void
+    {
+        foreach ([fn() => new DefaultRateLimiter(new MemoryRateLimitStore(), limit: 0),fn() => new Pbkdf2PasswordHasher(0),fn() => new PasswordPolicy(-1),fn() => new IdentityService($this->accounts(), failedSignInFloorMs: -1),fn() => (new Pbkdf2PasswordHasher())->hash(new Secret(''))] as $invalid) {
+            try {
+                $invalid();
+                self::fail('Configuration accepted');
+            } catch (InvalidArgumentException $error) {
+                self::assertNotSame('', $error->getMessage());
+            }
+        }
+        $foreign = new PasswordCredential(new Secret('hash'), 'salt', new PasswordHashParams('other', 10));
+        self::assertFalse((new Pbkdf2PasswordHasher())->verify(new Secret('test'), $foreign));
+    }
+    public function testValidatorCallbacks(): void
+    {
+        $policy = new PasswordPolicy(validators: [static fn() => 'rejected']);
+        self::assertCount(2, $policy->check(new Secret('short'))->issues);
+        self::assertFalse($policy->check(new Secret("\xff"))->ok);
+        foreach ([new RuntimeException(),new IdentityError(IdentityErrorCode::CaptchaFailed)] as $failure) {
+            $policy = new PasswordPolicy(validators: [static fn() => throw $failure]);
+            try {
+                $policy->assertValid(new Secret('long enough'));
+                self::fail('Validator error ignored');
+            } catch (IdentityError $error) {
+                self::assertSame($failure, $failure instanceof IdentityError ? $error : $error->getPrevious());
+            }
+        }
+    }
+    public function testThrowingPsrLoggerAndEventCallback(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->willThrowException(new RuntimeException());
+        $accounts = $this->accounts();
+        $service = new IdentityService($accounts, new Pbkdf2PasswordHasher(1), onEvent: static fn() => throw new RuntimeException(), logger: $logger);
+        $user = $service->signUp(['login' => 'alice'], new Secret('long enough'));
+        self::assertSame($user->id(), $accounts->findByIdentifier('alice')?->id());
+    }
+    public function testLockChangesDuringLookup(): void
+    {
+        $lock = $this->createMock(AccountLockoutInterface::class);
+        $lock->method('status')->willReturn(new LockoutStatus(0, null));
+        $lock->method('reserveAttempt')->willReturn(new LockoutFailureResult(3, false, new DateTimeImmutable('+1 hour')));
+        $lock->expects(self::once())->method('releaseAttempt')->willReturn(true);
+        $service = new IdentityService($this->accounts(), new Pbkdf2PasswordHasher(1), lockout: $lock, failedSignInFloorMs: 0);
+        $password = new Secret('long enough');
+        $service->signUp(['login' => 'alice'], $password);
+        self::assertNull($service->signIn('alice', $password));
+    }
+    public function testRehashRacingPasswordChange(): void
+    {
+        foreach (['normal','outage','changed'] as $mode) {
+            $accounts = new class (new MemoryIdentitySessionService(new ManualClock(new DateTimeImmutable()))) extends MemoryIdentityUserStore {
+                public string $mode;
+                public function replaceCredential(string $userId, #[SensitiveParameter] ?PasswordCredential $expected, #[SensitiveParameter] PasswordCredential $credential, #[SensitiveParameter] ?Secret $legacyCredential = null): bool
+                {
+                    if ($this->mode === 'outage') {
+                        throw new RuntimeException();
+                    }
+                    if ($this->mode === 'changed') {
+                        $this->setCredential($userId, (new Pbkdf2PasswordHasher(2))->hash(new Secret('replacement')));
+                    }
+                    return parent::replaceCredential($userId, $expected, $credential, $legacyCredential);
+                }
+            };
+            $accounts->mode = $mode;
+            $password = new Secret('long enough');
+            $user = $accounts->create(['login' => 'alice'], (new Pbkdf2PasswordHasher(1))->hash($password));
+            $service = new IdentityService($accounts, new Pbkdf2PasswordHasher(2), failedSignInFloorMs: 0);
+            self::assertSame($mode === 'changed' ? null : $user->id(), $service->signIn('alice', $password)?->id());
+        }
+    }
+}

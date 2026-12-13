@@ -581,3 +581,506 @@ virtual Udibo.OAuth2.IssuedToken<TClient, TUser>.PrintMembers(System.Text.String
 override sealed Udibo.OAuth2.CodeExchangeOutcome<TClient, TUser>.ToString() -> string!
 override sealed Udibo.OAuth2.IssuedToken<TClient, TUser>.ToString() -> string!
 override sealed Udibo.OAuth2.ScopeDecision.ToString() -> string!
+Udibo.OAuth2.AuthRequestRecord
+Udibo.OAuth2.AuthRequestRecord.AuthRequestRecord(Udibo.OAuth2.Secret! codeVerifier, System.DateTimeOffset createdAt) -> void
+Udibo.OAuth2.AuthRequestRecord.CodeVerifier.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.AuthRequestRecord.CreatedAt.get -> System.DateTimeOffset
+Udibo.OAuth2.AuthRequestRecord.IsLive(System.TimeProvider! clock) -> bool
+Udibo.OAuth2.AuthRequestRecord.MaxAge.get -> Udibo.OAuth2.Presence<long>
+Udibo.OAuth2.AuthRequestRecord.MaxAge.init -> void
+Udibo.OAuth2.AuthRequestRecord.ReplacesSession.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.AuthRequestRecord.ReplacesSession.init -> void
+Udibo.OAuth2.AuthRequestRecord.ReturnTo.get -> string?
+Udibo.OAuth2.AuthRequestRecord.ReturnTo.init -> void
+Udibo.OAuth2.AuthRequestRecord.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.AuthRequestRecord.Scope.init -> void
+Udibo.OAuth2.AuthRequestRecord.ScopeForwarded.get -> bool?
+Udibo.OAuth2.AuthRequestRecord.ScopeForwarded.init -> void
+Udibo.OAuth2.AuthRequestRecord.ToStored() -> Udibo.OAuth2.StoredAuthRequestRecord!
+Udibo.OAuth2.IAuthRequestStorage
+Udibo.OAuth2.IAuthRequestStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.IAuthRequestStorage.DeleteAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.IAuthRequestStorage.GetAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
+Udibo.OAuth2.IAuthRequestStorage.SetAsync(string! state, Udibo.OAuth2.AuthRequestRecord! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.IAuthRequestStorage.TakeAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
+Udibo.OAuth2.MemoryAuthRequestStorage
+Udibo.OAuth2.MemoryAuthRequestStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryAuthRequestStorage.DeleteAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryAuthRequestStorage.GetAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
+Udibo.OAuth2.MemoryAuthRequestStorage.MemoryAuthRequestStorage(System.TimeProvider? clock = null, int maxEntries = 1000, bool shared = false) -> void
+Udibo.OAuth2.MemoryAuthRequestStorage.OpenHandle() -> Udibo.OAuth2.MemoryAuthRequestStorage!
+Udibo.OAuth2.MemoryAuthRequestStorage.SetAsync(string! state, Udibo.OAuth2.AuthRequestRecord! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryAuthRequestStorage.TakeAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
+Udibo.OAuth2.StoredAuthRequestRecord
+Udibo.OAuth2.StoredAuthRequestRecord.ExposeJson() -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.StoredAuthRequestRecord.Restore() -> Udibo.OAuth2.AuthRequestRecord!
+static Udibo.OAuth2.AuthRequestRecord.Lifetime.get -> System.TimeSpan
+static Udibo.OAuth2.StoredAuthRequestRecord.FromJson(System.Text.Json.Nodes.JsonObject! value) -> Udibo.OAuth2.StoredAuthRequestRecord!
+Udibo.OAuth2.IRefreshTokenStorage
+Udibo.OAuth2.IRefreshTokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.IRefreshTokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.IRefreshTokenStorage.SetAsync(Udibo.OAuth2.Secret! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.ITokenStorage
+Udibo.OAuth2.ITokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.ITokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle?>!
+Udibo.OAuth2.ITokenStorage.SetAsync(Udibo.OAuth2.TokenBundle! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryRefreshTokenStorage
+Udibo.OAuth2.MemoryRefreshTokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryRefreshTokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.MemoryRefreshTokenStorage.MemoryRefreshTokenStorage() -> void
+Udibo.OAuth2.MemoryRefreshTokenStorage.SetAsync(Udibo.OAuth2.Secret! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryTokenStorage
+Udibo.OAuth2.MemoryTokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryTokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle?>!
+Udibo.OAuth2.MemoryTokenStorage.MemoryTokenStorage() -> void
+Udibo.OAuth2.MemoryTokenStorage.SetAsync(Udibo.OAuth2.TokenBundle! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.StoredTokenBundle
+Udibo.OAuth2.StoredTokenBundle.ExposeJson() -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.StoredTokenBundle.Restore() -> Udibo.OAuth2.TokenBundle!
+Udibo.OAuth2.TokenBundle
+Udibo.OAuth2.TokenBundle.AccessToken.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.TokenBundle.AccessTokenExpiresAt.get -> System.DateTimeOffset?
+Udibo.OAuth2.TokenBundle.AccessTokenExpiresAt.init -> void
+Udibo.OAuth2.TokenBundle.IdToken.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.TokenBundle.IdToken.init -> void
+Udibo.OAuth2.TokenBundle.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.TokenBundle.Scope.init -> void
+Udibo.OAuth2.TokenBundle.ToStored() -> Udibo.OAuth2.StoredTokenBundle!
+Udibo.OAuth2.TokenBundle.TokenBundle(Udibo.OAuth2.Secret! accessToken, Udibo.OAuth2.TokenScheme tokenType) -> void
+Udibo.OAuth2.TokenBundle.TokenType.get -> Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.TokenScheme.Bearer = 0 -> Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.TokenScheme.DPoP = 1 -> Udibo.OAuth2.TokenScheme
+static Udibo.OAuth2.StoredTokenBundle.FromJson(System.Text.Json.Nodes.JsonObject! value) -> Udibo.OAuth2.StoredTokenBundle!
+Udibo.OAuth2.DpopKey
+Udibo.OAuth2.DpopKey.CreateProof(Udibo.OAuth2.DpopTarget! target, string? nonce = null) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DpopKey.Dispose() -> void
+Udibo.OAuth2.DpopKey.PublicJwk.get -> System.Text.Json.JsonElement
+Udibo.OAuth2.DpopKey.Thumbprint.get -> string!
+Udibo.OAuth2.DpopProof
+Udibo.OAuth2.DpopProof.PublicJwk.get -> System.Text.Json.JsonElement
+Udibo.OAuth2.DpopProof.Thumbprint.get -> string!
+Udibo.OAuth2.DpopTarget
+Udibo.OAuth2.DpopTarget.AccessToken.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DpopTarget.AccessToken.init -> void
+Udibo.OAuth2.DpopTarget.DpopTarget(System.Net.Http.HttpMethod! method, System.Uri! url) -> void
+Udibo.OAuth2.DpopTarget.Method.get -> System.Net.Http.HttpMethod!
+Udibo.OAuth2.DpopTarget.Url.get -> System.Uri!
+Udibo.OAuth2.DpopVerifier
+Udibo.OAuth2.DpopVerifier.DpopVerifier(Udibo.OAuth2.IDpopReplayStore! replayStore, System.TimeProvider? clock = null, Udibo.OAuth2.IDpopNoncePolicy? noncePolicy = null, System.TimeSpan? maxAge = null, System.TimeSpan? maxFuture = null) -> void
+Udibo.OAuth2.DpopVerifier.VerifyAsync(System.Net.Http.HttpRequestMessage! request, Udibo.OAuth2.DpopTarget! target, Udibo.OAuth2.IClient? client = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DpopProof?>!
+Udibo.OAuth2.IDpopNoncePolicy
+Udibo.OAuth2.IDpopNoncePolicy.CheckAsync(string! nonce, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.IDpopNoncePolicy.IssueAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Udibo.OAuth2.IDpopNoncePolicy.RequiredAsync(Udibo.OAuth2.IClient? client, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.IDpopReplayStore
+Udibo.OAuth2.IDpopReplayStore.SpendAsync(string! key, System.DateTimeOffset expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.MemoryDpopReplayStore
+Udibo.OAuth2.MemoryDpopReplayStore.MemoryDpopReplayStore(System.TimeProvider? clock = null, int maxEntries = 100000) -> void
+Udibo.OAuth2.MemoryDpopReplayStore.SpendAsync(string! key, System.DateTimeOffset expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+static Udibo.OAuth2.DpopKey.Generate(System.TimeProvider? clock = null) -> Udibo.OAuth2.DpopKey!
+Udibo.OAuth2.DpopTarget.Binding.get -> Udibo.OAuth2.TokenConfirmation?
+Udibo.OAuth2.DpopTarget.Binding.init -> void
+static Udibo.OAuth2.DpopKey.ImportPrivate(Udibo.OAuth2.Secret! jwk, System.TimeProvider? clock = null) -> Udibo.OAuth2.DpopKey!
+Udibo.OAuth2.AuthorizationServerEndpoints
+Udibo.OAuth2.AuthorizationServerEndpoints.Authorization.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Authorization.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.AuthorizationServerEndpoints() -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.DeviceAuthorization.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.DeviceAuthorization.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.EndSession.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.EndSession.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Introspection.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Introspection.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Jwks.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Jwks.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Revocation.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Revocation.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Token.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Token.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.UserInfo.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.UserInfo.init -> void
+Udibo.OAuth2.IssuerDiscovery
+Udibo.OAuth2.IssuerDiscovery.DiscoverAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DiscoveryCacheEntry!>!
+Udibo.OAuth2.IssuerDiscovery.GetEndpointsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationServerEndpoints!>!
+Udibo.OAuth2.IssuerDiscovery.IssuerDiscovery(System.Uri! issuer, System.Net.Http.HttpClient? trustedHttpClient = null, Udibo.OAuth2.IDiscoveryCache? cache = null, System.TimeProvider? clock = null, System.TimeSpan? timeout = null, bool allowInsecureEndpoints = false) -> void
+Udibo.OAuth2.AuthorizationRedirect
+Udibo.OAuth2.AuthorizationRedirect.State.get -> string!
+Udibo.OAuth2.AuthorizationRedirect.Url.get -> System.Uri!
+Udibo.OAuth2.DirectClient
+Udibo.OAuth2.DirectClient.DirectClient(Udibo.OAuth2.DirectClientOptions! options) -> void
+Udibo.OAuth2.DirectClient.LoginAsync(Udibo.OAuth2.LoginOptions? login = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationRedirect!>!
+Udibo.OAuth2.DirectClientOptions
+Udibo.OAuth2.DirectClientOptions.AllowInsecureEndpoints.get -> bool
+Udibo.OAuth2.DirectClientOptions.AllowInsecureEndpoints.init -> void
+Udibo.OAuth2.DirectClientOptions.AuthRequestStorage.get -> Udibo.OAuth2.IAuthRequestStorage?
+Udibo.OAuth2.DirectClientOptions.AuthRequestStorage.init -> void
+Udibo.OAuth2.DirectClientOptions.AuthenticationMethod.get -> Udibo.OAuth2.ClientAuthenticationMethod?
+Udibo.OAuth2.DirectClientOptions.AuthenticationMethod.init -> void
+Udibo.OAuth2.DirectClientOptions.ClientId.get -> string!
+Udibo.OAuth2.DirectClientOptions.ClientId.init -> void
+Udibo.OAuth2.DirectClientOptions.ClientSecret.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DirectClientOptions.ClientSecret.init -> void
+Udibo.OAuth2.DirectClientOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.DirectClientOptions.Clock.init -> void
+Udibo.OAuth2.DirectClientOptions.DirectClientOptions() -> void
+Udibo.OAuth2.DirectClientOptions.DiscoveryCache.get -> Udibo.OAuth2.IDiscoveryCache?
+Udibo.OAuth2.DirectClientOptions.DiscoveryCache.init -> void
+Udibo.OAuth2.DirectClientOptions.Endpoints.get -> Udibo.OAuth2.AuthorizationServerEndpoints?
+Udibo.OAuth2.DirectClientOptions.Endpoints.init -> void
+Udibo.OAuth2.DirectClientOptions.Issuer.get -> System.Uri!
+Udibo.OAuth2.DirectClientOptions.Issuer.init -> void
+Udibo.OAuth2.DirectClientOptions.ProofKey.get -> Udibo.OAuth2.DpopKey?
+Udibo.OAuth2.DirectClientOptions.ProofKey.init -> void
+Udibo.OAuth2.DirectClientOptions.RedirectUri.get -> System.Uri?
+Udibo.OAuth2.DirectClientOptions.RedirectUri.init -> void
+Udibo.OAuth2.DirectClientOptions.RefreshTokenStorage.get -> Udibo.OAuth2.IRefreshTokenStorage?
+Udibo.OAuth2.DirectClientOptions.RefreshTokenStorage.init -> void
+Udibo.OAuth2.DirectClientOptions.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.DirectClientOptions.Scope.init -> void
+Udibo.OAuth2.DirectClientOptions.Timeout.get -> System.TimeSpan
+Udibo.OAuth2.DirectClientOptions.Timeout.init -> void
+Udibo.OAuth2.DirectClientOptions.TokenStorage.get -> Udibo.OAuth2.ITokenStorage?
+Udibo.OAuth2.DirectClientOptions.TokenStorage.init -> void
+Udibo.OAuth2.DirectClientOptions.TrustedHttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.DirectClientOptions.TrustedHttpClient.init -> void
+Udibo.OAuth2.LoginOptions
+Udibo.OAuth2.LoginOptions.ExtraParameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Udibo.OAuth2.LoginOptions.ExtraParameters.init -> void
+Udibo.OAuth2.LoginOptions.LoginOptions() -> void
+Udibo.OAuth2.LoginOptions.ReturnTo.get -> string?
+Udibo.OAuth2.LoginOptions.ReturnTo.init -> void
+Udibo.OAuth2.LoginOptions.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.LoginOptions.Scope.init -> void
+Udibo.OAuth2.DirectClientOptions.SessionBinding.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DirectClientOptions.SessionBinding.init -> void
+Udibo.OAuth2.AuthorizationCallbackResult
+Udibo.OAuth2.AuthorizationCallbackResult.ReturnTo.get -> string?
+Udibo.OAuth2.AuthorizationCallbackResult.Tokens.get -> Udibo.OAuth2.TokenBundle!
+Udibo.OAuth2.DirectClient.HandleAuthorizationCallbackAsync(System.Uri! callback, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationCallbackResult!>!
+Udibo.OAuth2.DirectClient.RefreshAsync(Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle!>!
+Udibo.OAuth2.DeviceAuthorizationResponse
+Udibo.OAuth2.DeviceAuthorizationResponse.DeviceCode.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DeviceAuthorizationResponse.ExpiresAt.get -> System.DateTimeOffset
+Udibo.OAuth2.DeviceAuthorizationResponse.ExpiresIn.get -> System.TimeSpan
+Udibo.OAuth2.DeviceAuthorizationResponse.Interval.get -> System.TimeSpan
+Udibo.OAuth2.DeviceAuthorizationResponse.UserCode.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DeviceAuthorizationResponse.VerificationUri.get -> System.Uri!
+Udibo.OAuth2.DeviceAuthorizationResponse.VerificationUriComplete.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DirectClient.PollDeviceCodeAsync(Udibo.OAuth2.Secret! deviceCode, System.TimeSpan? interval = null, System.DateTimeOffset? expiresAt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle!>!
+Udibo.OAuth2.DirectClient.RevokeAsync(Udibo.OAuth2.Secret! token, Udibo.OAuth2.TokenTypeHint? tokenTypeHint = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.DirectClient.StartDeviceAuthorizationAsync(Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorizationResponse!>!
+Udibo.OAuth2.DirectClient.PollDeviceTokenAsync(Udibo.OAuth2.DeviceAuthorizationResponse! authorization, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle!>!
+Udibo.OAuth2.DirectClient.SendAsync(System.Func<System.Net.Http.HttpRequestMessage!>! createRequest, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AccessTokenMapping<TClient, TUser>
+Udibo.OAuth2.AccessTokenMapping<TClient, TUser>.AccessTokenMapping() -> void
+Udibo.OAuth2.AccessTokenMapping<TClient, TUser>.GetClientAsync.get -> System.Func<System.Text.Json.JsonElement, System.Threading.CancellationToken, System.Threading.Tasks.Task<TClient?>!>!
+Udibo.OAuth2.AccessTokenMapping<TClient, TUser>.GetClientAsync.init -> void
+Udibo.OAuth2.AccessTokenMapping<TClient, TUser>.GetUserAsync.get -> System.Func<System.Text.Json.JsonElement, System.Threading.CancellationToken, System.Threading.Tasks.Task<TUser?>!>?
+Udibo.OAuth2.AccessTokenMapping<TClient, TUser>.GetUserAsync.init -> void
+Udibo.OAuth2.CombinedTokenReader<TClient, TUser>
+Udibo.OAuth2.CombinedTokenReader<TClient, TUser>.GetTokenAsync(string! accessToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>?>!
+Udibo.OAuth2.IntrospectionTokenReader<TClient, TUser>
+Udibo.OAuth2.IntrospectionTokenReader<TClient, TUser>.GetTokenAsync(string! accessToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>?>!
+Udibo.OAuth2.JwksTokenReader<TClient, TUser>
+Udibo.OAuth2.JwksTokenReader<TClient, TUser>.GetTokenAsync(string! accessToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>?>!
+Udibo.OAuth2.JwksTokenReader<TClient, TUser>.JwksTokenReader(Udibo.OAuth2.JwksTokenReaderOptions! options, Udibo.OAuth2.AccessTokenMapping<TClient!, TUser!>! mapping) -> void
+Udibo.OAuth2.JwksTokenReaderOptions
+Udibo.OAuth2.JwksTokenReaderOptions.Algorithms.get -> System.Collections.Generic.IReadOnlyCollection<Udibo.OAuth2.SigningAlgorithm>!
+Udibo.OAuth2.JwksTokenReaderOptions.Algorithms.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.Audience.get -> string!
+Udibo.OAuth2.JwksTokenReaderOptions.Audience.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.JwksTokenReaderOptions.Clock.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.ClockSkew.get -> System.TimeSpan
+Udibo.OAuth2.JwksTokenReaderOptions.ClockSkew.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.Issuer.get -> System.Uri!
+Udibo.OAuth2.JwksTokenReaderOptions.Issuer.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.Jwks.get -> System.Uri?
+Udibo.OAuth2.JwksTokenReaderOptions.Jwks.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.JwksTokenReaderOptions() -> void
+Udibo.OAuth2.JwksTokenReaderOptions.Timeout.get -> System.TimeSpan
+Udibo.OAuth2.JwksTokenReaderOptions.Timeout.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.TrustedHttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.JwksTokenReaderOptions.TrustedHttpClient.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.CacheMaxAge.get -> System.TimeSpan
+Udibo.OAuth2.JwksTokenReaderOptions.CacheMaxAge.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.MaxResponseBytes.get -> int
+Udibo.OAuth2.JwksTokenReaderOptions.MaxResponseBytes.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.MaxStale.get -> System.TimeSpan
+Udibo.OAuth2.JwksTokenReaderOptions.MaxStale.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.MinFetchInterval.get -> System.TimeSpan
+Udibo.OAuth2.JwksTokenReaderOptions.MinFetchInterval.init -> void
+Udibo.OAuth2.IntrospectionTokenReader<TClient, TUser>.IntrospectionTokenReader(System.Uri! endpoint, string! clientId, Udibo.OAuth2.Secret! clientSecret, Udibo.OAuth2.AccessTokenMapping<TClient!, TUser!>! mapping, System.Net.Http.HttpClient? trustedHttpClient = null, System.TimeProvider? clock = null, System.TimeSpan? timeout = null, Udibo.OAuth2.IntrospectionTokenReaderOptions? options = null) -> void
+Udibo.OAuth2.IntrospectionTokenReaderOptions
+Udibo.OAuth2.IntrospectionTokenReaderOptions.CacheLifetime.get -> System.TimeSpan
+Udibo.OAuth2.IntrospectionTokenReaderOptions.CacheLifetime.init -> void
+Udibo.OAuth2.IntrospectionTokenReaderOptions.CacheMaxEntries.get -> int
+Udibo.OAuth2.IntrospectionTokenReaderOptions.CacheMaxEntries.init -> void
+Udibo.OAuth2.IntrospectionTokenReaderOptions.IntrospectionTokenReaderOptions() -> void
+Udibo.OAuth2.IntrospectionTokenReaderOptions.MaxResponseBytes.get -> int
+Udibo.OAuth2.IntrospectionTokenReaderOptions.MaxResponseBytes.init -> void
+Udibo.OAuth2.AuthenticatedContext<TClient, TUser>
+Udibo.OAuth2.AuthenticatedContext<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.AuthenticatedContext<TClient, TUser>.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.AuthenticatedContext<TClient, TUser>.Token.get -> Udibo.OAuth2.Token<TClient!, TUser!>!
+Udibo.OAuth2.AuthenticatedContext<TClient, TUser>.User.get -> TUser?
+Udibo.OAuth2.RequireConditions
+Udibo.OAuth2.RequireConditions.OrganizationId.get -> string?
+Udibo.OAuth2.RequireConditions.OrganizationId.init -> void
+Udibo.OAuth2.RequireConditions.OrganizationRoles.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.RequireConditions.OrganizationRoles.init -> void
+Udibo.OAuth2.RequireConditions.Permissions.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.RequireConditions.Permissions.init -> void
+Udibo.OAuth2.RequireConditions.RequireConditions() -> void
+Udibo.OAuth2.RequireConditions.Roles.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.RequireConditions.Roles.init -> void
+Udibo.OAuth2.RequireConditions.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.RequireConditions.Scope.init -> void
+Udibo.OAuth2.ResourceServer<TClient, TUser>
+Udibo.OAuth2.ResourceServer<TClient, TUser>.AssertAuthorized(Udibo.OAuth2.AuthenticatedContext<TClient!, TUser!>! context, Udibo.OAuth2.RequireConditions! conditions) -> void
+Udibo.OAuth2.ResourceServer<TClient, TUser>.AuthenticateAsync(System.Net.Http.HttpRequestMessage! request, Udibo.OAuth2.RequireConditions? conditions = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthenticatedContext<TClient!, TUser!>!>!
+Udibo.OAuth2.ResourceServer<TClient, TUser>.BuildWwwAuthenticate(Udibo.OAuth2.OAuth2Exception? error = null, Udibo.OAuth2.Scope? required = null) -> string!
+Udibo.OAuth2.ResourceServer<TClient, TUser>.CreateErrorResponse(System.Exception! exception, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Net.Http.HttpResponseMessage!
+Udibo.OAuth2.ResourceServer<TClient, TUser>.ResourceServer(Udibo.OAuth2.ITokenReader<TClient!, TUser!>! reader, Udibo.OAuth2.ResourceServerOptions? options) -> void
+Udibo.OAuth2.ResourceServer<TClient, TUser>.ScopeSatisfies(Udibo.OAuth2.Scope? granted, Udibo.OAuth2.Scope! required) -> bool
+Udibo.OAuth2.ResourceServerOptions
+Udibo.OAuth2.ResourceServerOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.ResourceServerOptions.Clock.init -> void
+Udibo.OAuth2.ResourceServerOptions.ClockSkew.get -> System.TimeSpan
+Udibo.OAuth2.ResourceServerOptions.ClockSkew.init -> void
+Udibo.OAuth2.ResourceServerOptions.MaxTokenBodyBytes.get -> int
+Udibo.OAuth2.ResourceServerOptions.MaxTokenBodyBytes.init -> void
+Udibo.OAuth2.ResourceServerOptions.ProofVerifier.get -> Udibo.OAuth2.DpopVerifier?
+Udibo.OAuth2.ResourceServerOptions.ProofVerifier.init -> void
+Udibo.OAuth2.ResourceServerOptions.PublicOrigin.get -> System.Uri?
+Udibo.OAuth2.ResourceServerOptions.PublicOrigin.init -> void
+Udibo.OAuth2.ResourceServerOptions.Realm.get -> string!
+Udibo.OAuth2.ResourceServerOptions.Realm.init -> void
+Udibo.OAuth2.ResourceServerOptions.ResourceServerOptions() -> void
+Udibo.OAuth2.ResourceServerOptions.ScopeSatisfies.get -> System.Func<Udibo.OAuth2.Scope!, Udibo.OAuth2.Scope!, bool>?
+Udibo.OAuth2.ResourceServerOptions.ScopeSatisfies.init -> void
+Udibo.OAuth2.ResourceServerOptions.UseProblemDetails.get -> bool
+Udibo.OAuth2.ResourceServerOptions.UseProblemDetails.init -> void
+Udibo.OAuth2.AuthenticatedContext<TClient, TUser>.Authorization.get -> Udibo.OAuth2.Authorization!
+Udibo.OAuth2.Authorization
+Udibo.OAuth2.Authorization.Authorization(System.Text.Json.Nodes.JsonObject? claims, Udibo.OAuth2.Scope? scope = null) -> void
+Udibo.OAuth2.Authorization.Can(string! permission) -> bool
+Udibo.OAuth2.Authorization.HasOrganizationRole(string! role) -> bool
+Udibo.OAuth2.Authorization.HasRole(string! role) -> bool
+Udibo.OAuth2.Authorization.OrganizationId.get -> string?
+Udibo.OAuth2.Authorization.OrganizationRoles.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Udibo.OAuth2.Authorization.OrganizationSlug.get -> string?
+Udibo.OAuth2.Authorization.Permissions.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Udibo.OAuth2.Authorization.Roles.get -> System.Collections.Generic.IReadOnlySet<string!>!
+Udibo.OAuth2.Authorization.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.RequireConditions.OrganizationSlug.get -> string?
+Udibo.OAuth2.RequireConditions.OrganizationSlug.init -> void
+Udibo.OAuth2.RequireConditions.RequireOrganization.get -> bool
+Udibo.OAuth2.RequireConditions.RequireOrganization.init -> void
+Udibo.OAuth2.ResourceServerOptions.AcceptBoundTokensAsBearer.get -> bool
+Udibo.OAuth2.ResourceServerOptions.AcceptBoundTokensAsBearer.init -> void
+Udibo.OAuth2.ResourceServices<TClient, TUser>
+Udibo.OAuth2.ResourceServices<TClient, TUser>.Deconstruct(out Udibo.OAuth2.ITokenReader<TClient!, TUser!>! Reader, out System.Uri? PublicOrigin) -> void
+Udibo.OAuth2.ResourceServices<TClient, TUser>.PublicOrigin.get -> System.Uri?
+Udibo.OAuth2.ResourceServices<TClient, TUser>.PublicOrigin.init -> void
+Udibo.OAuth2.ResourceServices<TClient, TUser>.Reader.get -> Udibo.OAuth2.ITokenReader<TClient!, TUser!>!
+Udibo.OAuth2.ResourceServices<TClient, TUser>.Reader.init -> void
+Udibo.OAuth2.ResourceServices<TClient, TUser>.ResourceServices(Udibo.OAuth2.ITokenReader<TClient!, TUser!>! Reader, System.Uri? PublicOrigin = null) -> void
+override Udibo.OAuth2.ResourceServices<TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.ResourceServices<TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.ResourceServices<TClient, TUser>.ToString() -> string!
+~Udibo.OAuth2.ResourceServices<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.ResourceServices<TClient, TUser>!
+~Udibo.OAuth2.ResourceServices<TClient, TUser>.Equals(Udibo.OAuth2.ResourceServices<TClient, TUser>? other) -> bool
+~static Udibo.OAuth2.ResourceServices<TClient, TUser>.operator !=(Udibo.OAuth2.ResourceServices<TClient, TUser>? left, Udibo.OAuth2.ResourceServices<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.ResourceServices<TClient, TUser>.operator ==(Udibo.OAuth2.ResourceServices<TClient, TUser>? left, Udibo.OAuth2.ResourceServices<TClient, TUser>? right) -> bool
+Udibo.OAuth2.ResourceServer<TClient, TUser>.ResourceServer(System.Func<System.Net.Http.HttpRequestMessage!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.ResourceServices<TClient!, TUser!>!>!>! resolve, Udibo.OAuth2.ResourceServerOptions? options) -> void
+Udibo.OAuth2.ResourceServer<TClient, TUser>.ResourceServer(Udibo.OAuth2.ITokenReader<TClient!, TUser!>! reader) -> void
+Udibo.OAuth2.ResourceServer<TClient, TUser>.MaxTokenBodyBytes.get -> int
+Udibo.OAuth2.CombinedTokenReader<TClient, TUser>.CombinedTokenReader(Udibo.OAuth2.ITokenReader<TClient!, TUser!>! jwt, Udibo.OAuth2.ITokenReader<TClient!, TUser!>! introspection, System.Collections.Generic.IReadOnlyCollection<string!>? jwtTypes = null) -> void
+Udibo.OAuth2.JwksTokenReaderOptions.AdditionalAudiences.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.JwksTokenReaderOptions.AdditionalAudiences.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.ClientIdClaim.get -> string!
+Udibo.OAuth2.JwksTokenReaderOptions.ClientIdClaim.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.TokenIdClaim.get -> string!
+Udibo.OAuth2.JwksTokenReaderOptions.TokenIdClaim.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.Types.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.JwksTokenReaderOptions.Types.init -> void
+Udibo.OAuth2.ClientCredentials
+Udibo.OAuth2.ClientCredentials.AuthenticateAsync<TClient, TUser>(Udibo.OAuth2.IClientService<TClient!, TUser!>! clients, bool requireSecret = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthenticatedClient<TClient!>!>!
+Udibo.OAuth2.ClientCredentials.ClientId.get -> string!
+Udibo.OAuth2.ClientCredentials.ClientSecret.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.ClientCredentials.Method.get -> Udibo.OAuth2.ClientAuthenticationMethod
+static Udibo.OAuth2.ClientCredentials.Extract(System.Net.Http.HttpRequestMessage! request, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>! form) -> Udibo.OAuth2.ClientCredentials!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.AuthorizationServer(Udibo.OAuth2.AuthorizationServerOptions<TClient!, TUser!>! options) -> void
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleTokenRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.AuthorizationServerOptions() -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClientCredentials.get -> Udibo.OAuth2.ClientCredentialsGrant?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClientCredentials.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Clock.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxAccessTokenBytes.get -> int
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxAccessTokenBytes.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxBodyBytes.get -> int
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxBodyBytes.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Realm.get -> string!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Realm.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Resolve.get -> System.Func<System.Net.Http.HttpRequestMessage!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>!>!>?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Resolve.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ScopesSupported.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ScopesSupported.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Services.get -> Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Services.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AuthorizationServices() -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Clients.get -> Udibo.OAuth2.IClientService<TClient!, TUser!>!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Clients.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Generator.get -> Udibo.OAuth2.ITokenGenerator<TClient!, TUser!>!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Generator.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Policy.get -> Udibo.OAuth2.ITokenPolicy<TClient!, TUser!>!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Policy.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.ScopesSupported.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.ScopesSupported.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Tokens.get -> Udibo.OAuth2.ITokenStore<TClient!, TUser!>!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Tokens.init -> void
+Udibo.OAuth2.ClientCredentialsGrant
+Udibo.OAuth2.ClientCredentialsGrant.ClientCredentialsGrant() -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Logger.get -> Microsoft.Extensions.Logging.ILogger?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Logger.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ProofVerifier.get -> Udibo.OAuth2.DpopVerifier?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ProofVerifier.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AcceptResourceAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.TokenEndpoint.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.TokenEndpoint.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AcceptResourceAsync.get -> Udibo.OAuth2.ResourcePolicy<TClient!, TUser!>?
+Udibo.OAuth2.ResourcePolicy<TClient, TUser>
+virtual Udibo.OAuth2.ResourcePolicy<TClient, TUser>.Invoke(TClient! client, TUser? user, string? resource, Udibo.OAuth2.Scope? scope, Udibo.OAuth2.GrantType grantType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleIntrospectionRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleRevocationRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.CanIntrospectAsync.get -> System.Func<TClient!, Udibo.OAuth2.IssuedToken<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.CanIntrospectAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.IntrospectionClaimsAsync.get -> System.Func<Udibo.OAuth2.IssuedToken<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject!>!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.IntrospectionClaimsAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Issuer.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Issuer.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnRotatedOutRevocationAsync.get -> System.Func<Udibo.OAuth2.RotatedOutRevocationEvent<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnRotatedOutRevocationAsync.init -> void
+Udibo.OAuth2.RotatedOutRevocationEvent<TClient, TUser>
+Udibo.OAuth2.RotatedOutRevocationEvent<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.RotatedOutRevocationEvent<TClient, TUser>.FamilyId.get -> string!
+Udibo.OAuth2.RotatedOutRevocationEvent<TClient, TUser>.FamilyRevoked.get -> bool
+Udibo.OAuth2.RotatedOutRevocationEvent<TClient, TUser>.User.get -> TUser?
+Udibo.OAuth2.AuthorizationCodeGrant
+Udibo.OAuth2.AuthorizationCodeGrant.AllowRefreshToken.get -> bool
+Udibo.OAuth2.AuthorizationCodeGrant.AllowRefreshToken.init -> void
+Udibo.OAuth2.AuthorizationCodeGrant.AuthorizationCodeGrant() -> void
+Udibo.OAuth2.AuthorizationCodeGrant.RequirePkce.get -> bool
+Udibo.OAuth2.AuthorizationCodeGrant.RequirePkce.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.AuthorizationCode.get -> Udibo.OAuth2.AuthorizationCodeGrant?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.AuthorizationCode.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Codes.get -> Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Codes.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnCodeReuseAsync.get -> System.Func<string!, TClient!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnCodeReuseAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.PrepareIdTokenAsync.get -> System.Func<Udibo.OAuth2.Token<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.PrepareIdTokenAsync.init -> void
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleAuthorizeRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AuthenticateUserAsync.get -> System.Func<System.Net.Http.HttpRequestMessage!, Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.LoginResult<TUser!>?>!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AuthenticateUserAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.HandleConsentAsync.get -> System.Func<Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient!>!, Udibo.OAuth2.LoginResult<TUser!>!, Udibo.OAuth2.Scope?, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.ConsentResult!>!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.HandleConsentAsync.init -> void
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.AcrValues.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.Client.get -> TClient!
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.MaxAge.get -> long?
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.Prompt.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.RedirectUri.get -> System.Uri!
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.RequestedScope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.Resource.get -> string?
+Udibo.OAuth2.ConsentResult
+Udibo.OAuth2.ConsentResult.Approved.get -> bool
+Udibo.OAuth2.ConsentResult.Approved.init -> void
+Udibo.OAuth2.ConsentResult.ConsentResult() -> void
+Udibo.OAuth2.ConsentResult.Response.get -> System.Net.Http.HttpResponseMessage?
+Udibo.OAuth2.ConsentResult.Response.init -> void
+Udibo.OAuth2.ConsentResult.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.ConsentResult.Scope.init -> void
+Udibo.OAuth2.LoginResult<TUser>
+Udibo.OAuth2.LoginResult<TUser>.Actor.get -> Udibo.OAuth2.ActorClaim?
+Udibo.OAuth2.LoginResult<TUser>.Actor.init -> void
+Udibo.OAuth2.LoginResult<TUser>.AuthenticationContext.get -> Udibo.OAuth2.AuthenticationContext?
+Udibo.OAuth2.LoginResult<TUser>.AuthenticationContext.init -> void
+Udibo.OAuth2.LoginResult<TUser>.AuthorizedScope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.LoginResult<TUser>.AuthorizedScope.init -> void
+Udibo.OAuth2.LoginResult<TUser>.LoginResult(System.Net.Http.HttpResponseMessage! response) -> void
+Udibo.OAuth2.LoginResult<TUser>.LoginResult(TUser! user) -> void
+Udibo.OAuth2.LoginResult<TUser>.Reauthenticated.get -> bool
+Udibo.OAuth2.LoginResult<TUser>.Reauthenticated.init -> void
+Udibo.OAuth2.LoginResult<TUser>.Response.get -> System.Net.Http.HttpResponseMessage?
+Udibo.OAuth2.LoginResult<TUser>.User.get -> TUser?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.IsPublicSuffix.get -> System.Func<string!, bool>?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.IsPublicSuffix.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.PromptValuesSupported.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.PromptValuesSupported.init -> void
+Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy(Udibo.OAuth2.AuthenticationContext? context, bool reauthenticated, System.TimeProvider! clock) -> bool
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RefreshToken.get -> Udibo.OAuth2.RefreshTokenGrant?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RefreshToken.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnTokenReuseAsync.get -> System.Func<Udibo.OAuth2.TokenReuseEvent<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnTokenReuseAsync.init -> void
+Udibo.OAuth2.RefreshTokenGrant
+Udibo.OAuth2.RefreshTokenGrant.RefreshTokenGrant() -> void
+Udibo.OAuth2.RefreshTokenGrant.ReplayGrace.get -> System.TimeSpan
+Udibo.OAuth2.RefreshTokenGrant.ReplayGrace.init -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Client.init -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Deconstruct(out string! FamilyId, out TClient! Client, out TUser? User, out bool FamilyRevoked) -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.FamilyId.get -> string!
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.FamilyId.init -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.FamilyRevoked.get -> bool
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.FamilyRevoked.init -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.TokenReuseEvent(string! FamilyId, TClient! Client, TUser? User, bool FamilyRevoked) -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.User.get -> TUser?
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.User.init -> void
+override Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.ToString() -> string!
+~Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.TokenReuseEvent<TClient, TUser>!
+~Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Equals(Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? other) -> bool
+~static Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.operator !=(Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? left, Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.operator ==(Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? left, Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? right) -> bool
+Udibo.OAuth2.RefreshTokenGrant.ResourceIndicators.get -> bool
+Udibo.OAuth2.RefreshTokenGrant.ResourceIndicators.init -> void
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleUserInfoRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserClaimsAsync.get -> System.Func<TUser!, Udibo.OAuth2.Scope?, Udibo.OAuth2.AuthenticationContext?, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject!>!>?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserClaimsAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.UserInfoEndpoint.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.UserInfoEndpoint.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClockSkew.get -> System.TimeSpan
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClockSkew.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxTokenBodyBytes.get -> int
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxTokenBodyBytes.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserInfoProblemDetails.get -> bool
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserInfoProblemDetails.init -> void
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleJwksRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxIdTokenBytes.get -> int
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxIdTokenBytes.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.SigningKeys.get -> Udibo.OAuth2.SigningKeys?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.SigningKeys.init -> void
+Udibo.OAuth2.SigningKey
+Udibo.OAuth2.SigningKey.Algorithm.get -> string!
+Udibo.OAuth2.SigningKey.ExportPrivate() -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.SigningKey.KeyId.get -> string!
+Udibo.OAuth2.SigningKey.PublicJwk.get -> System.Text.Json.JsonElement
+Udibo.OAuth2.SigningKeys
+Udibo.OAuth2.SigningKeys.Algorithms.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.SigningKeys.PublicKeys.get -> System.Collections.Immutable.ImmutableArray<System.Text.Json.JsonElement>
+Udibo.OAuth2.SigningKeys.Select(Udibo.OAuth2.SigningAlgorithm? algorithm = null) -> Udibo.OAuth2.SigningKey!
+Udibo.OAuth2.SigningKeys.SigningKeys(System.Collections.Generic.IEnumerable<Udibo.OAuth2.SigningKey!>! current, System.Collections.Generic.IEnumerable<Udibo.OAuth2.SigningKey!>? previous = null) -> void
+static Udibo.OAuth2.SigningKey.Import(Udibo.OAuth2.Secret! privateJwk) -> Udibo.OAuth2.SigningKey!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.MintIdTokenAsync(Udibo.OAuth2.Token<TClient!, TUser!>! token, Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>! services, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RequireOidc.get -> bool
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RequireOidc.init -> void
+static Udibo.OAuth2.SigningKey.Generate(Udibo.OAuth2.SigningAlgorithm algorithm = Udibo.OAuth2.SigningAlgorithm.ES256) -> Udibo.OAuth2.SigningKey!
