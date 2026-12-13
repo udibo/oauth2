@@ -92,6 +92,7 @@ module Udibo
           reject!("access_denied")
         end
         scope -= Scope.new(["offline_access"]) if scope && actor
+        check_resource(client, user, resource, scope, "authorization_code")
         data = { client: client, user: user, scope: scope }
         AuthorizationCode.new(client: client, user: user, scope: scope,
                               code: @codes.generate_code(**data), expires_at: @codes.expires_at(**data),

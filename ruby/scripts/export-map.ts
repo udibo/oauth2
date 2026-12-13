@@ -238,6 +238,8 @@ describe("Client User ActorClaim TokenConfirmation", "Token.new", "Application r
 describe("JwtAccessTokenClaims", "Token#claims", "String-keyed claims");
 describe("DirectClientOptions AuthorizationServerEndpoints ClientAuthenticationMethod", "DirectClient.new", "Keywords");
 describe("LoginOptions AuthorizationRedirect", "DirectClient#authorize", "Keywords and redirect URL");
+describe("ResourcePolicy ResourcePolicyContext", "AuthorizationServer.new", "resource_policy keyword callback after scope approval");
+describe("TokenExchangeContext TokenExchangeEvent", "AuthorizationServer.new", "token_exchange decision and on_exchange observer");
 describe("OAuth2Client", "DirectClient", "Shared _OAuth2Client duck type");
 describe("VerifyIssuerOptions", "DirectClient#verify_authorization_response_issuer", "Optional trusted browser origin");
 describe("BffCallbackError", "Bff.new", "on_callback_error receives the request and a sanitized Error");

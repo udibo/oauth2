@@ -173,7 +173,7 @@ class ServerHarness
       signing_keys: keys, dpop: proof, resource_indicators: options["resource_indicators"],
       scopes: OAuth::Scope.new(data.fetch("scopes", [])), codes: codes, policy: policy, clock: @clock,
       devices: @devices, device_code: grants.include?(device), verification_uri: "#{@origin}/verify",
-      token_exchange: grants.include?(exchange) ? ->(_client, _subject) { true } : nil,
+      token_exchange: grants.include?(exchange) ? ->(_context) { true } : nil,
       client_credentials: grants.include?("client_credentials"), password: grants.include?("password"),
       authorization_code: grants.include?("authorization_code"), refresh_token: grants.include?("refresh_token"),
       require_pkce: options.fetch("require_pkce", true),

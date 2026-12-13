@@ -471,3 +471,11 @@ owns the exchange and verification of the resulting identity. Use the
 built-in OpenID Connect provider for signature and claims verification.
 A generic OAuth profile mapper gets keyword arguments `profile:` and
 `tokens:`. The latter keeps standard credentials wrapped as Secret values.
+
+### Delegation
+
+The token exchange policy takes one frozen context hash, replacing the
+initial two-argument callback. This lets an application authorize the
+actual actor and resource. Only a literal true grants delegation or
+impersonation. The observer receives a separate event without token
+objects or raw exception messages.

@@ -147,3 +147,22 @@ On success, end the current session and return `:headers` as an array
 of field pairs. Repeat the Set-Cookie field for each cookie. The server
 owns the redirect and checks the relying party's registered URI. Use
 `:fallback` only for an application-configured destination.
+
+## Delegate access
+
+Enable token exchange with a `token_exchange:` callable. Its frozen context
+includes the authenticated client, subject token, optional actor token, actor
+chain, accepted scope and resource. Return true only when that actor may act
+for that subject. The default depth limit is four. A separate `impersonation:`
+decision can omit the new actor from the issued token. Keep it off unless
+the application explicitly requires impersonation.
+
+The `on_exchange:` callback receives an outcome of `:issued` or `:refused`
+and the available audit fields. A refusal includes an error code. Avoid
+logging full client and user objects.
+
+Use `resource_indicators:` for a fixed array of allowed resource URIs or
+`resource_policy:` for a decision based on the `client:`, `user:`, `resource:`,
+`scope:` and `grant_type:` keywords. The policy must explicitly return true,
+including for an absent resource. Code redemption and refresh preserve the
+original resource binding.
