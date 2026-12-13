@@ -3,9 +3,22 @@ set -euo pipefail
 dir=$(mktemp -d)
 cp -R examples "$dir/"
 http=$(bundle info udibo-http_error --path)
-for source in "$http" udibo-*; do
-  (cd "$source" && gem build ./*.gemspec --output "$dir/$(basename ./*.gemspec .gemspec).gem")
-done
+if [[ -n ${1:-} ]]; then
+  for package in udibo-*; do
+    cp "$1/$package-$(cat VERSION).gem" "$dir/$package.gem"
+  done
+else
+  for source in udibo-*; do
+    (cd "$source" && gem build ./*.gemspec --output "$dir/$(basename ./*.gemspec .gemspec).gem")
+  done
+fi
+# A git checkout includes its gemspec. A registry install supplies a cached archive.
+if [[ -f "$http/udibo-http_error.gemspec" ]]; then
+  (cd "$http" && gem build udibo-http_error.gemspec --output "$dir/udibo-http_error.gem")
+else
+  archive=$(bundle exec ruby -e 'print Gem.loaded_specs.fetch("udibo-http_error").cache_file')
+  cp "$archive" "$dir/udibo-http_error.gem"
+fi
 bundle exec ruby -e '
   dir = ARGV.fetch(0)
   require "fileutils"
@@ -16,6 +29,7 @@ bundle exec ruby -e '
     next if seen[spec.name]
     seen[spec.name] = true
     spec.runtime_dependencies.each { |dep| specs << Gem.loaded_specs.fetch(dep.name) }
+    next if spec.name.start_with?("udibo-")
     FileUtils.cp(spec.cache_file, dir) if File.file?(spec.cache_file)
   end
 ' "$dir"
