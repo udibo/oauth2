@@ -119,7 +119,7 @@ internal static partial class Program
         private async Task<HttpResponseMessage> FormAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
-            if (request.Method == HttpMethod.Get && path == "/login") { var query = ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(request.RequestUri.Query.TrimStart('?'))).ToDictionary(StringComparer.Ordinal); return Page(DirectClient.SafeReturnTo(query.GetValueOrDefault("return_to")) ?? "/"); }
+            if (request.Method == HttpMethod.Get && path == "/login") { var query = ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(request.RequestUri.Query.TrimStart('?'))).ToDictionary(StringComparer.Ordinal); return Page(RedirectUris.SafeReturnTo(query.GetValueOrDefault("return_to"))); }
             if (request.Method != HttpMethod.Post) return new(HttpStatusCode.MethodNotAllowed);
             if (request.Content?.Headers.ContentType?.MediaType != "application/x-www-form-urlencoded") return new(HttpStatusCode.BadRequest);
             var fields = ProtocolText.DecodeForm(await request.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false)).ToDictionary(StringComparer.Ordinal);

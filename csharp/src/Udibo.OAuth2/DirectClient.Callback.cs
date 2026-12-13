@@ -104,7 +104,7 @@ public sealed partial class DirectClient
             if (options.RedirectUri is { } redirect) grant.Add("redirect_uri", redirect.OriginalString);
             var result = await ExchangeAsync(grant, endpoints, metadata, request.MaxAge, null, CancellationToken.None).ConfigureAwait(false);
             var bundle = await SaveAsync(current, result, false, CancellationToken.None).ConfigureAwait(false);
-            var response = new AuthorizationCallbackResult(bundle, SafeReturnTo(request.ReturnTo)) { ReplacesSession = request.ReplacesSession };
+            var response = new AuthorizationCallbackResult(bundle, request.ReturnTo == null ? null : RedirectUris.SafeReturnTo(request.ReturnTo)) { ReplacesSession = request.ReplacesSession };
             // A waiter can resume on another thread as soon as the task completes.
             // Retire the in-flight entry first so a replay must take state again.
             lock (gate) callbacks.Remove(fingerprint);
@@ -116,16 +116,6 @@ public sealed partial class DirectClient
             completion.SetException(error);
             _ = completion.Task.Exception;
         }
-    }
-
-    private static readonly Uri ResolutionOrigin = new("https://app.invalid/");
-    internal static string? SafeReturnTo(string? path)
-    {
-        if (path == null) return null;
-        if (path.Length > 2048 || !path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal) ||
-           path.Any(c => char.IsControl(c) || c == '\\') || !Uri.TryCreate(ResolutionOrigin, path, out var url) ||
-           url.Scheme != ResolutionOrigin.Scheme || url.Authority != ResolutionOrigin.Authority || url.AbsolutePath.StartsWith("//", StringComparison.Ordinal)) return "/";
-        return path;
     }
 
     private async Task<PendingTokens> ExchangeAsync(Dictionary<string, string> grant, AuthorizationServerEndpoints endpoints,

@@ -161,7 +161,7 @@ public sealed partial class Bff
         TokenStorage = tokens,
         RefreshTokenStorage = refresh
     });
-    private static bool Safe(string? value) => value != null && DirectClient.SafeReturnTo(value) == value;
+    private static bool Safe(string? value) => value != null && RedirectUris.SafeReturnTo(value) == value;
     private string Destination(string? value) => Safe(value) ? value! : options.DefaultReturnTo;
     private static string Hash(string value) => Base64Url.EncodeToString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static string? Query(Uri url, string name)

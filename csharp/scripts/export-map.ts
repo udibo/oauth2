@@ -468,6 +468,9 @@ const platform = new Map([
 ]);
 for (const name of platform.keys())
   if (!symbols.some(symbol => symbol.name === name)) throw Error("Stale platform mapping for " + name);
+members.set("DEFAULT_MAX_RETURN_TO_LENGTH", "RedirectUris.DefaultMaxReturnToLength");
+for (const name of ["safeReturnTo", "SafeReturnToOptions"]) members.set(name, "RedirectUris.SafeReturnTo");
+for (const name of ["loginContinuation", "LoginContinuationOptions"]) members.set(name, "RedirectUris.LoginContinuation");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
@@ -476,7 +479,7 @@ for (const [name, target] of mapped) {
     throw Error("Stale export mapping for " + name);
 }
 for (const [name, target] of members) {
-  if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "(")) || s.includes("Udibo.OAuth2." + target + "<") || s.includes("Udibo.OAuth2." + target + ".get -> ")))
+  if (!symbols.some(s => s.name === name) || !api.some(s => s.startsWith("const Udibo.OAuth2." + target + " =") || s.includes("Udibo.OAuth2." + target + "(") || s.includes("Udibo.OAuth2." + target + "<") || s.includes("Udibo.OAuth2." + target + ".get -> ")))
     throw Error("Stale member mapping for " + name);
 }
 if (!readFileSync("adapters/tenant/TenantContract.cs", "utf8").includes("Task RunAsync(ITenantContractFixture")) throw Error("Missing source adapter for runTenantContractTests");

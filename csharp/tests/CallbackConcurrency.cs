@@ -130,8 +130,11 @@ public sealed class CallbackConcurrency
         await Assert.ThrowsAsync<IOException>(() => client.HandleAuthorizationCallbackAsync(Response("lang=en&"), ct));
         Assert.Null(await storage.GetAsync(ct));
         Assert.Equal(2, failed.Clears);
-        Assert.Equal("/", DirectClient.SafeReturnTo("/a/..//other.example"));
-        Assert.Equal("/home", DirectClient.SafeReturnTo("/home"));
+        Assert.Equal("/", RedirectUris.SafeReturnTo("/a/..//other.example"));
+        Assert.Equal("/home", RedirectUris.SafeReturnTo("/home"));
+        Assert.Equal("/authorize?state=x", RedirectUris.LoginContinuation("/authorize?state=x", new Uri("/authorize", UriKind.Relative)));
+        Assert.Equal("/auth/login?return_to=%2Fe%20!()*", RedirectUris.LoginContinuation("/e !()*", new Uri("https://app.example/authorize")));
+        Assert.Throws<ArgumentOutOfRangeException>(() => RedirectUris.SafeReturnTo(null, maxLength: -1));
     }
 
     private sealed class DelayedTake : IAuthRequestStorage
