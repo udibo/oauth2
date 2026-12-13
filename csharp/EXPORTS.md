@@ -124,7 +124,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `saveIssuedToken` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | AuthorizationCodeGrant |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantServices` | Pending |
 | `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | Pending |

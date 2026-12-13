@@ -972,3 +972,17 @@ Udibo.OAuth2.RotatedOutRevocationEvent<TClient, TUser>.Client.get -> TClient!
 Udibo.OAuth2.RotatedOutRevocationEvent<TClient, TUser>.FamilyId.get -> string!
 Udibo.OAuth2.RotatedOutRevocationEvent<TClient, TUser>.FamilyRevoked.get -> bool
 Udibo.OAuth2.RotatedOutRevocationEvent<TClient, TUser>.User.get -> TUser?
+Udibo.OAuth2.AuthorizationCodeGrant
+Udibo.OAuth2.AuthorizationCodeGrant.AllowRefreshToken.get -> bool
+Udibo.OAuth2.AuthorizationCodeGrant.AllowRefreshToken.init -> void
+Udibo.OAuth2.AuthorizationCodeGrant.AuthorizationCodeGrant() -> void
+Udibo.OAuth2.AuthorizationCodeGrant.RequirePkce.get -> bool
+Udibo.OAuth2.AuthorizationCodeGrant.RequirePkce.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.AuthorizationCode.get -> Udibo.OAuth2.AuthorizationCodeGrant?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.AuthorizationCode.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Codes.get -> Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Codes.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnCodeReuseAsync.get -> System.Func<string!, TClient!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnCodeReuseAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.PrepareIdTokenAsync.get -> System.Func<Udibo.OAuth2.Token<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.PrepareIdTokenAsync.init -> void

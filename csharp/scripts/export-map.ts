@@ -117,6 +117,7 @@ for (const name of ["AuthorizationServer", "AuthorizationServerOptions"]) mapped
 mapped.set("AuthorizationServerServices","AuthorizationServices<TClient, TUser>");
 mapped.set("RotatedOutRevocationEvent","RotatedOutRevocationEvent<TClient, TUser>");
 mapped.set("ClientCredentialsGrant","ClientCredentialsGrant");
+mapped.set("AuthorizationCodeGrant","AuthorizationCodeGrant");
 mapped.set("ResourcePolicy","ResourcePolicy<TClient, TUser>");
 mapped.set("ClientCredentials","ClientCredentials");
 members.set("authenticateRequestClient","ClientCredentials.AuthenticateAsync");
