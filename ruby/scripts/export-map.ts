@@ -175,6 +175,12 @@ for (const grant of ["ClientCredentials", "AuthorizationCode", "Password", "Refr
 }
 describe("AuthorizationServerContext TokenRequest AuthorizeParameters", "AuthorizationServer#call", "Request value");
 describe("AuthorizationServerMetadata TokenResponse IntrospectionResponse ErrorResponse DeviceAuthorizationResponse", "AuthorizationServer#call", "JSON response body");
+describe("Authorization", "Authorization", "Immutable authorization snapshot");
+describe("AuthorizationInit OrganizationContext", "Authorization.new", "Grant keywords and active organization");
+describe("authorizationFromClaims", "Authorization.from_claims", "String-keyed verified claims");
+describe("AuthorizationFailure", "Authorization#unmet", "First missing grant");
+describe("OrganizationMatch", "Authorization#in_organization?", "Select by ID or slug");
+describe("OrganizationRequirement RequireConditions", "Authorization#require!", "Non-scope conditions after scope checks");
 describe("ResourceServerConstructor ResourceServerOptions ResourceServerServices", "ResourceServer.new", "Keywords");
 describe("ResourceServerContext", "ResourceServer#authenticate", "Request value");
 describe("AuthenticatedContext", "ResourceServer#protect", "Block argument");

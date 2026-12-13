@@ -97,3 +97,30 @@ For a migration, combine the readers with `CombinedTokenReader.new(jwt: jwt,
 introspection: opaque)`. The header selects a verification path. A failed
 JWT verification stays failed. Keep the reader's `types` and the combined
 reader's `jwt_types` aligned when accepting custom token types.
+
+## Check roles within an organization
+
+Take the organization ID from the record the user wants to change.
+Read claims only from a verified token or a trusted application lookup.
+Require the OAuth scope on the resource server before enforcing these grants.
+
+```ruby
+require "udibo/oauth2"
+
+def authorize_edit(token, organization_id)
+  grants = Udibo::OAuth2::Authorization.from_claims(token.claims, scope: token.scope)
+  grants.require!(organization: { id: organization_id }, org_roles: ["editor"],
+                  permissions: ["notes:edit"])
+end
+
+token = Data.define(:claims, :scope).new(
+  { "org_id" => "north", "org_roles" => ["editor"], "permissions" => ["notes:edit"] },
+  Udibo::OAuth2::Scope.parse("notes:write")
+)
+authorize_edit(token, "north")
+```
+
+A missing organization, role or permission yields `insufficient_permissions`.
+A missing OAuth scope yields `insufficient_scope`. Rails accepts the same
+organization, role and permission keywords on `require_oauth2` with a
+`claims:` callable that reads the verified token.

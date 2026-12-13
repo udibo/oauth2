@@ -294,3 +294,11 @@ null separately from a missing max_age, and retains nanoseconds in UTC.
 The SQLite test uses disposable synthetic values to run the storage
 contracts across independently closed and reopened connections. It is
 a driver fixture. Use encryption for application storage.
+
+### Authorization
+
+Organization selectors are :any, { id: value } or { slug: value }. The
+scope check stays on ResourceServer so its challenge can name the required
+scope. Authorization#require! covers the remaining grants. Rails accepts
+only recognized action filters in addition to authorization keywords,
+so a misspelled permission option cannot silently remove a check.

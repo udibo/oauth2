@@ -12,6 +12,7 @@ end
 require_relative "oauth2/strict_json"
 require_relative "oauth2/protocol"
 require_relative "oauth2/scope"
+require_relative "oauth2/authorization"
 require_relative "oauth2/secret"
 require_relative "oauth2/text"
 require_relative "oauth2/basic"
