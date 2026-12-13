@@ -623,3 +623,15 @@ and validation. The metadata test evaluates the full condition matrix in
   of method names. An extension grant receives the authenticated client
   and ordered form pairs without the client secret. The server owns
   response preparation before commit so a custom grant cannot skip it.
+
+## Test passkeys
+
+- Rules 1 and 14. The offline TestPasskeyAuthenticator takes public
+  ceremony options and named overrides. It shares PasskeyAlgorithm with
+  the verifier and rejects RSA, which the TypeScript test helper does
+  not generate. ML-DSA requires the same provider support as verification.
+  Each instance owns ephemeral keys and returns immutable public snapshots.
+  Use a new instance for each simulated browser.
+  In a statement map, strings are text and TestPasskeyBytes holds binary
+  data. Nested maps are bounded to 16 levels. The signature counter uses
+  the low 32 bits, matching the reference DataView setter.
