@@ -341,16 +341,16 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity` | `createIdentifierResolver` | `Udibo::OAuth2::Identity.identifier_resolver` (Lookup callbacks) |
 | `@udibo/oauth2/identity` | `IdentifierKind` | `Udibo::OAuth2::Text.identifier` (Trimmed identifier and kind) |
 | `@udibo/oauth2/identity` | `IdentifierLookups` | `Udibo::OAuth2::Identity.identifier_resolver` (Lookup callbacks) |
-| `@udibo/oauth2/identity` | `CreatedToken` | Pending |
-| `@udibo/oauth2/identity` | `CreateTokenOptions` | Pending |
+| `@udibo/oauth2/identity` | `CreatedToken` | `Udibo::OAuth2::Identity::TokenFlowService#create` (Wrapped credential and expiry) |
+| `@udibo/oauth2/identity` | `CreateTokenOptions` | `Udibo::OAuth2::Identity::TokenFlowService#create` (Wrapped credential and expiry) |
 | `@udibo/oauth2/identity` | `MemoryTokenFlowStore` | `Udibo::OAuth2::Identity::MemoryTokenFlowStore` |
-| `@udibo/oauth2/identity` | `ResolvedToken` | Pending |
+| `@udibo/oauth2/identity` | `ResolvedToken` | `Udibo::OAuth2::Identity::TokenFlowService#consume` (Subject and associated data) |
 | `@udibo/oauth2/identity` | `TokenFlowRecord` | `Udibo::OAuth2::Identity::MemoryTokenFlowStore#save` (Store protocol and record) |
-| `@udibo/oauth2/identity` | `TokenFlowService` | Pending |
-| `@udibo/oauth2/identity` | `TokenFlowServiceOptions` | Pending |
+| `@udibo/oauth2/identity` | `TokenFlowService` | `Udibo::OAuth2::Identity::TokenFlowService.new` (Clock and atomic store) |
+| `@udibo/oauth2/identity` | `TokenFlowServiceOptions` | `Udibo::OAuth2::Identity::TokenFlowService.new` (Clock and atomic store) |
 | `@udibo/oauth2/identity` | `TokenFlowStore` | `Udibo::OAuth2::Identity::MemoryTokenFlowStore#save` (Store protocol and record) |
 | `@udibo/oauth2/identity` | `TokenPurpose` | `Udibo::OAuth2::Identity::MemoryTokenFlowStore#save` (Store protocol and record) |
-| `@udibo/oauth2/identity` | `TokenStatus` | Pending |
+| `@udibo/oauth2/identity` | `TokenStatus` | `Udibo::OAuth2::Identity::TokenFlowService#status` (Non-consuming link inspection) |
 | `@udibo/oauth2/identity` | `buildResetUrl` | `Udibo::OAuth2::Identity.reset_url` (Wrapped delivery URL) |
 | `@udibo/oauth2/identity` | `buildSignInUrl` | `Udibo::OAuth2::Identity.sign_in_url` (Wrapped delivery URL) |
 | `@udibo/oauth2/identity` | `buildTokenUrl` | `Udibo::OAuth2::Identity.token_url` (Wrapped delivery URL) |
@@ -382,15 +382,15 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity` | `VerifyEmailInput` | `Udibo::OAuth2::Identity::MailService#verify_email` (Arguments and result) |
 | `@udibo/oauth2/identity` | `VerifyEmailResult` | `Udibo::OAuth2::Identity::MailService#verify_email` (Arguments and result) |
 | `@udibo/oauth2/identity` | `VerifySignInCodeResult` | `Udibo::OAuth2::Identity::MailService#verify_sign_in_code` (Keywords and result) |
-| `@udibo/oauth2/identity` | `EmailOtpService` | Pending |
-| `@udibo/oauth2/identity` | `EmailOtpServiceOptions` | Pending |
+| `@udibo/oauth2/identity` | `EmailOtpService` | `Udibo::OAuth2::Identity::EmailOtpService.new` (Clock, store, limits and delivery policy) |
+| `@udibo/oauth2/identity` | `EmailOtpServiceOptions` | `Udibo::OAuth2::Identity::EmailOtpService.new` (Clock, store, limits and delivery policy) |
 | `@udibo/oauth2/identity` | `MemoryOtpStore` | `Udibo::OAuth2::Identity::MemoryOtpStore` |
 | `@udibo/oauth2/identity` | `OtpRecord` | `Udibo::OAuth2::Identity::MemoryOtpStore#create` (Store protocol and record) |
 | `@udibo/oauth2/identity` | `OtpStore` | `Udibo::OAuth2::Identity::MemoryOtpStore#create` (Store protocol and record) |
-| `@udibo/oauth2/identity` | `RequestedOtp` | `Udibo::OAuth2::Identity::MailService#request_sign_in_code` (Email argument and result) |
-| `@udibo/oauth2/identity` | `RequestOtpOptions` | `Udibo::OAuth2::Identity::MailService#request_sign_in_code` (Email argument and result) |
-| `@udibo/oauth2/identity` | `VerifyOtpOptions` | `Udibo::OAuth2::Identity::MailService#verify_sign_in_code` (Keywords and result) |
-| `@udibo/oauth2/identity` | `VerifyOtpResult` | `Udibo::OAuth2::Identity::MailService#verify_sign_in_code` (Keywords and result) |
+| `@udibo/oauth2/identity` | `RequestedOtp` | `Udibo::OAuth2::Identity::EmailOtpService#request` (Delivery block, id and expiry) |
+| `@udibo/oauth2/identity` | `RequestOtpOptions` | `Udibo::OAuth2::Identity::EmailOtpService#request` (Delivery block, id and expiry) |
+| `@udibo/oauth2/identity` | `VerifyOtpOptions` | `Udibo::OAuth2::Identity::EmailOtpService#verify` (Code and result status) |
+| `@udibo/oauth2/identity` | `VerifyOtpResult` | `Udibo::OAuth2::Identity::EmailOtpService#verify` (Code and result status) |
 | `@udibo/oauth2/identity` | `DefaultAccountLockout` | `Udibo::OAuth2::Identity::Lockout` |
 | `@udibo/oauth2/identity` | `AccountLockout` | `Udibo::OAuth2::Identity::Lockout` (Lockout service) |
 | `@udibo/oauth2/identity` | `AccountLockoutOptions` | `Udibo::OAuth2::Identity::Lockout.new` (Keywords) |
