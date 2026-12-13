@@ -277,6 +277,7 @@ describe("AuthRequestStorageFactory", "MemoryBrowserRequests#call", "Per-request
 describe("MemoryAuthRequestStorageFactory", "MemoryBrowserRequests.new", "Bounded per BFF and browser");
 describe("supportsBackchannelLogout", "Bff.supports_backchannel_logout?", "Check the session store before enabling logout");
 describe("HonoAuthorizeHandlerOptions ExpressAuthorizeHandlerOptions", "AuthorizationServer.new", "Login and consent callbacks on the mounted server");
+describe("HonoBffResourceServer", "Bff#protect", "Local ResourceServer or AuthorizationServer");
 describe("HonoBffPaths", "Bff#paths", "Full local paths mounted directly by Rack");
 describe("DEFAULT_PROXY_FORWARD_HEADERS", "Bff::DEFAULT_PROXY_FORWARD_HEADERS", "Default inbound header allowlist");
 describe("HonoBffOptions HonoBffProxyOptions HonoBffCookieOptions", "Bff.new", "Rack integration options");
@@ -475,7 +476,7 @@ platformOnly("ExpressMiddleware ExpressNextFunction ExpressRequestLike ExpressRe
 const symbols = publicSymbols(fileURLToPath(new URL("../../typescript/", import.meta.url)));
 const lines = [
   "# TypeScript to Ruby exports", "",
-  "Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#711](https://github.com/udibo/oauth2/issues/711).", "",
+  "Regenerate with `node scripts/export-map.ts`. Every reference export needs a Ruby mapping or a platform-specific reason.", "",
   "| Entry | TypeScript | Ruby |", "| --- | --- | --- |",
 ];
 for (const name of [...api.keys(), ...platform.keys()]) {
@@ -484,6 +485,7 @@ for (const name of [...api.keys(), ...platform.keys()]) {
 for (const { name, specifier } of symbols) {
   const target = api.get(name);
   const status = target ? "`" + target + "`" + (notes.has(name) ? " (" + notes.get(name) + ")" : "") : platform.get(name) ?? (specifier.includes("/react") ? "Browser only" : "Pending");
+  if (status === "Pending") throw Error("Unmapped TypeScript export " + name);
   lines.push("| `" + specifier + "` | `" + name + "` | " + status + " |");
 }
 const path = new URL("../EXPORTS.md", import.meta.url);

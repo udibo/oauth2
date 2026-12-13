@@ -1,6 +1,6 @@
 # TypeScript to Ruby exports
 
-Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#711](https://github.com/udibo/oauth2/issues/711).
+Regenerate with `node scripts/export-map.ts`. Every reference export needs a Ruby mapping or a platform-specific reason.
 
 | Entry | TypeScript | Ruby |
 | --- | --- | --- |
@@ -562,7 +562,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | `Udibo::OAuth2::Bff.new` (Back-channel logout and CSRF keywords) |
 | `@udibo/oauth2/hono/bff` | `HonoBffOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
 | `@udibo/oauth2/hono/bff` | `HonoBffPaths` | `Udibo::OAuth2::Bff#paths` (Full local paths mounted directly by Rack) |
-| `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | `Udibo::OAuth2::Bff#protect` (Local ResourceServer or AuthorizationServer) |
 | `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | `Udibo::OAuth2::SessionCookieTooLargeError` (Browser storage limit) |
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |
 | `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | `Udibo::OAuth2::MemoryBrowserRequests#call` (Per-request factory for browser-bound pending sign-ins) |

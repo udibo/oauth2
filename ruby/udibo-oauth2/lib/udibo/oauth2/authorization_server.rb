@@ -184,6 +184,15 @@ module Udibo
         raise ArgumentError, "missing token store operation #{e.name}"
       end
 
+      # Protect a local resource with the issuer's own token reader and DPoP policy.
+      # @example
+      #   api = Udibo::OAuth2::Testing::MemoryAuthorizationServer.new.server
+      #   request = Udibo::OAuth2::Request.new(method: "GET", url: "https://issuer.example/articles")
+      #   api.protect(request) { |_token| Udibo::OAuth2::Response.new(status: 204) }
+      def protect(request, required_scope: nil, &)
+        @resource.protect(request, required_scope: required_scope, &)
+      end
+
       # Handle a core request, containing application failures at the HTTP boundary.
       # @example
       #   kit = Udibo::OAuth2::Testing
