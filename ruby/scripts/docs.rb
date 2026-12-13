@@ -13,7 +13,9 @@ end
 YARD.parse("udibo-*/lib/**/*.rb")
 YARD::Registry.all(:module, :class, :method, :constant).each do |item|
   next unless item.visibility == :public
-  next if item.path.start_with?("Udibo::OAuth2::JwsKey")
+  if item.path.start_with?("Udibo::OAuth2::JwsKey", "Udibo::OAuth2::MemoryDiscoveryCache::Flight", "Udibo::OAuth2::Testing::Contracts::Discovery")
+    next
+  end
 
   abort "Undocumented #{item.path}" if item.docstring.empty?
   next unless item.type == :method && !item.is_alias?

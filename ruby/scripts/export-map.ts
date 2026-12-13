@@ -4,6 +4,10 @@ import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
   ["Scope", "Udibo::OAuth2::Scope"],
+  ["DiscoveryCache", "Udibo::OAuth2::DiscoveryCache"],
+  ["DiscoveryCacheEntry", "Udibo::OAuth2::DiscoveryCacheEntry"],
+  ["MemoryDiscoveryCache", "Udibo::OAuth2::MemoryDiscoveryCache"],
+  ["runDiscoveryCacheContractTests", "Udibo::OAuth2::Testing::Contracts.discovery_cache"],
   ["generateSigningKey", "Udibo::OAuth2::SigningKey.generate"],
   ["SigningKey", "Udibo::OAuth2::SigningKey"],
   ["importSigningKeyJwk", "Udibo::OAuth2::SigningKey.new"],
