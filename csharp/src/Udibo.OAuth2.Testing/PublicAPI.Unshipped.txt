@@ -686,3 +686,68 @@ Udibo.OAuth2.Testing.Contracts.GrantContracts
 static Udibo.OAuth2.Testing.Contracts.GrantContracts.Codes<TClient, TUser>(System.Func<Udibo.OAuth2.Testing.Contracts.ClaimBarrier!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient!, TUser!, Udibo.OAuth2.IAuthorizationCodeService<TClient!, TUser!>!, Udibo.OAuth2.IAuthorizationCodeTokenStore<TClient!, TUser!>!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.GrantContracts.Rotations<TClient, TUser>(System.Func<Udibo.OAuth2.Testing.Contracts.ClaimBarrier!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.RotationFixture<TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 Udibo.OAuth2.Testing.Contracts.ClaimBarrier.BeforeRotationAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.LocalHttpMessageHandler
+Udibo.OAuth2.Testing.LocalHttpMessageHandler.LocalHttpMessageHandler(System.Uri! issuer, System.Func<System.Net.Http.HttpRequestMessage!, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!>! handle) -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.AuthorizeAsync(System.Uri! url, TUser? user = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.Clients.get -> Udibo.OAuth2.Testing.MemoryClientService<TClient!, TUser!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.Codes.get -> Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient!, TUser!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.CreateHttpClient() -> System.Net.Http.HttpClient!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.Devices.get -> Udibo.OAuth2.Testing.MemoryDeviceAuthorizationService<TClient!, TUser!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.HandleAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.Issuer.get -> System.Uri!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.MemoryAuthorizationServer(Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient!, TUser!>? options = null) -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.Server.get -> Udibo.OAuth2.AuthorizationServer<TClient!, TUser!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.Tokens.get -> Udibo.OAuth2.Testing.MemoryTokenStore<TClient!, TUser!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.Users.get -> Udibo.OAuth2.Testing.MemoryUserService<TUser!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.AuthorizationCode.get -> bool
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.AuthorizationCode.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.ClientCredentials.get -> bool
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.ClientCredentials.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Clients.get -> System.Collections.Generic.IReadOnlyList<(TClient! Client, Udibo.OAuth2.Secret? Secret, string? UserId)>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Clients.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Clock.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.DeviceCode.get -> bool
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.DeviceCode.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Endpoints.get -> Udibo.OAuth2.AuthorizationServerEndpoints!
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Endpoints.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Generator.get -> Udibo.OAuth2.ITokenGenerator<TClient!, TUser!>?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Generator.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.IntrospectionClaimsAsync.get -> System.Func<Udibo.OAuth2.IssuedToken<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject!>!>?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.IntrospectionClaimsAsync.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Issuer.get -> System.Uri!
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Issuer.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.MemoryAuthorizationServerOptions() -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Password.get -> bool
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Password.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Policy.get -> Udibo.OAuth2.ITokenPolicy<TClient!, TUser!>?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Policy.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.RefreshToken.get -> bool
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.RefreshToken.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.ScopesSupported.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.ScopesSupported.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.SigningKeys.get -> Udibo.OAuth2.SigningKeys?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.SigningKeys.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.UserClaimsAsync.get -> System.Func<TUser!, Udibo.OAuth2.Scope?, Udibo.OAuth2.AuthenticationContext?, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject!>!>?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.UserClaimsAsync.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Users.get -> System.Collections.Generic.IReadOnlyList<(TUser! User, string! Username, Udibo.OAuth2.Secret! Password)>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Users.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.VerificationUri.get -> System.Uri?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.VerificationUri.init -> void
+override Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.ToString() -> string!
+~Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>!
+~Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Equals(Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>? other) -> bool
+~static Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.operator !=(Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>? left, Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.operator ==(Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>? left, Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>? right) -> bool
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.Generator.get -> Udibo.OAuth2.ITokenGenerator<TClient!, TUser!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServer<TClient, TUser>.Policy.get -> Udibo.OAuth2.ITokenPolicy<TClient!, TUser!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.AuthenticateUserAsync.get -> System.Func<System.Net.Http.HttpRequestMessage!, Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.LoginResult<TUser!>?>!>?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.AuthenticateUserAsync.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.HandleConsentAsync.get -> System.Func<Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient!>!, Udibo.OAuth2.LoginResult<TUser!>!, Udibo.OAuth2.Scope?, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.ConsentResult!>!>?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.HandleConsentAsync.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Realm.get -> string!
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Realm.init -> void
