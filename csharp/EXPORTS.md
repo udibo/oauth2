@@ -155,10 +155,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `TokenSize` | Pending |
 | `@udibo/oauth2/server/authorization` | `verifyJwt` | JwsKey.Verify |
 | `@udibo/oauth2/server/authorization` | `VerifyJwtOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenGrant` | Pending |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenGrantOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenGrantServices` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenReuseEvent` | Pending |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenGrant` | RefreshTokenGrant |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenGrantOptions` | RefreshTokenGrant |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenGrantServices` | AuthorizationServices<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenReuseEvent` | TokenReuseEvent<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `PasswordGrant` | Pending |
 | `@udibo/oauth2/server/authorization` | `PasswordGrantOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `PasswordGrantServices` | Pending |

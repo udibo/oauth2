@@ -80,6 +80,7 @@ internal sealed partial class ServerControl
             Clock = clock,
             ProofVerifier = verifier,
             AuthorizationCode = codesEnabled ? new() { RequirePkce = (bool?)options["require_pkce"] ?? true, AllowRefreshToken = refreshEnabled } : null,
+            RefreshToken = refreshEnabled ? new() { ResourceIndicators = resources != null } : null,
             ClientCredentials = machines ? new() : null,
             ScopesSupported = seed["scopes"] is JsonArray scopes ? Scope.Parse(string.Join(' ', scopes.Select(n => (string)n!))) : null,
             Services = new()
