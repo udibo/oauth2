@@ -34,7 +34,9 @@ internal sealed partial class ServerControl
     }
     private static State Build(JsonObject seed, Uri origin)
     {
-        Check(seed, "$comment", "clock", "issuer", "scopes", "signing_keys", "clients", "users", "login", "options");
+        Check(seed, "$comment", "random", "clock", "issuer", "scopes", "signing_keys", "clients", "users", "login", "options");
+        if (seed.ContainsKey("random") && (seed["random"] is not JsonValue mode || !mode.TryGetValue<string>(out var name) || name != "system"))
+            throw new FormatException("Only system randomness is supported.");
         var options = seed["options"]?.AsObject() ?? new();
         Check(options, "device_code_lifetime", "drop_actor", "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce", "faults", "require_pkce");
         var faults = options["faults"]?.AsObject() ?? new();
@@ -56,6 +58,8 @@ internal sealed partial class ServerControl
         {
             var row = node!.AsObject();
             Check(row, "id", "secret", "access_token_signed_response_alg", "id_token_signed_response_alg", "grant_types", "redirect_uris", "post_logout_redirect_uris", "token_endpoint_auth_method", "access_token_format", "owner_user_id", "dpop_bound_access_tokens");
+            if ((bool?)row["dpop_bound_access_tokens"] == true && (bool?)options["dpop"] != true)
+                throw new FormatException("dpop_bound_access_tokens requires options.dpop.");
             if ((string?)row["access_token_format"] is not (null or "opaque" or "jwt")) throw new FormatException("Unsupported access_token_format");
             if ((string?)row["token_endpoint_auth_method"] is not (null or "none" or "client_secret_basic" or "client_secret_post")) throw new FormatException("Unsupported client authentication method");
             var grants = row["grant_types"]!.AsArray().Select(x => GrantType.Parse((string)x!)).ToHashSet();
@@ -74,7 +78,7 @@ internal sealed partial class ServerControl
                 IdTokenSignedResponseAlgorithm = (string?)row["id_token_signed_response_alg"] switch { null => null, "ES256" => SigningAlgorithm.ES256, "RS256" => SigningAlgorithm.RS256, _ => throw new FormatException("Unknown ID token algorithm") },
                 RedirectUris = row["redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [],
                 DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false
-            }, row["secret"] is { } secret ? new((string)secret!) : null);
+            }, row["secret"] is { } secret ? new((string)secret!) : null, (string?)row["owner_user_id"]);
         }
         var clientService = new FaultClients(clients, Fault(faults["client_lookup"]));
         var codes = new MemoryAuthorizationCodeService<Client, User>(clientService, users, clock);
