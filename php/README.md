@@ -32,3 +32,29 @@ assert(!$required->satisfiedBy(null));
 The example runs against the development checkout. It assumes the application
 has already verified the access token. A parsed scope alone cannot authenticate
 a request.
+
+## Check a password
+
+This single-worker example enables a sign-in budget and account lockout.
+Across workers, supply shared account, rate-limit and lockout stores.
+Issue a session only after any required second factor also succeeds.
+
+```php
+<?php
+use Udibo\OAuth2\Identity\{DefaultAccountLockout, DefaultRateLimiter, IdentityService};
+use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore, MemoryLockoutStore, MemoryRateLimitStore};
+use Udibo\OAuth2\Testing\ManualClock;
+
+$clock = new ManualClock(new DateTimeImmutable());
+$accounts = new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock));
+$identity = new IdentityService(
+    $accounts,
+    signInLimiter: new DefaultRateLimiter(new MemoryRateLimitStore()),
+    lockout: new DefaultAccountLockout(new MemoryLockoutStore($clock), $clock),
+);
+$password = new Secret(bin2hex(random_bytes(16)));
+$account = $identity->signUp(['login' => 'alice'], $password);
+$verified = $identity->signIn('alice', $password);
+assert($verified?->id() === $account->id());
+```
