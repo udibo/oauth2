@@ -25,6 +25,7 @@
         "psr/http-server-middleware": "^1.0"
     },
     "suggest": {
+        "ext-ffi": "Optional native Argon2 and scrypt import adapters on Linux with libargon2.so.1 and libcrypto.so.3",
         "ext-pdo": "Install PDO and pdo_sqlite, pdo_mysql or pdo_pgsql to use the SQL stores",
         "phpunit/phpunit": "Install PHPUnit 12 or 13 to run the store contract traits",
         "revolt/event-loop": "Install revolt/event-loop ^1.0 and pass its driver for fiber-aware discovery coalescing"

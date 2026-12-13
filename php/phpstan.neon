@@ -2,5 +2,6 @@ includes:
     - vendor/phpstan/phpstan-strict-rules/rules.neon
     - vendor/phpstan/phpstan-deprecation-rules/rules.neon
 parameters:
+    stubFiles: [scripts/native-password.stub]
     level: max
     paths: [src, tests/MemoryStoreTest.php, tests/ContractAnalysis.php]
