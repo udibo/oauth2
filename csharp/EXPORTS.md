@@ -373,10 +373,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | Pending |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkResult` | Pending |
 | `@udibo/oauth2/identity` | `IdentityRateLimiters` | Pending |
-| `@udibo/oauth2/identity` | `IdentityService` | Pending |
-| `@udibo/oauth2/identity` | `IdentityServiceOptions` | Pending |
+| `@udibo/oauth2/identity` | `IdentityService` | Identity.IdentityService<TUser> |
+| `@udibo/oauth2/identity` | `IdentityServiceOptions` | Identity.IdentityServiceOptions<TUser> |
 | `@udibo/oauth2/identity` | `IdentityUser` | Pending |
-| `@udibo/oauth2/identity` | `IdentityUserStore` | Pending |
+| `@udibo/oauth2/identity` | `IdentityUserStore` | Identity.IIdentityUserStore<TUser> |
 | `@udibo/oauth2/identity` | `ReplaceCredentialBinding` | Pending |
 | `@udibo/oauth2/identity` | `UnlockAccountResult` | Pending |
 | `@udibo/oauth2/identity` | `VerifyEmailInput` | Pending |
@@ -400,7 +400,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity` | `LockoutStore` | Identity.ILockoutStore |
 | `@udibo/oauth2/identity` | `MemoryLockoutStore` | Identity.MemoryLockoutStore |
 | `@udibo/oauth2/identity` | `MemoryLockoutStoreOptions` | Pending |
-| `@udibo/oauth2/identity` | `IdentityEvent` | Pending |
+| `@udibo/oauth2/identity` | `IdentityEvent` | Identity.IdentityEvent |
 | `@udibo/oauth2/identity` | `IdentityEventHook` | Pending |
 | `@udibo/oauth2/identity` | `SignInCodeFailureReason` | Pending |
 | `@udibo/oauth2/identity` | `SignInFailureReason` | Pending |
@@ -537,7 +537,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity/passkeys` | `StartPasskeyAuthenticationOptions` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `StartPasskeyRegistrationOptions` | Pending |
 | `@udibo/oauth2/identity/migration` | `LegacyPasswordVerifier` | Pending |
-| `@udibo/oauth2/identity/migration` | `PasswordNotCheckedError` | Pending |
+| `@udibo/oauth2/identity/migration` | `PasswordNotCheckedError` | Identity.PasswordNotCheckedException |
 | `@udibo/oauth2/identity/migration` | `findLegacyVerifier` | Pending |
 | `@udibo/oauth2/identity/migration` | `verifyLegacyPassword` | Pending |
 | `@udibo/oauth2/identity/migration` | `PhcHash` | Pending |

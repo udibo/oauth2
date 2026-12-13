@@ -204,3 +204,54 @@ static Udibo.OAuth2.Identity.PasswordHashParams.operator ==(Udibo.OAuth2.Identit
 static Udibo.OAuth2.Identity.PasswordIdentityService.GenerateSalt(int length = 16) -> string!
 const Udibo.OAuth2.Identity.PasswordIdentityService.DefaultIterations = 600000 -> int
 const Udibo.OAuth2.Identity.PasswordIdentityService.LegacyIterations = 100000 -> int
+Udibo.OAuth2.Identity.IIdentityUserStore<TUser>
+Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.CreateAsync(System.Text.Json.Nodes.JsonObject! profile, Udibo.OAuth2.Identity.PasswordCredential! credential, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser!>!
+Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.FindByIdentifierAsync(string! identifier, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
+Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.GetCredentialAsync(string! userId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasswordCredential?>!
+Udibo.OAuth2.Identity.IIdentityUserStore<TUser>.ReplaceCredentialAsync(string! userId, Udibo.OAuth2.Identity.PasswordCredential! expected, Udibo.OAuth2.Identity.PasswordCredential! replacement, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.IdentityEvent
+Udibo.OAuth2.Identity.IdentityEvent.Enforced.get -> bool?
+Udibo.OAuth2.Identity.IdentityEvent.Failures.get -> int?
+Udibo.OAuth2.Identity.IdentityEvent.Identifier.get -> string?
+Udibo.OAuth2.Identity.IdentityEvent.LockedUntil.get -> System.DateTimeOffset?
+Udibo.OAuth2.Identity.IdentityEvent.Reason.get -> string?
+Udibo.OAuth2.Identity.IdentityEvent.RetryAfter.get -> System.TimeSpan?
+Udibo.OAuth2.Identity.IdentityEvent.Type.get -> string!
+Udibo.OAuth2.Identity.IdentityEvent.UserId.get -> string?
+Udibo.OAuth2.Identity.IdentityService<TUser>
+Udibo.OAuth2.Identity.IdentityService<TUser>.IdentityService(Udibo.OAuth2.Identity.IdentityServiceOptions<TUser!>! options) -> void
+Udibo.OAuth2.Identity.IdentityService<TUser>.ResetSignInThrottleAsync(string! identifier, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.IdentityService<TUser>.SignInAsync(string! identifier, Udibo.OAuth2.Secret! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
+Udibo.OAuth2.Identity.IdentityService<TUser>.SignUpAsync(System.Text.Json.Nodes.JsonObject! profile, Udibo.OAuth2.Secret! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser!>!
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Clock.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.DelayAsync.get -> System.Func<System.TimeSpan, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.DelayAsync.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.FailedSignInFloor.get -> System.TimeSpan
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.FailedSignInFloor.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.IdentityServiceOptions() -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Lockout.get -> Udibo.OAuth2.Identity.IAccountLockout?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Lockout.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.LogOnly.get -> bool
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.LogOnly.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.NormalizeIdentifier.get -> System.Func<string!, string!>?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.NormalizeIdentifier.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.OnEventAsync.get -> System.Func<Udibo.OAuth2.Identity.IdentityEvent!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.OnEventAsync.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.PasswordPolicy.get -> Udibo.OAuth2.Identity.PasswordPolicy!
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.PasswordPolicy.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Passwords.get -> Udibo.OAuth2.Identity.IPasswordHasher!
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Passwords.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.ResolveUnknownIdentifierAsync.get -> System.Func<string!, Udibo.OAuth2.Secret!, System.Threading.CancellationToken, System.Threading.Tasks.Task<TUser?>!>?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.ResolveUnknownIdentifierAsync.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.SignInLimiter.get -> Udibo.OAuth2.Identity.IRateLimiter?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.SignInLimiter.init -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Users.get -> Udibo.OAuth2.Identity.IIdentityUserStore<TUser!>!
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Users.init -> void
+Udibo.OAuth2.Identity.PasswordNotCheckedException
+Udibo.OAuth2.Identity.PasswordNotCheckedException.PasswordNotCheckedException() -> void
+Udibo.OAuth2.Identity.PasswordNotCheckedException.PasswordNotCheckedException(string! message) -> void
+Udibo.OAuth2.Identity.PasswordNotCheckedException.PasswordNotCheckedException(string! message, System.Exception! innerException) -> void
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Logger.get -> Microsoft.Extensions.Logging.ILogger?
+Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Logger.init -> void

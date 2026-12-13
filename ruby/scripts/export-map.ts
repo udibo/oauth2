@@ -369,6 +369,9 @@ describe("AuthorizationCodeGrantOptions ClientCredentialsGrantOptions RefreshTok
 describe("TokenTypeHint", "DirectClient#introspect", "Token type hint keyword");
 describe("BaseLoginOptions LoginRedirect", "DirectClient#authorize", "Authorization keywords and URL");
 describe("BaseOptions", "DirectClient.new", "Client keywords");
+describe("ExchangeOptions", "DirectClient#exchange_authorization_code", "Pending storage keyword and configured redirect URI");
+describe("RefreshExchangeOptions", "DirectClient#exchange_refresh_token", "Previous verified bundle");
+describe("ExchangeResult", "DirectClient::exchange_result", "RBS record with wrapped credentials");
 const platform = new Map<string, string>();
 function platformOnly(names: string, reason: string) {
   for (const name of names.split(/\s+/)) platform.set(name, reason);

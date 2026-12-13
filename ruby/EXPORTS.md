@@ -265,9 +265,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `DeviceAuthorizationOptions` | `Udibo::OAuth2::DirectClient#device_authorize` (Keywords) |
 | `@udibo/oauth2/client` | `DirectClient` | `Udibo::OAuth2::DirectClient` |
 | `@udibo/oauth2/client` | `DirectClientOptions` | `Udibo::OAuth2::DirectClient.new` (Keywords) |
-| `@udibo/oauth2/client` | `ExchangeOptions` | Pending |
-| `@udibo/oauth2/client` | `RefreshExchangeOptions` | Pending |
-| `@udibo/oauth2/client` | `ExchangeResult` | Pending |
+| `@udibo/oauth2/client` | `ExchangeOptions` | `Udibo::OAuth2::DirectClient#exchange_authorization_code` (Pending storage keyword and configured redirect URI) |
+| `@udibo/oauth2/client` | `RefreshExchangeOptions` | `Udibo::OAuth2::DirectClient#exchange_refresh_token` (Previous verified bundle) |
+| `@udibo/oauth2/client` | `ExchangeResult` | `Udibo::OAuth2::DirectClient::exchange_result` (RBS record with wrapped credentials) |
 | `@udibo/oauth2/client` | `IntrospectionResult` | `Udibo::OAuth2::DirectClient#introspect` (String-keyed response) |
 | `@udibo/oauth2/client` | `LoginOptions` | `Udibo::OAuth2::DirectClient#authorize` (Keywords and redirect URL) |
 | `@udibo/oauth2/client` | `LogoutTokenSubject` | Pending |
