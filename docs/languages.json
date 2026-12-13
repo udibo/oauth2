@@ -73,6 +73,17 @@
       "install": "com.udibo:udibo-oauth2",
       "package": "https://central.sonatype.com/artifact/com.udibo/udibo-oauth2",
       "apiReference": "https://javadoc.io/doc/com.udibo/udibo-oauth2"
+    },
+    {
+      "slug": "ruby",
+      "name": "Ruby",
+      "status": "unreleased",
+      "directory": "ruby",
+      "fences": ["ruby", "rb"],
+      "releaseTag": null,
+      "install": null,
+      "package": null,
+      "apiReference": null
     }
   ]
 }
