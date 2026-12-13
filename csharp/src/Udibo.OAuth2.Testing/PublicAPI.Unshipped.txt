@@ -479,3 +479,25 @@ Udibo.OAuth2.Testing.Contracts.IdentitySessionState.Live = 0 -> Udibo.OAuth2.Tes
 Udibo.OAuth2.Testing.Contracts.IdentitySessionState.Revoked = 1 -> Udibo.OAuth2.Testing.Contracts.IdentitySessionState
 static Udibo.OAuth2.Testing.Contracts.IdentitySessionContracts.Listing(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.IdentitySessionContracts.Revocation(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+Udibo.OAuth2.Testing.Contracts.TokenFlowContracts
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.TokenFlowFixture!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Deconstruct(out Udibo.OAuth2.Identity.ITokenFlowStore! Store, out System.TimeProvider! Clock, out string! Subject, out string! OtherSubject, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Equals(Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.OtherSubject.get -> string!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.OtherSubject.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Store.get -> Udibo.OAuth2.Identity.ITokenFlowStore!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Store.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Subject.get -> string!
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Subject.init -> void
+Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.TokenFlowFixture(Udibo.OAuth2.Identity.ITokenFlowStore! Store, System.TimeProvider! Clock, string! Subject = "user-1", string! OtherSubject = "user-2", System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+override Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.TokenFlowContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.TokenFlowFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.operator !=(Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? left, Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.operator ==(Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? left, Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? right) -> bool
