@@ -2,6 +2,91 @@
 
 module Udibo
   module OAuth2
+    # Fourteen days in milliseconds, as used by the shared cookie format.
+    DEFAULT_SESSION_MAX_AGE_MS = 14 * 86_400 * 1000
+
+    # Conversion between Ruby session rows and the shared encrypted cookie payload.
+    module SessionRecord
+      # Produce plaintext for encrypted storage only. Never log the returned data.
+      # @example
+      #   tokens = { "access_token" => Udibo::OAuth2::Secret.new("example"), "token_type" => "Bearer" }
+      #   Udibo::OAuth2::SessionRecord.stored({tokens: tokens, created_at: Time.at(0)}).keys
+      def self.stored(row)
+        tokens = row.fetch(:tokens)
+        created = row.fetch(:created_at)
+        expiry = row[:expires_at]
+        data = { "tokens" => { "accessToken" => tokens.fetch("access_token").expose,
+                               "tokenType" => tokens.fetch("token_type"), "scope" => tokens["scope"],
+                               "accessTokenExpiresAt" => expiry && (expiry.to_r * 1000).floor,
+                               "idToken" => tokens["id_token"]&.expose }.compact,
+                 "refreshToken" => tokens["refresh_token"]&.expose,
+                 "user" => row[:user], "sid" => row[:sid], "sub" => row[:sub], "iss" => row[:iss],
+                 "createdAt" => (created.to_r * 1000).floor,
+                 "updatedAt" => (row.fetch(:updated_at, created).to_r * 1000).floor }.compact
+        restore(data)
+        data.freeze
+      end
+
+      # Read a stored session, rewrapping credentials and ignoring unknown JSON members.
+      # @example
+      #   Udibo::OAuth2::SessionRecord.restore({"createdAt" => 0, "updatedAt" => 0,
+      #     "tokens" => {"accessToken" => "example", "tokenType" => "Bearer"}})
+      def self.restore(data)
+        raise ArgumentError unless data.is_a?(Hash) && (values = data["tokens"]).is_a?(Hash)
+        raise ArgumentError unless values["tokenType"].is_a?(String) && !values["tokenType"].empty?
+        raise ArgumentError unless [values["scope"], data["sid"], data["sub"], data["iss"]].compact.all?(String)
+        raise ArgumentError unless data["user"].nil? || data["user"].is_a?(Hash)
+
+        tokens = { "access_token" => credential(values["accessToken"]), "token_type" => values["tokenType"],
+                   "scope" => values["scope"] }.compact
+        tokens["id_token"] = credential(values["idToken"]) if values.key?("idToken")
+        tokens["refresh_token"] = credential(data["refreshToken"]) if data.key?("refreshToken")
+        snapshot({ tokens: tokens, created_at: time(data["createdAt"]), updated_at: time(data["updatedAt"]),
+                   expires_at: values.key?("accessTokenExpiresAt") ? time(values["accessTokenExpiresAt"]) : nil,
+                   user: data["user"], sid: data["sid"], sub: data["sub"], iss: data["iss"] }.compact)
+      rescue ArgumentError
+        raise ArgumentError, "invalid session record", cause: nil
+      end
+
+      # Match an OP session first, falling back to the OP subject for older sessions.
+      # @example
+      #   Udibo::OAuth2::SessionRecord.matches_logout?({sub: "op-user"}, sub: "op-user")
+      def self.matches_logout?(row, sub: nil, sid: nil)
+        return row[:sid] == sid if sid && row[:sid]
+
+        !sub.nil? && sub == (row[:sub] || row.dig(:user, "sub"))
+      end
+
+      # Isolate the store from mutations of nested application claims.
+      # @example
+      #   Udibo::OAuth2::SessionRecord.snapshot({user: {"roles" => ["editor"]}})
+      def self.snapshot(row)
+        row.transform_values { |item| copy(item) }.freeze
+      end
+
+      def self.copy(value)
+        case value
+        when Hash then value.transform_values { |item| copy(item) }.freeze
+        when Array then value.map { |item| copy(item) }.freeze
+        when String, Time then value.dup.freeze
+        else value
+        end
+      end
+
+      def self.time(value)
+        raise ArgumentError unless value.is_a?(Integer) && value.abs <= 9_007_199_254_740_991
+
+        Time.at(Rational(value, 1000)).utc
+      end
+
+      def self.credential(value)
+        raise ArgumentError unless value.is_a?(String) && !value.empty?
+
+        Secret.new(value)
+      end
+      private_class_method :time, :credential, :copy
+    end
+
     # Process-local BFF sessions. Records contain a :created_at time, a :tokens
     # hash with wrapped credentials, and optional :user, :sub and :sid fields.
     class MemorySessionStore
@@ -58,7 +143,7 @@ module Udibo
       # Configure the maximum age and number of live sessions.
       # @example
       #   Udibo::OAuth2::MemorySessionStore.new(max_age: 3600)
-      def initialize(clock: Clock.new, max_age: 1_209_600, limit: 10_000)
+      def initialize(clock: Clock.new, max_age: DEFAULT_SESSION_MAX_AGE_MS / 1000, limit: 10_000)
         raise ArgumentError, "invalid bounds" unless [limit, max_age].all? { |n| n.is_a?(Integer) && n.positive? }
 
         @max_age = max_age
@@ -74,7 +159,7 @@ module Udibo
       #   Udibo::OAuth2::MemorySessionStore.new.create({ created_at: Udibo::OAuth2::Clock.new.now, tokens: {} })
       def create(record)
         id = Secret.new(SecureRandom.urlsafe_base64(32))
-        value = snapshot(record)
+        value = SessionRecord.snapshot(record)
         @lock.synchronize do
           @rows.shift while @rows.size >= @limit
           @rows[key(id)] = value
@@ -96,7 +181,7 @@ module Udibo
       #   store.update(store.create(row), row)
       def update(id, record)
         digest = key(id)
-        value = snapshot(record)
+        value = SessionRecord.snapshot(record)
         @lock.synchronize do
           old = live(digest) || raise(Error.upstream(code: "invalid_grant"))
           @rows[digest] = value.merge(created_at: old.fetch(:created_at)).freeze
@@ -117,7 +202,7 @@ module Udibo
       #   Udibo::OAuth2::MemorySessionStore.new.logout(sub: "subject", sid: nil)
       def logout(sub:, sid:)
         @lock.synchronize do
-          @rows.delete_if { |_, row| sid && row[:sid] ? sid == row[:sid] : sub && sub == row[:sub] }
+          @rows.delete_if { |_, row| SessionRecord.matches_logout?(row, sid: sid, sub: sub) }
         end
         nil
       end
@@ -155,15 +240,6 @@ module Udibo
 
       def key(id)
         OpenSSL::Digest::SHA256.digest(id.expose)
-      end
-
-      def snapshot(value)
-        case value
-        when Hash then value.transform_values { |item| snapshot(item) }.freeze
-        when Array then value.map { |item| snapshot(item) }.freeze
-        when String, Time then value.dup.freeze
-        else value
-        end
       end
 
       def live(digest)

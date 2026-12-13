@@ -257,6 +257,11 @@ describe("safeReturnTo SafeReturnToOptions", ".safe_return_to", "Trusted fallbac
 describe("loginContinuation LoginContinuationOptions", ".login_continuation", "Trusted continuation settings");
 describe("DEFAULT_PROXY_FORWARD_HEADERS", "Bff::DEFAULT_PROXY_FORWARD_HEADERS", "Default inbound header allowlist");
 describe("HonoBffOptions HonoBffProxyOptions HonoBffCookieOptions", "Bff.new", "Rack integration options");
+describe("DEFAULT_SESSION_MAX_AGE_MS", "DEFAULT_SESSION_MAX_AGE_MS", "Default browser session lifetime");
+describe("storedSessionData StoredSessionData", "SessionRecord.stored", "Plaintext storage boundary");
+describe("restoreSessionData", "SessionRecord.restore", "Rewrap session credentials");
+describe("matchesLogout LogoutTokenSubject", "SessionRecord.matches_logout?", "OP session and subject selectors");
+describe("BoundedSessionStore", "MemorySessionStore#max_age", "Seconds");
 describe("SessionStore SessionData", "MemorySessionStore#create", "Storage protocol and session record");
 describe("RefreshLockStore", "MemorySessionStore#with_refresh_lock", "Lease block");
 describe("BackchannelLogoutStore BackchannelLogoutSubject", "MemorySessionStore#logout", "Subject and session selectors");

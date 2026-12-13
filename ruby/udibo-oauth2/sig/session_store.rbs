@@ -1,5 +1,16 @@
 module Udibo::OAuth2
   type session_row = Hash[Symbol, untyped]
+  DEFAULT_SESSION_MAX_AGE_MS: Integer
+  module SessionRecord
+    def self.stored: (session_row) -> parameters
+    def self.restore: (parameters) -> session_row
+    def self.matches_logout?: (session_row, ?sub: String?, ?sid: String?) -> bool
+    def self.snapshot: (session_row) -> session_row
+    private
+    def self.copy: (untyped) -> untyped
+    def self.time: (untyped) -> Time
+    def self.credential: (untyped) -> Secret
+  end
   interface _RefreshLease
     def update: (session_row) -> Secret
     def destroy: (Secret) -> bool
@@ -32,7 +43,6 @@ module Udibo::OAuth2
     def initialize: (?clock: Jwt::_Clock, ?max_age: Integer, ?limit: Integer) -> void
     private
     def key: (Secret) -> String
-    def snapshot: (untyped) -> untyped
     def live: (String) -> session_row?
     def remove: (String, Secret) -> bool
   end
