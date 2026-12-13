@@ -36,7 +36,7 @@ class AuthRequestStorageTest < Minitest::Test
   end
 
   def test_ruby_presence_representations
-    fields = YAML.safe_load_file("../spec/presence.yaml").fetch("fields")
+    fields = SharedInputs.spec("presence").fetch("fields")
 
     assert_equal(%w[auth-request-max-age passkey-assertion-user-handle], fields.map { |row| row.fetch("name") })
     states = %w[absent null value]

@@ -13,7 +13,7 @@ class PasskeyTest < Minitest::Test
 
   def test_authenticator_data
     reader = Verifier.new("example.com", [], [], "preferred", [])
-    JSON.parse(File.read("../conformance/vectors/passkey-authenticator-data.json")).fetch("cases").each do |row|
+    SharedInputs.vector("passkey-authenticator-data").fetch("cases").each do |row|
       bytes = [row.fetch("authenticator_data")].pack("H*")
       expected = row.dig("expected", "rust")
       if expected["refused"]
@@ -25,8 +25,8 @@ class PasskeyTest < Minitest::Test
   end
 
   def test_ceremonies
-    vectors = JSON.parse(File.read("../conformance/vectors/passkey-ceremonies.json")).fetch("cases")
-    spec = YAML.safe_load_file("../spec/passkeys.yaml")
+    vectors = SharedInputs.vector("passkey-ceremonies").fetch("cases")
+    spec = SharedInputs.spec("passkeys")
     names = vectors.map { |row| row.fetch("name") }
 
     assert_empty spec.fetch("rules").flat_map { |rule| rule.fetch("vectors", []) } - names
@@ -106,7 +106,7 @@ class WebAuthnAdapterTest < Minitest::Test
   end
 
   def test_spec_options
-    spec = YAML.safe_load_file("../spec/passkeys.yaml")
+    spec = SharedInputs.spec("passkeys")
     defaults = spec.fetch("defaults").to_h { |item| item.values_at("name", "value") }
     service = Id::PasskeyService.new(**SETTINGS)
     options = service.start_registration(user_id: "sam", name: "Sam").fetch(:options)

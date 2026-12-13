@@ -68,10 +68,10 @@ class ServerSpecTest < Minitest::Test
   end
 
   def test_protocol_configuration
-    defaults = YAML.safe_load_file("../spec/defaults.yaml").fetch("defaults")
+    defaults = SharedInputs.spec("defaults").fetch("defaults")
 
     defaults.each { |row| assert_equal row.fetch("value"), OAuth::DEFAULTS.fetch(row.fetch("name")) }
-    endpoints = YAML.safe_load_file("../spec/endpoints.yaml").fetch("endpoints")
+    endpoints = SharedInputs.spec("endpoints").fetch("endpoints")
     endpoints.each do |row|
       request = OAuth::Request.new(method: "DELETE", url: ISSUER + row.fetch("path"))
       response = @server.call(request)
@@ -79,7 +79,7 @@ class ServerSpecTest < Minitest::Test
       assert_equal 405, response.status
       assert_equal row.fetch("methods"), response.header("allow").split(", ")
     end
-    metadata = YAML.safe_load_file("../spec/metadata.yaml")
+    metadata = SharedInputs.spec("metadata")
     request = OAuth::Request.new(method: "GET", url: "#{ISSUER}/.well-known/oauth-authorization-server")
     actual = JSON.parse(@server.call(request).body)
     enabled = %w[authorization_code_grant challenge_methods device_authorization]
@@ -93,7 +93,7 @@ class ServerSpecTest < Minitest::Test
     assert_equal metadata.fetch("grant_type_order") & @client.grant_types, actual.fetch("grant_types_supported")
   end
 
-  YAML.safe_load_file("../spec/exchange.yaml").fetch("outcomes").each do |row|
+  SharedInputs.spec("exchange").fetch("outcomes").each do |row|
     row.fetch("grants").each do |grant, rule|
       define_method("test_#{grant}_#{row.fetch('outcome')}") do
         device = grant == "device_code"

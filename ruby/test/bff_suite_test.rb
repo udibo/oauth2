@@ -6,7 +6,7 @@ require_relative "../conformance/bff"
 
 class BffSuiteTest < Minitest::Test
   def test_shared_bff
-    spec = YAML.safe_load_file("../spec/bff.yaml")
+    spec = SharedInputs.spec("bff")
     config = Udibo::OAuth2::Bff.const_get(:CONFIG)
 
     assert_equal spec.fetch("defaults").to_h { |row| row.values_at("name", "value") }, config

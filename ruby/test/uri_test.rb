@@ -8,7 +8,7 @@ class UriTest < Minitest::Test
   Resource = Udibo::OAuth2::ResourceIndicator
 
   def test_addresses
-    JSON.parse(File.read("../conformance/vectors/private-address.json")).fetch("cases").each do |row|
+    SharedInputs.vector("private-address").fetch("cases").each do |row|
       name = row.fetch("name")
       ip = Address.literal(URI.parse(row.fetch("url")).hostname)
 
@@ -18,7 +18,7 @@ class UriTest < Minitest::Test
   end
 
   def test_resources
-    JSON.parse(File.read("../conformance/vectors/resource-indicator.json")).fetch("cases").each do |row|
+    SharedInputs.vector("resource-indicator").fetch("cases").each do |row|
       value = row.fetch("value")
       if row.fetch("valid")
         assert_equal value, Resource.read([value]), row.fetch("name")
@@ -31,7 +31,7 @@ class UriTest < Minitest::Test
   end
 
   def test_redirects
-    JSON.parse(File.read("../conformance/vectors/redirect-uri.json")).fetch("cases").each do |row|
+    SharedInputs.vector("redirect-uri").fetch("cases").each do |row|
       suffix = Udibo::OAuth2::PublicSuffix.method(:public_suffix?) if row.fetch("public_suffix_list")
       actual = Udibo::OAuth2::RedirectUri.match(row.fetch("registered"), row.fetch("redirect_uri"), public_suffix: suffix)
       expected = row.fetch("match")

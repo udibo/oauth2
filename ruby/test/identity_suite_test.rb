@@ -6,7 +6,7 @@ require "yaml"
 
 class IdentitySuiteTest < Minitest::Test
   def test_identity_scenarios
-    spec = YAML.safe_load_file("../spec/identity.yaml")
+    spec = SharedInputs.spec("identity")
     status = spec.fetch("errors").to_h { |row| row.values_at("code", "status") }
 
     assert_equal status, Udibo::OAuth2::Identity::Error::STATUS
