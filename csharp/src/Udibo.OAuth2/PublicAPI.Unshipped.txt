@@ -1643,3 +1643,24 @@ Udibo.OAuth2.BffOptions.MaxReturnToLength.get -> int
 Udibo.OAuth2.BffOptions.MaxReturnToLength.init -> void
 Udibo.OAuth2.BffOptions.ForwardedAuthorizationParameters.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Udibo.OAuth2.BffOptions.ForwardedAuthorizationParameters.init -> void
+Udibo.OAuth2.BffCallbackError
+Udibo.OAuth2.BffCallbackError.<Clone>$() -> Udibo.OAuth2.BffCallbackError!
+Udibo.OAuth2.BffCallbackError.BffCallbackError(Udibo.OAuth2.ErrorCode Code, string! Description) -> void
+Udibo.OAuth2.BffCallbackError.Code.get -> Udibo.OAuth2.ErrorCode
+Udibo.OAuth2.BffCallbackError.Code.init -> void
+Udibo.OAuth2.BffCallbackError.Deconstruct(out Udibo.OAuth2.ErrorCode Code, out string! Description) -> void
+Udibo.OAuth2.BffCallbackError.Description.get -> string!
+Udibo.OAuth2.BffCallbackError.Description.init -> void
+Udibo.OAuth2.BffCallbackError.Equals(Udibo.OAuth2.BffCallbackError? other) -> bool
+Udibo.OAuth2.BffOptions.OnCallbackErrorAsync.get -> System.Func<System.Net.Http.HttpRequestMessage!, Udibo.OAuth2.BffCallbackError!, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!>?
+Udibo.OAuth2.BffOptions.OnCallbackErrorAsync.init -> void
+override Udibo.OAuth2.BffCallbackError.Equals(object? obj) -> bool
+override Udibo.OAuth2.BffCallbackError.GetHashCode() -> int
+override Udibo.OAuth2.BffCallbackError.ToString() -> string!
+static Udibo.OAuth2.BffCallbackError.operator !=(Udibo.OAuth2.BffCallbackError? left, Udibo.OAuth2.BffCallbackError? right) -> bool
+static Udibo.OAuth2.BffCallbackError.operator ==(Udibo.OAuth2.BffCallbackError? left, Udibo.OAuth2.BffCallbackError? right) -> bool
+Udibo.OAuth2.BffCallbackError.Cause.get -> System.Exception?
+Udibo.OAuth2.SessionCookieTooLargeException
+Udibo.OAuth2.SessionCookieTooLargeException.Limit.get -> int
+Udibo.OAuth2.SessionCookieTooLargeException.SessionCookieTooLargeException(int size, int limit) -> void
+Udibo.OAuth2.SessionCookieTooLargeException.Size.get -> int

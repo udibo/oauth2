@@ -555,7 +555,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | AuthorizationServerOptions<TClient, TUser> |
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | AspNetCore.AuthorizationRouting |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutSubject` | LogoutCriteria |
-| `@udibo/oauth2/hono/bff` | `BffCallbackError` | Pending |
+| `@udibo/oauth2/hono/bff` | `BffCallbackError` | BffCallbackError |
 | `@udibo/oauth2/hono/bff` | `HonoBff` | Bff |
 | `@udibo/oauth2/hono/bff` | `HonoBffBackchannelOptions` | BffBackchannelOptions |
 | `@udibo/oauth2/hono/bff` | `HonoBffCookieOptions` | BffCookieOptions |
@@ -563,7 +563,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/hono/bff` | `HonoBffOptions` | BffOptions |
 | `@udibo/oauth2/hono/bff` | `HonoBffPaths` | BffPaths |
 | `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Pending |
-| `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | Pending |
+| `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | SessionCookieTooLargeException |
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | BffCookieOptions |
 | `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | Pending |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorage` | EncryptedCookieAuthRequestStorage |

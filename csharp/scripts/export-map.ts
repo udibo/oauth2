@@ -319,6 +319,8 @@ mapped.set("TestPasskeyAlgorithm","Identity.PasskeyAlgorithm");
 for (const type of ["TestPasskeyAuthenticateOptions","TestPasskeyAuthenticator","TestPasskeyAuthenticatorOptions","TestPasskeyCredential","TestPasskeyRegisterOptions"]) mapped.set(type,"Testing."+type);
 members.set("checkPermissions","PermissionChecker.CheckPermissionsAsync");
 for (const type of ["CheckResource","CheckPermissionsOptions","CheckPermissionsResult"]) mapped.set(type,type);
+mapped.set("BffCallbackError", "BffCallbackError");
+mapped.set("SessionCookieTooLargeError", "SessionCookieTooLargeException");
 mapped.set("HonoBffPaths", "BffPaths");
 mapped.set("HonoBffProxyOptions","BffProxyOptions");
 mapped.set("HonoBffBackchannelOptions", "BffBackchannelOptions");
