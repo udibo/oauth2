@@ -6,6 +6,8 @@ gem "udibo-http_error", git: "https://github.com/udibo/http-error.git", ref: "a9
                         glob: "ruby/*.gemspec"
 Dir["udibo-*"].each { |dir| gemspec path: dir }
 gem "actionpack", "~> 8.1"
+gem "argon2", "~> 2.3"
+gem "bcrypt", "~> 3.1"
 gem "bundler-audit"
 gem "minitest"
 gem "puma"

@@ -11,3 +11,6 @@ module Udibo
     end
   end
 end
+require_relative "identity/password"
+require_relative "identity/migration"
+require_relative "identity/codes"
