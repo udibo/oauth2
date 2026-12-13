@@ -7,6 +7,7 @@ target :library do
   library "uri"
   library "ipaddr"
   library "socket"
+  library "net-http"
   library "openssl"
   library "securerandom"
   check "udibo-*/lib"
