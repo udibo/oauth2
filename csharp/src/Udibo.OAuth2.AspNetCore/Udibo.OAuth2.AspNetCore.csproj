@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><IsPackable>false</IsPackable></PropertyGroup>
+  <PropertyGroup><Description>ASP.NET Core authentication and authorization for Udibo.OAuth2.</Description></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Udibo.OAuth2/Udibo.OAuth2.csproj"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
