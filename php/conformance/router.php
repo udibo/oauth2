@@ -13,11 +13,12 @@ $request = $factory->createServerRequest($_SERVER['REQUEST_METHOD'], $_SERVER['R
 foreach (getallheaders() as $name => $value) {
     $request = $request->withHeader($name, $value);
 }
-$response = (new Harness(new PDO('sqlite:' . getenv('HARNESS_DB'))))->handle($request);
-http_response_code($response->getStatusCode());
+$response = (new Harness(new PDO('sqlite:' . getenv('HARNESS_DB')), new ServerHarness(new PDO('sqlite:' . getenv('HARNESS_TOKENS')))))->handle($request);
 foreach ($response->getHeaders() as $name => $values) {
     foreach ($values as $value) {
         header("$name: $value", false);
     }
 }
+// PHP sets 401 when emitting WWW-Authenticate, even on an insufficient_scope response.
+http_response_code($response->getStatusCode());
 echo $response->getBody();
