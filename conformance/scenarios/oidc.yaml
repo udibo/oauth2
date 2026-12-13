@@ -491,3 +491,14 @@ scenarios:
             www-authenticate: { $regex: "^Bearer " }
             cache-control: { $absent: true }
             pragma: { $absent: true }
+
+  - id: oidc.request-object.no-outer-state
+    title: Refuse a request object before requiring state outside it
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, request: eyJhbGciOiJub25lIn0.eyJzdGF0ZSI6InMifQ. }
+        expect:
+          status: 302
+          location:
+            query: { error: request_not_supported, state: { $absent: true }, code: { $absent: true } }
