@@ -404,6 +404,48 @@ mapped.set("OrganizationMatch", "RequireConditions");
 mapped.set("OrganizationRequirement", "RequireConditions");
 mapped.set("ResourceServerServices", "ResourceServices<TClient, TUser>");
 mapped.set("ResourceServerContext", "AuthenticatedContext<TClient, TUser>");
+// Options that .NET passes as named method arguments map to the method that
+// owns them. Validate these methods against the analyzer baseline as well.
+for (const [name, target] of Object.entries({
+  AccountLockoutOptions: "DefaultAccountLockout",
+  EmailOtpServiceOptions: "EmailOtpService",
+  ExternalAuthFlowOptions: "ExternalAuthFlow",
+  IdentityErrorOptions: "IdentityException",
+  MemoryLockoutStoreOptions: "MemoryLockoutStore",
+  MfaVerifyFailureReason: "MfaVerification",
+  PasswordIdentityServiceOptions: "PasswordIdentityService",
+  RateLimiterOptions: "DefaultRateLimiter",
+  TokenFlowServiceOptions: "TokenFlowService",
+})) mapped.set(name, "Identity." + target);
+for (const [name, target] of Object.entries({
+  CodeDeliveryHook: "IdentityServiceOptions<TUser>.SendCodeAsync",
+  ConsumeSignInLinkOptions: "IdentityService<TUser>.ConsumeSignInLinkAsync",
+  DEFAULT_PBKDF2_ITERATIONS: "PasswordIdentityService.PasswordIdentityService",
+  DeliveryHook: "IdentityMail.SendAsync",
+  ExternalAuthFinishInput: "ExternalAuthFlow.FinishAsync",
+  ExternalAuthStartInput: "ExternalAuthFlow.StartAsync",
+  ExternalAuthorizationUrlInput: "IExternalProvider.BuildAuthorizationUrlAsync",
+  ExternalProfileInput: "IExternalProvider.FetchProfileAsync",
+  GenerateRecoveryCodesOptions: "RecoveryCodes.Generate",
+  GenerateTotpCodeOptions: "Totp.GenerateCode",
+  GeneratedTotpSecret: "Totp.GenerateSecret",
+  IdentityErrorStatus: "IdentityException.Status",
+  IdentityEventHook: "IdentityServiceOptions<TUser>.OnEventAsync",
+  IdentityRateLimiters: "IdentityServiceOptions<TUser>.MailLimiters",
+  OtpauthUriOptions: "Totp.BuildEnrollmentUri",
+  RecoveryCodeVerification: "RecoveryCodes.Verify",
+  RequestOtpOptions: "EmailOtpService.RequestAsync",
+  SignInCodeFailureReason: "IdentityEvent.Reason",
+  SignInFailureReason: "IdentityEvent.Reason",
+  StartEnrollmentOptions: "MfaService.StartEnrollmentAsync",
+  TotpVerification: "Totp.Verify",
+  VerifyCaptchaOptions: "Captcha.VerifyAsync",
+  VerifyEmailInput: "IdentityService<TUser>.VerifyEmailAsync",
+  VerifyOtpOptions: "EmailOtpService.VerifyAsync",
+  VerifyRecoveryCodeOptions: "RecoveryCodes.Verify",
+  VerifySignInCodeResult: "IdentityService<TUser>.VerifySignInCodeAsync",
+  VerifyTotpCodeOptions: "Totp.Verify",
+})) members.set(name, "Identity." + target);
 const platform = new Map([
   ["isOAuth2Error", "Pattern match OAuth2Exception or UpstreamOAuth2Exception. Only the former may cross the local boundary."],
   ["ExpressMiddleware", "Microsoft.AspNetCore.Http.RequestDelegate"],
