@@ -22,7 +22,7 @@ final class OAuth2ServiceProvider extends ServiceProvider
             }
             $factory = $app->make(ServerRequestFactoryInterface::class);
             if (!$factory instanceof StreamFactoryInterface || !$factory instanceof UploadedFileFactoryInterface || !$factory instanceof ResponseFactoryInterface) {
-                throw new \LogicException('Bind a complete PSR-17 factory or provide HttpFoundationBridge');
+                throw new \LogicException('Bind a complete PSR-17 factory for server requests, streams, uploaded files and responses');
             }
             return new HttpFoundationBridge($factory);
         });

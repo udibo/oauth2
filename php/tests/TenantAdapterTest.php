@@ -59,6 +59,15 @@ final class TenantAdapterTest extends TestCase
         }
     }
 
+    public function testNormalizedPsrOriginPreservesIssuer(): void
+    {
+        foreach (['https://Example.test','https://example.test:443'] as $issuer) {
+            $tenant = new FakeTenant($issuer, $this->factory, $this->clock);
+            $http = new ClientHttp($tenant, $this->factory, $this->factory);
+            self::assertSame($issuer, $http->discover($issuer)->issuer);
+        }
+    }
+
     public function testPsrClientAndIssuerAdapter(): void
     {
         $t = $this->tenant;

@@ -43,9 +43,9 @@ trait TenantAuthorization
     private function mint(ClientRegistration $client, ?User $user, \DateTimeImmutable $expiry, ?Scope $scope, ?string $org): Secret
     {
         if ($client->accessTokenFormat !== \Udibo\OAuth2\AccessTokenFormat::Jwt) {
-            return new Secret(bin2hex(random_bytes(32)));
+            return new Secret(bin2hex($this->random->getBytes(32)));
         }
-        $claims = ['iss' => $this->issuer,'aud' => $this->apps[$client->id]['audience'],'client_id' => $client->id,'sub' => $user?->id() ?? $client->id,'iat' => $this->clock->now()->getTimestamp(),'exp' => $expiry->getTimestamp(),'jti' => self::id()];
+        $claims = ['iss' => $this->issuer,'aud' => $this->apps[$client->id]['audience'],'client_id' => $client->id,'sub' => $user?->id() ?? $client->id,'iat' => $this->clock->now()->getTimestamp(),'exp' => $expiry->getTimestamp(),'jti' => $this->id()];
         if ($scope !== null) {
             $claims['scope'] = (string) $scope;
         }
@@ -133,8 +133,8 @@ trait TenantAuthorization
             }
         }
         if ($id === null) {
-            $id = self::id();
-            $secret = new Secret(self::id());
+            $id = $this->id();
+            $secret = new Secret($this->id());
             $this->sessions[$id] = ['user' => $user,'secret' => $secret,'createdAt' => $this->now(),'lastActiveAt' => $this->now(),'ipAddress' => $chosen['ip'],'userAgent' => $chosen['agent']];
             $response = $response->withAddedHeader('Set-Cookie', 'fake_tenant_session=' . $secret->expose() . '; Path=/; HttpOnly; SameSite=Lax' . (str_starts_with($this->issuer, 'https://') ? '; Secure' : ''));
         }

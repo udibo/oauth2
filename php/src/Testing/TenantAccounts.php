@@ -19,7 +19,7 @@ trait TenantAccounts
         if (!isset($this->users[$userId])) {
             throw new \InvalidArgumentException('Unknown user');
         }
-        $id = self::id();
+        $id = $this->id();
         $this->accounts[$userId][$id] = ['id' => $id,'provider' => $provider,'displayName' => $displayName ?? $provider,'email' => $email,'createdAt' => $this->now()];
         return $id;
     }

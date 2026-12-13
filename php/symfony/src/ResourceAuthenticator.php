@@ -45,6 +45,9 @@ final class ResourceAuthenticator extends AbstractAuthenticator
             $passport = new SelfValidatingPassport(new UserBadge($id, static fn(): ResourcePrincipal => new ResourcePrincipal($id)));
         } catch (\Throwable $error) {
             throw new ResourceRefusal($this->bridge->response($this->resource->refuse($error)));
+        } finally {
+            // HttpFoundation owns the input resource shared by the PSR bridge.
+            $message->getBody()->detach();
         }
         $request->attributes->set(AuthenticatedContext::class, $context);
         return $passport;

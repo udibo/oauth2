@@ -3,7 +3,8 @@
 This package is unreleased. Install udibo/oauth2-laravel with a PSR-17
 implementation such as nyholm/psr7. Laravel discovers OAuth2ServiceProvider.
 Bind Psr\Http\Message\ServerRequestFactoryInterface to the complete factory.
-For separate factories, supply your own configured HttpFoundationBridge.
+The same object must also implement the stream, uploaded file and response
+factory interfaces.
 
 Bind Udibo\OAuth2\Resource\ResourceServer to the verifier for your API.
 Apply the oauth2.resource middleware to protected routes. Read the verified

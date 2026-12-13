@@ -103,10 +103,14 @@ final class SymfonyTest extends TestCase
         $reader->method('getToken')->willReturn(new Token(new Secret('fixture'), new ClientRegistration('app'), new User('person')));
         $resource = new ResourceServer($reader, new ManualClock(new DateTimeImmutable()), $factory, $factory);
         $auth = $this->services(resource: $resource)->get('api.authenticator');
-        $request = Request::create('https://app.test/api');
+        $stream = fopen('php://temp', 'rw+');
+        fwrite($stream, '{"key":"value"}');
+        $request = Request::create('https://app.test/api', server: ['CONTENT_TYPE' => 'application/json'], content: $stream);
         $request->headers->set('Authorization', 'Bearer fixture');
         self::assertTrue($auth->supports($request));
         $passport = $auth->authenticate($request);
+        self::assertIsResource($stream);
+        self::assertSame(['key' => 'value'], $request->toArray());
         $token = $auth->createToken($passport, 'api');
         self::assertSame('user:person', $token->getUserIdentifier());
         self::assertSame(['ROLE_OAUTH2'], $token->getRoleNames());

@@ -65,10 +65,14 @@ final class LaravelTest extends TestCase
         $resource = new ResourceServer($reader, new ManualClock(new DateTimeImmutable()), $this->factory, $this->factory);
         $this->container->instance(ResourceServer::class, $resource);
         foreach (['Bearer fixture' => 200,'' => 401] as $header => $expected) {
-            $request = Request::create('https://app.test/api/me');
+            $stream = fopen('php://temp', 'rw+');
+            fwrite($stream, '{"key":"value"}');
+            $request = Request::create('https://app.test/api/me', server: ['CONTENT_TYPE' => 'application/json'], content: $stream);
             $request->headers->set('Authorization', $header);
             $this->container->instance(Request::class, $request);
             $reply = $this->router->dispatch($request);
+            self::assertIsResource($stream);
+            self::assertSame(['key' => 'value'], $request->toArray());
             self::assertSame($expected, $reply->getStatusCode());
             if ($expected === 200) {
                 self::assertSame('person', $reply->getContent());

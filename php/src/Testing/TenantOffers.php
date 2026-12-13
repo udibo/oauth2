@@ -28,7 +28,7 @@ trait TenantOffers
 
     private function newTier(string $org, string $user, string $role, ?string $inviter, bool $accepted, ?string $returnTo = null): string
     {
-        $id = self::id();
+        $id = $this->id();
         $now = $this->now();
         $this->tiers[$org][$id] = ['id' => $id,'organizationId' => $org,'userId' => $user,'role' => $role,'invitedByUserId' => $inviter,'acceptedAt' => $accepted ? $now : null,'returnTo' => $returnTo,'createdAt' => $now,'updatedAt' => $now,'deletedAt' => null];
         return $id;
@@ -143,7 +143,7 @@ trait TenantOffers
             return $this->json(['status' => 'membership','membership' => $this->tiers[$org][$id]], 201);
         }
         $now = $this->now();
-        $id = self::id();
+        $id = $this->id();
         $expires = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))->modify('+7 days')->format('Y-m-d\TH:i:s.v\Z');
         $this->invitations[$id] = ['id' => $id,'email' => $email,'role' => $role,'organizationId' => $org,'invitedByUserId' => $manager,'expiresAt' => $expires,'acceptedAt' => null,'acceptedByUserId' => null,'returnTo' => $returnTo,'createdAt' => $now,'updatedAt' => $now,'deletedAt' => null];
         return $this->json(['status' => 'invitation','invitation' => $this->invitations[$id]], 201);

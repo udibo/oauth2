@@ -31,6 +31,9 @@ final readonly class ResourceMiddleware
             $context = $this->resource->authenticate($message);
         } catch (\Throwable $error) {
             return $this->bridge->response($this->resource->refuse($error));
+        } finally {
+            // HttpFoundation owns the input resource shared by the PSR bridge.
+            $message->getBody()->detach();
         }
         $request->attributes->set(AuthenticatedContext::class, $context);
         return $next($request);

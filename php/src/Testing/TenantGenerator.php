@@ -13,7 +13,7 @@ use Udibo\OAuth2\{AccessTokenRequest,ClientRegistration,OpaqueTokenGenerator,Ref
 final readonly class TenantGenerator implements TokenGeneratorInterface
 {
     /** @param \Closure(ClientRegistration,?User,\DateTimeImmutable,?\Udibo\OAuth2\Scope):Secret $mint */
-    public function __construct(private \Closure $mint) {}
+    public function __construct(private \Closure $mint, private \Random\CryptoSafeEngine $engine) {}
 
     /** Generate an application-specific opaque or signed access token. */
     public function generateAccessToken(AccessTokenRequest $request): Secret
@@ -24,6 +24,6 @@ final readonly class TenantGenerator implements TokenGeneratorInterface
     /** Refresh credentials are opaque for every registered client. */
     public function generateRefreshToken(RefreshTokenRequest $request): Secret
     {
-        return (new OpaqueTokenGenerator())->generateRefreshToken($request);
+        return (new OpaqueTokenGenerator($this->engine))->generateRefreshToken($request);
     }
 }

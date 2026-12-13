@@ -17,7 +17,10 @@ final readonly class PermissionClient
 
     /**
      * Check one permission or a list in a single request. A refused or incomplete
-     * response throws an upstream OAuth2Error.
+     * response throws an upstream OAuth2Error. For organization permissions,
+     * pass new CheckResource('organization', $id) even when the account
+     * belongs to one organization. A resource returned without a matching
+     * request is refused.
      *
      * @example examples/permissions.php
      * @param string|list<string> $permissions

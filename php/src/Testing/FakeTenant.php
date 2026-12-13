@@ -57,6 +57,8 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
     /** @var array<string,array<string,array<string,string>>> */
     private array $assignments = [];
     private SigningKeys $keys;
+    private readonly string $origin;
+    private readonly \Random\Randomizer $random;
 
     /** Supply the issuer used by the application, its PSR-17 factory and a controllable test clock. */
     public function __construct(
@@ -64,11 +66,14 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
         public readonly string $issuer,
         private readonly ResponseFactoryInterface&StreamFactoryInterface&ServerRequestFactoryInterface $factory,
         private readonly ClockInterface $clock,
+        private readonly \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure(),
     ) {
         ClientHttp::endpoint($issuer);
         if (rtrim($issuer, '/') !== $issuer || parse_url($issuer, PHP_URL_PATH) !== null || str_contains($issuer, '?')) {
             throw new \InvalidArgumentException('Expected an issuer origin');
         }
+        $this->origin = (string) $factory->createServerRequest('GET', $issuer)->getUri()->withPath('');
+        $this->random = new \Random\Randomizer($engine);
         /** @var MemoryUserService<User> $users */
         $users = new MemoryUserService();
         $this->directory = $users;
@@ -76,14 +81,14 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
         $clients = new MemoryClientService($users);
         $this->clients = $clients;
         $this->tokens = new MemoryTokenStore($clients, $users, $clock);
-        $this->keys = new SigningKeys([SigningKey::generate()]);
+        $this->keys = new SigningKeys([SigningKey::generate(engine: $engine)]);
         $this->resource = new ResourceServer($this->tokens, $clock, $factory, $factory);
         $endpoints = [];
         foreach ([Endpoint::Authorization,Endpoint::Token,Endpoint::Revocation,Endpoint::Introspection,Endpoint::UserInfo,Endpoint::Jwks] as $endpoint) {
             $endpoints[$endpoint->value] = $issuer . '/api/oauth2' . $endpoint->value;
         }
         $code = new AuthorizationCodeGrant(
-            $this->tokens->authorizationCodes(),
+            $this->tokens->authorizationCodes(engine: $engine),
             function (ServerRequestInterface $request) use ($users): ?User {
                 if ($request->getAttribute(self::class) === false) {
                     throw new OAuth2Error(ErrorCode::InvalidRequest, 'organization is not available');
@@ -96,7 +101,7 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
         $refresh = new RefreshTokenGrant();
         $services = function (ServerRequestInterface $request) use ($issuer, $clients, $clock, $code, $refresh, $endpoints) {
             $organization = $request->getAttribute(self::class);
-            $generator = new TenantGenerator(fn(ClientRegistration $client, ?User $user, \DateTimeImmutable $expiry, ?Scope $scope): Secret => $this->mint($client, $user, $expiry, $scope, is_string($organization) ? $organization : null));
+            $generator = new TenantGenerator(fn(ClientRegistration $client, ?User $user, \DateTimeImmutable $expiry, ?Scope $scope): Secret => $this->mint($client, $user, $expiry, $scope, is_string($organization) ? $organization : null), $this->engine);
             return new ServerServices(
                 $issuer,
                 $clients,
@@ -154,7 +159,7 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
     {
         $permissions = self::strings($permissions);
         $metadata = self::copy($userMetadata ?? new \stdClass());
-        $this->directory->add(new User($id, $username), new Secret(random_bytes(32)));
+        $this->directory->add(new User($id, $username), new Secret($this->random->getBytes(32)));
         $this->users[$id] = ['username' => $username,'name' => $name,'email' => $email,'emailVerified' => $emailVerified,'hasPassword' => $hasPassword,'permissions' => $permissions,'metadata' => $metadata];
     }
 
@@ -208,7 +213,7 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
                 }
             }
         }
-        $id ??= self::id();
+        $id ??= $this->id();
         if (isset($this->roles[$id]) && $this->roles[$id]['slug'] !== $slug) {
             throw new \InvalidArgumentException('Duplicate role ID');
         }
@@ -248,7 +253,7 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
                 $roleId ??= $g['roleId'];
             }
         }
-        $this->grants[] = ['type' => $resource->type,'id' => $resource->id,'holder' => $subjectType,'subject' => $subjectId,'permissions' => self::strings($permissions),'role' => $role,'key' => self::id(),'roleId' => $roleId ?? self::id()];
+        $this->grants[] = ['type' => $resource->type,'id' => $resource->id,'holder' => $subjectType,'subject' => $subjectId,'permissions' => self::strings($permissions),'role' => $role,'key' => $this->id(),'roleId' => $roleId ?? $this->id()];
     }
 
     /** @param array<array-key,mixed> $values
@@ -276,9 +281,9 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
         $copy = json_decode(json_encode($value, JSON_THROW_ON_ERROR), flags: JSON_THROW_ON_ERROR);
         return $copy instanceof \stdClass ? $copy : throw new \InvalidArgumentException('Expected JSON object');
     }
-    private static function id(): string
+    private function id(): string
     {
-        return bin2hex(random_bytes(16));
+        return bin2hex($this->random->getBytes(16));
     }
     private function now(): string
     {
@@ -304,7 +309,7 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
     public function sendRequest(#[\SensitiveParameter]RequestInterface $request): ResponseInterface
     {
         $uri = $request->getUri();
-        if ($uri->getFragment() !== '' || (string) $uri->withPath('')->withQuery('') !== $this->issuer) {
+        if ($uri->getFragment() !== '' || (string) $uri->withPath('')->withQuery('') !== $this->origin) {
             throw new class ('Request is outside the test issuer') extends \RuntimeException implements \Psr\Http\Client\ClientExceptionInterface {};
         }
         $server = $this->factory->createServerRequest($request->getMethod(), $request->getUri())->withBody($request->getBody());
@@ -320,7 +325,7 @@ final class FakeTenant implements ClientInterface, RequestHandlerInterface
     public function handle(#[\SensitiveParameter]ServerRequestInterface $request): ResponseInterface
     {
         $uri = $request->getUri();
-        if ((string) $uri->withPath('')->withQuery('')->withFragment('') !== $this->issuer) {
+        if ((string) $uri->withPath('')->withQuery('')->withFragment('') !== $this->origin) {
             throw new \InvalidArgumentException('Wrong test issuer');
         }
         $path = $uri->getPath();

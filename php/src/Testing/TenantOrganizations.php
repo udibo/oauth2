@@ -149,7 +149,7 @@ trait TenantOrganizations
             }
         }
         if ($id === null) {
-            $id = self::id();
+            $id = $this->id();
             $this->addOrganization($id, $slug, $name);
             $this->addMember($id, $user, ['owner']);
         }
@@ -196,7 +196,7 @@ trait TenantOrganizations
         $key = array_search($role, $this->assignments[$org][$user] ?? [], true);
         $created = $key === false;
         if ($key === false) {
-            $key = self::id();
+            $key = $this->id();
             $this->assignments[$org][$user][$key] = $role;
         }
         return $this->json(['id' => $key,'subjectId' => $user,'subjectRole' => null,'roleId' => $role,'builtInRole' => null,'scopeType' => 'organization','scopeId' => $org,'created' => $created], 201);
