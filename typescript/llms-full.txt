@@ -9134,6 +9134,33 @@ Register the Ruby callback as `http://127.0.0.1:3000/auth/callback` on the
 local issuer. Restrict the transport with private network access to this
 development configuration.
 
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Bff\{Bff,EncryptedCookieAuthRequestStorage,MemorySessionStore};
+use Udibo\OAuth2\Client\ClientHttp;
+use Udibo\OAuth2\Secret;
+use Psr\Clock\ClockInterface;
+use Psr\Http\Message\{ResponseFactoryInterface,StreamFactoryInterface};
+
+$localBff = static function (
+    ClientHttp $http,
+    ClockInterface $clock,
+    ResponseFactoryInterface&StreamFactoryInterface $factory,
+    #[SensitiveParameter] Secret $developmentKey,
+): Bff {
+    $origin = 'http://localhost:8080';
+    return new Bff(
+        $origin, 'http://localhost:9000', 'local-app', $http, $clock,
+        $factory, $factory,
+        new EncryptedCookieAuthRequestStorage($developmentKey, $origin, $clock),
+        new MemorySessionStore($clock),
+        secure: false,
+    );
+};
+```
+
 Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It
 deliberately leaves state, PKCE, and CSRF protection enabled.
 
@@ -9514,6 +9541,27 @@ and derives separate keys for sessions and pending authorizations. Supply
 at least 32 random bytes of secret material through the deployment secret
 manager. Use a server-side session store when you need back-channel logout.
 
+In PHP:
+
+```php
+<?php
+use Psr\Clock\ClockInterface;
+use Udibo\OAuth2\Bff\{EncryptedCookieSessionStore,EncryptedCookieAuthRequestStorage};
+use Udibo\OAuth2\Secret;
+
+$cookieStores = static function (
+    ClockInterface $clock,
+    string $clientId,
+    #[SensitiveParameter] Secret $sessionKey,
+    #[SensitiveParameter] Secret $requestKey,
+): array {
+    return [
+        new EncryptedCookieSessionStore($sessionKey, $clientId, $clock),
+        new EncryptedCookieAuthRequestStorage($requestKey, $clientId, $clock),
+    ];
+};
+```
+
 An unset `keyContext` means no binding. In TypeScript, check the value before
 passing it: an `undefined` read from a missing environment variable is accepted
 silently. In Rust, `std::env::var` fails on a missing variable and `build()`
@@ -9819,6 +9867,26 @@ udibo-oauth2 oidc keygen --alg ML-DSA-44
     { "kty": "AKP", "alg": "ML-DSA-44", "kid": "ml-dsa-key", "...": "..." }
   ],
   "previous": []
+}
+```
+
+The PHP example uses a fresh ES256 key for a rehearsal. In production load
+the existing key and stop the rollout if the linked OpenSSL lacks ML-DSA.
+
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Crypto\SigningKey;
+use Udibo\OAuth2\Server\SigningKeys;
+use Udibo\OAuth2\SigningAlgorithm;
+
+// Generate once during provisioning and persist the private keys securely.
+$existing = SigningKey::generate(SigningAlgorithm::ES256);
+if (PHP_VERSION_ID >= 80400 && OPENSSL_VERSION_NUMBER >= 0x30500000) {
+    $next = SigningKey::generate(SigningAlgorithm::MlDsa44);
+    $keys = new SigningKeys([$existing, $next]);
+    assert(count($keys->publicKeys()) === 2);
 }
 ```
 
@@ -10160,6 +10228,23 @@ it preserves the authentication challenge.
       requires account proof.
 - [ ] Apple callbacks accept form POSTs and use the required Secure,
       SameSite=None transient cookie.
+
+Check that the next attempt is refused after exhausting a test budget.
+Repeat the check across workers with a shared PdoWindowStore before rollout.
+
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Identity\DefaultRateLimiter;
+use Udibo\OAuth2\Store\MemoryRateLimitStore;
+
+$budget = new DefaultRateLimiter(new MemoryRateLimitStore(), limit: 10);
+for ($i = 0; $i < 10; ++$i) {
+    assert($budget->check('test-account')->allowed);
+}
+assert(!$budget->check('test-account')->allowed);
+```
 
 ## Verification and maintenance
 
@@ -11411,6 +11496,31 @@ end
 Let database exceptions leave the transaction block so Active Record
 rolls it back. A successful block returns the number of sessions deleted.
 Filter credential columns from query logs.
+
+The PHP store owns the transaction. Install the identity-users and
+identity-sessions schemas on the same database. Call this operation only
+after verifying the reset proof.
+
+In PHP:
+
+```php
+<?php
+use Psr\Clock\ClockInterface;
+use Udibo\OAuth2\Identity\PasswordCredential;
+use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\Store\PdoIdentityUserStore;
+
+$commitReset = static function (
+    PDO $connection,
+    ClockInterface $clock,
+    #[SensitiveParameter] Secret $storageKey,
+    string $userId,
+    #[SensitiveParameter] PasswordCredential $replacement,
+): int {
+    $users = new PdoIdentityUserStore($connection, $clock, $storageKey);
+    return $users->resetCredential($userId, $replacement);
+};
+```
 
 Session state that lives outside that database, such as a cache of accepted
 session ids, is outside the transaction. If you also configure a `sessions`
