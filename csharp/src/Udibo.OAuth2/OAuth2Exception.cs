@@ -7,6 +7,7 @@ namespace Udibo.OAuth2;
 /// <summary>Additional data for a locally generated OAuth error.</summary>
 public sealed class OAuth2ErrorOptions
 {
+    internal bool DeviceDenied { get; init; }
     internal bool UnauthorizedProof { get; init; }
     internal bool OversizedRequest { get; init; }
     /// <summary>Diagnostic message, public for client errors only.</summary>
@@ -56,7 +57,7 @@ public sealed class OAuth2Exception : HttpErrorException
         if (!string.IsNullOrEmpty(options?.ErrorUri)) members.Add("error_uri", options.ErrorUri);
         return new()
         {
-            Status = options?.OversizedRequest == true ? 413 : options?.UnauthorizedProof == true ? 401 : definition.Status,
+            Status = options?.DeviceDenied == true ? 400 : options?.OversizedRequest == true ? 413 : options?.UnauthorizedProof == true ? 401 : definition.Status,
             Title = definition.Title,
             Type = options?.ErrorUri,
             Message = options?.Message,

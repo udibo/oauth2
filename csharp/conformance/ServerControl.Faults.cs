@@ -58,11 +58,12 @@ internal sealed partial class ServerControl
         public Task<AuthorizationCode<Client, User>?> GetAsync(string code, CancellationToken cancellationToken = default) => inner.GetAsync(code, cancellationToken);
         public Task<bool> RevokeAsync(string code, CancellationToken cancellationToken = default) => inner.RevokeAsync(code, cancellationToken);
     }
-    private sealed class FaultTokens(MemoryTokenStore<Client, User> inner, Action fault, bool dropActor) : IRefreshTokenStore<Client, User>, IAuthorizationCodeTokenStore<Client, User>
+    private sealed class FaultTokens(MemoryTokenStore<Client, User> inner, Action fault, bool dropActor) : IDeviceCodeTokenStore<Client, User>, IRefreshTokenStore<Client, User>, IAuthorizationCodeTokenStore<Client, User>
     {
         public Task<RefreshToken<Client, User>?> RotateAsync(RefreshToken<Client, User> current, RefreshToken<Client, User> successor, CancellationToken cancellationToken = default) => inner.RotateAsync(current, successor, cancellationToken);
         public Task<bool> HasLiveRefreshTokenAsync(string familyId, CancellationToken cancellationToken = default) => inner.HasLiveRefreshTokenAsync(familyId, cancellationToken);
         public Task<bool> IsWithinReplayGraceAsync(RefreshToken<Client, User> tombstone, TimeSpan grace, CancellationToken cancellationToken = default) => inner.IsWithinReplayGraceAsync(tombstone, grace, cancellationToken);
+        public Task<CodeExchangeOutcome<Client, User>> ExchangeDeviceCodeAsync(string deviceCode, DeviceAuthorization<Client, User> authorization, IssuedToken<Client, User> token, CancellationToken cancellationToken = default) => inner.ExchangeDeviceCodeAsync(deviceCode, authorization, token, cancellationToken);
         public Task<CodeExchangeOutcome<Client, User>> ExchangeCodeAsync(string code, AuthorizationCode<Client, User> authorizationCode, IssuedToken<Client, User> token, CancellationToken cancellationToken = default) => inner.ExchangeCodeAsync(code, authorizationCode, token, cancellationToken);
         public Task<bool> RevokeCodeAsync(string code, Client? client, string? codeVerifierHash, CancellationToken cancellationToken = default) => inner.RevokeCodeAsync(code, client, codeVerifierHash, cancellationToken);
         public async Task<Token<Client, User>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default)

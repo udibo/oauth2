@@ -22,6 +22,10 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public required IClientService<TClient, TUser> Clients { get; init; }
     /// <summary>User credentials service required by the legacy password grant.</summary>
     public IUserService<TUser>? Users { get; init; }
+    /// <summary>Device service shared with the verification page.</summary>
+    public IDeviceAuthorizationService<TClient, TUser>? Devices { get; init; }
+    /// <summary>Trusted public URL at which a person enters a user code.</summary>
+    public Uri? VerificationUri { get; init; }
     /// <summary>Durable access and refresh credential storage.</summary>
     public required ITokenStore<TClient, TUser> Tokens { get; init; }
     /// <summary>Scope and lifetime policy.</summary>
@@ -68,6 +72,7 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     internal Uri? ProofUserInfoEndpoint => Address(ServerEndpoint.UserInfo, Endpoints.UserInfo ?? UserInfoEndpoint);
     internal void Validate(AuthorizationServerOptions<TClient, TUser> options)
     {
+        if (options.DeviceCode != null && (Devices == null || Tokens is not IDeviceCodeTokenStore<TClient, TUser> || VerificationUri == null || !EndpointHttp.Safe(VerificationUri, false))) throw new ArgumentException("The device grant requires Devices, an atomic IDeviceCodeTokenStore and a safe verification URL.");
         if (options.Password != null && Users == null) throw new ArgumentException("The password grant requires a user service.");
         ArgumentNullException.ThrowIfNull(Endpoints);
         Endpoints.Validate(false);
@@ -200,6 +205,8 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public AuthorizationCodeGrant? AuthorizationCode { get; init; }
     /// <summary>Explicitly enable the legacy password grant. Disabled by default.</summary>
     public PasswordGrant? Password { get; init; }
+    /// <summary>Enable device authorization and polling.</summary>
+    public DeviceAuthorizationGrant? DeviceCode { get; init; }
     /// <summary>Enables refresh rotation and reuse detection.</summary>
     public RefreshTokenGrant? RefreshToken { get; init; }
     /// <summary>Enables the client_credentials grant when supplied.</summary>
@@ -373,6 +380,8 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             var type = Single(form, "grant_type");
             if (type == "client_credentials" && options.ClientCredentials != null) Single(form, "scope");
             bool codeGrant = type == "authorization_code" && options.AuthorizationCode != null;
+            bool device = type == GrantType.DeviceCode.ToString() && options.DeviceCode != null;
+            if (device) Single(form, "device_code");
             bool password = type == "password" && options.Password != null;
             if (password) { Single(form, "username"); Single(form, "password"); Single(form, "scope"); }
             bool rotation = type == "refresh_token" && options.RefreshToken != null;
@@ -385,13 +394,13 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             }
             var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
             if (type == null) throw Invalid("grant_type parameter required");
-            if (!password && !rotation && !codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
+            if (!device && !password && !rotation && !codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
             var credentials = ClientCredentials.Extract(request, form);
-            var caller = await credentials.AuthenticateAsync(services.Clients, !password && !codeGrant && !rotation, cancellationToken).ConfigureAwait(false);
+            var caller = await credentials.AuthenticateAsync(services.Clients, !device && !password && !codeGrant && !rotation, cancellationToken).ConfigureAwait(false);
             var client = caller.Client;
             if (!client.Grants.Contains(GrantType.Parse(type))) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = $"client is not authorized to use the {type} grant type" });
             Scope? scope;
-            try { scope = Single(form, "scope") is { Length: > 0 } text ? Scope.Parse(text) : null; }
+            try { scope = (device ? form.FirstOrDefault(p => p.Key == "scope").Value : Single(form, "scope")) is { Length: > 0 } text ? Scope.Parse(text) : null; }
             catch (FormatException) { throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "invalid scope" }); }
             if (scope != null && (services.ScopesSupported ?? options.ScopesSupported) is { } vocabulary && !vocabulary.Contains(scope))
                 throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "unsupported scope: " + scope.Tokens.First(name => !vocabulary.Tokens.Contains(name)) });
@@ -403,6 +412,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
                 else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.InvalidDPoPProof, new() { Message = "DPoP proof required" });
             }
             else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.ServerError);
+            if (device) return await PollAsync(services, client, form, binding, cancellationToken).ConfigureAwait(false);
             if (password) return await PasswordAsync(services, client, form, scope, binding, cancellationToken).ConfigureAwait(false);
             if (rotation) return await RotateAsync(services, caller, form, scope, binding, cancellationToken).ConfigureAwait(false);
             if (codeGrant) return await ExchangeCodeAsync(services, caller, form, binding, cancellationToken).ConfigureAwait(false);

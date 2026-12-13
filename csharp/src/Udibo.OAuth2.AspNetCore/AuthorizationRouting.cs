@@ -65,6 +65,7 @@ public static class AuthorizationRouting
         }
         Bind(ServerEndpoint.Authorization, static (s, r, ct) => s.HandleAuthorizeRequestAsync(r, ct));
         Bind(ServerEndpoint.Token, static (s, r, ct) => s.HandleTokenRequestAsync(r, ct));
+        Bind(ServerEndpoint.DeviceAuthorization, static (s, r, ct) => s.HandleDeviceAuthorizationRequestAsync(r, ct));
         Bind(ServerEndpoint.Revocation, static (s, r, ct) => s.HandleRevocationRequestAsync(r, ct));
         Bind(ServerEndpoint.Introspection, static (s, r, ct) => s.HandleIntrospectionRequestAsync(r, ct));
         Bind(ServerEndpoint.Jwks, static (s, r, ct) => s.HandleJwksRequestAsync(r, ct));

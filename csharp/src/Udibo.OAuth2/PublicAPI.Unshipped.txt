@@ -1150,3 +1150,14 @@ Udibo.OAuth2.PasswordGrant
 Udibo.OAuth2.PasswordGrant.AllowRefreshToken.get -> bool
 Udibo.OAuth2.PasswordGrant.AllowRefreshToken.init -> void
 Udibo.OAuth2.PasswordGrant.PasswordGrant() -> void
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleDeviceAuthorizationRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.DeviceCode.get -> Udibo.OAuth2.DeviceAuthorizationGrant?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.DeviceCode.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Devices.get -> Udibo.OAuth2.IDeviceAuthorizationService<TClient!, TUser!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Devices.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.VerificationUri.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.VerificationUri.init -> void
+Udibo.OAuth2.DeviceAuthorizationGrant
+Udibo.OAuth2.DeviceAuthorizationGrant.AllowRefreshToken.get -> bool
+Udibo.OAuth2.DeviceAuthorizationGrant.AllowRefreshToken.init -> void
+Udibo.OAuth2.DeviceAuthorizationGrant.DeviceAuthorizationGrant() -> void

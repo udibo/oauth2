@@ -10,14 +10,16 @@ public sealed class ExchangeMatrix
 {
     private sealed record Client(string Id) : IClient
     {
-        public IReadOnlySet<GrantType> Grants { get; } = new HashSet<GrantType> { GrantType.AuthorizationCode };
+        public IReadOnlySet<GrantType> Grants { get; } = new HashSet<GrantType> { GrantType.AuthorizationCode, GrantType.DeviceCode };
     }
     private sealed record User(string Id) : IUser;
-    private sealed class Store(string outcome, MemoryTokenStore<Client, User> inner) : IAuthorizationCodeTokenStore<Client, User>
+    private sealed class Store(string outcome, MemoryTokenStore<Client, User> inner) : IDeviceCodeTokenStore<Client, User>, IAuthorizationCodeTokenStore<Client, User>
     {
         internal bool Replay;
         internal bool Called;
-        public Task<CodeExchangeOutcome<Client, User>> ExchangeCodeAsync(string code, AuthorizationCode<Client, User> authorizationCode, IssuedToken<Client, User> token, CancellationToken cancellationToken = default)
+        public Task<CodeExchangeOutcome<Client, User>> ExchangeDeviceCodeAsync(string deviceCode, DeviceAuthorization<Client, User> authorization, IssuedToken<Client, User> token, CancellationToken cancellationToken = default) => Outcome(token);
+        public Task<CodeExchangeOutcome<Client, User>> ExchangeCodeAsync(string code, AuthorizationCode<Client, User> authorizationCode, IssuedToken<Client, User> token, CancellationToken cancellationToken = default) => Outcome(token);
+        private Task<CodeExchangeOutcome<Client, User>> Outcome(IssuedToken<Client, User> token)
         {
             Called = true;
             Assert.Null(token.Token.Nonce);
@@ -83,12 +85,13 @@ public sealed class ExchangeMatrix
         foreach (var row in rows.Children)
         {
             var kind = row["outcome"].ToString();
+            await RunAsync(kind, row["grants"]["device_code"], false, true);
             var rule = row["grants"]["authorization_code"];
             await RunAsync(kind, rule, false);
             if (rule["replay_check"].ToString() == "lost_consume") await RunAsync(kind, rule, true);
         }
     }
-    private static async Task RunAsync(string outcome, YamlNode rule, bool lost)
+    private static async Task RunAsync(string outcome, YamlNode rule, bool lost, bool device = false)
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualClock(DateTimeOffset.UnixEpoch);
@@ -99,7 +102,9 @@ public sealed class ExchangeMatrix
         var clients = new MemoryClientService<Client, User>(people);
         clients.Register(client, new("secret"));
         var codes = new MemoryAuthorizationCodeService<Client, User>(clients, people, clock);
-        var store = new Store(outcome, new(clients, people, clock, codes));
+        var devices = new MemoryDeviceAuthorizationService<Client, User>(clients, people, clock);
+        if (device) await devices.SaveAsync(new(new("device"), new("user"), clock.GetUtcNow().AddMinutes(1), client, TimeSpan.FromSeconds(5)) { User = user, Scope = Scope.Parse("openid") }, ct).ConfigureAwait(false);
+        var store = new Store(outcome, new(clients, people, clock, codes, devices));
         var verifier = Pkce.GenerateVerifier();
         await codes.SaveAsync(new(new("code"), clock.GetUtcNow().AddMinutes(1), client, user) { Scope = Scope.Parse("openid"), Nonce = "nonce", Challenge = Pkce.Challenge(verifier), ChallengeMethod = "S256" }, ct).ConfigureAwait(false);
         bool prepareFailed = false, replayed = false;
@@ -112,6 +117,8 @@ public sealed class ExchangeMatrix
                 Policy = new DefaultTokenPolicy<Client, User>(clock, familyLifetime: TimeSpan.FromDays(15)),
                 Generator = new OpaqueTokenGenerator<Client, User>(),
                 Codes = codes,
+                Devices = devices,
+                VerificationUri = new("https://issuer.example/device"),
                 Issuer = new("https://issuer.example"),
                 AcceptResourceAsync = (_, _, _, _, _, _) => Task.FromResult(true),
                 PrepareIdTokenAsync = async (_, token) =>
@@ -123,11 +130,12 @@ public sealed class ExchangeMatrix
                 OnCodeReuseAsync = (_, _, _) => { replayed = true; return Task.CompletedTask; }
             },
             AuthorizationCode = new(),
+            DeviceCode = new(),
             Clock = clock
         });
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("https://issuer.example/token"))
         {
-            Content = new StringContent("grant_type=authorization_code&code=code&code_verifier=" + verifier.Expose(), Encoding.UTF8, "application/x-www-form-urlencoded")
+            Content = new StringContent(device ? "grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=device" : "grant_type=authorization_code&code=code&code_verifier=" + verifier.Expose(), Encoding.UTF8, "application/x-www-form-urlencoded")
         };
         request.Headers.TryAddWithoutValidation("Authorization", new BasicAuth("client", new("secret")).Encode().Expose());
         using var first = await server.HandleTokenRequestAsync(request, ct).ConfigureAwait(false);
@@ -141,8 +149,117 @@ public sealed class ExchangeMatrix
         if (expected == "store") expected = outcome.EndsWith("server_error", StringComparison.Ordinal) ? "temporarily_unavailable" : "invalid_scope";
         if (expected == "null") Assert.Equal("signed", json.GetProperty("id_token").GetString());
         else Assert.Equal(expected, json.GetProperty("error").GetString());
+        if (device)
+        {
+            var live = await devices.GetByDeviceCodeAsync("device", ct).ConfigureAwait(false);
+            Assert.Equal(bool.Parse(rule["consume"].ToString()), live == null);
+            if (outcome is "refused_server_error" or "failed_server_error" or "failed_other")
+                Assert.Equal(clock.GetUtcNow(), live?.LastPolled);
+            Assert.False(store.Replay);
+            return;
+        }
         Assert.Equal(bool.Parse(rule["consume"].ToString()), await codes.GetAsync("code", ct).ConfigureAwait(false) == null);
         Assert.Equal(rule["replay_check"].ToString() == "true" || lost, store.Replay);
         Assert.Equal(store.Replay, replayed);
+    }
+
+    private sealed class ConcurrentPoll(bool readFault) : IDeviceAuthorizationService<Client, User>
+    {
+        public TimeSpan Lifetime => TimeSpan.FromMinutes(5);
+        public TimeSpan Interval => TimeSpan.FromSeconds(5);
+        private readonly TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource claimed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task Started => started.Task;
+        public void Claim() => claimed.SetResult();
+        public Task<DeviceAuthorization<Client, User>?> GetByDeviceCodeAsync(string code, CancellationToken cancellationToken = default)
+        {
+            if (claimed.Task.IsCompleted && readFault) throw new IOException("read failed");
+            return Task.FromResult<DeviceAuthorization<Client, User>?>(claimed.Task.IsCompleted ? null :
+                new(new(code), new(""), DateTimeOffset.UnixEpoch.Add(Lifetime), new("tv"), Interval));
+        }
+        public async Task<DeviceAuthorization<Client, User>> UpdateLastPolledAsync(DeviceAuthorizationKey key, TimeSpan interval, CancellationToken cancellationToken = default)
+        {
+            started.SetResult();
+            await claimed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            throw new IOException("write failed");
+        }
+        public Task<Secret> GenerateDeviceCodeAsync(Client client, Scope? scope = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Secret> GenerateUserCodeAsync(Client client, Scope? scope = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DateTimeOffset> ExpiresAtAsync(Client client, Scope? scope = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DeviceAuthorization<Client, User>> SaveAsync(DeviceAuthorization<Client, User> authorization, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DeviceAuthorization<Client, User>?> GetByUserCodeAsync(string code, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DeviceAuthorization<Client, User>> ApproveAsync(DeviceAuthorizationKey key, User user, Scope? scope = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<DeviceAuthorization<Client, User>> DenyAsync(DeviceAuthorizationKey key, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RevokeAsync(DeviceAuthorizationKey key, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConcurrentClaimDuringFailedPoll(bool readFault)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var users = new MemoryUserService<User>();
+        var clients = new MemoryClientService<Client, User>(users);
+        clients.Register(new("tv"));
+        var devices = new ConcurrentPoll(readFault);
+        var server = new AuthorizationServer<Client, User>(new()
+        {
+            Clock = clock,
+            DeviceCode = new(),
+            Services = new()
+            {
+                Clients = clients,
+                Devices = devices,
+                VerificationUri = new("https://issuer.example/device"),
+                Tokens = new MemoryTokenStore<Client, User>(clients, users, clock),
+                Policy = new DefaultTokenPolicy<Client, User>(clock),
+                Generator = new OpaqueTokenGenerator<Client, User>()
+            }
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("https://issuer.example/token"))
+        {
+            Content = new StringContent("client_id=tv&grant_type=urn:ietf:params:oauth:grant-type:device_code&device_code=device", Encoding.UTF8, "application/x-www-form-urlencoded")
+        };
+        async Task ClaimAsync()
+        {
+            await devices.Started.WaitAsync(TimeSpan.FromSeconds(5), ct).ConfigureAwait(true);
+            devices.Claim();
+        }
+        var claim = ClaimAsync();
+        using var response = await server.HandleTokenRequestAsync(request, ct).ConfigureAwait(true);
+        await claim.ConfigureAwait(true);
+        Assert.Equal(readFault ? 500 : 400, (int)response.StatusCode);
+    }
+
+    [Fact]
+    public async Task FractionalPollIntervalIsNotRepresentable()
+    {
+        var users = new MemoryUserService<User>();
+        var clients = new MemoryClientService<Client, User>(users);
+        clients.Register(new("tv"));
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var devices = new MemoryDeviceAuthorizationService<Client, User>(clients, users, clock, interval: TimeSpan.FromMilliseconds(1500));
+        var server = new AuthorizationServer<Client, User>(new()
+        {
+            Clock = clock,
+            DeviceCode = new(),
+            Services = new()
+            {
+                Clients = clients,
+                Devices = devices,
+                VerificationUri = new("https://issuer.example/device"),
+                Tokens = new MemoryTokenStore<Client, User>(clients, users, clock, devices: devices),
+                Policy = new DefaultTokenPolicy<Client, User>(clock),
+                Generator = new OpaqueTokenGenerator<Client, User>()
+            }
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("https://issuer.example/device_authorization"))
+        {
+            Content = new StringContent("client_id=tv", Encoding.UTF8, "application/x-www-form-urlencoded")
+        };
+        using var response = await server.HandleDeviceAuthorizationRequestAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(500, (int)response.StatusCode);
     }
 }

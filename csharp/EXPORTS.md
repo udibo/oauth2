@@ -162,9 +162,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `PasswordGrant` | PasswordGrant |
 | `@udibo/oauth2/server/authorization` | `PasswordGrantOptions` | PasswordGrant |
 | `@udibo/oauth2/server/authorization` | `PasswordGrantServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrant` | Pending |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantServices` | Pending |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrant` | DeviceAuthorizationGrant |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantOptions` | DeviceAuthorizationGrant |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantServices` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrant` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeContext` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | Pending |
