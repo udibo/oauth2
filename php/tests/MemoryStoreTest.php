@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+use Udibo\OAuth2\Testing\Contract\PasskeyChallengeStoreContract;
+use Udibo\OAuth2\Store\{PasskeyChallenge, PasskeyCeremonyKind, MemoryPasskeyChallengeStore};
+use Udibo\OAuth2\Secret;
 use PHPUnit\Framework\TestCase;
 use Udibo\OAuth2\Store\{MemoryDpopReplayStore, MemoryRateLimitStore};
 use Udibo\OAuth2\Testing\Contract\{DpopReplayStoreContract, RateLimitStoreContract};
@@ -10,16 +13,52 @@ use Symfony\Component\Yaml\Yaml;
 
 final class MemoryStoreTest extends TestCase
 {
+    use PasskeyChallengeStoreContract;
     use DpopReplayStoreContract;
     use RateLimitStoreContract;
 
+    private MemoryPasskeyChallengeStore $passkeys;
     private ManualClock $clock;
     private MemoryDpopReplayStore $replay;
     private MemoryRateLimitStore $rates;
 
+    protected function challengeNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function challenges(): MemoryPasskeyChallengeStore
+    {
+        return $this->passkeys;
+    }
+
+    protected function raceChallenges(#[\SensitiveParameter] string $id, int $workers): array
+    {
+        return $this->race($workers, fn() => $this->passkeys->take($id));
+    }
+
+    public function testChallengeConfiguration(): void
+    {
+        $fixture = $this->fixtureChallenge();
+        $this->passkeys->put('test', $fixture);
+        $this->clock->advance(60);
+        $this->passkeys->put('next', $this->fixtureChallenge());
+        self::assertNull($this->passkeys->take('test'));
+        try {
+            self::assertNull($this->passkeys->take(Secret::PLACEHOLDER));
+            $this->passkeys->put('', $fixture);
+            self::fail('Empty ceremony identifier');
+        } catch (InvalidArgumentException $e) {
+            self::assertNotSame('', $e->getMessage());
+        }
+        $this->expectException(InvalidArgumentException::class);
+        new PasskeyChallenge('test', PasskeyCeremonyKind::Registration, 'example.org', $this->clock->now());
+    }
+
     protected function setUp(): void
     {
         $this->clock = new ManualClock(new DateTimeImmutable('@123'));
+        $this->passkeys = new MemoryPasskeyChallengeStore($this->clock);
         $this->replay = new MemoryDpopReplayStore($this->clock);
         $this->rates = new MemoryRateLimitStore();
     }

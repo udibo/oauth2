@@ -510,7 +510,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity/passkeys` | `DEFAULT_PASSKEY_ALGORITHMS` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `FinishPasskeyAuthenticationOptions` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `FinishPasskeyRegistrationOptions` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyChallengeStore` | Pending |
+| `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyChallengeStore` | `Store\MemoryPasskeyChallengeStore` |
 | `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyStore` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `Passkey` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PASSKEY_AMR` | Pending |
@@ -519,8 +519,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity/passkeys` | `PasskeyAuthenticationOptions` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyAuthenticationResponse` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyCeremony` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `PasskeyChallenge` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `PasskeyChallengeStore` | Pending |
+| `@udibo/oauth2/identity/passkeys` | `PasskeyChallenge` | `Store\PasskeyChallenge` |
+| `@udibo/oauth2/identity/passkeys` | `PasskeyChallengeStore` | `Store\PasskeyChallengeStoreInterface` |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyRegistration` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyRegistrationFailureReason` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyRegistrationOptions` | Pending |
@@ -798,7 +798,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing/contract` | `runMfaStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `PasskeyChallengeStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `PasskeyStoreContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runPasskeyChallengeStoreContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runPasskeyChallengeStoreContractTests` | `Testing\Contract\PasskeyChallengeStoreContract` |
 | `@udibo/oauth2/testing/contract` | `runPasskeyStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `runTokenFlowStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenFlowStoreContractOptions` | Pending |

@@ -17,25 +17,14 @@ final readonly class PdoWindowStore implements DpopReplayStoreInterface, RateLim
     /** Use SQLite, PostgreSQL or MySQL/MariaDB with InnoDB. */
     public function __construct(private \PDO $connection, private ClockInterface $clock)
     {
-        $driver = $connection->getAttribute(\PDO::ATTR_DRIVER_NAME);
-        if (!in_array($driver, ['sqlite', 'pgsql', 'mysql'], true)
-            || $connection->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION) {
-            throw new \InvalidArgumentException('Expected pdo_sqlite, pdo_pgsql or pdo_mysql in exception mode');
-        }
-        if ($driver === 'mysql') {
-            $engine = $connection->query("SELECT ENGINE FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'udibo_windows'");
-            if ($engine === false || $engine->fetchColumn() !== 'InnoDB') {
-                throw new \InvalidArgumentException('Install udibo_windows with ENGINE=InnoDB before using the store');
-            }
-        }
-        $this->driver = $driver;
+        $this->driver = Database::driver($connection, 'udibo_windows');
     }
 
     /** Claim a replay key in a transaction separate from rate-limit keys. */
     public function spend(string $key, \DateTimeImmutable $expiresAt): bool
     {
         $slot = 'p' . hash('sha256', $key);
-        return $this->update($slot, self::ms($expiresAt), null) !== null;
+        return $this->update($slot, Database::ms($expiresAt), null) !== null;
     }
 
     /** Allocate the next count under the database write lock. */
@@ -51,35 +40,23 @@ final readonly class PdoWindowStore implements DpopReplayStoreInterface, RateLim
     /** Delete only this rate-limit window. */
     public function reset(string $key): void
     {
-        $this->checkConnection();
+        Database::check($this->connection);
         $this->connection->prepare('DELETE FROM udibo_windows WHERE slot = ?')->execute(['r' . hash('sha256', $key)]);
     }
 
     /** Prune proofs with wall time and counters with the supplied monotonic time in milliseconds. */
     public function prune(int $counterTimeMs): void
     {
-        $this->checkConnection();
+        Database::check($this->connection);
         $this->connection->prepare("DELETE FROM udibo_windows WHERE (slot LIKE 'p%' AND until_ms <= ?) OR (slot LIKE 'r%' AND until_ms <= ?)")
-            ->execute([self::ms($this->clock->now()), $counterTimeMs]);
-    }
-
-    private function checkConnection(): void
-    {
-        if ($this->connection->inTransaction() || $this->connection->getAttribute(\PDO::ATTR_ERRMODE) !== \PDO::ERRMODE_EXCEPTION) {
-            throw new \LogicException('Window storage requires a dedicated connection in exception mode');
-        }
-    }
-
-    private static function ms(\DateTimeImmutable $time): int
-    {
-        return $time->getTimestamp() * 1000 + (int) $time->format('v');
+            ->execute([Database::ms($this->clock->now()), $counterTimeMs]);
     }
 
     /** A null counter time denotes a single-use replay claim. */
     private function update(string $slot, int $until, ?int $counterTime): ?RateLimitWindow
     {
         $db = $this->connection;
-        $this->checkConnection();
+        Database::check($this->connection);
         $db->beginTransaction();
         try {
             // The first statement is a write, including on SQLite. Upserting the
@@ -95,7 +72,7 @@ final readonly class PdoWindowStore implements DpopReplayStoreInterface, RateLim
             if (!is_array($row) || !is_numeric($row[0]) || !is_numeric($row[1])) {
                 throw new \RuntimeException('Invalid stored window');
             }
-            $now = $counterTime ?? self::ms($this->clock->now());
+            $now = $counterTime ?? Database::ms($this->clock->now());
             $hits = (int) $row[0];
             $end = (int) $row[1];
             if ($hits > 0 && $end > $now) {

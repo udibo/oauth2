@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Udibo\OAuth2\Testing\Contract\PasskeyChallengeStoreContract;
+use Udibo\OAuth2\Store\{PasskeyChallenge, PasskeyCeremonyKind, PdoPasskeyChallengeStore};
 use PHPUnit\Framework\TestCase;
 use Udibo\OAuth2\Store\PdoWindowStore;
 use Udibo\OAuth2\Testing\Contract\{DpopReplayStoreContract, RateLimitStoreContract};
@@ -9,12 +11,51 @@ use Udibo\OAuth2\Testing\ManualClock;
 
 final class PdoStoreTest extends TestCase
 {
+    use PasskeyChallengeStoreContract;
     use DpopReplayStoreContract;
     use RateLimitStoreContract;
 
     private string $dsn;
     private ?string $file = null;
     private ManualClock $clock;
+
+    protected function challengeNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function challenges(): PdoPasskeyChallengeStore
+    {
+        return new PdoPasskeyChallengeStore($this->connection(), $this->clock);
+    }
+
+    protected function raceChallenges(#[\SensitiveParameter] string $id, int $workers): array
+    {
+        $rows = $this->race($workers, [$this->dsn, $id, 'challenge', null, null]);
+        return array_map(static fn($row) => $row === null ? null : new PasskeyChallenge($row->challenge, PasskeyCeremonyKind::from($row->ceremony), $row->rpId, new DateTimeImmutable($row->expiresAt), $row->userId), $rows);
+    }
+
+    public function testChallengeRollback(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/challenges.sql'));
+        $store = new PdoPasskeyChallengeStore($db, $this->clock);
+        $id = 'one';
+        self::assertNull($store->take('[REDACTED]'));
+        $db->exec('CREATE TRIGGER fail BEFORE INSERT ON udibo_challenges BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->put($id, $this->fixtureChallenge()), RuntimeException::class);
+        $db->exec('DROP TRIGGER fail');
+        $store->put($id, $this->fixtureChallenge());
+        $db->exec('CREATE TRIGGER fail BEFORE DELETE ON udibo_challenges BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->take($id), RuntimeException::class);
+        self::assertFalse($db->inTransaction());
+        $db->exec('DROP TRIGGER fail');
+        foreach (['{}', '{"challenge":"0","ceremony":"authentication","rpId":"rp","userId":null,"expiresAt":"tomorrow"}'] as $payload) {
+            $store->put($id, $this->fixtureChallenge());
+            $db->prepare('UPDATE udibo_challenges SET payload = ?')->execute([$payload]);
+            $this->reject(fn() => $store->take($id), UnexpectedValueException::class);
+        }
+    }
 
     protected function setUp(): void
     {
@@ -26,9 +67,11 @@ final class PdoStoreTest extends TestCase
             self::assertSame('udibo_php_contract_test', $connection->query("SELECT $name")->fetchColumn());
         }
         $connection->exec(file_get_contents(__DIR__ . '/../schema/windows.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/challenges.sql'));
         if ($this->file === null) {
             // This variable names a disposable test database.
             $connection->exec('DELETE FROM udibo_windows');
+            $connection->exec('DELETE FROM udibo_challenges');
         }
     }
 
@@ -140,9 +183,9 @@ final class PdoStoreTest extends TestCase
                 return $attribute === PDO::ATTR_DRIVER_NAME ? 'mysql' : parent::getAttribute($attribute);
             }
 
-            public function query(string $query, ?int $fetchMode = null, mixed ...$fetchModeArgs): PDOStatement|false
+            public function prepare(string $query, array $options = []): PDOStatement|false
             {
-                return parent::query("SELECT 'MyISAM'");
+                return parent::prepare("SELECT 'MyISAM' WHERE ? IS NOT NULL");
             }
         };
         $this->reject(fn() => new PdoWindowStore($db, $this->clock), InvalidArgumentException::class);
