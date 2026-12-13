@@ -40,6 +40,8 @@ mapped.set("IdentityServiceOptions","Identity.IdentityServiceOptions<TUser>");
 mapped.set("IdentityUserStore","Identity.IIdentityUserStore<TUser>");
 mapped.set("IdentityEvent","Identity.IdentityEvent");
 mapped.set("PhcHash","Identity.PhcHash");
+mapped.set("LegacyPasswordVerifier","Identity.ILegacyPasswordVerifier");
+members.set("pbkdf2Verifier","Identity.LegacyPasswordVerifier.Pbkdf2");
 members.set("parsePhc","Identity.PhcHash.Parse");
 mapped.set("PasswordNotCheckedError","Identity.PasswordNotCheckedException");
 mapped.set("IdentityError","Identity.IdentityException");
