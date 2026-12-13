@@ -1,0 +1,109 @@
+module Udibo::OAuth2
+  type parameters = Hash[String, untyped]
+  DEFAULTS: parameters
+  ENDPOINTS: Hash[String, parameters]
+  PROTOCOL: parameters
+
+  module HttpBoundary
+    def self?.json: (parameters, ?status: Integer, ?cache: String, ?pragma: bool, ?headers: headers) -> Response
+    def self?.failure: (StandardError, ?challenge: String?, ?format: :oauth2 | :problem_details, ?cache: bool, ?status_override: Integer?) -> Response
+    def self?.form: (Request, Integer) -> parameters
+    def self?.parameters: (String) -> parameters
+    def self?.realm: (String) -> String
+  end
+
+  class DpopVerifier
+    @clock: Jwt::_Clock
+    @replay: _DpopReplayStore
+    @nonce_key: Secret?
+    def initialize: (replay: _DpopReplayStore, ?clock: Jwt::_Clock, ?nonce_key: Secret?) -> void
+    def verify: (Request, ?access_token: Secret?, ?thumbprint: String?) -> String
+    private
+    def invalid!: () -> bot
+    def check_nonce: (untyped, Integer) -> void
+  end
+
+  class ResourceServer
+    @reader: _TokenReader
+    @clock: Jwt::_Clock
+    @realm: String
+    @skew: Integer
+    @limit: Integer
+    @dpop: DpopVerifier?
+    @format: :oauth2 | :problem_details
+    def initialize: (token_reader: _TokenReader, ?realm: String, ?clock: Jwt::_Clock, ?clock_skew: Integer, ?dpop: DpopVerifier?, ?max_token_body_bytes: Integer, ?error_format: :oauth2 | :problem_details) -> void
+    def authenticate: (Request, ?required_scope: Scope?) -> Token
+    def protect: (Request, ?required_scope: Scope?) { (Token) -> Response } -> Response
+    private
+    def presented: (Request) -> [String?, String?]
+    def build_challenge: (Error, Scope?) -> String
+  end
+
+  interface _RegisteredClient
+    include _Client
+    def grant_types: () -> Array[String]
+    def redirect_uris: () -> Array[String]
+    def post_logout_redirect_uris: () -> Array[String]
+    def token_endpoint_auth_method: () -> String
+    def dpop_bound_access_tokens: () -> bool
+    def access_token_format: () -> String
+    def access_token_signed_response_alg: () -> String?
+    def id_token_signed_response_alg: () -> String?
+    def audience: () -> String?
+  end
+
+  class AuthorizationServer
+    private
+    def redirect: (String, parameters) -> Response
+    def authorize: (parameters) -> Response
+    def authorize_user: (_RegisteredClient, parameters) -> AuthorizationCode
+    def validate_actor: (untyped) -> void
+    def verify_code: (_RegisteredClient, parameters) -> AuthorizationCode
+    def replay_code: (_RegisteredClient, String, String?) -> void
+    def consume_code: (_RegisteredClient, String, String?) -> void
+    def exchange: (_RegisteredClient, parameters, Token, AuthorizationCode?, DeviceAuthorization?) -> Token
+    def end_session: (parameters) -> Response
+  end
+
+  class AuthorizationServer
+    DEVICE: String
+    EXCHANGE: String
+    ACCESS: String
+    private
+    def authorize_device: (_RegisteredClient, parameters) -> Response
+    def poll_device: (_RegisteredClient, parameters) -> DeviceAuthorization
+    def exchange_subject: (_RegisteredClient, parameters) -> [Token, Scope?, parameters]
+    def read_subject: (String) -> Token
+  end
+
+  class AuthorizationServer
+    @base_path: String
+    @issuer: String
+    @clock: Jwt::_Clock
+    @realm: String
+    @grants: Array[String]
+    @scopes: Scope?
+    @keys: Array[SigningKey]
+    @resource: ResourceServer
+    @resources: Array[String]?
+    @policy: _TokenPolicy
+    @generator: _TokenGenerator
+    @dpop: DpopVerifier?
+    @pkce: bool
+    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?login: (^(_RegisteredClient, parameters) -> parameters?)?, ?logout: (^() -> void)?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: _TokenGenerator, ?signing_keys: Array[SigningKey], ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: (^(_RegisteredClient, Token) -> bool)?, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?claims: (^(_User, Scope) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
+    def call: (Request) -> Response
+    private
+    def reject!: (String, ?StandardError?) -> bot
+    def metadata: () -> parameters
+    def fixed_answer: [A,B] (A) { () -> B } -> (A | B)
+    def authenticate: (Request, parameters) -> [_RegisteredClient, String]
+    def parse_scope: (String?) -> Scope?
+    def issue: (Request, _RegisteredClient, String, parameters) -> Response
+    def read_resource: (parameters) -> String?
+    def lookup_refresh: (_RegisteredClient, parameters) -> RefreshToken
+    def build_token: (Hash[Symbol, untyped], (Token | AuthorizationCode)?, String, String?, String?, parameters?) -> Token
+    def token_response: (Token, String?) -> Response
+    def user_claims: (Token) -> parameters
+    def inspect_token: (_RegisteredClient, String, parameters, revoke: bool) -> Response
+  end
+end
