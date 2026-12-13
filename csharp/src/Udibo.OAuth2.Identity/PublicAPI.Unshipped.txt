@@ -1138,3 +1138,27 @@ static Udibo.OAuth2.Identity.AppleClientSecretOptions.operator ==(Udibo.OAuth2.I
 static Udibo.OAuth2.Identity.AppleProviderOptions.operator !=(Udibo.OAuth2.Identity.AppleProviderOptions? left, Udibo.OAuth2.Identity.AppleProviderOptions? right) -> bool
 static Udibo.OAuth2.Identity.AppleProviderOptions.operator ==(Udibo.OAuth2.Identity.AppleProviderOptions? left, Udibo.OAuth2.Identity.AppleProviderOptions? right) -> bool
 static Udibo.OAuth2.Identity.ExternalProviders.Apple(Udibo.OAuth2.Identity.AppleProviderOptions! options) -> Udibo.OAuth2.Identity.IExternalProvider!
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.AllowedOrigins.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.AllowedOrigins.init -> void
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.IdentityRouteOptions() -> void
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.MaxBodyBytes.get -> int
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.MaxBodyBytes.init -> void
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.OnAuthenticatedAsync.init -> void
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.SessionUserIdAsync.get -> System.Func<System.Net.Http.HttpRequestMessage!, System.Threading.CancellationToken, System.Threading.Tasks.Task<string?>!>?
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.SessionUserIdAsync.init -> void
+Udibo.OAuth2.Identity.IdentityRoutes<TUser>
+Udibo.OAuth2.Identity.IdentityRoutes<TUser>.HandleAsync(string! path, System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.Identity.IdentityRoutes<TUser>.IdentityRoutes(Udibo.OAuth2.Identity.IdentityService<TUser!>! service, Udibo.OAuth2.Identity.IdentityRouteOptions<TUser!>! options) -> void
+Udibo.OAuth2.Identity.IdentityRoutes<TUser>.Paths.get -> System.Collections.Immutable.ImmutableArray<string!>
+override Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.ToString() -> string!
+~Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.<Clone>$() -> Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>!
+~Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.Equals(Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>? other) -> bool
+~static Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.operator !=(Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>? left, Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>? right) -> bool
+~static Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.operator ==(Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>? left, Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>? right) -> bool
+Udibo.OAuth2.Identity.AuthenticatedAction
+Udibo.OAuth2.Identity.AuthenticatedAction.SignIn = 1 -> Udibo.OAuth2.Identity.AuthenticatedAction
+Udibo.OAuth2.Identity.AuthenticatedAction.SignUp = 0 -> Udibo.OAuth2.Identity.AuthenticatedAction
+Udibo.OAuth2.Identity.IdentityRouteOptions<TUser>.OnAuthenticatedAsync.get -> System.Func<System.Net.Http.HttpRequestMessage!, TUser!, Udibo.OAuth2.Identity.AuthenticatedAction, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!>?

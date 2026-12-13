@@ -161,6 +161,7 @@ public sealed class LinkResult
 public sealed partial class IdentityService<TUser>
 {
     private readonly IRateLimiter mailLimiter;
+    internal bool HasMail => options.Mail is not null;
     private IdentityMail Mail => options.Mail ?? throw new InvalidOperationException("Configure IdentityServiceOptions.Mail to use email links.");
 
     private async Task MailLimitAsync(string key, string flow, string email, string? user, CancellationToken ct)

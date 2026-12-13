@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Udibo.OAuth2.Tests;
 
-public sealed class SignInHooks
+public sealed partial class SignInHooks
 {
     [Fact]
     public void SessionTimeProviderUsesInstantsAcrossOffsets()
@@ -33,7 +33,7 @@ public sealed class SignInHooks
         }
         public Task<int> RevokeOthersAsync(string userId, string keepSessionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<string?> EmailOfAsync(User user, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task MarkEmailVerifiedAsync(string userId, string? email = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task MarkEmailVerifiedAsync(string userId, string? email = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task SetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public async Task<int> ResetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default)
         {
@@ -48,7 +48,12 @@ public sealed class SignInHooks
         internal LockoutStatus? Reservation = new(1, null);
         internal bool FailWrite, MissWrite, Released;
         internal int Logs;
-        public Task<User> CreateAsync(JsonObject profile, PasswordCredential credential, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<User> CreateAsync(JsonObject profile, PasswordCredential credential, CancellationToken cancellationToken = default)
+        {
+            if (profile.ContainsKey("password")) throw new IOException();
+            Stored = credential;
+            return Task.FromResult(new User("abc"));
+        }
         public Task<User?> FindByIdentifierAsync(string identifier, CancellationToken cancellationToken = default) => Task.FromResult<User?>(new User("abc"));
         public Task<PasswordCredential?> GetCredentialAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(Stored);
         public Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential? expected, PasswordCredential replacement, CancellationToken cancellationToken = default)

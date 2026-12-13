@@ -36,32 +36,13 @@ public static class AuthorizationRouting
         var group = routes.MapGroup("");
         void Bind(ServerEndpoint endpoint, Func<AuthorizationServer<TClient, TUser>, HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle)
         {
-            group.Map(endpoint.Path, (RequestDelegate)(async context =>
+            group.Map(endpoint.Path, (RequestDelegate)InvokeAsync);
+            async Task InvokeAsync(HttpContext context)
             {
-                var ct = context.RequestAborted;
                 var server = context.RequestServices.GetRequiredService<AuthorizationServer<TClient, TUser>>();
-                var incoming = context.Request;
-                using var request = new HttpRequestMessage(HttpMethod.Parse(incoming.Method), new Uri(incoming.GetEncodedUrl()));
-                if (HttpMethods.IsPost(incoming.Method))
-                    request.Content = new BorrowedBody(incoming.Body);
-                foreach (var header in incoming.Headers)
-                {
-                    if (!request.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray()))
-                        request.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
-                }
-                using var response = await handle(server, request, ct).ConfigureAwait(false);
-                context.Response.StatusCode = (int)response.StatusCode;
-                var blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Connection", "Transfer-Encoding", "TE", "Keep-Alive", "Proxy-Connection", "Proxy-Authenticate", "Proxy-Authorization", "Trailer", "Upgrade" };
-                blocked.UnionWith(response.Headers.Connection);
-                foreach (var header in response.Headers.Concat(response.Content.Headers))
-                {
-                    if (blocked.Contains(header.Key)) continue;
-                    if (header.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
-                        context.Response.Headers.Append(header.Key, header.Value.ToArray());
-                    else context.Response.Headers[header.Key] = header.Value.ToArray();
-                }
-                await response.Content.CopyToAsync(context.Response.Body, ct).ConfigureAwait(false);
-            }));
+                Task<HttpResponseMessage> ProcessAsync(HttpRequestMessage request, CancellationToken ct) => handle(server, request, ct);
+                await DispatchAsync(context, ProcessAsync).ConfigureAwait(false);
+            }
         }
         Bind(ServerEndpoint.Authorization, static (s, r, ct) => s.HandleAuthorizeRequestAsync(r, ct));
         Bind(ServerEndpoint.Token, static (s, r, ct) => s.HandleTokenRequestAsync(r, ct));
@@ -74,6 +55,32 @@ public static class AuthorizationRouting
         Bind(ServerEndpoint.Metadata, static (s, r, ct) => s.HandleMetadataRequestAsync(r, ct));
         Bind(ServerEndpoint.OidcMetadata, static (s, r, ct) => s.HandleOidcMetadataRequestAsync(r, ct));
         return group;
+    }
+
+    internal static async Task DispatchAsync(HttpContext context, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle)
+    {
+        var ct = context.RequestAborted;
+        var incoming = context.Request;
+        using var request = new HttpRequestMessage(HttpMethod.Parse(incoming.Method), new Uri(incoming.GetEncodedUrl()));
+        if (HttpMethods.IsPost(incoming.Method))
+            request.Content = new BorrowedBody(incoming.Body);
+        foreach (var header in incoming.Headers)
+        {
+            if (!request.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray()))
+                request.Content?.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+        }
+        using var response = await handle(request, ct).ConfigureAwait(false);
+        context.Response.StatusCode = (int)response.StatusCode;
+        var blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Connection", "Transfer-Encoding", "TE", "Keep-Alive", "Proxy-Connection", "Proxy-Authenticate", "Proxy-Authorization", "Trailer", "Upgrade" };
+        blocked.UnionWith(response.Headers.Connection);
+        foreach (var header in response.Headers.Concat(response.Content.Headers))
+        {
+            if (blocked.Contains(header.Key)) continue;
+            if (header.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
+                context.Response.Headers.Append(header.Key, header.Value.ToArray());
+            else context.Response.Headers[header.Key] = header.Value.ToArray();
+        }
+        await response.Content.CopyToAsync(context.Response.Body, ct).ConfigureAwait(false);
     }
 
     private sealed class BorrowedBody(Stream input) : HttpContent

@@ -278,6 +278,9 @@ members.set("checkRedirectUriPattern", "RedirectUris.CheckPattern");
 members.set("isPublicSuffix", "PublicSuffixList.IsPublicSuffix");
 mapped.set("RedirectUriPatternRule", "RedirectUriPatternRule");
 mapped.set("RedirectUriPatternViolation", "RedirectUriPatternViolation");
+mapped.set("HonoIdentityOptions", "Identity.IdentityRouteOptions<TUser>");
+mapped.set("HonoIdentityCsrfOptions", "Identity.IdentityRouteOptions<TUser>");
+members.set("honoIdentityRoutes", "AspNetCore.IdentityRouting.MapUdiboOAuth2Identity");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

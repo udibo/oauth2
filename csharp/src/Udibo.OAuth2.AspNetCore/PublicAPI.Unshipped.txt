@@ -16,3 +16,10 @@ Udibo.OAuth2.AspNetCore.AuthorizationRoutingOptions<TClient, TUser>.Server.get -
 Udibo.OAuth2.AspNetCore.AuthorizationRoutingOptions<TClient, TUser>.Server.set -> void
 static Udibo.OAuth2.AspNetCore.AuthorizationRouting.AddUdiboOAuth2AuthorizationServer<TClient, TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Udibo.OAuth2.AuthorizationServer<TClient!, TUser!>! server) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Udibo.OAuth2.AspNetCore.AuthorizationRouting.MapUdiboOAuth2AuthorizationServer<TClient, TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! routes) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+Udibo.OAuth2.AspNetCore.IdentityRouting
+Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>
+Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>.IdentityRoutingOptions() -> void
+Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>.Routes.get -> Udibo.OAuth2.Identity.IdentityRoutes<TUser!>?
+Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>.Routes.set -> void
+static Udibo.OAuth2.AspNetCore.IdentityRouting.AddUdiboOAuth2Identity<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Udibo.OAuth2.Identity.IdentityRoutes<TUser!>! routes) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Udibo.OAuth2.AspNetCore.IdentityRouting.MapUdiboOAuth2Identity<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
