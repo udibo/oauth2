@@ -22,6 +22,6 @@ module Udibo::OAuth2::Rails
       def require_oauth2: (Udibo::OAuth2::ResourceServer, origin: String, ?scope: (String | Udibo::OAuth2::Scope)?, ?roles: Array[String], ?org_roles: Array[String], ?organization: Udibo::OAuth2::Authorization::selector?, ?permissions: Array[String], ?claims: untyped, **untyped) -> void
     end
     private
-    def check_oauth2: (Udibo::OAuth2::ResourceServer, String, Udibo::OAuth2::Scope?, Hash[Symbol,untyped], untyped) -> void
+    def check_oauth2: (Udibo::OAuth2::Rack::Protection) -> void
   end
 end

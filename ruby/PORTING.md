@@ -530,3 +530,10 @@ Set require_oidc to catch a missing key provider at construction. An
 over-budget initial ID token prevents the commit. A refresh omits an
 over-budget ID token and reports a fixed message through logger.error
 or Ruby's warning stream. A reporting failure cannot change the answer.
+
+Rack::Protection owns the shared Rack and Rails authorization path. It
+wraps the bounded request bytes in StringIO so a non-rewindable Rack 3
+input remains readable by the application. It returns downstream response
+bodies unchanged and lets the host handle downstream exceptions. Pass
+scope_satisfied to ResourceServer to customize scope satisfaction. Only
+a true result authorizes the request.

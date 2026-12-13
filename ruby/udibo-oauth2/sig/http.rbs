@@ -87,3 +87,19 @@ module Udibo::OAuth2
     end
   end
 end
+
+module Udibo::OAuth2::Rack
+  class Protection
+    TOKEN: String
+    type server = Udibo::OAuth2::ResourceServer | Udibo::OAuth2::AuthorizationServer | Udibo::OAuth2::AuthorizationServer::RequestResolver
+    @server: server
+    @app: _App
+    @origin: String
+    @scope: Udibo::OAuth2::Scope?
+    @claims: untyped
+    @rules: Hash[Symbol, untyped]
+    @limit: Integer
+    def initialize: (_App, server: server, origin: String, ?scope: (String | Udibo::OAuth2::Scope)?, ?roles: Array[String], ?org_roles: Array[String], ?permissions: Array[String], ?organization: Udibo::OAuth2::Authorization::selector?, ?claims: (^(Udibo::OAuth2::Token) -> Udibo::OAuth2::parameters)?, ?max_bytes: Integer) -> void
+    def call: (Hash[String, untyped]) -> untyped
+  end
+end

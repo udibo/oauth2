@@ -14,25 +14,18 @@ example exercises the anonymous path without a network dependency.
 ```ruby
 require "udibo/oauth2"
 
-class NotesEndpoint
-  def initialize(reader)
-    @server = Udibo::OAuth2::ResourceServer.new(token_reader: reader)
-    @scope = Udibo::OAuth2::Scope.parse("notes:read")
-  end
-
-  def call(env)
-    request = Udibo::OAuth2::Rack.request(env, origin: "https://api.example")
-    answer = @server.protect(request, required_scope: @scope) do |token|
-      Udibo::OAuth2::Response.new(status: 200, body: JSON.generate(client: token.client.id),
-                                  headers: [%w[content-type application/json], %w[cache-control no-store]])
-    end
-    Udibo::OAuth2::Rack.response(answer)
-  end
-end
-
 reader = Object.new
 def reader.get_token(_presented) = nil
-status, headers, = NotesEndpoint.new(reader).call("REQUEST_METHOD"=>"GET", "PATH_INFO"=>"/notes")
+server = Udibo::OAuth2::ResourceServer.new(token_reader: reader)
+notes = lambda do |env|
+  token = env.fetch(Udibo::OAuth2::Rack::Protection::TOKEN)
+  [200, { "content-type" => "application/json", "cache-control" => "no-store" },
+   [JSON.generate(client: token.client.id)]]
+end
+protected_notes = Udibo::OAuth2::Rack::Protection.new(
+  notes, server: server, origin: "https://api.example", scope: "notes:read"
+)
+status, headers, = protected_notes.call("REQUEST_METHOD"=>"GET", "PATH_INFO"=>"/notes")
 raise unless status == 401 && headers.key?("www-authenticate")
 ```
 

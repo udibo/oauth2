@@ -9,6 +9,7 @@ target :library do
   library "time"
   library "ipaddr"
   library "socket"
+  library "stringio"
   library "net-http"
   library "openssl"
   library "securerandom"

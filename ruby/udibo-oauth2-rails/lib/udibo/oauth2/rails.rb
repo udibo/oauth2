@@ -127,64 +127,28 @@ module Udibo
             unless (filters.keys - %i[only except if unless prepend]).empty?
               raise ArgumentError, "unknown authorization option"
             end
-            raise ArgumentError, "expected a scope or string" unless scope.nil? || scope.is_a?(String) || scope.is_a?(Scope)
 
-            required = scope && Scope.parse(scope.to_s)
-            # @type var rules: Hash[Symbol, untyped]
-            rules = { roles: roles, org_roles: org_roles, permissions: permissions }.transform_values do |values|
-              unless values.is_a?(Array) && values.all? { |v| v.is_a?(String) && !v.empty? }
-                raise ArgumentError, "invalid claim requirements"
-              end
-
-              values.map { |v| v.dup.freeze }.freeze
-            end
-            rules.reject! { |_, values| values.empty? }
-            unless organization.nil?
-              if organization == :any
-                rules[:organization] = :any
-              elsif organization.is_a?(Hash) && [%i[id], %i[slug]].include?(organization.keys) &&
-                    organization.values.first.is_a?(String)
-                rules[:organization] = organization.transform_values { |v| v.dup.freeze }.freeze
-              else
-                raise ArgumentError, "expected :any, {id: ...} or {slug: ...}"
-              end
-            end
-            raise ArgumentError, "supply a claims resolver" unless claims || rules.empty?
-
-            public_origin = origin.dup.freeze
+            accepted = ->(_) { OAuth2::Rack.response(Response.new(status: 204)) }
+            guard = OAuth2::Rack::Protection.new(accepted, server: server, origin: origin, scope: scope,
+                                                           roles: roles, org_roles: org_roles, permissions: permissions,
+                                                           organization: organization, claims: claims)
             before_action(**filters) do
               # @type self: Udibo::OAuth2::Rails::Controller
-              check_oauth2(server, public_origin, required, rules, claims)
+              check_oauth2(guard)
             end
           end
         end
 
         private
 
-        def check_oauth2(server, origin, scope, rules, claims)
+        def check_oauth2(guard)
           env = request.env
-          input = env["rack.input"]
-          begin
-            input&.rewind
-            message = OAuth2::Rack.request(env, origin: origin)
-          rescue BodyTooLarge
-            raise Udibo::HttpError.new(status: 413)
-          rescue ArgumentError, KeyError
-            raise Udibo::HttpError.new(status: 400)
-          ensure
-            input&.rewind
+          status, fields, body = guard.call(env)
+          if status == 204
+            @oauth_token = env.fetch(OAuth2::Rack::Protection::TOKEN)
+            return
           end
-          result = server.protect(message, required_scope: scope) do |token|
-            unless rules.empty?
-              authorization = Authorization.from_claims(claims.call(token), scope: token.scope)
-              authorization.require!(**rules)
-            end
-            @oauth_token = token
-            Response.new(status: 204)
-          end
-          return if result.status == 204
 
-          status, fields, body = OAuth2::Rack.response(result)
           self.status = status
           fields.each { |name, value| response.set_header(name, value) }
           self.response_body = body

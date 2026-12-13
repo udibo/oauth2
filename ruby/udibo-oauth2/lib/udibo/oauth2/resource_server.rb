@@ -16,7 +16,8 @@ module Udibo
       #   Udibo::OAuth2::ResourceServer.new(token_reader: reader)
       def initialize(token_reader:, realm: DEFAULTS.fetch("realm"), clock: Clock.new,
                      clock_skew: DEFAULTS.fetch("resource_server_clock_skew"), dpop: nil,
-                     max_token_body_bytes: DEFAULTS.fetch("max_token_body_bytes"), error_format: :oauth2)
+                     max_token_body_bytes: DEFAULTS.fetch("max_token_body_bytes"), error_format: :oauth2,
+                     scope_satisfied: nil)
         raise ArgumentError, "missing token reader" unless token_reader
         raise ArgumentError, "invalid clock skew" unless clock_skew.is_a?(Integer) && clock_skew >= 0
         unless max_token_body_bytes.is_a?(Integer) && max_token_body_bytes.positive?
@@ -24,6 +25,7 @@ module Udibo
         end
         raise ArgumentError, "invalid error format" unless %i[oauth2 problem_details].include?(error_format)
 
+        @scope_satisfied = scope_satisfied
         @reader = token_reader
         @clock = clock
         @realm = HttpBoundary.realm(realm).freeze
@@ -68,7 +70,7 @@ module Udibo
         elsif binding
           raise Error.new(code: "invalid_token")
         end
-        if required_scope && !Scope.satisfied?(granted: token.scope, required: required_scope)
+        if required_scope && Scope.satisfied?(granted: token.scope, required: required_scope, &@scope_satisfied) != true
           raise Error.new(code: "insufficient_scope")
         end
 
