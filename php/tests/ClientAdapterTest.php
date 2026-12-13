@@ -357,6 +357,67 @@ final class ClientAdapterTest extends TestCase
         self::assertGreaterThanOrEqual(12, $checked);
     }
 
+    public function testMachineClientNeedsOnlyTokenEndpoint(): void
+    {
+        $this->transport->method('sendRequest')->willReturn(new Response(200, [], '{"access_token":"token","token_type":"Bearer"}'));
+        $client = new DirectClient($this->http, $this->clock, null, 'https://as.test', 'machine', null, new Secret('fixture'), endpoints: ['token' => 'https://as.test/token']);
+        self::assertTrue($client->getClientCredentialsToken()->accessToken->matches('token'));
+        foreach ([fn() => $client->login(),fn() => $client->exchangeAuthorizationCode('https://rp.test/')] as $call) {
+            try {
+                $call();
+                self::fail();
+            } catch (LogicException $failure) {
+                self::assertStringContainsString('Browser login', $failure->getMessage());
+            }
+        }
+    }
+
+    public function testSignedCallbackAgeAndAlgorithmConfiguration(): void
+    {
+        $issuer = 'https://as.test';
+        $storage = new MemoryAuthRequestStorage($this->clock);
+        $client = new DirectClient($this->http, $this->clock, $storage, $issuer, 'rp', 'https://rp.test/login', endpoints: self::FIXED);
+        foreach ([[], ['none'], ['HS256'], [2 => 'ES256']] as $invalid) {
+            $this->refused(fn() => new DirectClient($this->http, $this->clock, null, $issuer, 'rp', null, idTokenAlgorithms: $invalid));
+        }
+        $this->refused(fn() => $client->login(extra: ['max_age' => '-1']));
+        $key = SigningKey::generate();
+        $claims = (object) ['iss' => $issuer,'aud' => 'rp','iat' => 980,'exp' => 1500,'sub' => 'user','auth_time' => 800];
+        $this->transport->method('sendRequest')->willReturnCallback(static function ($request) use ($key, $claims) {
+            $data = (string) $request->getUri() === self::FIXED['jwks'] ? ['keys' => [$key->publicJwk()]]
+                : ['access_token' => 'access','token_type' => 'Bearer','id_token' => $key->sign($claims)->expose()];
+            return new Response(200, [], json_encode($data));
+        });
+        foreach ([null,0,60] as $age) {
+            $login = $client->login(extra: $age === null ? [] : ['max_age' => (string) $age]);
+            $state = $login->state->expose();
+            self::assertSame($age, $storage->get($state)->maxAge);
+            try {
+                $client->callback('https://rp.test/login?code=code&state=' . $state);
+                self::assertNotSame(60, $age);
+            } catch (OAuth2Error $e) {
+                self::assertSame(60, $age);
+                self::assertSame('login_required', $e->error->value);
+            }
+        }
+    }
+
+    public function testNativeIdTokenPolicy(): void
+    {
+        $issuer = 'https://as.test';
+        $create = fn(array $allowed) => new DirectClient($this->http, $this->clock, null, $issuer, 'rp', null, endpoints: ['jwks' => self::FIXED['jwks']], idTokenAlgorithms: $allowed);
+        if (PHP_VERSION_ID < 80400 || OPENSSL_VERSION_NUMBER < 0x30500000) {
+            $this->refused(fn() => $create(['ML-DSA-44']));
+            return;
+        }
+        $key = SigningKey::generate(Udibo\OAuth2\SigningAlgorithm::MlDsa44);
+        $this->transport->method('sendRequest')->willReturnCallback(static fn() => new Response(200, [], json_encode(['keys' => [$key->publicJwk()]])));
+        $jwt = $key->sign((object) ['iss' => $issuer,'aud' => 'rp','iat' => 980,'exp' => 1500,'sub' => 'user']);
+        self::assertSame('user', $create(['ML-DSA-44'])->verifyIdToken($jwt)->sub);
+        $this->expectException(OAuth2Error::class);
+        $this->client()->verifyIdToken($jwt);
+    }
+
     public function testUtf16SessionIdUnits(): void
     {
         $key = json_decode(file_get_contents('../conformance/vectors/jws.json'))->keys->{'es256-a'};

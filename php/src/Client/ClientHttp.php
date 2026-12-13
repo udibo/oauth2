@@ -117,15 +117,23 @@ final readonly class ClientHttp
     /** @internal Try the OpenID document when the authorization-server document cannot be loaded for this issuer. */
     public function discover(string $issuer): \stdClass
     {
-        $base = str_ends_with($issuer, '/') ? $issuer : $issuer . '/';
-        try {
-            $doc = $this->json($this->request('GET', $base . '.well-known/oauth-authorization-server'));
-            DiscoveryPolicy::check(DiscoveryPolicy::key($issuer), $doc);
-        } catch (\Throwable) {
-            $doc = $this->json($this->request('GET', $base . '.well-known/openid-configuration'));
-            DiscoveryPolicy::check(DiscoveryPolicy::key($issuer), $doc);
+        $base = rtrim(self::endpoint($issuer), '/');
+        $paths = [$base . '/.well-known/oauth-authorization-server', $base . '/.well-known/openid-configuration'];
+        $prefix = parse_url($base, PHP_URL_PATH);
+        if (is_string($prefix) && $prefix !== '') {
+            // RFC 8414 section 3 inserts the well-known component before the issuer path.
+            $paths[] = substr($base, 0, -strlen($prefix)) . '/.well-known/oauth-authorization-server' . $prefix;
         }
-        return $doc;
+        foreach ($paths as $url) {
+            try {
+                $doc = $this->json($this->request('GET', $url));
+                DiscoveryPolicy::check(DiscoveryPolicy::key($issuer), $doc);
+                return $doc;
+            } catch (\Throwable $error) {
+                $last = $error;
+            }
+        }
+        throw $last ?? new \LogicException('Missing discovery candidates');
     }
     /** @internal Fetch bounded discovery metadata or signing keys. */
     public function json(#[\SensitiveParameter] RequestInterface $request): \stdClass

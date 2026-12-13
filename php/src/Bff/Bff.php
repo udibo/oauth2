@@ -19,6 +19,9 @@ use Udibo\OAuth2\Store\{Database,ReplayStoreInterface};
  */
 final readonly class Bff implements RequestHandlerInterface
 {
+    /** @var non-empty-list<string> */
+    private array $idTokenAlgorithms;
+
     private const SESSION_COOKIE = 'oauth2_session';
     private const LOGIN_COOKIE = 'oauth2_login_state';
     private DiscoveryCacheInterface $discovery;
@@ -28,6 +31,7 @@ final readonly class Bff implements RequestHandlerInterface
     private LoginParameters $loginParameters;
     /**
      * Bind an issuer and a registered web application to the public origin. Use a separate storage namespace per client.
+     * @param list<string> $idTokenAlgorithms Local allowlist for ID and logout tokens, intersected with discovery metadata.
      * @param array<string,string> $extraParams Fixed authorization parameters. Use a single source for scope and max_age.
      * @param list<string> $forwardedParams Exact login query names the browser may choose. A nonempty
      * forwarded scope replaces the default. Forwarding scope with a pinned max_age requires an ID token.
@@ -72,7 +76,9 @@ final readonly class Bff implements RequestHandlerInterface
         private ?\Closure $onCallbackError = null,
         array $extraParams = [],
         array $forwardedParams = [],
+        array $idTokenAlgorithms = ['RS256','ES256'],
     ) {
+        $this->idTokenAlgorithms = \Udibo\OAuth2\Client\IdTokenVerifier::algorithms($idTokenAlgorithms);
         ClientHttp::endpoint($origin);
         ClientHttp::endpoint($issuer);
         if (str_contains($origin, '?') || parse_url($origin, PHP_URL_PATH) !== null || str_contains($issuer, '?') || $clientId === '' || $clientSecret?->expose() === '' || !self::safe($defaultReturnTo) || $refreshSkewSeconds < 0 || $maxLogoutBytes < 1 || $maxLogoutBytes > 2147483647 || !in_array($sameSite, ['Lax','Strict','None'], true) || (!$secure && $sameSite === 'None') || preg_match('/^x-[a-zA-Z0-9_-]+$/iD', $csrfHeader) !== 1) {
@@ -99,7 +105,7 @@ final readonly class Bff implements RequestHandlerInterface
     }
     private function client(BrowserRequestsInterface $pending): DirectClient
     {
-        return new DirectClient($this->http, $this->clock, $pending, $this->issuer, $this->clientId, $this->origin . $this->paths->callback, $this->clientSecret, cache: $this->discovery, engine: $this->engine, jwksCache: $this->jwksCache, logger: $this->logger);
+        return new DirectClient($this->http, $this->clock, $pending, $this->issuer, $this->clientId, $this->origin . $this->paths->callback, $this->clientSecret, cache: $this->discovery, engine: $this->engine, jwksCache: $this->jwksCache, logger: $this->logger, idTokenAlgorithms: $this->idTokenAlgorithms);
     }
     private static function safe(string $path): bool
     {
@@ -296,13 +302,9 @@ final readonly class Bff implements RequestHandlerInterface
         $legacy = $saved->maxAge === \Udibo\OAuth2\Absent::Value;
         $limit = $legacy ? $this->loginParameters->maxAge : $saved->maxAge;
         if ($limit !== null && ($claims !== null || ($legacy ? $this->loginParameters->scopeForwarded : $saved->scopeForwarded))) {
-            $auth = $claims->auth_time ?? null;
-            if ((!is_int($auth) && !is_float($auth)) || !is_finite($auth)) {
-                return new BffCallbackError(ErrorCode::LoginRequired, 'the ID token has no valid auth_time');
-            }
-            $age = $this->clock->now()->getTimestamp() - $auth;
-            if ($age < -60 || $age > ($limit === 0 ? 600 : $limit) + 60) {
-                return new BffCallbackError(ErrorCode::LoginRequired, 'the ID token does not satisfy the requested authentication age');
+            $problem = \Udibo\OAuth2\Client\IdTokenVerifier::ageError($claims->auth_time ?? null, $limit, $this->clock->now()->getTimestamp());
+            if ($problem !== null) {
+                return new BffCallbackError(ErrorCode::LoginRequired, $problem);
             }
         }
         $user = $this->resolveUser === null ? $claims : ($this->resolveUser)($tokens, $claims);

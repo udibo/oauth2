@@ -7,6 +7,7 @@ tests, the [in-process issuer](testing.md) needs no listening socket.
 2. Supply a fresh, high-entropy IDP_ADMIN_TOKEN through your process
    environment. Keep it out of command history. Use only test credentials.
 3. Start the local server with `vendor/bin/udibo-oauth2 idp dev`.
+   From a source checkout, run `php bin/udibo-oauth2 idp dev` in `php/`.
    Its default address is 127.0.0.1 on port 9000. Keep the loopback binding.
 4. Configure the application to use the issuer printed at startup. Match
    the callback URL exactly, including port and path. Use the config file

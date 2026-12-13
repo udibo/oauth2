@@ -689,3 +689,23 @@ and validation. The metadata test evaluates the full condition matrix in
   On a dedicated kernel only, malformed paths select the configured BFF
   controller without sending a response. The firewall and BFF decide the
   outcome in order (CSRF, session, then path). Valid paths route normally.
+
+### Client configuration and discovery
+
+- Rules 12 and 26. DirectClient records null for an omitted max_age on
+  new logins. It reserves Absent for older records. The token-returning
+  callback checks a verified ID token against that age. The lower-level
+  exchange returns the limit to the application, as it does to the BFF.
+  The TypeScript standalone login can still omit the field entirely.
+- Rules 8 and 26. For an issuer with a path, PHP also tries the RFC 8414
+  location after the two issuer-relative documents the TypeScript client
+  requests. This lets a default OAuth-only ServerServices instance serve
+  a PHP client without enabling OpenID Connect. Every document must match
+  the configured issuer. No shared scenario needs an exception.
+- Pass null for both pending storage and redirect URI for a machine client.
+  A fixed endpoint map can name only the operations the application uses.
+  A missing endpoint fails at use, including a missing JWKS for an ID token.
+- Pin acceptable ID and logout algorithms on DirectClient or Bff. Defaults
+  are RS256 and ES256. An advertised list can only narrow the selection.
+  Opting into ML-DSA requires native support at construction. Cache only
+  public key material, including the AKP public bytes.

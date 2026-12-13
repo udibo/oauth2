@@ -14,7 +14,41 @@ final readonly class IdTokenVerifier
     private const MAX_SID_UNITS = 512;
     private const CLOCK_TOLERANCE_SECONDS = 120;
 
-    public function __construct(private ClientHttp $http, private ClockInterface $clock, private string $issuer, private string $clientId, private ?\Psr\SimpleCache\CacheInterface $cache = null) {}
+    /** @param list<string> $allowed */
+    public function __construct(private ClientHttp $http, private ClockInterface $clock, private string $issuer, private string $clientId, private ?\Psr\SimpleCache\CacheInterface $cache = null, private array $allowed = ['RS256','ES256']) {}
+
+    /**
+     * @param array<array-key,string> $values
+     * @return non-empty-list<string>
+     */
+    public static function algorithms(array $values): array
+    {
+        if ($values === [] || !array_is_list($values)) {
+            throw new \InvalidArgumentException('Expected a nonempty list of ID token algorithms');
+        }
+        $copy = [];
+        foreach ($values as $value) {
+            if (!in_array($value, ['RS256','RS384','RS512','ES256','ES384','ES512','PS256','PS384','PS512','ML-DSA-44','ML-DSA-65','ML-DSA-87'], true)) {
+                throw new \InvalidArgumentException('Unsupported ID token algorithm');
+            }
+            if (str_starts_with($value, 'ML-DSA-') && (PHP_VERSION_ID < 80400 || OPENSSL_VERSION_NUMBER < 0x30500000)) {
+                throw new \InvalidArgumentException('ML-DSA requires PHP 8.4 and OpenSSL 3.5 or newer');
+            }
+            $copy[] = $value;
+        }
+        return $copy;
+    }
+
+    /** Check a verified token's auth_time against a pending login's age limit. */
+    public static function ageError(mixed $auth, int $limit, int $now): ?string
+    {
+        if ((!is_int($auth) && !is_float($auth)) || !is_finite($auth)) {
+            return 'the ID token has no valid auth_time';
+        }
+        $age = $now - $auth;
+        return $age < -60 || $age > ($limit === 0 ? 600 : $limit) + 60
+            ? 'the ID token does not satisfy the requested authentication age' : null;
+    }
 
     /** @param list<string>|null $algorithms
      * @return array{\stdClass,non-empty-string}
@@ -80,7 +114,7 @@ final readonly class IdTokenVerifier
         }
         $header = json_decode(Jwk::decode($segments[0]), depth: 32, flags: JSON_THROW_ON_ERROR);
         if (!$header instanceof \stdClass || !is_string($header->alg ?? null)
-            || !in_array($header->alg, ['RS256','ES256'], true)
+            || !in_array($header->alg, $this->allowed, true)
             || ($algorithms !== null && !in_array($header->alg, $algorithms, true))
             || (property_exists($header, 'typ') && (!is_string($header->typ) || !in_array(strtolower($header->typ), $types, true)))
             || (property_exists($header, 'kid') && !is_string($header->kid))) {
@@ -128,7 +162,7 @@ final readonly class IdTokenVerifier
             if ($claims !== null) {
                 $this->validate($claims, $logout, $instant->getTimestamp());
                 if ($slot !== null && $this->cache !== null) {
-                    $public = array_intersect_key((array) $jwk, array_flip(['kty','kid','alg','use','key_ops','crv','x','y','n','e']));
+                    $public = array_intersect_key((array) $jwk, array_flip(['kty','kid','alg','use','key_ops','crv','x','y','n','e','pub']));
                     $this->cache->set($slot, json_encode(['until' => $instant->getTimestamp() + 300,'key' => $public], JSON_THROW_ON_ERROR), 300);
                 }
                 return $claims;

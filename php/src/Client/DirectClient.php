@@ -15,6 +15,9 @@ use Udibo\OAuth2\Store\{AuthRequestStorageInterface,Database};
  */
 final readonly class DirectClient
 {
+    /** @var non-empty-list<string> */
+    private array $idTokenAlgorithms;
+
     private DiscoveryCacheInterface $cache;
     private ClientAuthentication $authentication;
     private \Random\Randomizer $random;
@@ -24,17 +27,20 @@ final readonly class DirectClient
 
     /**
      * Use discovery or supply fixed endpoints for one expected issuer.
+     * For a machine client pass null for both requests and redirectUri.
+     * Supply only the endpoints you use. A signed ID token always requires JWKS.
      * Use a trusted JWKS cache isolated to this transport policy. Verified keys live for five minutes.
+     * @param list<string> $idTokenAlgorithms Local allowlist for ID and logout tokens, intersected with discovery metadata.
      * @param (\Closure(SessionEvent,?TokenBundle,?ErrorCode):void)|null $onEvent Observe successful exchanges, sign-out and token failures.
-     * @param array{authorization:string,token:string,jwks:string,revocation?:string,introspection?:string,device_authorization?:string,end_session?:string,userinfo?:string}|null $endpoints
+     * @param array{authorization?:string,token?:string,jwks?:string,revocation?:string,introspection?:string,device_authorization?:string,end_session?:string,userinfo?:string}|null $endpoints
      */
     public function __construct(
         private ClientHttp $http,
         private ClockInterface $clock,
-        private AuthRequestStorageInterface $requests,
+        private ?AuthRequestStorageInterface $requests,
         private string $issuer,
         private string $clientId,
-        private string $redirectUri,
+        private ?string $redirectUri,
         #[\SensitiveParameter]
         private ?Secret $clientSecret = null,
         ?ClientAuthentication $authentication = null,
@@ -45,19 +51,23 @@ final readonly class DirectClient
         private ?\Psr\SimpleCache\CacheInterface $jwksCache = null,
         private ?\Closure $onEvent = null,
         private ?\Psr\Log\LoggerInterface $logger = null,
+        array $idTokenAlgorithms = ['RS256','ES256'],
     ) {
+        $this->idTokenAlgorithms = \Udibo\OAuth2\Client\IdTokenVerifier::algorithms($idTokenAlgorithms);
         ClientHttp::endpoint($issuer);
-        if ($clientId === '' || str_contains($issuer, '?') || $redirectUri === '' || str_contains($redirectUri, '#')) {
+        if ($clientId === '' || str_contains($issuer, '?') || ($redirectUri === null) !== ($requests === null)) {
             throw new \InvalidArgumentException('Invalid OAuth client configuration');
         }
         $this->authentication = $authentication ?? ($clientSecret === null ? ClientAuthentication::None : ClientAuthentication::Basic);
         if (($this->authentication === ClientAuthentication::None) !== ($clientSecret === null) || $clientSecret?->expose() === '') {
             throw new \InvalidArgumentException('Client credentials do not match authentication method');
         }
-        ClientHttp::endpoint($redirectUri);
-        foreach (Text::form(explode('?', $redirectUri, 2)[1] ?? '') as [$name]) {
-            if (in_array(strtolower($name), ['code','state','iss','error','error_description','error_uri'], true)) {
-                throw new \InvalidArgumentException('Redirect URI includes a callback field');
+        if ($redirectUri !== null) {
+            ClientHttp::endpoint($redirectUri);
+            foreach (Text::form(explode('?', $redirectUri, 2)[1] ?? '') as [$name]) {
+                if (in_array(strtolower($name), ['code','state','iss','error','error_description','error_uri'], true)) {
+                    throw new \InvalidArgumentException('Redirect URI includes a callback field');
+                }
             }
         }
         $this->endpoints = self::fixed($endpoints);
@@ -73,8 +83,8 @@ final readonly class DirectClient
     {
         $fixed = null;
         if ($endpoints !== null) {
-            if (!isset($endpoints['authorization'],$endpoints['token'],$endpoints['jwks'])) {
-                throw new \InvalidArgumentException('Missing fixed authorization, token or JWKS endpoint');
+            if ($endpoints === []) {
+                throw new \InvalidArgumentException('Supply at least one fixed endpoint');
             }
             $fixed = [];
             foreach ($endpoints as $name => $url) {
@@ -170,7 +180,11 @@ final readonly class DirectClient
      */
     public function login(?Scope $scope = null, array $extra = [], ?string $returnTo = null): LoginRedirect
     {
+        if ($this->redirectUri === null || $this->requests === null) {
+            throw new \LogicException('Browser login requires a redirect URI and pending request storage');
+        }
         self::validateExtras($extra);
+        $maxAge = isset($extra['max_age']) ? Text::nonNegativeInteger($extra['max_age']) ?? throw new \InvalidArgumentException('Invalid max_age') : null;
         $url = $this->endpoint('authorization_endpoint');
         [$base,$query] = explode('?', $url, 2) + [1 => ''];
         $state = Pkce::generateVerifier($this->random);
@@ -188,7 +202,7 @@ final readonly class DirectClient
             $params['scope'] = $text;
         }
         $pairs[] = http_build_query($params + $extra, '', '&', PHP_QUERY_RFC1738);
-        $this->requests->set($state->expose(), new AuthRequestRecord($verifier, $this->clock->now(), $returnTo, $text));
+        $this->requests->set($state->expose(), new AuthRequestRecord($verifier, $this->clock->now(), $returnTo, $text, maxAge: $maxAge));
         return new LoginRedirect(new Secret($base . '?' . implode('&', $pairs)), $state);
     }
 
@@ -196,7 +210,15 @@ final readonly class DirectClient
     public function callback(#[\SensitiveParameter] string $url): TokenBundle
     {
         try {
-            $tokens = $this->exchangeAuthorizationCode($url)->tokens;
+            $exchange = $this->exchangeAuthorizationCode($url);
+            $tokens = $exchange->tokens;
+            if (is_int($exchange->maxAge) && $tokens->idToken !== null) {
+                $claims = json_decode(\Udibo\OAuth2\Crypto\Jwk::decode(explode('.', $tokens->idToken->expose())[1]), flags: JSON_THROW_ON_ERROR);
+                $problem = IdTokenVerifier::ageError($claims instanceof \stdClass ? $claims->auth_time ?? null : null, $exchange->maxAge, $this->clock->now()->getTimestamp());
+                if ($problem !== null) {
+                    throw new OAuth2Error(ErrorCode::LoginRequired, $problem);
+                }
+            }
         } catch (\Throwable $error) {
             $this->notify(SessionEvent::Error, error: $error instanceof OAuth2Error ? $error->error : ErrorCode::ServerError);
             throw $error;
@@ -247,6 +269,9 @@ final readonly class DirectClient
         string $url,
         ?AuthRequestStorageInterface $authRequestStorage = null,
     ): ExchangeResult {
+        if ($this->redirectUri === null || $this->requests === null) {
+            throw new \LogicException('Browser login requires a redirect URI and pending request storage');
+        }
         [$base,$query] = explode('?', $url, 2) + [1 => ''];
         [$target,$configured] = explode('?', $this->redirectUri, 2) + [1 => ''];
         if ($base !== $target || str_contains($url, '#') || ($configured !== '' && !str_starts_with($query, $configured . '&'))) {
@@ -316,7 +341,7 @@ final readonly class DirectClient
             }
             /** @var list<string>|null $algorithms */
             $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
-            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache);
+            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms);
             return $verifier->claims($idToken, $metadata->jwks_uri, $algorithms)[0];
         } catch (\Throwable $cause) {
             throw OAuth2Error::upstream(ErrorCode::ServerError, 'The ID token did not verify.', $cause);
@@ -372,7 +397,7 @@ final readonly class DirectClient
     {
         try {
             $metadata = $this->metadata();
-            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache);
+            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms);
             /** @var list<string>|null $algorithms */
             $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
             if (!is_string($metadata->jwks_uri ?? null)) {
@@ -396,7 +421,7 @@ final readonly class DirectClient
         }
         try {
             try {
-                $this->requests->clear();
+                $this->requests?->clear();
             } finally {
                 $clearSession();
             }
@@ -645,7 +670,7 @@ final readonly class DirectClient
                     }
                     $subject = $expected;
                 }
-                $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache);
+                $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms);
                 $metadata = $this->metadata();
                 if (!is_string($metadata->jwks_uri ?? null)) {
                     throw new \UnexpectedValueException('Missing ID token key set');

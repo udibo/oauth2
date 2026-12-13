@@ -55,6 +55,9 @@ final class ServerAdapterTest extends TestCase
         foreach (Yaml::parseFile('../spec/exchange.yaml')['outcomes'] as $row) {
             foreach ($row['grants'] as $grant => $expected) {
                 yield $grant . ' ' . $row['outcome'] => [$grant,$row['outcome'],$expected,false];
+                if ($row['outcome'] === 'failed_other') {
+                    yield "$grant committed before failure" => [$grant,$row['outcome'],$expected,false,true];
+                }
                 if ($expected['replay_check'] === 'lost_consume') {
                     yield $grant . ' lost ' . $row['outcome'] => [$grant,$row['outcome'],$expected,true];
                 }
@@ -63,7 +66,7 @@ final class ServerAdapterTest extends TestCase
     }
 
     #[DataProvider('outcomes')]
-    public function testStoreOutcome(string $grant, string $outcome, array $expected, bool $lost): void
+    public function testStoreOutcome(string $grant, string $outcome, array $expected, bool $lost, bool $committed = false): void
     {
         $device = $grant === 'device_code';
         $type = $device ? GrantType::DeviceCode : GrantType::AuthorizationCode;
@@ -75,13 +78,18 @@ final class ServerAdapterTest extends TestCase
         $auth = new AuthenticationContext($this->clock->now());
         if ($device) {
             $record = new DeviceAuthorization($raw, new Secret('user'), $expiry, $this->client, 5, authorized: true, user: $this->user);
-            $pending->expects(self::exactly($attempts))->method('getByDeviceCode')->willReturn($record);
-            $pending->expects(self::exactly($attempts))->method('updateLastPolled')->willReturn($record);
+            $polls = $attempts === 2 ? 3 : 1;
+            $pending->expects(self::exactly($polls))->method('getByDeviceCode')->willReturnCallback(static function () use (&$record) {
+                return $record;
+            });
+            $pending->expects(self::exactly($polls))->method('updateLastPolled')->willReturnCallback(function ($key, $interval) use (&$record, $raw, $expiry) {
+                return $record = new DeviceAuthorization($raw, new Secret('user'), $expiry, $this->client, $interval, authorized: true, user: $this->user, lastPolled: $this->clock->now());
+            });
             $services = $this->services(tokens: $store, devices: $pending);
         } else {
             $code = new AuthorizationCode($raw, $expiry, $this->client, $this->user, new Scope('openid read'), authenticationContext: $auth);
             $pending->expects(self::exactly($attempts))->method('get')->willReturn($code);
-            $store->expects(($lost || $expected['replay_check'] === true) ? self::once() : self::never())->method('revokeCode')->willReturn(true);
+            $store->expects(($lost || $committed || $expected['replay_check'] === true) ? self::once() : self::never())->method('revokeCode')->willReturn(true);
             $calls = 0;
             $services = $this->services(
                 tokens: $store,
@@ -98,10 +106,10 @@ final class ServerAdapterTest extends TestCase
         $pending->expects($expected['consume'] ? self::once() : self::never())->method('revoke')->willReturn(!$lost);
         $error = new OAuth2Error(str_contains($outcome, 'server_error') ? ErrorCode::ServerError : ErrorCode::InvalidScope);
         $tried = false;
-        $store->expects(self::exactly($attempts))->method($device ? 'exchangeDeviceCode' : 'exchangeCode')->willReturnCallback(static function ($value, $record, $token) use ($outcome, $error, $auth, $device, &$tried) {
+        $store->expects(self::exactly($attempts))->method($device ? 'exchangeDeviceCode' : 'exchangeCode')->willReturnCallback(static function ($value, $record, $token) use ($outcome, $error, $auth, $device, &$tried, $committed) {
             self::assertSame('presented', $value);
             if ($tried) {
-                return new Exchanged($token);
+                return $committed ? Claimed::AlreadyUsed : new Exchanged($token);
             }
             $tried = true;
             return match ($outcome) {
@@ -123,14 +131,29 @@ final class ServerAdapterTest extends TestCase
         }
         self::assertStringNotContainsString('private detail', json_encode($answer, JSON_THROW_ON_ERROR));
         if ($attempts === 2) {
-            $this->clock->advance(5);
+            if ($device) {
+                [$status,$answer] = $this->post($services, $fields);
+                self::assertSame(400, $status);
+                self::assertSame('slow_down', $answer->error);
+                $this->clock->advance(10);
+            }
             [$status,$answer] = $this->post($services, $fields);
-            self::assertSame(200, $status);
-            self::assertTrue(isset($answer->access_token));
+            self::assertSame($committed ? 400 : 200, $status);
+            self::assertSame(!$committed, isset($answer->access_token));
+            self::assertSame($committed ? 'invalid_grant' : null, $answer->error ?? null);
         }
         if (!$device) {
             self::assertSame($attempts, $calls);
         }
+    }
+
+    public function testIssuerPathWithOAuthMetadataOnly(): void
+    {
+        $services = $this->services();
+        $server = new AuthorizationServer($services, $this->http, $this->http);
+        $transport = new Udibo\OAuth2\Testing\InProcessIssuer(self::ISSUER, $server, $this->http, $services->endpoints);
+        $client = new Udibo\OAuth2\Client\ClientHttp($transport, $this->http, $this->http);
+        self::assertSame(self::ISSUER, $client->discover(self::ISSUER)->issuer);
     }
 
     private static function key(): stdClass
