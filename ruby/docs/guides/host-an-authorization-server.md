@@ -166,3 +166,27 @@ Use `resource_indicators:` for a fixed array of allowed resource URIs or
 `scope:` and `grant_type:` keywords. The policy must explicitly return true,
 including for an absent resource. Code redemption and refresh preserve the
 original resource binding.
+
+## OpenID Connect claims and size limits
+
+Set `require_oidc: true` to reject startup without a signing key provider.
+The `claims:` callable receives the user, granted scope and authentication
+context. Return a hash with string keys. Release only claims appropriate
+to the scope. The server sets the subject from the user id. Use the
+recorded authentication methods when the application needs to report them.
+
+```ruby
+claims = lambda do |user, scope, context|
+  result = {}
+  result["name"] = user.name if scope&.include?("profile")
+  result["amr"] = context["amr"] if context && context["amr"]
+  result
+end
+person = Data.define(:name).new("Alex")
+raise unless claims.call(person, nil, { "amr" => ["pwd"] }) == { "amr" => ["pwd"] }
+```
+
+The default `max_id_token_bytes` is 3900. If a signed ID token exceeds
+the limit, initial issuance fails before the store commit. A refresh
+omits the oversized ID token and logs the omission. Pass a standard
+Ruby logger with `logger:` to collect these messages.

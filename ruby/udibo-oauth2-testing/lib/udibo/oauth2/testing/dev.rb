@@ -195,10 +195,11 @@ module Udibo
             grants
           end
 
-          def claims(user, scope)
-            user.claims.reject do |key, _|
+          def claims(user, scope, context = nil)
+            fields = user.claims.reject do |key, _|
               CLAIMS.any? { |name, fields| fields.include?(key) && !scope&.include?(name) }
             end
+            context ? fields.merge(context.slice("amr")) : fields
           end
 
           def cookie(name, value, age)

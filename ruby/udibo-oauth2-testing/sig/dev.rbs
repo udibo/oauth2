@@ -30,7 +30,7 @@ module Udibo::OAuth2::Testing
       def signing_keys: (untyped, untyped) -> (Udibo::OAuth2::_SigningKeyProvider)
       def seed_users: (untyped) -> Array[String]
       def register: (Udibo::OAuth2::Testing::MemoryClientService, untyped) -> Array[String]
-      def claims: (untyped, Udibo::OAuth2::Scope?) -> Hash[String,untyped]
+      def claims: (untyped, Udibo::OAuth2::Scope?, ?Udibo::OAuth2::parameters?) -> Hash[String,untyped]
       def cookie: (String, String, Integer) -> [String,String]
       def handle: (Udibo::OAuth2::Request) -> Udibo::OAuth2::Response
       def logout_page: (Udibo::OAuth2::Request, Udibo::OAuth2::Response) -> Udibo::OAuth2::Response

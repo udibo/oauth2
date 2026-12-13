@@ -59,7 +59,10 @@ module Udibo
       #   Udibo::OAuth2::AuthorizationServer.new(issuer: "https://issuer.example", clients: clients,
       #     tokens: tokens, client_credentials: true)
       def initialize(issuer:, clients:, tokens:, scopes: nil, users: nil, codes: nil, login: nil, logout: nil,
-                     end_session: nil,
+                     end_session: nil, require_oidc: false, logger: nil,
+                     max_id_token_bytes: DEFAULTS.fetch("max_id_token_bytes"),
+                     max_body_bytes: DEFAULTS.fetch("max_request_body_bytes"),
+                     max_token_body_bytes: DEFAULTS.fetch("max_token_body_bytes"),
                      on_token_reuse: nil, on_rotated_out_revocation: nil, on_code_reuse: nil, replay_grace_seconds: 0,
                      consent: nil, clock: Clock.new, policy: nil, generator: nil, signing_keys: [],
                      access_token_claims: nil,
@@ -115,6 +118,17 @@ module Udibo
                 else
                   signing_keys
                 end
+        unless [true, false].include?(require_oidc) && (!require_oidc || @keys)
+          raise ArgumentError, "require_oidc needs signing keys"
+        end
+        unless (max_id_token_bytes.is_a?(Integer) || max_id_token_bytes.is_a?(Float)) && max_id_token_bytes.positive?
+          raise ArgumentError, "invalid ID token budget"
+        end
+        raise ArgumentError, "invalid request limit" unless max_body_bytes.is_a?(Integer) && max_body_bytes.positive?
+
+        @logger = logger
+        @id_limit = max_id_token_bytes
+        @body_limit = max_body_bytes
         @generator = generator
         @opaque = TokenGenerator.new
         # @type var services: Hash[Symbol, untyped]
@@ -179,7 +193,8 @@ module Udibo
         end
         @extra = extra_grants.dup.freeze
         @grants.freeze
-        @resource = ResourceServer.new(token_reader: tokens, clock: clock, realm: realm, dpop: dpop)
+        @resource = ResourceServer.new(token_reader: tokens, clock: clock, realm: realm, dpop: dpop,
+                                       max_token_body_bytes: max_token_body_bytes)
       rescue NameError => e
         raise ArgumentError, "missing token store operation #{e.name}"
       end
@@ -210,6 +225,10 @@ module Udibo
         methods = endpoint.fetch("methods")
         return Response.new(status: 405, headers: [["allow", methods.join(", ")]]) unless methods.include?(request.method)
 
+        if request.method == "POST" && request.body.bytesize > @body_limit
+          return HttpBoundary.failure(Error.new(code: "invalid_request"), status_override: 413)
+        end
+
         reject!("not_found") unless @keys || !%w[oidcMetadata userinfo jwks endSession].include?(name)
         case name
         when "metadata", "oidcMetadata" then HttpBoundary.json(metadata, cache: DEFAULTS.fetch("discovery_cache_control"),
@@ -225,7 +244,7 @@ module Udibo
           params = if request.method == "GET"
                      HttpBoundary.parameters(uri.query.to_s)
                    else
-                     HttpBoundary.form(request, DEFAULTS.fetch("max_request_body_bytes"))
+                     HttpBoundary.form(request, @body_limit)
                    end
           return end_session(request, params) if name == "endSession"
           return authorize(params) if name == "authorization"
@@ -278,7 +297,7 @@ module Udibo
       #   client, method = server.authenticate_client(request)
       #   raise unless client.id == "app" && method == "none"
       def authenticate_client(request)
-        authenticate(request, HttpBoundary.form(request, DEFAULTS.fetch("max_request_body_bytes")))
+        authenticate(request, HttpBoundary.form(request, @body_limit))
       rescue StandardError => e
         raise Error.at_boundary(e)
       end
@@ -417,7 +436,7 @@ module Udibo
         reject!("invalid_target") if source && resource && resource != source.resource
         check_resource(client, user, resource, scope, grant) if grant == "client_credentials" || @extra.key?(grant)
         token = build_token(data, source, grant, jkt, resource || source&.resource, source&.actor)
-        response = token_response(token, code&.nonce)
+        response = token_response(token, code&.nonce, refreshing: !current.nil?)
         if code || device
           saved = exchange(client, params, token, code, device)
           unless saved.equal?(token)
@@ -477,7 +496,16 @@ module Udibo
       def notify(observer, **event)
         observer&.call(event.freeze)
       rescue StandardError
-        # An observation cannot change the result of a completed revocation.
+        log_failure("OAuth observer failed after committed state change")
+      end
+
+      def log_failure(message)
+        if (logger = @logger)
+          logger.error(message)
+        else
+          warn message
+        end
+      rescue StandardError
         nil
       end
 
@@ -523,27 +551,34 @@ module Udibo
         )
       end
 
-      def token_response(token, nonce)
+      def token_response(token, nonce, refreshing: false)
         # @type var result: parameters
         result = { "access_token" => token.access_token.expose, "token_type" => token.confirmation ? "DPoP" : "Bearer" }
         result["issued_token_type"] = ACCESS if token.exchanged_from
         result["expires_in"] = (token.access_token_expires_at - @clock.now).floor if token.access_token_expires_at
         result["scope"] = token.scope.to_s if token.scope&.any?
         result["refresh_token"] = token.refresh_token.expose if token.is_a?(RefreshToken)
-        if !token.exchanged_from && token.user && token.scope&.include?("openid")
+        if @keys && !token.exchanged_from && token.user && token.scope&.include?("openid")
           # @type var registered: untyped
           registered = token.client
           alg = registered.id_token_signed_response_alg
           key = @keys&.signing_key(alg)
           reject!("server_error") unless key
           now = @clock.now.to_i
-          claims = user_claims(token).merge(token.authentication_context || {}).merge(
+          context = token.authentication_context || {}
+          claims = user_claims(token).except("auth_time", "acr", "nonce").merge(context.slice("auth_time", "acr")).merge(
             "iss" => @issuer, "aud" => token.client.id, "sub" => token.user&.id, "iat" => now,
             "exp" => now + DEFAULTS.fetch("access_token_lifetime")
           )
           claims["nonce"] = nonce if nonce
-          result["id_token"] = key.sign(claims).expose
-          reject!("server_error") if result["id_token"].bytesize > DEFAULTS.fetch("max_id_token_bytes")
+          signed = key.sign(claims)
+          if signed.expose.bytesize <= @id_limit
+            result["id_token"] = signed.expose
+          elsif refreshing
+            log_failure("ID token omitted from refresh response because it exceeded max_id_token_bytes")
+          else
+            reject!("server_error")
+          end
         end
         HttpBoundary.json(result)
       end
@@ -551,7 +586,9 @@ module Udibo
       def user_claims(token)
         # @type var fields: parameters
         fields = {}
-        fields = @claims.call(token.user, token.scope) if @claims
+        fields = @claims.call(token.user, token.scope, token.authentication_context) if @claims
+        raise TypeError, "expected string-keyed claims" unless fields.is_a?(Hash) && fields.keys.all?(String)
+
         fields = fields.except("act")
         fields["act"] = token.actor if token.actor
         fields.merge("sub" => token.user&.id)
