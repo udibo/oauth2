@@ -10,7 +10,8 @@ module Udibo::OAuth2::Testing::Contracts
   def self.distinct?: (untyped, untyped) -> bool
   def self.token_policy: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, ?scope: Udibo::OAuth2::Scope, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_TokenPolicy } -> cases
   def self.token_generator: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, ?scope: Udibo::OAuth2::Scope, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_TokenGenerator } -> cases
-  def self.race: () { () -> bool } -> Array[bool]
+  def self.dpop_replay_store: (?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_DpopReplayStore } -> cases
+  def self.race: (?count: Integer) { () -> bool } -> Array[bool]
   def self.discovery_cache: () { () -> Udibo::OAuth2::_DiscoveryCache } -> cases
   def self.minitest: (untyped, cases) -> void
   def self.rspec: (untyped, cases) -> void

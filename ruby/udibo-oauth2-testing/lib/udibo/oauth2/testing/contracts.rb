@@ -148,10 +148,10 @@ module Udibo
           end
         end
 
-        def self.race(&)
+        def self.race(count: 8, &)
           ready = Queue.new
           start = Queue.new
-          workers = Array.new(8) do
+          workers = Array.new(count) do
             Thread.new do
               ready << true
               start.pop
@@ -166,6 +166,29 @@ module Udibo
           workers&.each(&:join)
         end
         private_class_method :race
+
+        # Check atomic proof consumption against a fresh store per case.
+        # @example
+        #   Udibo::OAuth2::Testing::Contracts.dpop_replay_store { Udibo::OAuth2::MemoryDpopReplayStore.new }
+        def self.dpop_replay_store(clock: Clock.new, &)
+          checks = {
+            "[contract:dpop-replay-store/spends-key-once]" => lambda do |store|
+              store.spend("jkt:jti-1", expires_at: clock.now + 60) &&
+                store.spend("jkt:jti-1", expires_at: clock.now + 60) == false
+            end,
+            "[contract:dpop-replay-store/spends-distinct-keys-independently]" => lambda do |store|
+              %w[jkt:jti-1 jkt:jti-2 other:jti-1].all? { |key| store.spend(key, expires_at: clock.now + 60) }
+            end,
+            "[contract:dpop-replay-store/lets-exactly-concurrent-spends-key]" => lambda do |store|
+              race(count: 16) { store.spend("jkt:race", expires_at: clock.now + 60) }.count(true) == 1
+            end,
+            "[contract:dpop-replay-store/spends-key-again-once-record]" => lambda do |store|
+              store.spend("jkt:expired", expires_at: clock.now - 1) &&
+                store.spend("jkt:expired", expires_at: clock.now + 60)
+            end
+          }
+          checked_cases(checks, &)
+        end
 
         # Check a cache that coalesces concurrent loads for the same issuer.
         # @example
