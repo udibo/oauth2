@@ -192,16 +192,16 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaultsOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | IAuthorizationCodeService<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | Pending |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | Pending |
-| `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | Pending |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | DeviceAuthorizationKey |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | IDeviceAuthorizationService<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | DeviceAuthorizationKey.From |
 | `@udibo/oauth2/server/authorization` | `UserService` | IUserService<TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCode` | AuthorizationCode<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | Pending |
 | `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | Pending |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | Pending |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | DeviceAuthorization<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | Pending |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | Pending |
 | `@udibo/oauth2/server/authorization` | `ErrorResponse` | Pending |
@@ -724,7 +724,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing` | `MemoryAuthorizationCodeServiceOptions` | Pending |
 | `@udibo/oauth2/testing` | `MemoryClientService` | Testing.MemoryClientService<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryClientServiceOptions` | Pending |
-| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationService` | Pending |
+| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationService` | Testing.MemoryDeviceAuthorizationService<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationServiceOptions` | Pending |
 | `@udibo/oauth2/testing` | `MemoryTokenStore` | Pending |
 | `@udibo/oauth2/testing` | `MemoryTokenStoreOptions` | Pending |
