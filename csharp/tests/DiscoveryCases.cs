@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Udibo.OAuth2.Testing;
 using Udibo.OAuth2.Testing.Contracts;
+using Udibo.OAuth2.Testing.Xunit;
 using Xunit;
 using YamlDotNet.RepresentationModel;
 
@@ -17,28 +18,28 @@ public sealed class DiscoveryCases
                 var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds(1700000000));
                 var store = new MemoryAuthRequestStorage(clock, shared: shared);
                 return Task.FromResult(new AuthRequestFixture(new(store), ct => Task.FromResult(new AuthRequestHandle(store.OpenHandle())), clock));
-            }, shared)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + (shared ? " shared" : " private"));
+            }, shared)) yield return ContractAdapter.Row(test, (shared ? " shared" : " private"));
         }
-        foreach (var single in new[] { false, true }) foreach (var test in OtpContracts.Cases(_ => Task.FromResult(new OtpFixture(new Identity.MemoryOtpStore(single), new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1)))), single)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + (single ? " single" : " multiple"));
-        foreach (var test in SessionStoreContracts.Cases((clock, _, _) => Task.FromResult(new SessionStoreFixture(new MemorySessionStore(clock))), locking: true)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + " memory");
-        foreach (var test in SessionStoreContracts.Cases((clock, age, _) => { var store = new EncryptedCookieSessionStore(new("test-session-key-material"), clock: clock, maxAge: age); return Task.FromResult(new SessionStoreFixture(store, () => { store.Dispose(); return Task.CompletedTask; })); }, stateless: true, bounded: true)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + " cookie");
-        foreach (var test in PasskeyContracts.Credentials(_ => Task.FromResult(new PasskeyFixture<Identity.IPasskeyStore>(new Identity.MemoryPasskeyStore(), TimeProvider.System))).Concat(PasskeyContracts.Challenges(_ => Task.FromResult(new PasskeyFixture<Identity.IPasskeyChallengeStore>(new Identity.MemoryPasskeyChallengeStore(), TimeProvider.System))))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
-        foreach (var test in MfaContracts.Cases(_ => Task.FromResult(new MfaFixture(new Identity.MemoryMfaStore())))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
-        foreach (var test in TokenFlowContracts.Cases(_ => Task.FromResult(new TokenFlowFixture(new Identity.MemoryTokenFlowStore(), new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1)))))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
-        foreach (var test in IdentitySessionContracts.Revocation(AccountSessions.CreateAsync).Concat(IdentitySessionContracts.Listing(AccountSessions.CreateAsync))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
-        foreach (var test in IdentityControl.AccountCases()) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
-        foreach (var test in RateLimitContracts.Cases(_ => Task.FromResult(new RateLimitFixture(new Identity.MemoryRateLimitStore(), new ManualClock(DateTimeOffset.UnixEpoch)) { Tolerance = TimeSpan.Zero }))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
-        foreach (var test in LockoutContracts.Cases(_ => { var clock = new ManualClock(DateTimeOffset.UnixEpoch); return Task.FromResult(new LockoutFixture(new Identity.MemoryLockoutStore(clock), clock)); })) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
+        foreach (var single in new[] { false, true }) foreach (var test in OtpContracts.Cases(_ => Task.FromResult(new OtpFixture(new Identity.MemoryOtpStore(single), new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1)))), single)) yield return ContractAdapter.Row(test, (single ? " single" : " multiple"));
+        foreach (var test in SessionStoreContracts.Cases((clock, _, _) => Task.FromResult(new SessionStoreFixture(new MemorySessionStore(clock))), locking: true)) yield return ContractAdapter.Row(test, " memory");
+        foreach (var test in SessionStoreContracts.Cases((clock, age, _) => { var store = new EncryptedCookieSessionStore(new("test-session-key-material"), clock: clock, maxAge: age); return Task.FromResult(new SessionStoreFixture(store, () => { store.Dispose(); return Task.CompletedTask; })); }, stateless: true, bounded: true)) yield return ContractAdapter.Row(test, " cookie");
+        foreach (var test in PasskeyContracts.Credentials(_ => Task.FromResult(new PasskeyFixture<Identity.IPasskeyStore>(new Identity.MemoryPasskeyStore(), TimeProvider.System))).Concat(PasskeyContracts.Challenges(_ => Task.FromResult(new PasskeyFixture<Identity.IPasskeyChallengeStore>(new Identity.MemoryPasskeyChallengeStore(), TimeProvider.System))))) yield return ContractAdapter.Row(test);
+        foreach (var test in MfaContracts.Cases(_ => Task.FromResult(new MfaFixture(new Identity.MemoryMfaStore())))) yield return ContractAdapter.Row(test);
+        foreach (var test in TokenFlowContracts.Cases(_ => Task.FromResult(new TokenFlowFixture(new Identity.MemoryTokenFlowStore(), new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1)))))) yield return ContractAdapter.Row(test);
+        foreach (var test in IdentitySessionContracts.Revocation(AccountSessions.CreateAsync).Concat(IdentitySessionContracts.Listing(AccountSessions.CreateAsync))) yield return ContractAdapter.Row(test);
+        foreach (var test in IdentityControl.AccountCases()) yield return ContractAdapter.Row(test);
+        foreach (var test in RateLimitContracts.Cases(_ => Task.FromResult(new RateLimitFixture(new Identity.MemoryRateLimitStore(), new ManualClock(DateTimeOffset.UnixEpoch)) { Tolerance = TimeSpan.Zero }))) yield return ContractAdapter.Row(test);
+        foreach (var test in LockoutContracts.Cases(_ => { var clock = new ManualClock(DateTimeOffset.UnixEpoch); return Task.FromResult(new LockoutFixture(new Identity.MemoryLockoutStore(clock), clock)); })) yield return ContractAdapter.Row(test);
         foreach (var test in DpopReplayContracts.Cases(_ =>
         {
             var clock = new ManualClock(DateTimeOffset.UnixEpoch);
             return Task.FromResult(new DpopReplayFixture(new MemoryDpopReplayStore(clock), clock));
-        })) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
-        foreach (var test in AccountCases.Cases()) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
+        })) yield return ContractAdapter.Row(test);
+        foreach (var test in AccountCases.Cases()) yield return ContractAdapter.Row(test);
         foreach (var test in DiscoveryCacheContracts.Cases(() => new MemoryDiscoveryCache()))
-            yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
+            yield return ContractAdapter.Row(test);
         foreach (var test in DiscoveryCacheContracts.Cases(() => new IndependentCache(), false))
-            yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + " independent");
+            yield return ContractAdapter.Row(test, " independent");
     }
 
     [Theory(DisableDiscoveryEnumeration = true)]
@@ -47,8 +48,7 @@ public sealed class DiscoveryCases
     {
         ArgumentNullException.ThrowIfNull(test);
         Assert.Equal(test.Id, test.ToString());
-        if (test.SkipReason is { } reason) Assert.Skip(reason);
-        await test.RunAsync(TestContext.Current.CancellationToken);
+        await ContractAdapter.RunAsync(test);
     }
 
     [Fact]

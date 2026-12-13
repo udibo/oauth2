@@ -6,7 +6,8 @@ cp .feed/Udibo.HttpError.*.nupkg artifacts/
 cp .packages/bouncycastle.cryptography/*/*.nupkg artifacts/
 cp .packages/microsoft.extensions.{logging,dependencyinjection}.abstractions/*/*.nupkg artifacts/
 consumer=$(mktemp -d)
-cd "$consumer"
+mkdir "$consumer/app"
+cd "$consumer/app"
 export NUGET_PACKAGES="$consumer/packages"
 cp "$root/global.json" .
 dotnet new web --framework net10.0 --no-restore
