@@ -352,7 +352,7 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
         bool common = code == ErrorCode.InvalidRequest || code == ErrorCode.InvalidToken || code == ErrorCode.InsufficientScope;
         var bearer = $"Bearer realm=\"{realm}\"" + (common ? details : "") + suffix;
         if (settings.ProofVerifier == null) return bearer;
-        return bearer + $", DPoP realm=\"{realm}\", algs=\"ES256\"" + (common || code == ErrorCode.InvalidDPoPProof || code == ErrorCode.UseDPoPNonce ? details : "") + suffix;
+        return bearer + $", DPoP realm=\"{realm}\", algs=\"{DpopKey.Algorithm}\"" + (common || code == ErrorCode.InvalidDPoPProof || code == ErrorCode.UseDPoPNonce ? details : "") + suffix;
     }
 
     /// <summary>Maps a caught authentication failure to the configured response, propagating request cancellation.</summary>

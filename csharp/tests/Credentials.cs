@@ -16,6 +16,18 @@ public sealed class Credentials
         JsonDocument.Parse(Replay.Load("vectors", name));
 
     [Fact]
+    public void RandomTokensStayWrappedUntilExplicitlyRead()
+    {
+        var generated = Secret.RandomToken();
+        Assert.Equal(Secret.Placeholder, generated.ToString());
+        Assert.Equal(32, System.Buffers.Text.Base64Url.DecodeFromChars(generated.Expose()).Length);
+        Assert.Equal(16, System.Buffers.Text.Base64Url.DecodeFromChars(Secret.RandomToken(16).Expose()).Length);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Secret.RandomToken(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Secret.RandomToken(65537));
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(generated.Expose()))), generated.Sha256Hash());
+    }
+
+    [Fact]
     public void BasicVectors()
     {
         using var data = Load("basic-auth.json");

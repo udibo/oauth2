@@ -1743,3 +1743,6 @@ static Udibo.OAuth2.ClientTokenSizes.operator !=(Udibo.OAuth2.ClientTokenSizes? 
 static Udibo.OAuth2.ClientTokenSizes.operator ==(Udibo.OAuth2.ClientTokenSizes? left, Udibo.OAuth2.ClientTokenSizes? right) -> bool
 static Udibo.OAuth2.TokenSize.operator !=(Udibo.OAuth2.TokenSize? left, Udibo.OAuth2.TokenSize? right) -> bool
 static Udibo.OAuth2.TokenSize.operator ==(Udibo.OAuth2.TokenSize? left, Udibo.OAuth2.TokenSize? right) -> bool
+Udibo.OAuth2.Secret.Sha256Hash() -> string!
+const Udibo.OAuth2.DpopKey.Algorithm = "ES256" -> string!
+static Udibo.OAuth2.Secret.RandomToken(int byteCount = 32) -> Udibo.OAuth2.Secret!

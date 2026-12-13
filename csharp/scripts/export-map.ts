@@ -563,6 +563,16 @@ for (const name of ["ServedBy", "UncheckedServices"])
 for (const name of ["BffClient", "BffClientOptions"])
   platform.set(name, "Browser-side BFF client for JavaScript applications.");
 platform.set("PrivateNetworkRefusedError", "PublicNetwork refuses the connection with System.Net.Http.HttpRequestException.");
+for (const [name, member] of Object.entries({
+  randomToken: "Secret.RandomToken",
+  sha256Hash: "Secret.Sha256Hash",
+  DPOP_SIGNING_ALGORITHMS: "DpopKey.Algorithm",
+  PBKDF2_SHA256: "Identity.PasswordIdentityService.Algorithm",
+  LEGACY_PBKDF2_ITERATIONS: "Identity.PasswordIdentityService.LegacyIterations",
+  SIGN_IN_LINK_BINDING_PARAM: "Identity.SignInLinkBinding.Parameter",
+  APPLE_AUDIENCE: "Identity.AppleClientSecretOptions.Audience",
+  APPLE_CLIENT_SECRET_MAX_TTL_SECONDS: "Identity.AppleClientSecretOptions.MaxLifetimeSeconds",
+})) members.set(name, member);
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

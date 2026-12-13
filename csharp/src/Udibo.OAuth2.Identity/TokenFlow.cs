@@ -1,6 +1,3 @@
-using System.Buffers.Text;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json.Nodes;
 
 namespace Udibo.OAuth2.Identity;
@@ -175,9 +172,9 @@ public sealed class TokenFlowService
         ArgumentException.ThrowIfNullOrEmpty(purpose.Value);
         ArgumentException.ThrowIfNullOrEmpty(subject);
         cancellationToken.ThrowIfCancellationRequested();
-        var token = new Secret(Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32)));
+        var token = Secret.RandomToken();
         var now = clock.GetUtcNow();
-        var record = new TokenFlowRecord { TokenHash = Hash(token), Purpose = purpose, Subject = subject, CreatedAt = now, ExpiresAt = now + lifetime, Data = data?.DeepClone().AsObject() };
+        var record = new TokenFlowRecord { TokenHash = token.Sha256Hash(), Purpose = purpose, Subject = subject, CreatedAt = now, ExpiresAt = now + lifetime, Data = data?.DeepClone().AsObject() };
         if (invalidateExisting) await store.ReplacePendingAsync(record, cancellationToken).ConfigureAwait(false);
         else await store.SaveAsync(record, cancellationToken).ConfigureAwait(false);
         return new(token, record.ExpiresAt);
@@ -201,7 +198,7 @@ public sealed class TokenFlowService
         ArgumentException.ThrowIfNullOrEmpty(purpose.Value);
         cancellationToken.ThrowIfCancellationRequested();
         if (token.Expose().Length == 0) return new TokenStatus.Invalid();
-        string hash = Hash(token);
+        string hash = token.Sha256Hash();
         var record = await store.GetAsync(hash, cancellationToken).ConfigureAwait(false);
         if (record == null || record.Purpose != purpose || record.TokenHash != hash || string.IsNullOrEmpty(record.Subject)) return new TokenStatus.Invalid();
         if (record.ConsumedAt != null) return new TokenStatus.Consumed();
@@ -209,11 +206,5 @@ public sealed class TokenFlowService
         if (record.ExpiresAt.ToUnixTimeMilliseconds() <= now.ToUnixTimeMilliseconds()) return new TokenStatus.Expired();
         if (consume && !await store.MarkConsumedAsync(hash, now, cancellationToken).ConfigureAwait(false)) return new TokenStatus.Consumed();
         return new TokenStatus.Valid(record.Subject, record.Data?.DeepClone().AsObject());
-    }
-    private static string Hash(Secret token)
-    {
-        var bytes = Encoding.UTF8.GetBytes(token.Expose());
-        try { return Convert.ToHexStringLower(SHA256.HashData(bytes)); }
-        finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 }

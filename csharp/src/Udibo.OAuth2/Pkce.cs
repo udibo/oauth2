@@ -16,7 +16,7 @@ public static class Pkce
     public static string GenerateState() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 
     /// <summary>Generates a verifier with 256 bits of entropy.</summary>
-    public static Secret GenerateVerifier() => new(Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32)));
+    public static Secret GenerateVerifier() => Secret.RandomToken();
 
     /// <summary>Checks the verifier length and unreserved ASCII alphabet.</summary>
     public static bool IsValidVerifier(string? text) =>

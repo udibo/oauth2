@@ -137,3 +137,4 @@ govern this port. The table includes platform divergences.
 | Pkce.GenerateState (divergence, #728) | Preserve the 256-bit random base64url state already used by DirectClient. State is opaque and the protocol does not require a UUID. |
 | DirectClient.IntrospectAsync returns a detached JsonElement and requires a boolean active member | Callers can read issuer-specific claims without model binding or a JsonDocument lifetime. Rejecting malformed activity flags follows RFC 7662 and avoids truthiness conversions. |
 | ClientTokenSizes.Check encodes the JOSE header and claims and adds the exact signature length | Every supported algorithm uses a fixed signature size for a given key. Registration checks can predict compact byte counts without issuing usable tokens. |
+| Secret.RandomToken accepts 1 to 65,536 random bytes and returns Secret | Empty credentials are unusable. The upper bound matches the Web Crypto limit and the default of 32 bytes matches the reference. |
