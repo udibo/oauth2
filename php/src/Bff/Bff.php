@@ -25,8 +25,13 @@ final readonly class Bff implements RequestHandlerInterface
     private string $sessionName;
     private string $loginName;
     private int $lifetime;
+    private LoginParameters $loginParameters;
     /**
      * Bind an issuer and a registered web application to the public origin. Use a separate storage namespace per client.
+     * @param array<string,string> $extraParams Fixed authorization parameters. Use a single source for scope and max_age.
+     * @param list<string> $forwardedParams Exact login query names the browser may choose. A nonempty
+     * forwarded scope replaces the default. Forwarding scope with a pinned max_age requires an ID token.
+     * Never include max_age or acr_values.
      * @param int|null $maxAgeSeconds Pin max_age at login. Null omits it. Zero requires authentication
      * during the ten-minute login window. Allow 60 seconds of clock skew in either direction.
      * @param (\Closure(ServerRequestInterface,BffCallbackError):ResponseInterface)|null $onCallbackError Render a refusal. Treat every request field as untrusted.
@@ -45,7 +50,7 @@ final readonly class Bff implements RequestHandlerInterface
         private SessionStoreInterface $sessions,
         #[\SensitiveParameter]
         private ?Secret $clientSecret = null,
-        private ?Scope $scope = null,
+        ?Scope $scope = null,
         private ?BffProxy $proxy = null,
         private bool $secure = true,
         private string $sameSite = 'Lax',
@@ -63,8 +68,10 @@ final readonly class Bff implements RequestHandlerInterface
         private BffPaths $paths = new BffPaths(),
         private ?\Psr\Log\LoggerInterface $logger = null,
         private ?\Closure $verifyLogout = null,
-        private ?int $maxAgeSeconds = null,
+        ?int $maxAgeSeconds = null,
         private ?\Closure $onCallbackError = null,
+        array $extraParams = [],
+        array $forwardedParams = [],
     ) {
         ClientHttp::endpoint($origin);
         ClientHttp::endpoint($issuer);
@@ -74,6 +81,7 @@ final readonly class Bff implements RequestHandlerInterface
         if ($maxAgeSeconds !== null && ($maxAgeSeconds < 0 || $maxAgeSeconds > 9007199254740991)) {
             throw new \InvalidArgumentException('Invalid max_age');
         }
+        $this->loginParameters = new LoginParameters($scope, $maxAgeSeconds, $extraParams, $forwardedParams);
         if ($verifyLogout !== null && $backchannelReplay === null) {
             throw new \InvalidArgumentException('Supply replay storage with the logout verifier');
         }
@@ -195,11 +203,14 @@ final readonly class Bff implements RequestHandlerInterface
         }
         $cookie = $this->cookie($request, $this->sessionName);
         if ($method === 'GET' && $path === $routes->login) {
-            $return = $this->destination($request);
-            $login = $client->login($this->scope, $this->maxAgeSeconds === null ? [] : ['max_age' => (string) $this->maxAgeSeconds]);
+            $query = self::fields($request->getUri()->getQuery());
+            $return = $query['return_to'] ?? '';
+            $return = self::safe($return) ? $return : $this->defaultReturnTo;
+            [$scope,$extra] = $this->loginParameters->resolve($query);
+            $login = $client->login($scope, $extra);
             $state = $login->state->expose();
             $saved = $pending->get($state) ?? throw new \RuntimeException('Missing pending request');
-            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, maxAge: $this->maxAgeSeconds, scopeForwarded: false, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore || $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : new Secret($cookie)));
+            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, maxAge: $this->loginParameters->maxAge, scopeForwarded: $this->loginParameters->scopeForwarded, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore || $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : new Secret($cookie)));
             return $this->set($this->redirect($login->url->expose()), $this->loginName, $pending->cookie(), 600);
         }
         if ($method === 'GET' && $path === $routes->callback) {
@@ -283,8 +294,8 @@ final readonly class Bff implements RequestHandlerInterface
             }
         }
         $legacy = $saved->maxAge === \Udibo\OAuth2\Absent::Value;
-        $limit = $legacy ? $this->maxAgeSeconds : $saved->maxAge;
-        if ($limit !== null && ($claims !== null || (!$legacy && $saved->scopeForwarded))) {
+        $limit = $legacy ? $this->loginParameters->maxAge : $saved->maxAge;
+        if ($limit !== null && ($claims !== null || ($legacy ? $this->loginParameters->scopeForwarded : $saved->scopeForwarded))) {
             $auth = $claims->auth_time ?? null;
             if ((!is_int($auth) && !is_float($auth)) || !is_finite($auth)) {
                 return new BffCallbackError(ErrorCode::LoginRequired, 'the ID token has no valid auth_time');

@@ -151,8 +151,10 @@ final readonly class DirectClient
         return is_string($url) ? ClientHttp::endpoint($url) : throw new \UnexpectedValueException('Missing OAuth endpoint');
     }
 
-    /** @param array<array-key,mixed> $extra */
-    private static function validateExtras(array $extra): void
+    /** @internal Check names before copying server-side login configuration.
+     * @param array<array-key,mixed> $extra
+     */
+    public static function validateExtras(array $extra): void
     {
         foreach ($extra as $key => $value) {
             if (!is_string($key) || !is_string($value) || preg_match('/^[a-zA-Z0-9_-]+$/D', $key) !== 1 || in_array(strtolower($key), self::OWNED, true)) {

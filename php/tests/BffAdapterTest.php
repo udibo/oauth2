@@ -38,6 +38,9 @@ final class BffAdapterTest extends TestCase
         $replay = new MemoryDpopReplayStore($this->clock);
         foreach ([
             fn() => $this->build($store, maxAgeSeconds: -1),
+            fn() => $this->build($store, extraParams: ['scope' => 'a'], scope: new Udibo\OAuth2\Scope('b')),
+            fn() => $this->build($store, extraParams: ['max_age' => '-1']),
+            fn() => $this->build($store, extraParams: ['prompt' => 'login'], forwardedParams: ['Prompt']),
             fn() => new BffPaths(session: '/auth/login'),fn() => new BffPaths(login: 'login'),
             fn() => new BffProxy($this->transport(), 'https://up.test', '//bad'),
             fn() => new BffProxy($this->transport(), 'https://up.test/%'),
@@ -110,6 +113,44 @@ final class BffAdapterTest extends TestCase
         self::assertSame(400, $app->handle(new ServerRequest('GET', '/auth/session', ['Cookie' => ['__Host-oauth2_session=a','__Host-oauth2_session=b']]))->getStatusCode());
         self::assertSame(400, $app->handle(new ServerRequest('GET', '/auth/login?return_to=a&return_to=b'))->getStatusCode());
     }
+    public function testLoginPolicySnapshotInPsrAdapter(): void
+    {
+        $store = new MemorySessionStore($this->clock);
+        $http = $this->transport(static fn($request) => new Response(200, [], $request->getUri()->getPath() === '/token'
+            ? '{"token_type":"Bearer","access_token":"access"}'
+            : '{"issuer":"https://issuer.test","authorization_endpoint":"https://issuer.test/start","token_endpoint":"https://issuer.test/token"}'));
+        $prompt = 'login';
+        $forward = 'scope';
+        $app = $this->build($store, $http, scope: new Udibo\OAuth2\Scope('openid'), extraParams: ['prompt' => &$prompt,'max_age' => '0','MAX_AGE' => '86400'], forwardedParams: [&$forward,'ui_locales']);
+        $prompt = 'none';
+        $forward = 'acr_values';
+        $login = $app->handle(new ServerRequest('GET', '/auth/login?scope=0&max_age=999&acr_values=low&prompt=none&ui_locales=fr'));
+        $location = $login->getHeaderLine('Location');
+        foreach (['scope=0','max_age=0','prompt=login','ui_locales=fr'] as $part) {
+            self::assertStringContainsString($part, $location);
+        }
+        self::assertStringNotContainsString('acr_values', $location);
+        self::assertSame(1, preg_match('/[?&]state=([^&]+)/', $location, $matches));
+        $cookie = explode(';', $login->getHeaderLine('Set-Cookie'))[0];
+        $response = $this->build($store, $http)->handle(new ServerRequest('GET', '/auth/callback?state=' . $matches[1] . '&code=fixture', ['Cookie' => $cookie]));
+        self::assertSame('login_required', json_decode((string) $response->getBody())->error);
+        $promptApp = $this->build($store, $http, forwardedParams: ['prompt'], extraParams: ['scope' => 'openid']);
+        $quiet = $promptApp->handle(new ServerRequest('GET', '/auth/login?prompt='));
+        self::assertStringNotContainsString('prompt=', $quiet->getHeaderLine('Location'));
+        $invalid = $app->handle(new ServerRequest('GET', '/auth/login?scope=bad%20%20scope'));
+        self::assertSame(400, $invalid->getStatusCode());
+        $fallback = $app->handle(new ServerRequest('GET', '/auth/login?scope='));
+        self::assertStringContainsString('scope=openid', $fallback->getHeaderLine('Location'));
+        foreach (['state','client_id','redirect_uri','scope[]','nonce','response_mode','request','request_uri','code_challenge','MAX_AGE','acr_values'] as $name) {
+            try {
+                $this->build($store, forwardedParams: [$name]);
+                self::fail('Accepted reserved browser parameter');
+            } catch (InvalidArgumentException $e) {
+                self::assertNotSame('', $e->getMessage());
+            }
+        }
+    }
+
     public function testCallbackHookReceivesOnlyRecognizedRefusals(): void
     {
         $app = $this->build(new MemorySessionStore($this->clock), onCallbackError: static fn($request, $error) => new Response(422, [], $error->error->value));
@@ -134,7 +175,7 @@ final class BffAdapterTest extends TestCase
                 '/token' => new Response(200, [], json_encode(['access_token' => 'test','token_type' => 'Bearer','id_token' => $jwt->expose()])),
                 '/keys' => new Response(200, [], json_encode(['keys' => [$key->publicJwk()]])),
             });
-            $login = $this->build($store, $transport, maxAgeSeconds: 0)->handle(new ServerRequest('GET', '/auth/login'));
+            $login = $this->build($store, $transport, extraParams: ['max_age' => '0','MAX_AGE' => '86400'])->handle(new ServerRequest('GET', '/auth/login'));
             $url = $login->getHeaderLine('Location');
             self::assertStringContainsString('max_age=0', $url);
             self::assertSame(1, preg_match('/[?&]state=([^&]+)/', $url, $matches));

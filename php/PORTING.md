@@ -671,3 +671,11 @@ and validation. The metadata test evaluates the full condition matrix in
   JSON objects. UserInfo takes the current TokenBundle and checks its
   verified subject. An old ID token can supply an additional equality
   constraint even after expiry. Only verifyIdToken authenticates new claims.
+
+- Rules 6, 12 and 24. Bff copies fixed extraParams and the forwardedParams
+  allowlist by value at construction. Browser names match exactly. Check
+  reservations and configuration collisions without regard to ASCII case,
+  and retain the strictest max_age when several spellings are pinned.
+  An empty prompt preserves the endpoint default. An empty forwarded scope
+  retains the configured default. Record permission to forward scope with
+  max_age so leaving out openid cannot bypass a pinned freshness policy.
