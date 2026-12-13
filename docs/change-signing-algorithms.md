@@ -284,7 +284,8 @@ jwks = { "keys" => [current, previous].map(&:public_jwk) }
 raise unless jwks.fetch("keys").map { |key| key.fetch("kid") }.uniq.size == 2
 ```
 
-In C# the current and previous keys share a publication snapshot. The previous key remains available for verification.
+In C# the current and previous keys share a publication snapshot. The previous
+key remains available for verification.
 
 For production, load persistent keys from protected storage. Verify that
 all consumers support the new algorithm before changing the issuer default.

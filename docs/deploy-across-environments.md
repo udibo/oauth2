@@ -178,7 +178,9 @@ end
 local_notes_app
 ```
 
-In C# the local HTTP setting and the injected transport are independent. Only use this transport with a trusted development issuer. Omit both overrides in production.
+In C# the local HTTP setting and the injected transport are independent. Only
+use this transport with a trusted development issuer. Omit both overrides in
+production.
 
 Register the Ruby callback as `http://127.0.0.1:3000/auth/callback` on the
 local issuer. Restrict the transport with private network access to this

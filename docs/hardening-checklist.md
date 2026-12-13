@@ -59,7 +59,8 @@ end
 raise unless answer.status == 401 && answer.header("www-authenticate")
 ```
 
-In C# the test issuer supplies an empty token store. Repeat this check against your deployed ASP.NET Core policy.
+In C# the test issuer supplies an empty token store. Repeat this check against
+your deployed ASP.NET Core policy.
 
 Repeat the anonymous-request check through the deployed proxy to confirm
 it preserves the authentication challenge.

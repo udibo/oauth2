@@ -312,14 +312,17 @@ final class CookieStores {
 In C#:
 
 ```csharp
+// Test stand-ins for two independent values from protected configuration.
 var key = Secret.RandomToken();
+var binding = Secret.RandomToken();
 using var sessions = new EncryptedCookieSessionStore(key, keyContext: "notes-production");
 using var pending = new EncryptedCookieAuthRequestStorage(key, keyContext: "notes-production");
 var backend = new Bff(new()
 {
     Origin = new("https://app.example.org"),
     Issuer = new("https://accounts.example.org"),
-    ClientId = "notes", Sessions = sessions, CookiePending = pending
+    ClientId = "notes", Sessions = sessions, CookiePending = pending,
+    SessionBinding = binding
 });
 ```
 
@@ -336,7 +339,11 @@ Udibo::OAuth2::Bff.new(
 )
 ```
 
-In C# these disposable stores must live as long as the backend. The sample generates a temporary key. Load the same high-entropy secret on each production instance. Use a transactional server-side store when independent browser requests must share an atomic claim.
+In C# keep both stores alive for the lifetime of the backend. Generate the
+cookie key and session binding once per application, each from at least 32
+random bytes. Load both from protected configuration on every replica so that a
+callback can reach a different instance. Use a transactional server-side store
+when requests must share an atomic claim.
 
 The Ruby BFF binds its encrypted cookies to the origin, issuer and client id
 and derives separate keys for sessions and pending authorizations. Supply
