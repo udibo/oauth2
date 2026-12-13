@@ -12,3 +12,20 @@ override Udibo.OAuth2.Scope.ToString() -> string!
 static Udibo.OAuth2.Scope.Parse(string! text) -> Udibo.OAuth2.Scope!
 static Udibo.OAuth2.Scope.operator !=(Udibo.OAuth2.Scope? left, Udibo.OAuth2.Scope? right) -> bool
 static Udibo.OAuth2.Scope.operator ==(Udibo.OAuth2.Scope? left, Udibo.OAuth2.Scope? right) -> bool
+Udibo.OAuth2.BasicAuth
+Udibo.OAuth2.BasicAuth.BasicAuth(string! name, Udibo.OAuth2.Secret! password) -> void
+Udibo.OAuth2.BasicAuth.Encode() -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.BasicAuth.Name.get -> string!
+Udibo.OAuth2.BasicAuth.Password.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Pkce
+Udibo.OAuth2.Secret
+Udibo.OAuth2.Secret.Expose() -> string!
+Udibo.OAuth2.Secret.Matches(Udibo.OAuth2.Secret! other) -> bool
+Udibo.OAuth2.Secret.Secret(string! value) -> void
+const Udibo.OAuth2.Secret.Placeholder = "[REDACTED]" -> string!
+override Udibo.OAuth2.Secret.ToString() -> string!
+static Udibo.OAuth2.BasicAuth.ParseOrNull(string? authorization) -> Udibo.OAuth2.BasicAuth?
+static Udibo.OAuth2.Pkce.Challenge(Udibo.OAuth2.Secret! verifier) -> string!
+static Udibo.OAuth2.Pkce.GenerateVerifier() -> Udibo.OAuth2.Secret!
+static Udibo.OAuth2.Pkce.IsValidVerifier(string? text) -> bool
+static Udibo.OAuth2.Pkce.Verify(Udibo.OAuth2.Secret! verifier, string! challenge) -> bool

@@ -2,6 +2,9 @@
   <Folder Name="/conformance/">
     <Project Path="conformance/Udibo.OAuth2.Conformance.csproj" />
   </Folder>
+  <Folder Name="/scripts/">
+    <Project Path="scripts/SecretFlow/SecretFlow.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Udibo.OAuth2.AspNetCore/Udibo.OAuth2.AspNetCore.csproj" />
     <Project Path="src/Udibo.OAuth2.Cli/Udibo.OAuth2.Cli.csproj" />

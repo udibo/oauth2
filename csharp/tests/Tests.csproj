@@ -5,6 +5,10 @@
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <PackageReference Include="Microsoft.Data.Sqlite.Core"/>
+    <PackageReference Include="SQLitePCLRaw.provider.sqlite3"/>
+    <PackageReference Include="SQLitePCLRaw.provider.winsqlite3"/>
     <PackageReference Include="xunit.v3.mtp-v2"/>
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage"/>
     <ProjectReference Include="../src/Udibo.OAuth2.Testing/Udibo.OAuth2.Testing.csproj"/>
