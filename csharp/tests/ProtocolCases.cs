@@ -11,6 +11,79 @@ namespace Udibo.OAuth2.Tests;
 
 public sealed class ProtocolCases
 {
+    [Fact]
+    public void DefaultValues()
+    {
+        var defaults = typeof(ProtocolDefaults).GetProperties(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .ToDictionary(p => JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name), p => Convert.ToString(p.GetValue(null), CultureInfo.InvariantCulture));
+        foreach (var row in Rows("defaults.yaml", "defaults").Children)
+        {
+            Assert.True(defaults.Remove(row["name"].ToString(), out var value));
+            Assert.Equal(row["value"].ToString(), value);
+        }
+        Assert.Empty(defaults);
+    }
+
+    private sealed record AppClient(string Id) : IClient;
+    private sealed record AppUser(string Id) : IUser;
+
+    [Fact]
+    public void DefaultInterfaces()
+    {
+        IClient client = new AppClient("c");
+        IUser user = new AppUser("u");
+        Assert.Null(user.Username);
+        Assert.Empty(client.Grants);
+        Assert.Empty(client.RedirectUris);
+        Assert.Empty(client.PostLogoutRedirectUris);
+        Assert.False(client.DPoPBoundAccessTokens);
+        Assert.Equal(AccessTokenFormat.Jwt, client.AccessTokenFormat);
+        Assert.Null(client.IdTokenSignedResponseAlgorithm);
+        Assert.Null(client.AccessTokenSignedResponseAlgorithm);
+        Assert.Equal(user.Id, Subjects.Resolve(client, user));
+        Assert.Equal(client.Id, Subjects.Resolve(client, null));
+        Assert.Throws<ArgumentException>(() => Subjects.Resolve(client, new AppUser(client.Id)));
+        Assert.Throws<ArgumentException>(() => Subjects.Resolve(client, new AppUser("")));
+        Assert.Throws<ArgumentException>(() => Subjects.Resolve(new AppClient(""), user));
+        Assert.Throws<EncoderFallbackException>(() => Subjects.Resolve(new AppClient("\ud800"), user));
+    }
+
+    [Fact]
+    public async Task FixedAnswersAsync()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var request = new HttpRequestMessage();
+        var refusal = new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "private", ErrorUri = "/private" });
+        using var noHeader = EndpointFailure.Respond(FixedAnswer.ClientAuthentication, refusal, request, cancellationToken: token);
+        Assert.Empty(noHeader.Headers.WwwAuthenticate);
+        request.Headers.TryAddWithoutValidation("Authorization", "Basic abc");
+        var headers = (YamlSequenceNode)Document("errors.yaml")["responses"]["client_authenticated"]["headers"];
+        foreach (var answer in Enum.GetValues<FixedAnswer>())
+        {
+            using var response = EndpointFailure.Respond(answer, refusal, request, cancellationToken: token);
+            string body = await response.Content.ReadAsStringAsync(token);
+            Assert.DoesNotContain("private", body, StringComparison.Ordinal);
+            Assert.Null(response.Headers.Location);
+            if (answer == FixedAnswer.Revocation) Assert.Empty(body);
+            else if (answer == FixedAnswer.Introspection) Assert.Equal("""{"active":false}""", body);
+            else
+            {
+                var code = answer == FixedAnswer.InvalidGrant ? ErrorCode.InvalidGrant : ErrorCode.InvalidClient;
+                Assert.Equal(code.ToString(), JsonElement.Parse(body).GetProperty("error").GetString());
+            }
+            if (answer is not (FixedAnswer.AuthorizationClientLookup or FixedAnswer.Revocation))
+                foreach (YamlMappingNode h in headers.Children)
+                    if (!h.Children.ContainsKey("when") || (int)response.StatusCode == 401)
+                        Assert.Equal(h["value"].ToString().Replace("{realm}", ProtocolDefaults.Realm, StringComparison.Ordinal),
+                            Assert.Single(response.Headers.GetValues(h["name"].ToString())));
+            using var failure = EndpointFailure.Respond(answer, new AggregateException(refusal), request, cancellationToken: token);
+            Assert.Equal(500, (int)failure.StatusCode);
+        }
+        Assert.Throws<ArgumentException>(() => EndpointFailure.Respond(FixedAnswer.ClientAuthentication, refusal, request, "\n", token));
+        using var source = new CancellationTokenSource();
+        await source.CancelAsync();
+        Assert.Throws<OperationCanceledException>(() => EndpointFailure.Respond(FixedAnswer.Revocation, new OperationCanceledException(source.Token), request, cancellationToken: source.Token));
+    }
     private static YamlNode Document(string spec)
     {
         var data = new YamlStream();

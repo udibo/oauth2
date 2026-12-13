@@ -4,7 +4,7 @@
 | --- | --- |
 | `../spec/bff.yaml` | Pending #691 |
 | `../spec/check.yaml` | Pending #691 |
-| `../spec/defaults.yaml` | Pending #691 |
+| `../spec/defaults.yaml` | ProtocolCases.DefaultValues |
 | `../spec/endpoints.yaml` | Pending #691 |
 | `../spec/errors.yaml` | ProtocolCases.ErrorCatalog |
 | `../spec/exchange.yaml` | Pending #691 |
