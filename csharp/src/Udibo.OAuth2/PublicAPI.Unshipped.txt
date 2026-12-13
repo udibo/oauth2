@@ -779,7 +779,6 @@ Udibo.OAuth2.AccessTokenMapping<TClient, TUser>.GetClientAsync.init -> void
 Udibo.OAuth2.AccessTokenMapping<TClient, TUser>.GetUserAsync.get -> System.Func<System.Text.Json.JsonElement, System.Threading.CancellationToken, System.Threading.Tasks.Task<TUser?>!>?
 Udibo.OAuth2.AccessTokenMapping<TClient, TUser>.GetUserAsync.init -> void
 Udibo.OAuth2.CombinedTokenReader<TClient, TUser>
-Udibo.OAuth2.CombinedTokenReader<TClient, TUser>.CombinedTokenReader(Udibo.OAuth2.ITokenReader<TClient!, TUser!>! jwt, Udibo.OAuth2.ITokenReader<TClient!, TUser!>! introspection) -> void
 Udibo.OAuth2.CombinedTokenReader<TClient, TUser>.GetTokenAsync(string! accessToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>?>!
 Udibo.OAuth2.IntrospectionTokenReader<TClient, TUser>
 Udibo.OAuth2.IntrospectionTokenReader<TClient, TUser>.GetTokenAsync(string! accessToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Token<TClient!, TUser!>?>!
@@ -898,3 +897,12 @@ override Udibo.OAuth2.ResourceServices<TClient, TUser>.ToString() -> string!
 Udibo.OAuth2.ResourceServer<TClient, TUser>.ResourceServer(System.Func<System.Net.Http.HttpRequestMessage!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.ResourceServices<TClient!, TUser!>!>!>! resolve, Udibo.OAuth2.ResourceServerOptions? options) -> void
 Udibo.OAuth2.ResourceServer<TClient, TUser>.ResourceServer(Udibo.OAuth2.ITokenReader<TClient!, TUser!>! reader) -> void
 Udibo.OAuth2.ResourceServer<TClient, TUser>.MaxTokenBodyBytes.get -> int
+Udibo.OAuth2.CombinedTokenReader<TClient, TUser>.CombinedTokenReader(Udibo.OAuth2.ITokenReader<TClient!, TUser!>! jwt, Udibo.OAuth2.ITokenReader<TClient!, TUser!>! introspection, System.Collections.Generic.IReadOnlyCollection<string!>? jwtTypes = null) -> void
+Udibo.OAuth2.JwksTokenReaderOptions.AdditionalAudiences.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.JwksTokenReaderOptions.AdditionalAudiences.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.ClientIdClaim.get -> string!
+Udibo.OAuth2.JwksTokenReaderOptions.ClientIdClaim.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.TokenIdClaim.get -> string!
+Udibo.OAuth2.JwksTokenReaderOptions.TokenIdClaim.init -> void
+Udibo.OAuth2.JwksTokenReaderOptions.Types.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.JwksTokenReaderOptions.Types.init -> void

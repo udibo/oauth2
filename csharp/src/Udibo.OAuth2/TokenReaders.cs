@@ -21,7 +21,7 @@ public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IC
             Text(actor, "sub") is not { Length: > 0 } sub || Text(actor, "client_id") is not { Length: > 0 } id) throw new FormatException();
         return new(sub, id, Actor(actor, depth + 1));
     }
-    internal async Task<Token<TClient, TUser>?> MapAsync(Secret accessToken, JsonElement claims, bool requireBinding, CancellationToken cancellationToken, bool jwt = true)
+    internal async Task<Token<TClient, TUser>?> MapAsync(Secret accessToken, JsonElement claims, bool requireBinding, CancellationToken cancellationToken, bool jwt = true, string clientIdClaim = "client_id")
     {
         TokenConfirmation? binding = null;
         if (claims.TryGetProperty("cnf", out var confirmation))
@@ -54,11 +54,32 @@ public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IC
         }
         catch (FormatException) { return null; }
         var client = await GetClientAsync(claims, cancellationToken).ConfigureAwait(false);
-        if (client == null || claims.TryGetProperty("client_id", out _) && Text(claims, "client_id") != client.Id) return null;
+        if (client == null || Text(claims, clientIdClaim) is { } mappedId && mappedId != client.Id || claims.TryGetProperty("client_id", out _) && Text(claims, "client_id") != client.Id) return null;
         var user = GetUserAsync == null ? null : await GetUserAsync(claims, cancellationToken).ConfigureAwait(false);
         if (user != null && (user.Id == client.Id || user.Id != Text(claims, "sub"))) return null;
         return new(accessToken, client, user) { Scope = scope, Actor = actor, Confirmation = binding, AccessTokenExpiresAt = expiry, Claims = JsonNode.Parse(claims.GetRawText())!.AsObject() };
     }
+}
+
+internal sealed class AccessTokenTypes
+{
+    private readonly HashSet<string> values = new(StringComparer.OrdinalIgnoreCase);
+    internal static readonly AccessTokenTypes Standard = new(["at+jwt"]);
+    internal AccessTokenTypes(IReadOnlyCollection<string> types, bool allowUntyped = false)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        foreach (var type in types)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(type);
+            var normalized = Normalize(type);
+            ArgumentException.ThrowIfNullOrWhiteSpace(normalized);
+            values.Add(normalized);
+        }
+        if (!allowUntyped && values.Count == 0) throw new ArgumentException("Missing JWT types.", nameof(types));
+    }
+    private static string Normalize(string type) => type.StartsWith("application/", StringComparison.OrdinalIgnoreCase) ? type[12..] : type;
+    internal bool HasTypes => values.Count > 0;
+    internal bool Contains(string? type) => !HasTypes || type != null && values.Contains(Normalize(type));
 }
 
 /// <summary>Routes JWT access tokens to their verifier and opaque credentials to introspection. A JWT refusal is final.</summary>
@@ -66,9 +87,13 @@ public sealed class CombinedTokenReader<TClient, TUser> : ITokenReader<TClient, 
 {
     private readonly ITokenReader<TClient, TUser> jwt;
     private readonly ITokenReader<TClient, TUser> introspection;
-    /// <summary>Configures independent readers for the two formats.</summary>
-    public CombinedTokenReader(ITokenReader<TClient, TUser> jwt, ITokenReader<TClient, TUser> introspection)
+    private readonly AccessTokenTypes types;
+    private readonly AccessTokenTypes? inferred;
+    /// <summary>Routes at+jwt by default. A supplied JWKS reader's declared types are also routed to it. For other readers specify all custom JWT types explicitly.</summary>
+    public CombinedTokenReader(ITokenReader<TClient, TUser> jwt, ITokenReader<TClient, TUser> introspection, IReadOnlyCollection<string>? jwtTypes = null)
     {
+        types = jwtTypes == null ? AccessTokenTypes.Standard : new(jwtTypes);
+        if (jwt is JwksTokenReader<TClient, TUser> reader && reader.TokenTypes.HasTypes) inferred = reader.TokenTypes;
         this.jwt = jwt ?? throw new ArgumentNullException(nameof(jwt));
         this.introspection = introspection ?? throw new ArgumentNullException(nameof(introspection));
     }
@@ -81,7 +106,7 @@ public sealed class CombinedTokenReader<TClient, TUser> : ITokenReader<TClient, 
         return (IsTyped(accessToken) ? jwt : introspection).GetTokenAsync(accessToken, cancellationToken);
     }
 
-    private static bool IsTyped(string value)
+    private bool IsTyped(string value)
     {
         var parts = value.Split('.', 4);
         if (parts.Length != 3) return false;
@@ -90,7 +115,7 @@ public sealed class CombinedTokenReader<TClient, TUser> : ITokenReader<TClient, 
             // Routing only. The selected verifier enforces canonical encoding and unique members.
             var header = JsonElement.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(parts[0]));
             return header.ValueKind == JsonValueKind.Object && header.EnumerateObject().Any(x => x.NameEquals("typ") &&
-                x.Value.ValueKind == JsonValueKind.String && x.Value.GetString()?.ToUpperInvariant() is "AT+JWT" or "APPLICATION/AT+JWT");
+                x.Value.ValueKind == JsonValueKind.String && (types.Contains(x.Value.GetString()) || inferred?.Contains(x.Value.GetString()) == true));
         }
         catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException) { return false; }
     }
@@ -228,10 +253,18 @@ public sealed class JwksTokenReaderOptions
     public required Uri Issuer { get; init; }
     /// <summary>Audience identifying this protected resource.</summary>
     public required string Audience { get; init; }
+    /// <summary>Other exact audiences identifying this API. A token must match at least one accepted audience.</summary>
+    public IReadOnlyCollection<string> AdditionalAudiences { get; init; } = [];
+    /// <summary>Allowed JOSE access token types. An explicitly empty list disables type checking. Only broaden this check with separate access and ID token audiences.</summary>
+    public IReadOnlyCollection<string> Types { get; init; } = ["at+jwt"];
+    /// <summary>Name of the required nonempty client identifier claim. Use a dedicated claim distinct from sub, iss and the other identifier.</summary>
+    public string ClientIdClaim { get; init; } = "client_id";
+    /// <summary>Name of the required nonempty token identifier claim. Use a dedicated claim distinct from sub, iss and the other identifier.</summary>
+    public string TokenIdClaim { get; init; } = "jti";
     /// <summary>Explicit issuer key set address. Omit for discovery.</summary>
     public Uri? Jwks { get; init; }
-    /// <summary>Allowed signature algorithms. Defaults to ES256 and RS256.</summary>
-    public IReadOnlyCollection<SigningAlgorithm> Algorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
+    /// <summary>Allowed signature algorithms. Defaults to ES256, RS256 and platform-supported ML-DSA variants.</summary>
+    public IReadOnlyCollection<SigningAlgorithm> Algorithms { get; init; } = System.Security.Cryptography.MLDsa.IsSupported ? Enum.GetValues<SigningAlgorithm>() : [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
     /// <summary>Caller-owned HTTP client. Disable automatic redirects and cookies. Defaults to public addresses only.</summary>
     public HttpClient? TrustedHttpClient { get; init; }
     /// <summary>Time source for JWT validation and key caching.</summary>
@@ -256,7 +289,10 @@ public sealed class JwksTokenReader<TClient, TUser> : ITokenReader<TClient, TUse
     private readonly JwksTokenReaderOptions options;
     private readonly AccessTokenMapping<TClient, TUser> mapping;
     private readonly HashSet<string> algorithms = new(StringComparer.Ordinal);
+    internal AccessTokenTypes TokenTypes => types;
     private readonly ResourceKeys cache;
+    private readonly AccessTokenTypes types;
+    private readonly HashSet<string> audiences = new(StringComparer.Ordinal);
 
     /// <summary>Creates a reader with a private issuer cache and asynchronous claims mapping.</summary>
     public JwksTokenReader(JwksTokenReaderOptions options, AccessTokenMapping<TClient, TUser> mapping)
@@ -266,6 +302,16 @@ public sealed class JwksTokenReader<TClient, TUser> : ITokenReader<TClient, TUse
         ArgumentNullException.ThrowIfNull(mapping.GetClientAsync);
         ArgumentNullException.ThrowIfNull(options.Clock);
         ArgumentException.ThrowIfNullOrEmpty(options.Audience);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.ClientIdClaim);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.TokenIdClaim);
+        types = new(options.Types, allowUntyped: true);
+        audiences.Add(options.Audience);
+        ArgumentNullException.ThrowIfNull(options.AdditionalAudiences);
+        foreach (var audience in options.AdditionalAudiences)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(audience);
+            audiences.Add(audience);
+        }
         ArgumentOutOfRangeException.ThrowIfLessThan(options.ClockSkew, TimeSpan.Zero);
         if (options.Algorithms is not { Count: > 0 }) throw new ArgumentException("Missing verification algorithms.", nameof(options));
         foreach (var algorithm in options.Algorithms)
@@ -298,7 +344,7 @@ public sealed class JwksTokenReader<TClient, TUser> : ITokenReader<TClient, TUse
         try
         {
             credential = new(accessToken);
-            header = IdTokenValidation.Header(credential, algorithms, true);
+            header = IdTokenValidation.Header(credential, algorithms, types);
         }
         catch (Exception error) when (error is UpstreamOAuth2Exception or ArgumentException) { return null; }
         var keys = await cache.GetAsync(false, cancellationToken).ConfigureAwait(false);
@@ -308,7 +354,7 @@ public sealed class JwksTokenReader<TClient, TUser> : ITokenReader<TClient, TUse
             var refreshed = await cache.GetAsync(true, cancellationToken).ConfigureAwait(false);
             if (!refreshed.Equals(keys)) verified = Verify(refreshed, header, credential, out _);
         }
-        return verified is { } claims ? await mapping.MapAsync(credential, claims, false, cancellationToken).ConfigureAwait(false) : null;
+        return verified is { } claims ? await mapping.MapAsync(credential, claims, false, cancellationToken, clientIdClaim: options.ClientIdClaim).ConfigureAwait(false) : null;
     }
 
     private JsonElement? Verify(JsonElement keys, JsonElement header, Secret credential, out bool matched)
@@ -320,7 +366,7 @@ public sealed class JwksTokenReader<TClient, TUser> : ITokenReader<TClient, TUse
             matched = true;
             JsonElement? verified;
             using (var key = IdTokenValidation.TryImport(candidate))
-                verified = key?.VerifyAccessToken(credential, options.Issuer.OriginalString, options.Audience, options.Clock, options.ClockSkew);
+                verified = key?.VerifyAccessToken(credential, options.Issuer.OriginalString, audiences, options.Clock, options.ClockSkew, types, options.ClientIdClaim, options.TokenIdClaim);
             if (verified.HasValue) return verified;
         }
         return null;
