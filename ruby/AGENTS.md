@@ -48,3 +48,6 @@ The shared passkey scenarios run with the other identity areas.
 The identity suite includes external sign-in. Use the full runner without
 filters for sign-off. Its fake providers run on loopback. Never point the
 harness at a real account or use real provider keys.
+
+Run the local provider with `bundle exec ruby udibo-oauth2/exe/udibo-oauth2 idp dev --port 0`.
+Use the loopback default. The development fixtures grant consent automatically.

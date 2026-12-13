@@ -23,6 +23,7 @@ cd "$dir"
 export GEM_HOME="$dir/gems" GEM_PATH="$dir/gems"
 gem install --local --no-document ./udibo-*.gem
 "$GEM_HOME/bin/udibo-oauth2" --version
+"$GEM_HOME/bin/udibo-oauth2" idp dev --help
 ruby -rudibo/oauth2 -rudibo/oauth2/identity -rudibo/oauth2/testing -e '
   abort unless Udibo::OAuth2::Scope.parse("read").include?("read")
 '

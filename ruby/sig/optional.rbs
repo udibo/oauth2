@@ -38,3 +38,12 @@ end
 class Gem::Specification
   def version: () -> Gem::Version
 end
+
+module Puma
+  class Server
+    def initialize: (^(untyped) -> untyped) -> void
+    def add_tcp_listener: (String,Integer) -> TCPServer
+    def run: () -> Thread
+    def stop: (bool) -> void
+  end
+end
