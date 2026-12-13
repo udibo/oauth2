@@ -366,3 +366,21 @@ static Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.operator !=(Udibo.OAuth
 static Udibo.OAuth2.Testing.Contracts.AuthRequestFixture.operator ==(Udibo.OAuth2.Testing.Contracts.AuthRequestFixture? left, Udibo.OAuth2.Testing.Contracts.AuthRequestFixture? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.operator !=(Udibo.OAuth2.Testing.Contracts.AuthRequestHandle? left, Udibo.OAuth2.Testing.Contracts.AuthRequestHandle? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.AuthRequestHandle.operator ==(Udibo.OAuth2.Testing.Contracts.AuthRequestHandle? left, Udibo.OAuth2.Testing.Contracts.AuthRequestHandle? right) -> bool
+Udibo.OAuth2.Testing.Contracts.DpopReplayContracts
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.DpopReplayFixture!
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.Deconstruct(out Udibo.OAuth2.IDpopReplayStore! Store, out System.TimeProvider! Clock, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.DpopReplayFixture(Udibo.OAuth2.IDpopReplayStore! Store, System.TimeProvider! Clock, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.Equals(Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.Store.get -> Udibo.OAuth2.IDpopReplayStore!
+Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.Store.init -> void
+override Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.DpopReplayContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.DpopReplayFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.operator !=(Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? left, Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.DpopReplayFixture.operator ==(Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? left, Udibo.OAuth2.Testing.Contracts.DpopReplayFixture? right) -> bool
