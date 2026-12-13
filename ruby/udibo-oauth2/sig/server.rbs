@@ -12,6 +12,12 @@ module Udibo::OAuth2
     def self?.realm: (String) -> String
   end
 
+  module Dpop
+    SIGNING_ALGORITHMS: Array[String]
+    def self.proof: (key: SigningKey, method: String, url: String, ?access_token: Secret?, ?nonce: String?, ?clock: Jwt::_Clock) -> Secret
+    def self.target: (String) -> String
+  end
+
   class DpopVerifier
     @clock: Jwt::_Clock
     @replay: _DpopReplayStore
