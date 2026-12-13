@@ -79,4 +79,18 @@ enum IdentityEventType: string
     case MfaDisabled = 'mfa.disabled';
     /** A remote password policy check was unavailable. */
     case PasswordPolicyCheckUnavailable = "password_policy.check_unavailable";
+    /** passkey registered. */
+    case PasskeyRegistered = 'passkey.registered';
+    /** passkey registration failed. */
+    case PasskeyRegistrationFailed = 'passkey.registration.failed';
+    /** passkey verify succeeded. */
+    case PasskeyVerifySucceeded = 'passkey.verify.succeeded';
+    /** passkey verify failed. */
+    case PasskeyVerifyFailed = 'passkey.verify.failed';
+    /** passkey verify rate limited. */
+    case PasskeyVerifyRateLimited = 'passkey.verify.rate_limited';
+    /** passkey renamed. */
+    case PasskeyRenamed = 'passkey.renamed';
+    /** passkey removed. */
+    case PasskeyRemoved = 'passkey.removed';
 }

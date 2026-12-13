@@ -14,7 +14,59 @@ use Udibo\OAuth2\Identity\{Pbkdf2Verifier,IdentityOtpOptions,CodeDeliveryMessage
 use Udibo\OAuth2\Store\{MemoryOtpStore,OtpStoreInterface,OtpRecord};
 use Udibo\OAuth2\Identity\{MfaService,MfaMethod,MfaTotpOptions,MfaVerified};
 use Udibo\OAuth2\Store\{MfaStoreInterface,MfaTotpRecord,MemoryMfaStore};
+use Udibo\OAuth2\Identity\{PasskeyService,PasskeyRelyingParty,PasskeyAlgorithm,PasskeyUserVerification,PasskeyUser,PasskeyVerified,PasskeyRegistered};
+use Udibo\OAuth2\Store\{Passkey,PasskeyChallenge,PasskeyUse,MemoryPasskeyStore,MemoryPasskeyChallengeStore,PasskeyStoreInterface,PasskeyChallengeStoreInterface,PasskeyAddResult,PasskeyCeremonyKind};
 
+final class ScenarioPasskeys implements PasskeyStoreInterface, PasskeyChallengeStoreInterface
+{
+    private MemoryPasskeyStore $store;
+    private MemoryPasskeyChallengeStore $challenges;
+    public function __construct(private IdentityHarness $h, ManualClock $clock)
+    {
+        $this->store = new MemoryPasskeyStore();
+        $this->challenges = new MemoryPasskeyChallengeStore($clock);
+    }
+    public function listPasskeys(string $userId, ?string $rpId = null): array
+    {
+        $this->h->hit('passkey_store.list');
+        return $this->store->listPasskeys($userId, $rpId);
+    }
+    public function findPasskey(string $credentialId): ?Passkey
+    {
+        $this->h->hit('passkey_store.find');
+        return $this->store->findPasskey($credentialId);
+    }
+    public function addPasskey(Passkey $passkey, int $limit): PasskeyAddResult
+    {
+        $this->h->hit('passkey_store.add');
+        return $this->store->addPasskey($passkey, $limit);
+    }
+    public function recordUse(string $credentialId, PasskeyUse $use): bool
+    {
+        $this->h->hit('passkey_store.record_use');
+        return $this->store->recordUse($credentialId, $use);
+    }
+    public function renamePasskey(string $userId, string $credentialId, string $name): bool
+    {
+        $this->h->hit('passkey_store.rename');
+        return $this->store->renamePasskey($userId, $credentialId, $name);
+    }
+    public function removePasskey(string $userId, string $credentialId): bool
+    {
+        $this->h->hit('passkey_store.remove');
+        return $this->store->removePasskey($userId, $credentialId);
+    }
+    public function put(#[\SensitiveParameter] string $ceremonyId, PasskeyChallenge $challenge): void
+    {
+        $this->h->hit('challenge_store.put');
+        $this->challenges->put($ceremonyId, $challenge);
+    }
+    public function take(#[\SensitiveParameter] string $ceremonyId): ?PasskeyChallenge
+    {
+        $this->h->hit('challenge_store.take');
+        return $this->challenges->take($ceremonyId);
+    }
+}
 final class ScenarioMfa implements MfaStoreInterface
 {
     private MemoryMfaStore $store;
@@ -376,7 +428,41 @@ final class IdentityHarness implements LockoutStoreInterface
     }
     private function event(IdentityEvent $event): void
     {
-        $this->events[] = array_filter(['method' => $event->method,'remaining_recovery_codes' => $event->remainingRecoveryCodes,'verifier_id' => $event->verifierId,'email' => $event->email,'sessions_revoked' => $event->sessionsRevoked,'hook' => $event->hook,'invalidated' => $event->invalidated,'flow' => $event->flow,'error' => $event->error,'type' => $event->type,'user_id' => $event->userId,'identifier' => $event->identifier,'reason' => $event->reason,'enforced' => $event->enforced,'retry_after_ms' => $event->retryAfterMs,'failures' => $event->lockout?->failures,'locked_until_ms' => $event->lockout?->lockedUntil === null ? null : Database::ms($event->lockout->lockedUntil)], static fn($v) => $v !== null);
+        $this->events[] = array_filter(['credential_id' => $event->credentialId,'user_verified' => $event->userVerified,'multi_device' => $event->multiDevice,'method' => $event->method,'remaining_recovery_codes' => $event->remainingRecoveryCodes,'verifier_id' => $event->verifierId,'email' => $event->email,'sessions_revoked' => $event->sessionsRevoked,'hook' => $event->hook,'invalidated' => $event->invalidated,'flow' => $event->flow,'error' => $event->error,'type' => $event->type,'user_id' => $event->userId,'identifier' => $event->identifier,'reason' => $event->reason,'enforced' => $event->enforced,'retry_after_ms' => $event->retryAfterMs,'failures' => $event->lockout?->failures,'locked_until_ms' => $event->lockout?->lockedUntil === null ? null : Database::ms($event->lockout->lockedUntil)], static fn($v) => $v !== null);
+    }
+
+    private ScenarioPasskeys $keys;
+    private static function keyJson(Passkey $k): array
+    {
+        return ['credential_id' => $k->credentialId,'user_id' => $k->userId,'rp_id' => $k->rpId,'sign_count' => $k->signCount,'transports' => $k->transports,'aaguid' => $k->aaguid,'multi_device' => $k->multiDevice,'backed_up' => $k->backedUp,'name' => $k->name,'created_at_ms' => Database::ms($k->createdAt),'last_used_at_ms' => $k->lastUsedAt === null ? null : Database::ms($k->lastUsedAt)];
+    }
+    private function passkeys(string $op, stdClass $args): array
+    {
+        $c = $this->config->passkeys;
+        $rp = new PasskeyRelyingParty($c->rp_id, $c->rp_name, $c->origins, $c->top_origins ?? []);
+        $known = [];
+        foreach (PasskeyAlgorithm::cases() as $alg) {
+            $known[$alg->algorithm()] = $alg;
+        }
+        $service = new PasskeyService($this->keys, $this->keys, $this->clock, $c->max_passkeys_per_user ?? 25, $c->challenge_ttl_ms ?? 300000, PasskeyUserVerification::from($c->user_verification ?? 'preferred'), isset($c->algorithms) ? array_map(fn($name) => $known[$name], $c->algorithms) : PasskeyService::DEFAULT_ALGORITHMS, isset($c->rate_limit) ? $this->limiter($c->rate_limit) : null, ($c->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce, $this->event(...));
+        $user = $args->user_id ?? null;
+        switch ($op) {
+            case 'passkeys.start_registration':
+            case 'passkeys.start_authentication':
+                $result = $op === 'passkeys.start_registration' ? $service->startRegistration($rp, new PasskeyUser($user, $args->name, $args->display_name ?? null)) : $service->startAuthentication($rp, $user);
+                return ['ceremony_id' => $result->ceremonyId->expose(),'options' => $result->options];
+            case 'passkeys.finish_registration':
+            case 'passkeys.finish_authentication':
+                $id = new Secret($args->ceremony_id);
+                $result = $op === 'passkeys.finish_registration' ? $service->finishRegistration($rp, $id, $user, $args->response, $args->name ?? null) : $service->finishAuthentication($rp, $id, $args->response, $user);
+                if ($result instanceof BackedEnum) {
+                    return ['status' => 'refused','reason' => $result];
+                }
+                return ['passkey' => self::keyJson($result->passkey),'user_verified' => $result->userVerified] + ($result instanceof PasskeyVerified ? ['status' => 'verified','user_id' => $result->userId] : ['status' => 'registered']);
+            case 'passkeys.list':return ['passkeys' => array_map(self::keyJson(...), $service->listPasskeys($user, $rp->id))];
+            case 'passkeys.rename':return ['renamed' => $service->renamePasskey($user, $args->credential_id, $args->name)];
+            case 'passkeys.remove':return ['removed' => $service->removePasskey($user, $args->credential_id)];
+        }
     }
     private ScenarioMfa $factors;
     private function mfa(string $op, stdClass $args): array|stdClass
@@ -492,7 +578,7 @@ final class IdentityHarness implements LockoutStoreInterface
 
     private function configure(stdClass $input): void
     {
-        self::options($input, ['mfa','legacy','mail','password','lockout','faults','resolver','log_only','failed_sign_in_floor_ms','rate_limits','rate_limit']);
+        self::options($input, ['passkeys','mfa','legacy','mail','password','lockout','faults','resolver','log_only','failed_sign_in_floor_ms','rate_limits','rate_limit']);
         self::options($input->rate_limits ?? new stdClass(), ['default','sign_in']);
         foreach ([$input->rate_limits->default ?? new stdClass(),$input->rate_limit ?? new stdClass(),$input->rate_limits->sign_in ?? new stdClass()] as $limit) {
             self::options($limit, ['limit','window_ms']);
@@ -503,6 +589,9 @@ final class IdentityHarness implements LockoutStoreInterface
         if (isset($input->mfa->totp->period_ms) && $input->mfa->totp->period_ms % 1000 !== 0) {
             throw new InvalidArgumentException();
         }
+        self::options($input->passkeys ?? new stdClass(), ['rp_id','rp_name','origins','top_origins','user_verification','max_passkeys_per_user','challenge_ttl_ms','algorithms','rate_limit','log_only']);
+        self::options($input->passkeys->rate_limit ?? new stdClass(), ['limit','window_ms']);
+        $this->keys = new ScenarioPasskeys($this, $this->clock);
         $this->factors = new ScenarioMfa($this);
         self::options($input->legacy ?? new stdClass(), ['id']);
         self::options($input->mail ?? new stdClass(), ['codes']);
@@ -541,7 +630,7 @@ final class IdentityHarness implements LockoutStoreInterface
 
     private function arm(stdClass $faults): void
     {
-        self::options($faults, ['mfa_store.get','mfa_store.advance','mfa_store.confirm','mfa_store.disable','mfa_store.rotate_recovery','mfa_store.spend_recovery','users.get_legacy_credential','users.clear_legacy_credential','users.replace_credential','otp_store.create','otp_store.consume','otp_store.find_active','otp_store.invalidate','otp_store.invalidate_by_id','otp_store.record_attempt','users.find_by_email','users.email_of','users.mark_email_verified','users.reset_credential','token_store.replace_pending','token_store.save','token_store.delete_by_subject','token_store.get','token_store.mark_consumed','delivery.send','users.create','users.get_credential','users.find_by_identifier','rate_store.increment','rate_store.reset','lockout_store.get', 'lockout_store.increment', 'lockout_store.release', 'lockout_store.clear', 'lockout_store.lock']);
+        self::options($faults, ['passkey_store.list', 'passkey_store.find', 'passkey_store.add', 'passkey_store.record_use', 'passkey_store.rename', 'passkey_store.remove', 'challenge_store.put', 'challenge_store.take','mfa_store.get','mfa_store.advance','mfa_store.confirm','mfa_store.disable','mfa_store.rotate_recovery','mfa_store.spend_recovery','users.get_legacy_credential','users.clear_legacy_credential','users.replace_credential','otp_store.create','otp_store.consume','otp_store.find_active','otp_store.invalidate','otp_store.invalidate_by_id','otp_store.record_attempt','users.find_by_email','users.email_of','users.mark_email_verified','users.reset_credential','token_store.replace_pending','token_store.save','token_store.delete_by_subject','token_store.get','token_store.mark_consumed','delivery.send','users.create','users.get_credential','users.find_by_identifier','rate_store.increment','rate_store.reset','lockout_store.get', 'lockout_store.increment', 'lockout_store.release', 'lockout_store.clear', 'lockout_store.lock']);
         foreach ($faults as $fault) {
             self::options($fault, ['error','plain', 'after', 'times', 'before', 'refuse', 'optional']);
         }
@@ -625,6 +714,7 @@ final class IdentityHarness implements LockoutStoreInterface
         try {
             $user = $args->user ?? '';
             $result = str_starts_with($op, 'mfa') ? $this->mfa($op, $args) : match ($op) {
+                'passkeys.start_registration','passkeys.start_authentication','passkeys.finish_registration','passkeys.finish_authentication','passkeys.list','passkeys.rename','passkeys.remove' => $this->passkeys($op, $args),
                 'request_sign_in_link' => $this->service()->requestSignInLink($args->email, $args->binding),
                 'consume_sign_in_link' => $this->service()->consumeSignInLink(new Secret($args->token), $args->nonce === null ? null : new Secret($args->nonce), $args->require_binding),
                 'request_sign_in_code' => $this->service()->requestSignInCode($args->email),
@@ -759,7 +849,7 @@ final class IdentityHarness implements LockoutStoreInterface
     public static function restore(string $snapshot): self
     {
         $value = unserialize(base64_decode($snapshot, true), ['allowed_classes' => [
-            ScenarioMfa::class,ScenarioCodes::class,ScenarioLinks::class,ScenarioUsers::class,IdentityUser::class,PasswordHashParams::class,MemoryRateLimitStore::class,RateLimitWindow::class,self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
+            ScenarioPasskeys::class,MemoryPasskeyStore::class,MemoryPasskeyChallengeStore::class,Passkey::class,PasskeyChallenge::class,PasskeyCeremonyKind::class,ScenarioMfa::class,ScenarioCodes::class,ScenarioLinks::class,ScenarioUsers::class,IdentityUser::class,PasswordHashParams::class,MemoryRateLimitStore::class,RateLimitWindow::class,self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
             DefaultAccountLockout::class, MemoryLockoutStore::class, LockoutRecord::class,
         ]]);
         return $value instanceof self ? $value : throw new UnexpectedValueException('Invalid test snapshot');
