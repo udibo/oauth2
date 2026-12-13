@@ -19,6 +19,7 @@ require_once __DIR__ . '/IdentityFixture.php';
 
 final class PdoStoreTest extends TestCase
 {
+    use Udibo\OAuth2\Testing\Contract\SessionStoreContract;
     use DirectoryFixtures;
     use TokenFixtures;
     use Udibo\OAuth2\Testing\Contract\DurableDeviceCodeExchangeContract;
@@ -39,6 +40,67 @@ final class PdoStoreTest extends TestCase
     use Udibo\OAuth2\Testing\Contract\ListableSessionServiceContract;
     use Udibo\OAuth2\Testing\Contract\TokenFlowStoreContract;
     use IdentityFixture;
+    protected function browserClock(): ManualClock
+    {
+        return $this->clock;
+    }
+    public function testBrowserLookupBoundary(): void
+    {
+        $store = $this->browserSessions();
+        foreach (['',Secret::PLACEHOLDER] as $value) {
+            self::assertNull($store->read($value));
+            $store->destroy($value);
+            foreach ([fn() => $store->withRefreshLock($value, static fn() => true),fn() => $store->update($value, $this->browserData())] as $operation) {
+                try {
+                    $operation();
+                    self::fail();
+                } catch (Udibo\OAuth2\Bff\SessionUnavailable) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+        }
+        $this->clock->set(new DateTimeImmutable('@123.900'));
+        $cookie = $store->create($this->browserData())->expose();
+        $this->clock->set(new DateTimeImmutable('@183.100'));
+        self::assertNotNull($store->read($cookie));
+        self::assertSame(0, $store->destroyByLogout(new Udibo\OAuth2\Client\LogoutTokenSubject('local', null)));
+        self::assertSame(1, $store->destroyByLogout(new Udibo\OAuth2\Client\LogoutTokenSubject('op', null)));
+        self::assertNull($store->read($cookie));
+        $this->expectException(Udibo\OAuth2\Bff\SessionUnavailable::class);
+        $store->withRefreshLock($cookie, static fn() => true);
+    }
+
+    protected function browserSessions(): Udibo\OAuth2\Bff\PdoSessionStore
+    {
+        return new Udibo\OAuth2\Bff\PdoSessionStore($this->connection(), $this->clock, 'browser', new Secret(str_repeat('k', 32)), 60);
+    }
+    protected function competeForSession(#[SensitiveParameter] string $cookie, bool $throw): array
+    {
+        $marker = tempnam(sys_get_temp_dir(), 'first');
+        try {
+            $values = $this->race(2, [$this->dsn,$cookie,'browser',$throw,$marker]);
+            sort($values);
+            return $values;
+        } finally {
+            if (is_file($marker)) {
+                unlink($marker);
+            }
+        }
+    }
+    public function testBrowserExpiredLease(): void
+    {
+        $store = new Udibo\OAuth2\Bff\PdoSessionStore($this->connection(), $this->clock, 'browser', new Secret(str_repeat('k', 32)), 60, 1);
+        $id = $store->create($this->browserData())->expose();
+        $oldData = $this->browserData();
+        $store->withRefreshLock($id, function ($old) use ($id, $oldData) {
+            $this->clock->advance(2);
+            $this->browserSessions()->withRefreshLock($id, function () use ($old, $oldData) {
+                self::assertFalse($old->destroy('refresh0'));
+                $this->expectException(RuntimeException::class);
+                $old->update($oldData);
+            });
+        });
+    }
 
     protected function raceDecisions(string $action, int $workers): array
     {
@@ -238,6 +300,8 @@ final class PdoStoreTest extends TestCase
             $name = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_database()';
             self::assertSame('udibo_php_contract_test', $connection->query("SELECT $name")->fetchColumn());
         }
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/bff-sessions.sql'));
+        $connection->exec('DELETE FROM udibo_bff_sessions');
         $connection->exec(file_get_contents(__DIR__ . '/../schema/auth-requests.sql'));
         $connection->exec('DELETE FROM udibo_requests');
         $connection->exec('DELETE FROM udibo_request_clients');
