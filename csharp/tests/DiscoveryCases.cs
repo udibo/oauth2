@@ -1,0 +1,108 @@
+using System.Text.Json;
+using Udibo.OAuth2.Testing;
+using Udibo.OAuth2.Testing.Contracts;
+using Xunit;
+using YamlDotNet.RepresentationModel;
+
+namespace Udibo.OAuth2.Tests;
+
+public sealed class DiscoveryCases
+{
+    public static IEnumerable<TheoryDataRow<ContractCase>> Fixtures()
+    {
+        foreach (var test in DiscoveryCacheContracts.Cases(() => new MemoryDiscoveryCache()))
+            yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
+        foreach (var test in DiscoveryCacheContracts.Cases(() => new IndependentCache(), false))
+            yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + " independent");
+    }
+
+    [Theory(DisableDiscoveryEnumeration = true)]
+    [MemberData(nameof(Fixtures))]
+    public async Task ContractAsync(ContractCase test)
+    {
+        ArgumentNullException.ThrowIfNull(test);
+        Assert.Equal(test.Id, test.ToString());
+        await test.RunAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public void Inventory()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "contracts");
+        static YamlNode Read(string file)
+        {
+            using var reader = File.OpenText(file);
+            var data = new YamlStream();
+            data.Load(reader);
+            return Assert.Single(data.Documents).RootNode;
+        }
+        var expected = Directory.GetFiles(directory, "*.yaml")
+            .SelectMany(file => ((YamlSequenceNode)Read(file)["cases"]).Children)
+            .ToDictionary(row => row["id"].ToString(), row => row["rule"].ToString(), StringComparer.Ordinal);
+        var pending = (YamlSequenceNode)Read(Path.Combine(directory, "untested", "csharp.yaml"))["ids"];
+        foreach (var item in pending.Children) Assert.True(expected.Remove(item.ToString()), item.ToString());
+        var actual = Fixtures().Select(row => row.Data).DistinctBy(test => test.Id);
+        foreach (var test in actual)
+        {
+            Assert.True(expected.Remove(test.Id, out var rule), test.Id);
+            Assert.Equal(rule, test.Rule);
+        }
+        Assert.Empty(expected);
+    }
+
+    private sealed class IndependentCache : IDiscoveryCache
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DiscoveryCacheEntry> entries = new();
+        public async Task<DiscoveryCacheEntry> ResolveAsync(string issuer, Func<CancellationToken, Task<JsonElement>> loadAsync, CancellationToken cancellationToken = default)
+        {
+            if (entries.TryGetValue(issuer, out var hit)) return hit;
+            var entry = new DiscoveryCacheEntry(await loadAsync(cancellationToken).ConfigureAwait(false), null);
+            entries[issuer] = entry;
+            return entry;
+        }
+    }
+
+    [Fact]
+    public async Task LeaderCancellationAsync()
+    {
+        var cache = new MemoryDiscoveryCache();
+        using var cts = new CancellationTokenSource();
+        var load = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var leader = cache.ResolveAsync("a", _ => load.Task, cts.Token);
+        var follower = cache.ResolveAsync("a/", _ => throw new InvalidOperationException(), TestContext.Current.CancellationToken);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => leader);
+        load.SetResult(JsonElement.Parse("{}"));
+        var result = await follower.ConfigureAwait(true);
+        Assert.Same(result, await cache.ResolveAsync("a", _ => throw new InvalidOperationException(), TestContext.Current.CancellationToken));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cache.ResolveAsync("other", _ => Task.FromCanceled<JsonElement>(cts.Token), TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CapacityAsync()
+    {
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var cache = new MemoryDiscoveryCache(clock, TimeSpan.FromSeconds(1), 2);
+        int calls = 0;
+        Task<DiscoveryCacheEntry> Get(string issuer) => cache.ResolveAsync(issuer, _ =>
+        {
+            calls++;
+            return Task.FromResult(JsonElement.Parse("{}"));
+        }, TestContext.Current.CancellationToken);
+        await Get("a"); await Get("b"); await Get("a"); await Get("c"); await Get("b");
+        Assert.Equal(4, calls);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Get("d"); await Get("b");
+        Assert.Equal(6, calls);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        await Get("b");
+        cache.Delete("b/");
+        await Get("b");
+        cache.Clear();
+        await Get("b");
+        Assert.Equal(9, calls);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MemoryDiscoveryCache(clock, TimeSpan.Zero));
+        Assert.Throws<ArgumentException>(() => cache.Delete("///"));
+        await Assert.ThrowsAsync<ArgumentException>(() => cache.ResolveAsync("bad", _ => Task.FromResult(JsonElement.Parse("[]")), TestContext.Current.CancellationToken));
+    }
+}

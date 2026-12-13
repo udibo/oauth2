@@ -13,3 +13,9 @@ HTTP error package. Never set the switch or publish manually.
 Run `bash scripts/fuzz.sh 5` on Linux x64 for a short SharpFuzz run seeded
 from the shared vectors. Add each new parser to the target list and seed
 selection in that script and to fuzz/Program.cs.
+
+Run the test project with --report-ctrf --report-ctrf-filename contracts.json
+and run python3 scripts/contract-coverage.py --language csharp
+tests/bin/Release/net10.0/TestResults/contracts.json. The inventory test
+compares IDs and rules with the shared YAML and pending ledger. Every
+contract profile exercised in CI must pass.
