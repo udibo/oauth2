@@ -33,6 +33,10 @@ module Udibo::OAuth2
     def device_poll: (device_code: Secret) -> document
     def poll_device_token: (device_code: Secret, ?interval: Integer, ?expires_at: Time) ?{ (Integer | Float) -> void } -> document
     def introspect: (Secret, ?token_type_hint: String?) -> document
+    type exchange_result = { tokens: TokenBundle, refresh_token: Secret?, raw: document }
+    type pending_record = Hash[Symbol, untyped]
+    def exchange_authorization_code: (code: Secret, state: Secret, ?auth_request_storage: _AuthRequestStorage) -> pending_record
+    def exchange_refresh_token: (Secret, ?previous: TokenBundle?) -> exchange_result
     private
     def pending_storage: () -> _AuthRequestStorage
     def refresh_storage: () -> _RefreshTokenStorage
@@ -47,7 +51,12 @@ module Udibo::OAuth2
     def object: (Response) -> document
     def post: (String, document) -> document
     def wrap: (document, Array[String]) -> document
-    def grant: (document, ?refreshing: bool, ?nonce: String?, ?max_age: untyped) -> document
+    def check_credential: (untyped) -> void
+    def take_pending: (_AuthRequestStorage, Secret) -> pending_record
+    def exchange_code: (Secret, pending_record, String, untyped) -> exchange_result
+    def grant: (document, ?refreshing: bool) -> document
+    def commit_exchange: (exchange_result, ?refreshing: bool) -> document
+    def exchange_tokens: (document, ?subject: String?, ?nonce: String?, ?max_age: untyped) -> exchange_result
     def verify_id: (String, String?, untyped) -> String
     def resource: (String, String, headers, String) -> Response
     def send_request: (String, String, headers, String, Secret?) -> Response
