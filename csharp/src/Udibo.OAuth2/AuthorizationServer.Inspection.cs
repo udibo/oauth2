@@ -113,7 +113,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         }
     }
 
-    private static JsonObject Actor(ActorClaim actor)
+    internal static JsonObject Actor(ActorClaim actor)
     {
         var value = new JsonObject { ["sub"] = actor.Sub, ["client_id"] = actor.ClientId };
         if (actor.Act != null) value["act"] = Actor(actor.Act);

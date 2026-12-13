@@ -128,6 +128,8 @@ members.set("EndSessionFn","AuthorizationServerOptions<TClient, TUser>.EndSessio
 mapped.set("DeviceAuthorizationGrant","DeviceAuthorizationGrant");
 mapped.set("DeviceAuthorizationGrantOptions","DeviceAuthorizationGrant");
 mapped.set("DeviceAuthorizationGrantServices","AuthorizationServices<TClient, TUser>");
+mapped.set("jwtTokenGenerator","JwtTokenGenerator<TClient, TUser>");
+mapped.set("JwtTokenGeneratorOptions","JwtTokenGeneratorOptions<TClient, TUser>");
 mapped.set("PasswordGrant","PasswordGrant");
 mapped.set("PasswordGrantOptions","PasswordGrant");
 mapped.set("PasswordGrantServices","AuthorizationServices<TClient, TUser>");

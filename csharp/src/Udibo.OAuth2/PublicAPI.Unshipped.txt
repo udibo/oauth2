@@ -1161,3 +1161,23 @@ Udibo.OAuth2.DeviceAuthorizationGrant
 Udibo.OAuth2.DeviceAuthorizationGrant.AllowRefreshToken.get -> bool
 Udibo.OAuth2.DeviceAuthorizationGrant.AllowRefreshToken.init -> void
 Udibo.OAuth2.DeviceAuthorizationGrant.DeviceAuthorizationGrant() -> void
+Udibo.OAuth2.JwtTokenGenerator<TClient, TUser>
+Udibo.OAuth2.JwtTokenGenerator<TClient, TUser>.GenerateAccessTokenAsync(Udibo.OAuth2.AccessTokenRequest<TClient!, TUser!>! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.JwtTokenGenerator<TClient, TUser>.GenerateRefreshTokenAsync(Udibo.OAuth2.RefreshTokenRequest<TClient!, TUser!>! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.JwtTokenGenerator<TClient, TUser>.JwtTokenGenerator(Udibo.OAuth2.JwtTokenGeneratorOptions<TClient!, TUser!>! options) -> void
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.Audience.get -> string?
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.Audience.init -> void
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.Clock.init -> void
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.Issuer.get -> System.Uri!
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.Issuer.init -> void
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.JwtTokenGeneratorOptions() -> void
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.Lifetime.get -> System.TimeSpan
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.Lifetime.init -> void
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.MaxTokenBytes.get -> int
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.MaxTokenBytes.init -> void
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.SigningKeys.get -> Udibo.OAuth2.SigningKeys!
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.SigningKeys.init -> void
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.UserClaimsAsync.get -> System.Func<TUser!, Udibo.OAuth2.Scope?, TClient!, Udibo.OAuth2.AuthenticationContext?, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject!>!>?
+Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.UserClaimsAsync.init -> void
