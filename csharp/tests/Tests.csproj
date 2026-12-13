@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../adapters/xunit/ContractAdapter.cs" Link="ContractAdapter.cs"/>
+    <Compile Include="../adapters/tenant/TenantContract.cs" Link="TenantContract.cs"/>
     <PackageReference Include="YamlDotNet"/>
     <Content Include="../../conformance/contracts/*.yaml" Link="contracts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="../../conformance/contracts/untested/csharp.yaml" Link="contracts/untested/csharp.yaml" CopyToOutputDirectory="PreserveNewest"/>

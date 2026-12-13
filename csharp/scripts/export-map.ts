@@ -23,6 +23,10 @@ mapped.set("createFakeTenant", "Testing.FakeTenant");
 mapped.set("FakeTenant", "Testing.FakeTenant");
 mapped.set("FakeTenantClient", "Testing.FakeTenantClient");
 mapped.set("FakeTenantOptions","Testing.FakeTenant");
+mapped.set("TenantContractClient","Testing.FakeTenantClient");
+mapped.set("TenantContractTokens","Testing.FakeTenantTokens");
+for(const name of ["TenantContractFixture","TenantContractOptions"])mapped.set(name,"Testing.Contracts.ITenantContractFixture");
+for(const [name,method] of Object.entries({TenantContractMachineClientOptions:"AddMachineClientAsync",TenantContractMachinePermission:"AddMachineClientAsync",TenantContractProfile:"AddUserAsync",TenantContractSignInOptions:"SignInAsync"}))members.set(name,"Testing.Contracts.ITenantContractFixture."+method);
 for (const [name, method] of Object.entries({FakeTenantGrant:"GrantResource", FakeTenantSubject:"GrantResource", FakeTenantLinkedAccount:"LinkAccount", FakeTenantMachinePermission:"AddMachineClient", FakeTenantMembership:"AddMember", FakeTenantOrganization:"AddOrganization", FakeTenantOrganizationRole:"AddRole", FakeTenantSignIn:"SignInAsync", FakeTenantUser:"AddUser"})) members.set(name, "Testing.FakeTenant."+method);
 mapped.set("Secret", "Secret");
 mapped.set("OAuth2Error", "OAuth2Exception");
@@ -343,11 +347,12 @@ for (const [name, target] of members) {
   if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "(")) || s.includes("Udibo.OAuth2." + target + "<") || s.includes("Udibo.OAuth2." + target + ".get -> ")))
     throw Error("Stale member mapping for " + name);
 }
+if (!readFileSync("adapters/tenant/TenantContract.cs", "utf8").includes("Task RunAsync(ITenantContractFixture")) throw Error("Missing source adapter for runTenantContractTests");
 const lines = ["# TypeScript to C# export map", "",
   "Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tracked in [#691](https://github.com/udibo/oauth2/issues/691).", "",
   "| Import | TypeScript | C# |", "| --- | --- | --- |"];
 for (const {specifier, name} of symbols) {
-  const target = mapped.get(name) ?? members.get(name) ?? (name === "ScopeSyntaxError" ? "System.FormatException" :
+  const target = mapped.get(name) ?? members.get(name) ?? (name === "runTenantContractTests" ? "TenantContract.RunAsync (source adapter in tools/tenant)" : name === "ScopeSyntaxError" ? "System.FormatException" :
     specifier.includes("/react") ? "React UI stays in TypeScript" : "Pending");
   lines.push("| `" + specifier + "` | `" + name + "` | " + target + " |");
 }

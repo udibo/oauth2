@@ -62,3 +62,15 @@ each case. Set `DynamicDataDisplayName` to a method returning the ID and
 profile. In the test, report `SkipReason` with `Assert.Inconclusive` before
 calling `RunAsync` with `TestContext.CancellationToken`. Check that the
 runner reports inconclusive rows as skipped in the CI report.
+
+## Check application permissions
+
+Use a fresh `FakeTenant` and its local HTTP client with `PermissionChecker`.
+Seed a person with `AddUser` and assign organization permissions through
+`AddMember`. Pass the wrapped access token from `SignInAsync` to
+`CheckPermissionsAsync`. Check the result with `Allowed` for each permission
+the operation requires. Dispose both the HTTP client and the tenant.
+
+The [tenant adapter](../../adapters/tenant/README.md) in the testing package
+runs the shared contract against the fake or another isolated fixture.
+See the [test that CI runs](../../tests/TenantCases.cs).
