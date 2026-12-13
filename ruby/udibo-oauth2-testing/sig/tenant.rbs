@@ -39,6 +39,7 @@ module Udibo::OAuth2::Testing
     def define_role: (slug: String, permissions: Array[String]) -> String
     def deregister_permission: (String) -> void
     def grant: (resource: Hash[String,String], subject: Hash[String,String], permissions: Array[String]) -> String
+    def issue_access_token: (client_id: String, user_id: String, ?organization_id: String?, ?scope: String) -> secret
     def sign_in_as: (String, ?organization: String?) -> void
     def call: (Udibo::OAuth2::Request, ?timeout: Numeric, ?max_bytes: Integer) -> reply
     private
@@ -74,5 +75,22 @@ module Udibo::OAuth2::Testing
     def revoke_tier: (row, bool, String, String) -> reply
     def role_options: (URI::Generic) -> reply
     def app_roles: (row, String, String, Array[String], wire) -> reply
+  end
+end
+
+module Udibo::OAuth2::Testing::Contracts
+  def self.tenant: (checkout: String) ?{ (String) -> untyped } -> cases
+  class TenantFixture
+    ISSUER: String
+    REDIRECT: String
+    @key: Udibo::OAuth2::Secret
+    @secret: Udibo::OAuth2::Secret
+    @tenant: untyped
+    def initialize: (untyped) -> void
+    def run: (String) -> bool
+    def environment: (Integer) -> Hash[String, String]
+    def call: (Hash[String, untyped]) -> untyped
+    private
+    def seed: (Hash[String, untyped]) -> untyped
   end
 end

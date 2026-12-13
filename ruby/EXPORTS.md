@@ -749,7 +749,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing` | `FakeTenantOrganizationRole` | `Udibo::OAuth2::Testing::FakeTenant#define_role` (Role keywords) |
 | `@udibo/oauth2/testing` | `FakeTenantSignIn` | `Udibo::OAuth2::Testing::FakeTenant#sign_in_as` (Sign-in arguments) |
 | `@udibo/oauth2/testing` | `FakeTenantSubject` | `Udibo::OAuth2::Testing::FakeTenant#grant` (Grant and subject keywords) |
-| `@udibo/oauth2/testing` | `FakeTenantTokenRequest` | Pending |
+| `@udibo/oauth2/testing` | `FakeTenantTokenRequest` | `Udibo::OAuth2::Testing::FakeTenant#issue_access_token` (Registered client, account, organization and scope keywords) |
 | `@udibo/oauth2/testing` | `FakeTenantUser` | `Udibo::OAuth2::Testing::FakeTenant#add_user` (User keywords) |
 | `@udibo/oauth2/testing` | `TestPasskeyAlgorithm` | `Udibo::OAuth2::Testing::TestPasskeyAuthenticator#register` (Credential configuration) |
 | `@udibo/oauth2/testing` | `TestPasskeyAuthenticateOptions` | `Udibo::OAuth2::Testing::TestPasskeyAuthenticator#authenticate` (Assertion configuration) |
@@ -776,14 +776,14 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | `Udibo::OAuth2::Testing::Contracts.dpop_token_storage` |
 | `@udibo/oauth2/testing/contract` | `RotationTokenStore` | `Udibo::OAuth2::Testing::Contracts::_FullStore` (RBS fixture protocol) |
 | `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | `Udibo::OAuth2::Testing::Contracts.token_rotation` |
-| `@udibo/oauth2/testing/contract` | `TokenRotationBarriers` | Pending |
+| `@udibo/oauth2/testing/contract` | `TokenRotationBarriers` | `Udibo::OAuth2::Testing::Contracts.transactions` (Before and claimed hook with operation symbol) |
 | `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | `Udibo::OAuth2::Testing::Contracts.token_rotation` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | `Udibo::OAuth2::Testing::Contracts.token_rotation` (Clock-aware factory block) |
-| `@udibo/oauth2/testing/contract` | `CodeExchangeBarriers` | Pending |
+| `@udibo/oauth2/testing/contract` | `CodeExchangeBarriers` | `Udibo::OAuth2::Testing::Contracts.transactions` (Before and claimed hook with operation symbol) |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeContractOptions` | `Udibo::OAuth2::Testing::Contracts.code_exchange` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | `Udibo::OAuth2::Testing::Contracts::exchange_services` (RBS fixture tuple) |
 | `@udibo/oauth2/testing/contract` | `runCodeExchangeContractTests` | `Udibo::OAuth2::Testing::Contracts.code_exchange` |
-| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeBarriers` | Pending |
+| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeBarriers` | `Udibo::OAuth2::Testing::Contracts.transactions` (Before and claimed hook with operation symbol) |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractOptions` | `Udibo::OAuth2::Testing::Contracts.device_code_exchange` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | `Udibo::OAuth2::Testing::Contracts::exchange_services` (RBS fixture tuple) |
 | `@udibo/oauth2/testing/contract` | `runDeviceCodeExchangeContractTests` | `Udibo::OAuth2::Testing::Contracts.device_code_exchange` |
@@ -812,20 +812,20 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `runAuthRequestStorageContractTests` | `Udibo::OAuth2::Testing::Contracts.auth_request_storage` |
 | `@udibo/oauth2/testing/contract` | `DiscoveryCacheContractOptions` | `Udibo::OAuth2::Testing::Contracts.discovery_cache` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `runDiscoveryCacheContractTests` | `Udibo::OAuth2::Testing::Contracts.discovery_cache` |
-| `@udibo/oauth2/testing/contract` | `runTenantContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractClient` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractFixture` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractMachineClientOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractMachinePermission` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractProfile` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractSignInOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractTokens` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTenantContractTests` | `Udibo::OAuth2::Testing::Contracts.tenant` (One shared suite with an issuer factory) |
+| `@udibo/oauth2/testing/contract` | `TenantContractClient` | `Udibo::OAuth2::Testing::FakeTenant#add_client` (Registered by the contract fixture) |
+| `@udibo/oauth2/testing/contract` | `TenantContractFixture` | `Udibo::OAuth2::Testing::Contracts.tenant` (One shared suite with an issuer factory) |
+| `@udibo/oauth2/testing/contract` | `TenantContractMachineClientOptions` | `Udibo::OAuth2::Testing::FakeTenant#add_machine_client` (Fixture scopes and permissions) |
+| `@udibo/oauth2/testing/contract` | `TenantContractMachinePermission` | `Udibo::OAuth2::Testing::FakeTenant#add_machine_client` (Fixture scopes and permissions) |
+| `@udibo/oauth2/testing/contract` | `TenantContractOptions` | `Udibo::OAuth2::Testing::Contracts.tenant` (One shared suite with an issuer factory) |
+| `@udibo/oauth2/testing/contract` | `TenantContractProfile` | `Udibo::OAuth2::Testing::FakeTenant#add_user` (Profile keyword arguments) |
+| `@udibo/oauth2/testing/contract` | `TenantContractSignInOptions` | `Udibo::OAuth2::Testing::FakeTenant#sign_in_as` (The shared runner tracks continued browsers) |
+| `@udibo/oauth2/testing/contract` | `TenantContractTokens` | `Udibo::OAuth2::Testing::Contracts.tenant` (Wire JSON consumed by the shared runner) |
 | `@udibo/oauth2/testing/contract` | `IdentityUserContractProfile` | `Udibo::OAuth2::Testing::Contracts.identity_user_store` (Store factory and account records) |
 | `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractFixture` | `Udibo::OAuth2::Testing::Contracts.identity_user_store` (Store factory and account records) |
 | `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractOptions` | `Udibo::OAuth2::Testing::Contracts.identity_user_store` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `runIdentityUserStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.identity_user_store` |
-| `@udibo/oauth2/testing/contract` | `IdentitySessionContractState` | Pending |
+| `@udibo/oauth2/testing/contract` | `IdentitySessionContractState` | `Udibo::OAuth2::Testing::Contracts.listable_session_service` (Session state symbols passed to the seed callable) |
 | `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractFixture` | `Udibo::OAuth2::Testing::Contracts.listable_session_service` (Service factory block) |
 | `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractOptions` | `Udibo::OAuth2::Testing::Contracts.listable_session_service` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractFixture` | `Udibo::OAuth2::Testing::Contracts.revocable_session_service` (Service factory block) |
