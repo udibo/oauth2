@@ -45,3 +45,17 @@ of the runtime used in CI. A milestone closes only after its checks run.
   [store inventory](../conformance/contracts/untested/php.yaml) and [vector inventory](VECTORS.md).
   The no-redirect assertion for unregistered logout URLs holds even before the
   logout endpoint is implemented. Full logout behavior remains under #678.
+- Rules 14 and 23. Signing keys use OpenSSL handles. Import validates RSA
+  private integer relationships with brick/math because OpenSSL can silently
+  fall back to a full exponentiation when CRT parameters are inconsistent.
+  Arbitrary precision arithmetic is confined to key import. PSS verification
+  checks RFC 8017 encoding and an exact digest-length salt after OpenSSL's
+  public operation. Issuance supports ES256, RS256 and RFC 9964 ML-DSA.
+- Rules 13 and 23. TOTP verification reads the clock once and returns the
+  newest matching step. The caller must commit the step or consume a matched
+  recovery code atomically. A match alone cannot authorize a session.
+- Rule 26, [#670](https://github.com/udibo/oauth2/issues/670). ML-DSA keys
+  require PHP 8.4 and OpenSSL 3.5 or newer for digest-free signing. Older
+  runtimes reject them at construction. Argon2id uses sodium. Legacy Argon2i support depends on the PHP
+  password provider. Argon2d and PHC scrypt records fail closed pending
+  suitable backends. The legacy vector file remains partial.

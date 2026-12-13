@@ -18,7 +18,8 @@
         "udibo/http-error": "dev-main",
         "symfony/polyfill-intl-idn": "^1.33",
         "ext-filter": "*",
-        "psr/log": "^3.0"
+        "psr/log": "^3.0",
+        "brick/math": "^0.14"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.80",
