@@ -28,9 +28,12 @@ final readonly class TokenBundle
         public ?Secret $idToken = null,
         /** Verified issuer subject used to bind a refresh. */
         public ?string $subject = null,
+        /** Verified provider session at sign-in, retained across refresh. */
+        #[\SensitiveParameter]
+        public ?Secret $providerSession = null,
     ) {
         if ($accessToken->expose() === '' || !in_array($tokenType, ['Bearer','DPoP'], true)
-            || $refreshToken?->expose() === '' || $idToken?->expose() === '') {
+            || $refreshToken?->expose() === '' || $idToken?->expose() === '' || $providerSession?->expose() === '') {
             throw new \InvalidArgumentException('Invalid client credential');
         }
     }

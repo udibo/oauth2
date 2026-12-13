@@ -23,3 +23,4 @@
 - Add PSR-15 resource authentication with signed and introspected tokens, DPoP, scope, roles and permissions.
 - Add the PSR-15 authorization server, grant slots, issuer discovery, rotating signing keys, delegation, proof binding and UserInfo.
 - Advertise supported claims, authentication contexts and custom prompts. Pass parsed sign-in requirements through a PSR-7 request attribute.
+- Verify OpenID logout tokens, retain the provider session across refresh and notify application session observers.

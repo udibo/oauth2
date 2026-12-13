@@ -22,7 +22,8 @@ final readonly class DirectClient
     /**
      * Use discovery or supply fixed endpoints for one expected issuer.
      * Use a trusted JWKS cache isolated to this transport policy. Verified keys live for five minutes.
-     * @param array{authorization:string,token:string,jwks:string,revocation?:string,device_authorization?:string}|null $endpoints
+     * @param (\Closure(SessionEvent,?TokenBundle,?ErrorCode):void)|null $onEvent Observe successful exchanges, sign-out and token failures.
+     * @param array{authorization:string,token:string,jwks:string,revocation?:string,device_authorization?:string,end_session?:string}|null $endpoints
      */
     public function __construct(
         private ClientHttp $http,
@@ -39,6 +40,8 @@ final readonly class DirectClient
         private ?DpopProof $dpop = null,
         \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure(),
         private ?\Psr\SimpleCache\CacheInterface $jwksCache = null,
+        private ?\Closure $onEvent = null,
+        private ?\Psr\Log\LoggerInterface $logger = null,
     ) {
         ClientHttp::endpoint($issuer);
         if ($clientId === '' || str_contains($issuer, '?') || $redirectUri === '' || str_contains($redirectUri, '#')) {
@@ -72,7 +75,7 @@ final readonly class DirectClient
             }
             $fixed = [];
             foreach ($endpoints as $name => $url) {
-                if (!in_array($name, ['authorization','token','jwks','revocation','device_authorization'], true)) {
+                if (!in_array($name, ['authorization','token','jwks','revocation','device_authorization','end_session'], true)) {
                     throw new \InvalidArgumentException('Unknown fixed endpoint');
                 }
                 $fixed[$name] = ClientHttp::endpoint($url);
@@ -118,7 +121,7 @@ final readonly class DirectClient
                 throw new \UnexpectedValueException('Invalid ID token algorithms');
             }
         }
-        foreach (['authorization_endpoint' ,'token_endpoint','jwks_uri','revocation_endpoint','device_authorization_endpoint'] as $field) {
+        foreach (['authorization_endpoint' ,'token_endpoint','jwks_uri','revocation_endpoint','device_authorization_endpoint','end_session_endpoint'] as $field) {
             if (property_exists($doc, $field)) {
                 ClientHttp::endpoint(is_string($doc->$field) ? $doc->$field : throw new \UnexpectedValueException('Invalid endpoint'));
             }
@@ -194,10 +197,13 @@ final readonly class DirectClient
         }
         if ((isset($fields['iss']) || ($this->metadata()->authorization_response_iss_parameter_supported ?? false) === true)
             && ($fields['iss'] ?? null) !== $this->issuer) {
+            $this->notify(SessionEvent::Error, error: ErrorCode::InvalidRequest);
             throw new \UnexpectedValueException('Unexpected authorization response issuer');
         }
         if (isset($fields['error'])) {
-            throw OAuth2Error::upstream(ErrorCode::tryFrom($fields['error']) ?? ErrorCode::ServerError);
+            $refusal = ErrorCode::tryFrom($fields['error']) ?? ErrorCode::ServerError;
+            $this->notify(SessionEvent::Error, error: $refusal);
+            throw OAuth2Error::upstream($refusal);
         }
         $code = $fields['code'] ?? '';
         if ($code === '' || $code === Secret::PLACEHOLDER) {
@@ -215,6 +221,102 @@ final readonly class DirectClient
             $params['scope'] = (string) $scope;
         }
         return $this->token($params, $tokens);
+    }
+
+    /** Verify a provider logout message. Pass shared replay storage at a receiver to atomically spend the jti. */
+    public function verifyLogoutToken(#[\SensitiveParameter] Secret $token, ?\Udibo\OAuth2\Store\ReplayStoreInterface $replay = null): LogoutTokenSubject
+    {
+        try {
+            $metadata = $this->metadata();
+            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache);
+            /** @var list<string>|null $algorithms */
+            $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
+            if (!is_string($metadata->jwks_uri ?? null)) {
+                throw new \UnexpectedValueException('Missing logout key source');
+            }
+            return $verifier->logout($token, $metadata->jwks_uri, $algorithms, $replay);
+        } catch (\Throwable $cause) {
+            throw OAuth2Error::upstream(ErrorCode::ServerError, 'The logout_token did not verify (OpenID Connect Back-Channel Logout 1.0 section 2.6).', $cause);
+        }
+    }
+
+    /**
+     * End a local session, attempt revocation, and optionally direct the browser to the provider.
+     * @param \Closure():void $clearSession Remove the application-owned session and its credentials.
+     * @param string|null $returnTo A preconfigured post-logout redirect URI registered at the provider.
+     */
+    public function logout(#[\SensitiveParameter] ?TokenBundle $tokens, \Closure $clearSession, ?string $returnTo = null): LogoutRedirect
+    {
+        if ($returnTo !== null) {
+            ClientHttp::endpoint($returnTo);
+        }
+        try {
+            try {
+                $this->requests->clear();
+            } finally {
+                $clearSession();
+            }
+            $this->notify(SessionEvent::LoggedOut);
+        } finally {
+            if ($tokens?->refreshToken !== null) {
+                try {
+                    $this->revoke($tokens->refreshToken, TokenTypeHint::RefreshToken);
+                } catch (\Throwable) {
+                    $this->logFailure('Refresh token revocation failed during sign-out');
+                }
+            }
+        }
+        return $this->endSession($tokens?->idToken, $returnTo);
+    }
+
+    /** Build an RP-initiated logout URL. A BFF supplies its client id even with an ID token hint. */
+    public function endSession(#[\SensitiveParameter] ?Secret $hint, ?string $returnTo = null, bool $includeClientId = false): LogoutRedirect
+    {
+        if ($returnTo !== null) {
+            ClientHttp::endpoint($returnTo);
+        }
+        try {
+            $url = $this->metadata()->end_session_endpoint ?? null;
+            if (!is_string($url)) {
+                return new LogoutRedirect();
+            }
+            foreach (Text::form(explode('?', $url, 2)[1] ?? '') as [$field]) {
+                if (in_array($field, ['client_id','id_token_hint','post_logout_redirect_uri'], true)) {
+                    throw new \UnexpectedValueException('Provider URL contains logout parameters');
+                }
+            }
+            $params = $includeClientId ? ['client_id' => $this->clientId] : [];
+            if ($hint !== null) {
+                $params['id_token_hint'] = $hint->expose();
+            }
+            if ($returnTo !== null) {
+                $params['post_logout_redirect_uri'] = $returnTo;
+            }
+            return new LogoutRedirect(new Secret($params === [] ? $url : $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($params, '', '&', PHP_QUERY_RFC3986)));
+        } catch (\Throwable) {
+            $this->logFailure('Provider logout endpoint unavailable');
+            return new LogoutRedirect();
+        }
+    }
+
+    private function notify(SessionEvent $event, #[\SensitiveParameter] ?TokenBundle $tokens = null, ?ErrorCode $error = null): void
+    {
+        if ($this->onEvent !== null) {
+            try {
+                ($this->onEvent)($event, $tokens, $error);
+            } catch (\Throwable) {
+                $this->logFailure('OAuth session observer failed');
+            }
+        }
+    }
+
+    private function logFailure(string $message): void
+    {
+        try {
+            $this->logger?->warning($message);
+        } catch (\Throwable) {
+            // A failing logger cannot invalidate a finished session operation.
+        }
     }
 
     /** Revoke an access or refresh credential. */
@@ -327,6 +429,22 @@ final readonly class DirectClient
     /** @param array<string,string> $fields */
     private function token(#[\SensitiveParameter] array $fields, #[\SensitiveParameter] ?TokenBundle $prior = null): TokenBundle
     {
+        try {
+            $result = $this->exchange($fields, $prior);
+        } catch (\Throwable $cause) {
+            $error = $cause instanceof OAuth2Error ? $cause->error : ErrorCode::ServerError;
+            if (!in_array($error, [ErrorCode::SlowDown,ErrorCode::AuthorizationPending], true)) {
+                $this->notify(SessionEvent::Error, error: $error);
+            }
+            throw $cause;
+        }
+        $this->notify($prior === null ? SessionEvent::Authenticated : SessionEvent::TokenRefreshed, $result);
+        return $result;
+    }
+
+    /** @param array<string,string> $fields */
+    private function exchange(#[\SensitiveParameter] array $fields, #[\SensitiveParameter] ?TokenBundle $prior): TokenBundle
+    {
         $data = ClientHttp::decode($this->post('token_endpoint', $fields));
         $access = new Secret(self::field($data, 'access_token'));
         $type = $this->dpop === null ? 'Bearer' : 'DPoP';
@@ -343,6 +461,7 @@ final readonly class DirectClient
         }
         $refresh = property_exists($data, 'refresh_token') ? new Secret(self::field($data, 'refresh_token')) : $prior?->refreshToken;
         $subject = $prior?->subject;
+        $sid = $prior?->providerSession;
         $id = null;
         if (property_exists($data, 'id_token')) {
             $id = new Secret(self::field($data, 'id_token'));
@@ -353,9 +472,12 @@ final readonly class DirectClient
             }
             /** @var list<string>|null $algorithms */
             $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
-            $subject = $verifier->subject($id, $metadata->jwks_uri, $subject, $algorithms);
+            [$subject,$verifiedSid] = $verifier->identity($id, $metadata->jwks_uri, $subject, $algorithms);
+            if ($prior === null) {
+                $sid = $verifiedSid;
+            }
         }
-        return new TokenBundle($access, $type, $expires, is_string($data->scope ?? null) ? $data->scope : $prior?->scope, $refresh, $id, $subject);
+        return new TokenBundle($access, $type, $expires, is_string($data->scope ?? null) ? $data->scope : $prior?->scope, $refresh, $id, $subject, $sid);
     }
 
     /** Send a request to a trusted resource, renewing once on expiry or the matching invalid_token challenge. */
