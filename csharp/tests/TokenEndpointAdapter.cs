@@ -30,6 +30,43 @@ public sealed class TokenEndpointAdapter
     }
 
     [Fact]
+    public async Task LogoutMessagePrivacyAndCookieLines()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var count = 0;
+        var server = new AuthorizationServer<Client, IAccount>(new()
+        {
+            Resolve = (_, _) => throw new InvalidOperationException(),
+            EndSessionAsync = (context, _) =>
+            {
+                count++;
+                Assert.DoesNotContain("sensitive", JsonSerializer.Serialize(context), StringComparison.Ordinal);
+                var result = new EndSessionResult
+                {
+                    Headers = [new("Set-Cookie", "a=sensitive"), new("Set-Cookie", "b=sensitive"), new("Location", "https://untrusted.example"), new("Cache-Control", "public")]
+                };
+                Assert.DoesNotContain("sensitive", JsonSerializer.Serialize(result), StringComparison.Ordinal);
+                return Task.FromResult(result);
+            }
+        });
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri("https://id.example/end_session?logout_hint=sensitive"));
+        request.Headers.Add("Cookie", "sensitive");
+        using var reply = await server.HandleEndSessionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.NoContent, reply.StatusCode);
+        Assert.Equal(["a=sensitive", "b=sensitive"], reply.Headers.GetValues("Set-Cookie"));
+        Assert.True(reply.Headers.CacheControl!.NoStore);
+        Assert.Null(reply.Headers.Location);
+        request.Method = HttpMethod.Get;
+        request.RequestUri = new("https://id.example/end_session?id_token_hint=sensitive");
+        using var hint = await server.HandleEndSessionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.NoContent, hint.StatusCode);
+        request.Method = HttpMethod.Delete;
+        using var refused = await server.HandleEndSessionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, refused.StatusCode);
+        Assert.Equal(2, count);
+    }
+
+    [Fact]
     public async Task ResolutionIsSingleAndKeepsContentReadableAsync()
     {
         var ct = TestContext.Current.CancellationToken;

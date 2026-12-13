@@ -1084,3 +1084,32 @@ Udibo.OAuth2.AuthorizationServer<TClient, TUser>.MintIdTokenAsync(Udibo.OAuth2.T
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RequireOidc.get -> bool
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RequireOidc.init -> void
 static Udibo.OAuth2.SigningKey.Generate(Udibo.OAuth2.SigningAlgorithm algorithm = Udibo.OAuth2.SigningAlgorithm.ES256) -> Udibo.OAuth2.SigningKey!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleEndSessionRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.EndSessionAsync.get -> System.Func<Udibo.OAuth2.EndSessionContext<TClient!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.EndSessionResult!>!>?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.EndSessionAsync.init -> void
+Udibo.OAuth2.EndSessionContext<TClient>
+Udibo.OAuth2.EndSessionContext<TClient>.Client.get -> TClient?
+Udibo.OAuth2.EndSessionContext<TClient>.Client.init -> void
+Udibo.OAuth2.EndSessionContext<TClient>.Deconstruct(out System.Net.Http.HttpRequestMessage! Request, out TClient? Client, out string? Subject, out Udibo.OAuth2.Secret? LogoutHint) -> void
+Udibo.OAuth2.EndSessionContext<TClient>.EndSessionContext(System.Net.Http.HttpRequestMessage! Request, TClient? Client, string? Subject, Udibo.OAuth2.Secret? LogoutHint) -> void
+Udibo.OAuth2.EndSessionContext<TClient>.LogoutHint.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.EndSessionContext<TClient>.LogoutHint.init -> void
+Udibo.OAuth2.EndSessionContext<TClient>.Request.get -> System.Net.Http.HttpRequestMessage!
+Udibo.OAuth2.EndSessionContext<TClient>.Request.init -> void
+Udibo.OAuth2.EndSessionContext<TClient>.Subject.get -> string?
+Udibo.OAuth2.EndSessionContext<TClient>.Subject.init -> void
+Udibo.OAuth2.EndSessionResult
+Udibo.OAuth2.EndSessionResult.EndSessionResult() -> void
+Udibo.OAuth2.EndSessionResult.Fallback.get -> System.Uri?
+Udibo.OAuth2.EndSessionResult.Fallback.init -> void
+Udibo.OAuth2.EndSessionResult.Headers.get -> System.Collections.Immutable.ImmutableArray<System.Collections.Generic.KeyValuePair<string!, string!>>
+Udibo.OAuth2.EndSessionResult.Headers.init -> void
+Udibo.OAuth2.EndSessionResult.Refused.get -> bool
+Udibo.OAuth2.EndSessionResult.Refused.init -> void
+override Udibo.OAuth2.EndSessionContext<TClient>.Equals(object? obj) -> bool
+override Udibo.OAuth2.EndSessionContext<TClient>.GetHashCode() -> int
+override Udibo.OAuth2.EndSessionContext<TClient>.ToString() -> string!
+~Udibo.OAuth2.EndSessionContext<TClient>.<Clone>$() -> Udibo.OAuth2.EndSessionContext<TClient>!
+~Udibo.OAuth2.EndSessionContext<TClient>.Equals(Udibo.OAuth2.EndSessionContext<TClient>? other) -> bool
+~static Udibo.OAuth2.EndSessionContext<TClient>.operator !=(Udibo.OAuth2.EndSessionContext<TClient>? left, Udibo.OAuth2.EndSessionContext<TClient>? right) -> bool
+~static Udibo.OAuth2.EndSessionContext<TClient>.operator ==(Udibo.OAuth2.EndSessionContext<TClient>? left, Udibo.OAuth2.EndSessionContext<TClient>? right) -> bool

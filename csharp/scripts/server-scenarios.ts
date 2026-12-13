@@ -5,7 +5,6 @@ for (const area of ["client-credentials","dpop","introspection","revocation","fi
   let count = 0;
   for (const file of loadScenarioFiles().filter(f => f.area === area)) {
     for (const scenario of file.scenarios) {
-      if (area === "oidc" && (!/^oidc\.(id-token|userinfo|prompt|login|max-age|authorize|request-object|request-uri)\./.test(scenario.id))) continue;
       if (area === "id-token-failures" && scenario.id.includes(".device.")) continue;
       if (area === "code-actor" && scenario.id.endsWith("act-everywhere")) continue;
       if (area === "discovery" && !scenario.id.includes(".jwks."))continue;

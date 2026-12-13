@@ -17,6 +17,7 @@ internal sealed partial class ServerControl
     private sealed record Client(string Id, IReadOnlySet<GrantType> Grants) : IClient
     {
         public IReadOnlyList<string> RedirectUris { get; init; } = [];
+        public IReadOnlyList<string> PostLogoutRedirectUris { get; init; } = [];
         public SigningAlgorithm? IdTokenSignedResponseAlgorithm { get; init; }
         public bool DPoPBoundAccessTokens { get; init; }
         public AccessTokenFormat AccessTokenFormat => AccessTokenFormat.Opaque;
@@ -60,7 +61,7 @@ internal sealed partial class ServerControl
             codesEnabled |= grants.Contains(GrantType.AuthorizationCode);
             refreshEnabled |= grants.Contains(GrantType.RefreshToken);
             machines |= grants.Contains(GrantType.ClientCredentials);
-            clients.Register(new((string)row["id"]!, grants) { IdTokenSignedResponseAlgorithm = (string?)row["id_token_signed_response_alg"] switch { null => null, "ES256" => SigningAlgorithm.ES256, "RS256" => SigningAlgorithm.RS256, _ => throw new FormatException("Unknown ID token algorithm") }, RedirectUris = row["redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false }, row["secret"] is { } secret ? new((string)secret!) : null);
+            clients.Register(new((string)row["id"]!, grants) { PostLogoutRedirectUris = row["post_logout_redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], IdTokenSignedResponseAlgorithm = (string?)row["id_token_signed_response_alg"] switch { null => null, "ES256" => SigningAlgorithm.ES256, "RS256" => SigningAlgorithm.RS256, _ => throw new FormatException("Unknown ID token algorithm") }, RedirectUris = row["redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false }, row["secret"] is { } secret ? new((string)secret!) : null);
         }
         var clientService = new FaultClients(clients, Fault(faults["client_lookup"]));
         var codes = new MemoryAuthorizationCodeService<Client, User>(clientService, users, clock);
@@ -83,6 +84,7 @@ internal sealed partial class ServerControl
         {
             Clock = clock,
             ProofVerifier = verifier,
+            EndSessionAsync = (_, _) => { var next = Volatile.Read(ref login).DeepClone().AsObject(); next["user"] = null; Login(next); return Task.FromResult(new EndSessionResult()); },
             UserClaimsAsync = (user, scope, auth, _) => { profileFailure(); return Task.FromResult(Profile(user, scope, auth)); },
             AuthorizationCode = codesEnabled ? new() { RequirePkce = (bool?)options["require_pkce"] ?? true, AllowRefreshToken = refreshEnabled } : null,
             RefreshToken = refreshEnabled ? new() { ResourceIndicators = resources != null } : null,
@@ -149,6 +151,7 @@ internal sealed partial class ServerControl
         app.Lifetime.ApplicationStarted.Register(() => origin = new Uri(app.Urls.Single()));
         app.MapGet("/__resource/bearer-only", EndpointAsync);
         app.MapPost("/__conformance/login", ControlAsync);
+        app.MapMethods("/end_session", ["GET", "POST"], EndpointAsync);
         app.MapGet("/jwks", EndpointAsync);
         app.MapMethods("/userinfo", ["GET", "POST"], EndpointAsync);
         app.MapMethods("/authorize", ["GET", "POST"], EndpointAsync);
@@ -207,6 +210,7 @@ internal sealed partial class ServerControl
         }
         HttpResponseMessage response;
         if (request.Path == "/authorize") response = await state.Server.HandleAuthorizeRequestAsync(message, ct).ConfigureAwait(false);
+        else if (request.Path == "/end_session") response = await state.Server.HandleEndSessionRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/jwks") response = await state.Server.HandleJwksRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/userinfo") response = await state.Server.HandleUserInfoRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/introspect") response = await state.Server.HandleIntrospectionRequestAsync(message, ct).ConfigureAwait(false);
