@@ -73,6 +73,7 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     internal void Validate(AuthorizationServerOptions<TClient, TUser> options)
     {
         if (options.DeviceCode != null && (Devices == null || Tokens is not IDeviceCodeTokenStore<TClient, TUser> || VerificationUri == null || !EndpointHttp.Safe(VerificationUri, false))) throw new ArgumentException("The device grant requires Devices, an atomic IDeviceCodeTokenStore and a safe verification URL.");
+        foreach (var grant in options.ExtraGrants) grant.ValidateServices?.Invoke(this);
         if (options.Password != null && Users == null) throw new ArgumentException("The password grant requires a user service.");
         ArgumentNullException.ThrowIfNull(Endpoints);
         Endpoints.Validate(false);
@@ -208,6 +209,8 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public PasswordGrant? Password { get; init; }
     /// <summary>Opt in to RFC 8693 access token delegation.</summary>
     public TokenExchangeGrant<TClient, TUser>? TokenExchange { get; init; }
+    /// <summary>Extension grants in discovery order. Built-in names are reserved.</summary>
+    public System.Collections.Immutable.ImmutableArray<ExtensionGrant<TClient, TUser>> ExtraGrants { get; init; } = [];
     /// <summary>Enable device authorization and polling.</summary>
     public DeviceAuthorizationGrant? DeviceCode { get; init; }
     /// <summary>Enables refresh rotation and reuse detection.</summary>
@@ -272,6 +275,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         ArgumentNullException.ThrowIfNull(options.Clock);
         if (options.MaxBodyBytes < 1 || options.MaxAccessTokenBytes < 1 || options.MaxIdTokenBytes < 1 || options.Realm == null || options.Realm.Any(c => c is < ' ' or > '~'))
             throw new ArgumentException("Invalid endpoint limits or realm.", nameof(options));
+        RegisterExtensions(options.ExtraGrants);
         options.Services?.Validate(options);
         realm = options.Realm.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
         if (options.PromptValuesSupported.IsDefault || options.AcrValuesSupported.IsDefault || options.PromptValuesSupported.Concat(options.AcrValuesSupported).Any(value => string.IsNullOrEmpty(value) || value.Any(c => c is < '!' or > '~')))
@@ -382,6 +386,8 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         {
             var form = await ReadFormAsync(request, cancellationToken).ConfigureAwait(false);
             var type = Single(form, "grant_type");
+            extensions.TryGetValue(type ?? string.Empty, out var extra);
+            if (extra != null) foreach (var name in extra.SingletonParameters) Single(form, name);
             if (type == "client_credentials" && options.ClientCredentials != null) Single(form, "scope");
             bool codeGrant = type == "authorization_code" && options.AuthorizationCode != null;
             bool device = type == GrantType.DeviceCode.ToString() && options.DeviceCode != null;
@@ -400,9 +406,12 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             }
             var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
             if (type == null) throw Invalid("grant_type parameter required");
-            if (!exchange && !device && !password && !rotation && !codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
-            var credentials = ClientCredentials.Extract(request, form);
-            var caller = await credentials.AuthenticateAsync(services.Clients, (!exchange || options.TokenExchange!.AllowPublicClientAsync == null) && !device && !password && !codeGrant && !rotation, cancellationToken).ConfigureAwait(false);
+            if (extra == null && !exchange && !device && !password && !rotation && !codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
+            var input = extra == null ? null : new GrantInput(request, form);
+            var caller = extra?.AuthenticateClientAsync is { } authenticate
+                ? await authenticate(input!, services.Clients, cancellationToken).ConfigureAwait(false)
+                : await ClientCredentials.Extract(request, form).AuthenticateAsync(services.Clients, extra?.RequireClientAuthentication ?? (!exchange || options.TokenExchange!.AllowPublicClientAsync == null) && !device && !password && !codeGrant && !rotation, cancellationToken).ConfigureAwait(false);
+            if (extra?.RequireClientAuthentication == true && caller.Method == ClientAuthenticationMethod.None) throw new OAuth2Exception(ErrorCode.InvalidClient);
             var client = caller.Client;
             if (exchange && caller.Method == ClientAuthenticationMethod.None && (options.TokenExchange!.AllowPublicClientAsync == null || !await options.TokenExchange.AllowPublicClientAsync(client, cancellationToken).ConfigureAwait(false))) throw new OAuth2Exception(ErrorCode.InvalidClient, new() { Message = "client authentication failed" });
             if (!client.Grants.Contains(GrantType.Parse(type))) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = $"client is not authorized to use the {type} grant type" });
@@ -419,6 +428,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
                 else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.InvalidDPoPProof, new() { Message = "DPoP proof required" });
             }
             else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.ServerError);
+            if (extra != null) return await ExtensionAsync(extra, new() { Services = services, Caller = caller, Scope = scope, Confirmation = binding, Input = input! }, cancellationToken).ConfigureAwait(false);
             if (exchange) return await DelegateAsync(services, client, form, scope, binding, cancellationToken).ConfigureAwait(false);
             if (device) return await PollAsync(services, client, form, binding, cancellationToken).ConfigureAwait(false);
             if (password) return await PasswordAsync(services, client, form, scope, binding, cancellationToken).ConfigureAwait(false);

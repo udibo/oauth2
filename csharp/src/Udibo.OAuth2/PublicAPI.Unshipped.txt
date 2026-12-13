@@ -1223,3 +1223,43 @@ Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.ResourceIndicators.get -> bool
 Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.ResourceIndicators.init -> void
 Udibo.OAuth2.TokenExchangeTypes
 const Udibo.OAuth2.TokenExchangeTypes.AccessToken = "urn:ietf:params:oauth:token-type:access_token" -> string!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ExtraGrants.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.ExtensionGrant<TClient!, TUser!>!>
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ExtraGrants.init -> void
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.ExtensionGrant() -> void
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.IssuedTokenType.get -> string?
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.IssuedTokenType.init -> void
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.IssuesIdToken.get -> bool
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.IssuesIdToken.init -> void
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.PrepareAsync.get -> System.Func<Udibo.OAuth2.GrantRequest<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.GrantIssuance<TClient!, TUser!>!>!>!
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.PrepareAsync.init -> void
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.RequireClientAuthentication.get -> bool
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.RequireClientAuthentication.init -> void
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.SingletonParameters.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.SingletonParameters.init -> void
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.Type.get -> Udibo.OAuth2.GrantType
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.Type.init -> void
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.ValidateServices.get -> System.Action<Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>!>?
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.ValidateServices.init -> void
+Udibo.OAuth2.GrantIssuance<TClient, TUser>
+Udibo.OAuth2.GrantIssuance<TClient, TUser>.CommitAsync.get -> System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.IssuedToken<TClient!, TUser!>!>!>!
+Udibo.OAuth2.GrantIssuance<TClient, TUser>.CommitAsync.init -> void
+Udibo.OAuth2.GrantIssuance<TClient, TUser>.GrantIssuance() -> void
+Udibo.OAuth2.GrantIssuance<TClient, TUser>.Token.get -> Udibo.OAuth2.IssuedToken<TClient!, TUser!>!
+Udibo.OAuth2.GrantIssuance<TClient, TUser>.Token.init -> void
+Udibo.OAuth2.GrantRequest<TClient, TUser>
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Caller.get -> Udibo.OAuth2.AuthenticatedClient<TClient!>!
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Caller.init -> void
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Confirmation.get -> Udibo.OAuth2.TokenConfirmation?
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Confirmation.init -> void
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Scope.init -> void
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Services.get -> Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>!
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Services.init -> void
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.AuthenticateClientAsync.get -> System.Func<Udibo.OAuth2.GrantInput!, Udibo.OAuth2.IClientService<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.AuthenticatedClient<TClient!>!>!>?
+Udibo.OAuth2.ExtensionGrant<TClient, TUser>.AuthenticateClientAsync.init -> void
+Udibo.OAuth2.GrantInput
+Udibo.OAuth2.GrantInput.BorrowRequest() -> System.Net.Http.HttpRequestMessage!
+Udibo.OAuth2.GrantInput.Values(string! name) -> System.Collections.Generic.IEnumerable<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Input.get -> Udibo.OAuth2.GrantInput!
+Udibo.OAuth2.GrantRequest<TClient, TUser>.Input.init -> void

@@ -75,6 +75,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         if (options.ClientCredentials != null) grants.Add(GrantType.ClientCredentials.ToString());
         if (options.Password != null) grants.Add(GrantType.Password.ToString());
         if (options.TokenExchange != null) grants.Add(GrantType.TokenExchange.ToString());
+        foreach (var extra in options.ExtraGrants) grants.Add(extra.Type.ToString());
         doc["grant_types_supported"] = Values(grants);
         doc["token_endpoint_auth_methods_supported"] = Values(["client_secret_basic", "client_secret_post", "none"]);
         doc["response_types_supported"] = Values(code ? ["code"] : []);

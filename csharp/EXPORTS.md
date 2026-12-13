@@ -88,7 +88,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `EndSessionFn` | AuthorizationServerOptions<TClient, TUser>.EndSessionAsync |
 | `@udibo/oauth2/server/authorization` | `UncheckedServices` | Pending |
 | `@udibo/oauth2/server/authorization` | `ServedBy` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerGrants` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerGrants` | AuthorizationServerOptions<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerServices` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | AuthorizationServerOptions<TClient, TUser> |
@@ -113,11 +113,11 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `capAtFamilyExpiry` | Pending |
 | `@udibo/oauth2/server/authorization` | `generateToken` | Pending |
 | `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | Pending |
-| `@udibo/oauth2/server/authorization` | `Grant` | Pending |
-| `@udibo/oauth2/server/authorization` | `GrantOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `Grant` | ExtensionGrant<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `GrantOptions` | ExtensionGrant<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | Pending |
 | `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | Pending |
-| `@udibo/oauth2/server/authorization` | `GrantServices` | Pending |
+| `@udibo/oauth2/server/authorization` | `GrantServices` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `GrantSettings` | Pending |
 | `@udibo/oauth2/server/authorization` | `grantSettings` | Pending |
 | `@udibo/oauth2/server/authorization` | `parseScope` | Pending |
