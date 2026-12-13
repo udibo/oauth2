@@ -105,17 +105,23 @@ public sealed partial class DirectClient
                         }
                         return null;
                     }, CancellationToken.None).ConfigureAwait(false);
+                    if (replacement is null) Notify(new ClientEventArgs.LoggedOut(LogoutReason.InvalidGrant));
                     if (replacement is null || attempt != 0) throw;
                     presented = replacement;
                     continue;
                 }
                 result = result with { Identity = result.Identity ?? snapshot.bundle?.IdToken, Scope = result.Scope ?? scope ?? snapshot.bundle?.Scope };
-                source.SetResult(await SaveAsync(current, result, true, CancellationToken.None).ConfigureAwait(false));
+                var saved = await SaveAsync(current, result, true, CancellationToken.None).ConfigureAwait(false);
+                Notify(new ClientEventArgs.TokenRefreshed(saved));
+                if (snapshot.bundle == null) Notify(new ClientEventArgs.Authenticated(saved));
+                source.SetResult(saved);
                 break;
             }
         }
         catch (Exception error)
         {
+            if (current == Volatile.Read(ref version) && (error is not UpstreamOAuth2Exception upstream || upstream.Code != ErrorCode.InvalidGrant))
+                Notify(new ClientEventArgs.Failed(error));
             source.SetException(error);
             _ = source.Task.Exception;
         }

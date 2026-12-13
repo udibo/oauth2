@@ -190,6 +190,9 @@ public sealed class CallbackConcurrency
         await storage.SetAsync(new(new("access"), TokenScheme.Bearer), ct);
         var client = Create(http, storage, refresh);
         using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var notifications = new List<ClientEventArgs>();
+        client.SessionChanged += static (_, _) => throw new InvalidOperationException();
+        client.SessionChanged += (_, e) => notifications.Add(e);
         var first = client.RefreshAsync(cancellationToken: cancelled.Token);
         await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.HandleAuthorizationCallbackAsync(new(Callback, "?code=c&state=missing"), ct));
         var second = client.RefreshAsync(cancellationToken: ct);
@@ -204,6 +207,9 @@ public sealed class CallbackConcurrency
             Assert.True(await refresh.GetAsync(ct) is null);
         }
         else Assert.Equal("at", (await second.ConfigureAwait(true)).AccessToken.Expose());
+        Assert.Single(notifications);
+        if (refused) Assert.Equal(LogoutReason.InvalidGrant, Assert.IsType<ClientEventArgs.LoggedOut>(notifications[0]).Reason);
+        else Assert.Same(await storage.GetAsync(ct), Assert.IsType<ClientEventArgs.TokenRefreshed>(notifications[0]).Tokens);
         Assert.Equal(1, handler.Requests);
     }
     [Theory]
@@ -242,5 +248,26 @@ public sealed class CallbackConcurrency
             Assert.Equal(1, handler.Requests);
             Assert.Same(newer, await storage.GetAsync(ct));
         }
+    }
+
+    [Fact]
+    public async Task RestorationEventOrderAndIssuerRefusal()
+    {
+        using var handler = new Provider();
+        handler.Ready.SetResult();
+        using var http = new HttpClient(handler, false);
+        var ct = TestContext.Current.CancellationToken;
+        var refresh = new MemoryRefreshTokenStorage();
+        await refresh.SetAsync(new("restorable"), ct);
+        var client = Create(http, new MemoryTokenStorage(), refresh);
+        var events = new List<ClientEventArgs>();
+        client.SessionChanged += (_, e) => events.Add(e);
+        var saved = await client.RefreshAsync(cancellationToken: ct);
+        Assert.Equal(2, events.Count);
+        Assert.Same(saved, Assert.IsType<ClientEventArgs.TokenRefreshed>(events[0]).Tokens);
+        Assert.Same(saved, Assert.IsType<ClientEventArgs.Authenticated>(events[1]).Tokens);
+        var failure = await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() =>
+            client.HandleAuthorizationCallbackAsync(new(Callback, "?code=c&state=a&iss=https://other.example"), ct));
+        Assert.Same(failure, Assert.IsType<ClientEventArgs.Failed>(events[2]).Error);
     }
 }

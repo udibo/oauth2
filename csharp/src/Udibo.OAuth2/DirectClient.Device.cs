@@ -95,7 +95,9 @@ public sealed partial class DirectClient
                 continue;
             }
             if (Expiry.IsExpired(options.Clock, deadline)) throw InvalidSession();
-            return await SaveAsync(order, result, false, cancellationToken).ConfigureAwait(false);
+            var bundle = await SaveAsync(order, result, false, cancellationToken).ConfigureAwait(false);
+            Notify(new ClientEventArgs.Authenticated(bundle));
+            return bundle;
         }
     }
 

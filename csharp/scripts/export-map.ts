@@ -588,6 +588,12 @@ members.set("createIdentifierResolver", "Identity.IdentifierResolver<TUser>.Reso
 members.set("CreateTokenOptions", "Identity.TokenFlowService.CreateAsync");
 members.set("ReplaceCredentialBinding", "Identity.ILegacyCredentialStore.UpgradeCredentialAsync");
 members.set("JwtAccessTokenClaims", "AccessTokenMapping<TClient, TUser>.GetClientAsync");
+mapped.set("OAuth2ClientEvent", "ClientEventArgs");
+mapped.set("AuthenticatedEvent", "ClientEventArgs.Authenticated");
+mapped.set("TokenRefreshedEvent", "ClientEventArgs.TokenRefreshed");
+mapped.set("LoggedOutEvent", "ClientEventArgs.LoggedOut");
+mapped.set("ErrorEvent", "ClientEventArgs.Failed");
+platform.set("OAuth2ClientEventListener", "System.EventHandler<ClientEventArgs> subscribed to DirectClient.SessionChanged");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

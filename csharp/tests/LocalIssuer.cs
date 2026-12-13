@@ -36,6 +36,9 @@ public sealed class LocalIssuer
             TokenStorage = tokens,
             RefreshTokenStorage = refresh
         });
+        var events = new List<ClientEventArgs>();
+        void Collect(object? sender, ClientEventArgs e) => events.Add(e);
+        client.SessionChanged += Collect;
         var login = await client.LoginAsync(cancellationToken: ct);
         Assert.Equal("/oauth2/authorize", login.Url.AbsolutePath);
         await Assert.ThrowsAsync<InvalidOperationException>(() => http.GetAsync(login.Url, ct));
@@ -47,6 +50,11 @@ public sealed class LocalIssuer
         Assert.Equal(verified.GetProperty("sub").GetString(), userInfo.GetProperty("sub").GetString());
         await client.RefreshAsync(cancellationToken: ct);
         await client.LogoutAsync(cancellationToken: ct);
+        client.SessionChanged -= Collect;
+        Assert.Equal(3, events.Count);
+        Assert.Same(result.Tokens, Assert.IsType<ClientEventArgs.Authenticated>(events[0]).Tokens);
+        Assert.IsType<ClientEventArgs.TokenRefreshed>(events[1]);
+        Assert.Equal(LogoutReason.User, Assert.IsType<ClientEventArgs.LoggedOut>(events[2]).Reason);
         Assert.Null(await tokens.GetAsync(ct));
         using var missing = await http.GetAsync(new Uri("/unknown", UriKind.Relative), ct);
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
