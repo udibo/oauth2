@@ -82,12 +82,15 @@ The release job depends on these:
 
 The `0.0.0` tag on the initial package import is a version baseline, not a
 published package. `scripts/verify-release.ts` rejects commits since
-semantic-release's last release head that reference the private application
-repository — by URL, by `owner/repo` name, or by the `repo#<n>` shorthand that
-release notes would link to it — before notes are generated, release files are prepared, or packages
-are published. With no previous release, it checks all commits. Pull-request CI
-applies the same check to commits since the base head and the proposed squash
-title and body, including edits to that text. Keep commit footers and URLs
+semantic-release's last release head that change a published file and reference
+the private application repository — by URL, by `owner/repo` name, or by the
+`repo#<n>` shorthand that release notes would link to it — before notes are
+generated, release files are prepared, or packages are published. Only those
+commits reach the release notes (`scripts/release-commits.ts`), so a commit
+that changes only another language, tooling or CI does not block a release.
+With no previous release, it checks all such commits. Pull-request CI applies
+the check to every commit since the base head, whatever it changes, and to the
+proposed squash title and body, including edits to that text. Keep commit footers and URLs
 public; these guards do not remove references from Git history or rewrite
 published release notes. The workflow prints a semantic-release dry run before
 the real run.

@@ -252,6 +252,76 @@ describe("verifyReleaseReferences", () => {
     });
   }
 
+  describe("with shippedOnly, as a release runs it", () => {
+    function released(
+      files: Record<string, string>,
+      message: string,
+    ): () => void {
+      tree = createTree("oauth2 release privacy ");
+      const root = tree.root;
+      git(root, "init");
+      git(root, "commit", "--allow-empty", "-m", "test: synthetic baseline");
+      const previousGitHead = git(root, "rev-parse", "HEAD");
+      for (const [path, content] of Object.entries(files)) {
+        tree.write(path, content);
+      }
+      git(root, "add", "--all");
+      git(root, "commit", "-m", message);
+      return () =>
+        verifyReleaseReferences(root, previousGitHead, "", {
+          shippedOnly: true,
+        });
+    }
+
+    it("refuses a private reference in a commit that changes a published file", () => {
+      expect(
+        released(
+          { "typescript/src/errors.ts": "export {};\n" },
+          PRIVATE_MESSAGE,
+        ),
+      ).toThrow("Release input references a private repository");
+    });
+
+    it("ignores a private reference in a commit that changes no published file", () => {
+      expect(
+        released({ "go/client.go": "package oauth2\n" }, PRIVATE_MESSAGE),
+      ).not.toThrow();
+    });
+
+    it("ignores a private reference in a commit that changes only a package test", () => {
+      expect(
+        released(
+          { "typescript/src/errors.test.ts": "export {};\n" },
+          PRIVATE_MESSAGE,
+        ),
+      ).not.toThrow();
+    });
+
+    it("refuses a private reference in a commit that also changes a published file", () => {
+      expect(
+        released(
+          {
+            "go/client.go": "package oauth2\n",
+            "typescript/README.md": "# oauth2\n",
+          },
+          PRIVATE_MESSAGE,
+        ),
+      ).toThrow("Release input references a private repository");
+    });
+
+    it("fails closed when the previous release head cannot be read", () => {
+      tree = createTree();
+      const root = tree.root;
+      git(root, "init");
+      git(root, "commit", "--allow-empty", "-m", "fix: synthetic change");
+      expect(() =>
+        verifyReleaseReferences(root, "0".repeat(40), "", {
+          shippedOnly: true,
+        }),
+      ).toThrow("Cannot inspect unreleased commits");
+    });
+  });
+
   it("fails closed outside a Git repository", () => {
     tree = createTree();
     expect(() => verifyReleaseReferences(tree!.root)).toThrow(
@@ -286,7 +356,7 @@ describe("the --references-only entry point", () => {
 
   it("refuses a pull request body that names a private issue by shorthand", () => {
     tree = createTree();
-    for (const name of ["verify-release.ts", "_main.ts"]) {
+    for (const name of ["verify-release.ts", "_main.ts", "_shipped-paths.ts"]) {
       tree.write(
         `scripts/${name}`,
         readFileSync(new URL(`./${name}`, import.meta.url), "utf8"),
@@ -302,6 +372,35 @@ describe("the --references-only entry point", () => {
         RELEASE_REFERENCE_BASE: base,
         RELEASE_REFERENCE_PR_TITLE: "fix: synthetic change",
         RELEASE_REFERENCE_PR_BODY: "## Closes\n\nRefs udibo#405",
+      },
+      join(tree.root, "scripts", "verify-release.ts"),
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(
+      "Release input references a private repository",
+    );
+  });
+  it("refuses a branch commit that changes no published file but names a private issue", () => {
+    tree = createTree();
+    for (const name of ["verify-release.ts", "_main.ts", "_shipped-paths.ts"]) {
+      tree.write(
+        `scripts/${name}`,
+        readFileSync(new URL(`./${name}`, import.meta.url), "utf8"),
+      );
+    }
+    git(tree.root, "init");
+    git(tree.root, "add", "--all");
+    git(tree.root, "commit", "-m", "test: synthetic baseline");
+    const base = git(tree.root, "rev-parse", "HEAD");
+    tree.write("go/client.go", "package oauth2\n");
+    git(tree.root, "add", "--all");
+    git(tree.root, "commit", "-m", PRIVATE_MESSAGE);
+    const result = run(
+      tree.root,
+      {
+        RELEASE_REFERENCE_BASE: base,
+        RELEASE_REFERENCE_PR_TITLE: "fix: synthetic change",
+        RELEASE_REFERENCE_PR_BODY: "",
       },
       join(tree.root, "scripts", "verify-release.ts"),
     );
@@ -380,6 +479,26 @@ describe("verifyRelease", () => {
     git(tree.root, "init");
     git(tree.root, "commit", "--allow-empty", "-m", "fix: synthetic change");
     expect(() => verifyRelease(tree!.root)).toThrow("resolve through JSR");
+  });
+
+  it("checks only the unreleased commits that change a published file", () => {
+    tree = createTree();
+    const root = tree.root;
+    tree.write("package.json", JSON.stringify({ name: "x" }));
+    git(root, "init");
+    git(root, "add", "--all");
+    git(root, "commit", "-m", "test: synthetic baseline");
+    const previousGitHead = git(root, "rev-parse", "HEAD");
+    tree.write("docs/agents.md", "notes\n");
+    git(root, "add", "--all");
+    git(root, "commit", "-m", PRIVATE_MESSAGE);
+    expect(() => verifyRelease(root, previousGitHead)).not.toThrow();
+    tree.write("typescript/src/errors.ts", "export {};\n");
+    git(root, "add", "--all");
+    git(root, "commit", "-m", PRIVATE_MESSAGE);
+    expect(() => verifyRelease(root, previousGitHead)).toThrow(
+      "Release input references a private repository",
+    );
   });
 });
 
