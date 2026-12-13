@@ -62,12 +62,14 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         var store = (IRefreshTokenStore<TClient, TUser>)services.Tokens;
         var value = Single(form, "refresh_token") ?? throw Invalid("refresh_token parameter required");
         if (value is "" or Secret.Placeholder) throw InvalidGrant("invalid refresh_token");
-        var current = await store.GetRefreshTokenAsync(value, cancellationToken).ConfigureAwait(false);
-        if (current == null)
+        RefreshToken<TClient, TUser>? current;
+        try
         {
-            await RotateReplayAsync(services, store, client, value, cancellationToken).ConfigureAwait(false);
-            throw InvalidGrant("invalid refresh_token");
+            current = await store.GetRefreshTokenAsync(value, cancellationToken).ConfigureAwait(false);
+            if (current == null) await RotateReplayAsync(services, store, client, value, cancellationToken).ConfigureAwait(false);
         }
+        catch (OAuth2Exception error) { throw LookupFailure(error); }
+        if (current == null) throw InvalidGrant("invalid refresh_token");
         var token = current.Token;
         if (!current.Credential.MatchesPresented(value) || Expiry.IsExpired(options.Clock, current.RefreshTokenExpiresAt) || token.User == null || token.Actor != null) throw InvalidGrant("invalid refresh_token");
         if (token.Client.Id != client.Id) throw InvalidGrant("refresh_token was issued to another client");
