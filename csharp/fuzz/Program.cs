@@ -17,6 +17,12 @@ Fuzzer.LibFuzzer.Run(bytes =>
     string input = Encoding.UTF8.GetString(bytes);
     switch (target)
     {
+        case "phc":
+            if (input != Secret.Placeholder) _ = Udibo.OAuth2.Identity.PhcHash.Parse(new Secret(input));
+            break;
+        case "dpop":
+            VerifyProofAsync(input).GetAwaiter().GetResult();
+            break;
         case "redirect-uri":
             _ = RedirectUris.CheckPattern(input, PublicSuffixList.IsPublicSuffix);
             _ = RedirectUris.Match(["http://127.0.0.1/cb", "https://*.example.org/cb"], input, PublicSuffixList.IsPublicSuffix);
@@ -44,3 +50,12 @@ Fuzzer.LibFuzzer.Run(bytes =>
         default: throw new InvalidOperationException("Unknown fuzz target.");
     }
 });
+
+static async Task VerifyProofAsync(string input)
+{
+    using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.org/api");
+    request.Headers.TryAddWithoutValidation("DPoP", input);
+    var verifier = new DpopVerifier(new MemoryDpopReplayStore());
+    try { _ = await verifier.VerifyAsync(request, new(HttpMethod.Get, request.RequestUri!)).ConfigureAwait(false); }
+    catch (OAuth2Exception error) when (error.Code == ErrorCode.InvalidDPoPProof) { }
+}

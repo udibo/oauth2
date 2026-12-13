@@ -4,12 +4,13 @@ dotnet pack -c Release --no-restore -o artifacts
 root=$PWD
 cp .feed/Udibo.HttpError.*.nupkg artifacts/
 cp .packages/bouncycastle.cryptography/*/*.nupkg artifacts/
+cp .packages/microsoft.extensions.{logging,dependencyinjection}.abstractions/*/*.nupkg artifacts/
 consumer=$(mktemp -d)
 cd "$consumer"
 export NUGET_PACKAGES="$consumer/packages"
 cp "$root/global.json" .
-dotnet new console --framework net10.0 --no-restore
-for package in Udibo.OAuth2 Udibo.OAuth2.Testing Udibo.OAuth2.Identity; do
+dotnet new web --framework net10.0 --no-restore
+for package in Udibo.OAuth2 Udibo.OAuth2.Testing Udibo.OAuth2.Identity Udibo.OAuth2.AspNetCore; do
   dotnet add package "$package" --source "$root/artifacts"
 done
 sed -n '/^```csharp$/,/^```$/ { /^```/!p; }' "$root/README.md" > Program.cs
