@@ -1,5 +1,5 @@
-using System.Net;
 using System.Text.Json;
+using System.Net;
 using System.Text.Json.Nodes;
 using Udibo.OAuth2;
 using Udibo.OAuth2.Testing;
@@ -17,6 +17,7 @@ internal sealed partial class ServerControl
     private sealed record Client(string Id, IReadOnlySet<GrantType> Grants) : IClient
     {
         public IReadOnlyList<string> RedirectUris { get; init; } = [];
+        public SigningAlgorithm? IdTokenSignedResponseAlgorithm { get; init; }
         public bool DPoPBoundAccessTokens { get; init; }
         public AccessTokenFormat AccessTokenFormat => AccessTokenFormat.Opaque;
     }
@@ -51,7 +52,7 @@ internal sealed partial class ServerControl
         foreach (var node in seed["clients"]!.AsArray())
         {
             var row = node!.AsObject();
-            Check(row, "id", "secret", "grant_types", "redirect_uris", "post_logout_redirect_uris", "token_endpoint_auth_method", "access_token_format", "owner_user_id", "dpop_bound_access_tokens");
+            Check(row, "id", "secret", "id_token_signed_response_alg", "grant_types", "redirect_uris", "post_logout_redirect_uris", "token_endpoint_auth_method", "access_token_format", "owner_user_id", "dpop_bound_access_tokens");
             if ((string?)row["access_token_format"] is not (null or "opaque")) throw new FormatException("Unsupported access_token_format");
             if ((string?)row["token_endpoint_auth_method"] is not (null or "none" or "client_secret_basic" or "client_secret_post")) throw new FormatException("Unsupported client authentication method");
             var grants = row["grant_types"]!.AsArray().Select(x => GrantType.Parse((string)x!)).ToHashSet();
@@ -59,7 +60,7 @@ internal sealed partial class ServerControl
             codesEnabled |= grants.Contains(GrantType.AuthorizationCode);
             refreshEnabled |= grants.Contains(GrantType.RefreshToken);
             machines |= grants.Contains(GrantType.ClientCredentials);
-            clients.Register(new((string)row["id"]!, grants) { RedirectUris = row["redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false }, row["secret"] is { } secret ? new((string)secret!) : null);
+            clients.Register(new((string)row["id"]!, grants) { IdTokenSignedResponseAlgorithm = (string?)row["id_token_signed_response_alg"] switch { null => null, "ES256" => SigningAlgorithm.ES256, "RS256" => SigningAlgorithm.RS256, _ => throw new FormatException("Unknown ID token algorithm") }, RedirectUris = row["redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false }, row["secret"] is { } secret ? new((string)secret!) : null);
         }
         var clientService = new FaultClients(clients, Fault(faults["client_lookup"]));
         var codes = new MemoryAuthorizationCodeService<Client, User>(clientService, users, clock);
@@ -91,7 +92,7 @@ internal sealed partial class ServerControl
             {
                 Issuer = issuer,
                 Codes = drop == "code" ? new DroppingCodes(codes) : codes,
-                PrepareIdTokenAsync = (token, _) => { profileFailure(); return Task.FromResult(SignIdentity(seed, issuer, clock, token)); },
+                SigningKeys = seed["signing_keys"] is JsonArray { Count: > 0 } keys ? new(keys.Select(k => SigningKey.Import(new(k!.ToJsonString())))) : null,
                 AuthenticateUserAsync = async (_, details, ct) =>
                 {
                     var config = Volatile.Read(ref login);
@@ -143,33 +144,12 @@ internal sealed partial class ServerControl
         return profile;
     }
 
-    private static Secret? SignIdentity(JsonObject seed, Uri issuer, ManualClock clock, Token<Client, User> token)
-    {
-        if (seed["signing_keys"] is not JsonArray { Count: > 0 } keys) return null;
-        var jwk = keys[0]!;
-        using var key = JwsKey.ImportPrivate(new(jwk.ToJsonString()));
-        var header = new JsonObject { ["typ"] = "JWT", ["kid"] = (string?)jwk["kid"], ["alg"] = (string?)jwk["alg"] };
-        var now = clock.GetUtcNow().ToUnixTimeSeconds();
-        var fields = new JsonObject { ["iss"] = issuer.OriginalString, ["sub"] = token.User!.Id, ["aud"] = token.Client.Id, ["iat"] = now, ["exp"] = now + 3600 };
-        if (token.Nonce != null) fields["nonce"] = token.Nonce;
-        if (token.AuthenticationContext?.AuthTime is { } time) fields["auth_time"] = time.ToUnixTimeSeconds();
-        if (token.AuthenticationContext?.Acr is { } acr) fields["acr"] = acr;
-        foreach (var pair in Profile(token.User, token.Scope, token.AuthenticationContext)) fields.Add(pair.Key, pair.Value?.DeepClone());
-        static JsonObject Actor(ActorClaim actor)
-        {
-            var value = new JsonObject { ["sub"] = actor.Sub, ["client_id"] = actor.ClientId };
-            if (actor.Act != null) value["act"] = Actor(actor.Act);
-            return value;
-        }
-        if (token.Actor != null) fields["act"] = Actor(token.Actor);
-        return key.Sign(JsonElement.Parse(header.ToJsonString()), JsonElement.Parse(fields.ToJsonString()));
-    }
-
     internal void Map(WebApplication app)
     {
         app.Lifetime.ApplicationStarted.Register(() => origin = new Uri(app.Urls.Single()));
         app.MapGet("/__resource/bearer-only", EndpointAsync);
         app.MapPost("/__conformance/login", ControlAsync);
+        app.MapGet("/jwks", EndpointAsync);
         app.MapMethods("/userinfo", ["GET", "POST"], EndpointAsync);
         app.MapMethods("/authorize", ["GET", "POST"], EndpointAsync);
         app.MapPost("/__conformance/reset", ControlAsync);
@@ -227,6 +207,7 @@ internal sealed partial class ServerControl
         }
         HttpResponseMessage response;
         if (request.Path == "/authorize") response = await state.Server.HandleAuthorizeRequestAsync(message, ct).ConfigureAwait(false);
+        else if (request.Path == "/jwks") response = await state.Server.HandleJwksRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/userinfo") response = await state.Server.HandleUserInfoRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/introspect") response = await state.Server.HandleIntrospectionRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/revoke") response = await state.Server.HandleRevocationRequestAsync(message, ct).ConfigureAwait(false);
