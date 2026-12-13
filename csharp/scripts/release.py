@@ -29,6 +29,13 @@ def bump(previous, commits):
     return [None, f"{major}.{minor}.{patch+1}", f"{major}.{minor+1}.0", f"{major+1}.0.0"][level]
 
 
+def update_skill(text, target):
+    result, count = re.subn(r"(?m)^Package version: [0-9]+\.[0-9]+\.[0-9]+$", "Package version: " + target, text)
+    if count != 1:
+        raise ValueError("Expected one skill version")
+    return result
+
+
 def plan():
     props = Path("Directory.Build.props")
     changelog = Path("CHANGELOG.md")
@@ -52,6 +59,8 @@ def plan():
             current = target
         elif tuple(map(int,current.split("."))) <= tuple(map(int,prior.split("."))):
             raise ValueError("Version must increase")
+    skill = Path("skills/udibo-oauth2-csharp/SKILL.md")
+    skill.write_text(update_skill(skill.read_text(), current))
     marker = f"\n## {current}\n"
     section = notes.partition(marker)[2].split("\n## ")[0].strip()
     if not section:

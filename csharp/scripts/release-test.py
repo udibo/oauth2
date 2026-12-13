@@ -8,3 +8,22 @@ for message, expected in [
 ]:
     assert bump("0.2.3", [message]) == expected
 assert bump("1.0.0", ["feat!: change"]) == "2.0.0"
+
+import json
+import re
+from pathlib import Path
+from release import update_skill, version
+
+skill = Path("skills/udibo-oauth2-csharp/SKILL.md")
+pin = version(Path("Directory.Build.props").read_text())
+assert skill.read_text() == update_skill(skill.read_text(), pin)
+assert "Package version: 0.2.1" in update_skill(skill.read_text(), "0.2.1")
+for page in [skill, Path("llms.txt"), *Path("docs").rglob("*.md")]:
+    for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
+        if not link.startswith("https://"):
+            assert (page.parent / link.split("#")[0]).is_file(), (page, link)
+manifest = json.loads(Path("../docs/languages.json").read_text())
+for guide in ["index", *manifest["guides"]]:
+    assert f"](docs/{guide}.md)" in Path("llms.txt").read_text(), guide
+for name in ["sign-in", "check-permissions"]:
+    assert Path("docs/guides/use-udibo.md").read_text().count(f"<!-- sample: {name} -->\n```csharp") == 1

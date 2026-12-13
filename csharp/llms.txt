@@ -1,0 +1,35 @@
+# Udibo.OAuth2 for .NET
+
+> Protect APIs, connect browser applications to an issuer, and manage
+> sign-in for your application. The C# packages target .NET 10.
+
+Start with the resource policy and issuer configuration. Keep browser
+credentials on the server. Give each direct client its own session store.
+Use a fake tenant for local tests and transactional stores for deployment.
+
+## Guides
+
+- [OAuth 2.0 for .NET](docs/index.md)
+- [Make a protected request](docs/quickstart.md)
+- [Use Udibo with ASP.NET Core](docs/guides/use-udibo.md)
+- [Protect an API](docs/guides/protect-an-api.md)
+- [Add browser sign-in](docs/guides/add-sign-in.md)
+- [Host an authorization server for your app](docs/guides/host-an-authorization-server.md)
+- [Add password login](docs/guides/add-login.md)
+- [Require a second factor](docs/guides/add-mfa.md)
+- [Add passkeys](docs/guides/add-passkeys.md)
+- [Sign in by email](docs/guides/passwordless.md)
+- [Connect an external sign-in provider](docs/guides/social-sign-in.md)
+- [Keep your current provider](docs/guides/adopt-with-your-current-provider.md)
+- [Upgrade imported passwords at sign-in](docs/guides/migrate-passwords.md)
+- [Run the development identity provider](docs/guides/run-a-local-identity-provider.md)
+- [Test an OAuth integration](docs/guides/testing.md)
+- [Choose extension points](docs/extension-points.md)
+- [Stability and support](docs/stability.md)
+
+## Code and reference
+
+- [Runnable applications](examples/README.md)
+- [Public API inventory](EXPORTS.md)
+- [C# design decisions](PORTING.md)
+- [Integration skill](skills/udibo-oauth2-csharp/SKILL.md)
