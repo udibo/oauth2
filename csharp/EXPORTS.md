@@ -375,7 +375,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity` | `IdentityRateLimiters` | Pending |
 | `@udibo/oauth2/identity` | `IdentityService` | Identity.IdentityService<TUser> |
 | `@udibo/oauth2/identity` | `IdentityServiceOptions` | Identity.IdentityServiceOptions<TUser> |
-| `@udibo/oauth2/identity` | `IdentityUser` | Pending |
+| `@udibo/oauth2/identity` | `IdentityUser` | IUser |
 | `@udibo/oauth2/identity` | `IdentityUserStore` | Identity.IIdentityUserStore<TUser> |
 | `@udibo/oauth2/identity` | `ReplaceCredentialBinding` | Pending |
 | `@udibo/oauth2/identity` | `UnlockAccountResult` | Pending |
@@ -821,10 +821,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `TenantContractProfile` | Pending |
 | `@udibo/oauth2/testing/contract` | `TenantContractSignInOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `TenantContractTokens` | Pending |
-| `@udibo/oauth2/testing/contract` | `IdentityUserContractProfile` | Pending |
-| `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractFixture` | Pending |
+| `@udibo/oauth2/testing/contract` | `IdentityUserContractProfile` | Testing.Contracts.IdentityUserProfile |
+| `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractFixture` | Testing.Contracts.IIdentityUserFixture<TUser> |
 | `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runIdentityUserStoreContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runIdentityUserStoreContractTests` | Testing.Contracts.IdentityUserContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `IdentitySessionContractState` | Pending |
 | `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractFixture` | Pending |
 | `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractOptions` | Pending |

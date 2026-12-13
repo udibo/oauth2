@@ -367,3 +367,12 @@ keys for claims. Recheck a stored ID token against the issuer before
 returning its claims. Logout returns a Secret or nil because an
 end-session URL can carry an ID token. A storage failure is surfaced
 after attempting all local clears and remote revocation.
+
+### Client event delivery
+
+Subscribe with a block and call the returned lambda to detach. Listeners
+receive frozen event hashes after the session mutex is released so a
+listener can inspect the same client. A fiber-local stack suppresses
+recursive delivery to a listener already on the stack. Independent calls
+can notify the same listener concurrently. Use thread-safe listeners and
+avoid logging the event, which may contain application exceptions.

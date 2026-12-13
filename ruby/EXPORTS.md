@@ -284,12 +284,12 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `DiscoveryCacheEntry` | `Udibo::OAuth2::DiscoveryCacheEntry` |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCache` | `Udibo::OAuth2::MemoryDiscoveryCache` |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCacheOptions` | `Udibo::OAuth2::MemoryDiscoveryCache.new` (Keywords) |
-| `@udibo/oauth2/client` | `AuthenticatedEvent` | Pending |
-| `@udibo/oauth2/client` | `ErrorEvent` | Pending |
-| `@udibo/oauth2/client` | `LoggedOutEvent` | Pending |
-| `@udibo/oauth2/client` | `OAuth2ClientEvent` | Pending |
-| `@udibo/oauth2/client` | `OAuth2ClientEventListener` | Pending |
-| `@udibo/oauth2/client` | `TokenRefreshedEvent` | Pending |
+| `@udibo/oauth2/client` | `AuthenticatedEvent` | `Udibo::OAuth2::DirectClient::event` (RBS event union) |
+| `@udibo/oauth2/client` | `ErrorEvent` | `Udibo::OAuth2::DirectClient::event` (RBS event union) |
+| `@udibo/oauth2/client` | `LoggedOutEvent` | `Udibo::OAuth2::DirectClient::event` (RBS event union) |
+| `@udibo/oauth2/client` | `OAuth2ClientEvent` | `Udibo::OAuth2::DirectClient::event` (RBS event union) |
+| `@udibo/oauth2/client` | `OAuth2ClientEventListener` | `Udibo::OAuth2::DirectClient#subscribe` (Listener block with unsubscribe callable) |
+| `@udibo/oauth2/client` | `TokenRefreshedEvent` | `Udibo::OAuth2::DirectClient::event` (RBS event union) |
 | `@udibo/oauth2/client` | `AuthRequestRecord` | `Udibo::OAuth2::MemoryAuthRequestStorage#set` (Storage protocol and pending record) |
 | `@udibo/oauth2/client` | `AuthRequestStorage` | `Udibo::OAuth2::MemoryAuthRequestStorage#set` (Storage protocol and pending record) |
 | `@udibo/oauth2/client` | `MemoryAuthRequestStorage` | `Udibo::OAuth2::MemoryAuthRequestStorage` |
