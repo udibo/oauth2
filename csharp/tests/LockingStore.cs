@@ -41,12 +41,16 @@ public sealed partial class AccountCases
         public Task<bool> RevokeFamilyAsync(string familyId, CancellationToken cancellationToken = default) => store.RevokeFamilyAsync(familyId, cancellationToken);
         public Task<bool> RevokeByUserAsync(string userId, CancellationToken cancellationToken = default) => store.RevokeByUserAsync(userId, cancellationToken);
         public Task<bool> RevokeCodeAsync(string code, TestClient? client, string? codeVerifierHash, CancellationToken cancellationToken = default) => ExclusiveAsync(code, () => store.RevokeCodeAsync(code, client, codeVerifierHash, cancellationToken), cancellationToken);
-        public Task<RefreshToken<TestClient, TestUser>?> RotateAsync(RefreshToken<TestClient, TestUser> current, RefreshToken<TestClient, TestUser> successor, CancellationToken cancellationToken = default) => ExclusiveAsync(current.Credential.Expose(), async () =>
+        public async Task<RefreshToken<TestClient, TestUser>?> RotateAsync(RefreshToken<TestClient, TestUser> current, RefreshToken<TestClient, TestUser> successor, CancellationToken cancellationToken = default)
+        {
+            await barrier.BeforeRotationAsync(cancellationToken).ConfigureAwait(false);
+            return await ExclusiveAsync(current.Credential.Expose(), async () =>
         {
             if (await store.GetRefreshTokenAsync(current.Credential.Expose(), cancellationToken).ConfigureAwait(false) != null)
                 await barrier.AfterClaimAsync(cancellationToken).ConfigureAwait(false);
             return await store.RotateAsync(current, successor, cancellationToken).ConfigureAwait(false);
-        }, cancellationToken);
+        }, cancellationToken).ConfigureAwait(false);
+        }
         public Task<bool> HasLiveRefreshTokenAsync(string familyId, CancellationToken cancellationToken = default) => store.HasLiveRefreshTokenAsync(familyId, cancellationToken);
         public Task<bool> IsWithinReplayGraceAsync(RefreshToken<TestClient, TestUser> tombstone, TimeSpan grace, CancellationToken cancellationToken = default) => store.IsWithinReplayGraceAsync(tombstone, grace, cancellationToken);
         public Task<CodeExchangeOutcome<TestClient, TestUser>> ExchangeCodeAsync(string code, AuthorizationCode<TestClient, TestUser> authorizationCode, IssuedToken<TestClient, TestUser> token, CancellationToken cancellationToken = default) => ExclusiveAsync(code, async () =>
