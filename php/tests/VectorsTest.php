@@ -29,14 +29,6 @@ final class VectorsTest extends TestCase
         }
     }
 
-    private static function isSuffix(string $domain): bool
-    {
-        $snapshot = file_get_contents(__DIR__ . '/../../typescript/src/server/public-suffix/rules.ts');
-        preg_match('/export const PUBLIC_SUFFIX_RULES =\s*(".*");/', $snapshot, $match);
-        $rules = array_flip(explode("\n", json_decode($match[1], flags: JSON_THROW_ON_ERROR)));
-        return !isset($rules['!' . $domain]) && (!str_contains($domain, '.') || isset($rules[$domain]) || isset($rules['*' . strstr($domain, '.')]));
-    }
-
     #[DataProvider('vectors')]
     public function testVector(string $group, stdClass $row): void
     {
@@ -57,6 +49,7 @@ final class VectorsTest extends TestCase
                 break;
             case 'pkce/verifiers':
                 self::assertSame($row->valid, Pkce::valid($row->verifier));
+                self::assertSame($row->valid, Pkce::validChallenge($row->verifier));
                 break;
             case 'scope/cases':
                 if ($row->tokens === null) {
@@ -92,7 +85,7 @@ final class VectorsTest extends TestCase
                 self::assertSame($row->public, NetworkAddress::isPublic($ip));
                 break;
             case 'redirect-uri/cases':
-                self::assertSame($row->match, RedirectUri::match($row->registered, $row->redirect_uri, $row->public_suffix_list ? self::isSuffix(...) : null));
+                self::assertSame($row->match, RedirectUri::match($row->registered, $row->redirect_uri, $row->public_suffix_list ? new \Udibo\OAuth2\PublicSuffixList() : null));
                 break;
             case 'resource-indicator/cases':
                 self::assertSame($row->valid, ResourceIndicator::valid($row->value));

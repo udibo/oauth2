@@ -22,7 +22,7 @@ final class Text
         return mb_strtolower(self::trim($text), 'UTF-8');
     }
 
-    /** @return array{kind:string,value:string} Classification and trimmed lookup value. */
+    /** @return array{kind:'email'|'phone'|'username',value:string} Classification and trimmed lookup value. */
     public static function identifier(string $input): array
     {
         $value = self::trim($input);

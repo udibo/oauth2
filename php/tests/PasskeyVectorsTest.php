@@ -14,8 +14,8 @@ final class PasskeyVectorsTest extends TestCase
     public static function vectors(): iterable
     {
         foreach (['authenticator-data','ceremonies'] as $file) {
-            foreach (json_decode(file_get_contents(__DIR__ . '/../../conformance/vectors/passkey-' . $file . '.json'), flags: JSON_THROW_ON_ERROR)->cases as $case) {
-                yield $case->name => [$case];
+            foreach (json_decode(file_get_contents(__DIR__ . '/../../conformance/vectors/passkey-' . $file . '.json'), flags: JSON_THROW_ON_ERROR)->cases as $index => $case) {
+                yield "passkey-$file/cases/$index " . $case->name => [$case];
             }
         }
     }
@@ -77,7 +77,11 @@ final class PasskeyVectorsTest extends TestCase
     public function testSpecDefaultsAndRuleVectors(): void
     {
         $spec = \Symfony\Component\Yaml\Yaml::parseFile(__DIR__ . '/../../spec/passkeys.yaml');
-        $cases = iterator_to_array(self::vectors());
+        $cases = [];
+        foreach (self::vectors() as [$case]) {
+            self::assertArrayNotHasKey($case->name, $cases);
+            $cases[$case->name] = true;
+        }
         foreach ($spec['rules'] as $rule) {
             foreach ($rule['vectors'] ?? [] as $name) {
                 self::assertArrayHasKey($name, $cases);

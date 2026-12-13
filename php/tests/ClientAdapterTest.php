@@ -43,6 +43,130 @@ final class ClientAdapterTest extends TestCase
         }
     }
 
+    public function testExchangeWithBrowserScopedStore(): void
+    {
+        $this->transport->method('sendRequest')->willReturn(new Response(200, ['Content-Type' => 'application/json'], '{"access_token":"fixture","token_type":"Bearer","refresh_token":"next"}'));
+        $storage = new MemoryAuthRequestStorage($this->clock);
+        $browser = new DirectClient($this->http, $this->clock, $storage, 'https://as.test', 'rp', 'https://rp.test/login', endpoints: self::FIXED);
+        $state = $browser->login(returnTo: '/orders')->state;
+        $this->clock->advance(600);
+        $client = $this->client();
+        $query = 'iss=https%3A%2F%2Fas.test&state=' . $state->expose() . '&code=fixture';
+        $client->verifyAuthorizationResponseIssuer($query);
+        $result = $client->exchangeAuthorizationCode('https://rp.test/login?' . $query, authRequestStorage: $storage);
+        self::assertSame('/orders', $result->returnTo);
+        self::assertStringContainsString('refresh_token', $result->raw->expose());
+        self::assertTrue($result->tokens->refreshToken?->matches('next'));
+        self::assertNull($storage->get($state->expose()));
+        foreach ([$query . '&iss=other','iss='] as $invalid) {
+            try {
+                $client->verifyAuthorizationResponseIssuer($invalid);
+                self::fail('Expected issuer refusal');
+            } catch (OAuth2Error $e) {
+                self::assertSame('invalid_request', $e->error->value);
+            }
+        }
+    }
+
+    public function testDirectGrantAndUserInfoTransport(): void
+    {
+        $key = SigningKey::generate();
+        $jwt = $key->sign((object) ['iss' => 'https://as.test','aud' => 'rp','sub' => 'alice','iat' => 1000,'exp' => 1200]);
+        $calls = [];
+        $this->transport->method('sendRequest')->willReturnCallback(static function ($request) use ($jwt, $key, &$calls) {
+            $calls[] = $request;
+            $body = match ($request->getUri()->getPath()) {
+                '/token' => ['access_token' => 'credential','token_type' => 'Bearer','id_token' => $jwt->expose()],
+                '/keys' => ['keys' => [$key->publicJwk()]],
+                '/me' => ['sub' => 'alice','name' => 'Alice'],
+            };
+            return new Response(200, [], json_encode($body));
+        });
+        $client = $this->client(self::FIXED + ['userinfo' => 'https://as.test/me'], secret: new Secret('confidential'));
+        self::assertFalse($client->usesDpop());
+        $this->refused(fn() => $client->discover());
+        $bundle = $client->getClientCredentialsToken(new Udibo\OAuth2\Scope('0'));
+        self::assertStringContainsString('grant_type=client_credentials', (string) $calls[0]->getBody());
+        self::assertStringContainsString('scope=0', (string) $calls[0]->getBody());
+        self::assertSame('alice', $client->verifyIdToken($jwt)->sub);
+        self::assertSame('Alice', $client->getUserInfo($bundle)->name);
+        self::assertSame('Bearer credential', end($calls)->getHeaderLine('Authorization'));
+        $result = $client->exchangeRefreshToken(new Secret('refresh'), $jwt);
+        self::assertNull($result->tokens->refreshToken);
+        self::assertSame('alice', $result->tokens->subject);
+        $this->refused(fn() => $client->getUserInfo(new TokenBundle(new Secret('a'), 'Bearer', subject: 'bob')));
+        $this->refused(fn() => $client->getUserInfo(new TokenBundle(new Secret('a'), 'Bearer', idToken: $jwt, subject: 'bob')));
+        $this->refused(fn() => $this->client()->getClientCredentialsToken());
+        $this->refused(fn() => $client->exchangeRefreshToken(new Secret('')));
+        $this->refused(fn() => $client->exchangeRefreshToken(new Secret('refresh'), new Secret('bad')));
+        $other = $key->sign((object) ['iss' => 'https://other.test','sub' => 'alice']);
+        $this->refused(fn() => $client->exchangeRefreshToken(new Secret('refresh'), $other));
+    }
+
+    public function testDiscoverySnapshotsAndUserInfoBound(): void
+    {
+        $this->transport->method('sendRequest')->willReturnCallback(static fn($request) => new Response(200, [], $request->getUri()->getPath() === '/me'
+            ? json_encode(['sub' => 'a','name' => str_repeat('x', 65536)])
+            : '{"issuer":"https://as.test","userinfo_endpoint":"https://as.test/me"}'));
+        $client = $this->client(null);
+        $doc = $client->discover();
+        $doc->userinfo_endpoint = 'https://unused.test/me';
+        self::assertSame('https://as.test/me', $client->discover()->userinfo_endpoint);
+        $this->refused(fn() => $client->getUserInfo(new TokenBundle(new Secret('token'), 'Bearer')));
+        try {
+            $client->verifyIdToken(new Secret('invalid'));
+            self::fail('Expected an upstream token refusal');
+        } catch (OAuth2Error $error) {
+            self::assertTrue($error->upstream);
+            self::assertSame('server_error', $error->error->value);
+            self::assertNotNull($error->getPrevious());
+        }
+    }
+
+    public function testIntrospectionTransport(): void
+    {
+        $client = $this->client(self::FIXED + ['introspection' => 'https://as.test/check'], secret: new Secret('client-fixture'));
+        $token = new Secret('token-fixture');
+        $this->refused(fn() => $this->client()->introspect($token));
+        $this->refused(fn() => $client->introspect(new Secret('')));
+        $this->transport->method('sendRequest')->willReturnCallback(static function ($request) {
+            self::assertSame('https://as.test/check', (string) $request->getUri());
+            self::assertStringStartsWith('Basic ', $request->getHeaderLine('Authorization'));
+            $valid = (string) $request->getBody() === 'token=token-fixture&token_type_hint=refresh_token';
+            return new Response(200, [], $valid ? '{"active":true,"claims":{"0":"zero"}}' : '{"active":"yes"}');
+        });
+        $result = $client->introspect($token, Udibo\OAuth2\TokenTypeHint::RefreshToken);
+        self::assertTrue($result->active);
+        self::assertInstanceOf(stdClass::class, $result->claims);
+        try {
+            $client->introspect($token);
+            self::fail();
+        } catch (OAuth2Error $error) {
+            self::assertTrue($error->upstream);
+        }
+    }
+
+    public function testIntrospectionTransportErrors(): void
+    {
+        $this->transport->method('sendRequest')->willReturnCallback(static function ($request) {
+            return match ((string) $request->getBody()) {
+                'token=down' => throw new RuntimeException('transport failure'),
+                'token=json' => new Response(200, [], '{'),
+                'token=oauth' => new Response(401, [], '{"error":"invalid_client"}'),
+            };
+        });
+        $client = $this->client(self::FIXED + ['introspection' => 'https://as.test/check'], secret: new Secret('client-fixture'));
+        foreach (['down' => 'temporarily_unavailable', 'json' => 'server_error', 'oauth' => 'invalid_client'] as $input => $code) {
+            try {
+                $client->introspect(new Secret($input));
+                self::fail();
+            } catch (OAuth2Error $error) {
+                self::assertTrue($error->upstream);
+                self::assertSame($code, $error->error->value);
+            }
+        }
+    }
+
     public function testConfigurationBoundaries(): void
     {
         $this->refused(fn() => new ClientHttp($this->transport, $this->factory, $this->factory, 0));
@@ -231,6 +355,92 @@ final class ClientAdapterTest extends TestCase
             }
         }
         self::assertGreaterThanOrEqual(12, $checked);
+    }
+
+    public function testMachineClientNeedsOnlyTokenEndpoint(): void
+    {
+        $this->transport->method('sendRequest')->willReturn(new Response(200, [], '{"access_token":"token","token_type":"Bearer"}'));
+        $client = new DirectClient($this->http, $this->clock, null, 'https://as.test', 'machine', null, new Secret('fixture'), endpoints: ['token' => 'https://as.test/token']);
+        self::assertTrue($client->getClientCredentialsToken()->accessToken->matches('token'));
+        foreach ([fn() => $client->login(),fn() => $client->exchangeAuthorizationCode('https://rp.test/')] as $call) {
+            try {
+                $call();
+                self::fail();
+            } catch (LogicException $failure) {
+                self::assertStringContainsString('Browser login', $failure->getMessage());
+            }
+        }
+    }
+
+    public function testSignedCallbackAgeAndAlgorithmConfiguration(): void
+    {
+        $issuer = 'https://as.test';
+        $storage = new MemoryAuthRequestStorage($this->clock);
+        $client = new DirectClient($this->http, $this->clock, $storage, $issuer, 'rp', 'https://rp.test/login', endpoints: self::FIXED);
+        foreach ([[], ['none'], ['HS256'], [2 => 'ES256']] as $invalid) {
+            $this->refused(fn() => new DirectClient($this->http, $this->clock, null, $issuer, 'rp', null, idTokenAlgorithms: $invalid));
+        }
+        $this->refused(fn() => $client->login(extra: ['max_age' => '-1']));
+        $configured = fn(string $query) => new DirectClient($this->http, $this->clock, $storage, $issuer, 'rp', 'https://rp.test/login', endpoints: ['authorization' => 'https://as.test/auth?' . $query]);
+        $this->refused(fn() => $configured('max_age=1&max_age=2')->login());
+        foreach ([[[],60], [['max_age' => ''],null], [['max_age' => '0'],0]] as [$extra,$expected]) {
+            $start = $configured('max_age=60')->login(extra: $extra);
+            self::assertSame($expected, $storage->get($start->state->expose())->maxAge);
+        }
+        $key = SigningKey::generate();
+        $claims = (object) ['iss' => $issuer,'aud' => 'rp','iat' => 980,'exp' => 1500,'sub' => 'user','auth_time' => 800];
+        $this->transport->method('sendRequest')->willReturnCallback(static function ($request) use ($key, $claims) {
+            $data = (string) $request->getUri() === self::FIXED['jwks'] ? ['keys' => [$key->publicJwk()]]
+                : ['access_token' => 'access','token_type' => 'Bearer','id_token' => $key->sign($claims)->expose()];
+            return new Response(200, [], json_encode($data));
+        });
+        foreach ([null,0,60] as $age) {
+            $login = $client->login(extra: $age === null ? [] : ['max_age' => (string) $age]);
+            $state = $login->state->expose();
+            self::assertSame($age, $storage->get($state)->maxAge);
+            try {
+                $client->callback('https://rp.test/login?code=code&state=' . $state);
+                self::assertNotSame(60, $age);
+            } catch (OAuth2Error $e) {
+                self::assertSame(60, $age);
+                self::assertSame('login_required', $e->error->value);
+                self::assertTrue($e->upstream);
+                self::assertSame('server_error', OAuth2Error::atBoundary($e)->error->value);
+            }
+        }
+    }
+
+    public function testNativeIdTokenPolicy(): void
+    {
+        $issuer = 'https://as.test';
+        $create = fn(array $allowed) => new DirectClient($this->http, $this->clock, null, $issuer, 'rp', null, endpoints: ['jwks' => self::FIXED['jwks']], idTokenAlgorithms: $allowed);
+        if (PHP_VERSION_ID < 80400 || OPENSSL_VERSION_NUMBER < 0x30500000) {
+            $this->refused(fn() => $create(['ML-DSA-44']));
+            return;
+        }
+        $key = SigningKey::generate(Udibo\OAuth2\SigningAlgorithm::MlDsa44);
+        $this->transport->method('sendRequest')->willReturnCallback(static fn() => new Response(200, [], json_encode(['keys' => [$key->publicJwk()]])));
+        $jwt = $key->sign((object) ['iss' => $issuer,'aud' => 'rp','iat' => 980,'exp' => 1500,'sub' => 'user']);
+        self::assertSame('user', $create(['ML-DSA-44'])->verifyIdToken($jwt)->sub);
+        $this->expectException(OAuth2Error::class);
+        $this->client()->verifyIdToken($jwt);
+    }
+
+    public function testUtf16SessionIdUnits(): void
+    {
+        $key = json_decode(file_get_contents('../conformance/vectors/jws.json'))->keys->{'es256-a'};
+        $signer = new SigningKey($key);
+        unset($key->d);
+        $this->transport->method('sendRequest')->willReturnCallback(static fn() => new Response(200, [], json_encode(['keys' => [$key]])));
+        $verifier = new Udibo\OAuth2\Client\IdTokenVerifier($this->http, $this->clock, 'https://as.test', 'rp');
+        // spec/text.yaml length-units. One supplementary code point is two UTF-16 units.
+        $limit = str_repeat("\u{10000}", 256);
+        foreach ([$limit,$limit . 'a'] as $sid) {
+            $token = $signer->sign((object) ['iss' => 'https://as.test','aud' => 'rp','iat' => 980,'exp' => 1500,'sub' => 'user','sid' => $sid]);
+            [$subject,$recorded] = $verifier->identity($token, 'https://as.test/keys', null, ['ES256']);
+            self::assertSame('user', $subject);
+            self::assertSame($sid === $limit ? $sid : null, $recorded?->expose());
+        }
     }
 
     public function testSessionObserverAndProviderSessionRetention(): void

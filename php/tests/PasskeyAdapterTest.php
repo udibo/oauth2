@@ -78,6 +78,41 @@ final class PasskeyAdapterTest extends TestCase
         $value = 'https://different.example.org';
         self::assertSame(['https://example.org'], $rp->origins);
     }
+    public function testBoundedChallengeStorageAndStartWindow(): void
+    {
+        $clock = new ManualClock(new DateTimeImmutable('@1000'));
+        $rp = new PasskeyRelyingParty('example.org', 'site', ['https://example.org']);
+        $store = new MemoryPasskeyChallengeStore($clock, capacity: 2);
+        $limits = new Udibo\OAuth2\Identity\DefaultRateLimiter(new Udibo\OAuth2\Store\MemoryRateLimitStore(), limit: 1);
+        $service = new PasskeyService(new MemoryPasskeyStore(), $store, $clock, rateLimiter: $limits);
+        $service->startAuthentication($rp, rateLimitKey: 'one');
+        try {
+            $service->startAuthentication($rp, rateLimitKey: 'one');
+            self::fail();
+        } catch (IdentityError $error) {
+            self::assertSame(IdentityErrorCode::RateLimited, $error->error);
+            self::assertGreaterThan(0, $error->retryAfterMs);
+        }
+        $service->startRegistration($rp, new PasskeyUser('42', 'test'), rateLimitKey: 'two');
+        try {
+            $service->startAuthentication($rp, rateLimitKey: 'three');
+            self::fail();
+        } catch (OverflowException $e) {
+            self::assertStringContainsString('pending', $e->getMessage());
+        }
+        $clock->advance(301);
+        $new = $service->startAuthentication($rp, rateLimitKey: 'four');
+        self::assertNotNull($store->take($new->ceremonyId->expose()));
+        foreach ([fn() => new MemoryPasskeyChallengeStore($clock, 0), fn() => $service->startAuthentication($rp, rateLimitKey: '')] as $invalid) {
+            try {
+                $invalid();
+                self::fail();
+            } catch (InvalidArgumentException $e) {
+                self::assertNotSame('', $e->getMessage());
+            }
+        }
+    }
+
     public function testLimiterAdapterFailures(): void
     {
         $clock = new ManualClock(new DateTimeImmutable('@0'));
@@ -106,6 +141,14 @@ final class PasskeyAdapterTest extends TestCase
             }
         }
         self::assertSame(5, $limiter->calls);
+        $limiter->calls = 0;
+        $events = [];
+        $service = new PasskeyService(new MemoryPasskeyStore(), new MemoryPasskeyChallengeStore($clock), $clock, rateLimiter: $limiter, protectionMode: ProtectionMode::LogOnly, onEvent: static function ($event) use (&$events) {
+            $events[] = $event;
+        });
+        $service->startAuthentication($rp, rateLimitKey: 'peer');
+        self::assertFalse($events[0]->enforced);
+        self::assertSame(55, $events[0]->retryAfterMs);
     }
     public function testVerifierRejectsIncorrectPhpFieldTypes(): void
     {

@@ -9,6 +9,8 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Udibo\OAuth2\{ClientEndpoint, ErrorCode, OAuth2Error, SealKey, Secret};
 
+require_once __DIR__ . '/VectorRows.php';
+
 final class AdaptersTest extends TestCase
 {
     public function testPsr15ThrowableBoundary(): void
@@ -52,17 +54,27 @@ final class AdaptersTest extends TestCase
         new SealKey(new Secret("test"), "purpose");
     }
 
-    public function testSealVectors(): void
+    public static function sealVectorsRows(): iterable
     {
-        $suite = json_decode(file_get_contents('../conformance/vectors/seal.json'), flags: JSON_THROW_ON_ERROR);
-        $key = new SealKey(new Secret($suite->secret), $suite->info);
-        foreach ($suite->open as $row) {
-            self::assertSame($row->plaintext, $key->unseal($row->sealed));
-            if ($row->plaintext !== null) {
-                self::assertSame($row->plaintext, $key->unseal($key->seal($row->plaintext)));
-            }
+        foreach (VectorRows::load('seal', 'open') as $id => [$row, $group, $suite]) {
+            yield $id => [$row, $group, $suite];
         }
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('sealVectorsRows')]
+    public function testSealVectors(stdClass $row, string $group, stdClass $suite): void
+    {
+        $key = new SealKey(new Secret($suite->secret), $suite->info);
+
+        self::assertSame($row->plaintext, $key->unseal($row->sealed));
+        if ($row->plaintext !== null) {
+            self::assertSame($row->plaintext, $key->unseal($key->seal($row->plaintext)));
+        }
+    }
+
+    public function testEmptySealSecret(): void
+    {
         $this->expectException(InvalidArgumentException::class);
-        new SealKey(new Secret(''), $suite->info);
+        new SealKey(new Secret(''), VectorRows::read('seal')->info);
     }
 }

@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 use Udibo\OAuth2\{AuthenticationContext,AuthorizationCode,ClientRegistration,DefaultTokenPolicy,DeviceAuthorization,ErrorCode,ExtensionGrant,GrantType,OAuth2Error,RefreshToken,Scope,Secret,Token,User};
-use Udibo\OAuth2\Server\{AuthenticationOutcome,AuthorizationCodeGrant,AuthorizationServer,Endpoint,ExtensionGrantInterface,JwtTokenGenerator,RefreshTokenGrant,ServerServices,SigningKeys,TokenExchangeGrant};
+use Udibo\OAuth2\Server\{AuthenticationOutcome,AuthorizationCodeGrant,AuthorizationServer,ClientTokenSizes,Endpoint,ExtensionGrantInterface,JwtTokenGenerator,RefreshTokenGrant,ServerServices,SigningKeys,TokenExchangeGrant};
 use Udibo\OAuth2\Store\{AuthorizationCodeServiceInterface,AuthorizationCodeTokenStoreInterface,Claimed,DeviceAuthorizationServiceInterface,DeviceCodeTokenStoreInterface,Exchanged,MemoryClientService,MemoryTokenStore,MemoryUserService,Refused,TokenStoreInterface};
 use Udibo\OAuth2\Testing\ManualClock;
 
@@ -55,6 +55,9 @@ final class ServerAdapterTest extends TestCase
         foreach (Yaml::parseFile('../spec/exchange.yaml')['outcomes'] as $row) {
             foreach ($row['grants'] as $grant => $expected) {
                 yield $grant . ' ' . $row['outcome'] => [$grant,$row['outcome'],$expected,false];
+                if ($row['outcome'] === 'failed_other') {
+                    yield "$grant committed before failure" => [$grant,$row['outcome'],$expected,false,true];
+                }
                 if ($expected['replay_check'] === 'lost_consume') {
                     yield $grant . ' lost ' . $row['outcome'] => [$grant,$row['outcome'],$expected,true];
                 }
@@ -63,7 +66,7 @@ final class ServerAdapterTest extends TestCase
     }
 
     #[DataProvider('outcomes')]
-    public function testStoreOutcome(string $grant, string $outcome, array $expected, bool $lost): void
+    public function testStoreOutcome(string $grant, string $outcome, array $expected, bool $lost, bool $committed = false): void
     {
         $device = $grant === 'device_code';
         $type = $device ? GrantType::DeviceCode : GrantType::AuthorizationCode;
@@ -71,23 +74,29 @@ final class ServerAdapterTest extends TestCase
         $pending = $this->createMock($device ? DeviceAuthorizationServiceInterface::class : AuthorizationCodeServiceInterface::class);
         $expiry = $this->clock->now()->modify('+2 minutes');
         $raw = new Secret('presented');
+        $attempts = in_array($outcome, ['failed_server_error','refused_server_error','failed_other'], true) ? 2 : 1;
         $auth = new AuthenticationContext($this->clock->now());
         if ($device) {
             $record = new DeviceAuthorization($raw, new Secret('user'), $expiry, $this->client, 5, authorized: true, user: $this->user);
-            $pending->expects(self::once())->method('getByDeviceCode')->willReturn($record);
-            $pending->expects(self::once())->method('updateLastPolled')->willReturn($record);
+            $polls = $attempts === 2 ? 3 : 1;
+            $pending->expects(self::exactly($polls))->method('getByDeviceCode')->willReturnCallback(static function () use (&$record) {
+                return $record;
+            });
+            $pending->expects(self::exactly($polls))->method('updateLastPolled')->willReturnCallback(function ($key, $interval) use (&$record, $raw, $expiry) {
+                return $record = new DeviceAuthorization($raw, new Secret('user'), $expiry, $this->client, $interval, authorized: true, user: $this->user, lastPolled: $this->clock->now());
+            });
             $services = $this->services(tokens: $store, devices: $pending);
         } else {
             $code = new AuthorizationCode($raw, $expiry, $this->client, $this->user, new Scope('openid read'), authenticationContext: $auth);
-            $pending->expects(self::once())->method('get')->willReturn($code);
-            $store->expects(($lost || $expected['replay_check'] === true) ? self::once() : self::never())->method('revokeCode')->willReturn(true);
+            $pending->expects(self::exactly($attempts))->method('get')->willReturn($code);
+            $store->expects(($lost || $committed || $expected['replay_check'] === true) ? self::once() : self::never())->method('revokeCode')->willReturn(true);
             $calls = 0;
             $services = $this->services(
                 tokens: $store,
                 authorizationCode: new AuthorizationCodeGrant($pending, fn() => $this->user, static fn() => true, false),
                 keys: new SigningKeys([self::key()]),
-                claims: static function () use (&$calls) {
-                    if (++$calls > 1) {
+                claims: static function () use (&$calls, $attempts) {
+                    if (++$calls > $attempts) {
                         throw new RuntimeException('Repeated claims lookup');
                     }
                     return new stdClass();
@@ -96,8 +105,13 @@ final class ServerAdapterTest extends TestCase
         }
         $pending->expects($expected['consume'] ? self::once() : self::never())->method('revoke')->willReturn(!$lost);
         $error = new OAuth2Error(str_contains($outcome, 'server_error') ? ErrorCode::ServerError : ErrorCode::InvalidScope);
-        $store->expects(self::once())->method($device ? 'exchangeDeviceCode' : 'exchangeCode')->willReturnCallback(static function ($value, $record, $token) use ($outcome, $error, $auth, $device) {
+        $tried = false;
+        $store->expects(self::exactly($attempts))->method($device ? 'exchangeDeviceCode' : 'exchangeCode')->willReturnCallback(static function ($value, $record, $token) use ($outcome, $error, $auth, $device, &$tried, $committed) {
             self::assertSame('presented', $value);
+            if ($tried) {
+                return $committed ? Claimed::AlreadyUsed : new Exchanged($token);
+            }
+            $tried = true;
             return match ($outcome) {
                 'exchanged' => new Exchanged($device ? $token : new Token($token->accessToken, $token->client, $token->user, $token->accessTokenExpiresAt, new Scope('read openid'), authenticationContext: clone $auth)),
                 'claimed' => Claimed::AlreadyUsed,
@@ -106,14 +120,40 @@ final class ServerAdapterTest extends TestCase
                 'failed_other' => throw new RuntimeException('private detail', previous: $error),
             };
         });
-        [$status,$answer] = $this->post($services, ['grant_type' => $type->value,($device ? 'device_code' : 'code') => 'presented']);
+        $fields = ['grant_type' => $type->value,($device ? 'device_code' : 'code') => 'presented'];
+        [$status,$answer] = $this->post($services, $fields);
         $want = $expected['error'] === 'store' ? $error->error->value : $expected['error'];
         self::assertSame($want, $answer->error ?? null);
         self::assertSame($want === null ? 200 : ($want === 'server_error' ? 500 : 400), $status);
         self::assertSame($want === null, isset($answer->access_token));
-        if (!$device) {
-            self::assertSame(1, $calls);
+        if (isset($expected['description'])) {
+            self::assertSame($expected['description'], $answer->error_description);
         }
+        self::assertStringNotContainsString('private detail', json_encode($answer, JSON_THROW_ON_ERROR));
+        if ($attempts === 2) {
+            if ($device) {
+                [$status,$answer] = $this->post($services, $fields);
+                self::assertSame(400, $status);
+                self::assertSame('slow_down', $answer->error);
+                $this->clock->advance(10);
+            }
+            [$status,$answer] = $this->post($services, $fields);
+            self::assertSame($committed ? 400 : 200, $status);
+            self::assertSame(!$committed, isset($answer->access_token));
+            self::assertSame($committed ? 'invalid_grant' : null, $answer->error ?? null);
+        }
+        if (!$device) {
+            self::assertSame($attempts, $calls);
+        }
+    }
+
+    public function testIssuerPathWithOAuthMetadataOnly(): void
+    {
+        $services = $this->services();
+        $server = new AuthorizationServer($services, $this->http, $this->http);
+        $transport = new Udibo\OAuth2\Testing\InProcessIssuer(self::ISSUER, $server, $this->http, $services->endpoints);
+        $client = new Udibo\OAuth2\Client\ClientHttp($transport, $this->http, $this->http);
+        self::assertSame(self::ISSUER, $client->discover(self::ISSUER)->issuer);
     }
 
     private static function key(): stdClass
@@ -156,7 +196,13 @@ final class ServerAdapterTest extends TestCase
         foreach ([
             fn() => new AuthorizationServer($this->services(), $this->http, $this->http, maxRequestBodyBytes: 0),
             fn() => new TokenExchangeGrant(9),
+            fn() => $this->services(maxIdTokenBytes: 0),
+            fn() => new JwtTokenGenerator(self::ISSUER, 'aud', $keys, $this->clock, maxTokenBytes: 0),
+            fn() => ClientTokenSizes::check($this->client, $keys, self::ISSUER, maxAccessTokenBytes: -1),
+            fn() => new Udibo\OAuth2\Server\TokenSize(Udibo\OAuth2\SigningAlgorithm::ES256, 0),
             fn() => new RefreshTokenGrant(NAN),
+            fn() => new RefreshTokenGrant(issueFor: [GrantType::ClientCredentials]),
+            fn() => new RefreshTokenGrant(issueFor: [GrantType::DeviceCode,GrantType::DeviceCode]),
             fn() => $this->services(extensions: [$extension,$extension]),
             fn() => $this->services(resources: ['relative']),
             fn() => $this->services(endpoints: ['unknown' => 'https://example.org/token']),
@@ -181,6 +227,160 @@ final class ServerAdapterTest extends TestCase
         $current = new SigningKeys([$key], $keys->publicKeys());
         self::assertNull($current->logoutHint($keys->sign(new stdClass())->expose(), $this->clock, self::ISSUER));
     }
+    public function testGrantConfiguration(): void
+    {
+        $onlyRotation = $this->services(refreshToken: new RefreshTokenGrant(issueFor: []));
+        foreach (GrantType::cases() as $type) {
+            self::assertSame($type === GrantType::RefreshToken, $onlyRotation->grantSettings($type)->allowRefreshToken);
+        }
+        $grant = GrantType::DeviceCode;
+        $refresh = new RefreshTokenGrant(issueFor: [&$grant]);
+        $services = $this->services(refreshToken: $refresh);
+        $grant = GrantType::Password;
+        self::assertSame($this->clock, $services->grantSettings($grant)->clock);
+        self::assertFalse($services->grantSettings($grant)->allowRefreshToken);
+        self::assertTrue($services->grantSettings(GrantType::DeviceCode)->allowRefreshToken);
+        self::assertTrue($services->grantSettings(GrantType::RefreshToken)->allowRefreshToken);
+        self::assertFalse($services->grantSettings(new ExtensionGrant('urn:example:custom'))->allowRefreshToken);
+        self::assertFalse($this->services()->grantSettings(GrantType::AuthorizationCode)->allowRefreshToken);
+    }
+
+    public function testSingleReadClientAuthentication(): void
+    {
+        $request = new ServerRequest('POST', self::ISSUER . '/token', ['Content-Type' => 'application/x-www-form-urlencoded'], 'client_id=app&client_secret=test-only&ui.tag=a&ui.tag=b');
+        $result = Udibo\OAuth2\Server\AuthenticatedClient::fromRequest($request, $this->clients);
+        self::assertSame($this->client, $result->client);
+        self::assertSame(Udibo\OAuth2\Client\ClientAuthentication::Post, $result->method);
+        $other = $request->withHeader('Authorization', 'Other ignored');
+        self::assertSame($this->client, Udibo\OAuth2\Server\AuthenticatedClient::fromRequest($other, $this->clients)->client);
+        $basic = 'Basic ' . base64_encode('app:test-only');
+        $mismatch = $request->withHeader('Authorization', $basic)->withBody($this->http->createStream('client_id='));
+        $multiple = $request->withBody($this->http->createStream('client_id=app&client_secret=test-only&client_assertion=x'));
+        foreach ([[$request, 1],[$mismatch, 1024],[$multiple, 1024]] as [$input,$limit]) {
+            try {
+                Udibo\OAuth2\Server\AuthenticatedClient::fromRequest($input, $this->clients, $limit);
+                self::fail();
+            } catch (OAuth2Error $error) {
+                self::assertSame(ErrorCode::InvalidRequest, $error->error);
+            }
+        }
+        $this->expectException(InvalidArgumentException::class);
+        Udibo\OAuth2\Server\AuthenticatedClient::fromRequest($request, $this->clients, 0);
+    }
+
+    public function testCustomAuthorizationPage(): void
+    {
+        $codes = $this->tokens->authorizationCodes();
+        $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true);
+        $server = $this->services(authorizationCode: $grant);
+        $challenge = Udibo\OAuth2\Pkce::challenge(new Secret(str_repeat('a', 43)));
+        $record = $server->generateAuthorizationCode($this->client, $this->user, new Scope('offline_access'), challenge: $challenge, actor: new Udibo\OAuth2\ActorClaim('operator', 'app'));
+        self::assertSame('S256', $record->challengeMethod);
+        self::assertSame([], $record->scope?->tokens);
+        self::assertSame($challenge, $codes->get($record->code->expose())->challenge);
+        foreach ([
+            [[], ErrorCode::InvalidRequest],
+            [['challenge' => 'short'], ErrorCode::InvalidRequest],
+            [['resource' => 'https://api.test'], ErrorCode::ServerError],
+        ] as [$options, $error]) {
+            try {
+                $server->generateAuthorizationCode($this->client, $this->user, ...$options);
+                self::fail();
+            } catch (OAuth2Error $e) {
+                self::assertSame($error, $e->error);
+            }
+        }
+    }
+
+    public function testResourcePolicyAdapter(): void
+    {
+        $target = 'https://api.test';
+        $policy = $this->createMock(Udibo\OAuth2\Server\ResourcePolicyInterface::class);
+        $policy->expects(self::exactly(2))->method('acceptedResource')->willReturnCallback(function ($client, $user, $resource, $scope, $grant) use ($target) {
+            self::assertSame($this->client, $client);
+            self::assertSame(GrantType::ClientCredentials, $grant);
+            return $resource === $target;
+        });
+        $server = $this->services(clientCredentials: true, resources: [$target], resourcePolicy: $policy);
+        $params = ['grant_type' => 'client_credentials'];
+        self::assertSame('invalid_target', $this->post($server, $params + ['resource' => 'https://other.test'])[1]->error);
+        self::assertSame('invalid_target', $this->post($server, $params)[1]->error);
+        self::assertSame(200, $this->post($server, $params + ['resource' => $target])[0]);
+    }
+
+    public function testResourceBindingAdapter(): void
+    {
+        $target = 'https://api.test';
+        $codes = $this->createStub(AuthorizationCodeServiceInterface::class);
+        $record = new AuthorizationCode(new Secret('presented'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, resource: $target);
+        $codes->method('get')->willReturn($record);
+        foreach (['returned','stored','missing'] as $fault) {
+            $store = $this->createMock(AuthorizationCodeTokenStoreInterface::class);
+            $wrong = new Token(new Secret('stored-access'), $this->client, $this->user);
+            $store->method('exchangeCode')->willReturnCallback(static fn($value, $code, $issued) => new Exchanged($fault === 'returned' ? $wrong : $issued));
+            $store->method('getToken')->willReturn($fault === 'stored' ? $wrong : null);
+            $store->expects(self::once())->method('revoke')->willReturn(true);
+            $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, false);
+            $server = $this->services(authorizationCode: $grant, tokens: $store, resources: [$target]);
+            [$status, $body] = $this->post($server, ['grant_type' => 'authorization_code','code' => 'presented']);
+            self::assertSame($fault === 'missing' ? 400 : 500, $status);
+            self::assertObjectNotHasProperty('access_token', $body);
+        }
+    }
+
+    public function testCodeReuseObserver(): void
+    {
+        $events = [];
+        $observer = static function ($event) use (&$events) {
+            $events[] = $event;
+            throw new RuntimeException('observer failed');
+        };
+        $store = $this->createMock(AuthorizationCodeTokenStoreInterface::class);
+        $store->expects(self::exactly(2))->method('revokeCode')->willReturn(false, true);
+        $codes = $this->createStub(AuthorizationCodeServiceInterface::class);
+        $codes->method('get')->willReturn(null);
+        $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, onCodeReuse: $observer);
+        $services = $this->services(tokens: $store, authorizationCode: $grant);
+        foreach (['missing','replayed'] as $raw) {
+            [$status,$body] = $this->post($services, ['grant_type' => 'authorization_code','code' => $raw]);
+            self::assertSame(400, $status);
+            self::assertSame('invalid_grant', $body->error);
+        }
+        self::assertCount(1, $events);
+        self::assertSame(hash('sha256', 'replayed'), $events[0]->codeHash);
+        self::assertSame($this->client, $events[0]->client);
+        self::assertStringNotContainsString('replayed', print_r($events, true));
+    }
+
+    public function testSigningConfiguration(): void
+    {
+        $keys = new SigningKeys([self::key()]);
+        self::assertCount(1, (new SigningKeys([self::key()], $keys->publicKeys()))->publicKeys());
+        $defaults = array_column(Yaml::parseFile('../spec/defaults.yaml')['defaults'], 'value', 'name');
+        self::assertSame($defaults['max_id_token_bytes'], ClientTokenSizes::DEFAULT_MAX_ID_TOKEN_BYTES);
+        self::assertSame($defaults['max_access_token_bytes'], ClientTokenSizes::DEFAULT_MAX_ACCESS_TOKEN_BYTES);
+        $sizes = ClientTokenSizes::check($this->client, $keys, self::ISSUER, $this->clock, scope: '0');
+        self::assertSame('ES256', $sizes->idToken->alg->value);
+        self::assertGreaterThan(0, $sizes->accessToken->bytes);
+        $opaque = new ClientRegistration('opaque', accessTokenFormat: Udibo\OAuth2\AccessTokenFormat::Opaque);
+        self::assertNull(ClientTokenSizes::check($opaque, $keys, self::ISSUER, idToken: false)->accessToken);
+        $this->expectException(LengthException::class);
+        ClientTokenSizes::check($this->client, $keys, self::ISSUER, $this->clock, scope: '0', maxAccessTokenBytes: $sizes->accessToken->bytes - 1);
+    }
+
+    public function testRefreshBudgetLogger(): void
+    {
+        $logger = $this->createMock(Psr\Log\LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->willThrowException(new RuntimeException('unavailable'));
+        $services = $this->services(refreshToken: new RefreshTokenGrant(), keys: new SigningKeys([self::key()]), maxIdTokenBytes: 1);
+        $token = new Token(new Secret('initial'), $this->client, $this->user, scope: new Scope('openid'));
+        $this->tokens->saveRefreshToken(new RefreshToken($token, new Secret('renew'), familyId: 'family', familyCreatedAt: $this->clock->now()));
+        [$status,$answer] = $this->post($services, ['grant_type' => 'refresh_token', 'refresh_token' => 'renew'], logger: $logger);
+        self::assertSame(200, $status);
+        self::assertObjectNotHasProperty('id_token', $answer);
+        self::assertObjectHasProperty('refresh_token', $answer);
+    }
+
     public function testRefreshCallbacksAreIsolated(): void
     {
         $logger = $this->createMock(Psr\Log\LoggerInterface::class);

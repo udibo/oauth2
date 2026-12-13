@@ -19,7 +19,7 @@ foreach (['symfony/src' => 'Symfony\\', 'src' => '', 'laravel/src' => 'Laravel\\
         foreach ($finder->findInstanceOf($nodes, Node\Stmt\ClassMethod::class) as $method) {
             $secrets = [];
             foreach ($method->params as $param) {
-                if (!$param->type instanceof Node\Name || (string) $param->type !== 'Secret') {
+                if ($param->type === null || !$finder->findFirst([$param->type], static fn(Node $node) => $node instanceof Node\Name && $node->getLast() === 'Secret')) {
                     continue;
                 }
                 if (!$finder->findFirst($param->attrGroups, static fn(Node $node) => $node instanceof Node\Attribute && $node->name->getLast() === 'SensitiveParameter')) {

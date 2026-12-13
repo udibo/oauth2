@@ -6,7 +6,10 @@ namespace Udibo\OAuth2\Client;
 
 use Udibo\OAuth2\{ErrorCode, OAuth2Error, PermissionAnswer, Secret};
 
-/** Ask the hosted Udibo service which permissions an access token grants. */
+/**
+ * Ask the hosted Udibo service which permissions an access token grants.
+ * @example examples/app-with-external-auth/index.php
+ */
 final readonly class PermissionClient
 {
     /** Use the trusted check endpoint and a PSR-18 transport with redirects disabled. */
@@ -44,7 +47,7 @@ final readonly class PermissionClient
             $request = $this->http->request('POST', $this->endpoint, $json)
                 ->withHeader('Content-Type', 'application/json')
                 ->withHeader('Authorization', 'Bearer ' . $accessToken->expose());
-            $response = $this->http->send($request, 65536, successOnly: true);
+            $response = $this->http->send($request, ClientHttp::MAX_RESPONSE_BYTES, successOnly: true);
         } catch (\UnexpectedValueException) {
             throw OAuth2Error::upstream(ErrorCode::ServerError);
         } catch (\Throwable) {

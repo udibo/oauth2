@@ -21,7 +21,7 @@ final readonly class EncryptedCookieAuthRequestStorage implements AuthRequestSto
         if ($maxPending < 1 || ($storage === null && $maxPending > 3)) {
             throw new \InvalidArgumentException('Use a positive pending request limit, at most three for stateless storage');
         }
-        $this->cipher = new CookieCipher($keys, $storage === null ? 'requests' : 'bindings', $keyContext, $engine);
+        $this->cipher = new CookieCipher($keys, $storage === null ? 'auth-request' : 'bindings', $keyContext, $engine);
     }
     /** Create an independent view for this HTTP request. */
     public function forRequest(#[\SensitiveParameter] string $cookie): BrowserRequestsInterface

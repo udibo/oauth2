@@ -30,9 +30,30 @@ final readonly class AuthenticationRequest
         public ?Scope $requestedScope,
         /** Validated destination including an inferred sole redirect. */
         public string $redirectUri,
-        /** Accepted resource indicator when enabled. */
+        /** Syntactically valid resource, subject to the policy after consent. */
         public ?string $resource = null,
         /** Verified delegation disclosed only at consent. */
         public ?ActorClaim $actor = null,
-    ) {}
+    ) {
+        if ($maxAge !== null && $maxAge < 0) {
+            throw new \InvalidArgumentException('Negative max_age');
+        }
+    }
+
+    /** Apply prompt=login and max_age to the verified sign-in event before issuing a code. */
+    public function satisfiedBy(AuthenticationOutcome $outcome, \DateTimeImmutable $now): bool
+    {
+        if ((in_array('login', $this->prompt, true) || $this->maxAge === 0) && !$outcome->reauthenticated) {
+            return false;
+        }
+        if ($this->maxAge === null) {
+            return true;
+        }
+        $when = $outcome->context?->authTime;
+        if ($when === null) {
+            return false;
+        }
+        $elapsed = $now->getTimestamp() - $when->getTimestamp();
+        return $elapsed >= -60 && ($this->maxAge === 0 || $elapsed <= $this->maxAge);
+    }
 }

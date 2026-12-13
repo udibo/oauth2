@@ -1,0 +1,17 @@
+# Stability and upgrades
+
+The PHP port is unreleased. Before 1.0, minor releases may introduce
+breaking changes. Review [the changelog](../CHANGELOG.md) and
+[port decisions](../PORTING.md) before updating. Install matching
+framework and core releases. Keep your application lock file under
+version control.
+
+Treat documented classes, interfaces and methods as the consumer API.
+Internal symbols, conformance harnesses and development command fixtures
+can change independently. The [export inventory](../EXPORTS.md) maps
+TypeScript names to PHP entry points.
+
+Before upgrading storage, back up persistent state, test schema changes
+and exercise token refresh and one-time credential consumption across
+workers. Retain decryption and public verification keys until the records
+and tokens that use them expire. Rehearse rollback with a test database.

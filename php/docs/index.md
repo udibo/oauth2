@@ -1,9 +1,21 @@
-# OAuth2 for PHP
+# OAuth 2.0 for PHP
 
-The PHP implementation is in development. Its first guides will cover
-protecting an API, adding sign-in as a client and hosting an authorization
-server for your own application. See [Udibo](https://www.udibo.com/) for
-hosted identity and [the tracker](https://github.com/udibo/oauth2/issues/664)
-for package availability.
+Protect an API, connect a client or issue tokens for your application.
+The PHP packages are unreleased. The examples run in a source checkout.
 
-[Application tests](guides/testing.md)
+- [Start with OAuth 2.0 in PHP](quickstart.md)
+- [Protect an API](guides/protect-an-api.md)
+- [Add sign-in to a PHP application](guides/add-sign-in.md)
+- [Host an authorization server for your application](guides/host-an-authorization-server.md)
+- [Sign in with Udibo](guides/use-udibo.md)
+- [Add password sign-in](guides/add-login.md)
+- [Add a second factor](guides/add-mfa.md)
+- [Add passkeys](guides/add-passkeys.md)
+- [Email links and codes](guides/passwordless.md)
+- [Add external sign-in](guides/social-sign-in.md)
+- [Keep your existing provider](guides/adopt-with-your-current-provider.md)
+- [Upgrade existing passwords](guides/migrate-passwords.md)
+- [Run a local identity provider](guides/run-a-local-identity-provider.md)
+- [Test an application](guides/testing.md)
+- [Extension points](extension-points.md)
+- [Stability and upgrades](stability.md)

@@ -37,6 +37,10 @@ final class BffAdapterTest extends TestCase
         $store = new MemorySessionStore($this->clock);
         $replay = new MemoryDpopReplayStore($this->clock);
         foreach ([
+            fn() => $this->build($store, maxAgeSeconds: -1),
+            fn() => $this->build($store, extraParams: ['scope' => 'a'], scope: new Udibo\OAuth2\Scope('b')),
+            fn() => $this->build($store, extraParams: ['max_age' => '-1']),
+            fn() => $this->build($store, extraParams: ['prompt' => 'login'], forwardedParams: ['Prompt']),
             fn() => new BffPaths(session: '/auth/login'),fn() => new BffPaths(login: 'login'),
             fn() => new BffProxy($this->transport(), 'https://up.test', '//bad'),
             fn() => new BffProxy($this->transport(), 'https://up.test/%'),
@@ -58,13 +62,16 @@ final class BffAdapterTest extends TestCase
             }
         }
     }
-    public function testSodiumKeyRotationAndByteLimits(): void
+    public function testCookieKeyRotationAndByteLimits(): void
     {
         $time = $this->clock->now();
-        $data = new SessionData(new TokenBundle(new Secret('token'), 'Bearer'), $time, $time);
+        $data = new SessionData(new TokenBundle(new Secret('token'), 'Bearer'), $time, $time, issuer: 'https://op.test');
         $old = new EncryptedCookieSessionStore($this->key, 'app', $this->clock);
         $cookie = $old->create($data)->expose();
         $current = new EncryptedCookieSessionStore([new Secret(random_bytes(32)),$this->key], 'app', $this->clock);
+        $reader = new Udibo\OAuth2\SealKey($this->key, 'udibo:oauth2:bff:session-cookie:v1:context:app');
+        self::assertSame($data->issuer, $reader->unsealJson($cookie)->data->iss);
+        self::assertSame($data->issuer, $current->read($cookie)->issuer);
         $next = $current->update($cookie, $data);
         self::assertNull($old->read($next->expose()));
         self::assertNull($old->read(str_repeat('%', 100)));
@@ -106,6 +113,85 @@ final class BffAdapterTest extends TestCase
         self::assertSame(400, $app->handle(new ServerRequest('GET', '/auth/session', ['Cookie' => ['__Host-oauth2_session=a','__Host-oauth2_session=b']]))->getStatusCode());
         self::assertSame(400, $app->handle(new ServerRequest('GET', '/auth/login?return_to=a&return_to=b'))->getStatusCode());
     }
+    public function testLoginPolicySnapshotInPsrAdapter(): void
+    {
+        $store = new MemorySessionStore($this->clock);
+        $http = $this->transport(static fn($request) => new Response(200, [], $request->getUri()->getPath() === '/token'
+            ? '{"token_type":"Bearer","access_token":"access"}'
+            : '{"issuer":"https://issuer.test","authorization_endpoint":"https://issuer.test/start","token_endpoint":"https://issuer.test/token"}'));
+        $prompt = 'login';
+        $forward = 'scope';
+        $app = $this->build($store, $http, scope: new Udibo\OAuth2\Scope('openid'), extraParams: ['prompt' => &$prompt,'max_age' => '0','MAX_AGE' => '86400'], forwardedParams: [&$forward,'ui_locales']);
+        $prompt = 'none';
+        $forward = 'acr_values';
+        $login = $app->handle(new ServerRequest('GET', '/auth/login?scope=0&max_age=999&acr_values=low&prompt=none&ui_locales=fr'));
+        $location = $login->getHeaderLine('Location');
+        foreach (['scope=0','max_age=0','prompt=login','ui_locales=fr'] as $part) {
+            self::assertStringContainsString($part, $location);
+        }
+        self::assertStringNotContainsString('acr_values', $location);
+        self::assertSame(1, preg_match('/[?&]state=([^&]+)/', $location, $matches));
+        $cookie = explode(';', $login->getHeaderLine('Set-Cookie'))[0];
+        $response = $this->build($store, $http)->handle(new ServerRequest('GET', '/auth/callback?state=' . $matches[1] . '&code=fixture', ['Cookie' => $cookie]));
+        self::assertSame('login_required', json_decode((string) $response->getBody())->error);
+        $promptApp = $this->build($store, $http, forwardedParams: ['prompt'], extraParams: ['scope' => 'openid']);
+        $quiet = $promptApp->handle(new ServerRequest('GET', '/auth/login?prompt='));
+        self::assertStringNotContainsString('prompt=', $quiet->getHeaderLine('Location'));
+        $invalid = $app->handle(new ServerRequest('GET', '/auth/login?scope=bad%20%20scope'));
+        self::assertSame(400, $invalid->getStatusCode());
+        $fallback = $app->handle(new ServerRequest('GET', '/auth/login?scope='));
+        self::assertStringContainsString('scope=openid', $fallback->getHeaderLine('Location'));
+        foreach (['state','client_id','redirect_uri','scope[]','nonce','response_mode','request','request_uri','code_challenge','MAX_AGE','acr_values'] as $name) {
+            try {
+                $this->build($store, forwardedParams: [$name]);
+                self::fail('Accepted reserved browser parameter');
+            } catch (InvalidArgumentException $e) {
+                self::assertNotSame('', $e->getMessage());
+            }
+        }
+    }
+
+    public function testCallbackHookReceivesOnlyRecognizedRefusals(): void
+    {
+        $app = $this->build(new MemorySessionStore($this->clock), onCallbackError: static fn($request, $error) => new Response(422, [], $error->error->value));
+        foreach (['registration_not_supported','invalid_request_uri','invalid_request_object'] as $name) {
+            $response = $app->handle(new ServerRequest('GET', '/auth/callback?iss=https://issuer.test&error=' . $name));
+            self::assertSame($name, (string) $response->getBody());
+        }
+        $app = $this->build(new MemorySessionStore($this->clock), $this->transport(static fn() => new Response(400, [], '{"error":"invalid_request"}')), onCallbackError: static fn($request, $error) => new Response(422, [], $error->error->value));
+        $error = $app->handle(new ServerRequest('GET', '/auth/callback?error=access_denied'));
+        self::assertSame('server_error', (string) $error->getBody());
+    }
+
+    public function testPsrCallbackHookUsesPinnedClockAndEncryptedState(): void
+    {
+        $key = \Udibo\OAuth2\Crypto\SigningKey::generate();
+        $store = new MemorySessionStore($this->clock);
+        $this->clock->advance(1000);
+        foreach ([null,439,1161,440,900] as $auth) {
+            $jwt = $key->sign((object) ['iss' => 'https://issuer.test','aud' => 'web','sub' => 'alice','iat' => 1100,'exp' => 1250,'auth_time' => $auth]);
+            $transport = $this->transport(static fn($r) => match ($r->getUri()->getPath()) {
+                '/.well-known/oauth-authorization-server' => new Response(200, [], '{"issuer":"https://issuer.test","authorization_endpoint":"https://issuer.test/auth?max_age=60","token_endpoint":"https://issuer.test/token","jwks_uri":"https://issuer.test/keys","id_token_signing_alg_values_supported":["ES256"]}'),
+                '/token' => new Response(200, [], json_encode(['access_token' => 'test','token_type' => 'Bearer','id_token' => $jwt->expose()])),
+                '/keys' => new Response(200, [], json_encode(['keys' => [$key->publicJwk()]])),
+            });
+            $login = $this->build($store, $transport, extraParams: $auth === 900 ? [] : ['max_age' => '0','MAX_AGE' => '86400'])->handle(new ServerRequest('GET', '/auth/login'));
+            $url = $login->getHeaderLine('Location');
+            self::assertStringContainsString($auth === 900 ? 'max_age=60' : 'max_age=0', $url);
+            self::assertSame(1, preg_match('/[?&]state=([^&]+)/', $url, $matches));
+            $cookie = explode(';', $login->getHeaderLine('Set-Cookie'))[0];
+            $hook = static fn($request, $error) => new Response(422, [], $error->error->value);
+            $app = $this->build($store, $transport, onCallbackError: $hook);
+            $response = $app->handle(new ServerRequest('GET', '/auth/callback?state=' . $matches[1] . '&code=fixture', ['Cookie' => $cookie]));
+            self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+            if ($auth === 440) {
+                self::assertSame(302, $response->getStatusCode());
+            } else {
+                self::assertSame('login_required', (string) $response->getBody());
+            }
+        }
+    }
+
     public function testPsrLocationAndCacheHeaders(): void
     {
         foreach (['next' => '/api/next','//remote.test' => null,'https://other.test/' => null,'/other' => null,'/v1/../x' => null] as $location => $expected) {

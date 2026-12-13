@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 class Planner(unittest.TestCase):
     def test_adapter(self):
+        self.assertTrue(shipped("php/resources/public-suffix.json"))
         for path in ("examples/routes.php", "src/ResourceMiddleware.php", "composer.json", "README.md", "LICENSE"):
             self.assertTrue(shipped("php/laravel/" + path))
             self.assertTrue(shipped("php/symfony/" + path))

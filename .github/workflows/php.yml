@@ -2,7 +2,7 @@ name: PHP CI
 on:
   push:
     branches: [main]
-    paths: &paths ['php/**', 'conformance/**', 'spec/**', 'typescript/**', 'codecov.yml', '.github/workflows/php*.yml']
+    paths: &paths ['php/**', 'docs/**', 'conformance/**', 'spec/**', 'typescript/**', 'codecov.yml', '.github/workflows/php*.yml']
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -65,8 +65,16 @@ jobs:
         env:
           XDEBUG_MODE: coverage
       - run: php scripts/contract-results.php /tmp/php-results.xml
+      - run: php scripts/inventory.php --junit /tmp/php-results.xml
       - run: python3 scripts/coverage.py
       - run: unset COMPOSER && bash scripts/check-consumer.sh
+      - name: Record native signing coverage
+        run: |
+          php -r '
+            $native = PHP_VERSION_ID >= 80400 && OPENSSL_VERSION_NUMBER >= 0x30500000;
+            printf("PHP %s with %s tested ML-DSA-44, 65 and 87 %s.\n", PHP_VERSION, OPENSSL_VERSION_TEXT,
+              $native ? "signing and verification" : "refusal at construction");
+          ' >> "$GITHUB_STEP_SUMMARY"
       - if: matrix.php == '8.4' && matrix.dependencies == 'highest'
         run: |
           vendor/bin/phpstan analyse --memory-limit=512M
@@ -74,14 +82,16 @@ jobs:
           vendor/bin/composer-require-checker check --config-file composer-require-checker.json
           vendor/bin/composer-unused
           node scripts/export-map.ts --check
+          node scripts/public-suffix.ts
           (cd ../typescript && pnpm install --frozen-lockfile)
-          (cd ../typescript && node scripts/contract-coverage.ts --language php)
           node scripts/jws-interop.ts
           php scripts/errors.php
           php scripts/check-secrets.php
-          php scripts/inventory.php
+          (cd ../typescript && node scripts/contract-coverage.ts --language php)
           php scripts/fuzz.php 2
+          python3 scripts/mutations.py
           php -d zend.assertions=1 scripts/docs.php
+          python3 scripts/web-examples.py
           python3 -m unittest discover -s scripts
           cd ..
           python3 php/scripts/release.py --dry-run
@@ -145,4 +155,5 @@ jobs:
             php -r 'new PDO(getenv("WINDOW_TEST_DSN"), getenv("WINDOW_DB_USER"), getenv("WINDOW_DB_PASSWORD"));' 2>/dev/null && break
             sleep 1
           done
-          vendor/bin/phpunit tests/PdoStoreTest.php tests/GrantConcurrencyTest.php
+          vendor/bin/phpunit --log-junit /tmp/database.xml tests/PdoStoreTest.php tests/GrantConcurrencyTest.php
+          php scripts/contract-results.php /tmp/database.xml --database

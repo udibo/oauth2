@@ -3,6 +3,12 @@ set -euo pipefail
 http=$(realpath ../../http-error/php)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# Start from tracked sources so local vendor trees never enter either archive.
+mkdir "$work/http-source"
+git -C "$http/.." archive HEAD:php | tar -x -C "$work/http-source"
+composer --working-dir="$work/http-source" archive --format=zip --dir="$work" --file=http
+unzip -q "$work/http.zip" -d "$work/http"
+http="$work/http"
 composer archive --format=zip --dir="$work" --file=package
 unzip -q "$work/package.zip" -d "$work/package"
 for path in "$PWD" "$work/package"; do
@@ -16,6 +22,7 @@ for path in "$PWD" "$work/package"; do
     }' > composer.json
     composer update --no-dev --no-plugins --no-scripts --no-interaction
     vendor/bin/udibo-oauth2 oidc keygen --help > /dev/null
+    php -r 'require "vendor/autoload.php"; exit((new Udibo\OAuth2\PublicSuffixList())("com") ? 0 : 1);'
     if vendor/bin/udibo-oauth2 idp dev 2>error; then exit 1; fi
     grep -q "composer require --dev react/http nyholm/psr7" error
     php -r 'require "vendor/autoload.php"; exit((new Udibo\OAuth2\Scope("0"))->jsonSerialize() === "0" ? 0 : 1);'
@@ -50,6 +57,11 @@ cp examples/PolicyTest.php tests/TenantContractTest.php "$work/consumer-package/
         if (!str_contains($e->getMessage(), "symfony/psr-http-message-bridge")) { throw $e; }
     }
   '
+  composer audit
+  cp -R vendor/udibo/oauth2/examples .
+  for example in resource testing authorization-server bff mfa passkeys; do
+    php -d zend.assertions=1 -d assert.exception=1 "examples/$example.php"
+  done
   vendor/bin/phpunit PolicyTest.php TenantContractTest.php
 )
 
