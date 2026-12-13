@@ -1,0 +1,56 @@
+using System.Text;
+using Xunit;
+
+namespace Udibo.OAuth2.Tests;
+
+public sealed class DirectClientConfiguration
+{
+    private static readonly Uri Issuer = new("https://issuer.example");
+
+    [Fact]
+    public void RejectIncompatibleSettings()
+    {
+        foreach (var uri in new[] { "javascript:alert(1)", "https://rp.example/cb?%63ode=a", "file:///callback" })
+            Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", RedirectUri = new(uri) }));
+        Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", SessionBinding = new("short") }));
+        Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", ClientSecret = new("") }));
+        Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", AuthenticationMethod = ClientAuthenticationMethod.ClientSecretPost }));
+        Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", RedirectUri = new("https://rp.example/cb#unsafe") }));
+        Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", RedirectUri = new("http://rp.example/cb") }));
+        Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", Endpoints = new() { Authorization = new("http://unsafe.example") } }));
+    }
+
+    [Fact]
+    public async Task UriBuilderAndSessionStorageAsync()
+    {
+        var storage = new MemoryAuthRequestStorage();
+        var client = new DirectClient(new()
+        {
+            Issuer = Issuer,
+            ClientId = "rp +",
+            ClientSecret = new("secret"),
+            RedirectUri = new("https://rp.example/cb?lang=fr"),
+            AuthRequestStorage = storage,
+            Scope = Scope.Parse("openid profile"),
+            Endpoints = new() { Jwks = new("https://issuer.example/keys"), Authorization = new("https://issuer.example/sign-in?max_age=0&st%61te=old&CLIENT_ID=old&theme=dark&lang=en") }
+        });
+        var ct = TestContext.Current.CancellationToken;
+        foreach (var name in new[] { "", "client_ID", "scope", "request_uri", "bad.key" })
+            await Assert.ThrowsAsync<ArgumentException>(() => client.LoginAsync(new() { ExtraParameters = new Dictionary<string, string> { { name, "x" } } }, ct));
+        var result = await client.LoginAsync(new() { ExtraParameters = new Dictionary<string, string> { { "lang", "fr" } } }, ct);
+        var record = Assert.IsType<AuthRequestRecord>(await storage.TakeAsync(client.RequestKey(result.State), ct));
+        Assert.Equal(0, record.MaxAge.Value);
+        var other = new DirectClient(new() { Issuer = Issuer, ClientId = "rp +", AuthRequestStorage = storage });
+        Assert.NotEqual(client.RequestKey(result.State), other.RequestKey(result.State));
+        var fields = ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(result.Url.Query[1..])).ToDictionary(StringComparer.OrdinalIgnoreCase);
+        Assert.Equal("rp +", fields["client_id"]);
+        Assert.Equal("https://rp.example/cb?lang=fr", fields["redirect_uri"]);
+        Assert.Equal("dark", fields["theme"]);
+        Assert.Equal("fr", fields["lang"]);
+        Assert.Equal(result.State, fields["state"]);
+        Assert.Equal(Pkce.Challenge(record.CodeVerifier), fields["code_challenge"]);
+        Assert.DoesNotContain(record.CodeVerifier.Expose(), result.Url.OriginalString, StringComparison.Ordinal);
+        Assert.Equal("openid profile", fields["scope"]);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.LoginAsync(cancellationToken: new(true)));
+    }
+}
