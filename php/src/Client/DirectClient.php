@@ -143,8 +143,9 @@ final readonly class DirectClient
     /**
      * Start an S256 authorization code flow. Send the URL only to the initiating user.
      * @param array<string,string> $extra Additional authorization parameters.
+     * @param string|null $returnTo Opaque continuation. Validate with ReturnTo::safe before redirecting.
      */
-    public function login(?Scope $scope = null, array $extra = []): LoginRedirect
+    public function login(?Scope $scope = null, array $extra = [], ?string $returnTo = null): LoginRedirect
     {
         self::validateExtras($extra);
         $url = $this->endpoint('authorization_endpoint');
@@ -164,48 +165,88 @@ final readonly class DirectClient
             $params['scope'] = $text;
         }
         $pairs[] = http_build_query($params + $extra, '', '&', PHP_QUERY_RFC1738);
-        $this->requests->set($state->expose(), new AuthRequestRecord($verifier, $this->clock->now(), null, $text));
+        $this->requests->set($state->expose(), new AuthRequestRecord($verifier, $this->clock->now(), $returnTo, $text));
         return new LoginRedirect(new Secret($base . '?' . implode('&', $pairs)), $state);
     }
 
     /** Consume a callback state once and exchange its code using the original verifier. */
     public function callback(#[\SensitiveParameter] string $url): TokenBundle
     {
+        try {
+            $tokens = $this->exchangeAuthorizationCode($url)->tokens;
+        } catch (\Throwable $error) {
+            $this->notify(SessionEvent::Error, error: $error instanceof OAuth2Error ? $error->error : ErrorCode::ServerError);
+            throw $error;
+        }
+        $this->notify(SessionEvent::Authenticated, $tokens);
+        return $tokens;
+    }
+
+    /** Check RFC 9207 on a raw callback query without consuming pending state. */
+    public function verifyAuthorizationResponseIssuer(#[\SensitiveParameter] string $rawQuery): void
+    {
+        $issuer = null;
+        foreach (Text::form($rawQuery) as [$key,$value]) {
+            if ($key !== 'iss') {
+                continue;
+            }
+            if ($issuer !== null) {
+                throw OAuth2Error::upstream(ErrorCode::InvalidRequest);
+            }
+            $issuer = $value;
+        }
+        $this->checkIssuer($issuer);
+    }
+
+    private function checkIssuer(?string $issuer): void
+    {
+        if (($issuer !== null || ($this->metadata()->authorization_response_iss_parameter_supported ?? false) === true)
+            && $issuer !== $this->issuer) {
+            throw OAuth2Error::upstream(ErrorCode::InvalidRequest);
+        }
+    }
+
+    /**
+     * Validate a complete callback URL and return its tokens and continuation.
+     * The expected issuer and redirect URI are bound to this client.
+     * Use only the initiating browser's pending request store.
+     */
+    public function exchangeAuthorizationCode(
+        #[\SensitiveParameter]
+        string $url,
+        ?AuthRequestStorageInterface $authRequestStorage = null,
+    ): ExchangeResult {
         [$base,$query] = explode('?', $url, 2) + [1 => ''];
         [$target,$configured] = explode('?', $this->redirectUri, 2) + [1 => ''];
         if ($base !== $target || str_contains($url, '#') || ($configured !== '' && !str_starts_with($query, $configured . '&'))) {
-            throw new \UnexpectedValueException('Unexpected callback URI');
+            throw OAuth2Error::upstream(ErrorCode::InvalidRequest, 'Unexpected callback URI');
         }
         $fields = [];
         foreach (Text::form($query) as [$key,$value]) {
             if (isset($fields[$key])) {
-                throw new \UnexpectedValueException('Repeated callback field');
+                throw OAuth2Error::upstream(ErrorCode::InvalidRequest, 'Repeated callback field');
             }
             $fields[$key] = $value;
         }
         $state = $fields['state'] ?? '';
         if ($state === '' || $state === Secret::PLACEHOLDER) {
-            throw new \UnexpectedValueException('Missing callback state');
+            throw OAuth2Error::upstream(ErrorCode::InvalidRequest, 'Missing callback state');
         }
-        $record = $this->requests->take($state);
-        if ($record === null || Database::ms($this->clock->now()) - Database::ms($record->createdAt) >= 600000) {
-            throw new \UnexpectedValueException('Invalid callback state');
+        $record = ($authRequestStorage ?? $this->requests)->take($state);
+        if ($record === null || Database::ms($this->clock->now()) - Database::ms($record->createdAt) > 600000) {
+            throw OAuth2Error::upstream(ErrorCode::InvalidGrant);
         }
-        if ((isset($fields['iss']) || ($this->metadata()->authorization_response_iss_parameter_supported ?? false) === true)
-            && ($fields['iss'] ?? null) !== $this->issuer) {
-            $this->notify(SessionEvent::Error, error: ErrorCode::InvalidRequest);
-            throw new \UnexpectedValueException('Unexpected authorization response issuer');
-        }
+        $this->checkIssuer($fields['iss'] ?? null);
         if (isset($fields['error'])) {
             $refusal = ErrorCode::tryFrom($fields['error']) ?? ErrorCode::ServerError;
-            $this->notify(SessionEvent::Error, error: $refusal);
             throw OAuth2Error::upstream($refusal);
         }
         $code = $fields['code'] ?? '';
         if ($code === '' || $code === Secret::PLACEHOLDER) {
-            throw new \UnexpectedValueException('Missing authorization code');
+            throw OAuth2Error::upstream(ErrorCode::InvalidRequest, 'Missing authorization code');
         }
-        return $this->token(['grant_type' => 'authorization_code','code' => $code,'redirect_uri' => $this->redirectUri,'code_verifier' => $record->codeVerifier->expose()]);
+        [$tokens, $raw] = $this->exchange(['grant_type' => 'authorization_code','code' => $code,'redirect_uri' => $this->redirectUri,'code_verifier' => $record->codeVerifier->expose()], null);
+        return new ExchangeResult($tokens, $record->returnTo, $record->maxAge, $record->scopeForwarded, $record->replacesSession, $raw);
     }
 
     /** Refresh a token set, retaining any unrotated refresh credential and binding the verified subject. */
@@ -455,7 +496,7 @@ final readonly class DirectClient
     private function token(#[\SensitiveParameter] array $fields, #[\SensitiveParameter] ?TokenBundle $prior = null): TokenBundle
     {
         try {
-            $result = $this->exchange($fields, $prior);
+            [$result] = $this->exchange($fields, $prior);
         } catch (\Throwable $cause) {
             $error = $cause instanceof OAuth2Error ? $cause->error : ErrorCode::ServerError;
             if (!in_array($error, [ErrorCode::SlowDown,ErrorCode::AuthorizationPending], true)) {
@@ -467,10 +508,14 @@ final readonly class DirectClient
         return $result;
     }
 
-    /** @param array<string,string> $fields */
-    private function exchange(#[\SensitiveParameter] array $fields, #[\SensitiveParameter] ?TokenBundle $prior): TokenBundle
+    /** @param array<string,string> $fields
+     * @return array{TokenBundle,Secret}
+     */
+    private function exchange(#[\SensitiveParameter] array $fields, #[\SensitiveParameter] ?TokenBundle $prior): array
     {
-        $data = ClientHttp::decode($this->post('token_endpoint', $fields));
+        $response = $this->post('token_endpoint', $fields);
+        $raw = new Secret((string) $response->getBody());
+        $data = ClientHttp::decode($response, $raw);
         $access = new Secret(self::field($data, 'access_token'));
         $type = $this->dpop === null ? 'Bearer' : 'DPoP';
         if (strcasecmp(self::field($data, 'token_type'), $type) !== 0) {
@@ -496,7 +541,7 @@ final readonly class DirectClient
                 $sid = $verifiedSid;
             }
         }
-        return new TokenBundle($access, $type, $expires, is_string($data->scope ?? null) ? $data->scope : $prior?->scope, $refresh, $id, $subject, $sid);
+        return [new TokenBundle($access, $type, $expires, is_string($data->scope ?? null) ? $data->scope : $prior?->scope, $refresh, $id, $subject, $sid), $raw];
     }
 
     /** Send a request to a trusted resource, renewing once on expiry or the matching invalid_token challenge. */

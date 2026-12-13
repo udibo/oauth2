@@ -134,9 +134,9 @@ final readonly class ClientHttp
     }
 
     /** @internal Decode a buffered protocol response. */
-    public static function decode(#[\SensitiveParameter] ResponseInterface $response): \stdClass
+    public static function decode(#[\SensitiveParameter] ResponseInterface $response, #[\SensitiveParameter] ?\Udibo\OAuth2\Secret $raw = null): \stdClass
     {
-        $body = (string) $response->getBody();
+        $body = $raw?->expose() ?? (string) $response->getBody();
         if (str_starts_with($body, "\xef\xbb\xbf")) {
             $body = substr($body, 3);
         }

@@ -43,6 +43,31 @@ final class ClientAdapterTest extends TestCase
         }
     }
 
+    public function testExchangeWithBrowserScopedStore(): void
+    {
+        $this->transport->method('sendRequest')->willReturn(new Response(200, ['Content-Type' => 'application/json'], '{"access_token":"fixture","token_type":"Bearer","refresh_token":"next"}'));
+        $storage = new MemoryAuthRequestStorage($this->clock);
+        $browser = new DirectClient($this->http, $this->clock, $storage, 'https://as.test', 'rp', 'https://rp.test/login', endpoints: self::FIXED);
+        $state = $browser->login(returnTo: '/orders')->state;
+        $this->clock->advance(600);
+        $client = $this->client();
+        $query = 'iss=https%3A%2F%2Fas.test&state=' . $state->expose() . '&code=fixture';
+        $client->verifyAuthorizationResponseIssuer($query);
+        $result = $client->exchangeAuthorizationCode('https://rp.test/login?' . $query, authRequestStorage: $storage);
+        self::assertSame('/orders', $result->returnTo);
+        self::assertStringContainsString('refresh_token', $result->raw->expose());
+        self::assertTrue($result->tokens->refreshToken?->matches('next'));
+        self::assertNull($storage->get($state->expose()));
+        foreach ([$query . '&iss=other','iss='] as $invalid) {
+            try {
+                $client->verifyAuthorizationResponseIssuer($invalid);
+                self::fail('Expected issuer refusal');
+            } catch (OAuth2Error $e) {
+                self::assertSame('invalid_request', $e->error->value);
+            }
+        }
+    }
+
     public function testIntrospectionTransport(): void
     {
         $client = $this->client(self::FIXED + ['introspection' => 'https://as.test/check'], secret: new Secret('client-fixture'));

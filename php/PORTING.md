@@ -635,3 +635,16 @@ and validation. The metadata test evaluates the full condition matrix in
   In a statement map, strings are text and TestPasskeyBytes holds binary
   data. Nested maps are bounded to 16 levels. The signature counter uses
   the low 32 bits, matching the reference DataView setter.
+
+## Authorization callbacks
+
+- Rules 8, 12 and 14. DirectClient::exchangeAuthorizationCode takes the
+  complete callback URL so URI, duplicate-field and issuer checks also run
+  on the lower-level path. Configure a client per expected issuer and
+  redirect URI. Only the browser's pending store may vary at exchange.
+  The shorter callback returns just the TokenBundle. ExchangeResult also
+  carries the continuation, max_age and prior session. The refresh token
+  remains on TokenBundle. The standalone issuer check takes the raw
+  query string to preserve repeated fields.
+  Only callback emits session events. The low-level exchange preserves the
+  original continuation for the caller to validate with ReturnTo::safe.

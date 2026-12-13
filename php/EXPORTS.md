@@ -258,22 +258,22 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `BffClient` | The JavaScript browser client calls the PSR-15 Bff handler. |
 | `@udibo/oauth2/client` | `BffClientOptions` | The JavaScript browser client calls the PSR-15 Bff handler. |
 | `@udibo/oauth2/client` | `BffEndpoints` | The JavaScript browser client calls the PSR-15 Bff handler. |
-| `@udibo/oauth2/client` | `AuthorizationCallbackResult` | `Client\DirectClient::callback` |
+| `@udibo/oauth2/client` | `AuthorizationCallbackResult` | `Client\ExchangeResult` |
 | `@udibo/oauth2/client` | `AuthorizationRedirect` | `Client\LoginRedirect` |
 | `@udibo/oauth2/client` | `AuthorizedRequest` | `Client\DirectClient::request` |
 | `@udibo/oauth2/client` | `AuthorizationServerEndpoints` | `Client\DirectClient::__construct` |
 | `@udibo/oauth2/client` | `DeviceAuthorizationOptions` | `Client\DirectClient::authorizeDevice` |
 | `@udibo/oauth2/client` | `DirectClient` | `Client\DirectClient` |
 | `@udibo/oauth2/client` | `DirectClientOptions` | `Client\DirectClient::__construct` |
-| `@udibo/oauth2/client` | `ExchangeOptions` | Pending |
+| `@udibo/oauth2/client` | `ExchangeOptions` | `Client\DirectClient::exchangeAuthorizationCode` |
 | `@udibo/oauth2/client` | `RefreshExchangeOptions` | `Client\DirectClient::refresh` |
-| `@udibo/oauth2/client` | `ExchangeResult` | `Client\TokenBundle` |
+| `@udibo/oauth2/client` | `ExchangeResult` | `Client\ExchangeResult` |
 | `@udibo/oauth2/client` | `IntrospectionResult` | `Client\DirectClient::introspect` |
 | `@udibo/oauth2/client` | `LoginOptions` | `Client\DirectClient::login` |
 | `@udibo/oauth2/client` | `LogoutTokenSubject` | `Client\LogoutTokenSubject` |
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | `Client\DirectClient::pollDeviceToken` |
 | `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | Client network policy is supplied through Client\NetworkGuardInterface. |
-| `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
+| `@udibo/oauth2/client` | `VerifyIssuerOptions` | `Client\DirectClient::verifyAuthorizationResponseIssuer` |
 | `@udibo/oauth2/client` | `createDpopProof` | `Client\DpopProof::sign` |
 | `@udibo/oauth2/client` | `DpopKey` | Client\DpopProof accepts an OpenSSLAsymmetricKey. |
 | `@udibo/oauth2/client` | `DpopProofClaims` | `Client\DpopProof::sign` |
