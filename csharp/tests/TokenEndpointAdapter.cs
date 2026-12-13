@@ -30,6 +30,98 @@ public sealed class TokenEndpointAdapter
     }
 
     [Fact]
+    public async Task ConvertedFormOwnsOnlyTheNewRequest()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var issuer = new MemoryAuthorizationServer<Client, IAccount>(new() { Issuer = new("https://id.example/path") });
+        const string body = "client_id=app&response_type=code&state=&prompt=login&max_age=0&acr_values=a+b";
+        using var request = Post(body);
+        request.RequestUri = new("https://id.example/authorize?scope=a%20b");
+        request.Version = HttpVersion.Version20;
+        request.Headers.TransferEncodingChunked = true;
+        var key = new HttpRequestOptionsKey<int>("item");
+        request.Options.Set(key, 42);
+        using (var converted = await issuer.Server.ConvertAuthorizeFormAsync(request, ct))
+        {
+            Assert.NotNull(converted);
+            Assert.Equal(HttpMethod.Get, converted.Method);
+            Assert.Equal(HttpVersion.Version20, converted.Version);
+            Assert.Null(converted.Content);
+            Assert.Null(converted.Headers.TransferEncodingChunked);
+            Assert.Equal(request.Headers.Authorization, converted.Headers.Authorization);
+            Assert.True(converted.Options.TryGetValue(key, out var value));
+            Assert.Equal(42, value);
+            var parsed = AuthorizeParameters.Parse(converted);
+            Assert.Equal("a b", parsed.Scope);
+            Assert.Equal("app", parsed.ClientId);
+            Assert.Equal("code", parsed.ResponseType);
+            Assert.Equal("", parsed.State);
+            Assert.Null(parsed.Nonce);
+            Assert.Equal("login", parsed.Prompt);
+            Assert.Equal("0", parsed.MaxAge);
+            Assert.Equal("a b", parsed.AcrValues);
+            Assert.Null(await issuer.Server.ConvertAuthorizeFormAsync(converted, ct));
+        }
+        Assert.Equal(body, await request.Content!.ReadAsStringAsync(ct));
+        request.RequestUri = new("https://id.example/authorize?client_id=other");
+        Assert.Null(await issuer.Server.ConvertAuthorizeFormAsync(request, ct));
+        request.RequestUri = new("https://id.example/authorize?state=one&state=two");
+        Assert.Throws<OAuth2Exception>(() => AuthorizeParameters.Parse(request));
+        using var repeated = Post("client_id=a&client_id=b");
+        using var copy = await issuer.Server.ConvertAuthorizeFormAsync(repeated, ct);
+        Assert.NotNull(copy);
+        Assert.Throws<OAuth2Exception>(() => AuthorizeParameters.Parse(copy));
+        using var large = Post(new string('x', ProtocolDefaults.MaxRequestBodyBytes + 1));
+        await Assert.ThrowsAsync<OAuth2Exception>(() => issuer.Server.ConvertAuthorizeFormAsync(large, ct));
+    }
+
+    [Fact]
+    public async Task CustomEndpointResolvesOnceAndHonorsCancellation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var issuer = new MemoryAuthorizationServer<Client, IAccount>(new() { Issuer = new("https://id.example/path") });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://id.example/path/custom");
+        var services = await issuer.Server.ResolveServicesAsync(request, ct);
+        int calls = 0;
+        var server = new AuthorizationServer<Client, IAccount>(new()
+        {
+            DiscoveryCacheControl = "private, max-age=120",
+            Resolve = (incoming, token) =>
+            {
+                Assert.Same(request, incoming);
+                Assert.Equal(ct, token);
+                calls++;
+                return Task.FromResult(services);
+            }
+        });
+        Assert.Equal("private, max-age=120", server.DiscoveryCacheControl);
+        var missing = new AuthorizationServer<Client, IAccount>(new()
+        {
+            Resolve = (_, _) => Task.FromResult<AuthorizationServices<Client, IAccount>>(null!)
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => missing.ResolveServicesAsync(request, ct));
+        var unsafeServices = new AuthorizationServices<Client, IAccount>
+        {
+            Clients = services.Clients,
+            Tokens = services.Tokens,
+            Policy = services.Policy,
+            Generator = services.Generator,
+            TokenEndpoint = new("http://issuer.example/token")
+        };
+        Assert.Throws<ArgumentException>(() => new AuthorizationServer<Client, IAccount>(new() { Services = unsafeServices }));
+        var resolved = await server.ResolveServicesAsync(request, ct);
+        Assert.Same(services, resolved);
+        Assert.False(resolved.OidcEnabled);
+        var endpoints = resolved.ResolveEndpoints();
+        Assert.Equal(services.Endpoints.Token, endpoints.Token);
+        Assert.Equal("https://id.example/path/jwks", endpoints.Jwks?.OriginalString);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.ResolveServicesAsync(request, cancelled.Token));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task MissingUserServiceFailsAtEachConfigurationBoundary()
     {
         var services = Services(TimeProvider.System);

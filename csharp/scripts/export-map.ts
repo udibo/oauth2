@@ -544,7 +544,7 @@ for (const [name, member] of Object.entries({
 })) members.set(name, member);
 for (const [name, type] of Object.entries({
   CodeExchange: "CodeExchangeOutcome<TClient, TUser>",
-  AuthorizeParameters: "AuthorizeAuthenticationRequest<TClient>",
+  AuthorizeParameters: "AuthorizeParameters",
   SIGNING_ALGORITHMS: "SigningAlgorithm",
   BUILT_IN_GRANT_TYPES: "GrantType",
   BffEndpoints: "BffPaths",

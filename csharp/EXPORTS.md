@@ -197,7 +197,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | DeviceAuthorizationKey.From |
 | `@udibo/oauth2/server/authorization` | `UserService` | IUserService<TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCode` | AuthorizationCode<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | AuthorizeAuthenticationRequest<TClient> |
+| `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | AuthorizeParameters |
 | `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | AuthorizeAuthenticationRequest<TClient> |
 | `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | LoginResult<TUser> |
 | `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy |

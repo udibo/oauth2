@@ -27,7 +27,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         {
             var form = await ReadFormAsync(request, cancellationToken).ConfigureAwait(false);
             var text = Single(form, "scope");
-            var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
+            var services = await ResolveServicesAsync(request, cancellationToken).ConfigureAwait(false);
             var caller = await ClientCredentials.Extract(request, form).AuthenticateAsync(services.Clients, false, cancellationToken).ConfigureAwait(false);
             var client = caller.Client;
             if (!client.Grants.Contains(GrantType.DeviceCode)) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = $"client is not authorized to use the {GrantType.DeviceCode} grant type" });

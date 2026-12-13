@@ -90,7 +90,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             AuthorizationServices<TClient, TUser>? services = null;
             if (!string.IsNullOrEmpty(id) || !string.IsNullOrEmpty(raw))
             {
-                try { services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false); }
+                try { services = await ResolveServicesAsync(request, cancellationToken).ConfigureAwait(false); }
                 catch (Exception failure) when (string.IsNullOrEmpty(id)) { cancellationToken.ThrowIfCancellationRequested(); options.Report(LogFailure, failure); }
             }
             var (subject, audiences) = services == null ? (null, Array.Empty<string>()) : LogoutIdentity(services, raw);

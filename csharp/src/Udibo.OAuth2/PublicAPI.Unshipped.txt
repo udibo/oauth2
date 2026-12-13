@@ -1864,3 +1864,21 @@ Udibo.OAuth2.ResourceServer<TClient, TUser>.GetTokenAsync(Udibo.OAuth2.Secret! a
 Udibo.OAuth2.ResourceServer<TClient, TUser>.HasScope(Udibo.OAuth2.AuthenticatedContext<TClient!, TUser!>! context, Udibo.OAuth2.Scope! required) -> bool
 Udibo.OAuth2.ResourceServer<TClient, TUser>.Realm.get -> string!
 Udibo.OAuth2.ResourceServer<TClient, TUser>.UseProblemDetails.get -> bool
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.DiscoveryCacheControl.get -> string!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.ResolveServicesAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>!>!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OidcEnabled.get -> bool
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.ResolveEndpoints() -> Udibo.OAuth2.AuthorizationServerEndpoints!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.ConvertAuthorizeFormAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpRequestMessage?>!
+Udibo.OAuth2.AuthorizeParameters
+Udibo.OAuth2.AuthorizeParameters.AcrValues.get -> string?
+Udibo.OAuth2.AuthorizeParameters.Challenge.get -> string?
+Udibo.OAuth2.AuthorizeParameters.ChallengeMethod.get -> string?
+Udibo.OAuth2.AuthorizeParameters.ClientId.get -> string?
+Udibo.OAuth2.AuthorizeParameters.MaxAge.get -> string?
+Udibo.OAuth2.AuthorizeParameters.Nonce.get -> string?
+Udibo.OAuth2.AuthorizeParameters.Prompt.get -> string?
+Udibo.OAuth2.AuthorizeParameters.RawRedirect.get -> string?
+Udibo.OAuth2.AuthorizeParameters.ResponseType.get -> string?
+Udibo.OAuth2.AuthorizeParameters.Scope.get -> string?
+Udibo.OAuth2.AuthorizeParameters.State.get -> string?
+static Udibo.OAuth2.AuthorizeParameters.Parse(System.Net.Http.HttpRequestMessage! request) -> Udibo.OAuth2.AuthorizeParameters!

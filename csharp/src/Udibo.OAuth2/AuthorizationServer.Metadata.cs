@@ -59,8 +59,13 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     public JsonObject Metadata(AuthorizationServices<TClient, TUser> services)
     {
         ArgumentNullException.ThrowIfNull(services);
-        var issuer = services.Issuer ?? throw new OAuth2Exception(ErrorCode.ServerError);
         services.Validate(options);
+        return BuildMetadata(services);
+    }
+
+    private JsonObject BuildMetadata(AuthorizationServices<TClient, TUser> services)
+    {
+        var issuer = services.Issuer ?? throw new OAuth2Exception(ErrorCode.ServerError);
         var urls = services.Endpoints;
         var doc = new JsonObject { ["issuer"] = issuer.OriginalString };
         void Add(ServerEndpoint endpoint, Uri? address) => doc[endpoint.MetadataField!] = services.Address(endpoint, address)!.OriginalString;
@@ -119,9 +124,9 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         if (!endpoint.Methods.Contains(request.Method.Method)) return endpoint.Refusal();
         try
         {
-            var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
+            var services = await ResolveServicesAsync(request, cancellationToken).ConfigureAwait(false);
             if (oidc && services.SigningKeys == null) throw new OAuth2Exception(ErrorCode.NotFound, new() { Message = "OIDC issuance is not enabled" });
-            return Document(Metadata(services), options.DiscoveryCacheControl);
+            return Document(BuildMetadata(services), options.DiscoveryCacheControl);
         }
         catch (Exception error)
         {

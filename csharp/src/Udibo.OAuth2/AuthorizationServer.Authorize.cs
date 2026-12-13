@@ -3,6 +3,75 @@ using System.Text;
 
 namespace Udibo.OAuth2;
 
+/// <summary>Unvalidated authorization query values. A missing field is null and a present empty value is preserved.</summary>
+/// <example><code>
+/// static string? ReadClient(HttpRequestMessage request) =&gt; AuthorizeParameters.Parse(request).ClientId;
+/// </code></example>
+public sealed class AuthorizeParameters
+{
+    private AuthorizeParameters(IReadOnlyList<KeyValuePair<string, string>> fields)
+    {
+        Fields = fields;
+        ResponseType = Single("response_type");
+        ClientId = Single("client_id");
+        RawRedirect = Single("redirect_uri");
+        State = Single("state");
+        Scope = Single("scope");
+        Challenge = Single("code_challenge");
+        ChallengeMethod = Single("code_challenge_method");
+        Nonce = Single("nonce");
+        AcrValues = fields.FirstOrDefault(pair => pair.Key == "acr_values").Value;
+        MaxAge = fields.FirstOrDefault(pair => pair.Key == "max_age").Value;
+        Prompt = fields.FirstOrDefault(pair => pair.Key == "prompt").Value;
+    }
+
+    internal IReadOnlyList<KeyValuePair<string, string>> Fields { get; }
+    internal string? Single(string name)
+    {
+        string? value = null;
+        foreach (var pair in Fields)
+        {
+            if (pair.Key != name) continue;
+            if (value != null) throw new OAuth2Exception(ErrorCode.InvalidRequest, new() { Message = name + " parameter must not be repeated" });
+            value = pair.Value;
+        }
+        return value;
+    }
+
+    /// <summary>Reads the query only. Repeated response_type, client_id, redirect_uri, state, scope, code_challenge, code_challenge_method or nonce throws invalid_request. For prompt, max_age and acr_values the first occurrence wins. This does not validate a client or redirect destination.</summary>
+    public static AuthorizeParameters Parse(HttpRequestMessage request) => new(Query(request));
+
+    internal static IReadOnlyList<KeyValuePair<string, string>> Query(HttpRequestMessage request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.RequestUri is not { IsAbsoluteUri: true } uri)
+            throw new OAuth2Exception(ErrorCode.InvalidRequest, new() { Message = "absolute request URI required" });
+        return ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(uri.Query.Split('?', 2).Last()));
+    }
+    /// <summary>Raw <c>response_type</c> value.</summary>
+    public string? ResponseType { get; }
+    /// <summary>Raw <c>client_id</c> value.</summary>
+    public string? ClientId { get; }
+    /// <summary>Raw <c>redirect_uri</c> value.</summary>
+    public string? RawRedirect { get; }
+    /// <summary>Raw <c>state</c> value.</summary>
+    public string? State { get; }
+    /// <summary>Raw <c>scope</c> value.</summary>
+    public string? Scope { get; }
+    /// <summary>Raw <c>code_challenge</c> value.</summary>
+    public string? Challenge { get; }
+    /// <summary>Raw <c>code_challenge_method</c> value.</summary>
+    public string? ChallengeMethod { get; }
+    /// <summary>Raw <c>nonce</c> value.</summary>
+    public string? Nonce { get; }
+    /// <summary>Raw <c>acr_values</c> value.</summary>
+    public string? AcrValues { get; }
+    /// <summary>Raw <c>max_age</c> value.</summary>
+    public string? MaxAge { get; }
+    /// <summary>Raw <c>prompt</c> value.</summary>
+    public string? Prompt { get; }
+}
+
 /// <summary>Validated authorization details available to login and consent handlers.</summary>
 /// <example><code>
 /// static string Application(AuthorizeAuthenticationRequest&lt;IClient&gt; request) =&gt; request.Client.Id;
@@ -84,7 +153,6 @@ public sealed class ConsentResult
 
 public sealed partial class AuthorizationServer<TClient, TUser>
 {
-    private static readonly string[] SingleAuthorizeFields = ["response_type", "client_id", "redirect_uri", "state", "scope", "code_challenge", "code_challenge_method", "nonce"];
     private static string[] Words(string? value) => (value ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).ToArray();
 
     private static HttpResponseMessage Redirect(Uri destination, Uri? issuer, string? state, Secret? code, OAuth2Exception? error)
@@ -124,6 +192,30 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         return uri;
     }
 
+    /// <summary>Converts a form POST without a query client_id to a caller-owned GET. Returns null when the original request should be used unchanged. The original body remains readable. A query exceeding the platform URI limit throws invalid_request.</summary>
+    public async Task<HttpRequestMessage?> ConvertAuthorizeFormAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.Method != HttpMethod.Post) return null;
+        var fields = AuthorizeParameters.Query(request);
+        if (fields.Any(x => x.Key == "client_id")) return null;
+        if (request.Content is not { } content || !string.Equals(content.Headers.ContentType?.MediaType, "application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
+            throw Invalid("content-type header must be application/x-www-form-urlencoded");
+        var body = await ReadBoundedFormAsync(content, cancellationToken).ConfigureAwait(false);
+        Uri uri;
+        try
+        {
+            uri = new UriBuilder(request.RequestUri!) { Query = string.Join('&', fields.Concat(body).Select(x => Uri.EscapeDataString(x.Key) + "=" + Uri.EscapeDataString(x.Value))) }.Uri;
+        }
+        catch (UriFormatException) { throw Invalid("authorization query exceeds URI limits"); }
+        var normalized = new HttpRequestMessage(HttpMethod.Get, uri) { Version = request.Version, VersionPolicy = request.VersionPolicy };
+        foreach (var header in request.Headers.NonValidated)
+            if (!header.Key.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase)) normalized.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        foreach (var item in request.Options) normalized.Options.Set(new HttpRequestOptionsKey<object?>(item.Key), item.Value);
+        return normalized;
+    }
+
     /// <summary>Handles authorization GET or form POST. Redirects only after checking the grant, client and exact registered destination.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "HTTP boundary propagates cancellation and maps other errors.")]
     public async Task<HttpResponseMessage> HandleAuthorizeRequestAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
@@ -136,24 +228,13 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         string? state = null;
         try
         {
-            if (request.RequestUri is not { IsAbsoluteUri: true } uri) throw Invalid("absolute request URI required");
-            var fields = ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(uri.Query.Split('?', 2).Last())).ToList();
-            using var normalized = request.Method == HttpMethod.Post && !fields.Any(x => x.Key == "client_id") ? new HttpRequestMessage(HttpMethod.Get, uri) : null;
-            if (request.Method == HttpMethod.Post && !fields.Any(x => x.Key == "client_id"))
-            {
-                fields.AddRange(await ReadFormAsync(request, cancellationToken).ConfigureAwait(false));
-                normalized!.RequestUri = new UriBuilder(uri) { Query = string.Join('&', fields.Select(x => Uri.EscapeDataString(x.Key) + "=" + Uri.EscapeDataString(x.Value))) }.Uri;
-                foreach (var header in request.Headers)
-                    if (!header.Key.Equals("Transfer-Encoding", StringComparison.OrdinalIgnoreCase)) normalized.Headers.TryAddWithoutValidation(header.Key, header.Value);
-                foreach (var item in request.Options) normalized.Options.Set(new HttpRequestOptionsKey<object?>(item.Key), item.Value);
-                request = normalized;
-            }
-            else if (request.Method != HttpMethod.Get && request.Method != HttpMethod.Post) throw Invalid("invalid authorization method");
-            string? Get(string name) => Single(fields, name);
-            foreach (var field in SingleAuthorizeFields) Get(field);
+            using var normalized = await ConvertAuthorizeFormAsync(request, cancellationToken).ConfigureAwait(false);
+            request = normalized ?? request;
+            var parameters = AuthorizeParameters.Parse(request);
+            var fields = parameters.Fields;
             var grant = options.AuthorizationCode ?? throw new OAuth2Exception(ErrorCode.ServerError);
-            var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
-            var id = Get("client_id");
+            var services = await ResolveServicesAsync(request, cancellationToken).ConfigureAwait(false);
+            var id = parameters.ClientId;
             if (string.IsNullOrEmpty(id)) throw Invalid("client_id parameter required");
             TClient? client;
             try { client = await services.Clients.GetAsync(id, cancellationToken).ConfigureAwait(false); }
@@ -161,20 +242,20 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             catch (OAuth2Exception e) { throw new OAuth2Exception(ErrorCode.ServerError, new() { Cause = e }); }
             if (client == null || client.Id != id) throw new OAuth2Exception(ErrorCode.InvalidClient, new() { Message = "client not found" });
             if (!client.Grants.Contains(GrantType.AuthorizationCode)) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = "client is not authorized to use the authorization_code grant type" });
-            var redirect = Get("redirect_uri");
+            var redirect = parameters.RawRedirect;
             target = Destination(client, redirect);
-            state = Get("state");
+            state = parameters.State;
             issuer = services.Issuer;
             if (fields.Any(p => p.Key == "request")) throw new OAuth2Exception(ErrorCode.RequestNotSupported, new() { Message = "request objects are not supported" });
             if (fields.Any(p => p.Key == "request_uri")) throw new OAuth2Exception(ErrorCode.RequestUriNotSupported, new() { Message = "request_uri is not supported" });
             if (string.IsNullOrEmpty(state)) throw Invalid("state required");
-            if (string.IsNullOrEmpty(Get("response_type"))) throw Invalid("response_type required");
-            if (Get("response_type") != "code") throw new OAuth2Exception(ErrorCode.UnsupportedResponseType, new() { Message = "response_type not supported" });
-            var scope = Grants.ParseScope(Get("scope"));
+            if (string.IsNullOrEmpty(parameters.ResponseType)) throw Invalid("response_type required");
+            if (parameters.ResponseType != "code") throw new OAuth2Exception(ErrorCode.UnsupportedResponseType, new() { Message = "response_type not supported" });
+            var scope = Grants.ParseScope(parameters.Scope);
             if (scope != null && (services.ScopesSupported ?? options.ScopesSupported) is { } vocabulary && !vocabulary.Contains(scope))
                 throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "unsupported scope: " + scope.Tokens.First(t => !vocabulary.Tokens.Contains(t)) });
-            var challenge = Get("code_challenge");
-            var method = Get("code_challenge_method");
+            var challenge = parameters.Challenge;
+            var method = parameters.ChallengeMethod;
             if (grant.RequirePkce && string.IsNullOrEmpty(challenge)) throw Invalid("code_challenge required (PKCE is required for this grant)");
             if (method != null && string.IsNullOrEmpty(challenge)) throw Invalid("code_challenge required when code_challenge_method is set");
             if (challenge != null && !grant.ChallengeMethods.ContainsKey(method ?? "S256")) throw Invalid("unsupported code_challenge_method");
@@ -186,12 +267,12 @@ public sealed partial class AuthorizationServer<TClient, TUser>
                 if (items.Length > 1) throw new OAuth2Exception(ErrorCode.InvalidTarget, new() { Message = "invalid resource" });
                 if (items.Length == 1) resource = ResourceIndicator.Parse(items[0].Value);
             }
-            var prompt = Words(Get("prompt"));
+            var prompt = Words(parameters.Single("prompt"));
             bool silent = prompt.Contains("none", StringComparer.Ordinal);
             if (prompt.Any(v => !options.PromptValuesSupported.Contains(v))) throw Invalid("prompt value not supported");
             if (silent && prompt.Length > 1) throw Invalid("prompt=none cannot be combined with other prompt values");
-            long? maxAge = Get("max_age") is { Length: > 0 } raw ? ProtocolText.ParseNonNegativeInteger(raw) ?? throw Invalid("max_age must be a non-negative integer") : null;
-            var details = new AuthorizeAuthenticationRequest<TClient>(client, target, scope, resource, prompt, maxAge, Words(Get("acr_values")));
+            long? maxAge = parameters.Single("max_age") is { Length: > 0 } raw ? ProtocolText.ParseNonNegativeInteger(raw) ?? throw Invalid("max_age must be a non-negative integer") : null;
+            var details = new AuthorizeAuthenticationRequest<TClient>(client, target, scope, resource, prompt, maxAge, Words(parameters.Single("acr_values")));
             var authenticate = services.AuthenticateUserAsync ?? throw new OAuth2Exception(ErrorCode.ServerError);
             var login = await authenticate(request, details, cancellationToken).ConfigureAwait(false) ?? throw new OAuth2Exception(ErrorCode.AccessDenied, new() { Message = "authentication required" });
             if (login.Response != null)
@@ -244,7 +325,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
                 RedirectUri = redirect,
                 Challenge = challenge,
                 ChallengeMethod = method,
-                Nonce = Get("nonce"),
+                Nonce = parameters.Nonce,
                 Actor = login.Actor,
                 AuthenticationContext = login.AuthenticationContext,
                 Resource = resource

@@ -103,6 +103,15 @@ public sealed class ExtensionConfiguration
         Assert.Throws<ArgumentException>(() => new AuthorizationServer<Client, Person>(new() { Services = services, ExtraGrants = [Grant(GrantType.Password)] }));
         var server = new AuthorizationServer<Client, Person>(new() { Services = services, ExtraGrants = [grant] });
         Assert.Equal(1, checks);
+        using var metadataRequest = new HttpRequestMessage(HttpMethod.Get, Endpoint);
+        var dynamicServer = new AuthorizationServer<Client, Person>(new()
+        {
+            Resolve = (_, _) => Task.FromResult(services),
+            ExtraGrants = [grant]
+        });
+        using var metadata = await dynamicServer.HandleMetadataRequestAsync(metadataRequest, ct);
+        Assert.Equal(HttpStatusCode.OK, metadata.StatusCode);
+        Assert.Equal(2, checks);
         foreach (var error in new[] { true, false })
         {
             fail = error;
