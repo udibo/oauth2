@@ -251,7 +251,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `LoginRedirect` | `Udibo::OAuth2::DirectClient#authorize` (Authorization keywords and URL) |
 | `@udibo/oauth2/client` | `LogoutOptions` | `Udibo::OAuth2::DirectClient#logout` (Registered return URI and wrapped redirect) |
 | `@udibo/oauth2/client` | `LogoutRedirect` | `Udibo::OAuth2::DirectClient#logout` (Registered return URI and wrapped redirect) |
-| `@udibo/oauth2/client` | `OAuth2Client` | Pending |
+| `@udibo/oauth2/client` | `OAuth2Client` | `Udibo::OAuth2::DirectClient` (Shared _OAuth2Client duck type) |
 | `@udibo/oauth2/client` | `SessionState` | `Udibo::OAuth2::DirectClient::session_state` (RBS record) |
 | `@udibo/oauth2/client` | `SIGNED_OUT` | `Udibo::OAuth2::DirectClient::SIGNED_OUT` (Frozen session snapshot) |
 | `@udibo/oauth2/client` | `UserInfoClaims` | `Udibo::OAuth2::DirectClient#user` (Verified string-keyed claims) |
@@ -273,7 +273,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `LogoutTokenSubject` | `Udibo::OAuth2::SessionRecord.matches_logout?` (OP session and subject selectors) |
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | `Udibo::OAuth2::DirectClient#poll_device_token` (Interval, deadline and delay block) |
 | `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | `Udibo::OAuth2::PrivateNetworkRefusedError` |
-| `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
+| `@udibo/oauth2/client` | `VerifyIssuerOptions` | `Udibo::OAuth2::DirectClient#verify_authorization_response_issuer` (Optional trusted browser origin) |
 | `@udibo/oauth2/client` | `createDpopProof` | `Udibo::OAuth2::Dpop.proof` (Proof keywords and wrapped compact JWT) |
 | `@udibo/oauth2/client` | `DpopKey` | `Udibo::OAuth2::SigningKey` (Dedicated ES256 key) |
 | `@udibo/oauth2/client` | `DpopProofClaims` | `Udibo::OAuth2::Dpop.proof` (Proof keywords and wrapped compact JWT) |
@@ -555,7 +555,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutSubject` | `Udibo::OAuth2::MemorySessionStore#logout` (Subject and session selectors) |
-| `@udibo/oauth2/hono/bff` | `BffCallbackError` | Pending |
+| `@udibo/oauth2/hono/bff` | `BffCallbackError` | `Udibo::OAuth2::Bff.new` (on_callback_error receives the request and a sanitized Error) |
 | `@udibo/oauth2/hono/bff` | `HonoBff` | `Udibo::OAuth2::Bff` |
 | `@udibo/oauth2/hono/bff` | `HonoBffBackchannelOptions` | `Udibo::OAuth2::Bff.new` (Back-channel logout and CSRF keywords) |
 | `@udibo/oauth2/hono/bff` | `HonoBffCookieOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |

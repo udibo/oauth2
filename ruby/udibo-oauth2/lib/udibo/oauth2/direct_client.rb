@@ -69,11 +69,12 @@ module Udibo
       #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #     redirect_uri: "https://app.example/cb", endpoints: { "authorization" => "https://issuer.example/authorize" })
       #   client.authorize(scope: "openid read")
-      def authorize(scope: nil, extra: {})
+      def authorize(scope: nil, extra: {}, origin: nil)
         pending_storage
         refresh_storage
         redirect = @redirect || raise(ArgumentError, "redirect URI required")
         target = endpoint(url_for("authorization"))
+        target = at_origin(target, origin) if origin
         state = Crypto.generate_state
         verifier = Crypto.generate_code_verifier
         parameters = { "response_type" => "code", "client_id" => @id, "redirect_uri" => redirect,
@@ -110,7 +111,7 @@ module Udibo
       #   rescue ArgumentError
       #     # This session never issued that state.
       #   end
-      def callback(url, max_age: nil)
+      def callback(url, max_age: nil, origin: nil)
         refresh_storage
         target = URI.parse(url)
         redirect = @redirect || raise(ArgumentError, "redirect URI required")
@@ -131,8 +132,7 @@ module Udibo
         state = params.fetch("state") { raise ArgumentError, "missing state" }
         session_operation do
           pending = take_pending(pending_storage, Secret.new(state))
-          requires_issuer = metadata["authorization_response_iss_parameter_supported"] == true
-          raise ArgumentError, "unexpected issuer" if (params.key?("iss") || requires_issuer) && params["iss"] != @issuer
+          verify_authorization_response_issuer(params, origin: origin)
           raise Error.upstream(code: params.fetch("error")) if params.key?("error")
 
           code = params.fetch("code", "")
@@ -140,6 +140,25 @@ module Udibo
 
           commit_exchange(exchange_code(Secret.new(code), pending, redirect, max_age))
         end
+      end
+
+      # Verify the callback issuer, including on error responses. Supply only a trusted
+      # origin configured by the application when retargeting the authorization URL.
+      # @example
+      #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     endpoints: {"authorization" => "https://issuer.example/authorize"})
+      #   client.verify_authorization_response_issuer({"iss" => "https://issuer.example"})
+      def verify_authorization_response_issuer(params, origin: nil)
+        accepted = [@issuer]
+        accepted << at_origin(endpoint(@issuer), origin).to_s if origin
+        required = metadata["authorization_response_iss_parameter_supported"] == true
+        return unless required || params.key?("iss")
+
+        issuer = params["iss"]
+        issuer = issuer.first if issuer.is_a?(Array) && issuer.size == 1
+        raise ArgumentError, "unexpected issuer" unless issuer.is_a?(String) && accepted.include?(issuer)
+
+        nil
       end
 
       # Refresh the held credentials, keeping the old refresh token when the issuer omits a successor.
@@ -614,6 +633,15 @@ module Udibo
           @events << { type: :logged_out, reason: :invalid_grant }
         end
         raise
+      end
+
+      def at_origin(uri, origin)
+        target = endpoint(origin)
+        raise ArgumentError, "expected an origin" if target.query || !["", "/"].include?(target.path)
+
+        target.path = uri.path
+        target.query = uri.query
+        target
       end
 
       def endpoint(value)
