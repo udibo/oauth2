@@ -45,7 +45,7 @@ public sealed partial class FakeTenant
         }
         return builder.Length == 0 ? "grant" : builder.ToString();
     }
-    private static string RoleName(string role) => role switch { "owner" => "Owner", "admin" => "Admin", "member" => "Member", _ => role };
+    private string RoleName(string role) => role switch { "owner" => "Owner", "admin" => "Admin", "member" => "Member", _ => roles.Values.FirstOrDefault(r => r.Slug == role)?.Name ?? role };
     private static HttpResponseMessage FieldError(string key, string message) => Problem(400, message, new() { ["fieldErrors"] = new JsonObject { [key] = message } });
     private HttpResponseMessage ResourceGrants(Token<App, Person> token, Uri url)
     {

@@ -32,8 +32,10 @@ public sealed partial class FakeTenant : IDisposable
         internal Dictionary<string, JsonObject> Accounts { get; } = new(StringComparer.Ordinal);
         internal JsonObject Metadata { get; set; } = new();
     }
-    private sealed record Org(string Id, string Slug, string Name)
+    private sealed record Org(string Id, string Slug, string Name, DateTimeOffset Created, DateTimeOffset Updated, JsonObject Metadata)
     {
+        internal Dictionary<(string User, string Role), Seat> Seats { get; } = new();
+        internal Dictionary<(string User, string Role), string> Assignments { get; } = new();
         internal Dictionary<string, string[]> Roles { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, HashSet<string>> Members { get; } = new(StringComparer.Ordinal);
     }
@@ -111,7 +113,8 @@ public sealed partial class FakeTenant : IDisposable
     public string AddOrganization(string? slug = null, string? name = null)
     {
         var id = Id();
-        organizations.Add(id, new(id, slug ?? "org-" + id, name ?? "Organization " + id));
+        var now = clock.GetUtcNow();
+        organizations.Add(id, new(id, slug ?? "org-" + id, name ?? "Organization " + id, now, now, new()));
         return id;
     }
 
@@ -121,14 +124,17 @@ public sealed partial class FakeTenant : IDisposable
         ArgumentNullException.ThrowIfNull(permissions);
         var assigned = roles?.ToArray() ?? ["member"];
         organizations[organizationId].Members[people[userId].Id] = new(permissions, StringComparer.Ordinal);
-        organizations[organizationId].Roles[userId] = assigned;
+        var org = organizations[organizationId];
+        org.Roles[userId] = assigned;
+        foreach (var key in org.Seats.Keys.Where(k => k.User == userId).ToArray()) org.Seats.Remove(key);
+        foreach (var role in assigned) org.Seats[(userId, role)] = new(Id(), userId, role, clock.GetUtcNow());
     }
 
     /// <summary>Make a resource type available before assigning grants.</summary>
     public void RegisterResourceType(string type) { ArgumentException.ThrowIfNullOrEmpty(type); types.Add(type); }
 
     /// <summary>End membership immediately, including for existing sign-ins.</summary>
-    public void RemoveMember(string organizationId, string userId) => organizations[organizationId].Members.Remove(userId);
+    public void RemoveMember(string organizationId, string userId) => EndMembership(organizations[organizationId], userId);
 
     /// <summary>Remove a permission from the registry, leaving existing assignments intact.</summary>
     public void DeregisterPermission(string key) => removed.Add(key);
@@ -151,7 +157,12 @@ public sealed partial class FakeTenant : IDisposable
     private HashSet<string> Permissions(Person user, Org? org)
     {
         var held = new HashSet<string>(user.Permissions, StringComparer.Ordinal);
-        if (org != null && org.Members.TryGetValue(user.Id, out var extra)) held.UnionWith(extra);
+        if (org != null && org.Members.TryGetValue(user.Id, out var extra))
+        {
+            held.UnionWith(extra);
+            foreach (var role in roles.Values)
+                if (org.Assignments.ContainsKey((user.Id, role.Id))) held.UnionWith(role.Permissions);
+        }
         held.ExceptWith(removed);
         return held;
     }

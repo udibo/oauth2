@@ -62,7 +62,7 @@ public sealed partial class FakeTenant
             }
             if (path != "/api/oauth2/userinfo" && (!path.StartsWith("/api/", StringComparison.Ordinal) || path.StartsWith("/api/oauth2/", StringComparison.Ordinal)))
                 return await server.HandleAsync(request, cancellationToken).ConfigureAwait(false);
-            if (!path.StartsWith("/api/account", StringComparison.Ordinal) && path != "/api/oauth2/userinfo" && !(path is "/api/memberships" or "/api/resource-grants" or "/api/organizations" or "/api/account" && request.Method == HttpMethod.Get || path is "/api/check" or "/api/check/batch" && request.Method == HttpMethod.Post)) return Problem(404, "No such route");
+            if (!path.StartsWith("/api/organizations", StringComparison.Ordinal) && !path.StartsWith("/api/account", StringComparison.Ordinal) && path != "/api/oauth2/userinfo" && !(path is "/api/memberships" or "/api/resource-grants" or "/api/organizations" or "/api/account" && request.Method == HttpMethod.Get || path is "/api/check" or "/api/check/batch" && request.Method == HttpMethod.Post)) return Problem(404, "No such route");
             var resourceServer = new ResourceServer<App, Person>(server.Tokens, new() { Clock = clock, UseProblemDetails = true });
             Token<App, Person> token;
             try { token = (await resourceServer.AuthenticateAsync(request, cancellationToken: cancellationToken).ConfigureAwait(false)).Token; }
@@ -81,6 +81,8 @@ public sealed partial class FakeTenant
             if (token.User == null) return NoStore(Problem(403, "A machine credential has no self to answer for.", new() { ["reason"] = "machine_token" }));
             var raw = token.AccessToken.Expose();
             if (token.User is not { } user || !credentials.TryGetValue(Digest(raw), out var current)) return Problem(403, "Person required");
+            if (path == "/api/organizations" || path.StartsWith("/api/organizations/", StringComparison.Ordinal))
+                return NoStore(Organizations(user, request, await BodyAsync(request, cancellationToken).ConfigureAwait(false)));
             if (path.StartsWith("/api/account", StringComparison.Ordinal)) return NoStore(await AccountAsync(user, current, request, cancellationToken).ConfigureAwait(false));
             if (path == "/api/memberships" && request.Method == HttpMethod.Get)
             {
