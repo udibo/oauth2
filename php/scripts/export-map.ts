@@ -40,6 +40,8 @@ const mapping = new Map(Object.entries({
   MemoryDeviceAuthorizationService: "Store\\ReferenceTokenStore::devices", MemoryDeviceAuthorizationServiceOptions: "Store\\ReferenceTokenStore::devices",
   runDeviceAuthorizationServiceContractTests: "Testing\\Contract\\DeviceAuthorizationServiceContract",
   runDeviceCodeExchangeContractTests: "Testing\\Contract\\DeviceCodeExchangeContract",
+  MfaTotpRecord: "Store\\MfaTotpRecord", MfaStore: "Store\\MfaStoreInterface", MemoryMfaStore: "Store\\MemoryMfaStore",
+  runMfaStoreContractTests: "Testing\\Contract\\MfaStoreContract",
   OtpRecord: "Store\\OtpRecord", OtpStore: "Store\\OtpStoreInterface", MemoryOtpStore: "Store\\MemoryOtpStore",
   runOtpStoreContractTests: "Testing\\Contract\\OtpStoreContract",
   LockoutRecord: "Store\\LockoutRecord", LockoutStore: "Store\\LockoutStoreInterface",

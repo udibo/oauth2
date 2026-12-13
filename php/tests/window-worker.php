@@ -54,6 +54,10 @@ if ($expiry === 'lockout') {
     require_once __DIR__ . '/LockoutWorkers.php';
     $lockouts = new Udibo\OAuth2\Store\PdoLockoutStore($pdo);
 }
+if ($expiry === 'mfa') {
+    require_once __DIR__ . '/mfa-worker.php';
+    $mfa = new Udibo\OAuth2\Store\PdoMfaStore($pdo, new Udibo\OAuth2\Secret(str_repeat('m', 32)));
+}
 if ($expiry === 'otp') {
     $otps = new Udibo\OAuth2\Store\PdoOtpStore($pdo);
 }
@@ -91,6 +95,8 @@ if ($expiry === 'compete' && $index === 1) {
     $result = $codes->revoke($key);
 } elseif ($expiry === 'lockout') {
     $result = lockoutWorker($lockouts, $window, $index, Udibo\OAuth2\Store\Database::instant($now));
+} elseif ($expiry === 'mfa') {
+    $result = mfaWorker($mfa, $window, $key[$index]);
 } elseif ($expiry === 'otp') {
     $result = $window === 'consume' ? $otps->consume($key) : $otps->recordAttempt($key);
 } elseif ($expiry === 'request') {

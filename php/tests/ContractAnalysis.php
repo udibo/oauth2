@@ -20,6 +20,7 @@ abstract class ContractAnalysis extends TestCase
     use Udibo\OAuth2\Testing\Contract\DurableDeviceCodeExchangeContract;
     use Udibo\OAuth2\Testing\Contract\LockoutStoreContract;
     use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
+    use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
     /** @use TokenReaderContract<C,U> */
     use TokenReaderContract;
     /** @use DurableTokenStoreContract<C,U> */
