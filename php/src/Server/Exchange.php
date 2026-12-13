@@ -48,10 +48,16 @@ final readonly class Exchange
         }
         if ($s->authorizationCode !== null) {
             $data += ['authorization_response_iss_parameter_supported' => true,'code_challenge_methods_supported' => ['S256'],
-                'prompt_values_supported' => ['none','login','consent'],'request_parameter_supported' => false,'request_uri_parameter_supported' => false];
+                'prompt_values_supported' => $s->promptValuesSupported,'request_parameter_supported' => false,'request_uri_parameter_supported' => false];
         }
         if ($s->scopes !== null) {
             $data['scopes_supported'] = $s->scopes->tokens;
+        }
+        if ($s->claimsSupported !== null) {
+            $data['claims_supported'] = $s->claimsSupported;
+        }
+        if ($s->keys !== null && $s->authorizationCode !== null && $s->acrValuesSupported !== []) {
+            $data['acr_values_supported'] = $s->acrValuesSupported;
         }
         if ($s->dpop !== null) {
             $data['dpop_signing_alg_values_supported'] = ['ES256'];
@@ -233,6 +239,12 @@ final readonly class Exchange
         return in_array($raw, $this->s->resources, true) ? $raw : throw new OAuth2Error(ErrorCode::InvalidTarget);
     }
 
+    /** @return list<string> */
+    private static function words(string $field): array
+    {
+        return array_values(array_unique(array_diff(explode(' ', $field), [''])));
+    }
+
     public function authorize(): string
     {
         $fields = Parameters::read($this->request, $this->limit, true);
@@ -267,16 +279,18 @@ final readonly class Exchange
             }
             $resource = $this->resource($fields['resource'] ?? null);
             $grant = $s->authorizationCode;
-            $prompt = isset($fields['prompt']) ? explode(' ', $fields['prompt']) : [];
-            if (array_diff($prompt, ['none','login','consent']) !== [] || (in_array('none', $prompt, true) && count($prompt) > 1)) {
+            $prompt = self::words($fields['prompt'] ?? '');
+            if (array_diff($prompt, $s->promptValuesSupported) !== [] || (in_array('none', $prompt, true) && count($prompt) > 1)) {
                 throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
-            $age = $fields['max_age'] ?? null;
+            $age = ($fields['max_age'] ?? '') === '' ? null : $fields['max_age'];
             if ($age !== null && (preg_match('/^[0-9]+$/D', $age) !== 1 || (int) $age > 9007199254740991)) {
                 throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
-            $user = ($grant->user)($this->request, $client) ?? throw new OAuth2Error(ErrorCode::LoginRequired);
-            $outcome = $grant->authentication === null ? null : ($grant->authentication)($this->request, $user);
+            $input = new AuthenticationRequest($prompt, $age === null ? null : (int) $age, self::words($fields['acr_values'] ?? ''), $client, $requested, $redirect, $resource);
+            $request = $this->request->withAttribute(AuthenticationRequest::class, $input);
+            $user = ($grant->user)($request, $client) ?? throw new OAuth2Error(ErrorCode::LoginRequired);
+            $outcome = $grant->authentication === null ? null : ($grant->authentication)($request, $user);
             $context = $outcome instanceof AuthenticationOutcome ? $outcome->context : $outcome;
             if ((in_array('login', $prompt, true) || ($age !== null && (int) $age === 0)) && (!$outcome instanceof AuthenticationOutcome || !$outcome->reauthenticated)) {
                 throw new OAuth2Error(ErrorCode::LoginRequired);
@@ -288,15 +302,21 @@ final readonly class Exchange
                     throw new OAuth2Error(ErrorCode::LoginRequired);
                 }
             }
-            $scope = $this->accepted($client, $user, $requested);
-            if (($grant->approve)($this->request, $client, $user, $scope) !== true) {
-                throw new OAuth2Error(ErrorCode::AccessDenied);
-            }
             try {
-                $actor = $grant->actor === null ? null : ($grant->actor)($this->request, $client, $user);
+                $actor = $grant->actor === null ? null : ($grant->actor)($request, $client, $user);
             } catch (\Throwable) {
                 $reply['error'] = ErrorCode::ServerError->value;
                 return $redirect . (str_contains($redirect, '?') ? '&' : '?') . http_build_query($reply, '', '&', PHP_QUERY_RFC3986);
+            }
+            if ($actor !== null) {
+                $request = $request->withAttribute(
+                    AuthenticationRequest::class,
+                    new AuthenticationRequest($prompt, $input->maxAge, $input->acrValues, $client, $requested, $redirect, $resource, $actor),
+                );
+            }
+            $scope = $this->accepted($client, $user, $requested);
+            if (($grant->approve)($request, $client, $user, $scope) !== true) {
+                throw new OAuth2Error(ErrorCode::AccessDenied);
             }
             if ($actor !== null && $scope !== null) {
                 $scope = $scope->difference(new Scope('offline_access'));

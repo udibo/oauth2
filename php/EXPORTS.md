@@ -7,9 +7,9 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server` | `AccessTokenFormat` | `AccessTokenFormat` |
 | `@udibo/oauth2/server` | `ClientCredentials` | Pending |
 | `@udibo/oauth2/server` | `Client` | `ClientInterface` |
-| `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | Pending |
+| `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | `Server\AuthenticationRequest` |
 | `@udibo/oauth2/server` | `AuthenticationContext` | `AuthenticationContext` |
-| `@udibo/oauth2/server` | `AuthenticationRequest` | Pending |
+| `@udibo/oauth2/server` | `AuthenticationRequest` | `Server\AuthenticationRequest` |
 | `@udibo/oauth2/server` | `ActorClaim` | `ActorClaim` |
 | `@udibo/oauth2/server` | `IntrospectionResponse` | Pending |
 | `@udibo/oauth2/server` | `RefreshToken` | `RefreshToken` |
@@ -93,7 +93,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | `Server\AuthorizationServer::__construct` |
 | `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | `Server\AuthenticationRequest` |
 | `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | `Server\AuthorizationCodeGrant::user` |
 | `@udibo/oauth2/server/authorization` | `HandleConsentFn` | `Server\AuthorizationCodeGrant::approve` |
 | `@udibo/oauth2/server/authorization` | `ResolvedEndpoints` | `Server\ServerServices::endpoints` |
@@ -198,7 +198,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `UserService` | `Store\UserServiceInterface` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCode` | `AuthorizationCode` |
 | `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | `Server\AuthenticationRequest` |
 | `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | `Server\AuthenticationOutcome` |
 | `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | `DeviceAuthorization` |

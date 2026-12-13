@@ -17,6 +17,12 @@ use Udibo\OAuth2\Store\{DeviceAuthorizationServiceInterface,DeviceCodeTokenStore
  */
 final readonly class ServerServices
 {
+    /** @var list<string> Accepted prompt values in discovery order. */
+    public array $promptValuesSupported;
+    /** @var list<string> Authentication context references supported at sign-in. */
+    public array $acrValuesSupported;
+    /** @var list<string>|null Advertised claims, if configured. */
+    public ?array $claimsSupported;
     /** @var array<string,string> Public endpoint URLs indexed by Endpoint value. */
     public array $endpoints;
     /** Advertise a local device grant or a supplied device endpoint. */
@@ -41,6 +47,9 @@ final readonly class ServerServices
      * @param TokenPolicyInterface<TClient,TUser>|null $policy
      * @param (\Closure(TUser,Scope):\stdClass)|null $claims Scope-filtered profile claims.
      * @param (\Closure(\Psr\Http\Message\ServerRequestInterface,?string):void)|null $endSession Close the authenticated session.
+     * @param list<string> $promptValuesSupported
+     * @param list<string> $acrValuesSupported
+     * @param list<string>|null $claimsSupported
      * @param array<string,string> $endpoints Public URL overrides indexed by Endpoint value.
      * @param list<string>|null $resources RFC 8707 audience allowlist.
      * @param list<ExtensionGrantInterface<TClient,TUser>> $extensions
@@ -92,6 +101,9 @@ final readonly class ServerServices
         /** Enable delegation between authenticated clients. */
         public ?TokenExchangeGrant $tokenExchange = null,
         array $endpoints = [],
+        array $promptValuesSupported = ['none','login','consent'],
+        array $acrValuesSupported = [],
+        ?array $claimsSupported = null,
     ) {
         ClientHttp::endpoint($issuer);
         if ($verificationUri !== null) {
@@ -101,6 +113,9 @@ final readonly class ServerServices
             || ($refreshToken !== null && !$tokens instanceof RefreshTokenStoreInterface)) {
             throw new \InvalidArgumentException('Invalid issuer or missing atomic grant storage');
         }
+        $this->promptValuesSupported = self::distinct($promptValuesSupported);
+        $this->acrValuesSupported = self::distinct($acrValuesSupported);
+        $this->claimsSupported = $claimsSupported === null ? null : array_map(static fn(string $claim): string => $claim, $claimsSupported);
         $urls = [];
         $paths = [];
         $prefix = parse_url($issuer, PHP_URL_PATH);
@@ -143,6 +158,24 @@ final readonly class ServerServices
             $map[$name] = $grant;
         }
         $this->extensions = $map;
+    }
+
+    /**
+     * @param list<string> $values
+     * @return list<string>
+     */
+    private static function distinct(array $values): array
+    {
+        $result = [];
+        foreach ($values as $name) {
+            if (preg_match('/^[\x21-\x7e]+$/D', $name) !== 1) {
+                throw new \InvalidArgumentException('Expected a visible ASCII metadata token');
+            }
+            if (!in_array($name, $result, true)) {
+                $result[] = $name;
+            }
+        }
+        return $result;
     }
 
     /** @return list<string> Registered grants in discovery order. */
