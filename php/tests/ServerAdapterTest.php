@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
 use Udibo\OAuth2\{AuthenticationContext,AuthorizationCode,ClientRegistration,DefaultTokenPolicy,DeviceAuthorization,ErrorCode,ExtensionGrant,GrantType,OAuth2Error,RefreshToken,Scope,Secret,Token,User};
-use Udibo\OAuth2\Server\{AuthenticationOutcome,AuthorizationCodeGrant,AuthorizationServer,Endpoint,ExtensionGrantInterface,JwtTokenGenerator,RefreshTokenGrant,ServerServices,SigningKeys,TokenExchangeGrant};
+use Udibo\OAuth2\Server\{AuthenticationOutcome,AuthorizationCodeGrant,AuthorizationServer,ClientTokenSizes,Endpoint,ExtensionGrantInterface,JwtTokenGenerator,RefreshTokenGrant,ServerServices,SigningKeys,TokenExchangeGrant};
 use Udibo\OAuth2\Store\{AuthorizationCodeServiceInterface,AuthorizationCodeTokenStoreInterface,Claimed,DeviceAuthorizationServiceInterface,DeviceCodeTokenStoreInterface,Exchanged,MemoryClientService,MemoryTokenStore,MemoryUserService,Refused,TokenStoreInterface};
 use Udibo\OAuth2\Testing\ManualClock;
 
@@ -156,6 +156,10 @@ final class ServerAdapterTest extends TestCase
         foreach ([
             fn() => new AuthorizationServer($this->services(), $this->http, $this->http, maxRequestBodyBytes: 0),
             fn() => new TokenExchangeGrant(9),
+            fn() => $this->services(maxIdTokenBytes: 0),
+            fn() => new JwtTokenGenerator(self::ISSUER, 'aud', $keys, $this->clock, maxTokenBytes: 0),
+            fn() => ClientTokenSizes::check($this->client, $keys, self::ISSUER, maxAccessTokenBytes: -1),
+            fn() => new Udibo\OAuth2\Server\TokenSize(Udibo\OAuth2\SigningAlgorithm::ES256, 0),
             fn() => new RefreshTokenGrant(NAN),
             fn() => $this->services(extensions: [$extension,$extension]),
             fn() => $this->services(resources: ['relative']),
@@ -181,6 +185,35 @@ final class ServerAdapterTest extends TestCase
         $current = new SigningKeys([$key], $keys->publicKeys());
         self::assertNull($current->logoutHint($keys->sign(new stdClass())->expose(), $this->clock, self::ISSUER));
     }
+    public function testSigningConfiguration(): void
+    {
+        $keys = new SigningKeys([self::key()]);
+        self::assertCount(1, (new SigningKeys([self::key()], $keys->publicKeys()))->publicKeys());
+        $defaults = array_column(Yaml::parseFile('../spec/defaults.yaml')['defaults'], 'value', 'name');
+        self::assertSame($defaults['max_id_token_bytes'], ClientTokenSizes::DEFAULT_MAX_ID_TOKEN_BYTES);
+        self::assertSame($defaults['max_access_token_bytes'], ClientTokenSizes::DEFAULT_MAX_ACCESS_TOKEN_BYTES);
+        $sizes = ClientTokenSizes::check($this->client, $keys, self::ISSUER, $this->clock, scope: '0');
+        self::assertSame('ES256', $sizes->idToken->alg->value);
+        self::assertGreaterThan(0, $sizes->accessToken->bytes);
+        $opaque = new ClientRegistration('opaque', accessTokenFormat: Udibo\OAuth2\AccessTokenFormat::Opaque);
+        self::assertNull(ClientTokenSizes::check($opaque, $keys, self::ISSUER, idToken: false)->accessToken);
+        $this->expectException(LengthException::class);
+        ClientTokenSizes::check($this->client, $keys, self::ISSUER, $this->clock, scope: '0', maxAccessTokenBytes: $sizes->accessToken->bytes - 1);
+    }
+
+    public function testRefreshBudgetLogger(): void
+    {
+        $logger = $this->createMock(Psr\Log\LoggerInterface::class);
+        $logger->expects(self::once())->method('warning')->willThrowException(new RuntimeException('unavailable'));
+        $services = $this->services(refreshToken: new RefreshTokenGrant(), keys: new SigningKeys([self::key()]), maxIdTokenBytes: 1);
+        $token = new Token(new Secret('initial'), $this->client, $this->user, scope: new Scope('openid'));
+        $this->tokens->saveRefreshToken(new RefreshToken($token, new Secret('renew'), familyId: 'family', familyCreatedAt: $this->clock->now()));
+        [$status,$answer] = $this->post($services, ['grant_type' => 'refresh_token', 'refresh_token' => 'renew'], logger: $logger);
+        self::assertSame(200, $status);
+        self::assertObjectNotHasProperty('id_token', $answer);
+        self::assertObjectHasProperty('refresh_token', $answer);
+    }
+
     public function testRefreshCallbacksAreIsolated(): void
     {
         $logger = $this->createMock(Psr\Log\LoggerInterface::class);

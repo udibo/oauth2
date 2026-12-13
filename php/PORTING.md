@@ -529,3 +529,17 @@ and validation. The metadata test evaluates the full condition matrix in
 - Use SystemClock for a stateless PSR-20 UTC clock. A ManualClock belongs
   to its fixture. AuthenticationRequest::satisfiedBy accepts a specific
   instant so the application and the server can use the same observation.
+
+## Signing key rotation and budgets
+
+- SigningKeys is the static and rotating provider. Construct a fresh ring
+  with active signing keys first and previous public keys separately.
+  Duplicate active key IDs are configuration errors. Previous keys are
+  deduplicated by ID, current first. This prevents publishing
+  two different keys under one lookup identifier.
+- ClientTokenSizes::check signs representative claims and returns only
+  algorithm and byte counts. Pass the same positive integer limits to
+  ServerServices and JwtTokenGenerator. PHP_INT_MAX is the practical
+  equivalent of an unbounded budget on the required 64-bit runtime.
+  Actual issuance enforces the configured budgets independently. An
+  oversized optional ID token on refresh is omitted with a PSR-3 warning.

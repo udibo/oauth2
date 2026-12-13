@@ -25,7 +25,11 @@ final readonly class JwtTokenGenerator implements TokenGeneratorInterface
         private ClockInterface $clock,
         private AccessTokenFormat $format = AccessTokenFormat::Jwt,
         \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure(),
+        private int $maxTokenBytes = ClientTokenSizes::DEFAULT_MAX_ACCESS_TOKEN_BYTES,
     ) {
+        if ($maxTokenBytes <= 0) {
+            throw new \InvalidArgumentException('Expected a positive access token budget');
+        }
         if ($issuer === '' || $audience === '') {
             throw new \InvalidArgumentException('Missing issuer or audience');
         }
@@ -45,7 +49,7 @@ final readonly class JwtTokenGenerator implements TokenGeneratorInterface
             'jti' => Jwk::encode($this->random->getBytes(24)),'scope' => $request->scope === null ? null : (string) $request->scope,
             'cnf' => $request->extensions?->confirmation,'act' => self::actor($request->extensions?->actor)];
         $token = $this->keys->sign((object) array_filter($claims, static fn(mixed $v): bool => $v !== null), 'at+jwt', $client->accessTokenSignedResponseAlg?->value);
-        if (strlen($token->expose()) > 7900) {
+        if (strlen($token->expose()) > $this->maxTokenBytes) {
             throw new OAuth2Error(ErrorCode::ServerError);
         }
         return $token;

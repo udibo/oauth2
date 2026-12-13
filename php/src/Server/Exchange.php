@@ -702,7 +702,7 @@ final readonly class Exchange
         $additional = $type === null ? [] : ['issued_token_type' => $type];
         json_encode($additional, JSON_THROW_ON_ERROR);
         $basis = self::basis($token);
-        $body = $this->response($issued, $eligible);
+        $body = $this->response($issued, $eligible, refresh: $prior !== null);
         $saved = $this->commit($issued, $authorization, $prior, $confidential, $device === null ? ($fields['code'] ?? '') : $fields['device_code'], $device);
         if ($actor !== null) {
             $persisted = $saved instanceof RefreshToken ? $saved->token : $saved;
@@ -716,7 +716,7 @@ final readonly class Exchange
         if ($saved === $issued && $reuse) {
             return $body + $additional;
         }
-        return $additional + $this->response($saved, $eligible, $reuse && is_string($body['id_token'] ?? null) ? $body['id_token'] : null);
+        return $additional + $this->response($saved, $eligible && !$reuse, $reuse && is_string($body['id_token'] ?? null) ? $body['id_token'] : null, $prior !== null);
     }
 
     /**
@@ -803,7 +803,7 @@ final readonly class Exchange
      * @param Token<TClient,TUser>|RefreshToken<TClient,TUser> $issued
      * @return array<string,mixed>
      */
-    private function response(#[\SensitiveParameter] Token|RefreshToken $issued, bool $eligible, #[\SensitiveParameter] ?string $prepared = null): array
+    private function response(#[\SensitiveParameter] Token|RefreshToken $issued, bool $eligible, #[\SensitiveParameter] ?string $prepared = null, bool $refresh = false): array
     {
         $s = $this->s;
         $token = $issued instanceof RefreshToken ? $issued->token : $issued;
@@ -829,10 +829,14 @@ final readonly class Exchange
                 $claims += (array) ($s->claims)($token->user, $token->scope);
             }
             $id = $s->keys->sign((object) array_filter($claims, static fn(mixed $v): bool => $v !== null), algorithm: $client->idTokenSignedResponseAlg?->value);
-            if (strlen($id->expose()) > 3900) {
+            $bytes = strlen($id->expose());
+            if ($bytes <= $s->maxIdTokenBytes) {
+                $response['id_token'] = $id->expose();
+            } elseif ($refresh) {
+                $this->observe(fn() => $this->logger?->warning('Omitted oversized ID token from refresh response', ['bytes' => $bytes,'maxIdTokenBytes' => $s->maxIdTokenBytes]));
+            } else {
                 throw new OAuth2Error(ErrorCode::ServerError);
             }
-            $response['id_token'] = $id->expose();
         }
         json_encode($response, JSON_THROW_ON_ERROR);
         return $response;

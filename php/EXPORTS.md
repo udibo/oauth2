@@ -132,19 +132,19 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | `Server\ServerServices::clientCredentials` |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | `Server\ServerServices::clientCredentials` |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | `Server\ServerServices::clients or Server\ServerServices::tokens` |
-| `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | Pending |
-| `@udibo/oauth2/server/authorization` | `CheckClientTokenSizesOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `ClientTokenSizes` | Pending |
+| `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | `Server\ClientTokenSizes::check` |
+| `@udibo/oauth2/server/authorization` | `CheckClientTokenSizesOptions` | `Server\ClientTokenSizes::check` |
+| `@udibo/oauth2/server/authorization` | `ClientTokenSizes` | `Server\ClientTokenSizes` |
 | `@udibo/oauth2/server/authorization` | `jwtTokenGenerator` | `Server\JwtTokenGenerator` |
 | `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | `Server\JwtTokenGenerator::__construct` |
-| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Pending |
-| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending |
+| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | `Server\ClientTokenSizes::DEFAULT_MAX_ACCESS_TOKEN_BYTES` |
+| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | `Server\ClientTokenSizes::DEFAULT_MAX_ID_TOKEN_BYTES` |
 | `@udibo/oauth2/server/authorization` | `exportSigningKeyJwk` | `Crypto\SigningKey::export` |
 | `@udibo/oauth2/server/authorization` | `GenerateSigningKeyOptions` | `SigningAlgorithm` |
 | `@udibo/oauth2/server/authorization` | `generateSigningKey` | `Crypto\SigningKey::generate` |
 | `@udibo/oauth2/server/authorization` | `importSigningKeyJwk` | `Crypto\SigningKey::__construct` |
-| `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProvider` | Pending |
-| `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProviderOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProvider` | `Server\SigningKeys` |
+| `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProviderOptions` | `Server\SigningKeys::__construct` |
 | `@udibo/oauth2/server/authorization` | `SIGNING_ALGORITHMS` | `SigningAlgorithm` |
 | `@udibo/oauth2/server/authorization` | `SigningAlgorithm` | `SigningAlgorithm` |
 | `@udibo/oauth2/server/authorization` | `SigningKey` | `Crypto\SigningKey` |
@@ -152,7 +152,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `signJwt` | `Crypto\SigningKey::sign` |
 | `@udibo/oauth2/server/authorization` | `StaticSigningKeyProvider` | `Server\SigningKeys` |
 | `@udibo/oauth2/server/authorization` | `JwtAccessTokenClient` | `ClientRegistration` |
-| `@udibo/oauth2/server/authorization` | `TokenSize` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenSize` | `Server\TokenSize` |
 | `@udibo/oauth2/server/authorization` | `verifyJwt` | `Crypto\VerificationKey::verify` |
 | `@udibo/oauth2/server/authorization` | `VerifyJwtOptions` | `Crypto\VerificationKey::verify` |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrant` | `Server\RefreshTokenGrant` |

@@ -108,7 +108,12 @@ final readonly class ServerServices
         array $acrValuesSupported = [],
         ?array $claimsSupported = null,
         ?callable $isPublicSuffix = null,
+        /** Maximum compact ID token length in bytes. */
+        public int $maxIdTokenBytes = ClientTokenSizes::DEFAULT_MAX_ID_TOKEN_BYTES,
     ) {
+        if ($maxIdTokenBytes <= 0) {
+            throw new \InvalidArgumentException('Expected a positive ID token budget');
+        }
         $this->isPublicSuffix = $isPublicSuffix === null ? null : $isPublicSuffix(...);
         ClientHttp::endpoint($issuer);
         if ($verificationUri !== null) {
