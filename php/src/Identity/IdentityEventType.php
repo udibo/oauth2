@@ -19,4 +19,32 @@ enum IdentityEventType: string
     case SignInFailed = 'sign_in.failed';
     /** Failure budget exhausted. */
     case Lockout = 'lockout';
+    /** Password reset requested. */
+    case PasswordResetRequested = 'password_reset.requested';
+    /** Password reset completed. */
+    case PasswordResetCompleted = 'password_reset.completed';
+    /** Password reset failed. */
+    case PasswordResetFailed = 'password_reset.failed';
+    /** Password reset rate limited. */
+    case PasswordResetRateLimited = 'password_reset.rate_limited';
+    /** Account unlock requested. */
+    case AccountUnlockRequested = 'account_unlock.requested';
+    /** Account unlock completed. */
+    case AccountUnlockCompleted = 'account_unlock.completed';
+    /** Account unlock failed. */
+    case AccountUnlockFailed = 'account_unlock.failed';
+    /** Account unlock rate limited. */
+    case AccountUnlockRateLimited = 'account_unlock.rate_limited';
+    /** Email verification requested. */
+    case EmailVerificationRequested = 'email_verification.requested';
+    /** Email verification completed. */
+    case EmailVerificationCompleted = 'email_verification.completed';
+    /** Email verification failed. */
+    case EmailVerificationFailed = 'email_verification.failed';
+    /** Email verification rate limited. */
+    case EmailVerificationRateLimited = 'email_verification.rate_limited';
+    /** The store could not issue a credential. */
+    case CredentialMintFailed = 'credential_mint.failed';
+    /** The application delivery hook failed. */
+    case DeliveryFailed = 'delivery.failed';
 }

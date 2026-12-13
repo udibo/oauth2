@@ -16,12 +16,24 @@ final readonly class IdentityEvent
         /** Canonical identifier used for this lookup. */
         public ?string $identifier = null,
         /** Classification of a rejected attempt. */
-        public ?SignInFailureReason $reason = null,
+        public SignInFailureReason|LinkFailureReason|null $reason = null,
         /** Whether protection blocked the attempt. */
         public ?bool $enforced = null,
         /** Delay until another attempt is permitted. */
         public ?int $retryAfterMs = null,
         /** Lockout details for an attempt which exhausted the budget. */
         public ?LockoutFailureResult $lockout = null,
+        /** Address used in the request. */
+        public ?string $email = null,
+        /** Number of sessions revoked by a password reset. */
+        public ?int $sessionsRevoked = null,
+        /** Failed notification hook. */
+        public ?string $hook = null,
+        /** Whether the credential was voided after failed delivery. */
+        public ?bool $invalidated = null,
+        /** Credential type that could not be issued. */
+        public ?string $flow = null,
+        /** Sanitized operational message. */
+        public ?string $error = null,
     ) {}
 }
