@@ -1,10 +1,10 @@
 name: C# CI
 on:
   pull_request:
-    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', '.github/workflows/csharp*.yml']
+    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', 'rust/deny.toml', '.github/workflows/csharp*.yml']
   push:
     branches: [main]
-    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', '.github/workflows/csharp*.yml']
+    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', 'rust/deny.toml', '.github/workflows/csharp*.yml']
   workflow_dispatch:
 permissions:
   contents: read
