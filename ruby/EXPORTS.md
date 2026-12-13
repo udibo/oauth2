@@ -436,10 +436,10 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/external` | `ExternalProfile` | `Udibo::OAuth2::Identity::ExternalAuthFlow#finish` (Keywords and profile) |
 | `@udibo/oauth2/identity/external` | `ExternalProfileInput` | Pending |
 | `@udibo/oauth2/identity/external` | `ExternalProvider` | Pending |
-| `@udibo/oauth2/identity/external` | `restoreExternalAuthTransient` | Pending |
-| `@udibo/oauth2/identity/external` | `StoredExternalAuthTransient` | Pending |
-| `@udibo/oauth2/identity/external` | `storedExternalAuthTransient` | Pending |
-| `@udibo/oauth2/identity/external` | `DEFAULT_MAX_TRANSIENT_AGE_MS` | Pending |
+| `@udibo/oauth2/identity/external` | `restoreExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#restore_transient` (Validate and wrap the stored attempt) |
+| `@udibo/oauth2/identity/external` | `StoredExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#stored_transient` (Plain JSON for encrypted storage) |
+| `@udibo/oauth2/identity/external` | `storedExternalAuthTransient` | `Udibo::OAuth2::Identity::ExternalAuthFlow#stored_transient` (Plain JSON for encrypted storage) |
+| `@udibo/oauth2/identity/external` | `DEFAULT_MAX_TRANSIENT_AGE_MS` | `Udibo::OAuth2::Identity::ExternalAuthFlow::DEFAULT_MAX_TRANSIENT_AGE_MS` (Pending attempt lifetime) |
 | `@udibo/oauth2/identity/external` | `ExternalAuthFinishInput` | `Udibo::OAuth2::Identity::ExternalAuthFlow#finish` (Keywords and profile) |
 | `@udibo/oauth2/identity/external` | `ExternalAuthFlow` | `Udibo::OAuth2::Identity::ExternalAuthFlow` |
 | `@udibo/oauth2/identity/external` | `ExternalAuthFlowOptions` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
