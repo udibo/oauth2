@@ -1,0 +1,34 @@
+# Sign in with a code or link
+
+The delivery callback receives a wrapped credential. Pass it to a trusted
+mail sender. Keep the HTTP response identical whether or not the address
+exists. This test captures delivery in memory and completes one sign-in.
+
+```ruby
+require "udibo/oauth2/identity"
+
+directory = Object.new
+def directory.find_by_email(address)
+  Data.define(:id).new("person") if address == "alex@example.org"
+end
+def directory.email_of(id)
+  "alex@example.org" if id == "person"
+end
+sent = []
+identity = Udibo::OAuth2::Identity
+mail = identity::MailService.new(
+  users: directory, otp: identity::MemoryOtpStore.new,
+  delivery: ->(message) { sent << message }
+)
+mail.request_sign_in_code("alex@example.org")
+result = mail.verify_sign_in_code(email: "alex@example.org", code: sent.fetch(0).fetch(:code))
+raise unless result.fetch(:status) == "success"
+```
+
+Keep the OTP store and the per-address limiter alive across requests.
+Accept a code only once and start a new application session on success.
+For links, call `request_sign_in_link` with a browser binding, keep the
+nonce in the initiating session and set `require_binding: true` on
+`consume_sign_in_link`. Let the person confirm before consuming the link
+so a mail scanner cannot spend it. Do not put tokens into analytics,
+request logs or third-party page resources.

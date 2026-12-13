@@ -17,6 +17,14 @@ module Udibo
           @mutex = Mutex.new
         end
 
+        # Reset wall time without moving the monotonic counter.
+        # @example
+        #   Udibo::OAuth2::Testing::ManualClock.new(now: Time.at(0)).set(Time.at(1))
+        def set(time)
+          @mutex.synchronize { @origin = time.getutc - Rational(@elapsed, 1000) }
+          self
+        end
+
         # Advance both readings atomically by nonnegative integer milliseconds.
         # @example
         #   Udibo::OAuth2::Testing::ManualClock.new(now: Time.at(0)).advance(milliseconds: 1)
@@ -44,3 +52,22 @@ module Udibo
     end
   end
 end
+
+require_relative "testing/contracts"
+require_relative "testing/services"
+require_relative "testing/authorization_code"
+require_relative "testing/token_contracts"
+require_relative "testing/device"
+require_relative "testing/device_contract"
+require_relative "testing/token"
+require_relative "testing/store_contracts"
+require_relative "testing/exchange_contracts"
+require_relative "testing/identity_contracts"
+require_relative "testing/passkey_contracts"
+require_relative "testing/auth_request_contracts"
+require_relative "testing/session_contracts"
+require_relative "testing/identity_sessions"
+require_relative "testing/transactions"
+require_relative "testing/tenant"
+require_relative "testing/memory_server"
+require_relative "testing/authenticator"
