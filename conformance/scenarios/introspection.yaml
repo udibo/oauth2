@@ -80,3 +80,22 @@ scenarios:
           path: /introspect
           form: { client_id: spa, token: "${token}" }
         expect: { status: 401, json: { error: invalid_client } }
+
+  - id: introspection.refresh.omits-token-type
+    title: An active refresh token has no access token type
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, state: s, scope: openid offline_access, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        capture: { refresh: json.refresh_token }
+      - request:
+          path: /introspect
+          basic: { username: web-app, password: web-app-secret }
+          form: { token: "${refresh}", token_type_hint: refresh_token }
+        expect: { status: 200, json: { active: true, token_type: { $absent: true } } }

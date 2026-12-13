@@ -5,3 +5,5 @@ protecting an API, adding sign-in as a client and hosting an authorization
 server for your own application. See [Udibo](https://www.udibo.com/) for
 hosted identity and [the tracker](https://github.com/udibo/oauth2/issues/664)
 for package availability.
+
+[Application tests](guides/testing.md)
