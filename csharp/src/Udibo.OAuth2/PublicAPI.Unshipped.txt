@@ -616,3 +616,39 @@ Udibo.OAuth2.StoredAuthRequestRecord.ExposeJson() -> System.Text.Json.Nodes.Json
 Udibo.OAuth2.StoredAuthRequestRecord.Restore() -> Udibo.OAuth2.AuthRequestRecord!
 static Udibo.OAuth2.AuthRequestRecord.Lifetime.get -> System.TimeSpan
 static Udibo.OAuth2.StoredAuthRequestRecord.FromJson(System.Text.Json.Nodes.JsonObject! value) -> Udibo.OAuth2.StoredAuthRequestRecord!
+Udibo.OAuth2.IRefreshTokenStorage
+Udibo.OAuth2.IRefreshTokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.IRefreshTokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.IRefreshTokenStorage.SetAsync(Udibo.OAuth2.Secret! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.ITokenStorage
+Udibo.OAuth2.ITokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.ITokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle?>!
+Udibo.OAuth2.ITokenStorage.SetAsync(Udibo.OAuth2.TokenBundle! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryRefreshTokenStorage
+Udibo.OAuth2.MemoryRefreshTokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryRefreshTokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.MemoryRefreshTokenStorage.MemoryRefreshTokenStorage() -> void
+Udibo.OAuth2.MemoryRefreshTokenStorage.SetAsync(Udibo.OAuth2.Secret! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryTokenStorage
+Udibo.OAuth2.MemoryTokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryTokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle?>!
+Udibo.OAuth2.MemoryTokenStorage.MemoryTokenStorage() -> void
+Udibo.OAuth2.MemoryTokenStorage.SetAsync(Udibo.OAuth2.TokenBundle! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.StoredTokenBundle
+Udibo.OAuth2.StoredTokenBundle.ExposeJson() -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.StoredTokenBundle.Restore() -> Udibo.OAuth2.TokenBundle!
+Udibo.OAuth2.TokenBundle
+Udibo.OAuth2.TokenBundle.AccessToken.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.TokenBundle.AccessTokenExpiresAt.get -> System.DateTimeOffset?
+Udibo.OAuth2.TokenBundle.AccessTokenExpiresAt.init -> void
+Udibo.OAuth2.TokenBundle.IdToken.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.TokenBundle.IdToken.init -> void
+Udibo.OAuth2.TokenBundle.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.TokenBundle.Scope.init -> void
+Udibo.OAuth2.TokenBundle.ToStored() -> Udibo.OAuth2.StoredTokenBundle!
+Udibo.OAuth2.TokenBundle.TokenBundle(Udibo.OAuth2.Secret! accessToken, Udibo.OAuth2.TokenScheme tokenType) -> void
+Udibo.OAuth2.TokenBundle.TokenType.get -> Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.TokenScheme.Bearer = 0 -> Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.TokenScheme.DPoP = 1 -> Udibo.OAuth2.TokenScheme
+static Udibo.OAuth2.StoredTokenBundle.FromJson(System.Text.Json.Nodes.JsonObject! value) -> Udibo.OAuth2.StoredTokenBundle!
