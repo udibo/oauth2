@@ -3,10 +3,11 @@ import contextlib
 import http.client
 import json
 import os
+import re
 import secrets
 import subprocess
 import time
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 
 @contextlib.contextmanager
@@ -66,7 +67,33 @@ with service(9000, "bin/udibo-oauth2", "idp", "dev"):
     with service(8000, "examples/app-with-external-auth/serve.php"):
         request(8000, "/", 200)
         start, _ = request(8000, "/auth/login", 302)
-        request(9000, local_redirect(start, 9000), 200)
+        pending = start.getheader("Set-Cookie").split(";", 1)[0]
+        path = local_redirect(start, 9000)
+        page, html = request(9000, path, 200)
+        token = re.search(rb'name="form_token" value="([a-f0-9]+)"', html)
+        if token is None:
+            raise AssertionError("Expected the development sign-in form")
+        signed, _ = request(9000, "/login", 303, {
+            "Cookie": page.getheader("Set-Cookie").split(";", 1)[0],
+            "Content-Type": "application/x-www-form-urlencoded",
+        }, urlencode({"form_token": token[1], "username": "alice@example.com", "password": "password"}))
+        if signed.getheader("Location") != path:
+            raise AssertionError("Expected to resume the original authorization")
+        approved, _ = request(9000, path, 302, {"Cookie": signed.getheader("Set-Cookie").split(";", 1)[0]})
+        callback = urlsplit(approved.getheader("Location"))
+        if (callback.scheme, callback.netloc, callback.path) != ("http", "localhost:8000", "/callback"):
+            raise AssertionError("Expected the registered callback")
+        result, _ = request(8000, "/callback?" + callback.query, 302, {"Cookie": pending})
+        session = next(v.split(";", 1)[0] for k, v in result.getheaders()
+                       if k.lower() == "set-cookie" and v.startswith("oauth2_session="))
+        headers = {"Cookie": session, "x-csrf": "1"}
+        _, data = request(8000, "/auth/session", 200, headers)
+        if not json.loads(data)["isAuthenticated"]:
+            raise AssertionError("The external application did not establish a session")
+        request(8000, "/auth/logout", 303, headers, "")
+        _, data = request(8000, "/auth/session", 200, headers)
+        if json.loads(data)["isAuthenticated"]:
+            raise AssertionError("The external application did not end the session")
 
 with service(8080, "examples/app-with-own-auth/serve.php"):
     request(8080, "/", 200)
@@ -80,8 +107,15 @@ with service(8080, "examples/app-with-own-auth/serve.php"):
     _, data = request(8080, "/auth/session", 200, {"Cookie": session, "x-csrf": "1"})
     if not json.loads(data)["isAuthenticated"]:
         raise AssertionError("The test application did not establish a session")
+    request(8080, "/api/reports", 401)
+    request(8080, "/api/reports", 403, {"Cookie": session})
+    _, report = request(8080, "/api/reports", 200, {"Cookie": session, "x-csrf": "1"})
+    if json.loads(report) != {"user": "42"}:
+        raise AssertionError("Expected the verified user on the local route")
+    request(8080, "/api/reports", 401, {"Cookie": session, "Authorization": "Bearer invalid"})
     request(8080, "/auth/logout", 303, {"Cookie": session, "x-csrf": "1"}, "")
     _, data = request(8080, "/auth/session", 200, {"Cookie": session, "x-csrf": "1"})
+    request(8080, "/api/reports", 401, {"Cookie": session, "x-csrf": "1"})
     if json.loads(data)["isAuthenticated"]:
         raise AssertionError("The test application did not end the session")
 print("All three loopback applications passed")

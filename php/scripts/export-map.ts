@@ -262,7 +262,7 @@ const mapping = new Map(Object.entries({
   HonoBff: "Bff\\Bff", HonoBffOptions: "Bff\\Bff::__construct", HonoBffPaths: "Bff\\BffPaths",
   HonoBffBackchannelOptions: "Bff\\Bff::__construct", HonoBffCsrfOptions: "Bff\\Bff::__construct",
   HonoBffCookieOptions: "Bff\\Bff::__construct", HonoBffProxyOptions: "Bff\\BffProxy::__construct",
-  HonoBffResourceServer: "Bff\\BffProxy", DEFAULT_PROXY_FORWARD_HEADERS: "Bff\\BffProxy::DEFAULT_FORWARD_HEADERS",
+  HonoBffResourceServer: "Resource\\ResourceServer", DEFAULT_PROXY_FORWARD_HEADERS: "Bff\\BffProxy::DEFAULT_FORWARD_HEADERS",
   BackchannelLogoutSubject: "Client\\LogoutTokenSubject", supportsBackchannelLogout: "Bff\\BackchannelLogoutStoreInterface",
   EncryptedCookieSessionStore: "Bff\\EncryptedCookieSessionStore", EncryptedCookieSessionStoreOptions: "Bff\\EncryptedCookieSessionStore::__construct",
   SessionCookieTooLargeError: "Bff\\SessionCookieTooLarge", AuthRequestCookieOptions: "Bff\\EncryptedCookieAuthRequestStorage::__construct",

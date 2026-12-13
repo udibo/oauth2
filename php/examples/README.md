@@ -36,7 +36,8 @@ consent policy before granting access.
 ## Automated checks
 
 Stop any sample servers and run `python3 scripts/web-examples.py`.
-It starts all three servers, checks the protected resources, follows
-the external redirect to the provider login page, and completes a local
-sign-in and sign-out. Run each directory's index.php for the corresponding
-in-process check without listening sockets.
+The script starts the development provider and all three examples. It
+checks the protected resources, completes sign-in and sign-out in both
+applications, and verifies access to the local reports route. Run each
+directory's index.php for the corresponding in-process check without
+listening sockets.

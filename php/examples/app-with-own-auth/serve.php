@@ -7,6 +7,7 @@ use Udibo\OAuth2\{ClientRegistration,GrantType,Scope,Secret,User};
 use Udibo\OAuth2\Bff\{Bff,EncryptedCookieAuthRequestStorage,MemorySessionStore};
 use Udibo\OAuth2\Client\ClientHttp;
 use Udibo\OAuth2\Testing\MemoryAuthorizationServer;
+use Udibo\OAuth2\Resource\{AuthenticatedContext,ResourceServer};
 
 require __DIR__ . '/../web.php';
 
@@ -34,8 +35,23 @@ $backend = new Bff(
     secure: false,
     resolveUser: static fn() => (object) ['name' => 'Alice (test account)'],
 );
-serveExample('127.0.0.1', 8080, static function (#[SensitiveParameter] ServerRequestInterface $request) use ($backend, $fixture, $origin): ResponseInterface {
+$resources = new ResourceServer($fixture->tokens, $clock, $factory, $factory);
+$reports = $backend->protect($resources, new Scope('reports:read'));
+serveExample('127.0.0.1', 8080, static function (#[SensitiveParameter] ServerRequestInterface $request) use ($backend, $fixture, $origin, $reports): ResponseInterface {
     $uri = $request->getUri();
+    if ($request->getMethod() === 'GET' && $uri->getPath() === '/api/reports') {
+        return $reports->process($request, new class implements \Psr\Http\Server\RequestHandlerInterface {
+            public function handle(#[SensitiveParameter] ServerRequestInterface $request): ResponseInterface
+            {
+                $context = $request->getAttribute(AuthenticatedContext::class);
+                return new \Nyholm\Psr7\Response(
+                    200,
+                    ['Content-Type' => 'application/json','Cache-Control' => 'private, no-store'],
+                    json_encode(['user' => $context->token->user->id()], JSON_THROW_ON_ERROR),
+                );
+            }
+        });
+    }
     if ($request->getMethod() === 'GET' && $uri->getPath() === '/oauth2/authorize') {
         // Only the fixture simulates login and consent. Never mount it in a deployed app.
         return $fixture->authorize(new Secret($origin . '/oauth2/authorize?' . $uri->getQuery()));

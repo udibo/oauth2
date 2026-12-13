@@ -714,3 +714,12 @@ and validation. The metadata test evaluates the full condition matrix in
   checks. Applications supply the caller identity at their HTTP boundary.
   Like the Go handler the memory store caps live challenges at 10,000,
   reclaims expired entries when full and rejects overflow.
+
+## Local APIs in a browser application
+
+Under rules 8, 14, 17 and 22, Bff::protect and Bff::attachToken return
+PSR-15 middleware. Both share the proxy's cookie store and refresh logic.
+Protect passes the verified context on the original PSR-7 request so
+application logging middleware does not see a synthesized credential.
+AttachToken explicitly forwards the credential for a trusted verifier.
+Downstream exceptions propagate to the application's error handler.

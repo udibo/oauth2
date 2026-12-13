@@ -69,7 +69,7 @@ final class BffHarness
             sameSite: $c->cookie->same_site ?? 'Lax',
             defaultReturnTo: $c->default_return_to ?? '/',
             csrf: $c->csrf->enabled ?? true,
-            refreshSkewSeconds: $c->refresh_skew_seconds ?? 60,
+            refreshSkewSeconds: $c->refresh_skew_seconds ?? 30,
             rpInitiatedLogout: $c->rp_initiated_logout ?? false,
             backchannelReplay: $replay,
             maxLogoutBytes: $c->backchannel_logout->max_body_bytes ?? 65536,
