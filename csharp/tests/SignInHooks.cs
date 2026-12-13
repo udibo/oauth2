@@ -20,13 +20,27 @@ public sealed class SignInHooks
         Assert.Equal(("opaque-row", "browser", "region"), (row.Id, row.UserAgent, row.Location));
     }
     private sealed record User(string Id) : IUser;
-    private sealed class Dependencies : IIdentityUserStore<User>, ILegacyCredentialStore, IAccountLockout, IRateLimiter, ILogger
+    private sealed class Dependencies : IIdentityUserStore<User>, ILegacyCredentialStore, IAccountLockout, IRateLimiter, ILogger, IRevocableSessionService
     {
-        public Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        internal CancellationTokenSource? CancelOnCommit;
+        internal bool Revoked;
+        public Task<User?> FindByEmailAsync(string email, CancellationToken cancellationToken = default) => Task.FromResult<User?>(new User("abc"));
+        public Task<int> RevokeAllByUserAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Revoked = true;
+            return Task.FromResult(1);
+        }
+        public Task<int> RevokeOthersAsync(string userId, string keepSessionId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<string?> EmailOfAsync(User user, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task MarkEmailVerifiedAsync(string userId, string? email = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task SetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<int> ResetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public async Task<int> ResetCredentialAsync(string userId, PasswordCredential credential, CancellationToken cancellationToken = default)
+        {
+            Stored = credential;
+            if (CancelOnCommit != null) await CancelOnCommit.CancelAsync().ConfigureAwait(false);
+            return 1;
+        }
         internal PasswordCredential? Stored;
         public Task<Secret?> GetLegacyCredentialAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult<Secret?>(new Secret("import"));
         public Task<bool> UpgradeCredentialAsync(string userId, Secret expected, PasswordCredential replacement, CancellationToken cancellationToken = default) => Task.FromResult(false);
@@ -140,5 +154,47 @@ public sealed class SignInHooks
         Assert.Null(await Create().SignInAsync("abc", old, ct));
         Assert.True(hooks.Released);
         await Assert.ThrowsAsync<PasswordNotCheckedException>(() => LegacyPasswordVerifier.VerifyLegacyPasswordAsync([verifier], old, new Secret("hash"), ct));
+    }
+
+    [Fact]
+    public async Task ResetCompletesCleanupAfterRequestCancellation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var hooks = new Dependencies { CancelOnCommit = request };
+        var tokens = new TokenFlowService(new MemoryTokenFlowStore());
+        var service = new IdentityService<User>(new()
+        {
+            Users = hooks,
+            Sessions = hooks,
+            Passwords = new PasswordIdentityService(10),
+            Mail = new() { Tokens = tokens, SendAsync = (_, _) => Task.CompletedTask }
+        });
+        var reset = await tokens.CreateAsync(TokenPurpose.PasswordReset, "abc", TimeSpan.FromMinutes(1), new JsonObject { ["email"] = "abc@example.org" }, cancellationToken: ct);
+        var pending = await tokens.CreateAsync(TokenPurpose.SignIn, "abc", TimeSpan.FromMinutes(1), cancellationToken: ct);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.ResetPasswordAsync(reset.Token, new Secret("new password"), request.Token));
+        Assert.True(hooks.Revoked);
+        Assert.Null(await tokens.ValidateAsync(TokenPurpose.SignIn, pending.Token, ct));
+    }
+
+    [Fact]
+    public async Task NullFromCustomMailLimiter()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var hooks = new Dependencies();
+        DeliveryMessage? sent = null;
+        IdentityService<User> Create(bool observe) => new(new()
+        {
+            Users = hooks,
+            LogOnly = observe,
+            MailLimiters = System.Collections.Immutable.ImmutableDictionary<TokenPurpose, IRateLimiter>.Empty.Add(TokenPurpose.EmailVerification, hooks),
+            Mail = new() { Tokens = new TokenFlowService(new MemoryTokenFlowStore()), BaseUrl = new Uri("https://example.org"), SendAsync = (message, _) => { sent = message; return Task.CompletedTask; } }
+        });
+        var error = await Assert.ThrowsAsync<IdentityException>(() => Create(false).RequestEmailVerificationAsync("abc", "abc@example.org", ct));
+        Assert.Equal(IdentityErrorCode.RateLimited, error.Code);
+        Assert.Null(sent);
+        await Create(true).RequestEmailVerificationAsync("abc", "abc@example.org", ct);
+        Assert.NotNull(sent?.Url);
+        Assert.Equal("/verify-email", new Uri(sent.Url.Expose()).AbsolutePath);
     }
 }

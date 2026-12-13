@@ -13,6 +13,7 @@ internal sealed partial class IdentityControl
     }
     private sealed class Capture
     {
+        internal readonly JsonArray Outbox = new();
         internal readonly JsonArray Events = new();
         internal long Waited;
     }
@@ -26,6 +27,7 @@ internal sealed partial class IdentityControl
 
         private IdentityService<Account> CreateService(JsonObject config)
         {
+            Check(Settings(config, "mail"));
             var legacy = Settings(config, "legacy");
             Check(legacy, "id");
             var limits = Settings(config, "rate_limits");
@@ -46,6 +48,8 @@ internal sealed partial class IdentityControl
             return new(new()
             {
                 Users = this,
+                MailLimiter = fallback,
+                Mail = config.ContainsKey("mail") ? new IdentityMail { Tokens = new(this, clock), SendAsync = DeliverAsync } : null,
                 LegacyVerifiers = config.ContainsKey("legacy") ? [LegacyPasswordVerifier.Pbkdf2(id: (string?)legacy["id"] ?? "pbkdf2")] : [],
                 Passwords = passwords,
                 Clock = clock,
@@ -54,6 +58,12 @@ internal sealed partial class IdentityControl
                 OnEventAsync = (e, _) =>
                 {
                     var obj = new JsonObject { ["type"] = e.Type };
+                    if (e.Email != null) obj["email"] = e.Email;
+                    if (e.Flow != null) obj["flow"] = e.Flow;
+                    if (e.Hook != null) obj["hook"] = e.Hook;
+                    if (e.Invalidated != null) obj["invalidated"] = e.Invalidated;
+                    if (e.SessionsRevoked != null) obj["sessions_revoked"] = e.SessionsRevoked;
+                    if (e.Error != null) obj["error"] = e.Error;
                     if (e.Identifier != null) obj["identifier"] = e.Identifier;
                     if (e.UserId != null) obj["user_id"] = e.UserId;
                     if (e.VerifierId != null) obj["verifier_id"] = e.VerifierId;
