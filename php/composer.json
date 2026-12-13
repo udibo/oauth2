@@ -19,11 +19,13 @@
         "symfony/polyfill-intl-idn": "^1.33",
         "ext-filter": "*",
         "psr/log": "^3.0",
-        "brick/math": "^0.14"
+        "brick/math": "^0.14",
+        "psr/simple-cache": "^3.0"
     },
     "suggest": {
         "ext-pdo": "Install PDO and pdo_sqlite, pdo_mysql or pdo_pgsql to use the SQL stores",
-        "phpunit/phpunit": "Install PHPUnit 12 or 13 to run the store contract traits"
+        "phpunit/phpunit": "Install PHPUnit 12 or 13 to run the store contract traits",
+        "revolt/event-loop": "Install revolt/event-loop ^1.0 and pass its driver for fiber-aware discovery coalescing"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.80",
@@ -35,7 +37,8 @@
         "icanhazstring/composer-unused": "^0.9",
         "react/http": "^1.11 || ^2.0 || ^3.0",
         "phpstan/phpstan-deprecation-rules": "^2.0",
-        "symfony/yaml": "^7.2 || ^8.0"
+        "symfony/yaml": "^7.2 || ^8.0",
+        "revolt/event-loop": "^1.0"
     },
     "autoload": {
         "psr-4": {

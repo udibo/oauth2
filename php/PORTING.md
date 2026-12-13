@@ -201,3 +201,30 @@ of the runtime used in CI. A milestone closes only after its checks run.
   exception code for an integer. Its integer code is the HTTP status.
   Inspect the enum at the handler and expose only its wire value. Only
   rate_limited carries a retryAfterMs value and it must be positive.
+- Rules 13 and 18. DiscoveryCacheInterface accepts a synchronous loader
+  returning validated public metadata. DiscoveryCacheEntry snapshots a
+  JSON object and returns a detached copy. A null deadline represents an
+  unbounded lifetime. The default memory cache holds 100 issuers for one
+  hour. PSR-16 stores the exact deadline alongside the document because
+  backends round lifetimes to seconds. Use separate namespaces for
+  different trust boundaries and never mix test and live transports.
+- The memory and PSR-16 caches allow independent concurrent loads. To
+  collapse overlapping loads within a fiber worker, install
+  revolt/event-loop and pass that worker's driver to CoalescingDiscoveryCache.
+  The explicit driver lets the scheduler wake each waiting fiber without a
+  global loop. An interrupted wait leaves the owner and other waiters alone.
+  Use IndependentDiscoveryCacheContract or CoalescingDiscoveryCacheContract
+  to test the appropriate mode. Both include DiscoveryCacheContract.
+- Rules 13, 14 and 20. TokenFlowRecord accepts a token digest and snapshots
+  the complete optional data object. A lookup includes expired and spent
+  links. The service checks purpose and expiry before a conditional claim.
+  Use a fresh digest for each issued link. Saving the same hash replaces
+  the whole record, as in the TypeScript store.
+- Install schema/token-flows.sql for PDO. The shared 32-byte key seals
+  each record including its subject, purpose, digest, expiry and binding.
+  A pair lock serializes invalidation and replacement. Set a retention
+  window long enough to report expired and consumed links. After that
+  window prune udibo_flow_tokens by expires_ms using an application-clock
+  cutoff. That column is a cleanup hint. Enforcement uses the sealed expiry.
+  During offline maintenance remove udibo_flow_pairs rows with no remaining
+  records. Keep those locks in place while writers are active.
