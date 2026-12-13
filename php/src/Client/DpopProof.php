@@ -11,6 +11,13 @@ use Udibo\OAuth2\Secret;
 /** Sign RFC 9449 proofs with a dedicated P-256 client key. */
 final class DpopProof
 {
+    /** Generate a P-256 key for one sender. Keep the key for the entire lifetime of bound tokens. */
+    public static function generateKey(): \OpenSSLAsymmetricKey
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        return $key !== false ? $key : throw new \RuntimeException('Could not generate a DPoP key');
+    }
+
     /** @var array<string,string> */
     private array $nonces = [];
     private readonly \Random\Randomizer $random;

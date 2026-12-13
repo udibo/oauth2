@@ -46,4 +46,17 @@ final readonly class SealKey
         $plain = openssl_decrypt(substr($bytes, 12, -16), 'aes-256-gcm', $this->key->expose(), OPENSSL_RAW_DATA, substr($bytes, 0, 12), substr($bytes, -16));
         return $plain === false ? null : $plain;
     }
+
+    /** Authenticate and encrypt a JSON value. Secret serializes as a placeholder. Supply the explicit stored representation. */
+    public function sealJson(#[\SensitiveParameter] mixed $value): string
+    {
+        return $this->seal(json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS));
+    }
+
+    /** Decode authenticated JSON in object mode. Invalid records return null. */
+    public function unsealJson(#[\SensitiveParameter] string $sealed): mixed
+    {
+        $value = $this->unseal($sealed);
+        return $value === null ? null : json_decode($value);
+    }
 }

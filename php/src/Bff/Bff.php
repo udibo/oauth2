@@ -85,7 +85,7 @@ final readonly class Bff implements RequestHandlerInterface
     }
     private static function safe(string $path): bool
     {
-        return strlen($path) <= 2048 && str_starts_with($path, '/') && !str_starts_with($path, '//') && !str_starts_with($path, '/\\') && preg_match('/[\x00-\x1f\x7f]/', $path) === 0;
+        return \Udibo\OAuth2\ReturnTo::safe($path, '') !== '';
     }
     /** @return array<array-key,string> */
     private static function fields(#[\SensitiveParameter] string $raw): array

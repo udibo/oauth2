@@ -57,6 +57,7 @@ final class VectorsTest extends TestCase
                 break;
             case 'pkce/verifiers':
                 self::assertSame($row->valid, Pkce::valid($row->verifier));
+                self::assertSame($row->valid, Pkce::validChallenge($row->verifier));
                 break;
             case 'scope/cases':
                 if ($row->tokens === null) {

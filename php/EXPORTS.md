@@ -206,19 +206,19 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | `Client\DevicePrompt` |
 | `@udibo/oauth2/server/authorization` | `ErrorResponse` | `OAuth2Error` |
 | `@udibo/oauth2/server/authorization` | `OAuth2ErrorCode` | `ErrorCode` |
-| `@udibo/oauth2/server/authorization` | `challengeMethods` | Pending |
-| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MAX_LENGTH` | `Pkce::valid` |
-| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MIN_LENGTH` | `Pkce::valid` |
-| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_PATTERN` | `Pkce::valid` |
+| `@udibo/oauth2/server/authorization` | `challengeMethods` | `Pkce::method` |
+| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MAX_LENGTH` | `Pkce::MAX_LENGTH` |
+| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MIN_LENGTH` | `Pkce::MIN_LENGTH` |
+| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_PATTERN` | `Pkce::PATTERN` |
 | `@udibo/oauth2/server/authorization` | `generateCodeChallenge` | `Pkce::challenge` |
 | `@udibo/oauth2/server/authorization` | `generateCodeVerifier` | `Pkce::generateVerifier` |
-| `@udibo/oauth2/server/authorization` | `generateState` | Pending |
-| `@udibo/oauth2/server/authorization` | `getChallengeMethod` | Pending |
-| `@udibo/oauth2/server/authorization` | `validateCodeChallenge` | Pending |
+| `@udibo/oauth2/server/authorization` | `generateState` | `Pkce::generateState` |
+| `@udibo/oauth2/server/authorization` | `getChallengeMethod` | `Pkce::method` |
+| `@udibo/oauth2/server/authorization` | `validateCodeChallenge` | `Pkce::validChallenge` |
 | `@udibo/oauth2/server/authorization` | `validateCodeVerifier` | `Pkce::valid` |
 | `@udibo/oauth2/server/authorization` | `verifyCodeChallenge` | `Pkce::verify` |
-| `@udibo/oauth2/server/authorization` | `ChallengeMethod` | Pending |
-| `@udibo/oauth2/server/authorization` | `ChallengeMethods` | Pending |
+| `@udibo/oauth2/server/authorization` | `ChallengeMethod` | `Pkce::method` |
+| `@udibo/oauth2/server/authorization` | `ChallengeMethods` | `Pkce::method` |
 | `@udibo/oauth2/server/authorization` | `encodeBasicAuth` | `BasicAuth::encode` |
 | `@udibo/oauth2/server/authorization` | `parseBasicAuth` | `BasicAuth::parse` |
 | `@udibo/oauth2/server/authorization` | `tryParseBasicAuth` | `BasicAuth::parse` |
@@ -277,7 +277,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `createDpopProof` | `Client\DpopProof::sign` |
 | `@udibo/oauth2/client` | `DpopKey` | Client\DpopProof accepts an OpenSSLAsymmetricKey. |
 | `@udibo/oauth2/client` | `DpopProofClaims` | `Client\DpopProof::sign` |
-| `@udibo/oauth2/client` | `generateDpopKey` | Pending |
+| `@udibo/oauth2/client` | `generateDpopKey` | `Client\DpopProof::generateKey` |
 | `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `Client\MemoryDiscoveryCache::DEFAULT_MAX_ENTRIES` |
 | `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_TTL_MS` | `Client\MemoryDiscoveryCache::DEFAULT_TTL_MS` |
 | `@udibo/oauth2/client` | `DiscoveryCache` | `Client\DiscoveryCacheInterface` |
@@ -351,11 +351,11 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `TokenFlowStore` | `Store\TokenFlowStoreInterface` |
 | `@udibo/oauth2/identity` | `TokenPurpose` | `Identity\TokenPurpose` |
 | `@udibo/oauth2/identity` | `TokenStatus` | `Identity\ResolvedToken or Identity\TokenRefusal` |
-| `@udibo/oauth2/identity` | `buildResetUrl` | Pending |
-| `@udibo/oauth2/identity` | `buildSignInUrl` | Pending |
+| `@udibo/oauth2/identity` | `buildResetUrl` | `Identity\DeliveryUrl::forPurpose` |
+| `@udibo/oauth2/identity` | `buildSignInUrl` | `Identity\DeliveryUrl::forPurpose` |
 | `@udibo/oauth2/identity` | `buildTokenUrl` | Pending |
-| `@udibo/oauth2/identity` | `buildUnlockUrl` | Pending |
-| `@udibo/oauth2/identity` | `buildVerificationUrl` | Pending |
+| `@udibo/oauth2/identity` | `buildUnlockUrl` | `Identity\DeliveryUrl::forPurpose` |
+| `@udibo/oauth2/identity` | `buildVerificationUrl` | `Identity\DeliveryUrl::forPurpose` |
 | `@udibo/oauth2/identity` | `CodeDeliveryHook` | `Identity\IdentityService::__construct` |
 | `@udibo/oauth2/identity` | `CodeDeliveryMessage` | `Identity\CodeDeliveryMessage` |
 | `@udibo/oauth2/identity` | `DeliveryHook` | `Identity\IdentityService::__construct` |
@@ -839,15 +839,15 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/crypto` | `deriveSealKey` | `SealKey::__construct` |
 | `@udibo/oauth2/crypto` | `seal` | `SealKey::seal` |
 | `@udibo/oauth2/crypto` | `unseal` | `SealKey::unseal` |
-| `@udibo/oauth2/crypto` | `sealJson` | Pending |
-| `@udibo/oauth2/crypto` | `unsealJson` | Pending |
+| `@udibo/oauth2/crypto` | `sealJson` | `SealKey::sealJson` |
+| `@udibo/oauth2/crypto` | `unsealJson` | `SealKey::unsealJson` |
 | `@udibo/oauth2/crypto` | `sha256Hash` | Use hash("sha256", $bytes) for a hexadecimal digest. |
 | `@udibo/oauth2/crypto` | `toArrayBuffer` | PHP strings hold bytes directly. |
 | `@udibo/oauth2/clock` | `Clock` | Use PSR-20 ClockInterface. |
 | `@udibo/oauth2/clock` | `systemClock` | Pending |
 | `@udibo/oauth2/clock` | `epochSeconds` | Use DateTimeImmutable::getTimestamp(). |
-| `@udibo/oauth2/url` | `DEFAULT_MAX_RETURN_TO_LENGTH` | Pending |
-| `@udibo/oauth2/url` | `SafeReturnToOptions` | Pending |
-| `@udibo/oauth2/url` | `safeReturnTo` | Pending |
-| `@udibo/oauth2/url` | `LoginContinuationOptions` | Pending |
-| `@udibo/oauth2/url` | `loginContinuation` | Pending |
+| `@udibo/oauth2/url` | `DEFAULT_MAX_RETURN_TO_LENGTH` | `ReturnTo::DEFAULT_MAX_LENGTH` |
+| `@udibo/oauth2/url` | `SafeReturnToOptions` | `ReturnTo::safe` |
+| `@udibo/oauth2/url` | `safeReturnTo` | `ReturnTo::safe` |
+| `@udibo/oauth2/url` | `LoginContinuationOptions` | `ReturnTo::loginContinuation` |
+| `@udibo/oauth2/url` | `loginContinuation` | `ReturnTo::loginContinuation` |

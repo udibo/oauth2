@@ -484,3 +484,19 @@ and validation. The metadata test evaluates the full condition matrix in
   a named match must never widen access to all active organizations.
   Role and permission lists detach references, including PHP array
   elements passed by reference.
+
+## Browser continuation and cryptographic helpers
+
+- Rules 14 and 19. ReturnTo counts UTF-16 code units and resolves HTTP
+  dot segments and path separators for the safety decision. It returns
+  the original text so callback encoding and duplicate fields survive.
+  The application supplies trusted fallback and login routes.
+- Pkce::method resolves only explicitly configured closures. The default
+  map contains S256 alone. Challenge syntax and method admission are
+  separate checks. Generating state produces a UUIDv4 inside Secret.
+- Rule 14. DpopProof::generateKey returns a native OpenSSLAsymmetricKey.
+  PHP permits private key export. Keep the handle private and reuse it for
+  bound credentials. TypeScript uses a non-extractable Web Crypto key.
+- SealKey::unsealJson decodes JSON in object mode, preserving empty objects
+  and numeric property names. Serialize explicit stored forms before
+  sealing. A Secret in a JSON value serializes to its redaction placeholder.
