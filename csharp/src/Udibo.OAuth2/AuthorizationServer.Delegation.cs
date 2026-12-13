@@ -56,7 +56,7 @@ public sealed class TokenExchangeContext<TClient, TUser> where TClient : class, 
 
 /// <summary>Audit record for an attempted exchange. Contains no raw token fields.</summary>
 /// <example><code>
-/// static string SubjectClient(TokenExchangeEvent&lt;IClient, IUser&gt; exchange) =&gt; exchange.SubjectClientId;
+/// static string? SubjectClient(TokenExchangeEvent&lt;IClient, IUser&gt; exchange) =&gt; exchange.SubjectClientId;
 /// </code></example>
 public sealed class TokenExchangeEvent<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
