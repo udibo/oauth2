@@ -93,3 +93,14 @@ raise unless sizes.fetch(:access_token).fetch(:bytes).positive?
 The check raises ArgumentError if a sample exceeds the configured limit.
 Real tokens may carry longer values. The JWT generator checks the actual
 size again before issuance.
+
+## Check authentication freshness
+
+The login callable receives the registered client and the authorization
+parameters. Use `AuthenticationRequest.new(params).satisfied_by?(login, clock: clock)`
+to decide whether you can reuse a session. Supply the original sign-in time
+in `login["auth_time"]` as Unix seconds. An authorization request with
+`max_age` needs that timestamp. Set `login["reauthenticated"]` to true only
+after fresh authentication for this request. Both `prompt=login` and
+`max_age=0` require that explicit result. The server checks the result
+again before issuing a code.

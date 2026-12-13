@@ -166,7 +166,7 @@ module Udibo
         values = { "claims_supported" => @claims_supported, "acr_values_supported" => @acr_values,
                    "issuer" => @issuer, "grant_types_supported" => @grants, "scopes_supported" => @scopes&.to_a,
                    "response_types_supported" => responses, "code_challenge_methods_supported" => ["S256"],
-                   "prompt_values_supported" => %w[none login consent],
+                   "prompt_values_supported" => AuthenticationRequest::PROMPTS,
                    "id_token_signing_alg_values_supported" => @keys&.signing_algorithms || [] }
         ENDPOINTS.each_value do |entry|
           field = entry["metadata_field"]

@@ -198,6 +198,8 @@ describe("exportSigningKeyJwk", "SigningKey#private_jwk", "Use public_jwk for pu
 describe("VerifyJwtOptions", "Jwt.verify", "Keywords");
 describe("IsPublicSuffix", "PublicSuffix.public_suffix?", "Predicate");
 describe("RedirectUriPatternRule RedirectUriPatternViolation", "RedirectUri.check_pattern", "Validation result");
+describe("AuthenticationRequest AuthorizeAuthenticationRequest", "AuthenticationRequest.new", "String-keyed authorization parameters");
+describe("AuthenticationContext AuthenticationOutcome satisfiesAuthenticationRequest", "AuthenticationRequest#satisfied_by?", "Login record with recorded time and reauthentication flag");
 describe("AuthorizationServerOptions AuthorizationServerConstructor AuthorizationServerGrants AuthorizationServerServices AuthenticateUserFn EndSessionFn", "AuthorizationServer.new", "Keyword configuration and callable services");
 for (const grant of ["ClientCredentials", "AuthorizationCode", "Password", "RefreshToken", "DeviceAuthorization", "TokenExchange"]) {
   const slot = grant === "DeviceAuthorization" ? "device_code" : grant.replace(/[A-Z]/g, c => "_" + c.toLowerCase()).slice(1);

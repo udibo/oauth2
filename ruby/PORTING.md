@@ -376,3 +376,12 @@ listener can inspect the same client. A fiber-local stack suppresses
 recursive delivery to a listener already on the stack. Independent calls
 can notify the same listener concurrently. Use thread-safe listeners and
 avoid logging the event, which may contain application exceptions.
+
+### Authentication freshness
+
+AuthenticationRequest reads the same string-keyed parameters as the
+login callable. The login record carries auth_time, acr and amr alongside
+the user ID. Only the literal true counts as reauthentication. The
+conformance fixture supplies its default sign-in time using its manual
+clock, as the TypeScript harness does. Production requires a recorded
+time whenever the client requests max_age.

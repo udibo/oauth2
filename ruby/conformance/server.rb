@@ -176,7 +176,11 @@ class ServerHarness
       token_exchange: grants.include?(exchange) ? ->(_client, _subject) { true } : nil,
       client_credentials: grants.include?("client_credentials"), password: grants.include?("password"),
       authorization_code: grants.include?("authorization_code"), refresh_token: grants.include?("refresh_token"),
-      require_pkce: options.fetch("require_pkce", true), login: ->(_client, _params) { @login },
+      require_pkce: options.fetch("require_pkce", true),
+      login: lambda { |_client, _params|
+        @login.merge("auth_time" => @login["auth_time"] || @clock.now.to_i,
+                     "approve" => @login["approve"] || "requested")
+      },
       logout: -> { @login = {} }, claims: method(:claims),
       can_introspect: lambda { |_client, _token|
         fault("can_introspect")

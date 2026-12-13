@@ -56,19 +56,13 @@ module Udibo
         elsif @pkce || params.key?("code_challenge_method")
           reject!("invalid_request")
         end
-        prompts = params["prompt"].to_s.split
-        reject!("invalid_request") unless (prompts - %w[none login consent]).empty?
-        reject!("invalid_request") if prompts.include?("none") && prompts.length > 1
-        age = params["max_age"]
-        reject!("invalid_request") if age && (!/\A[0-9]+\z/.match?(age) || age.to_i > 9_007_199_254_740_991)
+        authentication = AuthenticationRequest.new(params)
         resource = read_resource(params)
         login = @login.call(client, params.freeze)
         user = @users.get(login["user"]) if login && login["user"]
         reject!("login_required") unless user
-        reject!("login_required") if (prompts.include?("login") || age&.to_i&.zero?) && !login["reauthenticated"]
+        reject!("login_required") unless authentication.satisfied_by?(login, clock: @clock)
         context = login.slice("acr", "amr", "auth_time")
-        context["auth_time"] ||= @clock.now.to_i
-        reject!("login_required") if age && @clock.now.to_i - context["auth_time"] > age.to_i
         approval = login["approve"]
         if approval.is_a?(Array)
           scope = Scope.new(approval) & (scope || Scope.new)
