@@ -40,6 +40,13 @@ public sealed class TenantCases
                 case "member": tenant.AddMember(Arg(0), Arg(1), Strings(args[2])); break;
                 case "remove": tenant.RemoveMember(Arg(0), Arg(1)); break;
                 case "deregister": tenant.DeregisterPermission(Arg(0)); break;
+                case "machine":
+                    var machine = args[0]!;
+                    var registered = tenant.AddMachineClient(Strings(machine["scopes"]), Strings(machine["permissions"]), (bool?)machine["confidential"] ?? true);
+                    var data = new JsonObject { ["id"] = registered.Id };
+                    if (registered.Secret != null) data["secret"] = registered.Secret.Expose();
+                    result = data;
+                    break;
                 case "grant":
                     var resource = args[0]!["resource"]!;
                     var subject = args[0]!["subject"]!;
@@ -68,7 +75,7 @@ public sealed class TenantCases
         var info = new ProcessStartInfo("node") { WorkingDirectory = Path.GetFullPath("../../../../", AppContext.BaseDirectory), UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         info.Environment["UDIBO_TENANT_FIXTURE"] = app.Urls.Single() + "/" + key;
         var report = Path.Combine(AppContext.BaseDirectory, "TestResults", key + ".json");
-        string[] args = ["../typescript/node_modules/vitest/vitest.mjs", "run", "scripts/tenant.test.ts", "--reporter=json", "--outputFile=" + report, "-t", "(introspection|GET /api/memberships|POST /api/check)"];
+        string[] args = ["../typescript/node_modules/vitest/vitest.mjs", "run", "scripts/tenant.test.ts", "--reporter=json", "--outputFile=" + report, "-t", "(introspection|GET /api/memberships|POST /api/check|client credentials and the resource-grants API)"];
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync(ct);
@@ -78,6 +85,6 @@ public sealed class TenantCases
         await app.StopAsync(ct);
         var message = (await output.ConfigureAwait(true)) + (await errors.ConfigureAwait(true));
         Assert.True(process.ExitCode == 0, message);
-        Assert.Equal(18, (int)JsonNode.Parse(await File.ReadAllTextAsync(report, ct))!["numPassedTests"]!);
+        Assert.Equal(29, (int)JsonNode.Parse(await File.ReadAllTextAsync(report, ct))!["numPassedTests"]!);
     }
 }

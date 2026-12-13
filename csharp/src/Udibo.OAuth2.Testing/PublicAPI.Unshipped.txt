@@ -801,3 +801,4 @@ Udibo.OAuth2.Testing.FakeTenant.AddMember(string! organizationId, string! userId
 Udibo.OAuth2.Testing.FakeTenant.AddOrganization(string? slug = null, string? name = null) -> string!
 Udibo.OAuth2.Testing.FakeTenant.AddUser(System.Collections.Generic.IEnumerable<string!>! permissions, string? username = null) -> string!
 Udibo.OAuth2.Testing.FakeTenant.RegisterResourceType(string! type) -> void
+Udibo.OAuth2.Testing.FakeTenant.AddMachineClient(System.Collections.Generic.IEnumerable<string!>! scopes, System.Collections.Generic.IEnumerable<string!>! permissions, bool confidential = true) -> Udibo.OAuth2.Testing.FakeTenantClient!
