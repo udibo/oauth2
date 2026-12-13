@@ -112,6 +112,17 @@ public sealed record PasskeyServiceOptions
 }
 
 /// <summary>Register, verify and manage passkeys. Reuse the service across requests.</summary>
+/// <example>
+/// <code run="true">
+/// var site = new PasskeyRelyingParty("app.example", "Blog", ["https://app.example"]);
+/// var passkeys = new PasskeyService(new()
+/// {
+///     Store = new MemoryPasskeyStore(), Challenges = new MemoryPasskeyChallengeStore()
+/// });
+/// var start = await passkeys.StartRegistrationAsync(site, new("user-7", "alex"));
+/// if (start.Options.Count == 0) throw new InvalidOperationException();
+/// </code>
+/// </example>
 public sealed class PasskeyService
 {
     private readonly PasskeyServiceOptions options;

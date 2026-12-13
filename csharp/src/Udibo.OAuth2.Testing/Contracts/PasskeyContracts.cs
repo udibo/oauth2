@@ -8,9 +8,22 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Subject">Primary subject.</param>
 /// <param name="OtherSubject">Other subject.</param>
 /// <param name="Cleanup">Optional teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;PasskeyFixture&lt;IPasskeyStore&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in PasskeyContracts.Credentials(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record PasskeyFixture<T>(T Store, TimeProvider Clock, string Subject = "user-1", string OtherSubject = "user-2", Func<Task>? Cleanup = null);
 
 /// <summary>Portable WebAuthn persistence tests.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;PasskeyFixture&lt;IPasskeyStore&gt;&gt;&gt; create) =&gt;
+///     PasskeyContracts.Credentials(create);
+/// </code></example>
 public static class PasskeyContracts
 {
     private static ContractCase Check<T>(Func<CancellationToken, Task<PasskeyFixture<T>>> create, string tag, string rule, Func<PasskeyFixture<T>, CancellationToken, Task<bool>> run) => new(tag, rule, async ct =>

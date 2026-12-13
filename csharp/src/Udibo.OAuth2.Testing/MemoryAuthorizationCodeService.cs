@@ -5,6 +5,10 @@ using System.Text;
 namespace Udibo.OAuth2.Testing;
 
 /// <summary>Process-local test store with atomic claims. Share one instance across handles.</summary>
+/// <example><code>
+/// static MemoryAuthorizationCodeService&lt;IClient, IUser&gt; Codes(MemoryAuthorizationServer&lt;IClient, IUser&gt; issuer) =&gt;
+///     issuer.Codes;
+/// </code></example>
 public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizationCodeService<TClient, TUser>
     where TClient : class, IClient where TUser : class, IUser
 {

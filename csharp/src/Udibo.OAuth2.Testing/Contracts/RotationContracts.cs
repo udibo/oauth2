@@ -5,6 +5,10 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <summary>A rotation store handle. Dispose it when the worker finishes.</summary>
 /// <param name="Store">Refresh-capable store.</param>
 /// <param name="Close">Releases this handle's resources.</param>
+/// <example><code>
+/// static async Task CloseAsync(RotationHandle&lt;IClient, IUser&gt; handle) =&gt;
+///     await handle.DisposeAsync();
+/// </code></example>
 public sealed record RotationHandle<TClient, TUser>(IRefreshTokenStore<TClient, TUser> Store, Func<ValueTask>? Close = null) : IAsyncDisposable
     where TClient : class, IClient where TUser : class, IUser
 {
@@ -20,11 +24,24 @@ public sealed record RotationHandle<TClient, TUser>(IRefreshTokenStore<TClient, 
 /// <param name="User">Registered resource owner.</param>
 /// <param name="Clock">Store's injected time source.</param>
 /// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;RotationFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in RotationContracts.Cases(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record RotationFixture<TClient, TUser>(IRefreshTokenStore<TClient, TUser> Rotation, IAuthorizationCodeTokenStore<TClient, TUser> Codes,
     Func<CancellationToken, Task<RotationHandle<TClient, TUser>>> OpenHandle, TClient Client, TUser User, TimeProvider Clock, Func<Task>? Cleanup = null)
     where TClient : class, IClient where TUser : class, IUser;
 
 /// <summary>Shared rotation tests for stores that commit without an asynchronous gap after claiming.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;RotationFixture&lt;IClient, IUser&gt;&gt;&gt; create) =&gt;
+///     RotationContracts.Cases(create);
+/// </code></example>
 public static class RotationContracts
 {
     /// <summary>Creates isolated tests covering races, rollback, revocation and multi-handle durability.</summary>

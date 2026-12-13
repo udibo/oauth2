@@ -3,6 +3,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Testing;
 
 /// <summary>Explicit registration for a test application. Use only test credentials.</summary>
+/// <example><code>
+/// static void Register(FakeTenant tenant, FakeTenantClientOptions options) =&gt;
+///     tenant.RegisterClient(options);
+/// </code></example>
 public sealed class FakeTenantClientOptions
 {
     /// <summary>Stable test application identifier.</summary>

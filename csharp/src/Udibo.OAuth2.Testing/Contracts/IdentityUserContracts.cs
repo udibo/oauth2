@@ -4,6 +4,9 @@ using Udibo.OAuth2.Identity;
 namespace Udibo.OAuth2.Testing.Contracts;
 
 /// <summary>Transaction stages at which the fixture must simulate a reset failure.</summary>
+/// <example><code>
+/// static bool InjectFailure(ResetStep step) =&gt; step == ResetStep.Sessions;
+/// </code></example>
 public enum ResetStep
 {
     /// <summary>Updating the native credential.</summary>
@@ -18,9 +21,20 @@ public enum ResetStep
 /// <param name="Profile">Fields accepted by the store.</param>
 /// <param name="Identifier">Login identifier.</param>
 /// <param name="Email">Email address.</param>
+/// <example><code>
+/// static string Address(IdentityUserProfile profile) =&gt; profile.Email;
+/// </code></example>
 public sealed record IdentityUserProfile(JsonObject Profile, string Identifier, string Email);
 
 /// <summary>Isolated store and administrative operations for the account contract suite.</summary>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;IIdentityUserFixture&lt;IUser&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in IdentityUserContracts.Cases(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public interface IIdentityUserFixture<TUser> : IAsyncDisposable where TUser : class, IUser
 {
     /// <summary>Account store under test.</summary>
@@ -46,6 +60,11 @@ public interface IIdentityUserFixture<TUser> : IAsyncDisposable where TUser : cl
 }
 
 /// <summary>Shared account, credential, session and import contracts.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;IIdentityUserFixture&lt;IUser&gt;&gt;&gt; create) =&gt;
+///     IdentityUserContracts.Cases(create);
+/// </code></example>
 public static class IdentityUserContracts
 {
     /// <summary>Create a fresh fixture per case. Only stores implementing ILegacyCredentialStore run the two import cases.</summary>

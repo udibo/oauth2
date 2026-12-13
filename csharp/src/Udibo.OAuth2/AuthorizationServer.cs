@@ -255,6 +255,16 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
 }
 
 /// <summary>OAuth authorization endpoints operating on HTTP messages. Callers dispose the returned responses.</summary>
+/// <example>Use Udibo.OAuth2.Testing for the in-memory fixture.
+/// <code run="true">
+/// var issuer = new MemoryAuthorizationServer&lt;IClient, IUser&gt;(new());
+/// AuthorizationServer&lt;IClient, IUser&gt; server = issuer.Server;
+/// using var request = new HttpRequestMessage(HttpMethod.Get,
+///     new Uri(issuer.Issuer, "/.well-known/oauth-authorization-server"));
+/// using var response = await server.HandleMetadataRequestAsync(request);
+/// response.EnsureSuccessStatusCode();
+/// </code>
+/// </example>
 public sealed partial class AuthorizationServer<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     private readonly AuthorizationServerOptions<TClient, TUser> options;

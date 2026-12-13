@@ -8,6 +8,10 @@ using Udibo.OAuth2.Identity;
 namespace Udibo.OAuth2.AspNetCore;
 
 /// <summary>Application registration for shared identity handlers.</summary>
+/// <example><code>
+/// static IdentityRoutes&lt;IUser&gt; Resolve(IdentityRoutingOptions&lt;IUser&gt; options) =&gt;
+///     options.Routes ?? throw new InvalidOperationException("Missing routes.");
+/// </code></example>
 public sealed class IdentityRoutingOptions<TUser> where TUser : class, IUser
 {
     /// <summary>Validated routes for this user type.</summary>
@@ -15,6 +19,10 @@ public sealed class IdentityRoutingOptions<TUser> where TUser : class, IUser
 }
 
 /// <summary>Register the application's identity handlers and map them under a route group.</summary>
+/// <example><code>
+/// static void Register(IServiceCollection services, IdentityRoutes&lt;IUser&gt; instance) =&gt;
+///     services.AddUdiboOAuth2Identity(instance);
+/// </code></example>
 public static class IdentityRouting
 {
     /// <summary>Register a singleton. The service and callbacks must be safe across concurrent requests.</summary>

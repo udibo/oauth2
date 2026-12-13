@@ -8,6 +8,10 @@ using Microsoft.Extensions.Options;
 namespace Udibo.OAuth2.AspNetCore;
 
 /// <summary>Application-wide browser backend registration.</summary>
+/// <example><code>
+/// static Bff Resolve(BffRoutingOptions options) =&gt;
+///     options.Backend ?? throw new InvalidOperationException("Missing backend.");
+/// </code></example>
 public sealed class BffRoutingOptions
 {
     /// <summary>Validated browser backend shared across requests.</summary>
@@ -15,6 +19,10 @@ public sealed class BffRoutingOptions
 }
 
 /// <summary>Map a browser backend on the application origin.</summary>
+/// <example><code>
+/// static void Register(IServiceCollection services, Bff instance) =&gt;
+///     services.AddUdiboOAuth2Bff(instance);
+/// </code></example>
 public static class BffRouting
 {
     /// <summary>Register the backend once to preserve refresh coordination and shared issuer caches.</summary>

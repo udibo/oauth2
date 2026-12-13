@@ -4,9 +4,22 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <summary>Isolated persistence for one contract check.</summary>
 /// <param name="Store">Session backend.</param>
 /// <param name="Cleanup">Optional teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;ManualClock, TimeSpan?, CancellationToken, Task&lt;SessionStoreFixture&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in SessionStoreContracts.Cases(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record SessionStoreFixture(ISessionStore Store, Func<Task>? Cleanup = null);
 
 /// <summary>Portable session and refresh concurrency contracts.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;ManualClock, TimeSpan?, CancellationToken, Task&lt;SessionStoreFixture&gt;&gt; create) =&gt;
+///     SessionStoreContracts.Cases(create);
+/// </code></example>
 public static class SessionStoreContracts
 {
     /// <summary>Build checks for a backend. Enable locking for IRefreshLockStore, stateless for cookie-only stores

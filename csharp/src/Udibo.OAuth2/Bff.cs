@@ -189,6 +189,18 @@ public sealed record BffOptions
 }
 
 /// <summary>Backend for a browser application. Keep a single instance across requests and keep all credentials on the server.</summary>
+/// <example>
+/// <code run="true">
+/// var backend = new Bff(new()
+/// {
+///     Origin = new("https://app.example"), Issuer = new("https://login.example"),
+///     ClientId = "blog", Scope = Scope.Parse("openid profile"),
+///     Sessions = new MemorySessionStore(), Pending = new MemoryAuthRequestStorage(shared: true)
+/// });
+/// var next = backend.LoginContinuation("/posts");
+/// if (!next.StartsWith("/auth/login", StringComparison.Ordinal)) throw new InvalidOperationException();
+/// </code>
+/// </example>
 public sealed partial class Bff
 {
     private readonly BffOptions options;

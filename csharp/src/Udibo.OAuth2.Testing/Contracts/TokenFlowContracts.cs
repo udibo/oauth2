@@ -8,9 +8,22 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Subject">Primary subject.</param>
 /// <param name="OtherSubject">Independent subject.</param>
 /// <param name="Cleanup">Optional fixture teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;TokenFlowFixture&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in TokenFlowContracts.Cases(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record TokenFlowFixture(ITokenFlowStore Store, TimeProvider Clock, string Subject = "user-1", string OtherSubject = "user-2", Func<Task>? Cleanup = null);
 
 /// <summary>Framework-neutral contracts for the link store.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;TokenFlowFixture&gt;&gt; create) =&gt;
+///     TokenFlowContracts.Cases(create);
+/// </code></example>
 public static class TokenFlowContracts
 {
     /// <summary>Build all shared cases, each with fresh fixture state.</summary>

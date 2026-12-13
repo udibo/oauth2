@@ -1,6 +1,10 @@
 namespace Udibo.OAuth2.Testing;
 
 /// <summary>Thread-safe test fixture retaining wrapped passwords in memory. Use a password hashing service for real accounts.</summary>
+/// <example><code>
+/// static MemoryUserService&lt;IUser&gt; Users(MemoryAuthorizationServer&lt;IClient, IUser&gt; issuer) =&gt;
+///     issuer.Users;
+/// </code></example>
 public sealed class MemoryUserService<TUser> : IUserService<TUser> where TUser : class, IUser
 {
     private sealed record Entry(TUser User, string Username, Secret Password);
@@ -48,6 +52,10 @@ public sealed class MemoryUserService<TUser> : IUserService<TUser> where TUser :
 }
 
 /// <summary>Thread-safe test registration service. Clients and users must retain stable identifiers.</summary>
+/// <example><code>
+/// static MemoryClientService&lt;IClient, IUser&gt; Clients(MemoryAuthorizationServer&lt;IClient, IUser&gt; issuer) =&gt;
+///     issuer.Clients;
+/// </code></example>
 public sealed class MemoryClientService<TClient, TUser> : IClientService<TClient, TUser>
     where TClient : class, IClient where TUser : class, IUser
 {

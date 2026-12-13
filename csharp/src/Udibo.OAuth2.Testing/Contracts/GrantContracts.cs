@@ -4,6 +4,11 @@ using System.Text.Json;
 namespace Udibo.OAuth2.Testing.Contracts;
 
 /// <summary>Token endpoint replay and contention cases using the real authorization server.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;ClaimBarrier, CancellationToken, Task&lt;ExchangeFixture&lt;IClient, IUser, IAuthorizationCodeService&lt;IClient, IUser&gt;, IAuthorizationCodeTokenStore&lt;IClient, IUser&gt;&gt;&gt;&gt; create) =&gt;
+///     GrantContracts.Codes(create);
+/// </code></example>
 public static class GrantContracts
 {
     /// <summary>Use a registered public client supporting authorization_code, a registered user and a code store instrumented at the claim.</summary>

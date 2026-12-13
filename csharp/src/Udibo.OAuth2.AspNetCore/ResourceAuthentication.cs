@@ -12,6 +12,10 @@ using Microsoft.Extensions.Options;
 namespace Udibo.OAuth2.AspNetCore;
 
 /// <summary>Settings for an ASP.NET Core resource server authentication scheme.</summary>
+/// <example><code>
+/// static ResourceServer&lt;IClient, IUser&gt; Resolve(ResourceAuthenticationOptions&lt;IClient, IUser&gt; options) =&gt;
+///     options.Server ?? throw new InvalidOperationException("Missing server.");
+/// </code></example>
 public sealed class ResourceAuthenticationOptions<TClient, TUser> : AuthenticationSchemeOptions where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Server used for authentication and challenges. Supply a thread-safe instance.</summary>
@@ -19,6 +23,10 @@ public sealed class ResourceAuthenticationOptions<TClient, TUser> : Authenticati
 }
 
 /// <summary>Authentication and authorization for APIs protected by Udibo.OAuth2.</summary>
+/// <example><code>
+/// static void Register(IServiceCollection services, ResourceServer&lt;IClient, IUser&gt; instance) =&gt;
+///     services.AddAuthentication().AddUdiboOAuth2ResourceServer(instance);
+/// </code></example>
 public static class ResourceAuthentication
 {
     /// <summary>Default authentication scheme for resource requests.</summary>

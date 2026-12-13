@@ -86,6 +86,24 @@ public sealed class AuthorizationRedirect
 }
 
 /// <summary>A session-scoped OAuth client with issuer validation and S256 proof keys.</summary>
+/// <example>Use Udibo.OAuth2.Testing for the in-memory fixture.
+/// <code run="true">
+/// using var tenant = new FakeTenant();
+/// using var http = tenant.CreateHttpClient();
+/// var callback = new Uri("https://app.example/callback");
+/// var app = tenant.AddClient(callback, confidential: false);
+/// tenant.SignInAs(tenant.AddUser(["posts:read"]));
+/// var client = new DirectClient(new()
+/// {
+///     Issuer = tenant.Issuer, ClientId = app.Id, RedirectUri = callback,
+///     Scope = Scope.Parse("openid"), TrustedHttpClient = http
+/// });
+/// var login = await client.LoginAsync();
+/// using var browser = await http.GetAsync(login.Url);
+/// var result = await client.HandleAuthorizationCallbackAsync(browser.Headers.Location!);
+/// if (result.Tokens.IdToken is null) throw new InvalidOperationException();
+/// </code>
+/// </example>
 public sealed partial class DirectClient
 {
     private static readonly HashSet<string> Owned = new(StringComparer.OrdinalIgnoreCase)

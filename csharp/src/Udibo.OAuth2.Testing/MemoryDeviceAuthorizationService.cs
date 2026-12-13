@@ -5,6 +5,10 @@ using System.Text;
 namespace Udibo.OAuth2.Testing;
 
 /// <summary>Process-local device authorization fixture with atomic decisions and claims across handles.</summary>
+/// <example><code>
+/// static MemoryDeviceAuthorizationService&lt;IClient, IUser&gt; Devices(MemoryAuthorizationServer&lt;IClient, IUser&gt; issuer) =&gt;
+///     issuer.Devices;
+/// </code></example>
 public sealed class MemoryDeviceAuthorizationService<TClient, TUser> : IDeviceAuthorizationService<TClient, TUser>
     where TClient : class, IClient where TUser : class, IUser
 {

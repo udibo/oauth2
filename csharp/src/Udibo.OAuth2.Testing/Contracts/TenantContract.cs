@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2.Testing.Contracts
 {
     /// <summary>Seeding operations for the shared tenant suite. Use an isolated test instance. The caller owns the fixture.</summary>
+    /// <example><code>
+    /// static HttpClient Connect(ITenantContractFixture fixture) =&gt; fixture.CreateHttpClient();
+    /// </code></example>
     public interface ITenantContractFixture
     {
         /// <summary>Origin used for discovery and API requests.</summary>

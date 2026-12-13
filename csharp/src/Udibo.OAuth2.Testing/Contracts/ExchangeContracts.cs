@@ -6,6 +6,10 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Service">Code or device authorization service.</param>
 /// <param name="Store">Store that claims records from this service.</param>
 /// <param name="Close">Releases resources when the worker closes.</param>
+/// <example><code>
+/// static async Task CloseAsync(ExchangeHandle&lt;IAuthorizationCodeService&lt;IClient, IUser&gt;, IAuthorizationCodeTokenStore&lt;IClient, IUser&gt;&gt; handle) =&gt;
+///     await handle.DisposeAsync();
+/// </code></example>
 public sealed record ExchangeHandle<TService, TStore>(TService Service, TStore Store, Func<ValueTask>? Close = null) : IAsyncDisposable
     where TService : class where TStore : class
 {
@@ -19,11 +23,24 @@ public sealed record ExchangeHandle<TService, TStore>(TService Service, TStore S
 /// <param name="Client">Registered client.</param>
 /// <param name="User">Approving user.</param>
 /// <param name="Clock">Injected clock.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;ExchangeFixture&lt;IClient, IUser, IAuthorizationCodeService&lt;IClient, IUser&gt;, IAuthorizationCodeTokenStore&lt;IClient, IUser&gt;&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in ExchangeContracts.Codes(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record ExchangeFixture<TClient, TUser, TService, TStore>(ExchangeHandle<TService, TStore> Primary,
     Func<CancellationToken, Task<ExchangeHandle<TService, TStore>>> OpenHandle, TClient Client, TUser User, TimeProvider Clock)
     where TClient : class, IClient where TUser : class, IUser where TService : class where TStore : class, ITokenStore<TClient, TUser>;
 
 /// <summary>Code exchange contracts for stores with no asynchronous gap between claim and insert.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;ExchangeFixture&lt;IClient, IUser, IAuthorizationCodeService&lt;IClient, IUser&gt;, IAuthorizationCodeTokenStore&lt;IClient, IUser&gt;&gt;&gt;&gt; create) =&gt;
+///     ExchangeContracts.Codes(create);
+/// </code></example>
 public static class ExchangeContracts
 {
     /// <summary>Checks claims, replay indexes and multi-worker exchanges for authorization codes.</summary>

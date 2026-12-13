@@ -2,6 +2,11 @@ namespace Udibo.OAuth2.Testing.Contracts;
 
 /// <summary>Test hook for stores with an asynchronous gap after acquiring the exclusive claim.
 /// Pass the supplied barrier to each worker in an isolated contract fixture.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;ClaimBarrier, CancellationToken, Task&lt;ExchangeFixture&lt;IClient, IUser, IAuthorizationCodeService&lt;IClient, IUser&gt;, IAuthorizationCodeTokenStore&lt;IClient, IUser&gt;&gt;&gt;&gt; create) =&gt;
+///     GrantContracts.Codes(create);
+/// </code></example>
 public sealed class ClaimBarrier
 {
     private readonly TaskCompletionSource reached = new(TaskCreationOptions.RunContinuationsAsynchronously);

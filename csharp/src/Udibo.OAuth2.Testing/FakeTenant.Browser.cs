@@ -1,5 +1,8 @@
 namespace Udibo.OAuth2.Testing;
 
+/// <example><code>
+/// static void Prepare(FakeTenant tenant) =&gt; tenant.SignInAs(tenant.AddUser(["posts:read"]));
+/// </code></example>
 public sealed partial class FakeTenant
 {
     private const string CookieName = "fake_tenant_session";

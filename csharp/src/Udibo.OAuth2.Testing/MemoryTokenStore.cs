@@ -6,6 +6,10 @@ namespace Udibo.OAuth2.Testing;
 
 /// <summary>In-process token fixture. Handles share one commit lock and immutable snapshots.
 /// Credentials are indexed by digest. A refresh lookup cannot reconstruct the access secret.</summary>
+/// <example><code>
+/// static MemoryTokenStore&lt;IClient, IUser&gt; Tokens(MemoryAuthorizationServer&lt;IClient, IUser&gt; issuer) =&gt;
+///     issuer.Tokens;
+/// </code></example>
 public sealed class MemoryTokenStore<TClient, TUser> : IRefreshTokenStore<TClient, TUser>, IAuthorizationCodeTokenStore<TClient, TUser>, IDeviceCodeTokenStore<TClient, TUser>
     where TClient : class, IClient where TUser : class, IUser
 {

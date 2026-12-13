@@ -5,9 +5,22 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Store">Storage under test.</param>
 /// <param name="Clock">Time provider used by the service.</param>
 /// <param name="Cleanup">Optional teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;OtpFixture&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in OtpContracts.Cases(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record OtpFixture(IOtpStore Store, TimeProvider Clock, Func<Task>? Cleanup = null);
 
 /// <summary>Reusable email code contracts for single and multiple active records.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;OtpFixture&gt;&gt; create) =&gt;
+///     OtpContracts.Cases(create);
+/// </code></example>
 public static class OtpContracts
 {
     /// <summary>Set oneActiveCode when insertion atomically replaces the previous code for a pair.</summary>
