@@ -34,6 +34,10 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: 24
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        if: matrix.php == '8.4' && matrix.dependencies == 'highest'
+        with:
+          package_json_file: typescript/package.json
       - run: bash scripts/http-error.sh
       - run: composer validate --strict
       - name: Resolve dependencies for this PHP version
@@ -64,6 +68,8 @@ jobs:
           vendor/bin/composer-require-checker check
           vendor/bin/composer-unused
           node scripts/export-map.ts --check
+          (cd ../typescript && pnpm install --frozen-lockfile)
+          node scripts/jws-interop.ts
           php scripts/errors.php
           php scripts/check-secrets.php
           php scripts/inventory.php

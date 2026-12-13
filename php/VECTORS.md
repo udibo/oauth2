@@ -15,7 +15,14 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `scope.json`
 - `text.json`
 - `seal.json`
+- `jws.json`
+- `jwk-thumbprint.json`
+- `pbkdf2.json`
+- `phc.json`
+- `totp.json`
+- `recovery-codes.json`
 - `scope.yaml`
+- `expiry.yaml`
 
 ## Pending or partially covered under [#688](https://github.com/udibo/oauth2/issues/688)
 
@@ -25,7 +32,6 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `endpoints.yaml`
 - `errors.yaml`
 - `exchange.yaml`
-- `expiry.yaml`
 - `identity.yaml`
 - `metadata.yaml`
 - `passkeys.yaml`
@@ -35,12 +41,6 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `bff-cookie-header.json`
 - `bff-proxy-url.json`
 - `bff-session-cookie.json`
-- `jwk-thumbprint.json`
-- `jws.json`
 - `legacy-password-hashes.json`
 - `passkey-authenticator-data.json`
 - `passkey-ceremonies.json`
-- `pbkdf2.json`
-- `phc.json`
-- `recovery-codes.json`
-- `totp.json`

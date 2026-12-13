@@ -6,6 +6,13 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  SigningKey: "Crypto\\SigningKey", importSigningKeyJwk: "Crypto\\SigningKey::__construct",
+  signJwt: "Crypto\\SigningKey::sign", verifyJwt: "Crypto\\VerificationKey::verify",
+  hashPassword: "Crypto\\Password::hash", verifyPassword: "Crypto\\Password::verify",
+  parsePhc: "Crypto\\Password::parsePhc", decodeTotpSecret: "Crypto\\Totp::decode",
+  generateTotpCode: "Crypto\\Totp::code", verifyTotpCode: "Crypto\\Totp::verify",
+  hashRecoveryCode: "Crypto\\RecoveryCode::hash", normalizeRecoveryCode: "Crypto\\RecoveryCode::normalize",
+  verifyRecoveryCode: "Crypto\\RecoveryCode::verify",
   Scope: "Scope", Secret: "Secret", SECRET_PLACEHOLDER: "Secret::PLACEHOLDER",
   ManualClock: "Testing\\ManualClock", BasicAuth: "BasicAuth",
   encodeBasicAuth: "BasicAuth::encode", tryParseBasicAuth: "BasicAuth::parse",
