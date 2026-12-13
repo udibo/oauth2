@@ -381,6 +381,11 @@ identity("StartPasskeyAuthenticationOptions PasskeyAuthenticationOptions", "Pass
 identity("FinishPasskeyRegistrationOptions PasskeyRegistration PasskeyRegistrationResponse PasskeyRegistrationFailureReason", "PasskeyService#finish_registration", "Browser response and result");
 identity("FinishPasskeyAuthenticationOptions PasskeyAuthenticationResponse PasskeyVerification PasskeyVerifyFailureReason", "PasskeyService#finish_authentication", "Browser response and result");
 identity("PhcHash", "LegacyVerifier.parse_phc", "Parsed hash");
+identity("findLegacyVerifier", "LegacyVerifier.find", "First verifier recognizing the stored format");
+identity("Pbkdf2VerifierOptions", "Service.new", "The legacy_verifiers hash key supplies the upgrade event id");
+identity("LockoutFailureResult", "Lockout#reserve_attempt", "Count, deadline and lock transition");
+identity("SignInFailureReason", "Service#sign_in", "Reason in the sign_in.failed event");
+identity("ReplaceCredentialBinding", "Service.new", "Expected imported credential passed to replace_credential as legacy:");
 identity("verifyLegacyPassword", "LegacyVerifier#matches?", "Verifier instance");
 identity("ListableSessionService", "_ListableSessionService", "RBS protocol");
 identity("RevocableSessionService", "_RevocableSessionService", "RBS protocol");

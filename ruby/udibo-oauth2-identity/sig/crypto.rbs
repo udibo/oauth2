@@ -16,7 +16,14 @@ module Udibo::OAuth2::Identity
   end
   class PasswordNotChecked < StandardError
   end
+  interface _LegacyVerifier
+    def recognizes?: (secret) -> bool
+    def matches?: (secret, secret) -> bool
+  end
   class LegacyVerifier
+    BCRYPT: Regexp
+    def self.find: (Hash[String, _LegacyVerifier], secret) -> [String, _LegacyVerifier]?
+    def recognizes?: (secret) -> bool
     @format: Symbol
     @slots: SizedQueue[bool]
     def initialize: (Symbol, ?max_concurrent: Integer) -> void
@@ -29,6 +36,7 @@ module Udibo::OAuth2::Identity
     def argon: (String, String) -> bool
     def scrypt: (String, String) -> bool
     def pbkdf2: (String, String) -> bool
+    def pbkdf2_parameters: (String) -> [String, Integer, String, String]
     def parse_pbkdf2: (String) -> [String, Integer, String, String]
   end
   class Totp

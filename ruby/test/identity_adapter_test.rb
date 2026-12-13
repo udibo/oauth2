@@ -68,9 +68,32 @@ class IdentityAdapterTest < Minitest::Test
     assert_equal 1, lockout.status(user.id)[:failures]
   end
 
+  def test_first_recognizer_owns_the_import
+    @users.insert(@profile, nil, Secret.new("imported"))
+    broken = Object.new
+    def broken.recognizes?(*)
+      raise IOError
+    end
+    owner = Object.new
+    def owner.recognizes?(*) = true
+
+    def owner.matches?(*)
+      raise IOError
+    end
+    later = Object.new
+    def later.recognizes?(*)
+      raise Minitest::Assertion, "must stop at the first recognizer"
+    end
+    login = service(legacy_verifiers: { "broken" => broken, "owner" => owner, "later" => later })
+
+    assert_nil login.sign_in(identifier: "sam", password: @password)
+  end
+
   def test_import_capacity_exception_releases_reservation
     user = @users.insert(@profile, nil, Secret.new("imported"))
     verifier = Object.new
+    def verifier.recognizes?(*) = true
+
     def verifier.matches?(*)
       raise Id::PasswordNotChecked
     end

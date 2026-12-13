@@ -25,3 +25,9 @@ Limit concurrent expensive checks and monitor the count of remaining
 imports. A capacity failure means the password was not checked. Do not
 count it as a wrong password. Require a reset for unsupported formats,
 then remove the legacy dependency when migration is complete.
+
+Use the hash key as the verifier id in upgrade events. The service checks
+`recognizes?(stored)` in insertion order and calls `matches?(password, stored)`
+only on the first matching adapter. A rejection ends the attempt. A busy
+adapter can raise `Udibo::OAuth2::Identity::PasswordNotChecked` to release
+the reserved lockout attempt.

@@ -377,7 +377,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity` | `IdentityServiceOptions` | `Udibo::OAuth2::Identity::MailService.new` (Keywords and delivery callback) |
 | `@udibo/oauth2/identity` | `IdentityUser` | `Udibo::OAuth2::Identity::Service#sign_up` (Profile record) |
 | `@udibo/oauth2/identity` | `IdentityUserStore` | `Udibo::OAuth2::Identity::Service.new` (Application services and event callback) |
-| `@udibo/oauth2/identity` | `ReplaceCredentialBinding` | Pending |
+| `@udibo/oauth2/identity` | `ReplaceCredentialBinding` | `Udibo::OAuth2::Identity::Service.new` (Expected imported credential passed to replace_credential as legacy:) |
 | `@udibo/oauth2/identity` | `UnlockAccountResult` | `Udibo::OAuth2::Identity::MailService#unlock_account` (Result) |
 | `@udibo/oauth2/identity` | `VerifyEmailInput` | `Udibo::OAuth2::Identity::MailService#verify_email` (Arguments and result) |
 | `@udibo/oauth2/identity` | `VerifyEmailResult` | `Udibo::OAuth2::Identity::MailService#verify_email` (Arguments and result) |
@@ -394,7 +394,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity` | `DefaultAccountLockout` | `Udibo::OAuth2::Identity::Lockout` |
 | `@udibo/oauth2/identity` | `AccountLockout` | `Udibo::OAuth2::Identity::Lockout` (Lockout service) |
 | `@udibo/oauth2/identity` | `AccountLockoutOptions` | `Udibo::OAuth2::Identity::Lockout.new` (Keywords) |
-| `@udibo/oauth2/identity` | `LockoutFailureResult` | Pending |
+| `@udibo/oauth2/identity` | `LockoutFailureResult` | `Udibo::OAuth2::Identity::Lockout#reserve_attempt` (Count, deadline and lock transition) |
 | `@udibo/oauth2/identity` | `LockoutRecord` | `Udibo::OAuth2::Identity::MemoryLockoutStore#get` (Store protocol and record) |
 | `@udibo/oauth2/identity` | `LockoutStatus` | `Udibo::OAuth2::Identity::Lockout#status` (Result) |
 | `@udibo/oauth2/identity` | `LockoutStore` | `Udibo::OAuth2::Identity::MemoryLockoutStore#get` (Store protocol and record) |
@@ -403,7 +403,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity` | `IdentityEvent` | `Udibo::OAuth2::Identity::Service.new` (Application services and event callback) |
 | `@udibo/oauth2/identity` | `IdentityEventHook` | `Udibo::OAuth2::Identity::Service.new` (Application services and event callback) |
 | `@udibo/oauth2/identity` | `SignInCodeFailureReason` | `Udibo::OAuth2::Identity::MailService#verify_sign_in_code` (Failure reason in the sign-in event) |
-| `@udibo/oauth2/identity` | `SignInFailureReason` | Pending |
+| `@udibo/oauth2/identity` | `SignInFailureReason` | `Udibo::OAuth2::Identity::Service#sign_in` (Reason in the sign_in.failed event) |
 | `@udibo/oauth2/identity` | `IdentityError` | `Udibo::OAuth2::Identity::Error` |
 | `@udibo/oauth2/identity` | `IdentityErrorCode` | `Udibo::OAuth2::Identity::Error#code` (Error code) |
 | `@udibo/oauth2/identity` | `IdentityErrorOptions` | `Udibo::OAuth2::Identity::Error.new` (Exception arguments) |
@@ -538,11 +538,11 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/passkeys` | `StartPasskeyRegistrationOptions` | `Udibo::OAuth2::Identity::PasskeyService#start_registration` (User keywords and browser options) |
 | `@udibo/oauth2/identity/migration` | `LegacyPasswordVerifier` | `Udibo::OAuth2::Identity::LegacyVerifier` |
 | `@udibo/oauth2/identity/migration` | `PasswordNotCheckedError` | `Udibo::OAuth2::Identity::PasswordNotChecked` |
-| `@udibo/oauth2/identity/migration` | `findLegacyVerifier` | Pending |
+| `@udibo/oauth2/identity/migration` | `findLegacyVerifier` | `Udibo::OAuth2::Identity::LegacyVerifier.find` (First verifier recognizing the stored format) |
 | `@udibo/oauth2/identity/migration` | `verifyLegacyPassword` | `Udibo::OAuth2::Identity::LegacyVerifier#matches?` (Verifier instance) |
 | `@udibo/oauth2/identity/migration` | `PhcHash` | `Udibo::OAuth2::Identity::LegacyVerifier.parse_phc` (Parsed hash) |
 | `@udibo/oauth2/identity/migration` | `parsePhc` | `Udibo::OAuth2::Identity::LegacyVerifier.parse_phc` |
-| `@udibo/oauth2/identity/migration` | `Pbkdf2VerifierOptions` | Pending |
+| `@udibo/oauth2/identity/migration` | `Pbkdf2VerifierOptions` | `Udibo::OAuth2::Identity::Service.new` (The legacy_verifiers hash key supplies the upgrade event id) |
 | `@udibo/oauth2/identity/migration` | `pbkdf2Verifier` | `Udibo::OAuth2::Identity::LegacyVerifier.new` |
 | `@udibo/oauth2/hono/resource-server` | `HonoResourceServerConstructor` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
 | `@udibo/oauth2/hono/resource-server` | `HonoResourceServer` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
