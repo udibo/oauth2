@@ -15,10 +15,7 @@ $clock = new ManualClock(new DateTimeImmutable());
 $limits = new DefaultRateLimiter(new MemoryRateLimitStore());
 $keys = new PasskeyService(new MemoryPasskeyStore(), new MemoryPasskeyChallengeStore($clock), $clock, rateLimiter: $limits);
 $rp = new PasskeyRelyingParty('app.example', 'Reports', ['https://app.example']);
-if (!$limits->check('registration:42')->allowed) {
-    throw new RuntimeException('Try again later');
-}
-$start = $keys->startRegistration($rp, new PasskeyUser('42', 'alice'));
+$start = $keys->startRegistration($rp, new PasskeyUser('42', 'alice'), rateLimitKey: 'registration:42');
 assert(isset($start->options['challenge']));
 ```
 

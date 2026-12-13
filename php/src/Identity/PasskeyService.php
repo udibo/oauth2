@@ -87,11 +87,24 @@ final readonly class PasskeyService
         $this->challenges->put($id->expose(), new PasskeyChallenge($challenge, $kind, $rp->id, $this->clock->now()->modify('+' . $this->challengeTtlMs . ' milliseconds'), $userId));
         return [$id,$challenge];
     }
+    private function admitStart(?string $rateLimitKey, ?string $userId): void
+    {
+        if ($rateLimitKey === null) {
+            return;
+        }
+        if ($this->rateLimiter === null || $rateLimitKey === '') {
+            throw new \InvalidArgumentException('A start key requires a limiter and a nonempty caller identifier');
+        }
+        $this->throttle($this->rateLimiter, 'passkey:start:' . $rateLimitKey, $userId, null);
+    }
+
     /** Issue resident credential creation options for a signed-in account.
+     * @param string|null $rateLimitKey Trusted caller key for the configured limiter's separate start window.
      * @return PasskeyCeremony<array{challenge:string,timeout:int,rp:array{id:string,name:string},user:array{id:string,name:string,displayName:string},pubKeyCredParams:list<array{alg:int,type:string}>,attestation:string,excludeCredentials:list<array{id:string,type:string,transports:list<string>}>,authenticatorSelection:array{residentKey:string,requireResidentKey:bool,userVerification:string},extensions:array{credProps:bool},hints:array{}}>
      */
-    public function startRegistration(PasskeyRelyingParty $relyingParty, PasskeyUser $user): PasskeyCeremony
+    public function startRegistration(PasskeyRelyingParty $relyingParty, PasskeyUser $user, ?string $rateLimitKey = null): PasskeyCeremony
     {
+        $this->admitStart($rateLimitKey, $user->id);
         $existing = $this->store->listPasskeys($user->id);
         if (count($existing) >= $this->maxPasskeysPerUser) {
             throw new IdentityError(IdentityErrorCode::PasskeyLimitReached);
@@ -113,10 +126,12 @@ final readonly class PasskeyService
         ]);
     }
     /** Omit the user ID for a discoverable sign-in.
+     * @param string|null $rateLimitKey Trusted caller key for the configured limiter's separate start window.
      * @return PasskeyCeremony<array{rpId:string,userVerification:string,challenge:string,timeout:int,allowCredentials?:list<array{id:string,type:string,transports:list<string>}>}>
      */
-    public function startAuthentication(PasskeyRelyingParty $relyingParty, ?string $userId = null): PasskeyCeremony
+    public function startAuthentication(PasskeyRelyingParty $relyingParty, ?string $userId = null, ?string $rateLimitKey = null): PasskeyCeremony
     {
+        $this->admitStart($rateLimitKey, $userId);
         $options = ['rpId' => $relyingParty->id,'userVerification' => $this->userVerification->value];
         if ($userId !== null) {
             $keys = $this->store->listPasskeys($userId, $relyingParty->id);

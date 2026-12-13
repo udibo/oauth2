@@ -709,3 +709,8 @@ and validation. The metadata test evaluates the full condition matrix in
   are RS256 and ES256. An advertised list can only narrow the selection.
   Opting into ML-DSA requires native support at construction. Cache only
   public key material, including the AKP public bytes.
+- Rules 20 and 26. PasskeyService accepts a trusted rateLimitKey at
+  registration and sign-in start, using a window distinct from assertion
+  checks. Applications supply the caller identity at their HTTP boundary.
+  Like the Go handler the memory store caps live challenges at 10,000,
+  reclaims expired entries when full and rejects overflow.
