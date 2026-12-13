@@ -1683,3 +1683,63 @@ static Udibo.OAuth2.Pkce.Verify(Udibo.OAuth2.Secret! verifier, string! challenge
 Udibo.OAuth2.DirectClient.IntrospectAsync(Udibo.OAuth2.Secret! token, Udibo.OAuth2.TokenTypeHint? tokenTypeHint = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!
 Udibo.OAuth2.DirectClient.GetUserInfoAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!
 Udibo.OAuth2.DirectClient.VerifyIdTokenAsync(Udibo.OAuth2.Secret! idToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!
+Udibo.OAuth2.ClientTokenSizeOptions
+Udibo.OAuth2.ClientTokenSizeOptions.<Clone>$() -> Udibo.OAuth2.ClientTokenSizeOptions!
+Udibo.OAuth2.ClientTokenSizeOptions.AccessTokenClaims.get -> System.Text.Json.Nodes.JsonObject?
+Udibo.OAuth2.ClientTokenSizeOptions.AccessTokenClaims.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.Audience.get -> string?
+Udibo.OAuth2.ClientTokenSizeOptions.Audience.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.ClientTokenSizeOptions() -> void
+Udibo.OAuth2.ClientTokenSizeOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.ClientTokenSizeOptions.Clock.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.Equals(Udibo.OAuth2.ClientTokenSizeOptions? other) -> bool
+Udibo.OAuth2.ClientTokenSizeOptions.IdTokenClaims.get -> System.Text.Json.Nodes.JsonObject?
+Udibo.OAuth2.ClientTokenSizeOptions.IdTokenClaims.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.IncludeIdToken.get -> bool
+Udibo.OAuth2.ClientTokenSizeOptions.IncludeIdToken.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.Issuer.get -> System.Uri!
+Udibo.OAuth2.ClientTokenSizeOptions.Issuer.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.MaxAccessTokenBytes.get -> int
+Udibo.OAuth2.ClientTokenSizeOptions.MaxAccessTokenBytes.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.MaxIdTokenBytes.get -> int
+Udibo.OAuth2.ClientTokenSizeOptions.MaxIdTokenBytes.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.ClientTokenSizeOptions.Scope.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.SigningKeys.get -> Udibo.OAuth2.SigningKeys!
+Udibo.OAuth2.ClientTokenSizeOptions.SigningKeys.init -> void
+Udibo.OAuth2.ClientTokenSizeOptions.Subject.get -> string?
+Udibo.OAuth2.ClientTokenSizeOptions.Subject.init -> void
+Udibo.OAuth2.ClientTokenSizes
+Udibo.OAuth2.ClientTokenSizes.<Clone>$() -> Udibo.OAuth2.ClientTokenSizes!
+Udibo.OAuth2.ClientTokenSizes.AccessToken.get -> Udibo.OAuth2.TokenSize?
+Udibo.OAuth2.ClientTokenSizes.AccessToken.init -> void
+Udibo.OAuth2.ClientTokenSizes.ClientTokenSizes(Udibo.OAuth2.TokenSize? IdToken, Udibo.OAuth2.TokenSize? AccessToken) -> void
+Udibo.OAuth2.ClientTokenSizes.Deconstruct(out Udibo.OAuth2.TokenSize? IdToken, out Udibo.OAuth2.TokenSize? AccessToken) -> void
+Udibo.OAuth2.ClientTokenSizes.Equals(Udibo.OAuth2.ClientTokenSizes? other) -> bool
+Udibo.OAuth2.ClientTokenSizes.IdToken.get -> Udibo.OAuth2.TokenSize?
+Udibo.OAuth2.ClientTokenSizes.IdToken.init -> void
+Udibo.OAuth2.TokenSize
+Udibo.OAuth2.TokenSize.<Clone>$() -> Udibo.OAuth2.TokenSize!
+Udibo.OAuth2.TokenSize.Algorithm.get -> string!
+Udibo.OAuth2.TokenSize.Algorithm.init -> void
+Udibo.OAuth2.TokenSize.Bytes.get -> int
+Udibo.OAuth2.TokenSize.Bytes.init -> void
+Udibo.OAuth2.TokenSize.Deconstruct(out string! Algorithm, out int Bytes) -> void
+Udibo.OAuth2.TokenSize.Equals(Udibo.OAuth2.TokenSize? other) -> bool
+Udibo.OAuth2.TokenSize.TokenSize(string! Algorithm, int Bytes) -> void
+override Udibo.OAuth2.ClientTokenSizeOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.ClientTokenSizeOptions.GetHashCode() -> int
+override Udibo.OAuth2.ClientTokenSizeOptions.ToString() -> string!
+override Udibo.OAuth2.ClientTokenSizes.Equals(object? obj) -> bool
+override Udibo.OAuth2.ClientTokenSizes.GetHashCode() -> int
+override Udibo.OAuth2.ClientTokenSizes.ToString() -> string!
+override Udibo.OAuth2.TokenSize.Equals(object? obj) -> bool
+override Udibo.OAuth2.TokenSize.GetHashCode() -> int
+override Udibo.OAuth2.TokenSize.ToString() -> string!
+static Udibo.OAuth2.ClientTokenSizeOptions.operator !=(Udibo.OAuth2.ClientTokenSizeOptions? left, Udibo.OAuth2.ClientTokenSizeOptions? right) -> bool
+static Udibo.OAuth2.ClientTokenSizeOptions.operator ==(Udibo.OAuth2.ClientTokenSizeOptions? left, Udibo.OAuth2.ClientTokenSizeOptions? right) -> bool
+static Udibo.OAuth2.ClientTokenSizes.Check(Udibo.OAuth2.IClient! client, Udibo.OAuth2.ClientTokenSizeOptions! options) -> Udibo.OAuth2.ClientTokenSizes!
+static Udibo.OAuth2.ClientTokenSizes.operator !=(Udibo.OAuth2.ClientTokenSizes? left, Udibo.OAuth2.ClientTokenSizes? right) -> bool
+static Udibo.OAuth2.ClientTokenSizes.operator ==(Udibo.OAuth2.ClientTokenSizes? left, Udibo.OAuth2.ClientTokenSizes? right) -> bool
+static Udibo.OAuth2.TokenSize.operator !=(Udibo.OAuth2.TokenSize? left, Udibo.OAuth2.TokenSize? right) -> bool
+static Udibo.OAuth2.TokenSize.operator ==(Udibo.OAuth2.TokenSize? left, Udibo.OAuth2.TokenSize? right) -> bool

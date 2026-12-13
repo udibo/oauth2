@@ -9,6 +9,58 @@ namespace Udibo.OAuth2.Tests;
 public sealed class SigningKeyConfiguration
 {
     private sealed record App(string Id) : IClient;
+    private sealed record Registration(string Id, AccessTokenFormat AccessTokenFormat) : IClient
+    {
+        public SigningAlgorithm? IdTokenSignedResponseAlgorithm => SigningAlgorithm.RS256;
+    }
+
+    [Fact]
+    public void EstimatesMatchPlatformSignaturesAndRespectInclusiveLimits()
+    {
+        var registration = new Registration("app", AccessTokenFormat.Jwt);
+        var ec = SigningKey.Generate();
+        var rsa = SigningKey.Generate(SigningAlgorithm.RS256);
+        var options = new ClientTokenSizeOptions
+        {
+            Issuer = new("https://issuer.example"),
+            SigningKeys = new([ec, rsa]),
+            Scope = Scope.Parse("read"),
+            Clock = new ManualClock(DateTimeOffset.UnixEpoch),
+            IdTokenClaims = new() { ["sub"] = "person", ["name"] = "René" }
+        };
+        var sizes = ClientTokenSizes.Check(registration, options);
+        var id = Assert.IsType<TokenSize>(sizes.IdToken);
+        var access = Assert.IsType<TokenSize>(sizes.AccessToken);
+        Assert.Equal("ES256", access.Algorithm);
+        Assert.Equal("RS256", id.Algorithm);
+        var claims = new JsonObject
+        {
+            ["iss"] = "https://issuer.example",
+            ["sub"] = "person",
+            ["aud"] = "app",
+            ["name"] = "René",
+            ["nonce"] = new string('x', 43),
+            ["auth_time"] = 0,
+            ["iat"] = 0,
+            ["exp"] = 3600
+        };
+        Assert.Equal(rsa.Sign(claims, "JWT").Expose().Length, id.Bytes);
+        Assert.Equal(ec.Sign(claims, "at+jwt").Expose().Length, ec.CompactLength(claims, "at+jwt"));
+        Assert.Equal(2, options.IdTokenClaims.Count);
+        var mixed = new JsonObject(new JsonNodeOptions { PropertyNameCaseInsensitive = true }) { ["SUB"] = "distinct" };
+        var withExtra = ClientTokenSizes.Check(registration, options with { Subject = "person", IdTokenClaims = mixed });
+        var ordinal = new JsonObject { ["SUB"] = "distinct", ["sub"] = "person" };
+        Assert.Equal(ClientTokenSizes.Check(registration, options with { Subject = "person", IdTokenClaims = ordinal }), withExtra);
+        var missing = Assert.Throws<InvalidOperationException>(() => ClientTokenSizes.Check(registration, options with { SigningKeys = new([ec]) }));
+        Assert.Contains("RS256", missing.Message, StringComparison.Ordinal);
+        Assert.Equal(sizes, ClientTokenSizes.Check(registration, options with { MaxIdTokenBytes = id.Bytes, MaxAccessTokenBytes = access.Bytes }));
+        Assert.Throws<InvalidOperationException>(() => ClientTokenSizes.Check(registration, options with { MaxIdTokenBytes = id.Bytes - 1 }));
+        Assert.Throws<InvalidOperationException>(() => ClientTokenSizes.Check(registration, options with { MaxAccessTokenBytes = access.Bytes - 1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ClientTokenSizes.Check(registration, options with { MaxAccessTokenBytes = 0 }));
+        var opaque = registration with { AccessTokenFormat = AccessTokenFormat.Opaque };
+        Assert.Equal(new ClientTokenSizes(null, null), ClientTokenSizes.Check(opaque, options with { IncludeIdToken = false }));
+    }
+
     private sealed record Person(string Id) : IUser;
     [Fact]
     public async Task InvalidUtf16AndTokenBudget()
@@ -52,6 +104,7 @@ public sealed class SigningKeyConfiguration
             Assert.Throws<OAuth2Exception>(() => keys.Select(alg));
             if (!MLDsa.IsSupported) { Assert.Throws<PlatformNotSupportedException>(() => SigningKey.Generate(alg)); continue; }
             var ml = SigningKey.Generate(alg);
+            Assert.Equal(ml.Sign([], "JWT").Expose().Length, ml.CompactLength([], "JWT"));
             Assert.Same(ml, new SigningKeys([ml]).Select(alg));
         }
     }

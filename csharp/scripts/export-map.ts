@@ -549,6 +549,10 @@ for (const [name, type] of Object.entries({
 })) mapped.set(name, type);
 members.set("IntrospectionResult", "DirectClient.IntrospectAsync");
 members.set("UserInfoClaims", "DirectClient.GetUserInfoAsync");
+mapped.set("ClientTokenSizes", "ClientTokenSizes");
+mapped.set("CheckClientTokenSizesOptions", "ClientTokenSizeOptions");
+mapped.set("TokenSize", "TokenSize");
+members.set("checkClientTokenSizes", "ClientTokenSizes.Check");
 members.set("AuthorizedRequest", "DirectClient.SendAsync");
 members.set("RECOVERY_CODE_LENGTH", "Identity.RecoveryCodes.Length");
 members.set("BEARER_TOKEN", "TokenScheme.Bearer");

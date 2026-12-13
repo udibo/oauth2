@@ -132,9 +132,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | ClientCredentialsGrant |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | ClientCredentialsGrant |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | Pending |
-| `@udibo/oauth2/server/authorization` | `CheckClientTokenSizesOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `ClientTokenSizes` | Pending |
+| `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | ClientTokenSizes.Check |
+| `@udibo/oauth2/server/authorization` | `CheckClientTokenSizesOptions` | ClientTokenSizeOptions |
+| `@udibo/oauth2/server/authorization` | `ClientTokenSizes` | ClientTokenSizes |
 | `@udibo/oauth2/server/authorization` | `jwtTokenGenerator` | JwtTokenGenerator<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | JwtTokenGeneratorOptions<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | AuthorizationServerOptions<TClient, TUser>.MaxAccessTokenBytes |
@@ -152,7 +152,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `signJwt` | JwsKey.Sign |
 | `@udibo/oauth2/server/authorization` | `StaticSigningKeyProvider` | SigningKeys |
 | `@udibo/oauth2/server/authorization` | `JwtAccessTokenClient` | IClient |
-| `@udibo/oauth2/server/authorization` | `TokenSize` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenSize` | TokenSize |
 | `@udibo/oauth2/server/authorization` | `verifyJwt` | JwsKey.Verify |
 | `@udibo/oauth2/server/authorization` | `VerifyJwtOptions` | JwsKey.Verify |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrant` | RefreshTokenGrant |
