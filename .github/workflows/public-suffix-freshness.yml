@@ -47,9 +47,11 @@ jobs:
         run: |
           test -f "$RUNNER_TEMP/psl-drift.md" || exit 0
           pnpm psl:update
+          (cd ../php && node scripts/public-suffix.ts --write)
           mkdir "$RUNNER_TEMP/psl"
           cp src/server/public-suffix/rules.ts "$RUNNER_TEMP/psl/rules.ts"
           cp ../rust/crates/udibo-oauth2/src/public_suffix/rules.rs "$RUNNER_TEMP/psl/rules.rs"
+          cp ../php/resources/public-suffix.json "$RUNNER_TEMP/psl/public-suffix.json"
           cp "$RUNNER_TEMP/psl-drift.md" "$RUNNER_TEMP/psl/drift.md"
           echo "drift=true" >> "$GITHUB_OUTPUT"
       - name: Upload the regenerated snapshot
@@ -88,10 +90,11 @@ jobs:
         run: |
           cp "$RUNNER_TEMP/psl/rules.ts" typescript/src/server/public-suffix/rules.ts
           cp "$RUNNER_TEMP/psl/rules.rs" rust/crates/udibo-oauth2/src/public_suffix/rules.rs
+          cp "$RUNNER_TEMP/psl/public-suffix.json" php/resources/public-suffix.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add typescript/src/server/public-suffix/rules.ts rust/crates/udibo-oauth2/src/public_suffix/rules.rs
+          git add typescript/src/server/public-suffix/rules.ts rust/crates/udibo-oauth2/src/public_suffix/rules.rs php/resources/public-suffix.json
           git commit -m "$TITLE"
           git push --force origin "$BRANCH"
           {

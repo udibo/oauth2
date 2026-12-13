@@ -160,7 +160,7 @@ describe("the freshness workflow", () => {
       .propose!.steps.map((step) => step.run ?? "")
       .join("\n");
     expect(script.match(/git add [^\n]*/g)).toEqual([
-      "git add typescript/src/server/public-suffix/rules.ts rust/crates/udibo-oauth2/src/public_suffix/rules.rs",
+      "git add typescript/src/server/public-suffix/rules.ts rust/crates/udibo-oauth2/src/public_suffix/rules.rs php/resources/public-suffix.json",
     ]);
   });
 
