@@ -14,6 +14,8 @@ public sealed class JwsKey : IDisposable
     private readonly Lock gate = new();
     private readonly bool canSign;
 
+    internal static JwsKey OwnP256(ECDsa key) => new(key, "ES256", true);
+
     private JwsKey(IDisposable key, string algorithm, bool canSign)
     {
         this.key = key;
@@ -159,7 +161,7 @@ public sealed class JwsKey : IDisposable
     }
 
     // JsonElement defers UTF-8 and surrogate validation until a string is read.
-    private static void ValidateJson(ReadOnlySpan<byte> json)
+    internal static void ValidateJson(ReadOnlySpan<byte> json)
     {
         var reader = new Utf8JsonReader(json);
         while (reader.Read())

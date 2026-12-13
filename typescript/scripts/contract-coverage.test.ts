@@ -52,6 +52,20 @@ describe("contract coverage", () => {
     writeFileSync(join(root, path), text);
   }
 
+  it("checks PHP contract traits and the pending ledger together", () => {
+    write("conformance/contracts/demo-store.yaml", suite(BOTH_CASES));
+    mkdirSync(join(root, "php/src/Testing/Contract"), { recursive: true });
+    write(
+      "php/src/Testing/Contract/Demo.php",
+      "<?php /** [contract:demo-store/get/returns-record] */",
+    );
+    write(
+      "conformance/contracts/untested/php.yaml",
+      "ids: [demo-store/take/exactly-one-taker]",
+    );
+    expect(checkContractCoverage(root, "php")).toEqual([]);
+  });
+
   it("passes when every listed id is tagged", () => {
     write("conformance/contracts/demo-store.yaml", suite(BOTH_CASES));
     write(
