@@ -389,3 +389,13 @@ and validation. The metadata test evaluates the full condition matrix in
 | The PHP runtime must permit FFI::cdef and load libargon2.so.1 for Argon2 or libcrypto.so.3 for scrypt. | Construction throws with the missing dependency when unavailable. FFI is normally restricted outside CLI. Keep it restricted on general-purpose web workers. An application can supply its own LegacyPasswordVerifierInterface implementation instead. |
 | Each native adapter owns four verification slots by default (rules 20 and 24). | A full verifier reports PasswordNotCheckedException. Other adapters have independent capacity. Size the worker pool separately for process-wide memory use. |
 | PHP permits lowering the limits within a 256 MiB ceiling, ten Argon2 iterations, sixteen Argon2 lanes and four scrypt lanes (rule 26, [#681](https://github.com/udibo/oauth2/issues/681)). | Avoid integer overflow and unbounded work on stored configuration. Python allows some higher ceilings. Argon2 uses KiB and scrypt uses bytes. |
+
+## External sign-in
+
+| PHP decision | Reason |
+| --- | --- |
+| ExternalAuthFlow accepts a raw callback URL, query or form body and a separate transient. | The application knows how to bind the initiating session and consume its transient. Preserve duplicate values so no callback selects an ambiguous state, issuer, code or error. |
+| StoredExternalAuthTransient wraps the JSON in Secret. The creation time uses ISO 8601 with microseconds. | Rules 14 and 24. Keep the verifier, nonce and state out of diagnostics and preserve the lifetime across workers. Require a positive lifetime. |
+| Keep a list of provider permissions and a configurable separator (rule 10). | External providers can require comma-separated permissions. The application can replace provider defaults and a single start can override them again. |
+| Pass the token result as Secret-wrapped JSON and the profile as stdClass. | Do not copy token responses to profile raw data. Generic UserInfo must be a JSON object. If there is no profile endpoint the mapping callback receives the sensitive token object directly. |
+| ExternalAuthError has an enum code, an upstream flag and an operator message (rules 8 and 26). | PHP uses fixed diagnostics for upstream errors and omits provider error text. The handler must show a local outcome. No upstream cause crosses the response boundary. |
