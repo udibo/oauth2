@@ -15,6 +15,8 @@ final class MemoryDirectoryTest extends TestCase
     use TokenFixtures;
     use Udibo\OAuth2\Testing\Contract\TokenStoreContract;
 
+    use Udibo\OAuth2\Testing\Contract\AuthRequestStorageContract;
+
     private Udibo\OAuth2\Store\MemoryTokenStore $tokens;
     private Udibo\OAuth2\Testing\ManualClock $clock;
 
@@ -122,5 +124,21 @@ final class MemoryDirectoryTest extends TestCase
         }
         $this->users->add(new User('other', 'other'), new Secret('test'));
         self::assertNotNull($this->users->get('other'));
+    }
+
+    protected function requestNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+    private Udibo\OAuth2\Store\MemoryAuthRequestStorage $requests;
+
+    protected function requests(): Udibo\OAuth2\Store\AuthRequestStorageInterface
+    {
+        return $this->requests ??= new Udibo\OAuth2\Store\MemoryAuthRequestStorage($this->clock);
+    }
+
+    protected function raceRequests(#[SensitiveParameter] array $states): array
+    {
+        return $this->runFibers(count($states), fn(int $i) => $this->requests()->take($states[$i]));
     }
 }

@@ -97,3 +97,15 @@ of the runtime used in CI. A milestone closes only after its checks run.
   parent retains its family for later code replay, including when the
   successor introduced the family. Use DurableTokenStoreContract with
   independent handles and an insert fault fixture for persistent stores.
+- Rules 12 and 14. AuthRequestRecord uses Absent::Value, null and an integer
+  for the three max_age states. Only explicit false for scopeForwarded lifts
+  the callback scope check. StoredAuthRequestRecord wraps its JSON document
+  in Secret because the document contains the PKCE verifier and can carry
+  a session credential.
+- Rules 13, 20 and 24. Use a private pending request store for each client
+  and browser session. For PDO, install schema/auth-requests.sql and pass
+  a stable private owner ID and a separate 32-byte key. XChaCha20-Poly1305
+  binds the encrypted document to the owner and state digests. One lock
+  per owner serializes claims and insertion order across workers. The
+  default cap is 1000. Null disables the selected cap or pruning interval.
+  Pruning runs on writes. The callback still checks age against its clock.
