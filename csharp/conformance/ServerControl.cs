@@ -32,10 +32,11 @@ internal sealed partial class ServerControl
     {
         Check(seed, "$comment", "clock", "issuer", "scopes", "signing_keys", "clients", "users", "login", "options");
         var options = seed["options"]?.AsObject() ?? new();
-        Check(options, "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce", "faults", "require_pkce");
+        Check(options, "drop_actor", "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce", "faults", "require_pkce");
         var faults = options["faults"]?.AsObject() ?? new();
-        Check(faults, "can_introspect", "introspection_claims", "client_lookup", "token_lookup");
+        Check(faults, "user_claims", "can_introspect", "introspection_claims", "client_lookup", "token_lookup");
         var policyFailure = Fault(faults["can_introspect"]);
+        var profileFailure = Fault(faults["user_claims"]);
         var claimFailure = Fault(faults["introspection_claims"]);
         var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds((long?)seed["clock"] ?? 1767225600));
         var users = new MemoryUserService<User>();
@@ -71,7 +72,9 @@ internal sealed partial class ServerControl
         }
         Login(login);
         var issuer = seed["issuer"] is { } address ? new Uri((string)address!) : origin;
-        var store = new FaultTokens(new MemoryTokenStore<Client, User>(clientService, users, clock, codes), Fault(faults["token_lookup"]));
+        var drop = (string?)options["drop_actor"];
+        if (drop is not (null or "code" or "token")) throw new FormatException("Invalid drop_actor");
+        var store = new FaultTokens(new MemoryTokenStore<Client, User>(clientService, users, clock, codes), Fault(faults["token_lookup"]), drop == "token");
         var policy = new DefaultTokenPolicy<Client, User>(clock, options["access_token_lifetime"] is { } access ? TimeSpan.FromSeconds((long)access) : null, options["refresh_token_lifetime"] is { } refresh ? TimeSpan.FromSeconds((long)refresh) : null);
         var resources = options["resource_indicators"]?.AsArray().Select(x => (string)x!).ToHashSet(StringComparer.Ordinal);
         var verifier = (bool?)options["dpop"] == true ? new DpopVerifier(new MemoryDpopReplayStore(clock), clock, (bool?)options["dpop_nonce"] == true ? new Nonces() : null) : null;
@@ -79,6 +82,7 @@ internal sealed partial class ServerControl
         {
             Clock = clock,
             ProofVerifier = verifier,
+            UserClaimsAsync = (user, scope, auth, _) => { profileFailure(); return Task.FromResult(Profile(user, scope, auth)); },
             AuthorizationCode = codesEnabled ? new() { RequirePkce = (bool?)options["require_pkce"] ?? true, AllowRefreshToken = refreshEnabled } : null,
             RefreshToken = refreshEnabled ? new() { ResourceIndicators = resources != null } : null,
             ClientCredentials = machines ? new() : null,
@@ -86,8 +90,8 @@ internal sealed partial class ServerControl
             Services = new()
             {
                 Issuer = issuer,
-                Codes = codes,
-                PrepareIdTokenAsync = (token, _) => Task.FromResult(SignIdentity(seed, issuer, clock, token)),
+                Codes = drop == "code" ? new DroppingCodes(codes) : codes,
+                PrepareIdTokenAsync = (token, _) => { profileFailure(); return Task.FromResult(SignIdentity(seed, issuer, clock, token)); },
                 AuthenticateUserAsync = async (_, details, ct) =>
                 {
                     var config = Volatile.Read(ref login);
@@ -125,7 +129,19 @@ internal sealed partial class ServerControl
         return new(Login, clock, server, new(store, new() { Clock = clock, PublicOrigin = origin, ProofVerifier = verifier }), new(store, new() { Clock = clock }));
     }
 
-    private static ActorClaim? ReadActor(JsonNode? node) => node == null ? null : new((string)node["sub"]!, (string)node["client_id"]!, ReadActor(node["act"]));
+    private static ActorClaim? ReadActor(JsonNode? node) => node == null ? null : new((string)node["sub"]!, (string?)node["client_id"] ?? throw new OAuth2Exception(ErrorCode.ServerError), ReadActor(node["act"]));
+
+    private static JsonObject Profile(User user, Scope? scope, AuthenticationContext? auth)
+    {
+        var profile = new JsonObject();
+        foreach (var field in user.Claims)
+        {
+            var required = field.Key switch { "name" or "given_name" or "family_name" or "preferred_username" => "profile", "email" or "email_verified" => "email", _ => null };
+            if (required != null && scope?.Tokens.Contains(required) == true) profile.Add(field.Key, field.Value?.DeepClone());
+        }
+        if (auth is { Amr.Length: > 0 }) profile["amr"] = new JsonArray(auth.Amr.Select(x => (JsonNode?)x).ToArray());
+        return profile;
+    }
 
     private static Secret? SignIdentity(JsonObject seed, Uri issuer, ManualClock clock, Token<Client, User> token)
     {
@@ -138,10 +154,14 @@ internal sealed partial class ServerControl
         if (token.Nonce != null) fields["nonce"] = token.Nonce;
         if (token.AuthenticationContext?.AuthTime is { } time) fields["auth_time"] = time.ToUnixTimeSeconds();
         if (token.AuthenticationContext?.Acr is { } acr) fields["acr"] = acr;
-        if (token.AuthenticationContext is { Amr.Length: > 0 } auth) fields["amr"] = new JsonArray(auth.Amr.Select(x => (JsonNode?)x).ToArray());
-        foreach (var pair in token.User.Claims)
-            if (token.Scope?.Tokens.Contains(pair.Key is "email" or "email_verified" ? "email" : "profile") == true && !fields.ContainsKey(pair.Key))
-                fields.Add(pair.Key, pair.Value?.DeepClone());
+        foreach (var pair in Profile(token.User, token.Scope, token.AuthenticationContext)) fields.Add(pair.Key, pair.Value?.DeepClone());
+        static JsonObject Actor(ActorClaim actor)
+        {
+            var value = new JsonObject { ["sub"] = actor.Sub, ["client_id"] = actor.ClientId };
+            if (actor.Act != null) value["act"] = Actor(actor.Act);
+            return value;
+        }
+        if (token.Actor != null) fields["act"] = Actor(token.Actor);
         return key.Sign(JsonElement.Parse(header.ToJsonString()), JsonElement.Parse(fields.ToJsonString()));
     }
 
@@ -150,6 +170,7 @@ internal sealed partial class ServerControl
         app.Lifetime.ApplicationStarted.Register(() => origin = new Uri(app.Urls.Single()));
         app.MapGet("/__resource/bearer-only", EndpointAsync);
         app.MapPost("/__conformance/login", ControlAsync);
+        app.MapMethods("/userinfo", ["GET", "POST"], EndpointAsync);
         app.MapMethods("/authorize", ["GET", "POST"], EndpointAsync);
         app.MapPost("/__conformance/reset", ControlAsync);
         app.MapPost("/__conformance/clock", ControlAsync);
@@ -206,6 +227,7 @@ internal sealed partial class ServerControl
         }
         HttpResponseMessage response;
         if (request.Path == "/authorize") response = await state.Server.HandleAuthorizeRequestAsync(message, ct).ConfigureAwait(false);
+        else if (request.Path == "/userinfo") response = await state.Server.HandleUserInfoRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/introspect") response = await state.Server.HandleIntrospectionRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/revoke") response = await state.Server.HandleRevocationRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/token") response = await state.Server.HandleTokenRequestAsync(message, ct).ConfigureAwait(false);
