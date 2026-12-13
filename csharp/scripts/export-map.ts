@@ -620,33 +620,48 @@ for (const {specifier, name} of symbols) {
   if (!target) throw Error("Unmapped TypeScript export " + specifier + " " + name);
   lines.push("| `" + specifier + "` | `" + name + "` | " + target + " |");
 }
-// The formatted TypeScript class keeps declarations at two spaces and its
-// closing brace at column zero. Reject unknown forms instead of skipping them.
-const directSource = readFileSync("../typescript/src/client/direct-client.ts", "utf8");
-const directBody = /^export class DirectClient [^{]+\{\n([\s\S]*?)^\}/m.exec(directSource)?.[1];
-if (!directBody) throw Error("Cannot find DirectClient declarations");
-const aliases = new Map([
-  ["subscribe", "SessionChanged"], ["fetch", "SendAsync"],
-  ["decodeIdToken", "DecodeUnverifiedIdToken"],
-]);
-const directMembers = new Map<string, string>();
-for (const line of directBody.split("\n")) {
-  if (!/^  [A-Za-z_$]/.test(line) || /^  (?:protected |private |constructor\(|(?:readonly |async |get |set )*#)/.test(line)) continue;
-  const declaration = /^  (?:public )?(?:(async|get) )?([\w$]+)\(/.exec(line);
-  if (!declaration) throw Error("Unrecognized DirectClient declaration: " + line);
-  const [, kind, name] = declaration;
-  const target = aliases.get(name) ?? name[0].toUpperCase() + name.slice(1) + (kind === "get" ? "" : "Async");
-  const prefix = "Udibo.OAuth2.DirectClient." + target;
-  const suffix = kind === "get" ? ".get -> " : name === "subscribe" ? " -> " : "(";
-  if (!api.some(symbol => symbol.replace(/^static /, "").startsWith(prefix + suffix)))
-    throw Error("Missing DirectClient member for " + name);
-  directMembers.set(name, target);
+// The formatted TypeScript classes keep declarations at two spaces and their
+// closing brace at column zero. Refuse unfamiliar forms so new APIs need review.
+function checkClass(file: string, type: string, target: string, aliases: Record<string, string> = {}) {
+  const source = readFileSync("../typescript/src/" + file, "utf8");
+  const declaration = new RegExp("^export class " + type + "\\b[^\\n]*\\{\\r?\\n([\\s\\S]*?)^\\}", "m");
+  const body = declaration.exec(source)?.[1];
+  if (!body) throw Error("Cannot find class " + type);
+  const found = new Map<string, string>();
+  for (const line of body.split(/\r?\n/)) {
+    if (!/^  [A-Za-z_$]/.test(line) || /^  (?:protected |private |constructor\(|(?:readonly |async |get |set )*#)/.test(line)) continue;
+    const match = /^  (?:public )?(?:(async|get) )?([\w$]+)\(/.exec(line);
+    if (!match) throw Error("Unrecognized " + type + " declaration: " + line);
+    const [, kind, name] = match;
+    const method = Object.hasOwn(aliases, name) ? aliases[name] :
+      name[0].toUpperCase() + name.slice(1) + (kind === "get" ? "" : "Async");
+    const prefix = "Udibo.OAuth2." + target + "." + method;
+    const endings = kind === "get" ? [".get -> "] : name === "subscribe" ? [" -> "] : ["(", "<"];
+    if (!api.some(symbol => endings.some(end => symbol.replace(/^static /, "").startsWith(prefix + end))))
+      throw Error("Missing C# equivalent of " + type + "." + name);
+    found.set(name, method);
+  }
+  if (!found.size) throw Error("No members for " + type);
+  for (const name of Object.keys(aliases)) {
+    if (!found.has(name)) throw Error("Stale member mapping for " + type + "." + name);
+  }
+  lines.push("", "## " + type + " members", "", "| TypeScript | C# |", "| --- | --- |");
+  for (const [name, method] of found) lines.push("| `" + name + "` | `" + target + "." + method + "` |");
 }
-for (const name of ["login", "getSession", "discover", ...aliases.keys()]) {
-  if (!directMembers.has(name)) throw Error("Expected DirectClient member " + name);
-}
-lines.push("", "## DirectClient members", "", "| TypeScript | C# |", "| --- | --- |");
-for (const [name, target] of directMembers) lines.push("| `" + name + "` | `" + target + "` |");
+checkClass("client/direct-client.ts", "DirectClient", "DirectClient", {
+  subscribe: "SessionChanged", fetch: "SendAsync", decodeIdToken: "DecodeUnverifiedIdToken",
+});
+checkClass("identity/service.ts", "IdentityService", "Identity.IdentityService<TUser>");
+checkClass("identity/mfa/service.ts", "MfaService", "Identity.MfaService");
+checkClass("identity/passkeys/service.ts", "PasskeyService", "Identity.PasskeyService", {
+  listPasskeys: "ListAsync", renamePasskey: "RenameAsync", removePasskey: "RemoveAsync",
+});
+checkClass("adapters/hono/bff/bff.ts", "HonoBff", "Bff", {
+  routes: "HandleAsync", loginHandler: "HandleAsync", callbackHandler: "HandleAsync",
+  logoutHandler: "HandleAsync", sessionHandler: "HandleAsync", backchannelHandler: "HandleAsync",
+  loginContinuation: "LoginContinuation", attachToken: "ProtectAsync", requireScope: "ProtectAsync",
+  protect: "ProtectAsync", proxy: "HandleAsync",
+});
 const output = lines.join("\n") + "\n";
 if (process.argv.includes("--check")) {
   if (readFileSync("EXPORTS.md", "utf8") !== output) throw Error("Regenerate EXPORTS.md");

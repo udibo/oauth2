@@ -233,6 +233,18 @@ public sealed partial class Bff
     private Uri? authorizationEndpoint;
     private readonly string cookieName;
     private readonly string loginName;
+    /// <summary>Effective session cookie name including any security prefix.</summary>
+    public string CookieName => cookieName;
+    /// <summary>Effective cookie name for the pending sign-in state.</summary>
+    public string LoginStateCookieName => loginName;
+    /// <summary>Header required for cookie-authenticated requests, or null when disabled.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1308", Justification = "HTTP header names use lowercase ASCII in the shared BFF interface.")]
+    public string? CsrfHeaderName => options.CsrfEnabled ? options.CsrfHeader.ToLowerInvariant() : null;
+    /// <summary>Application-owned session store for test setup. Use the BFF methods for production requests.</summary>
+    public ISessionStore SessionStore => options.Sessions;
+    /// <summary>Time source used to evaluate session lifetimes.</summary>
+    public TimeProvider Clock => options.Clock;
+
     /// <summary>Configured sign-in, session and logout paths.</summary>
     public BffPaths Paths => options.Paths;
     /// <summary>Configured API mount or null if the proxy is disabled.</summary>

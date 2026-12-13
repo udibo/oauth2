@@ -14,6 +14,19 @@ public sealed class BffConfiguration
     };
 
     [Fact]
+    public void EffectiveConfigurationUsesTheApplicationStoreAndClock()
+    {
+        var backend = new Bff(Valid);
+        Assert.Same(Valid.Sessions, backend.SessionStore);
+        Assert.Same(Valid.Clock, backend.Clock);
+        Assert.Equal(Valid.CsrfHeader, backend.CsrfHeaderName);
+        Assert.Equal("x-notes", new Bff(Valid with { CsrfHeader = "X-Notes" }).CsrfHeaderName);
+        Assert.Equal(Valid.Cookie.Resolve("oauth2_session"), backend.CookieName);
+        Assert.Equal(Valid.Cookie.Resolve("oauth2_login_state"), backend.LoginStateCookieName);
+        Assert.Null(new Bff(Valid with { CsrfEnabled = false }).CsrfHeaderName);
+    }
+
+    [Fact]
     public async Task CallbackHookOwnsTheApplicationResponseAsync()
     {
         var oversized = new SessionCookieTooLargeException(4100, 3900);

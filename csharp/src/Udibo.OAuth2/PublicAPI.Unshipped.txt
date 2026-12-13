@@ -1852,3 +1852,8 @@ Udibo.OAuth2.DirectClient.Metadata.get -> System.Text.Json.JsonElement?
 Udibo.OAuth2.DirectClient.RedirectUri.get -> System.Uri?
 Udibo.OAuth2.DirectClient.UsesDpop.get -> bool
 static Udibo.OAuth2.DirectClient.DecodeUnverifiedIdToken(Udibo.OAuth2.Secret! idToken) -> System.Text.Json.JsonElement
+Udibo.OAuth2.Bff.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Bff.CookieName.get -> string!
+Udibo.OAuth2.Bff.CsrfHeaderName.get -> string?
+Udibo.OAuth2.Bff.LoginStateCookieName.get -> string!
+Udibo.OAuth2.Bff.SessionStore.get -> Udibo.OAuth2.ISessionStore!
