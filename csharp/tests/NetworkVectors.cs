@@ -109,6 +109,10 @@ public sealed class NetworkVectors
         Assert.True(PublicSuffixList.IsPublicSuffix("\ud800"));
         Assert.True(PublicSuffixList.IsPublicSuffix("co.uk\u3002"));
         Assert.True(PublicSuffixList.IsPublicSuffix("com"));
+        Assert.Equal("publicsuffix.org", PublicSuffixList.Source.Host);
+        Assert.True(PublicSuffixList.RuleCount > 5000);
+        Assert.True(PublicSuffixList.Retrieved.Year >= 2026);
+        Assert.Equal(64, PublicSuffixList.Sha256.Length);
         foreach (string value in new[] { "https://*.0.0.1/cb", "https://*.example.0x7f/cb", "https://*.example.org:99999/cb", "https://*.\ud800.example/cb", "*.example.org" })
             Assert.Equal(RedirectUriPatternRule.Syntax, RedirectUris.CheckPattern(value, PublicSuffixList.IsPublicSuffix)?.Rule);
         Assert.Equal(RedirectUriPatternRule.WildcardPlacement, RedirectUris.CheckPattern("https://*@example.org/cb")?.Rule);

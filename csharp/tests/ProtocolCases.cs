@@ -352,6 +352,7 @@ public sealed class ProtocolCases
         foreach (var row in Cases("grant-type.json"))
         {
             string value = (string)row!["value"]!;
+            Assert.Equal((bool)row["valid"]!, GrantType.TryParse(value, out _));
             if (!(bool)row["valid"]!)
             {
                 Assert.Throws<FormatException>(() => GrantType.Parse(value));

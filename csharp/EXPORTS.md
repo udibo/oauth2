@@ -11,11 +11,11 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `AuthenticationContext` | AuthenticationContext |
 | `@udibo/oauth2/server` | `AuthenticationRequest` | AuthorizeAuthenticationRequest<TClient> |
 | `@udibo/oauth2/server` | `ActorClaim` | ActorClaim |
-| `@udibo/oauth2/server` | `IntrospectionResponse` | Pending |
+| `@udibo/oauth2/server` | `IntrospectionResponse` | AuthorizationServer<TClient, TUser>.HandleIntrospectionRequestAsync |
 | `@udibo/oauth2/server` | `RefreshToken` | RefreshToken<TClient, TUser> |
 | `@udibo/oauth2/server` | `Token` | Token<TClient, TUser> |
 | `@udibo/oauth2/server` | `TokenConfirmation` | TokenConfirmation |
-| `@udibo/oauth2/server` | `TokenResponse` | Pending |
+| `@udibo/oauth2/server` | `TokenResponse` | TokenBundle |
 | `@udibo/oauth2/server` | `User` | IUser |
 | `@udibo/oauth2/server` | `OAuth2Types` | TypeScript type registry. .NET uses generic type parameters on services. |
 | `@udibo/oauth2/server` | `Scope` | Scope |
@@ -65,8 +65,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `UseDpopNonceError` | ErrorCode.UseDPoPNonce |
 | `@udibo/oauth2/server` | `OAuth2ErrorClass` | OAuth2Exception |
 | `@udibo/oauth2/server` | `OAuth2ErrorOptions` | OAuth2ErrorOptions |
-| `@udibo/oauth2/server` | `OAuth2ProblemDetailsExtensions` | Pending |
-| `@udibo/oauth2/server` | `AuthenticationOutcome` | Pending |
+| `@udibo/oauth2/server` | `OAuth2ProblemDetailsExtensions` | OAuth2ErrorOptions |
+| `@udibo/oauth2/server` | `AuthenticationOutcome` | LoginResult<TUser> |
 | `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy |
 | `@udibo/oauth2/server` | `TokenReader` | ITokenReader<TClient, TUser> |
 | `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | Pending |
@@ -80,14 +80,14 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `checkRedirectUriPattern` | RedirectUris.CheckPattern |
 | `@udibo/oauth2/server` | `isRedirectUriPattern` | RedirectUris.IsPattern |
 | `@udibo/oauth2/server` | `matchRedirectUri` | RedirectUris.Match |
-| `@udibo/oauth2/server` | `IsPublicSuffix` | Pending |
+| `@udibo/oauth2/server` | `IsPublicSuffix` | PublicSuffixList.IsPublicSuffix |
 | `@udibo/oauth2/server` | `RedirectUriPatternRule` | RedirectUriPatternRule |
 | `@udibo/oauth2/server` | `RedirectUriPatternViolation` | RedirectUriPatternViolation |
 | `@udibo/oauth2/server/authorization` | `EndSessionContext` | EndSessionContext<TClient> |
 | `@udibo/oauth2/server/authorization` | `EndSessionResult` | EndSessionResult |
 | `@udibo/oauth2/server/authorization` | `EndSessionFn` | AuthorizationServerOptions<TClient, TUser>.EndSessionAsync |
-| `@udibo/oauth2/server/authorization` | `UncheckedServices` | Pending |
-| `@udibo/oauth2/server/authorization` | `ServedBy` | Pending |
+| `@udibo/oauth2/server/authorization` | `UncheckedServices` | C# checks the client and user types of each grant against AuthorizationServices at compile time. |
+| `@udibo/oauth2/server/authorization` | `ServedBy` | C# checks the client and user types of each grant against AuthorizationServices at compile time. |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerGrants` | AuthorizationServerOptions<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerServices` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | AuthorizationServices<TClient, TUser> |
@@ -96,10 +96,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<TClient> |
 | `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | AuthorizationServices<TClient, TUser>.AuthenticateUserAsync |
 | `@udibo/oauth2/server/authorization` | `HandleConsentFn` | AuthorizationServices<TClient, TUser>.HandleConsentAsync |
-| `@udibo/oauth2/server/authorization` | `ResolvedEndpoints` | Pending |
-| `@udibo/oauth2/server/authorization` | `EndpointKey` | Pending |
-| `@udibo/oauth2/server/authorization` | `BUILT_IN_GRANT_TYPES` | Pending |
-| `@udibo/oauth2/server/authorization` | `isGrantType` | Pending |
+| `@udibo/oauth2/server/authorization` | `ResolvedEndpoints` | AuthorizationServerEndpoints |
+| `@udibo/oauth2/server/authorization` | `EndpointKey` | ServerEndpoint |
+| `@udibo/oauth2/server/authorization` | `BUILT_IN_GRANT_TYPES` | GrantType |
+| `@udibo/oauth2/server/authorization` | `isGrantType` | GrantType.TryParse |
 | `@udibo/oauth2/server/authorization` | `ENDPOINT_PATHS` | ServerEndpoint |
 | `@udibo/oauth2/server/authorization` | `ENDPOINT_METHODS` | ServerEndpoint |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | AuthorizationServerOptions<TClient, TUser> |
@@ -115,20 +115,20 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `Grant` | ExtensionGrant<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `GrantOptions` | ExtensionGrant<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | Pending |
+| `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | Pending |
 | `@udibo/oauth2/server/authorization` | `GrantServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `GrantSettings` | Pending |
+| `@udibo/oauth2/server/authorization` | `GrantSettings` | AuthorizationServerOptions<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `grantSettings` | Pending |
 | `@udibo/oauth2/server/authorization` | `parseScope` | Scope.Parse |
 | `@udibo/oauth2/server/authorization` | `saveIssuedToken` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenRequest` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenRequest` | GrantRequest<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | TokenConfirmation |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | AuthorizationCodeGrant |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | Pending |
-| `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | AuthorizationServices<TClient, TUser>.OnCodeReuseAsync |
+| `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | IAuthorizationCodeService<TClient, TUser>.GenerateCodeAsync |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | ClientCredentialsGrant |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | ClientCredentialsGrant |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | AuthorizationServices<TClient, TUser> |
@@ -137,24 +137,24 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `ClientTokenSizes` | Pending |
 | `@udibo/oauth2/server/authorization` | `jwtTokenGenerator` | JwtTokenGenerator<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | JwtTokenGeneratorOptions<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Pending |
-| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending |
+| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | AuthorizationServerOptions<TClient, TUser>.MaxAccessTokenBytes |
+| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | AuthorizationServerOptions<TClient, TUser>.MaxIdTokenBytes |
 | `@udibo/oauth2/server/authorization` | `exportSigningKeyJwk` | SigningKey.ExportPrivate |
-| `@udibo/oauth2/server/authorization` | `GenerateSigningKeyOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `GenerateSigningKeyOptions` | SigningKey.Generate |
 | `@udibo/oauth2/server/authorization` | `generateSigningKey` | SigningKey.Generate |
 | `@udibo/oauth2/server/authorization` | `importSigningKeyJwk` | SigningKey.Import |
 | `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProvider` | SigningKeys |
 | `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProviderOptions` | SigningKeys |
-| `@udibo/oauth2/server/authorization` | `SIGNING_ALGORITHMS` | Pending |
+| `@udibo/oauth2/server/authorization` | `SIGNING_ALGORITHMS` | SigningAlgorithm |
 | `@udibo/oauth2/server/authorization` | `SigningAlgorithm` | SigningAlgorithm |
 | `@udibo/oauth2/server/authorization` | `SigningKey` | SigningKey |
 | `@udibo/oauth2/server/authorization` | `SigningKeyProvider` | SigningKeys |
 | `@udibo/oauth2/server/authorization` | `signJwt` | JwsKey.Sign |
 | `@udibo/oauth2/server/authorization` | `StaticSigningKeyProvider` | SigningKeys |
-| `@udibo/oauth2/server/authorization` | `JwtAccessTokenClient` | Pending |
+| `@udibo/oauth2/server/authorization` | `JwtAccessTokenClient` | IClient |
 | `@udibo/oauth2/server/authorization` | `TokenSize` | Pending |
 | `@udibo/oauth2/server/authorization` | `verifyJwt` | JwsKey.Verify |
-| `@udibo/oauth2/server/authorization` | `VerifyJwtOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `VerifyJwtOptions` | JwsKey.Verify |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrant` | RefreshTokenGrant |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrantOptions` | RefreshTokenGrant |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrantServices` | AuthorizationServices<TClient, TUser> |
@@ -173,7 +173,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | AccessTokenExtensions |
 | `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | AccessTokenRequest<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeTokenStore` | IAuthorizationCodeTokenStore<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `CodeExchange` | Pending |
+| `@udibo/oauth2/server/authorization` | `CodeExchange` | CodeExchangeOutcome<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `defaultTokenPolicy` | DefaultTokenPolicy<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `DefaultTokenPolicyOptions` | DefaultTokenPolicy<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `DeviceCodeTokenStore` | IDeviceCodeTokenStore<TClient, TUser> |
@@ -181,7 +181,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | RefreshTokenRequest<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | IRefreshTokenStore<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `ResourcePolicy` | ResourcePolicy<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | Pending |
+| `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | ResourcePolicy<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `ScopeDecision` | ScopeDecision |
 | `@udibo/oauth2/server/authorization` | `TokenGenerator` | ITokenGenerator<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `TokenPolicy` | ITokenPolicy<TClient, TUser> |
@@ -197,40 +197,40 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | DeviceAuthorizationKey.From |
 | `@udibo/oauth2/server/authorization` | `UserService` | IUserService<TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCode` | AuthorizationCode<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | AuthorizeAuthenticationRequest<TClient> |
 | `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | AuthorizeAuthenticationRequest<TClient> |
-| `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | LoginResult<TUser> |
 | `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | DeviceAuthorization<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | AuthorizationServer<TClient, TUser>.Metadata |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse |
-| `@udibo/oauth2/server/authorization` | `ErrorResponse` | Pending |
+| `@udibo/oauth2/server/authorization` | `ErrorResponse` | OAuth2Exception |
 | `@udibo/oauth2/server/authorization` | `OAuth2ErrorCode` | ErrorCode |
-| `@udibo/oauth2/server/authorization` | `challengeMethods` | Pending |
-| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MAX_LENGTH` | Pending |
-| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MIN_LENGTH` | Pending |
-| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_PATTERN` | Pending |
+| `@udibo/oauth2/server/authorization` | `challengeMethods` | AuthorizationCodeGrant.ChallengeMethods |
+| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MAX_LENGTH` | Pkce.MaxVerifierLength |
+| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MIN_LENGTH` | Pkce.MinVerifierLength |
+| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_PATTERN` | Pkce.IsValidVerifier |
 | `@udibo/oauth2/server/authorization` | `generateCodeChallenge` | Pkce.Challenge |
 | `@udibo/oauth2/server/authorization` | `generateCodeVerifier` | Pkce.GenerateVerifier |
-| `@udibo/oauth2/server/authorization` | `generateState` | Pending |
-| `@udibo/oauth2/server/authorization` | `getChallengeMethod` | Pending |
-| `@udibo/oauth2/server/authorization` | `validateCodeChallenge` | Pending |
+| `@udibo/oauth2/server/authorization` | `generateState` | Pkce.GenerateState |
+| `@udibo/oauth2/server/authorization` | `getChallengeMethod` | AuthorizationCodeGrant.ChallengeMethods |
+| `@udibo/oauth2/server/authorization` | `validateCodeChallenge` | Pkce.IsValidChallenge |
 | `@udibo/oauth2/server/authorization` | `validateCodeVerifier` | Pkce.IsValidVerifier |
 | `@udibo/oauth2/server/authorization` | `verifyCodeChallenge` | Pkce.Verify |
-| `@udibo/oauth2/server/authorization` | `ChallengeMethod` | Pending |
-| `@udibo/oauth2/server/authorization` | `ChallengeMethods` | Pending |
+| `@udibo/oauth2/server/authorization` | `ChallengeMethod` | AuthorizationCodeGrant.ChallengeMethods |
+| `@udibo/oauth2/server/authorization` | `ChallengeMethods` | AuthorizationCodeGrant.ChallengeMethods |
 | `@udibo/oauth2/server/authorization` | `encodeBasicAuth` | BasicAuth.Encode |
-| `@udibo/oauth2/server/authorization` | `parseBasicAuth` | Pending |
+| `@udibo/oauth2/server/authorization` | `parseBasicAuth` | BasicAuth.Parse |
 | `@udibo/oauth2/server/authorization` | `tryParseBasicAuth` | BasicAuth.ParseOrNull |
 | `@udibo/oauth2/server/authorization` | `BasicAuth` | BasicAuth |
 | `@udibo/oauth2/server/authorization` | `checkRedirectUriPattern` | RedirectUris.CheckPattern |
 | `@udibo/oauth2/server/authorization` | `isRedirectUriPattern` | RedirectUris.IsPattern |
 | `@udibo/oauth2/server/authorization` | `matchRedirectUri` | RedirectUris.Match |
-| `@udibo/oauth2/server/authorization` | `IsPublicSuffix` | Pending |
+| `@udibo/oauth2/server/authorization` | `IsPublicSuffix` | PublicSuffixList.IsPublicSuffix |
 | `@udibo/oauth2/server/authorization` | `RedirectUriPatternRule` | RedirectUriPatternRule |
 | `@udibo/oauth2/server/authorization` | `RedirectUriPatternViolation` | RedirectUriPatternViolation |
-| `@udibo/oauth2/server/resource` | `BEARER_TOKEN` | Pending |
-| `@udibo/oauth2/server/resource` | `DPOP_TOKEN` | Pending |
+| `@udibo/oauth2/server/resource` | `BEARER_TOKEN` | TokenScheme.Bearer |
+| `@udibo/oauth2/server/resource` | `DPOP_TOKEN` | TokenScheme.DPoP |
 | `@udibo/oauth2/server/resource` | `ResourceServerServices` | ResourceServices<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `ResourceServerContext` | AuthenticatedContext<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `ResourceServerOptions` | ResourceServerOptions |
@@ -238,48 +238,48 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/resource` | `ResourceServerConstructor` | ResourceServerOptions |
 | `@udibo/oauth2/server/resource` | `ResourceServer` | ResourceServer<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `CombinedTokenReader` | CombinedTokenReader<TClient, TUser> |
-| `@udibo/oauth2/server/resource` | `CombinedTokenReaderOptions` | Pending |
+| `@udibo/oauth2/server/resource` | `CombinedTokenReaderOptions` | CombinedTokenReader<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `IntrospectionTokenReader` | IntrospectionTokenReader<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `IntrospectionTokenReaderOptions` | IntrospectionTokenReaderOptions |
 | `@udibo/oauth2/server/resource` | `JwksTokenReader` | JwksTokenReader<TClient, TUser> |
 | `@udibo/oauth2/server/resource` | `JwksTokenReaderOptions` | JwksTokenReaderOptions |
 | `@udibo/oauth2/server/resource` | `JwtAccessTokenClaims` | Pending |
 | `@udibo/oauth2/server/public-suffix` | `isPublicSuffix` | PublicSuffixList.IsPublicSuffix |
-| `@udibo/oauth2/server/public-suffix` | `publicSuffixListInfo` | Pending |
-| `@udibo/oauth2/client` | `BaseLoginOptions` | Pending |
-| `@udibo/oauth2/client` | `BaseOptions` | Pending |
-| `@udibo/oauth2/client` | `LoginRedirect` | Pending |
-| `@udibo/oauth2/client` | `LogoutOptions` | Pending |
-| `@udibo/oauth2/client` | `LogoutRedirect` | Pending |
-| `@udibo/oauth2/client` | `OAuth2Client` | Pending |
+| `@udibo/oauth2/server/public-suffix` | `publicSuffixListInfo` | PublicSuffixList.Source |
+| `@udibo/oauth2/client` | `BaseLoginOptions` | LoginOptions |
+| `@udibo/oauth2/client` | `BaseOptions` | DirectClientOptions |
+| `@udibo/oauth2/client` | `LoginRedirect` | AuthorizationRedirect |
+| `@udibo/oauth2/client` | `LogoutOptions` | DirectClient.LogoutAsync |
+| `@udibo/oauth2/client` | `LogoutRedirect` | DirectClient.LogoutAsync |
+| `@udibo/oauth2/client` | `OAuth2Client` | DirectClient |
 | `@udibo/oauth2/client` | `SessionState` | BffSessionState |
-| `@udibo/oauth2/client` | `SIGNED_OUT` | Pending |
+| `@udibo/oauth2/client` | `SIGNED_OUT` | BffSessionState.IsAuthenticated |
 | `@udibo/oauth2/client` | `UserInfoClaims` | Pending |
-| `@udibo/oauth2/client` | `BffClient` | Pending |
-| `@udibo/oauth2/client` | `BffClientOptions` | Pending |
-| `@udibo/oauth2/client` | `BffEndpoints` | Pending |
+| `@udibo/oauth2/client` | `BffClient` | Browser-side BFF client for JavaScript applications. |
+| `@udibo/oauth2/client` | `BffClientOptions` | Browser-side BFF client for JavaScript applications. |
+| `@udibo/oauth2/client` | `BffEndpoints` | BffPaths |
 | `@udibo/oauth2/client` | `AuthorizationCallbackResult` | AuthorizationCallbackResult |
 | `@udibo/oauth2/client` | `AuthorizationRedirect` | AuthorizationRedirect |
-| `@udibo/oauth2/client` | `AuthorizedRequest` | Pending |
+| `@udibo/oauth2/client` | `AuthorizedRequest` | DirectClient.SendAsync |
 | `@udibo/oauth2/client` | `AuthorizationServerEndpoints` | AuthorizationServerEndpoints |
 | `@udibo/oauth2/client` | `DeviceAuthorizationOptions` | DeviceAuthorizationGrant |
 | `@udibo/oauth2/client` | `DirectClient` | DirectClient |
 | `@udibo/oauth2/client` | `DirectClientOptions` | DirectClientOptions |
-| `@udibo/oauth2/client` | `ExchangeOptions` | Pending |
-| `@udibo/oauth2/client` | `RefreshExchangeOptions` | Pending |
-| `@udibo/oauth2/client` | `ExchangeResult` | Pending |
+| `@udibo/oauth2/client` | `ExchangeOptions` | DirectClient.HandleAuthorizationCallbackAsync |
+| `@udibo/oauth2/client` | `RefreshExchangeOptions` | DirectClient.RefreshAsync |
+| `@udibo/oauth2/client` | `ExchangeResult` | AuthorizationCallbackResult |
 | `@udibo/oauth2/client` | `IntrospectionResult` | Pending |
 | `@udibo/oauth2/client` | `LoginOptions` | LoginOptions |
 | `@udibo/oauth2/client` | `LogoutTokenSubject` | LogoutTokenSubject |
-| `@udibo/oauth2/client` | `PollDeviceTokenOptions` | Pending |
-| `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | Pending |
+| `@udibo/oauth2/client` | `PollDeviceTokenOptions` | DirectClient.PollDeviceTokenAsync |
+| `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | PublicNetwork refuses the connection with System.Net.Http.HttpRequestException. |
 | `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
 | `@udibo/oauth2/client` | `createDpopProof` | DpopKey.CreateProof |
 | `@udibo/oauth2/client` | `DpopKey` | DpopKey |
 | `@udibo/oauth2/client` | `DpopProofClaims` | DpopTarget |
 | `@udibo/oauth2/client` | `generateDpopKey` | DpopKey.Generate |
-| `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending |
-| `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_TTL_MS` | Pending |
+| `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | MemoryDiscoveryCache.MemoryDiscoveryCache |
+| `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_TTL_MS` | MemoryDiscoveryCache.MemoryDiscoveryCache |
 | `@udibo/oauth2/client` | `DiscoveryCache` | IDiscoveryCache |
 | `@udibo/oauth2/client` | `DiscoveryCacheEntry` | DiscoveryCacheEntry |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCache` | MemoryDiscoveryCache |
@@ -439,7 +439,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity/external` | `restoreExternalAuthTransient` | Identity.StoredExternalAuthTransient.Restore |
 | `@udibo/oauth2/identity/external` | `StoredExternalAuthTransient` | Identity.StoredExternalAuthTransient |
 | `@udibo/oauth2/identity/external` | `storedExternalAuthTransient` | Identity.ExternalAuthTransient.ToStored |
-| `@udibo/oauth2/identity/external` | `DEFAULT_MAX_TRANSIENT_AGE_MS` | Pending |
+| `@udibo/oauth2/identity/external` | `DEFAULT_MAX_TRANSIENT_AGE_MS` | Identity.ExternalAuthFlow.ExternalAuthFlow |
 | `@udibo/oauth2/identity/external` | `ExternalAuthFinishInput` | Identity.ExternalAuthFlow.FinishAsync |
 | `@udibo/oauth2/identity/external` | `ExternalAuthFlow` | Identity.ExternalAuthFlow |
 | `@udibo/oauth2/identity/external` | `ExternalAuthFlowOptions` | Identity.ExternalAuthFlow |
@@ -448,8 +448,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity/external` | `oidcProvider` | Identity.OidcProvider |
 | `@udibo/oauth2/identity/external` | `OidcProviderOptions` | Identity.OidcProviderOptions |
 | `@udibo/oauth2/identity/external` | `AzpPolicy` | Identity.AzpPolicy |
-| `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending |
-| `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_TTL_MS` | Pending |
+| `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | MemoryDiscoveryCache.MemoryDiscoveryCache |
+| `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_TTL_MS` | MemoryDiscoveryCache.MemoryDiscoveryCache |
 | `@udibo/oauth2/identity/external` | `DiscoveryCache` | IDiscoveryCache |
 | `@udibo/oauth2/identity/external` | `DiscoveryCacheEntry` | DiscoveryCacheEntry |
 | `@udibo/oauth2/identity/external` | `MemoryDiscoveryCache` | MemoryDiscoveryCache |
@@ -472,7 +472,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity/external` | `AppleClientSecretFactory` | Identity.AppleClientSecretFactory |
 | `@udibo/oauth2/identity/external` | `AppleClientSecretOptions` | Identity.AppleClientSecretOptions |
 | `@udibo/oauth2/identity/external` | `createAppleClientSecretFactory` | Identity.AppleClientSecretFactory |
-| `@udibo/oauth2/identity/external` | `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | Pending |
+| `@udibo/oauth2/identity/external` | `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | Identity.AppleClientSecretOptions.LifetimeSeconds |
 | `@udibo/oauth2/identity/external` | `generateAppleClientSecret` | Identity.AppleClientSecretFactory.GenerateAsync |
 | `@udibo/oauth2/identity/mfa` | `buildOtpauthUri` | Identity.Totp.BuildEnrollmentUri |
 | `@udibo/oauth2/identity/mfa` | `decodeTotpSecret` | Identity.Totp.DecodeSecret |
@@ -490,7 +490,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity/mfa` | `GenerateRecoveryCodesOptions` | Identity.RecoveryCodes.Generate |
 | `@udibo/oauth2/identity/mfa` | `hashRecoveryCode` | Identity.RecoveryCodes.Hash |
 | `@udibo/oauth2/identity/mfa` | `normalizeRecoveryCode` | Identity.RecoveryCodes.Normalize |
-| `@udibo/oauth2/identity/mfa` | `RECOVERY_CODE_LENGTH` | Pending |
+| `@udibo/oauth2/identity/mfa` | `RECOVERY_CODE_LENGTH` | Identity.RecoveryCodes.Length |
 | `@udibo/oauth2/identity/mfa` | `RecoveryCodeVerification` | Identity.RecoveryCodes.Verify |
 | `@udibo/oauth2/identity/mfa` | `verifyRecoveryCode` | Identity.RecoveryCodes.Verify |
 | `@udibo/oauth2/identity/mfa` | `VerifyRecoveryCodeOptions` | Identity.RecoveryCodes.Verify |
@@ -542,7 +542,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity/migration` | `verifyLegacyPassword` | Identity.LegacyPasswordVerifier.VerifyLegacyPasswordAsync |
 | `@udibo/oauth2/identity/migration` | `PhcHash` | Identity.PhcHash |
 | `@udibo/oauth2/identity/migration` | `parsePhc` | Identity.PhcHash.Parse |
-| `@udibo/oauth2/identity/migration` | `Pbkdf2VerifierOptions` | Pending |
+| `@udibo/oauth2/identity/migration` | `Pbkdf2VerifierOptions` | Identity.LegacyPasswordVerifier.Pbkdf2 |
 | `@udibo/oauth2/identity/migration` | `pbkdf2Verifier` | Identity.LegacyPasswordVerifier.Pbkdf2 |
 | `@udibo/oauth2/hono/resource-server` | `HonoResourceServerConstructor` | ResourceServerOptions |
 | `@udibo/oauth2/hono/resource-server` | `HonoResourceServer` | AspNetCore.ResourceAuthentication |
@@ -565,11 +565,11 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Pending |
 | `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | SessionCookieTooLargeException |
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | BffCookieOptions |
-| `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | Pending |
+| `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | IAuthRequestStorage |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorage` | EncryptedCookieAuthRequestStorage |
 | `@udibo/oauth2/hono/bff` | `encryptedCookieAuthRequestStorage` | EncryptedCookieAuthRequestStorage.ForRequest |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorageOptions` | EncryptedCookieAuthRequestStorage |
-| `@udibo/oauth2/hono/bff` | `MemoryAuthRequestStorageFactory` | Pending |
+| `@udibo/oauth2/hono/bff` | `MemoryAuthRequestStorageFactory` | MemoryAuthRequestStorage |
 | `@udibo/oauth2/hono/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | BffProxyOptions.ForwardHeaders |
 | `@udibo/oauth2/hono/bff` | `HonoBffProxyOptions` | BffProxyOptions |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutStore` | IBackchannelLogoutStore |
@@ -721,16 +721,16 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/react/testing` | `MockOAuth2Provider` | React UI stays in TypeScript |
 | `@udibo/oauth2/testing` | `ManualClock` | Testing.ManualClock |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationCodeService` | Testing.MemoryAuthorizationCodeService<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeServiceOptions` | Pending |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeServiceOptions` | Testing.MemoryAuthorizationCodeService<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryClientService` | Testing.MemoryClientService<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryClientServiceOptions` | Pending |
+| `@udibo/oauth2/testing` | `MemoryClientServiceOptions` | Testing.MemoryClientService<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationService` | Testing.MemoryDeviceAuthorizationService<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationServiceOptions` | Pending |
+| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationServiceOptions` | Testing.MemoryDeviceAuthorizationService<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryTokenStore` | Testing.MemoryTokenStore<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryTokenStoreOptions` | Testing.MemoryTokenStore<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryUserService` | Testing.MemoryUserService<TUser> |
-| `@udibo/oauth2/testing` | `MemoryUserServiceOptions` | Pending |
-| `@udibo/oauth2/testing` | `MemoryUserShape` | Pending |
+| `@udibo/oauth2/testing` | `MemoryUserServiceOptions` | Testing.MemoryUserService<TUser> |
+| `@udibo/oauth2/testing` | `MemoryUserShape` | IUser |
 | `@udibo/oauth2/testing` | `createMemoryAuthorizationServer` | Testing.MemoryAuthorizationServer<TClient, TUser> |
 | `@udibo/oauth2/testing` | `CreateMemoryAuthorizationServerOptions` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerClientSeed` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
@@ -761,7 +761,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `UserServiceContractOptions` | Testing.Contracts.UserFixture<TUser> |
 | `@udibo/oauth2/testing/contract` | `ClientServiceContractOptions` | Testing.Contracts.ClientFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `runClientServiceContractTests` | Testing.Contracts.AccountContracts.Clients |
-| `@udibo/oauth2/testing/contract` | `ContractTokenStore` | Pending |
+| `@udibo/oauth2/testing/contract` | `ContractTokenStore` | ITokenStore<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `runTokenStoreContractTests` | Testing.Contracts.TokenContracts.Stores |
 | `@udibo/oauth2/testing/contract` | `TokenStoreContractOptions` | Testing.Contracts.TokenStoreFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `runTokenGeneratorContractTests` | Testing.Contracts.IssuanceContracts.Generators |
@@ -774,7 +774,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `DpopTokenStorageContractOptions` | Testing.Contracts.BindingFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `runDpopReplayStoreContractTests` | Testing.Contracts.DpopReplayContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | Testing.Contracts.TokenContracts.SenderBindings |
-| `@udibo/oauth2/testing/contract` | `RotationTokenStore` | Pending |
+| `@udibo/oauth2/testing/contract` | `RotationTokenStore` | IRefreshTokenStore<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | Testing.Contracts.RotationContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `TokenRotationBarriers` | Testing.Contracts.ClaimBarrier |
 | `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | Testing.Contracts.RotationFixture<TClient, TUser> |
@@ -832,15 +832,15 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractOptions` | Testing.Contracts.IIdentitySessionFixture |
 | `@udibo/oauth2/testing/contract` | `runListableSessionServiceContractTests` | Testing.Contracts.IdentitySessionContracts.Listing |
 | `@udibo/oauth2/testing/contract` | `runRevocableSessionServiceContractTests` | Testing.Contracts.IdentitySessionContracts.Revocation |
-| `@udibo/oauth2/crypto` | `timingSafeEqualString` | Pending |
+| `@udibo/oauth2/crypto` | `timingSafeEqualString` | Secret.Matches |
 | `@udibo/oauth2/crypto` | `base64urlEncode` | System.Buffers.Text.Base64Url.EncodeToString() |
 | `@udibo/oauth2/crypto` | `base64urlDecode` | System.Buffers.Text.Base64Url.DecodeFromChars() |
 | `@udibo/oauth2/crypto` | `randomToken` | Pending |
 | `@udibo/oauth2/crypto` | `deriveSealKey` | SealKey.Derive |
 | `@udibo/oauth2/crypto` | `seal` | SealKey.Seal |
 | `@udibo/oauth2/crypto` | `unseal` | SealKey.Unseal |
-| `@udibo/oauth2/crypto` | `sealJson` | Pending |
-| `@udibo/oauth2/crypto` | `unsealJson` | Pending |
+| `@udibo/oauth2/crypto` | `sealJson` | SealKey.Seal |
+| `@udibo/oauth2/crypto` | `unsealJson` | SealKey.Unseal |
 | `@udibo/oauth2/crypto` | `sha256Hash` | Pending |
 | `@udibo/oauth2/crypto` | `toArrayBuffer` | JavaScript buffer conversion. .NET uses byte arrays and spans directly. |
 | `@udibo/oauth2/clock` | `Clock` | System.TimeProvider |
