@@ -113,6 +113,9 @@ mapped.set("MemoryAuthorizationCodeService", "Testing.MemoryAuthorizationCodeSer
 members.set("runAuthorizationCodeServiceContractTests", "Testing.Contracts.AuthorizationCodeContracts.Cases");
 mapped.set("ClientAuthenticationMethod", "ClientAuthenticationMethod");
 mapped.set("AuthenticatedClient", "AuthenticatedClient<TClient>");
+for (const name of ["AuthorizationServer", "AuthorizationServerOptions"]) mapped.set(name,name+"<TClient, TUser>");
+mapped.set("AuthorizationServerServices","AuthorizationServices<TClient, TUser>");
+mapped.set("ClientCredentialsGrant","ClientCredentialsGrant");
 mapped.set("ClientCredentials","ClientCredentials");
 members.set("authenticateRequestClient","ClientCredentials.AuthenticateAsync");
 mapped.set("ClientService", "IClientService<TClient, TUser>");

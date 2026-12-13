@@ -10,8 +10,10 @@ namespace Udibo.OAuth2.Tests;
 
 public sealed class ClientConformance
 {
-    [Fact]
-    public async Task RunSharedClientSuiteAsync()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunSharedSuitesAsync(bool server)
     {
         var ct = TestContext.Current.CancellationToken;
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
@@ -23,17 +25,19 @@ public sealed class ClientConformance
         using var control = new ClientControl(http);
         var app = builder.Build();
         await using var lifetime = app.ConfigureAwait(true);
-        app.MapPost("/__conformance/clock", control.HandleAsync);
+        if (server) new ServerControl().Map(app);
+        else app.MapPost("/__conformance/clock", control.HandleAsync);
         app.MapPost("/__conformance/client/{command}", control.HandleAsync);
         await app.StartAsync(ct);
         var info = new ProcessStartInfo("node")
         {
             WorkingDirectory = Path.GetFullPath("../../../../../conformance/runner", AppContext.BaseDirectory),
-            ArgumentList = { "src/cli.ts", "--client-target", app.Urls.Single(), "--lang", "csharp" },
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
+        string[] args = server ? ["../../csharp/scripts/server-scenarios.ts", app.Urls.Single()] : ["src/cli.ts", "--client-target", app.Urls.Single(), "--lang", "csharp"];
+        foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync(ct);
         var errors = process.StandardError.ReadToEndAsync(ct);

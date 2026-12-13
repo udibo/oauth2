@@ -4,6 +4,7 @@ dotnet pack -c Release --no-restore -o artifacts
 root=$PWD
 cp .feed/Udibo.HttpError.*.nupkg artifacts/
 cp .packages/bouncycastle.cryptography/*/*.nupkg artifacts/
+cp .packages/microsoft.extensions.{logging,dependencyinjection}.abstractions/*/*.nupkg artifacts/
 consumer=$(mktemp -d)
 cd "$consumer"
 export NUGET_PACKAGES="$consumer/packages"
