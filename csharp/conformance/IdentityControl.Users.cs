@@ -25,6 +25,27 @@ internal sealed partial class IdentityControl
         private readonly PasswordIdentityService passwords;
         private readonly IdentityService<Account> service;
 
+        private Task CaptureEventAsync(IdentityEvent e, CancellationToken _)
+        {
+            var obj = new JsonObject { ["type"] = e.Type };
+            if (e.Method.HasValue) obj["method"] = e.Method.Value == MfaMethod.Totp ? "totp" : "recovery";
+            if (e.RemainingRecoveryCodes.HasValue) obj["remaining_recovery_codes"] = e.RemainingRecoveryCodes.Value;
+            if (e.Email != null) obj["email"] = e.Email;
+            if (e.Flow != null) obj["flow"] = e.Flow;
+            if (e.Hook != null) obj["hook"] = e.Hook;
+            if (e.Invalidated != null) obj["invalidated"] = e.Invalidated;
+            if (e.SessionsRevoked != null) obj["sessions_revoked"] = e.SessionsRevoked;
+            if (e.Error != null) obj["error"] = e.Error;
+            if (e.Identifier != null) obj["identifier"] = e.Identifier;
+            if (e.UserId != null) obj["user_id"] = e.UserId;
+            if (e.VerifierId != null) obj["verifier_id"] = e.VerifierId;
+            if (e.Reason != null) obj["reason"] = e.Reason;
+            if (e.Failures != null) obj["failures"] = e.Failures;
+            if (e.Enforced != null) obj["enforced"] = e.Enforced;
+            if (e.LockedUntil != null) obj["locked_until_ms"] = e.LockedUntil.Value.ToUnixTimeMilliseconds();
+            if (e.RetryAfter != null) obj["retry_after_ms"] = (long)e.RetryAfter.Value.TotalMilliseconds;
+            capture.Value!.Events.Add(obj); return Task.CompletedTask;
+        }
         private IdentityService<Account> CreateService(JsonObject config)
         {
             var mail = Settings(config, "mail");
@@ -60,25 +81,7 @@ internal sealed partial class IdentityControl
                 Clock = clock,
                 FailedSignInFloor = Duration(config, "failed_sign_in_floor_ms") ?? TimeSpan.FromMilliseconds(250),
                 DelayAsync = (wait, _) => { capture.Value!.Waited += (long)wait.TotalMilliseconds; return Task.CompletedTask; },
-                OnEventAsync = (e, _) =>
-                {
-                    var obj = new JsonObject { ["type"] = e.Type };
-                    if (e.Email != null) obj["email"] = e.Email;
-                    if (e.Flow != null) obj["flow"] = e.Flow;
-                    if (e.Hook != null) obj["hook"] = e.Hook;
-                    if (e.Invalidated != null) obj["invalidated"] = e.Invalidated;
-                    if (e.SessionsRevoked != null) obj["sessions_revoked"] = e.SessionsRevoked;
-                    if (e.Error != null) obj["error"] = e.Error;
-                    if (e.Identifier != null) obj["identifier"] = e.Identifier;
-                    if (e.UserId != null) obj["user_id"] = e.UserId;
-                    if (e.VerifierId != null) obj["verifier_id"] = e.VerifierId;
-                    if (e.Reason != null) obj["reason"] = e.Reason;
-                    if (e.Failures != null) obj["failures"] = e.Failures;
-                    if (e.Enforced != null) obj["enforced"] = e.Enforced;
-                    if (e.LockedUntil != null) obj["locked_until_ms"] = e.LockedUntil.Value.ToUnixTimeMilliseconds();
-                    if (e.RetryAfter != null) obj["retry_after_ms"] = (long)e.RetryAfter.Value.TotalMilliseconds;
-                    capture.Value!.Events.Add(obj); return Task.CompletedTask;
-                },
+                OnEventAsync = CaptureEventAsync,
                 Lockout = config.ContainsKey("lockout") ? policy : null,
                 LogOnly = (bool?)config["log_only"] ?? false,
                 SignInLimiter = Build("sign_in") ?? fallback,

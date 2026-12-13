@@ -212,4 +212,32 @@ public sealed class SignInHooks
         var error = await Assert.ThrowsAsync<IdentityException>(RequestAsync);
         Assert.Equal(IdentityErrorCode.RateLimited, error.Code);
     }
+
+    private sealed class ResetFailure : IRateLimiter
+    {
+        public Task<RateLimitResult> CheckAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(new RateLimitResult(true, 1, DateTimeOffset.MaxValue, TimeSpan.Zero));
+        public Task ResetAsync(string key, CancellationToken cancellationToken = default) => throw new IOException();
+    }
+
+    [Fact]
+    public async Task MfaAuditAndLimiterResetFailuresCannotUndoAnActivationAsync()
+    {
+        var hooks = new Dependencies();
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1));
+        var store = new MemoryMfaStore();
+        var options = new MfaOptions { Store = store, Clock = clock, Logger = hooks, RateLimiter = new ResetFailure(), OnEventAsync = (_, _) => throw new IOException() };
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MfaService(options with { Windows = -1 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MfaService(options with { RecoveryCodeCount = 0 }));
+        var service = new MfaService(options);
+        var row = await service.StartEnrollmentAsync("user", "issuer", "account", ct);
+        var code = new Totp(clock).GenerateCode(row.Base32);
+        Assert.IsType<MfaEnrollmentConfirmation.Confirmed>(await service.ConfirmEnrollmentAsync("user", code, ct));
+        Assert.True(await service.IsEnrolledAsync("user", ct));
+        Assert.Equal(2, hooks.Logs);
+        await service.DisableAsync("user", ct);
+        Assert.False(await store.SetRecoveryHashesAsync("user", ["stale"], row.Base32, ct));
+        Assert.False(await store.AdvanceLastStepAsync("user", row.Base32, 5000, ct));
+        Assert.Empty(await store.GetRecoveryHashesAsync("user", ct));
+    }
 }
