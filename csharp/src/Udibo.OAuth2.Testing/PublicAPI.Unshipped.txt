@@ -463,3 +463,19 @@ override Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.ToString() -> string
 static Udibo.OAuth2.Testing.Contracts.IdentityUserContracts.Cases<TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IIdentityUserFixture<TUser!>!>!>! create, bool legacyCredentials = false) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.operator !=(Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? left, Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.IdentityUserProfile.operator ==(Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? left, Udibo.OAuth2.Testing.Contracts.IdentityUserProfile? right) -> bool
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.AddSessionAsync(string! userId, Udibo.OAuth2.Identity.SessionSummary! summary, Udibo.OAuth2.Testing.Contracts.IdentitySessionState state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.IsLiveAsync(string! sessionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.OtherUserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.Service.get -> Udibo.OAuth2.Identity.IRevocableSessionService!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.SessionId(int sequence) -> string!
+Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture.UserId.get -> string!
+Udibo.OAuth2.Testing.Contracts.IdentitySessionContracts
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState.Expired = 2 -> Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState.IdleTimedOut = 3 -> Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState.Live = 0 -> Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+Udibo.OAuth2.Testing.Contracts.IdentitySessionState.Revoked = 1 -> Udibo.OAuth2.Testing.Contracts.IdentitySessionState
+static Udibo.OAuth2.Testing.Contracts.IdentitySessionContracts.Listing(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.IdentitySessionContracts.Revocation(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IIdentitySessionFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
