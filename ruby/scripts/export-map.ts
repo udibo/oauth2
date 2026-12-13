@@ -255,6 +255,10 @@ describe("CheckPermissionsOptions CheckPermissionsResult CheckResource", ".check
 describe("DEFAULT_MAX_RETURN_TO_LENGTH", "DEFAULT_MAX_RETURN_TO_LENGTH", "UTF-16 code units");
 describe("safeReturnTo SafeReturnToOptions", ".safe_return_to", "Trusted fallback and max_length");
 describe("loginContinuation LoginContinuationOptions", ".login_continuation", "Trusted continuation settings");
+describe("createTestSession CreateTestSessionOptions", "Testing::BrowserSession#create", "Wrapped Cookie header");
+describe("createAuthenticatedTestSession CreateAuthenticatedTestSessionOptions", "Testing::BrowserSession#authenticate", "Issue through the test token store");
+describe("readTestSession", "Testing::BrowserSession#read", "Session fixture snapshot");
+describe("forceTokenExpiry", "Testing::BrowserSession#expire", "Age the access token in the browser session");
 describe("DEFAULT_PROXY_FORWARD_HEADERS", "Bff::DEFAULT_PROXY_FORWARD_HEADERS", "Default inbound header allowlist");
 describe("HonoBffOptions HonoBffProxyOptions HonoBffCookieOptions", "Bff.new", "Rack integration options");
 describe("EncryptedCookieSessionStore EncryptedCookieSessionStoreOptions", "BrowserCookies#create", "Stateless session cookies");

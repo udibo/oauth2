@@ -93,6 +93,27 @@ module Udibo
         @verifier = new_client
       end
 
+      # The clock shared with the session store and test fixtures.
+      # @example
+      #   Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web").clock
+      attr_reader :clock
+
+      # The active storage adapter. Treat access to it as privileged.
+      # @example
+      #   app = Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
+      #   app.session_store.max_age
+      def session_store
+        @cookies || @sessions
+      end
+
+      # Name of the browser credential, including the secure prefix when enabled.
+      # @example
+      #   app = Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
+      #   app.session_cookie_name
+      def session_cookie_name
+        cookie_name("session")
+      end
+
       # Keep browser sessions, pending requests and keys out of logs.
       # @example
       #   Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web").inspect

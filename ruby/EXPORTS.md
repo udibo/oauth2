@@ -589,12 +589,12 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff` | `StoredSessionData` | `Udibo::OAuth2::SessionRecord.stored` (Plaintext storage boundary) |
 | `@udibo/oauth2/hono/bff` | `storedSessionData` | `Udibo::OAuth2::SessionRecord.stored` (Plaintext storage boundary) |
 | `@udibo/oauth2/hono/bff` | `supportsBackchannelLogout` | Pending |
-| `@udibo/oauth2/hono/bff/testing` | `CreateTestSessionOptions` | Pending |
-| `@udibo/oauth2/hono/bff/testing` | `createTestSession` | Pending |
-| `@udibo/oauth2/hono/bff/testing` | `CreateAuthenticatedTestSessionOptions` | Pending |
-| `@udibo/oauth2/hono/bff/testing` | `createAuthenticatedTestSession` | Pending |
-| `@udibo/oauth2/hono/bff/testing` | `forceTokenExpiry` | Pending |
-| `@udibo/oauth2/hono/bff/testing` | `readTestSession` | Pending |
+| `@udibo/oauth2/hono/bff/testing` | `CreateTestSessionOptions` | `Udibo::OAuth2::Testing::BrowserSession#create` (Wrapped Cookie header) |
+| `@udibo/oauth2/hono/bff/testing` | `createTestSession` | `Udibo::OAuth2::Testing::BrowserSession#create` (Wrapped Cookie header) |
+| `@udibo/oauth2/hono/bff/testing` | `CreateAuthenticatedTestSessionOptions` | `Udibo::OAuth2::Testing::BrowserSession#authenticate` (Issue through the test token store) |
+| `@udibo/oauth2/hono/bff/testing` | `createAuthenticatedTestSession` | `Udibo::OAuth2::Testing::BrowserSession#authenticate` (Issue through the test token store) |
+| `@udibo/oauth2/hono/bff/testing` | `forceTokenExpiry` | `Udibo::OAuth2::Testing::BrowserSession#expire` (Age the access token in the browser session) |
+| `@udibo/oauth2/hono/bff/testing` | `readTestSession` | `Udibo::OAuth2::Testing::BrowserSession#read` (Session fixture snapshot) |
 | `@udibo/oauth2/hono/bff/testing` | `SessionStoreContractOptions` | `Udibo::OAuth2::Testing::Contracts.session_store` (Contract kit fixture arguments) |
 | `@udibo/oauth2/hono/bff/testing` | `runSessionStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.session_store` |
 | `@udibo/oauth2/hono/identity` | `HonoIdentityPaths` | Pending |

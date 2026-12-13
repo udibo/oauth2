@@ -21,6 +21,7 @@ module Udibo::OAuth2
     def pending: (Secret?) -> parameters
     def seal_pending: (parameters, ?keep: String?) -> Secret
     def create: (session_row) -> Secret
+    def update: (Secret, session_row) -> Secret
     def read: (Secret) -> session_row?
     private
     def sealers: (Array[Secret], String, String?) -> Array[Sealer]
@@ -51,7 +52,9 @@ module Udibo::OAuth2
     HOP: Array[String]
     DEFAULT_PROXY_FORWARD_HEADERS: Array[String]
     @forward: Array[String]
-    @clock: Jwt::_Clock
+    attr_reader clock: Jwt::_Clock
+    def session_store: () -> (BrowserCookies | _SessionStore)
+    def session_cookie_name: () -> String
     @origin: String
     @prefix: String
     @default: String
