@@ -12,6 +12,42 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ProtocolCases
 {
     [Fact]
+    public async Task PasskeyPolicy()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var options = new PasskeyServiceOptions { Store = new MemoryPasskeyStore(), Challenges = new MemoryPasskeyChallengeStore() };
+        var service = new PasskeyService(options);
+        var rp = new PasskeyRelyingParty("example.com", "Test", ["https://example.com"]);
+        var registration = await service.StartRegistrationAsync(rp, new(new string('a', 64), "User"), ct);
+        var authentication = await service.StartAuthenticationAsync(rp, cancellationToken: ct);
+        var selection = registration.Options["authenticatorSelection"]!;
+        var defaults = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["challenge_ttl"] = (registration.Options["timeout"]!.GetValue<int>() / 1000).ToString(CultureInfo.InvariantCulture),
+            ["max_passkeys_per_user"] = service.MaxPasskeysPerUser.ToString(CultureInfo.InvariantCulture),
+            ["max_user_handle_bytes"] = System.Buffers.Text.Base64Url.DecodeFromChars(registration.Options["user"]!["id"]!.ToString()).Length.ToString(CultureInfo.InvariantCulture),
+            ["max_name_length"] = PasskeyService.MaxNameLength.ToString(CultureInfo.InvariantCulture),
+            ["resident_key"] = selection["residentKey"]!.ToString(),
+            ["registration_user_verification"] = selection["userVerification"]!.ToString(),
+            ["authentication_user_verification"] = authentication.Options["userVerification"]!.ToString(),
+            ["attestation"] = registration.Options["attestation"]!.ToString()
+        };
+        foreach (var row in Rows("passkeys.yaml", "defaults").Children)
+        {
+            Assert.True(defaults.Remove(row["name"].ToString(), out string? actual));
+            Assert.Equal(row["value"].ToString(), actual);
+        }
+        Assert.Empty(defaults);
+        await Assert.ThrowsAsync<ArgumentException>(() => service.StartRegistrationAsync(rp, new(new string('a', 65), "User"), ct));
+        var algorithms = Document("passkeys.yaml")["algorithms"];
+        Assert.Equal(((YamlSequenceNode)algorithms["default"]).Children.Select(v => v.ToString()), options.Algorithms.Select(v => v.ToString()));
+        var opted = ((YamlSequenceNode)algorithms["opt_in"]).Children.Select(v => v.ToString().Replace("-", "", StringComparison.Ordinal).ToUpperInvariant()).ToHashSet(StringComparer.Ordinal);
+        Assert.True(opted.SetEquals(Enum.GetValues<PasskeyAlgorithm>().Except(options.Algorithms).Select(v => v.ToString().ToUpperInvariant())));
+        var vectors = JsonElement.Parse(Replay.Load("vectors", "passkey-ceremonies.json")).GetProperty("cases").EnumerateArray().Select(x => x.GetProperty("name").GetString()).ToHashSet(StringComparer.Ordinal);
+        foreach (YamlMappingNode rule in Rows("passkeys.yaml", "rules").Children)
+            if (rule.Children.TryGetValue("vectors", out var list)) foreach (var id in ((YamlSequenceNode)list).Children) Assert.Contains(id.ToString(), vectors);
+    }
+    [Fact]
     public void IdentityCatalog()
     {
         var defaults = typeof(IdentityDefaults).GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)

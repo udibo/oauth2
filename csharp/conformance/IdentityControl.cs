@@ -7,6 +7,13 @@ internal sealed partial class IdentityControl
 {
     private static readonly Dictionary<string, string[]> Operations = new(StringComparer.Ordinal)
     {
+        ["passkeys.start_registration"] = ["user_id", "name", "display_name"],
+        ["passkeys.finish_registration"] = ["ceremony_id", "user_id", "response", "name"],
+        ["passkeys.start_authentication"] = ["user_id"],
+        ["passkeys.finish_authentication"] = ["ceremony_id", "response", "user_id"],
+        ["passkeys.list"] = ["user_id"],
+        ["passkeys.rename"] = ["user_id", "credential_id", "name"],
+        ["passkeys.remove"] = ["user_id", "credential_id"],
         ["external.start"] = ["redirect_uri", "scopes", "prompt"],
         ["external.finish"] = ["params", "transient"],
         ["external.alter_transient"] = ["transient", "set"],
@@ -45,7 +52,7 @@ internal sealed partial class IdentityControl
         ["rate_store.increment"] = ["key", "window_ms", "at_ms"],
         ["rate_store.size"] = []
     };
-    private static readonly string[] Points = ["mfa_store.confirm", "mfa_store.rotate_recovery", "mfa_store.advance", "mfa_store.spend_recovery", "mfa_store.disable", "mfa_store.get", "otp_store.create", "otp_store.find_active", "otp_store.record_attempt", "otp_store.consume", "otp_store.invalidate_by_id", "otp_store.invalidate", "delivery.send", "token_store.save", "token_store.replace_pending", "token_store.get", "token_store.mark_consumed", "token_store.delete_by_subject", "users.find_by_email", "users.email_of", "users.mark_email_verified", "users.set_credential", "users.reset_credential", "users.get_legacy_credential", "users.clear_legacy_credential", "users.create", "users.get_credential", "users.find_by_identifier", "users.replace_credential", "lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
+    private static readonly string[] Points = ["passkey_store.list", "passkey_store.find", "passkey_store.add", "passkey_store.record_use", "passkey_store.rename", "passkey_store.remove", "challenge_store.put", "challenge_store.take", "mfa_store.confirm", "mfa_store.rotate_recovery", "mfa_store.advance", "mfa_store.spend_recovery", "mfa_store.disable", "mfa_store.get", "otp_store.create", "otp_store.find_active", "otp_store.record_attempt", "otp_store.consume", "otp_store.invalidate_by_id", "otp_store.invalidate", "delivery.send", "token_store.save", "token_store.replace_pending", "token_store.get", "token_store.mark_consumed", "token_store.delete_by_subject", "users.find_by_email", "users.email_of", "users.mark_email_verified", "users.set_credential", "users.reset_credential", "users.get_legacy_credential", "users.clear_legacy_credential", "users.create", "users.get_credential", "users.find_by_identifier", "users.replace_credential", "lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
     private static readonly Dictionary<string, IdentityErrorCode> Errors = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name, StringComparer.Ordinal);
     private State? state;
     private static void Check(JsonObject obj, params string[] allowed)
@@ -93,6 +100,9 @@ internal sealed partial class IdentityControl
                 await ReplyAsync(context, 200, new() { ["fired"] = fired }).ConfigureAwait(false);
                 return;
             }
+            // The shared flood scenarios submit over 10,000 operations in one loopback batch.
+            if (command == "batch" && context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+                limit.MaxRequestBodySize = 4 * 1024 * 1024;
             var body = Object(await JsonNode.ParseAsync(context.Request.Body, documentOptions: new() { AllowDuplicateProperties = false }, cancellationToken: ct).ConfigureAwait(false));
             JsonObject answer;
             switch (command)
@@ -136,6 +146,7 @@ internal sealed partial class IdentityControl
         foreach (var name in names)
         {
             if (!args.ContainsKey(name)) throw new FormatException();
+            if (name == "response" || (name == "display_name" || name == "name" && op == "passkeys.finish_registration" || name == "user_id" && op.EndsWith("_authentication", StringComparison.Ordinal)) && args[name] is null) continue;
             if (name is "set" or "params") { _ = Object(args[name]); continue; }
             if (name == "scopes") { _ = ReadScopes(args[name]); continue; }
             if (name is "prompt" or "method" or "session_user" or "nonce" or "binding" && args[name] is null) continue;
@@ -164,7 +175,7 @@ internal sealed partial class IdentityControl
         internal long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
         internal State(JsonObject config)
         {
-            Check(config, "external", "mfa", "mail", "legacy", "log_only", "rate_limits", "resolver", "failed_sign_in_floor_ms", "lockout", "faults", "password", "rate_limit");
+            Check(config, "passkeys", "external", "mfa", "mail", "legacy", "log_only", "rate_limits", "resolver", "failed_sign_in_floor_ms", "lockout", "faults", "password", "rate_limit");
             var rate = Settings(config, "rate_limit");
             Check(rate, "limit", "window_ms");
             limiter = new(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms"));
@@ -183,6 +194,8 @@ internal sealed partial class IdentityControl
             policy = new(this, clock, (int?)settings["max_attempts"] ?? 10, Duration(settings, "lock_duration_ms"));
             service = CreateService(config);
             mfa = CreateMfa(Settings(config, "mfa"));
+            pendingPasskeys = new(clock);
+            if (config.ContainsKey("passkeys")) ConfigurePasskeys(Settings(config, "passkeys"));
             Arm(Settings(config, "faults"));
             if (config.ContainsKey("external")) ConfigureExternal(Settings(config, "external"));
         }
@@ -283,6 +296,7 @@ internal sealed partial class IdentityControl
         private async Task<JsonObject?> ExecuteAsync(Call call, CancellationToken ct)
         {
             var user = (string?)call.Args["user"] ?? "";
+            if (call.Op.StartsWith("passkeys.", StringComparison.Ordinal)) return await ExecutePasskeysAsync(call, ct).ConfigureAwait(false);
             if (call.Op.StartsWith("external.", StringComparison.Ordinal)) return await ExternalAsync(call, ct).ConfigureAwait(false);
             if (call.Op.StartsWith("mfa", StringComparison.Ordinal)) return await ExecuteMfaAsync(call, user, ct).ConfigureAwait(false);
             switch (call.Op)

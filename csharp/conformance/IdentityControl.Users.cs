@@ -29,6 +29,9 @@ internal sealed partial class IdentityControl
         {
             var obj = new JsonObject { ["type"] = e.Type };
             if (e.Method.HasValue) obj["method"] = e.Method.Value == MfaMethod.Totp ? "totp" : "recovery";
+            if (e.CredentialId != null) obj["credential_id"] = e.CredentialId;
+            if (e.MultiDevice != null) obj["multi_device"] = e.MultiDevice;
+            if (e.UserVerified != null) obj["user_verified"] = e.UserVerified;
             if (e.RemainingRecoveryCodes.HasValue) obj["remaining_recovery_codes"] = e.RemainingRecoveryCodes.Value;
             if (e.Email != null) obj["email"] = e.Email;
             if (e.Flow != null) obj["flow"] = e.Flow;
@@ -120,7 +123,10 @@ internal sealed partial class IdentityControl
                 case "sign_in": user = await service.SignInAsync(Text(args["identifier"]), new(Text(args["password"])), ct).ConfigureAwait(false); break;
                 case "reset_sign_in_throttle": await service.ResetSignInThrottleAsync(Text(args["identifier"]), ct).ConfigureAwait(false); return new();
                 case "users.import":
-                case "users.seed": user = Add(args, null); break;
+                case "users.seed":
+                    try { user = Add(args, null); }
+                    catch (IdentityException ex) when (ex.Code == IdentityErrorCode.IdentifierTaken) { throw new FormatException("Duplicate seed account.", ex); }
+                    break;
                 default:
                     lock (accountGate)
                     {
