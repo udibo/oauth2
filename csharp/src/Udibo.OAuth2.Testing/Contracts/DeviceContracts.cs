@@ -7,11 +7,24 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="User">First approving account.</param>
 /// <param name="Other">Different account competing for approval.</param>
 /// <param name="Clock">Clock shared with the store.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;DeviceFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in DeviceContracts.Cases(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record DeviceFixture<TClient, TUser>(IDeviceAuthorizationService<TClient, TUser> Service,
     Func<IDeviceAuthorizationService<TClient, TUser>> OpenHandle, TClient Client, TUser User, TUser Other, TimeProvider Clock)
     where TClient : class, IClient where TUser : class, IUser;
 
 /// <summary>Device store contracts for the two key namespaces and their shared state transitions.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;DeviceFixture&lt;IClient, IUser&gt;&gt;&gt; create) =&gt;
+///     DeviceContracts.Cases(create);
+/// </code></example>
 public static class DeviceContracts
 {
     /// <summary>Creates one test per shared rule, with a fresh fixture for each execution.</summary>

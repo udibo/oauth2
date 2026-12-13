@@ -12,6 +12,14 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Invalid">At least one unknown token and any other invalid credentials.</param>
 /// <param name="ExpiresAt">Expected expiry or null for an unbounded token.</param>
 /// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;TokenReaderFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in TokenContracts.Readers(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record TokenReaderFixture<TClient, TUser>(ITokenReader<TClient, TUser> Reader, Secret Valid, string ClientId, string? UserId, Scope? Scope,
     ImmutableArray<Secret> Invalid, DateTimeOffset? ExpiresAt, Func<Task>? Cleanup = null) where TClient : class, IClient where TUser : class, IUser;
 
@@ -24,6 +32,14 @@ public sealed record TokenReaderFixture<TClient, TUser>(ITokenReader<TClient, TU
 /// <param name="OtherUser">A different registered account.</param>
 /// <param name="Clock">Clock injected into the store.</param>
 /// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;TokenStoreFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in TokenContracts.Stores(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record TokenStoreFixture<TClient, TUser>(IAuthorizationCodeTokenStore<TClient, TUser> Store, IRefreshTokenStore<TClient, TUser> Rotation,
     TClient Client, TClient OtherClient, TUser User, TUser OtherUser, ManualClock Clock, Func<Task>? Cleanup = null)
     where TClient : class, IClient where TUser : class, IUser;
@@ -34,10 +50,23 @@ public sealed record TokenStoreFixture<TClient, TUser>(IAuthorizationCodeTokenSt
 /// <param name="User">Resource owner.</param>
 /// <param name="OtherClient">Distinct acting client required only for exchange tests.</param>
 /// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;BindingFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in TokenContracts.SenderBindings(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record BindingFixture<TClient, TUser>(ITokenStore<TClient, TUser> Store, TClient Client, TUser User, TClient? OtherClient = null, Func<Task>? Cleanup = null)
     where TClient : class, IClient where TUser : class, IUser;
 
 /// <summary>Shared token reader and persistence contracts. An implementation ignoring client or verifier checks fails closed here.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;TokenReaderFixture&lt;IClient, IUser&gt;&gt;&gt; create) =&gt;
+///     TokenContracts.Readers(create);
+/// </code></example>
 public static class TokenContracts
 {
     private static void Check([DoesNotReturnIf(false)] bool condition)

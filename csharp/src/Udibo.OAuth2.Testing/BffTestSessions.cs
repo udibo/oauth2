@@ -3,6 +3,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Testing;
 
 /// <summary>Seed and inspect a BFF's real session store. Pass the same options used by the application.</summary>
+/// <example><code>
+/// static Task&lt;Secret&gt; NewCookieAsync(BffOptions options) =&gt;
+///     new BffTestSessions(options).CreateAsync();
+/// </code></example>
 public sealed class BffTestSessions
 {
     private readonly TimeProvider clock;

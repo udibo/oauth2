@@ -4,6 +4,14 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Service">User directory under test.</param>
 /// <param name="User">Registered user with a nonempty Username.</param>
 /// <param name="Password">Test password.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;UserFixture&lt;IUser&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in AccountContracts.Users(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record UserFixture<TUser>(IUserService<TUser> Service, TUser User, Secret Password) where TUser : class, IUser;
 
 /// <summary>A fresh directory with a public client without an owner and a confidential client with one.</summary>
@@ -12,10 +20,23 @@ public sealed record UserFixture<TUser>(IUserService<TUser> Service, TUser User,
 /// <param name="Confidential">Confidential registration.</param>
 /// <param name="Credential">Confidential client secret.</param>
 /// <param name="Owner">Account associated with the confidential client.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;ClientFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in AccountContracts.Clients(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record ClientFixture<TClient, TUser>(IClientService<TClient, TUser> Service, TClient Public, TClient Confidential,
     Secret Credential, TUser Owner) where TClient : class, IClient where TUser : class, IUser;
 
 /// <summary>Framework-neutral shared tests for application account services.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;UserFixture&lt;IUser&gt;&gt;&gt; create) =&gt;
+///     AccountContracts.Users(create);
+/// </code></example>
 public static class AccountContracts
 {
     private static string Wrong(Secret correct) => correct.Expose().StartsWith('X') ? "Y-invalid" : "X-invalid";

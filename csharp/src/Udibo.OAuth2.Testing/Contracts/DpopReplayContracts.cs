@@ -4,9 +4,22 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Store">Store under test.</param>
 /// <param name="Clock">Time source used by the store.</param>
 /// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;DpopReplayFixture&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in DpopReplayContracts.Cases(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record DpopReplayFixture(IDpopReplayStore Store, TimeProvider Clock, Func<Task>? Cleanup = null);
 
 /// <summary>Framework-neutral replay contracts for proof identifiers scoped to signing keys.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;DpopReplayFixture&gt;&gt; create) =&gt;
+///     DpopReplayContracts.Cases(create);
+/// </code></example>
 public static class DpopReplayContracts
 {
     /// <summary>Creates the shared DPoP replay cases. Each requires fresh state.</summary>

@@ -8,6 +8,10 @@ using Microsoft.Extensions.Options;
 namespace Udibo.OAuth2.AspNetCore;
 
 /// <summary>Application registration for a shared, thread-safe authorization server.</summary>
+/// <example><code>
+/// static AuthorizationServer&lt;IClient, IUser&gt; Resolve(AuthorizationRoutingOptions&lt;IClient, IUser&gt; options) =&gt;
+///     options.Server ?? throw new InvalidOperationException("Missing server.");
+/// </code></example>
 public sealed class AuthorizationRoutingOptions<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Prevalidated server handling the mapped endpoints.</summary>
@@ -15,6 +19,10 @@ public sealed class AuthorizationRoutingOptions<TClient, TUser> where TClient : 
 }
 
 /// <summary>Register and map OAuth endpoints. Configure trusted hosts and forwarded headers before routing.</summary>
+/// <example><code>
+/// static void Register(IServiceCollection services, AuthorizationServer&lt;IClient, IUser&gt; instance) =&gt;
+///     services.AddUdiboOAuth2AuthorizationServer(instance);
+/// </code></example>
 public static class AuthorizationRouting
 {
     /// <summary>Registers the configured server as a singleton and validates registration on startup.</summary>

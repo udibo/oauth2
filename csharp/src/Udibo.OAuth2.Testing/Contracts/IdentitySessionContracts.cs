@@ -2,6 +2,9 @@ using Udibo.OAuth2.Identity;
 namespace Udibo.OAuth2.Testing.Contracts;
 
 /// <summary>State the fixture must represent when seeding a session.</summary>
+/// <example><code>
+/// static bool IsActive(IdentitySessionState state) =&gt; state == IdentitySessionState.Live;
+/// </code></example>
 public enum IdentitySessionState
 {
     /// <summary>Currently usable.</summary>
@@ -15,6 +18,14 @@ public enum IdentitySessionState
 }
 
 /// <summary>Administrative operations on an isolated empty session service.</summary>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;IIdentitySessionFixture&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in IdentitySessionContracts.Revocation(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public interface IIdentitySessionFixture : IAsyncDisposable
 {
     /// <summary>Authoritative session service under test.</summary>
@@ -34,6 +45,11 @@ public interface IIdentitySessionFixture : IAsyncDisposable
 }
 
 /// <summary>Shared contracts for application-managed sessions.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;IIdentitySessionFixture&gt;&gt; create) =&gt;
+///     IdentitySessionContracts.Revocation(create);
+/// </code></example>
 public static class IdentitySessionContracts
 {
     /// <summary>Run revocation contracts with a separate fixture for each case.</summary>

@@ -5,6 +5,13 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <summary>Independent access to one pending-request namespace.</summary>
 /// <param name="Storage">Store used by this worker.</param>
 /// <param name="Close">Optional cleanup on disposal.</param>
+/// <example><code>
+/// static async Task ReadAsync(AuthRequestFixture fixture)
+/// {
+///     await using AuthRequestHandle handle = fixture.Primary;
+///     IAuthRequestStorage storage = handle.Storage;
+/// }
+/// </code></example>
 public sealed record AuthRequestHandle(IAuthRequestStorage Storage, Func<ValueTask>? Close = null) : IAsyncDisposable
 {
     /// <inheritdoc/>
@@ -15,9 +22,22 @@ public sealed record AuthRequestHandle(IAuthRequestStorage Storage, Func<ValueTa
 /// <param name="Primary">First worker.</param>
 /// <param name="OpenHandle">Opens another worker with the same backing state.</param>
 /// <param name="Clock">Time source shared with the store.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;AuthRequestFixture&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in AuthRequestContracts.Cases(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record AuthRequestFixture(AuthRequestHandle Primary, Func<CancellationToken, Task<AuthRequestHandle>> OpenHandle, TimeProvider Clock);
 
 /// <summary>Storage contracts for private and shared pending sign-in state.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;AuthRequestFixture&gt;&gt; create) =&gt;
+///     AuthRequestContracts.Cases(create);
+/// </code></example>
 public static class AuthRequestContracts
 {
     /// <summary>Builds common storage and atomic take cases. Shared stores preserve live records on clear.</summary>

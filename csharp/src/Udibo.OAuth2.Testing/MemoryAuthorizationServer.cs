@@ -4,6 +4,10 @@ using System.Text.Json.Nodes;
 namespace Udibo.OAuth2.Testing;
 
 /// <summary>In-process transport restricted to one origin. No network fallback, cookies or redirects.</summary>
+/// <example><code>
+/// static HttpClient LocalClient(Uri origin, Func&lt;HttpRequestMessage, CancellationToken, Task&lt;HttpResponseMessage&gt;&gt; handler) =&gt;
+///     new(new LocalHttpMessageHandler(origin, handler)) { BaseAddress = origin };
+/// </code></example>
 public sealed class LocalHttpMessageHandler : HttpMessageHandler
 {
     private readonly string origin;
@@ -30,6 +34,10 @@ public sealed class LocalHttpMessageHandler : HttpMessageHandler
 }
 
 /// <summary>Test issuer options. The authorization code flow always uses PKCE.</summary>
+/// <example><code>
+/// static MemoryAuthorizationServerOptions&lt;IClient, IUser&gt; Setup(ManualClock clock) =&gt;
+///     new() { Clock = clock };
+/// </code></example>
 public sealed record MemoryAuthorizationServerOptions<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     /// <summary>Issuer identifier and default endpoint base.</summary>
@@ -77,6 +85,10 @@ public sealed record MemoryAuthorizationServerOptions<TClient, TUser> where TCli
 }
 
 /// <summary>One isolated test issuer. Requests use real grant handlers and in-memory stores.</summary>
+/// <example><code>
+/// static HttpClient LocalClient() =&gt;
+///     new MemoryAuthorizationServer&lt;IClient, IUser&gt;(new()).CreateHttpClient();
+/// </code></example>
 public sealed class MemoryAuthorizationServer<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     internal static readonly HttpRequestOptionsKey<TUser> Identity = new("Udibo.Testing.User");

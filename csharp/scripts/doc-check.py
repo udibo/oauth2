@@ -10,6 +10,7 @@ preamble = """using Udibo.OAuth2;
 using Udibo.OAuth2.AspNetCore;
 using Udibo.OAuth2.Identity;
 using Udibo.OAuth2.Testing;
+using Udibo.OAuth2.Testing.Contracts;
 """
 classes = []
 calls = []

@@ -8,6 +8,9 @@ namespace Udibo.OAuth2.AspNetCore;
 
 /// <summary>Request summaries that omit the origin, query values, headers and body.
 /// Keep secrets out of paths and parameter names. Configure other logging providers independently.</summary>
+/// <example><code>
+/// static string ForLog(Uri target) =&gt; RequestLogging.RedactedRequestTarget(target);
+/// </code></example>
 public static class RequestLogging
 {
     private static readonly Action<ILogger, string, string, int, long, string, Exception?> Completed =

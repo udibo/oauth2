@@ -11,6 +11,9 @@ using Udibo.OAuth2.Identity;
 namespace Udibo.OAuth2.Testing;
 
 /// <summary>Capabilities of the software authenticator.</summary>
+/// <example><code>
+/// static TestPasskeyAuthenticatorOptions Local() =&gt; new() { Origin = "https://app.example" };
+/// </code></example>
 public sealed record TestPasskeyAuthenticatorOptions
 {
     /// <summary>Serialized browser origin.</summary>
@@ -26,6 +29,9 @@ public sealed record TestPasskeyAuthenticatorOptions
 }
 
 /// <summary>Per-response browser settings for tests.</summary>
+/// <example><code>
+/// static bool IsCrossOrigin(TestPasskeyResponseOptions options) =&gt; options.CrossOrigin == true;
+/// </code></example>
 public record TestPasskeyResponseOptions
 {
     /// <summary>Override the reported origin.</summary>
@@ -37,6 +43,9 @@ public record TestPasskeyResponseOptions
 }
 
 /// <summary>Optional overrides for a registration response.</summary>
+/// <example><code>
+/// static TestPasskeyRegisterOptions Registration() =&gt; new() { Format = "none" };
+/// </code></example>
 public sealed record TestPasskeyRegisterOptions : TestPasskeyResponseOptions
 {
     /// <summary>Force a specific key algorithm.</summary>
@@ -50,6 +59,9 @@ public sealed record TestPasskeyRegisterOptions : TestPasskeyResponseOptions
 }
 
 /// <summary>Optional overrides for an assertion.</summary>
+/// <example><code>
+/// static TestPasskeyAuthenticateOptions Unverified() =&gt; new() { UserVerified = false };
+/// </code></example>
 public sealed record TestPasskeyAuthenticateOptions : TestPasskeyResponseOptions
 {
     /// <summary>Select a stored credential explicitly.</summary>
@@ -68,9 +80,16 @@ public sealed record TestPasskeyAuthenticateOptions : TestPasskeyResponseOptions
 /// <param name="UserHandle">Base64url subject.</param>
 /// <param name="SignCount">Current counter.</param>
 /// <param name="Algorithm">Actual algorithm.</param>
+/// <example><code>
+/// static bool BelongsTo(TestPasskeyCredential key, string rpId) =&gt; key.RpId == rpId;
+/// </code></example>
 public sealed record TestPasskeyCredential(string CredentialId, string RpId, string UserHandle, uint SignCount, PasskeyAlgorithm Algorithm);
 
 /// <summary>In-process test authenticator. Dispose to release signing keys.</summary>
+/// <example><code>
+/// static TestPasskeyAuthenticator NewDevice() =&gt;
+///     new(new() { Origin = "https://app.example" });
+/// </code></example>
 public sealed class TestPasskeyAuthenticator : IDisposable
 {
     private readonly Lock gate = new();

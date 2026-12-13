@@ -8,6 +8,9 @@ namespace Udibo.OAuth2.Testing;
 /// <summary>Credentials returned to a test application. Store only in a test fixture.</summary>
 /// <param name="Id">Application identifier.</param>
 /// <param name="Secret">Wrapped client credential for confidential clients.</param>
+/// <example><code>
+/// static string ClientId(FakeTenantClient registration) =&gt; registration.Id;
+/// </code></example>
 public sealed record FakeTenantClient(string Id, Secret? Secret)
 {
     /// <inheritdoc/>
@@ -17,6 +20,9 @@ public sealed record FakeTenantClient(string Id, Secret? Secret)
 /// <summary>Credentials from one completed browser authorization.</summary>
 /// <param name="AccessToken">Resource credential.</param>
 /// <param name="RefreshToken">Rotation credential.</param>
+/// <example><code>
+/// static Secret Access(FakeTenantTokens tokens) =&gt; tokens.AccessToken;
+/// </code></example>
 public sealed record FakeTenantTokens(Secret AccessToken, Secret RefreshToken)
 {
     /// <inheritdoc/>

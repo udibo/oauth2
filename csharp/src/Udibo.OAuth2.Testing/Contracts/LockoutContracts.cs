@@ -5,6 +5,14 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Store">Store under test.</param>
 /// <param name="Clock">Time source used by the store.</param>
 /// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
+/// <example><code>
+/// static async Task CheckAsync(
+///     Func&lt;CancellationToken, Task&lt;LockoutFixture&gt;&gt; create, CancellationToken ct)
+/// {
+///     foreach (var test in LockoutContracts.Cases(create))
+///         if (test.SkipReason is null) await test.RunAsync(ct);
+/// }
+/// </code></example>
 public sealed record LockoutFixture(ILockoutStore Store, TimeProvider Clock, Func<Task>? Cleanup = null)
 {
     /// <summary>Primary account identifier accepted by the fixture.</summary>
@@ -14,6 +22,11 @@ public sealed record LockoutFixture(ILockoutStore Store, TimeProvider Clock, Fun
 }
 
 /// <summary>Framework-neutral account lockout storage contracts.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;CancellationToken, Task&lt;LockoutFixture&gt;&gt; create) =&gt;
+///     LockoutContracts.Cases(create);
+/// </code></example>
 public static class LockoutContracts
 {
     /// <summary>Creates the shared account lockout cases. Each requires fresh state.</summary>

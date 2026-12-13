@@ -3,6 +3,11 @@ using System.Text.Json;
 namespace Udibo.OAuth2.Testing.Contracts;
 
 /// <summary>Contract tests for issuer metadata caches. Supply a factory returning an empty cache each time.</summary>
+/// <example><code>
+/// static IReadOnlyList&lt;ContractCase&gt; Suite(
+///     Func&lt;IDiscoveryCache&gt; create) =&gt;
+///     DiscoveryCacheContracts.Cases(create);
+/// </code></example>
 public static class DiscoveryCacheContracts
 {
     private const string Issuer = "https://issuer.example";
