@@ -1,0 +1,7 @@
+includes:
+    - vendor/phpstan/phpstan-strict-rules/rules.neon
+    - vendor/phpstan/phpstan-deprecation-rules/rules.neon
+parameters:
+    stubFiles: [scripts/native-password.stub]
+    level: max
+    paths: [src, symfony/src, laravel/src, tests/MemoryStoreTest.php, tests/ContractAnalysis.php]
