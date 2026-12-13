@@ -46,7 +46,7 @@ def plan():
     if last:
         prior = last.split("/v")[1]
         if current == prior:
-            commits = git("log", "--format=%B%x00", last+"..HEAD", "--", "src", "README.md",
+            commits = git("log", "--format=%B%x00", last+"..HEAD", "--", "src", "adapters/tenant", "adapters/xunit", "README.md",
                           "Directory.Build.props", "Directory.Packages.props", "NuGet.Config").split("\0")
             commits = [msg.strip() for msg in commits if msg.strip()]
             target = bump(current, commits)

@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/adapters/">
+    <Project Path="adapters/Adapters.csproj" />
+  </Folder>
   <Folder Name="/conformance/">
     <Project Path="conformance/Udibo.OAuth2.Conformance.csproj" />
   </Folder>

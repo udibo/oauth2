@@ -9,8 +9,8 @@ import xml.etree.ElementTree as ET
 import json
 floors = json.loads(Path("coverage-floors.json").read_text())
 floor = floors["file"]
-source = Path("src")
-files = {p.as_posix(): {} for p in source.rglob("*.cs")
+sources = [Path("src"), Path("adapters")]
+files = {p.as_posix(): {} for source in sources for p in source.rglob("*.cs")
          if not {"obj", "bin"}.intersection(p.parts)}
 if not files:
     sys.exit("No source files")
@@ -28,7 +28,7 @@ packages = defaultdict(list)
 for path, lines in files.items():
     if not lines or sum(lines.values()) * 100 < floor * len(lines):
         failed.append(path)
-    packages[path.split("/")[1]].extend(lines.values())
+    packages["Udibo.OAuth2.Testing" if path.startswith("adapters/") else path.split("/")[1]].extend(lines.values())
 if set(packages) != set(floors["packages"]):
     sys.exit("Package floors must match source packages")
 packages["Total"] = [hit for hits in packages.values() for hit in hits]
