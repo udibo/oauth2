@@ -11,6 +11,8 @@ internal sealed class BffControl
 {
     private readonly ManualClock clock = new(DateTimeOffset.FromUnixTimeSeconds(1767225600));
     private Bff? bff;
+    private ServiceProvider? routeServices;
+    private RequestDelegate? routes;
     private HttpClient? http;
     private EncryptedCookieSessionStore? sessions;
     private EncryptedCookieAuthRequestStorage? pending;
@@ -26,6 +28,9 @@ internal sealed class BffControl
     }
     private void Reset()
     {
+        routes = null;
+        routeServices?.Dispose();
+        routeServices = null;
         bff = null;
         sessions?.Dispose(); sessions = null;
         pending?.Dispose(); pending = null;
@@ -99,6 +104,26 @@ internal sealed class BffControl
             ResolveUserAsync = resolver == null ? null : (_, _, _) => Task.FromResult<JsonObject?>(resolver.DeepClone().AsObject())
         });
     }
+    // Each seed can change the proxy mount and enable different endpoints. Build a
+    // fresh routing table with the same public registration used by an application.
+    private void ConfigureRoutes(WebApplication app)
+    {
+        routeServices?.Dispose();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IHostEnvironment>(app.Environment);
+        services.AddSingleton(app.Services.GetRequiredService<System.Diagnostics.DiagnosticListener>());
+        services.AddSingleton(app.Services.GetRequiredService<System.Diagnostics.DiagnosticSource>());
+        services.AddMetrics();
+        services.AddRouting();
+        services.AddUdiboOAuth2Bff(bff!);
+        routeServices = services.BuildServiceProvider();
+        var pipeline = new ApplicationBuilder(routeServices);
+        pipeline.UseRouting();
+        pipeline.UseEndpoints(endpoints => endpoints.MapUdiboOAuth2Bff());
+        routes = pipeline.Build();
+    }
+
     internal void Map(WebApplication app, bool adapter = false)
     {
         app.Lifetime.ApplicationStopped.Register(Reset);
@@ -109,6 +134,10 @@ internal sealed class BffControl
             try
             {
                 Configure(await BodyAsync(context).ConfigureAwait(false), app.Urls.Single());
+                if (adapter)
+                {
+                    ConfigureRoutes(app);
+                }
                 return Results.NoContent();
             }
             catch (Exception e) when (e is JsonException or FormatException or ArgumentException or InvalidOperationException)
@@ -130,7 +159,9 @@ internal sealed class BffControl
             if (bff == null) { context.Response.StatusCode = 503; await context.Response.WriteAsync("""{"error":"not_seeded"}""", context.RequestAborted).ConfigureAwait(false); return; }
             if (adapter)
             {
-                await bff.HandleBffAsync(context, context.RequestAborted).ConfigureAwait(false);
+                context.SetEndpoint(null);
+                context.Request.RouteValues.Clear();
+                await routes!(context).ConfigureAwait(false);
                 return;
             }
             var incoming = context.Request;

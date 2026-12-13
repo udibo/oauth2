@@ -60,7 +60,7 @@ public sealed partial class Bff
             if (cookie is not null)
             {
                 if (entry != null) WriteRotation(request, response, entry, cookie);
-                else if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+                else if (!Shared && response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                     BffCookies.Write(response, cookieName, options.Cookie, null, null);
             }
             return response;

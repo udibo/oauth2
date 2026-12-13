@@ -110,15 +110,15 @@ public sealed partial class Bff
     private HttpResponseMessage SignedOut()
     {
         var response = Error("invalid_token", HttpStatusCode.Unauthorized);
-        BffCookies.Write(response, cookieName, options.Cookie, null, null);
+        if (!Shared) BffCookies.Write(response, cookieName, options.Cookie, null, null);
         return response;
     }
 
     private void WriteRotation(HttpRequestMessage request, HttpResponseMessage response, Entry entry, Secret previous)
     {
         if (entry.Cookie.Matches(previous)) return;
-        BffCookies.Write(response, cookieName, options.Cookie, entry.Cookie, options.SessionMaxAge - (options.Clock.GetUtcNow() - entry.Data.CreatedAt));
-        if (options.Cookie.SameSite != BffSameSite.Strict) return;
+        BffCookies.Write(response, cookieName, options.Cookie, entry.Cookie, Shared ? options.SharedCookieMaxAge : options.SessionMaxAge - (options.Clock.GetUtcNow() - entry.Data.CreatedAt));
+        if (Shared || options.Cookie.SameSite != BffSameSite.Strict) return;
         var parts = (BffCookies.Read(request, loginName) ?? "").Split('.');
         var hashes = parts.Where(x => x.Length == 43).TakeLast(3).ToList();
         if (Recorded(parts, hashes) is { } prior && previous.Matches(prior)) WritePending(response, hashes, entry.Cookie);

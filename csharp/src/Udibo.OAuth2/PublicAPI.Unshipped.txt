@@ -1837,3 +1837,10 @@ Udibo.OAuth2.DirectClientOptions.AuthorizationParameters.get -> System.Collectio
 Udibo.OAuth2.DirectClientOptions.AuthorizationParameters.init -> void
 Udibo.OAuth2.DirectClientOptions.IdTokenKeys.get -> System.Text.Json.JsonElement?
 Udibo.OAuth2.DirectClientOptions.IdTokenKeys.init -> void
+Udibo.OAuth2.BffOptions.SessionMode.get -> Udibo.OAuth2.BffSessionMode
+Udibo.OAuth2.BffOptions.SessionMode.init -> void
+Udibo.OAuth2.BffOptions.SharedCookieMaxAge.get -> System.TimeSpan?
+Udibo.OAuth2.BffOptions.SharedCookieMaxAge.init -> void
+Udibo.OAuth2.BffSessionMode
+Udibo.OAuth2.BffSessionMode.Own = 0 -> Udibo.OAuth2.BffSessionMode
+Udibo.OAuth2.BffSessionMode.Shared = 1 -> Udibo.OAuth2.BffSessionMode
