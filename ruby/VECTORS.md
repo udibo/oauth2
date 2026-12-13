@@ -11,7 +11,7 @@ The file inventory is checked against the repository. Pending files have no pass
 - Replayed `conformance/vectors/error-responses.json`
 - Replayed `conformance/vectors/grant-type.json`
 - Replayed `conformance/vectors/jwk-thumbprint.json`
-- Pending `conformance/vectors/jws.json`
+- Replayed `conformance/vectors/jws.json`
 - Pending `conformance/vectors/legacy-password-hashes.json`
 - Pending `conformance/vectors/passkey-authenticator-data.json`
 - Pending `conformance/vectors/passkey-ceremonies.json`

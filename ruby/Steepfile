@@ -6,5 +6,6 @@ target :library do
   library "json"
   library "uri"
   library "openssl"
+  library "securerandom"
   check "udibo-*/lib"
 end
