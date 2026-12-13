@@ -20,7 +20,7 @@ class ProtocolTest < Minitest::Test
   end
 
   def test_grants
-    JSON.parse(File.read("../conformance/vectors/grant-type.json")).fetch("cases").each do |row|
+    SharedInputs.vector("grant-type").fetch("cases").each do |row|
       value = row.fetch("value")
       if row.fetch("valid")
         grant = OAuth::GrantType.parse(value)
@@ -37,7 +37,7 @@ class ProtocolTest < Minitest::Test
   end
 
   def test_expiry
-    YAML.safe_load_file("../spec/expiry.yaml").fetch("cases").each do |row|
+    SharedInputs.spec("expiry").fetch("cases").each do |row|
       now = Time.at(0, row.fetch("now_ms"), :millisecond)
       skew = row.fetch("skew_seconds", 0)
       case row.fetch("kind")
