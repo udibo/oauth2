@@ -1,0 +1,239 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Udibo.OAuth2;
+
+/// <summary>Projects authenticated issuer claims onto application types. A null client refuses the token.</summary>
+/// <typeparam name="TClient">Application registration type.</typeparam>
+/// <typeparam name="TUser">Application user type.</typeparam>
+public sealed class AccessTokenMapping<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
+{
+    /// <summary>Resolves a registered client from trusted claims. Enforce application-specific audience rules for introspected tokens here.</summary>
+    public required Func<JsonElement, CancellationToken, Task<TClient?>> GetClientAsync { get; init; }
+    /// <summary>Optionally resolves a human subject. Return null for machine credentials.</summary>
+    public Func<JsonElement, CancellationToken, Task<TUser?>>? GetUserAsync { get; init; }
+
+    private static string? Text(JsonElement value, string name) => value.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.String ? field.GetString() : null;
+    private static ActorClaim? Actor(JsonElement claims, int depth = 0)
+    {
+        if (!claims.TryGetProperty("act", out var actor)) return null;
+        if (depth >= ActorClaim.MaxDepth || actor.ValueKind != JsonValueKind.Object ||
+            Text(actor, "sub") is not { Length: > 0 } sub || Text(actor, "client_id") is not { Length: > 0 } id) throw new FormatException();
+        return new(sub, id, Actor(actor, depth + 1));
+    }
+    internal async Task<Token<TClient, TUser>?> MapAsync(Secret accessToken, JsonElement claims, bool requireBinding, CancellationToken cancellationToken, bool jwt = true)
+    {
+        TokenConfirmation? binding = null;
+        if (claims.TryGetProperty("cnf", out var confirmation))
+        {
+            if (confirmation.ValueKind != JsonValueKind.Object || Text(confirmation, "jkt") is not { Length: > 0 } jkt) return null;
+            binding = new(jkt);
+        }
+        else if (requireBinding) return null;
+        DateTimeOffset? expiry = null;
+        if (claims.TryGetProperty("exp", out var exp))
+        {
+            if (exp.ValueKind != JsonValueKind.Number || !exp.TryGetDouble(out var seconds) || !double.IsFinite(seconds) ||
+                seconds < -62135596800d || seconds >= 253402300800d) return null;
+            expiry = DateTimeOffset.FromUnixTimeMilliseconds((long)Math.Floor(seconds * 1000));
+        }
+        var scopeText = Text(claims, "scope");
+        if (jwt && string.IsNullOrEmpty(scopeText) && claims.TryGetProperty("scp", out var scp))
+        {
+            if (scp.ValueKind == JsonValueKind.String) scopeText = scp.GetString();
+            else if (scp.ValueKind == JsonValueKind.Array && scp.EnumerateArray().All(x => x.ValueKind == JsonValueKind.String))
+                scopeText = string.Join(' ', scp.EnumerateArray().Select(x => x.GetString()));
+            else return null;
+        }
+        Scope? scope;
+        ActorClaim? actor;
+        try
+        {
+            scope = string.IsNullOrEmpty(scopeText) ? null : Scope.Parse(scopeText);
+            actor = Actor(claims);
+        }
+        catch (FormatException) { return null; }
+        var client = await GetClientAsync(claims, cancellationToken).ConfigureAwait(false);
+        if (client == null || claims.TryGetProperty("client_id", out _) && Text(claims, "client_id") != client.Id) return null;
+        var user = GetUserAsync == null ? null : await GetUserAsync(claims, cancellationToken).ConfigureAwait(false);
+        if (user != null && (user.Id == client.Id || user.Id != Text(claims, "sub"))) return null;
+        return new(accessToken, client, user) { Scope = scope, Actor = actor, Confirmation = binding, AccessTokenExpiresAt = expiry, Claims = JsonNode.Parse(claims.GetRawText())!.AsObject() };
+    }
+}
+
+/// <summary>Routes JWT access tokens to their verifier and opaque credentials to introspection. A JWT refusal is final.</summary>
+public sealed class CombinedTokenReader<TClient, TUser> : ITokenReader<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
+{
+    private readonly ITokenReader<TClient, TUser> jwt;
+    private readonly ITokenReader<TClient, TUser> introspection;
+    /// <summary>Configures independent readers for the two formats.</summary>
+    public CombinedTokenReader(ITokenReader<TClient, TUser> jwt, ITokenReader<TClient, TUser> introspection)
+    {
+        this.jwt = jwt ?? throw new ArgumentNullException(nameof(jwt));
+        this.introspection = introspection ?? throw new ArgumentNullException(nameof(introspection));
+    }
+
+    /// <inheritdoc/>
+    public Task<Token<TClient, TUser>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrEmpty(accessToken) || accessToken == Secret.Placeholder) return Task.FromResult<Token<TClient, TUser>?>(null);
+        return (IsTyped(accessToken) ? jwt : introspection).GetTokenAsync(accessToken, cancellationToken);
+    }
+
+    private static bool IsTyped(string value)
+    {
+        var parts = value.Split('.', 4);
+        if (parts.Length != 3) return false;
+        try
+        {
+            // Routing only. The selected verifier enforces canonical encoding and unique members.
+            var header = JsonElement.Parse(System.Buffers.Text.Base64Url.DecodeFromChars(parts[0]));
+            return header.ValueKind == JsonValueKind.Object && header.EnumerateObject().Any(x => x.NameEquals("typ") &&
+                x.Value.ValueKind == JsonValueKind.String && x.Value.GetString()?.ToUpperInvariant() is "AT+JWT" or "APPLICATION/AT+JWT");
+        }
+        catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException) { return false; }
+    }
+}
+
+/// <summary>RFC 7662 token reader. Each lookup checks active state with the authorization server.</summary>
+public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
+{
+    private readonly TokenEndpointClient sender;
+    private readonly AccessTokenMapping<TClient, TUser> mapping;
+
+    /// <summary>Configures Basic client authentication. Injected clients must disable redirects and cookies.
+    /// Use a dedicated endpoint for this resource or check the audience in the claims mapper.</summary>
+    public IntrospectionTokenReader(Uri endpoint, string clientId, Secret clientSecret, AccessTokenMapping<TClient, TUser> mapping, HttpClient? trustedHttpClient = null, TimeProvider? clock = null, TimeSpan? timeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        ArgumentNullException.ThrowIfNull(clientSecret);
+        ArgumentNullException.ThrowIfNull(mapping);
+        ArgumentNullException.ThrowIfNull(mapping.GetClientAsync);
+        if (!EndpointHttp.Safe(endpoint, false)) throw new ArgumentException("Unsafe introspection URI.", nameof(endpoint));
+        clock ??= TimeProvider.System;
+        sender = new(new(trustedHttpClient ?? EndpointHttp.PublicClient, clock, timeout ?? TimeSpan.FromSeconds(5)), clock, endpoint, clientId, clientSecret, ClientAuthenticationMethod.ClientSecretBasic, null);
+        this.mapping = mapping;
+    }
+
+    /// <inheritdoc/>
+    public async Task<Token<TClient, TUser>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrEmpty(accessToken) || accessToken == Secret.Placeholder) return null;
+        Secret credential;
+        try { credential = new(accessToken); }
+        catch (ArgumentException) { return null; }
+        var data = await sender.PostAsync(new(StringComparer.Ordinal) { ["token"] = credential.Expose() }, false, cancellationToken, resource: true).ConfigureAwait(false);
+        if (!data.TryGetProperty("active", out var active) || active.ValueKind != JsonValueKind.True ||
+            !data.TryGetProperty("token_type", out var field) || field.ValueKind != JsonValueKind.String) return null;
+        var type = field.GetString()?.ToUpperInvariant();
+        return type is "BEARER" or "DPOP" ? await mapping.MapAsync(credential, data, type == "DPOP", cancellationToken, false).ConfigureAwait(false) : null;
+    }
+}
+
+/// <summary>Issuer trust and validation settings for RFC 9068 access tokens.</summary>
+public sealed class JwksTokenReaderOptions
+{
+    /// <summary>Exact issuer expected in verified claims.</summary>
+    public required Uri Issuer { get; init; }
+    /// <summary>Audience identifying this protected resource.</summary>
+    public required string Audience { get; init; }
+    /// <summary>Explicit issuer key set address. Omit for discovery.</summary>
+    public Uri? Jwks { get; init; }
+    /// <summary>Allowed signature algorithms. Defaults to ES256 and RS256.</summary>
+    public IReadOnlyCollection<SigningAlgorithm> Algorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
+    /// <summary>Caller-owned HTTP client. Disable automatic redirects and cookies. Defaults to public addresses only.</summary>
+    public HttpClient? TrustedHttpClient { get; init; }
+    /// <summary>Time source for JWT validation and key caching.</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+    /// <summary>Leeway for expiry and not-before times.</summary>
+    public TimeSpan ClockSkew { get; init; } = TimeSpan.FromSeconds(ProtocolDefaults.JwksTokenReaderClockSkew);
+    /// <summary>Deadline for each discovery or key request.</summary>
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(5);
+    /// <summary>Age after which a read starts a background refresh.</summary>
+    public TimeSpan CacheMaxAge { get; init; } = TimeSpan.FromMinutes(10);
+    /// <summary>Hard limit on serving a previously retrieved key set.</summary>
+    public TimeSpan MaxStale { get; init; } = TimeSpan.FromHours(24);
+    /// <summary>Cooldown between refresh attempts, including failed discovery.</summary>
+    public TimeSpan MinFetchInterval { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>Maximum bytes per metadata or key set response.</summary>
+    public int MaxResponseBytes { get; init; } = ProtocolDefaults.MaxKeySetBytes;
+}
+
+/// <summary>Validates typed access tokens against issuer keys. Revocation is not visible until expiry unless separately checked.</summary>
+public sealed class JwksTokenReader<TClient, TUser> : ITokenReader<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
+{
+    private readonly JwksTokenReaderOptions options;
+    private readonly AccessTokenMapping<TClient, TUser> mapping;
+    private readonly HashSet<string> algorithms = new(StringComparer.Ordinal);
+    private readonly ResourceKeys cache;
+
+    /// <summary>Creates a reader with a private issuer cache and asynchronous claims mapping.</summary>
+    public JwksTokenReader(JwksTokenReaderOptions options, AccessTokenMapping<TClient, TUser> mapping)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(mapping);
+        ArgumentNullException.ThrowIfNull(mapping.GetClientAsync);
+        ArgumentNullException.ThrowIfNull(options.Clock);
+        ArgumentException.ThrowIfNullOrEmpty(options.Audience);
+        ArgumentOutOfRangeException.ThrowIfLessThan(options.ClockSkew, TimeSpan.Zero);
+        if (options.Algorithms is not { Count: > 0 }) throw new ArgumentException("Missing verification algorithms.", nameof(options));
+        foreach (var algorithm in options.Algorithms)
+        {
+            string name = algorithm switch
+            {
+                SigningAlgorithm.RS256 => "RS256",
+                SigningAlgorithm.ES256 => "ES256",
+                SigningAlgorithm.MLDsa44 => "ML-DSA-44",
+                SigningAlgorithm.MLDsa65 => "ML-DSA-65",
+                SigningAlgorithm.MLDsa87 => "ML-DSA-87",
+                _ => throw new ArgumentOutOfRangeException(nameof(options))
+            };
+            if (name.StartsWith("ML-", StringComparison.Ordinal) && !System.Security.Cryptography.MLDsa.IsSupported)
+                throw new PlatformNotSupportedException("ML-DSA is unavailable on this platform.");
+            algorithms.Add(name);
+        }
+        this.options = options;
+        this.mapping = mapping;
+        cache = new(options);
+    }
+
+    /// <inheritdoc/>
+    public async Task<Token<TClient, TUser>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (string.IsNullOrEmpty(accessToken) || accessToken == Secret.Placeholder) return null;
+        JsonElement header;
+        Secret credential;
+        try
+        {
+            credential = new(accessToken);
+            header = IdTokenValidation.Header(credential, algorithms, true);
+        }
+        catch (Exception error) when (error is UpstreamOAuth2Exception or ArgumentException) { return null; }
+        var keys = await cache.GetAsync(false, cancellationToken).ConfigureAwait(false);
+        var verified = Verify(keys, header, credential, out var matched);
+        if (verified == null && (!matched || !header.TryGetProperty("kid", out _)))
+        {
+            var refreshed = await cache.GetAsync(true, cancellationToken).ConfigureAwait(false);
+            if (!refreshed.Equals(keys)) verified = Verify(refreshed, header, credential, out _);
+        }
+        return verified is { } claims ? await mapping.MapAsync(credential, claims, false, cancellationToken).ConfigureAwait(false) : null;
+    }
+
+    private JsonElement? Verify(JsonElement keys, JsonElement header, Secret credential, out bool matched)
+    {
+        matched = false;
+        foreach (var candidate in keys.EnumerateArray())
+        {
+            if (!IdTokenValidation.Candidate(candidate, header)) continue;
+            matched = true;
+            JsonElement? verified;
+            using (var key = IdTokenValidation.TryImport(candidate))
+                verified = key?.VerifyAccessToken(credential, options.Issuer.OriginalString, options.Audience, options.Clock, options.ClockSkew);
+            if (verified.HasValue) return verified;
+        }
+        return null;
+    }
+}
