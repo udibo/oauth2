@@ -162,4 +162,61 @@ public sealed class TokenEndpointAdapter
         Assert.True(store.Cleanup);
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
     }
+
+    private sealed record Person(string Id, string Username) : IAccount;
+    private sealed class ThrowingLogger : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => throw new IOException("broken sink");
+    }
+    [Fact]
+    public async Task CommittedNotificationAndLoggingFailuresAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var people = new MemoryUserService<IAccount>();
+        var person = new Person("u", "alice");
+        people.Register(person, person.Username, new("password"));
+        var clients = new MemoryClientService<Client, IAccount>(people);
+        var client = new Client("app");
+        clients.Register(client, new("secret"));
+        var store = new MemoryTokenStore<Client, IAccount>(clients, people, clock);
+        RefreshToken<Client, IAccount> Pair(string id) => new(new(new("access" + id), client, person) { Actor = new("a", "b") }, new("refresh" + id)) { FamilyId = "family", FamilyCreatedAt = clock.GetUtcNow() };
+        var first = await store.SaveRefreshTokenAsync(Pair("1"), ct);
+        RotatedOutRevocationEvent<Client, IAccount>? seen = null;
+        bool unsafeNumber = false;
+        var server = new AuthorizationServer<Client, IAccount>(new()
+        {
+            Clock = clock,
+            Logger = new ThrowingLogger(),
+            Services = new()
+            {
+                Clients = clients,
+                Tokens = store,
+                Policy = new DefaultTokenPolicy<Client, IAccount>(clock),
+                Generator = new OpaqueTokenGenerator<Client, IAccount>(),
+                OnRotatedOutRevocationAsync = (evt, _) => { seen = evt; throw new IOException("observer"); },
+                IntrospectionClaimsAsync = (_, _) => Task.FromResult(new System.Text.Json.Nodes.JsonObject { ["counter"] = unsafeNumber ? long.MaxValue : 1, ["cnf"] = "forbidden" })
+            }
+        });
+        using var request = Post("token=refresh1&token_type_hint=refresh_token");
+        using var active = await server.HandleIntrospectionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.OK, active.StatusCode);
+        var fields = JsonElement.Parse(await active.Content.ReadAsStringAsync(ct));
+        Assert.Equal(1, fields.GetProperty("counter").GetInt32());
+        Assert.False(fields.TryGetProperty("cnf", out _));
+        unsafeNumber = true;
+        using var invalid = await server.HandleIntrospectionRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.InternalServerError, invalid.StatusCode);
+        Assert.NotNull(await store.RotateAsync(first, Pair("2"), ct));
+        using var revoked = await server.HandleRevocationRequestAsync(request, ct);
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+        Assert.NotNull(seen);
+        Assert.True(seen.FamilyRevoked);
+        Assert.Equal(client.Id, seen.Client.Id);
+        Assert.Equal(person, Assert.IsType<Person>(seen.User));
+        Assert.Equal("family", seen.FamilyId);
+        Assert.Null(await store.GetRefreshTokenAsync("refresh2", ct));
+    }
 }

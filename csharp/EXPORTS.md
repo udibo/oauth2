@@ -92,7 +92,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerServices` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | AuthorizationServerOptions<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | Pending |
+| `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | RotatedOutRevocationEvent<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | Pending |
 | `@udibo/oauth2/server/authorization` | `HandleConsentFn` | Pending |

@@ -29,6 +29,14 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     /// <summary>Scope vocabulary for this context. Null inherits the server setting.</summary>
     public Scope? ScopesSupported { get; init; }
 
+    /// <summary>Exact issuer identifier advertised to resource servers.</summary>
+    public Uri? Issuer { get; init; }
+    /// <summary>Runs after a rotated credential revokes its family. Notification failures do not undo revocation.</summary>
+    public Func<RotatedOutRevocationEvent<TClient, TUser>, CancellationToken, Task>? OnRotatedOutRevocationAsync { get; init; }
+    /// <summary>Restricts introspection of the resolved kind regardless of hint. A refresh lookup can carry an empty access credential. Defaults to any confidential caller.</summary>
+    public Func<TClient, IssuedToken<TClient, TUser>, CancellationToken, Task<bool>>? CanIntrospectAsync { get; init; }
+    /// <summary>Supplies extra claims for an active token. Cannot overwrite computed fields or invent a sender binding or actor.</summary>
+    public Func<IssuedToken<TClient, TUser>, CancellationToken, Task<JsonObject>>? IntrospectionClaimsAsync { get; init; }
     /// <summary>Trusted absolute public token endpoint for DPoP. Never derive this address from untrusted request headers.</summary>
     public Uri? TokenEndpoint { get; init; }
     /// <summary>Checks one RFC 8707 target for grants accepting resource indicators. Null disables the extension.</summary>
@@ -39,6 +47,7 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
         ArgumentNullException.ThrowIfNull(Tokens);
         ArgumentNullException.ThrowIfNull(Policy);
         ArgumentNullException.ThrowIfNull(Generator);
+        if (Issuer != null && (!EndpointHttp.Safe(Issuer, false) || Issuer.Query.Length != 0)) throw new ArgumentException("Invalid issuer address.");
         if (proof && (TokenEndpoint == null || !EndpointHttp.Safe(TokenEndpoint, false))) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
     }
 }
@@ -112,7 +121,7 @@ public sealed class ClientCredentialsGrant
             }
             catch (Exception cleanup)
             {
-                if (options.Logger != null) CleanupFailed(options.Logger, cleanup.GetType().Name, null);
+                options.Report(CleanupFailed, cleanup);
             }
             cancellationToken.ThrowIfCancellationRequested();
             throw new OAuth2Exception(ErrorCode.ServerError, new() { Cause = failure });
@@ -135,6 +144,12 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public DpopVerifier? ProofVerifier { get; init; }
     /// <summary>Receives server failure categories. Exception messages and request values are excluded to protect secrets.</summary>
     public ILogger? Logger { get; init; }
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Diagnostics must not change protocol outcomes.")]
+    internal void Report(Action<ILogger, string, Exception?> log, Exception error)
+    {
+        try { if (Logger != null) log(Logger, error.GetType().Name, null); }
+        catch (Exception) { /* Ignore a failed logging provider. */ }
+    }
     /// <summary>Clock for computing response lifetimes.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
     /// <summary>Printable ASCII realm for Basic challenges.</summary>
@@ -224,7 +239,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
     private HttpResponseMessage AuthenticationError(HttpRequestMessage request, Exception exception, CancellationToken cancellationToken)
     {
         var error = OAuth2Exception.FromException(exception, cancellationToken);
-        if (error.Status >= 500 && options.Logger != null) LogFailure(options.Logger, exception.GetType().Name, null);
+        if (error.Status >= 500) options.Report(LogFailure, exception);
         var response = error.ToOAuth2Response();
         if (response.StatusCode == HttpStatusCode.Unauthorized && request.Headers.Contains("Authorization"))
         {
