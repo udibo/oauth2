@@ -29,6 +29,14 @@ public sealed class AccountCases
             var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock);
             return new(store, store.OpenHandle(), client, other, u, v, clock);
         }
+        static Task<BindingFixture<TestClient, TestUser>> BindingAsync(CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            var f = Create();
+            return Task.FromResult(new BindingFixture<TestClient, TestUser>(f.Store, f.Client, f.User, f.OtherClient));
+        }
+        foreach (var test in TokenContracts.SenderBindings<TestClient, TestUser>(BindingAsync)) yield return test;
+        foreach (var test in TokenContracts.Exchanges<TestClient, TestUser>(BindingAsync)) yield return test;
         foreach (var test in TokenContracts.Stores<TestClient, TestUser>(_ => Task.FromResult(Create()))) yield return test;
         foreach (var test in TokenContracts.Readers<TestClient, TestUser>(async ct =>
         {
