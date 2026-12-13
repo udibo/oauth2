@@ -18,7 +18,7 @@
 | `../conformance/vectors/basic-auth.json` | Credentials.BasicVectors |
 | `../conformance/vectors/bff-auth-request-cookie.json` | BffCookiesTests.Pending |
 | `../conformance/vectors/bff-cookie-header.json` | BffCookiesTests.Headers |
-| `../conformance/vectors/bff-proxy-url.json` | Pending #691 |
+| `../conformance/vectors/bff-proxy-url.json` | BffProxyCases.ForwardingTargets |
 | `../conformance/vectors/bff-session-cookie.json` | CookieSessionTests.SharedSessions |
 | `../conformance/vectors/check-answer.json` | Pending #691 |
 | `../conformance/vectors/error-responses.json` | ProtocolCases.ErrorResponses |
