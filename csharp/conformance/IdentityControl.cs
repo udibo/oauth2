@@ -7,6 +7,9 @@ internal sealed partial class IdentityControl
 {
     private static readonly Dictionary<string, string[]> Operations = new(StringComparer.Ordinal)
     {
+        ["external.start"] = ["redirect_uri", "scopes", "prompt"],
+        ["external.finish"] = ["params", "transient"],
+        ["external.alter_transient"] = ["transient", "set"],
         ["mfa_store.activate"] = ["user", "secret", "step"],
         ["mfa.start_enrollment"] = ["user", "issuer", "account_name"],
         ["mfa.confirm_enrollment"] = ["user", "code"],
@@ -58,6 +61,7 @@ internal sealed partial class IdentityControl
     private static JsonArray Names(IEnumerable<string> values) => new(values.Select(x => (JsonNode?)JsonValue.Create(x)).ToArray());
     internal void Map(WebApplication app)
     {
+        app.Lifetime.ApplicationStopped.Register(() => state?.Close());
         app.MapGet("/__conformance/info", async (HttpContext context) =>
         {
             var args = new JsonObject();
@@ -79,7 +83,7 @@ internal sealed partial class IdentityControl
         string command = context.Request.RouteValues["command"]?.ToString() ?? "clock";
         try
         {
-            if (command == "reset") { state = null; context.Response.StatusCode = 204; return; }
+            if (command == "reset") { state?.Close(); state = null; context.Response.StatusCode = 204; return; }
             if (command != "configure" && state == null) { await ReplyAsync(context, 503, new() { ["error"] = "not_seeded" }).ConfigureAwait(false); return; }
             if (context.Request.Method == "GET")
             {
@@ -93,7 +97,7 @@ internal sealed partial class IdentityControl
             JsonObject answer;
             switch (command)
             {
-                case "configure": state = new(body); context.Response.StatusCode = 204; return;
+                case "configure": state?.Close(); state = new(body); context.Response.StatusCode = 204; return;
                 case "faults": state!.Arm(body); context.Response.StatusCode = 204; return;
                 case "clock": state!.Move(body); answer = new() { ["now_ms"] = state.Now }; break;
                 case "call": answer = await state!.AnswerAsync(Parse(body), false, ct).ConfigureAwait(false); break;
@@ -132,7 +136,9 @@ internal sealed partial class IdentityControl
         foreach (var name in names)
         {
             if (!args.ContainsKey(name)) throw new FormatException();
-            if (name is "method" or "session_user" or "nonce" or "binding" && args[name] is null) continue;
+            if (name is "set" or "params") { _ = Object(args[name]); continue; }
+            if (name == "scopes") { _ = ReadScopes(args[name]); continue; }
+            if (name is "prompt" or "method" or "session_user" or "nonce" or "binding" && args[name] is null) continue;
             if (name == "require_binding") _ = args[name]?.GetValue<bool>() ?? throw new FormatException();
             else if (name is "step" or "at_ms" or "window_ms") _ = Number(args[name]);
             else _ = Text(args[name]);
@@ -158,7 +164,7 @@ internal sealed partial class IdentityControl
         internal long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
         internal State(JsonObject config)
         {
-            Check(config, "mfa", "mail", "legacy", "log_only", "rate_limits", "resolver", "failed_sign_in_floor_ms", "lockout", "faults", "password", "rate_limit");
+            Check(config, "external", "mfa", "mail", "legacy", "log_only", "rate_limits", "resolver", "failed_sign_in_floor_ms", "lockout", "faults", "password", "rate_limit");
             var rate = Settings(config, "rate_limit");
             Check(rate, "limit", "window_ms");
             limiter = new(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms"));
@@ -178,6 +184,7 @@ internal sealed partial class IdentityControl
             service = CreateService(config);
             mfa = CreateMfa(Settings(config, "mfa"));
             Arm(Settings(config, "faults"));
+            if (config.ContainsKey("external")) ConfigureExternal(Settings(config, "external"));
         }
         internal void Move(JsonObject spec, bool validate = false)
         {
@@ -257,6 +264,7 @@ internal sealed partial class IdentityControl
             before.Value = new();
             capture.Value = new();
             try { answer["ok"] = await ExecuteAsync(call, ct).ConfigureAwait(false); }
+            catch (ExternalAuthException error) { answer["error"] = new JsonObject { ["code"] = JsonNamingPolicy.SnakeCaseLower.ConvertName(error.Code.ToString()), ["message"] = error.Message }; }
             catch (IdentityException error)
             {
                 var fields = new JsonObject { ["code"] = error.WireCode, ["status"] = error.Status };
@@ -265,6 +273,7 @@ internal sealed partial class IdentityControl
             }
             catch (Exception error) when (error is IOException or InvalidOperationException) { answer["error"] = new JsonObject { ["code"] = "unexpected" }; }
             if (!parallel) { answer["events"] = capture.Value.Events; answer["outbox"] = capture.Value.Outbox; }
+            if (unmapped.Count > 0) answer["unmapped"] = Names(unmapped);
             answer["before_answers"] = before.Value;
             answer["waited_ms"] = capture.Value.Waited;
             answer["now_ms"] = Now;
@@ -274,6 +283,7 @@ internal sealed partial class IdentityControl
         private async Task<JsonObject?> ExecuteAsync(Call call, CancellationToken ct)
         {
             var user = (string?)call.Args["user"] ?? "";
+            if (call.Op.StartsWith("external.", StringComparison.Ordinal)) return await ExternalAsync(call, ct).ConfigureAwait(false);
             if (call.Op.StartsWith("mfa", StringComparison.Ordinal)) return await ExecuteMfaAsync(call, user, ct).ConfigureAwait(false);
             switch (call.Op)
             {
