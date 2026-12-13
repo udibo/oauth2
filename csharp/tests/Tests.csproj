@@ -10,11 +10,13 @@
     <Content Include="../../conformance/contracts/untested/csharp.yaml" Link="contracts/untested/csharp.yaml" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="../../spec/*.yaml" Link="spec/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <ProjectReference Include="../conformance/Udibo.OAuth2.Conformance.csproj"/>
     <PackageReference Include="Microsoft.Data.Sqlite.Core"/>
     <PackageReference Include="SQLitePCLRaw.provider.sqlite3"/>
     <PackageReference Include="SQLitePCLRaw.provider.winsqlite3"/>
     <PackageReference Include="xunit.v3.mtp-v2"/>
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage"/>
+    <ProjectReference Include="../src/Udibo.OAuth2.AspNetCore/Udibo.OAuth2.AspNetCore.csproj"/>
     <ProjectReference Include="../src/Udibo.OAuth2.Identity/Udibo.OAuth2.Identity.csproj"/>
     <ProjectReference Include="../src/Udibo.OAuth2.Testing/Udibo.OAuth2.Testing.csproj"/>
     <Content Include="../../conformance/vectors/*.json" Link="vectors/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
