@@ -563,3 +563,21 @@ and validation. The metadata test evaluates the full condition matrix in
   server-side store. The BFF also enforces the original session lifetime
   across refreshes. Cookies from the earlier unreleased XChaCha prototype
   are invalid and require a new sign-in.
+
+## PSR logging, delivery links and client state
+
+- Rules 13, 14 and 24. RequestLogger takes a PSR-3 logger and an optional
+  monotonic clock. Query values never reach the sink. Keep secrets out
+  of parameter names and URL paths. Each nested PSR call writes its own
+  line, since a worker can serve overlapping requests without a shared
+  request stack (rule 26, [#687](https://github.com/udibo/oauth2/issues/687)).
+- Rule 14. DeliveryUrl::buildTokenUrl returns a Secret and accepts paths
+  under the configured application origin, including directory-relative
+  paths. PHP rejects absolute and network-path overrides to prevent a
+  delivery link sending credentials to a different host (rule 26, #687).
+- SessionState::signedOut constructs a fresh snapshot. The PSR handler
+  emits only the browser-facing fields, omitting unknown expiry hints.
+- Rules 8 and 12. DirectClient::introspect requires confidential client
+  authentication. Its JSON object preserves extension names. PHP refuses
+  a missing or non-boolean active flag as an upstream failure (rule 26,
+  #687), so a truthy string cannot authorize access.

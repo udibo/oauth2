@@ -252,8 +252,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `LogoutOptions` | `Client\DirectClient::logout` |
 | `@udibo/oauth2/client` | `LogoutRedirect` | `Client\LogoutRedirect` |
 | `@udibo/oauth2/client` | `OAuth2Client` | `Client\DirectClient` |
-| `@udibo/oauth2/client` | `SessionState` | Pending |
-| `@udibo/oauth2/client` | `SIGNED_OUT` | Pending |
+| `@udibo/oauth2/client` | `SessionState` | `Client\SessionState` |
+| `@udibo/oauth2/client` | `SIGNED_OUT` | `Client\SessionState::signedOut` |
 | `@udibo/oauth2/client` | `UserInfoClaims` | Protocol JSON objects use stdClass to preserve object keys and empty objects. |
 | `@udibo/oauth2/client` | `BffClient` | The JavaScript browser client calls the PSR-15 Bff handler. |
 | `@udibo/oauth2/client` | `BffClientOptions` | The JavaScript browser client calls the PSR-15 Bff handler. |
@@ -268,7 +268,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `ExchangeOptions` | Pending |
 | `@udibo/oauth2/client` | `RefreshExchangeOptions` | `Client\DirectClient::refresh` |
 | `@udibo/oauth2/client` | `ExchangeResult` | `Client\TokenBundle` |
-| `@udibo/oauth2/client` | `IntrospectionResult` | Pending |
+| `@udibo/oauth2/client` | `IntrospectionResult` | `Client\DirectClient::introspect` |
 | `@udibo/oauth2/client` | `LoginOptions` | `Client\DirectClient::login` |
 | `@udibo/oauth2/client` | `LogoutTokenSubject` | `Client\LogoutTokenSubject` |
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | `Client\DirectClient::pollDeviceToken` |
@@ -353,7 +353,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `TokenStatus` | `Identity\ResolvedToken or Identity\TokenRefusal` |
 | `@udibo/oauth2/identity` | `buildResetUrl` | `Identity\DeliveryUrl::forPurpose` |
 | `@udibo/oauth2/identity` | `buildSignInUrl` | `Identity\DeliveryUrl::forPurpose` |
-| `@udibo/oauth2/identity` | `buildTokenUrl` | Pending |
+| `@udibo/oauth2/identity` | `buildTokenUrl` | `Identity\DeliveryUrl::buildTokenUrl` |
 | `@udibo/oauth2/identity` | `buildUnlockUrl` | `Identity\DeliveryUrl::forPurpose` |
 | `@udibo/oauth2/identity` | `buildVerificationUrl` | `Identity\DeliveryUrl::forPurpose` |
 | `@udibo/oauth2/identity` | `CodeDeliveryHook` | `Identity\IdentityService::__construct` |
@@ -493,7 +493,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity/mfa` | `RECOVERY_CODE_LENGTH` | `Crypto\RecoveryCode::LENGTH` |
 | `@udibo/oauth2/identity/mfa` | `RecoveryCodeVerification` | `Crypto\RecoveryCode::verify` |
 | `@udibo/oauth2/identity/mfa` | `verifyRecoveryCode` | `Crypto\RecoveryCode::verify` |
-| `@udibo/oauth2/identity/mfa` | `VerifyRecoveryCodeOptions` | Pending |
+| `@udibo/oauth2/identity/mfa` | `VerifyRecoveryCodeOptions` | `Crypto\RecoveryCode::verify` |
 | `@udibo/oauth2/identity/mfa` | `MemoryMfaStore` | `Store\MemoryMfaStore` |
 | `@udibo/oauth2/identity/mfa` | `MfaEnrollmentConfirmation` | `Identity\MfaEnrollmentConfirmation` |
 | `@udibo/oauth2/identity/mfa` | `MfaEnrollmentStart` | `Identity\MfaEnrollmentStart` |
@@ -601,8 +601,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | `Identity\IdentityCsrfOptions` |
 | `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | `Identity\IdentityRoutes::__construct` |
 | `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | `Identity\IdentityRoutes` |
-| `@udibo/oauth2/hono/log` | `redactedRequestTarget` | Pending |
-| `@udibo/oauth2/hono/log` | `requestLogger` | Pending |
+| `@udibo/oauth2/hono/log` | `redactedRequestTarget` | `RequestLogger::redactedRequestTarget` |
+| `@udibo/oauth2/hono/log` | `requestLogger` | `RequestLogger` |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServerConstructor` | `Resource\ResourceServer::__construct` |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | `Resource\ResourceServer` |
 | `@udibo/oauth2/express/resource-server` | `ExpressMiddleware` | Implement PSR-15 MiddlewareInterface. |

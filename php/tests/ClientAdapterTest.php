@@ -43,6 +43,50 @@ final class ClientAdapterTest extends TestCase
         }
     }
 
+    public function testIntrospectionTransport(): void
+    {
+        $client = $this->client(self::FIXED + ['introspection' => 'https://as.test/check'], secret: new Secret('client-fixture'));
+        $token = new Secret('token-fixture');
+        $this->refused(fn() => $this->client()->introspect($token));
+        $this->refused(fn() => $client->introspect(new Secret('')));
+        $this->transport->method('sendRequest')->willReturnCallback(static function ($request) {
+            self::assertSame('https://as.test/check', (string) $request->getUri());
+            self::assertStringStartsWith('Basic ', $request->getHeaderLine('Authorization'));
+            $valid = (string) $request->getBody() === 'token=token-fixture&token_type_hint=refresh_token';
+            return new Response(200, [], $valid ? '{"active":true,"claims":{"0":"zero"}}' : '{"active":"yes"}');
+        });
+        $result = $client->introspect($token, Udibo\OAuth2\TokenTypeHint::RefreshToken);
+        self::assertTrue($result->active);
+        self::assertInstanceOf(stdClass::class, $result->claims);
+        try {
+            $client->introspect($token);
+            self::fail();
+        } catch (OAuth2Error $error) {
+            self::assertTrue($error->upstream);
+        }
+    }
+
+    public function testIntrospectionTransportErrors(): void
+    {
+        $this->transport->method('sendRequest')->willReturnCallback(static function ($request) {
+            return match ((string) $request->getBody()) {
+                'token=down' => throw new RuntimeException('transport failure'),
+                'token=json' => new Response(200, [], '{'),
+                'token=oauth' => new Response(401, [], '{"error":"invalid_client"}'),
+            };
+        });
+        $client = $this->client(self::FIXED + ['introspection' => 'https://as.test/check'], secret: new Secret('client-fixture'));
+        foreach (['down' => 'temporarily_unavailable', 'json' => 'server_error', 'oauth' => 'invalid_client'] as $input => $code) {
+            try {
+                $client->introspect(new Secret($input));
+                self::fail();
+            } catch (OAuth2Error $error) {
+                self::assertTrue($error->upstream);
+                self::assertSame($code, $error->error->value);
+            }
+        }
+    }
+
     public function testConfigurationBoundaries(): void
     {
         $this->refused(fn() => new ClientHttp($this->transport, $this->factory, $this->factory, 0));

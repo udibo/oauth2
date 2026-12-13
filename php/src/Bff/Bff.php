@@ -9,7 +9,7 @@ use Psr\Http\Message\{ResponseFactoryInterface,ResponseInterface,ServerRequestIn
 use Psr\Http\Server\RequestHandlerInterface;
 use Udibo\HttpError\HttpError;
 use Udibo\OAuth2\{AuthRequestRecord,ErrorCode,OAuth2Error,Scope,Secret,Text,TokenTypeHint};
-use Udibo\OAuth2\Client\{Challenge,ClientHttp,DirectClient,DiscoveryCacheInterface,MemoryDiscoveryCache,TokenBundle};
+use Udibo\OAuth2\Client\{Challenge,ClientHttp,DirectClient,DiscoveryCacheInterface,MemoryDiscoveryCache,SessionState,TokenBundle};
 use Udibo\OAuth2\Crypto\Jwk;
 use Udibo\OAuth2\Store\{Database,ReplayStoreInterface};
 
@@ -379,10 +379,8 @@ final readonly class Bff implements RequestHandlerInterface
                     }
                 }
             } else {
-                $data = ['isAuthenticated' => $session !== null,'user' => $session?->user];
-                if ($session !== null && ($seconds = $this->expires($session)) !== null) {
-                    $data['sessionExpiresIn'] = max(0, $seconds);
-                }
+                $state = $session === null ? SessionState::signedOut() : SessionState::signedIn($session->user, $this->expires($session));
+                $data = $state->browserResponse();
                 $response = $this->responses->createResponse(200)->withHeader('Content-Type', 'application/json')->withHeader('Cache-Control', 'no-store')->withBody($this->streams->createStream(json_encode($data, JSON_THROW_ON_ERROR)));
             }
         } catch (SessionUnavailable) {

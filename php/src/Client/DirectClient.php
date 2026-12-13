@@ -26,7 +26,7 @@ final readonly class DirectClient
      * Use discovery or supply fixed endpoints for one expected issuer.
      * Use a trusted JWKS cache isolated to this transport policy. Verified keys live for five minutes.
      * @param (\Closure(SessionEvent,?TokenBundle,?ErrorCode):void)|null $onEvent Observe successful exchanges, sign-out and token failures.
-     * @param array{authorization:string,token:string,jwks:string,revocation?:string,device_authorization?:string,end_session?:string}|null $endpoints
+     * @param array{authorization:string,token:string,jwks:string,revocation?:string,introspection?:string,device_authorization?:string,end_session?:string}|null $endpoints
      */
     public function __construct(
         private ClientHttp $http,
@@ -78,7 +78,7 @@ final readonly class DirectClient
             }
             $fixed = [];
             foreach ($endpoints as $name => $url) {
-                if (!in_array($name, ['authorization','token','jwks','revocation','device_authorization','end_session'], true)) {
+                if (!in_array($name, ['authorization','token','jwks','revocation','introspection','device_authorization','end_session'], true)) {
                     throw new \InvalidArgumentException('Unknown fixed endpoint');
                 }
                 $fixed[$name] = ClientHttp::endpoint($url);
@@ -117,7 +117,7 @@ final readonly class DirectClient
                 throw new \UnexpectedValueException('Invalid ID token algorithms');
             }
         }
-        foreach (['authorization_endpoint' ,'token_endpoint','jwks_uri','revocation_endpoint','device_authorization_endpoint','end_session_endpoint'] as $field) {
+        foreach (['authorization_endpoint' ,'token_endpoint','jwks_uri','revocation_endpoint','introspection_endpoint','device_authorization_endpoint','end_session_endpoint'] as $field) {
             if (property_exists($doc, $field)) {
                 ClientHttp::endpoint(is_string($doc->$field) ? $doc->$field : throw new \UnexpectedValueException('Invalid endpoint'));
             }
@@ -313,6 +313,35 @@ final readonly class DirectClient
         } catch (\Throwable) {
             // A failing logger cannot invalidate a finished session operation.
         }
+    }
+
+    /**
+     * Inspect a credential with the configured confidential client (RFC 7662).
+     * @return \stdClass&object{active: bool} Preserve extension claims as JSON object members.
+     */
+    public function introspect(#[\SensitiveParameter] Secret $token, ?TokenTypeHint $hint = null): \stdClass
+    {
+        if ($this->clientSecret === null || $token->expose() === '') {
+            throw new \InvalidArgumentException('Introspection requires confidential client authentication and a token');
+        }
+        $fields = ['token' => $token->expose()];
+        if ($hint !== null) {
+            $fields['token_type_hint'] = $hint->value;
+        }
+        try {
+            $result = ClientHttp::decode($this->post('introspection_endpoint', $fields));
+        } catch (OAuth2Error $error) {
+            throw $error->upstream ? $error : OAuth2Error::upstream($error->error);
+        } catch (\JsonException|\UnexpectedValueException|\InvalidArgumentException) {
+            throw OAuth2Error::upstream(ErrorCode::ServerError);
+        } catch (\RuntimeException|\Psr\Http\Client\ClientExceptionInterface) {
+            throw OAuth2Error::upstream(ErrorCode::TemporarilyUnavailable);
+        }
+        if (!is_bool($result->active ?? null)) {
+            throw OAuth2Error::upstream(ErrorCode::ServerError);
+        }
+        /** @var \stdClass&object{active: bool} $result */
+        return $result;
     }
 
     /** Revoke an access or refresh credential. */
