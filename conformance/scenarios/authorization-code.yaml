@@ -394,3 +394,15 @@ scenarios:
           status: 400
           headers: { location: { $absent: true }, cache-control: { $absent: true }, pragma: { $absent: true } }
           json: { error: invalid_request }
+
+  - id: authorization-code.repeated-resource-disabled
+    title: With resource indicators disabled the authorization endpoint ignores repeated resources
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, resource: ["https://api.example/", "https://other.example/"], code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { state: s, code: { $type: string }, error: { $absent: true } }
