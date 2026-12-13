@@ -1,4 +1,7 @@
 module Udibo::OAuth2::Testing::Contracts
+  def self.revocable_session_service: (?clock: Udibo::OAuth2::Jwt::_Clock) { () -> untyped } -> cases
+  def self.listable_session_service: (?clock: Udibo::OAuth2::Jwt::_Clock) { () -> untyped } -> cases
+  def self.session_seed: (Udibo::OAuth2::Jwt::_Clock) -> ^(untyped) -> untyped
   def self.auth_request_storage: (?open_handle: untyped, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> untyped } -> cases
   def self.passkey_store: () { () -> untyped } -> cases
   def self.passkey_challenge_store: () { () -> untyped } -> cases

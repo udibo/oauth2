@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
+  ["runRevocableSessionServiceContractTests", "Udibo::OAuth2::Testing::Contracts.revocable_session_service"],
+  ["runListableSessionServiceContractTests", "Udibo::OAuth2::Testing::Contracts.listable_session_service"],
   ["MemorySessionStore", "Udibo::OAuth2::MemorySessionStore"],
   ["RefreshLease", "Udibo::OAuth2::MemorySessionStore::Lease"],
   ["runSessionStoreContractTests", "Udibo::OAuth2::Testing::Contracts.session_store"],

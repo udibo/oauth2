@@ -830,8 +830,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractFixture` | Pending |
 | `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runListableSessionServiceContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `runRevocableSessionServiceContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runListableSessionServiceContractTests` | `Udibo::OAuth2::Testing::Contracts.listable_session_service` |
+| `@udibo/oauth2/testing/contract` | `runRevocableSessionServiceContractTests` | `Udibo::OAuth2::Testing::Contracts.revocable_session_service` |
 | `@udibo/oauth2/crypto` | `timingSafeEqualString` | Pending |
 | `@udibo/oauth2/crypto` | `base64urlEncode` | Pending |
 | `@udibo/oauth2/crypto` | `base64urlDecode` | Pending |
