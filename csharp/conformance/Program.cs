@@ -7,13 +7,14 @@ using Udibo.OAuth2;
 int port = 0;
 Uri? resourceIssuer = null;
 bool exitWithInput = false;
-bool serverMode = false;
+bool serverMode = false, adapter = false;
 for (int i = 0; i < args.Length; i++)
 {
     switch (args[i])
     {
         case "--resource-issuer": resourceIssuer = new Uri(args[++i]); break;
         case "--exit-with-stdin": exitWithInput = true; break;
+        case "--aspnet": serverMode = adapter = true; break;
         case "--server": serverMode = true; break;
         case "--port": port = int.Parse(args[++i], CultureInfo.InvariantCulture); break;
         default: throw new ArgumentException("Unknown harness argument.");
@@ -26,11 +27,13 @@ builder.Logging.ClearProviders();
 using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false };
 using var http = new HttpClient(handler, false) { Timeout = Timeout.InfiniteTimeSpan };
 var resources = resourceIssuer == null ? null : new ResourceInterop(builder, resourceIssuer, http);
+var serverControl = new ServerControl();
+if (adapter) ServerControl.RegisterAdapter(builder.Services);
 var app = builder.Build();
 await using var lifetime = app.ConfigureAwait(false);
 resources?.Map(app);
 using var control = new ClientControl(http);
-if (serverMode) new ServerControl().Map(app);
+if (serverMode) serverControl.Map(app, adapter);
 else app.MapPost("/__conformance/clock", control.HandleAsync);
 app.MapPost("/__conformance/client/{command}", control.HandleAsync);
 app.MapFallback(async context =>
