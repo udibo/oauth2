@@ -255,6 +255,7 @@ describe("CheckPermissionsOptions CheckPermissionsResult CheckResource", ".check
 describe("DEFAULT_MAX_RETURN_TO_LENGTH", "DEFAULT_MAX_RETURN_TO_LENGTH", "UTF-16 code units");
 describe("safeReturnTo SafeReturnToOptions", ".safe_return_to", "Trusted fallback and max_length");
 describe("loginContinuation LoginContinuationOptions", ".login_continuation", "Trusted continuation settings");
+describe("DEFAULT_PROXY_FORWARD_HEADERS", "Bff::DEFAULT_PROXY_FORWARD_HEADERS", "Default inbound header allowlist");
 describe("HonoBffOptions HonoBffProxyOptions HonoBffCookieOptions", "Bff.new", "Rack integration options");
 describe("SessionStore SessionData", "MemorySessionStore#create", "Storage protocol and session record");
 describe("RefreshLockStore", "MemorySessionStore#with_refresh_lock", "Lease block");

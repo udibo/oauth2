@@ -74,3 +74,11 @@ CSRF-protected POST handler. Pass a configured URI, never a query parameter.
 The client clears local state and tries to revoke the refresh token. If
 it returns a Secret, unwrap it directly into the browser redirect. The URL
 can contain an ID token hint. A nil result means no redirect is needed.
+
+## Control forwarded request headers
+
+The proxy starts with `Bff::DEFAULT_PROXY_FORWARD_HEADERS`. To allow
+another field, pass `forward_headers:` with the default list plus the
+new name. Only allow fields the upstream should receive from an
+untrusted browser. The BFF strips browser credentials, hop-by-hop fields
+and its CSRF signal even if they appear in the list.
