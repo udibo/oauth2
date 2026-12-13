@@ -20,16 +20,7 @@ final readonly class PdoTokenRows implements TokenRowsInterface
         // User/code revocation discovers families through their members, while
         // rotation locks a family first. A database can abort either operation
         // on a lock cycle. Retry only serialization conflicts and MariaDB's ER_CHECKREAD.
-        for ($attempt = 1; ; ++$attempt) {
-            try {
-                return $this->transaction($operation);
-            } catch (\PDOException $failure) {
-                $changed = $this->driver === 'mysql' && ($failure->errorInfo[1] ?? null) === 1020;
-                if ($attempt >= 4 || (!$changed && !in_array($failure->getCode(), ['40001', '40P01'], true))) {
-                    throw $failure;
-                }
-            }
-        }
+        return Database::retry($this->driver, fn() => $this->transaction($operation));
     }
 
     /**

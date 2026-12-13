@@ -33,6 +33,7 @@ final class PdoStoreTest extends TestCase
 
     use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
     use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
+    use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
 
     protected function raceDecisions(string $action, int $workers): array
     {
@@ -243,6 +244,9 @@ final class PdoStoreTest extends TestCase
         $connection->exec('DELETE FROM udibo_lockouts');
         $connection->exec(file_get_contents(__DIR__ . '/../schema/otp.sql'));
         $connection->exec(file_get_contents(__DIR__ . '/../schema/mfa.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/passkeys.sql'));
+        $connection->exec('DELETE FROM udibo_passkeys');
+        $connection->exec('DELETE FROM udibo_passkey_owners');
         $connection->exec('DELETE FROM udibo_mfa');
         $connection->exec('DELETE FROM udibo_otp');
         $connection->exec('DELETE FROM udibo_otp_pairs');
@@ -619,5 +623,55 @@ final class PdoStoreTest extends TestCase
             $store->setRecoveryHashes('alice', $large);
             self::assertSame($large, $store->getRecoveryHashes('alice'));
         }
+    }
+
+    protected function passkeys(): Udibo\OAuth2\Store\PasskeyStoreInterface
+    {
+        return new Udibo\OAuth2\Store\PdoPasskeyStore($this->connection());
+    }
+
+    protected function racePasskeys(string $action): array
+    {
+        return $this->race(8, [$this->dsn,null,'passkeys',$action,null]);
+    }
+
+    public function testPdoPasskeyDifferentOwnersRace(): void
+    {
+        $results = array_count_values($this->race(8, [$this->dsn,null,'passkeys','owners',null]));
+        self::assertSame(1, $results['added']);
+        self::assertSame(7, $results['duplicate']);
+    }
+
+    public function testPdoPasskeyRowCountAndCorruption(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/passkeys.sql'));
+        $store = new Udibo\OAuth2\Store\PdoPasskeyStore($db);
+        $db->exec('CREATE TRIGGER skip BEFORE INSERT ON udibo_passkeys BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->addPasskey($this->credentialFixture(), 25), RuntimeException::class);
+        self::assertFalse($db->inTransaction());
+        $db->exec('DROP TRIGGER skip');
+        $store->addPasskey($this->credentialFixture(), 25);
+        $use = new Udibo\OAuth2\Store\PasskeyUse(0, 0, true, new DateTimeImmutable('@100'));
+        self::assertTrue($store->recordUse('cred-a', $use));
+        self::assertTrue($store->recordUse('cred-a', $use));
+        self::assertTrue($store->renamePasskey('user-1', 'cred-a', 'Laptop'));
+        $db->exec("UPDATE udibo_passkeys SET payload = '[]'");
+        $this->reject(fn() => $store->findPasskey('cred-a'), UnexpectedValueException::class);
+    }
+
+    public function testBoundedMariaDbRetries(): void
+    {
+        $attempts = 0;
+        $operation = static function () use (&$attempts): never {
+            ++$attempts;
+            $error = new PDOException('Record changed');
+            $error->errorInfo = ['HY000', 1020];
+            throw $error;
+        };
+        $this->reject(fn() => Udibo\OAuth2\Store\Database::retry('mysql', $operation), PDOException::class);
+        self::assertSame(4, $attempts);
+        $this->reject(fn() => Udibo\OAuth2\Store\Database::retry('pgsql', $operation), PDOException::class);
+        self::assertSame(5, $attempts);
     }
 }

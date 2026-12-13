@@ -159,3 +159,13 @@ of the runtime used in CI. A milestone closes only after its checks run.
   takes the user's lock before reading the current state, including on
   first enrollment. MySQL writes exceeding the TEXT limit fail before
   an update so permissive SQL modes cannot truncate the ciphertext.
+- Rules 13 and 20. Passkey stores retain binary COSE keys, immutable
+  timestamps and browser hints. Lists use oldest creation time first,
+  with insertion order for ties, following the shared contract and Python.
+  Install schema/passkeys.sql for PDO. A per-owner lock enforces the cap
+  and a global primary key covers credentials across relying parties.
+  A revision makes updates observable even when a synced credential
+  reports zero twice at the same instant. The caller verifies assertions
+  and counter policy before the store compares the previous count.
+  The PDO adapter retries the entire rolled-back registration up to three
+  times on serialization conflicts, deadlocks and MariaDB error 1020.
