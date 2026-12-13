@@ -22,3 +22,4 @@
 - Add a PSR-18 direct client with PKCE, signed ID tokens, device polling, DPoP and protected requests.
 - Add PSR-15 resource authentication with signed and introspected tokens, DPoP, scope, roles and permissions.
 - Add the PSR-15 authorization server, grant slots, issuer discovery, rotating signing keys, delegation, proof binding and UserInfo.
+- Advertise supported claims, authentication contexts and custom prompts. Pass parsed sign-in requirements through a PSR-7 request attribute.

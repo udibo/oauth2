@@ -355,4 +355,100 @@ final class ServerAdapterTest extends TestCase
         $fields = ['grant_type' => GrantType::TokenExchange->value,'subject_token_type' => 'urn:ietf:params:oauth:token-type:access_token','subject_token' => 'subject'];
         self::assertSame(500, $this->post($services, $fields)[0]);
     }
+    public function testMetadataMatrix(): void
+    {
+        $spec = Yaml::parseFile('../spec/metadata.yaml');
+        $conditions = array_column($spec['conditions'], 'name');
+        $flags = array_values(array_diff($conditions, ['challenge_methods']));
+        $paths = array_column(Yaml::parseFile('../spec/endpoints.yaml')['endpoints'], 'path', 'metadata_field');
+        $keys = new SigningKeys([self::key()]);
+        $grant = new AuthorizationCodeGrant($this->tokens->authorizationCodes(), fn() => $this->user, static fn() => true);
+        $devices = $this->tokens->devices();
+        $dpop = new Udibo\OAuth2\Resource\DpopVerifier($this->clock, new Udibo\OAuth2\Store\MemoryDpopReplayStore($this->clock));
+        $users = new MemoryUserService();
+        foreach (range(0, (1 << count($flags)) - 1) as $mask) {
+            $enabled = [];
+            foreach ($flags as $bit => $name) {
+                $enabled[$name] = ($mask & (1 << $bit)) !== 0;
+            }
+            $code = $enabled['authorization_code_grant'];
+            $enabled['challenge_methods'] = $code;
+            $signed = $enabled['signing_keys'];
+            $services = $this->services(
+                authorizationCode: $code ? $grant : null,
+                devices: $enabled['device_authorization'] ? $devices : null,
+                claimsSupported: $enabled['claims_supported'] ? ['sub','name'] : null,
+                acrValuesSupported: $enabled['acr_values'] ? ['urn:test:high'] : [],
+                dpop: $enabled['dpop'] ? $dpop : null,
+                keys: $signed ? $keys : null,
+                scopes: $enabled['scopes_supported'] ? new Scope('openid profile') : null,
+                endSession: $enabled['end_session'] ? static fn() => null : null,
+                refreshToken: new RefreshTokenGrant(),
+                clientCredentials: true,
+                legacyPassword: $users,
+                tokenExchange: new TokenExchangeGrant(),
+            );
+            $expected = [];
+            foreach ($spec['fields'] as $field) {
+                if (array_diff($field['when'], array_keys(array_filter($enabled))) !== []) {
+                    continue;
+                }
+                $key = $field['name'];
+                $expected[$key] = $field['value'] ?? match ($key) {
+                    'issuer' => self::ISSUER,
+                    'grant_types_supported' => array_values(array_intersect($spec['grant_type_order'], array_map(static fn($g) => $g->value, array_filter(GrantType::cases(), static fn($g) => match ($g) {
+                        GrantType::AuthorizationCode => $code,
+                        GrantType::DeviceCode => $enabled['device_authorization'],
+                        default => true,
+                    })))),
+                    'response_types_supported' => $code ? ['code'] : [],
+                    'code_challenge_methods_supported' => ['S256'],
+                    'prompt_values_supported' => ['none','login','consent'],
+                    'scopes_supported' => ['openid','profile'],
+                    'claims_supported' => ['sub','name'],
+                    'id_token_signing_alg_values_supported' => ['ES256'],
+                    'acr_values_supported' => ['urn:test:high'],
+                    default => self::ISSUER . $paths[$key],
+                };
+            }
+            ksort($expected);
+            $server = new AuthorizationServer($services, $this->http, $this->http);
+            foreach ([Endpoint::Metadata,Endpoint::OidcMetadata] as $endpoint) {
+                $reply = $server->handle(new ServerRequest('GET', $services->endpoints[$endpoint->value]));
+                if (!$signed && $endpoint === Endpoint::OidcMetadata) {
+                    self::assertSame(404, $reply->getStatusCode());
+                    continue;
+                }
+                $actual = (array) json_decode((string) $reply->getBody(), flags: JSON_THROW_ON_ERROR);
+                ksort($actual);
+                self::assertSame($expected, $actual, "metadata combination $mask");
+            }
+        }
+    }
+
+    public function testSignInReceivesParsedRequest(): void
+    {
+        $seen = $consent = null;
+        $grant = new AuthorizationCodeGrant($this->tokens->authorizationCodes(), function ($request) use (&$seen) {
+            $seen = $request->getAttribute(Udibo\OAuth2\Server\AuthenticationRequest::class);
+            return $this->user;
+        }, static function ($request) use (&$consent) {
+            $consent = $request->getAttribute(Udibo\OAuth2\Server\AuthenticationRequest::class);
+            return true;
+        }, false, fn() => new AuthenticationContext($this->clock->now()), static fn() => new Udibo\OAuth2\ActorClaim('support', 'console'));
+        $services = $this->services(authorizationCode: $grant, promptValuesSupported: ['select_account','select_account']);
+        $server = new AuthorizationServer($services, $this->http, $this->http);
+        $request = new ServerRequest('GET', self::ISSUER . '/authorize?client_id=app&response_type=code&state=s&prompt=select_account&max_age=5&acr_values=high++0+high');
+        self::assertSame(302, $server->handle($request)->getStatusCode());
+        self::assertSame(['select_account'], $seen->prompt);
+        self::assertSame(['high','0'], $seen->acrValues);
+        self::assertNull($seen->actor);
+        self::assertSame('support', $consent->actor->sub);
+        self::assertSame($this->client, $seen->client);
+        self::assertSame('https://app.example/return', $seen->redirectUri);
+        self::assertSame(5, $seen->maxAge);
+        self::assertNull($request->getAttribute(Udibo\OAuth2\Server\AuthenticationRequest::class));
+        $this->expectException(InvalidArgumentException::class);
+        $this->services(promptValuesSupported: ['bad name']);
+    }
 }

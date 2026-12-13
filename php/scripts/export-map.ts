@@ -10,6 +10,7 @@ const mapping = new Map(Object.entries({
   AuthorizationServerConstructor: "Server\\AuthorizationServer::__construct", AuthorizationServerServices: "Server\\ServerServices",
   AuthorizationServerGrants: "Server\\ServerServices::grants", EndpointKey: "Server\\Endpoint", ENDPOINT_PATHS: "Server\\Endpoint",
   ENDPOINT_METHODS: "Server\\Endpoint::methods", ResolvedEndpoints: "Server\\ServerServices::endpoints",
+  AuthenticationRequest: "Server\\AuthenticationRequest", AuthorizeAuthenticationRequest: "Server\\AuthenticationRequest",
   AuthenticationOutcome: "Server\\AuthenticationOutcome", AuthenticateUserFn: "Server\\AuthorizationCodeGrant::user",
   HandleConsentFn: "Server\\AuthorizationCodeGrant::approve", EndSessionFn: "Server\\ServerServices::endSession",
   AuthorizationCodeGrant: "Server\\AuthorizationCodeGrant", AuthorizationCodeGrantOptions: "Server\\AuthorizationCodeGrant::__construct",

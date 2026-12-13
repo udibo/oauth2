@@ -293,3 +293,12 @@ Each mode produces a JUnit file named for each server.
 Run the server example with PHP assertions enabled. It uses in-memory adapters
 and a manual clock. Use a real PSR-20 clock and persistent stores in production.
 The shared exchange matrix drives store outcome tests for both code grants.
+
+### Sign-in requirements and discovery
+
+Sign-in and consent callbacks receive a PSR-7 request with an
+`AuthenticationRequest::class` attribute. Reading the verified prompt, age
+and context preferences from the attribute avoids reparsing the form and
+keeps the original request immutable. The same prompt list controls discovery
+and validation. The metadata test evaluates the full condition matrix in
+`spec/metadata.yaml`, with S256 available whenever the code grant is enabled.

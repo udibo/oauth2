@@ -25,6 +25,7 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `expiry.yaml`
 - `endpoints.yaml`
 - `exchange.yaml`
+- `metadata.yaml`
 
 ## Pending or partially covered under [#688](https://github.com/udibo/oauth2/issues/688)
 
@@ -33,7 +34,6 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `defaults.yaml`
 - `errors.yaml`
 - `identity.yaml`
-- `metadata.yaml`
 - `passkeys.yaml`
 - `presence.yaml`
 - `text.yaml`
