@@ -9,6 +9,7 @@ languages, proven by one conformance suite.
 | Rust | [`udibo-oauth2`](https://crates.io/crates/udibo-oauth2), [`-axum`](https://crates.io/crates/udibo-oauth2-axum), [`-identity`](https://crates.io/crates/udibo-oauth2-identity), [`-testing`](https://crates.io/crates/udibo-oauth2-testing) and [`-cli`](https://crates.io/crates/udibo-oauth2-cli) on crates.io | [`rust/`](rust/README.md) |
 | Go | [`github.com/udibo/oauth2/go`](https://pkg.go.dev/github.com/udibo/oauth2/go), released as `go/vX.Y.Z` tags | [`go/`](go/README.md) |
 | Python | [`udibo-oauth2`](https://pypi.org/project/udibo-oauth2/) on PyPI | [`python/`](python/README.md) |
+| Ruby | `udibo-oauth2` (unreleased) | [`ruby/`](ruby/README.md) |
 | C# | `Udibo.OAuth2` (planned for NuGet, tags `csharp/vX.Y.Z`) | [`csharp/`](csharp/README.md) ([in progress](https://github.com/udibo/oauth2/issues/691)) |
 | PHP | `udibo/oauth2` (unreleased) | [`php/`](php/README.md) |
 
