@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
+  ["AuthorizationServer", "Udibo::OAuth2::AuthorizationServer"],
+  ["ResourceServer", "Udibo::OAuth2::ResourceServer"],
+  ["verifyDpopProof", "Udibo::OAuth2::DpopVerifier"],
   ["ClientService", "Udibo::OAuth2::ClientService"],
   ["MemoryClientService", "Udibo::OAuth2::Testing::MemoryClientService"],
   ["runClientServiceContractTests", "Udibo::OAuth2::Testing::Contracts.client_service"],

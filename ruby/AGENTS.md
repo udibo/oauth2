@@ -22,3 +22,9 @@ client suite against a local Puma server. The coverage run includes this
 test in-process. Run `bash scripts/client-cross.sh` after installing the
 TypeScript dependencies to exercise the Ruby client against TypeScript.
 Use `bundle exec ruby conformance/client.rb --port 0` for a standalone harness.
+
+Use `bundle exec ruby -Itest test/server_suite_test.rb` for the shared
+server cases and `bash scripts/server-cross.sh` for the TypeScript client
+against Ruby. Run `bundle exec ruby scripts/protocol.rb --check` after
+changes to defaults, metadata, errors or endpoints. Start the standalone
+server harness with `bundle exec ruby conformance/server.rb --port 0`.

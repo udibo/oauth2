@@ -1,0 +1,257 @@
+{
+  "defaults": {
+    "authorization_code_lifetime": 600,
+    "access_token_lifetime": 3600,
+    "refresh_token_lifetime": 1209600,
+    "device_code_lifetime": 1800,
+    "device_code_interval": 5,
+    "pbkdf2_iterations": 600000,
+    "pbkdf2_legacy_iterations": 100000,
+    "max_request_body_bytes": 65536,
+    "max_token_body_bytes": 16384,
+    "max_response_bytes": 65536,
+    "max_key_set_bytes": 262144,
+    "max_id_token_bytes": 3900,
+    "max_access_token_bytes": 7900,
+    "resource_server_clock_skew": 0,
+    "jwks_token_reader_clock_skew": 30,
+    "id_token_clock_tolerance": 120,
+    "realm": "Service",
+    "discovery_cache_control": "no-store",
+    "jwks_cache_control": "public, max-age=300"
+  },
+  "endpoints": {
+    "authorization": {
+      "path": "/authorize",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "metadata_field": "authorization_endpoint"
+    },
+    "token": {
+      "path": "/token",
+      "methods": [
+        "POST"
+      ],
+      "metadata_field": "token_endpoint"
+    },
+    "revocation": {
+      "path": "/revoke",
+      "methods": [
+        "POST"
+      ],
+      "metadata_field": "revocation_endpoint"
+    },
+    "introspection": {
+      "path": "/introspect",
+      "methods": [
+        "POST"
+      ],
+      "metadata_field": "introspection_endpoint"
+    },
+    "deviceAuthorization": {
+      "path": "/device_authorization",
+      "methods": [
+        "POST"
+      ],
+      "metadata_field": "device_authorization_endpoint"
+    },
+    "jwks": {
+      "path": "/jwks",
+      "methods": [
+        "GET"
+      ],
+      "metadata_field": "jwks_uri"
+    },
+    "userinfo": {
+      "path": "/userinfo",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "metadata_field": "userinfo_endpoint"
+    },
+    "endSession": {
+      "path": "/end_session",
+      "methods": [
+        "GET",
+        "POST"
+      ],
+      "metadata_field": "end_session_endpoint"
+    },
+    "metadata": {
+      "path": "/.well-known/oauth-authorization-server",
+      "methods": [
+        "GET"
+      ]
+    },
+    "oidcMetadata": {
+      "path": "/.well-known/openid-configuration",
+      "methods": [
+        "GET"
+      ]
+    }
+  },
+  "grant_order": [
+    "authorization_code",
+    "urn:ietf:params:oauth:grant-type:device_code",
+    "refresh_token",
+    "client_credentials",
+    "password",
+    "urn:ietf:params:oauth:grant-type:token-exchange"
+  ],
+  "fields": [
+    {
+      "name": "issuer",
+      "when": []
+    },
+    {
+      "name": "authorization_endpoint",
+      "when": []
+    },
+    {
+      "name": "token_endpoint",
+      "when": []
+    },
+    {
+      "name": "revocation_endpoint",
+      "when": []
+    },
+    {
+      "name": "introspection_endpoint",
+      "when": []
+    },
+    {
+      "name": "device_authorization_endpoint",
+      "when": [
+        "device_authorization"
+      ]
+    },
+    {
+      "name": "grant_types_supported",
+      "when": []
+    },
+    {
+      "name": "token_endpoint_auth_methods_supported",
+      "when": [],
+      "value": [
+        "client_secret_basic",
+        "client_secret_post",
+        "none"
+      ]
+    },
+    {
+      "name": "code_challenge_methods_supported",
+      "when": [
+        "challenge_methods"
+      ]
+    },
+    {
+      "name": "response_types_supported",
+      "when": []
+    },
+    {
+      "name": "authorization_response_iss_parameter_supported",
+      "when": [
+        "authorization_code_grant"
+      ],
+      "value": true
+    },
+    {
+      "name": "prompt_values_supported",
+      "when": [
+        "authorization_code_grant"
+      ]
+    },
+    {
+      "name": "request_parameter_supported",
+      "when": [
+        "authorization_code_grant"
+      ],
+      "value": false
+    },
+    {
+      "name": "request_uri_parameter_supported",
+      "when": [
+        "authorization_code_grant"
+      ],
+      "value": false
+    },
+    {
+      "name": "scopes_supported",
+      "when": [
+        "scopes_supported"
+      ]
+    },
+    {
+      "name": "claims_supported",
+      "when": [
+        "claims_supported"
+      ]
+    },
+    {
+      "name": "dpop_signing_alg_values_supported",
+      "when": [
+        "dpop"
+      ],
+      "value": [
+        "ES256"
+      ]
+    },
+    {
+      "name": "jwks_uri",
+      "when": [
+        "signing_keys"
+      ]
+    },
+    {
+      "name": "userinfo_endpoint",
+      "when": [
+        "signing_keys"
+      ]
+    },
+    {
+      "name": "end_session_endpoint",
+      "when": [
+        "signing_keys",
+        "end_session"
+      ]
+    },
+    {
+      "name": "id_token_signing_alg_values_supported",
+      "when": [
+        "signing_keys"
+      ]
+    },
+    {
+      "name": "subject_types_supported",
+      "when": [
+        "signing_keys"
+      ],
+      "value": [
+        "public"
+      ]
+    },
+    {
+      "name": "acr_values_supported",
+      "when": [
+        "signing_keys",
+        "authorization_code_grant",
+        "acr_values"
+      ]
+    }
+  ],
+  "bearer_errors": [
+    "invalid_request",
+    "invalid_token",
+    "insufficient_scope"
+  ],
+  "dpop_errors": [
+    "invalid_request",
+    "invalid_token",
+    "insufficient_scope",
+    "invalid_dpop_proof",
+    "use_dpop_nonce"
+  ]
+}
