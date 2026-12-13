@@ -4,6 +4,9 @@ set -euo pipefail
 reports=${1:-$(mktemp -d)}
 mkdir -p "$reports"
 reports=$(cd "$reports" && pwd)
+: >"$reports/client.log"
+: >"$reports/typescript.log"
+: >"$reports/resource.log"
 dotnet conformance/bin/Release/net10.0/Udibo.OAuth2.Conformance.dll >"$reports/client.log" 2>&1 &
 client_pid=$!
 (cd ../typescript && exec node conformance/harness.ts) >"$reports/typescript.log" 2>&1 &

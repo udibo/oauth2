@@ -13,6 +13,7 @@ trap cleanup EXIT
 start() {
   local name=$1
   shift
+  : >"$reports/$name.log"
   "$@" >"$reports/$name.log" 2>&1 &
   pids+=("$!")
 }
