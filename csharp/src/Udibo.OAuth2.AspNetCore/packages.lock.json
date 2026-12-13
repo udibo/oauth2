@@ -21,6 +21,12 @@
           "Udibo.HttpError": "[0.1.0, )"
         }
       },
+      "udibo.oauth2.identity": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2": "[0.1.0, )"
+        }
+      },
       "BouncyCastle.Cryptography": {
         "type": "CentralTransitive",
         "requested": "[2.7.0, )",

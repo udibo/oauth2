@@ -205,3 +205,75 @@ scenarios:
           basic: { username: gateway, password: gateway-secret }
           form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token", audience: "https://api.example/" }
         expect: { status: 400, json: { error: invalid_target } }
+
+  - id: token-exchange.scope.actor-limits-delegation
+    title: The subject cannot delegate a scope that the actor token lacks
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read write }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { actor: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form:
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange"
+            subject_token: "${subject}"
+            subject_token_type: "urn:ietf:params:oauth:token-type:access_token"
+            actor_token: "${actor}"
+            actor_token_type: "urn:ietf:params:oauth:token-type:access_token"
+        expect: { status: 400, json: { error: invalid_scope } }
+
+  - id: token-exchange.expiry.actor-expires-first
+    title: A new delegated token cannot outlive an older actor token
+    steps:
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: client_credentials, scope: read }
+        capture: { actor: json.access_token }
+      - clock: { advance: 600 }
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form:
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange"
+            subject_token: "${subject}"
+            subject_token_type: "urn:ietf:params:oauth:token-type:access_token"
+            actor_token: "${actor}"
+            actor_token_type: "urn:ietf:params:oauth:token-type:access_token"
+        expect: { status: 200, json: { expires_in: 3000 } }
+
+  - id: token-exchange.target.audience-with-policy
+    title: The accepted audience URI binds the delegated token to that resource
+    seed:
+      options: { resource_indicators: ["https://api.example/"] }
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form:
+            grant_type: "urn:ietf:params:oauth:grant-type:token-exchange"
+            subject_token: "${subject}"
+            subject_token_type: "urn:ietf:params:oauth:token-type:access_token"
+            audience: "https://api.example/"
+        expect:
+          status: 200
+          json:
+            access_token: { $jwt: { claims: { aud: { $one_of: ["https://api.example/", ["https://api.example/"]] } } } }
