@@ -1,0 +1,16 @@
+module Udibo::OAuth2
+  module DpopReplayStore
+  end
+  interface _DpopReplayStore
+    def spend: (String, expires_at: Time) -> bool
+  end
+  class MemoryDpopReplayStore
+    include _DpopReplayStore
+    @clock: Jwt::_Clock
+    @capacity: Integer?
+    @spent: Hash[String, Time]
+    @lock: Mutex
+    @earliest: Time?
+    def initialize: (?clock: Jwt::_Clock, ?max_entries: Integer?) -> void
+  end
+end

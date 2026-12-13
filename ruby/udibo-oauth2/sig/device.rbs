@@ -1,0 +1,33 @@
+module Udibo::OAuth2
+  class DeviceAuthorization
+    attr_reader device_code: Secret
+    attr_reader user_code: Secret
+    attr_reader client: _Client
+    attr_reader expires_at: Time
+    attr_reader scope: Scope?
+    attr_reader user: _User?
+    attr_reader interval: Integer
+    attr_reader last_polled: Time?
+    attr_reader denied: bool
+    def initialize: (device_code: Secret, user_code: Secret, client: _Client, expires_at: Time, ?scope: Scope?, ?user: _User?, ?interval: Integer, ?last_polled: Time?, ?denied: bool) -> void
+    def authorized?: () -> bool
+  end
+  module DeviceAuthorizationService
+  end
+  class DeviceDecisionError < StandardError
+  end
+  interface _DeviceAuthorizationService
+    def lifetime: () -> Integer
+    def interval: () -> Integer
+    def generate_device_code: (client: _Client, ?scope: Scope?) -> Secret
+    def generate_user_code: (client: _Client, ?scope: Scope?) -> Secret
+    def expires_at: (client: _Client, ?scope: Scope?) -> Time
+    def save: (DeviceAuthorization) -> DeviceAuthorization
+    def get_by_device_code: (String) -> DeviceAuthorization?
+    def get_by_user_code: (String) -> DeviceAuthorization?
+    def approve: (user: _User, ?scope: Scope?, ?device_code: String?, ?user_code: String?) -> DeviceAuthorization
+    def deny: (?device_code: String?, ?user_code: String?) -> DeviceAuthorization
+    def update_last_polled: (interval: Integer, ?device_code: String?, ?user_code: String?) -> DeviceAuthorization
+    def revoke: (?device_code: String?, ?user_code: String?) -> bool
+  end
+end
