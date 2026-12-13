@@ -51,3 +51,17 @@ SimpleIDN supplies Punycode conversion for wildcard hosts. Ruby rejects
 control characters and non-round-tripping A-labels. The wildcard matcher
 currently requires an ASCII URI and compares paths as written. Full WHATWG
 normalization beyond the shared vectors remains pending in #711.
+
+## Direct client
+
+A DirectClient holds one session. A mutex protects one-time state consumption
+and credential replacement. Requests through the same session serialize,
+including refresh. Discovery caches can be shared across sessions. The
+transport limits concurrent workers and joins each with a deadline covering
+DNS, connect, headers and body. Net::HTTP receives the checked address
+through ipaddr, so TLS still checks the original hostname.
+
+The client harness enables HTTP and private networks for the local runner.
+Production callers must enable each separately. Device polling currently
+performs one grant request per call. Automatic scheduling, pluggable session
+storage and the remaining client methods are pending.

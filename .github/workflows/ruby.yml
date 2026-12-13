@@ -35,11 +35,21 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '24'
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: conformance/runner
       - run: node scripts/export-map.ts --check
       - run: bundle exec ruby scripts/error_catalog.rb --check
       - run: bundle exec ruby scripts/public_suffix.rb --check
       - run: bundle exec ruby scripts/licenses.rb
       - run: COVERAGE=1 bundle exec rake
+      - if: matrix.ruby == '3.4'
+        working-directory: typescript
+        run: pnpm install --frozen-lockfile
+      - if: matrix.ruby == '3.4'
+        run: bash scripts/client-cross.sh
       - run: ruby scripts/coverage.rb | tee -a "$GITHUB_STEP_SUMMARY"
       - run: bundle exec ruby scripts/docs.rb
       - name: Build and install using only the interpreter's default gems
