@@ -20,6 +20,7 @@ internal sealed partial class IdentityControl
         ["rate_store.size"] = []
     };
     private static readonly string[] Points = ["lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
+    private static readonly Dictionary<string, IdentityErrorCode> Errors = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name, StringComparer.Ordinal);
     private State? state;
     private static void Check(JsonObject obj, params string[] allowed)
     {
@@ -38,7 +39,7 @@ internal sealed partial class IdentityControl
         {
             var args = new JsonObject();
             foreach (var item in Operations) args[item.Key] = Names(item.Value);
-            await ReplyAsync(context, 200, new() { ["language"] = "csharp", ["role"] = "identity", ["ops"] = Names(Operations.Keys), ["op_args"] = args, ["fault_points"] = Names(Points), ["error_codes"] = new JsonArray() }).ConfigureAwait(false);
+            await ReplyAsync(context, 200, new() { ["language"] = "csharp", ["role"] = "identity", ["ops"] = Names(Operations.Keys), ["op_args"] = args, ["fault_points"] = Names(Points), ["error_codes"] = Names(Errors.Keys) }).ConfigureAwait(false);
         });
         app.MapMethods("/__conformance/identity/{command}", ["GET", "POST"], HandleAsync);
         app.MapPost("/__conformance/clock", HandleAsync);
@@ -168,7 +169,8 @@ internal sealed partial class IdentityControl
             foreach (var pair in faults)
             {
                 var spec = Object(pair.Value);
-                Check(spec, "after", "times", "plain", "refuse", "before", "optional");
+                Check(spec, "after", "times", "plain", "refuse", "before", "optional", "error");
+                if (spec.ContainsKey("error") && !Errors.ContainsKey(Text(spec["error"]))) throw new FormatException();
                 if (spec.ContainsKey("refuse") && pair.Key != "lockout_store.lock") throw new FormatException();
                 foreach (var key in new[] { "plain", "refuse", "optional" }) if (spec.ContainsKey(key)) _ = (bool)spec[key]!;
                 if ((int?)spec["after"] < 0 || (int?)spec["times"] <= 0) throw new FormatException();
@@ -207,6 +209,11 @@ internal sealed partial class IdentityControl
                     }
                 }
                 if ((bool?)spec["plain"] == true) throw new IOException();
+                if (spec["error"] is { } name)
+                {
+                    var code = Errors[Text(name)];
+                    throw new IdentityException(code, code == IdentityErrorCode.RateLimited ? TimeSpan.FromSeconds(1) : null);
+                }
                 return (bool?)spec["refuse"] == true;
             }
             finally { fault.Active.Value = false; }
@@ -216,6 +223,12 @@ internal sealed partial class IdentityControl
             var answer = new JsonObject();
             before.Value = new();
             try { answer["ok"] = await ExecuteAsync(call, ct).ConfigureAwait(false); }
+            catch (IdentityException error)
+            {
+                var fields = new JsonObject { ["code"] = error.WireCode, ["status"] = error.Status };
+                if (error.RetryAfter is { } delay) fields["retry_after_ms"] = (long)Math.Ceiling(delay.TotalMilliseconds);
+                answer["error"] = fields;
+            }
             catch (IOException) { answer["error"] = new JsonObject { ["code"] = "unexpected" }; }
             if (!parallel) answer["events"] = new JsonArray();
             answer["before_answers"] = before.Value;

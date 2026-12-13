@@ -38,13 +38,13 @@ public sealed class DefaultRateLimiter : IRateLimiter
     private readonly TimeSpan window;
     private readonly int limit;
     /// <summary>Use a dedicated key space or store for each independent limit. Windows start at one millisecond. TimeSpan.MaxValue stays open through the last representable instant.</summary>
-    public DefaultRateLimiter(IRateLimitStore store, TimeProvider? clock = null, int limit = 10, TimeSpan? window = null)
+    public DefaultRateLimiter(IRateLimitStore store, TimeProvider? clock = null, int limit = IdentityDefaults.RateLimit, TimeSpan? window = null)
     {
         this.store = store ?? throw new ArgumentNullException(nameof(store));
         this.clock = clock ?? TimeProvider.System;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(limit);
         this.limit = limit;
-        this.window = window ?? TimeSpan.FromMinutes(15);
+        this.window = window ?? TimeSpan.FromMilliseconds(IdentityDefaults.RateWindowMs);
         if (this.window < TimeSpan.FromMilliseconds(1)) throw new ArgumentOutOfRangeException(nameof(window));
     }
     /// <inheritdoc/>
@@ -73,7 +73,7 @@ public sealed class MemoryRateLimitStore : IRateLimitStore
     public Task<RateLimitCounter> IncrementAsync(string key, TimeSpan window, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        ArgumentOutOfRangeException.ThrowIfLessThan(window,TimeSpan.FromMilliseconds(1));
+        ArgumentOutOfRangeException.ThrowIfLessThan(window, TimeSpan.FromMilliseconds(1));
         now = now.ToUniversalTime();
         lock (gate)
         {
@@ -82,11 +82,11 @@ public sealed class MemoryRateLimitStore : IRateLimitStore
             var next = exists && prior.Value.ResetAt > now ? new RateLimitCounter(checked(prior.Value.Count + 1), prior.Value.ResetAt) :
                 new RateLimitCounter(1, window >= DateTimeOffset.MaxValue - now ? DateTimeOffset.MaxValue : now + window);
             buckets[key] = (next, exists ? prior.Order : ++order);
-            if (++writes >= 1000 || buckets.Count > 10000)
+            if (++writes >= 1000 || buckets.Count > IdentityDefaults.RateStoreMaxEntries)
             {
                 writes = 0;
                 foreach (var item in buckets) if (item.Value.Value.ResetAt <= now) buckets.Remove(item.Key);
-                if (buckets.Count > 10000)
+                if (buckets.Count > IdentityDefaults.RateStoreMaxEntries)
                 {
                     var victims = buckets.OrderBy(x => x.Value.Value.Count).ThenBy(x => x.Value.Value.ResetAt).ThenBy(x => x.Value.Order)
                         .Take(buckets.Count - 9000).Select(x => x.Key).ToArray();

@@ -404,11 +404,11 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity` | `IdentityEventHook` | Pending |
 | `@udibo/oauth2/identity` | `SignInCodeFailureReason` | Pending |
 | `@udibo/oauth2/identity` | `SignInFailureReason` | Pending |
-| `@udibo/oauth2/identity` | `IdentityError` | Pending |
-| `@udibo/oauth2/identity` | `IdentityErrorCode` | Pending |
+| `@udibo/oauth2/identity` | `IdentityError` | Identity.IdentityException |
+| `@udibo/oauth2/identity` | `IdentityErrorCode` | Identity.IdentityErrorCode |
 | `@udibo/oauth2/identity` | `IdentityErrorOptions` | Pending |
 | `@udibo/oauth2/identity` | `IdentityErrorStatus` | Pending |
-| `@udibo/oauth2/identity` | `identityErrorStatus` | Pending |
+| `@udibo/oauth2/identity` | `identityErrorStatus` | Identity.IdentityException.StatusFor |
 | `@udibo/oauth2/identity` | `isIdentityError` | Pending |
 | `@udibo/oauth2/identity` | `MemoryRateLimitStore` | Identity.MemoryRateLimitStore |
 | `@udibo/oauth2/identity` | `DefaultRateLimiter` | Identity.DefaultRateLimiter |
