@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- Convert HttpFoundation messages at a PSR-15 boundary for Laravel and Symfony applications.
 - Publish 92 independent PHPUnit cases for testing a disposable Udibo application fixture.
 - Test hosted Udibo sign-in, checks, organization membership and account sessions without network access using FakeTenant.
 - Check permissions with the hosted Udibo service through a PSR-18 transport.

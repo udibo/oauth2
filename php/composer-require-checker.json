@@ -6,6 +6,13 @@
         "PDOException",
         "PDOStatement",
         "Revolt\\EventLoop\\Driver",
-        "Revolt\\EventLoop\\Suspension"
+        "Revolt\\EventLoop\\Suspension",
+        "Symfony\\Bridge\\PsrHttpMessage\\Factory\\HttpFoundationFactory",
+        "Symfony\\Bridge\\PsrHttpMessage\\Factory\\PsrHttpFactory",
+        "Symfony\\Component\\HttpFoundation\\Exception\\RequestExceptionInterface",
+        "Symfony\\Component\\HttpFoundation\\Request",
+        "Symfony\\Component\\HttpFoundation\\Response",
+        "Symfony\\Component\\HttpFoundation\\ResponseHeaderBag",
+        "Symfony\\Component\\HttpFoundation\\Cookie"
     ]
 }

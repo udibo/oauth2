@@ -41,5 +41,14 @@ cp examples/PolicyTest.php tests/TenantContractTest.php "$work/consumer-package/
 (
   cd "$work/consumer-package"
   composer require --dev "nyholm/psr7:^1.8.3" 'phpunit/phpunit:^12 || ^13' --no-plugins --no-scripts --no-interaction
+  php -r '
+    require "vendor/autoload.php";
+    try {
+        new Udibo\OAuth2\Bridge\HttpFoundationBridge(new Nyholm\Psr7\Factory\Psr17Factory());
+        exit(1);
+    } catch (LogicException $e) {
+        if (!str_contains($e->getMessage(), "symfony/psr-http-message-bridge")) { throw $e; }
+    }
+  '
   vendor/bin/phpunit PolicyTest.php TenantContractTest.php
 )
