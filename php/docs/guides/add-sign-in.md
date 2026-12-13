@@ -76,3 +76,9 @@ $result = $client->exchangeAuthorizationCode($approved->getHeaderLine('Location'
 assert(ReturnTo::safe($result->returnTo) === '/reports');
 assert($result->tokens->scope === 'read');
 ```
+
+For server-rendered pages, call `Bff::readSession($request)` to seed the
+initial view. Keep pages showing that state private and vary them by
+Cookie. Like GET /auth/session, the method reads the browser session
+without refreshing credentials. A zero expiry hint means the access
+token has expired or has less than half a second left. Use `Bff::protect()` to authorize an API call.

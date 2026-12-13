@@ -113,6 +113,46 @@ final class BffAdapterTest extends TestCase
         self::assertSame(401, $app->attachToken()->process($fixed, $next)->getStatusCode());
     }
 
+    public function testPsrRefreshLeaseOutcomes(): void
+    {
+        $now = $this->clock->now();
+        $original = new SessionData(new TokenBundle(new Secret('expired'), 'Bearer', $now, refreshToken: new Secret('first')), $now, $now, issuer: 'https://issuer.test');
+        $updated = new SessionData(new TokenBundle(new Secret('fresh'), 'Bearer', refreshToken: new Secret('second')), $now, $now, issuer: 'https://issuer.test');
+        $request = new ServerRequest('GET', '/local', ['Cookie' => '__Host-oauth2_session=example','x-csrf' => '1']);
+        $next = $this->createStub(Psr\Http\Server\RequestHandlerInterface::class);
+        $next->method('handle')->willReturnCallback(static fn($request) => new Response($request->getHeaderLine('Authorization') === 'Bearer fresh' ? 204 : 401));
+        $rotated = new SessionData(new TokenBundle(new Secret('expired'), 'Bearer', refreshToken: new Secret('second')), $now, $now, issuer: 'https://issuer.test');
+        $replacement = $this->createStub(Udibo\OAuth2\Bff\RefreshLockStoreInterface::class);
+        $replacement->method('read')->willReturn($original, $rotated);
+        $lock = $this->createStub(Udibo\OAuth2\Bff\RefreshLeaseInterface::class);
+        $replacement->method('withRefreshLock')->willReturnCallback(static fn($cookie, $run) => $run($lock));
+        $handler = $this->createStub(Psr\Http\Server\RequestHandlerInterface::class);
+        $handler->method('handle')->willReturnCallback(static fn($req) => new Response($req->hasHeader('Authorization') ? 204 : 401));
+        self::assertSame(204, $this->build($replacement)->attachToken()->process($request, $handler)->getStatusCode());
+        foreach (['busy' => 502,'write' => 502,'lost' => 502,'removed' => 401,'before' => 204,'after' => 204] as $mode => $status) {
+            $store = $this->createStub(Udibo\OAuth2\Bff\RefreshLockStoreInterface::class);
+            $store->method('read')->willReturn($original, $original, $mode === 'before' ? $updated : $original, match ($mode) {
+                'after' => $updated,
+                'removed' => null,
+                default => $original,
+            });
+            $lease = $this->createStub(Udibo\OAuth2\Bff\RefreshLeaseInterface::class);
+            $lease->method('destroy')->willReturn(false);
+            $lease->method('update')->willThrowException(new RuntimeException('lease expired'));
+            $store->method('withRefreshLock')->willReturnCallback(static fn($cookie, $run) => $mode === 'busy' ? throw new RuntimeException('lock timeout') : $run($lease));
+            $http = $this->transport(static fn($r) => $r->getUri()->getPath() !== '/token'
+                ? new Response(200, [], '{"issuer":"https://issuer.test","token_endpoint":"https://issuer.test/token"}')
+                : ($mode === 'write' ? new Response(200, [], '{"token_type":"Bearer","access_token":"new"}') : new Response(400, [], '{"error":"invalid_grant"}')));
+            $response = $this->build($store, $http)->attachToken()->process($request, $next);
+            self::assertSame($status, $response->getStatusCode(), $mode);
+            if ($status === 502) {
+                self::assertFalse($response->hasHeader('Set-Cookie'));
+                self::assertSame('application/json', $response->getHeaderLine('Content-Type'));
+                self::assertSame('token refresh temporarily unavailable', json_decode((string) $response->getBody())->error_description);
+            }
+        }
+    }
+
     public function testConfiguration(): void
     {
         $store = new MemorySessionStore($this->clock);
@@ -297,7 +337,14 @@ final class BffAdapterTest extends TestCase
         foreach (['invalid_grant' => 401,'temporarily_unavailable' => 502] as $error => $status) {
             $http = $this->transport(static fn($r) => $r->getUri()->getPath() === '/token' ? new Response(400, [], json_encode(['error' => $error])) : new Response(200, [], '{"issuer":"https://issuer.test","token_endpoint":"https://issuer.test/token"}'));
             $bff = $this->build($store, $http);
-            self::assertSame($status, $bff->handle($request($credentials, $issuer))->getStatusCode());
+            $probe = $bff->handle($request($credentials, $issuer));
+            self::assertSame(200, $probe->getStatusCode());
+            self::assertSame('Cookie', $probe->getHeaderLine('Vary'));
+            self::assertFalse($probe->hasHeader('Set-Cookie'));
+            $state = json_decode((string) $probe->getBody());
+            self::assertTrue($state->isAuthenticated);
+            self::assertSame(0, $state->sessionExpiresIn);
+            self::assertSame('/auth/logout', $state->logoutUrl);
             $next = $this->createStub(Psr\Http\Server\RequestHandlerInterface::class);
             $next->method('handle')->willReturnCallback(static function ($request) {
                 self::assertFalse($request->hasHeader('Authorization'));
@@ -308,9 +355,15 @@ final class BffAdapterTest extends TestCase
             self::assertSame($status === 401, $response->hasHeader('Set-Cookie'));
         }
         $bff = $this->build($store);
-        foreach ([$request($credentials, 'other'),$request(new TokenBundle(new Secret('token'), 'Bearer', $now), $issuer)] as $req) {
-            self::assertFalse(json_decode((string) $bff->handle($req)->getBody())->isAuthenticated);
-        }
+        self::assertFalse($bff->readSession($request($credentials, 'other'))->isAuthenticated);
+        $req = $request(new TokenBundle(new Secret('token'), 'Bearer', $now->modify('+500 milliseconds')), $issuer);
+        self::assertSame(1, $bff->readSession($req)->sessionExpiresIn);
+        self::assertEquals($bff->readSession($req->withoutHeader('x-csrf'))->browserResponse(), json_decode((string) $bff->handle($req)->getBody()));
+        $this->clock->advance(1);
+        self::assertTrue($bff->readSession($req)->isAuthenticated);
+        self::assertSame(0, $bff->readSession($req)->sessionExpiresIn);
+        $indefinite = $request(new TokenBundle(new Secret('token'), 'Bearer'), $issuer);
+        self::assertSame('{"isAuthenticated":true,"user":null,"sessionExpiresIn":null,"logoutUrl":"/auth/logout"}', json_encode($bff->readSession($indefinite)->browserResponse(), JSON_UNESCAPED_SLASHES));
         $logout = $request($credentials, $issuer)->withMethod('POST')->withUri($this->factory->createUri('/auth/logout'));
         self::assertSame(303, $bff->handle($logout)->getStatusCode());
     }
