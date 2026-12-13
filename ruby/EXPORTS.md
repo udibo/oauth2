@@ -72,10 +72,10 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | Pending |
 | `@udibo/oauth2/server` | `MemoryDpopReplayStore` | `Udibo::OAuth2::MemoryDpopReplayStore` |
 | `@udibo/oauth2/server` | `verifyDpopProof` | `Udibo::OAuth2::DpopVerifier` |
-| `@udibo/oauth2/server` | `DpopNonceOptions` | Pending |
-| `@udibo/oauth2/server` | `DpopOptions` | Pending |
+| `@udibo/oauth2/server` | `DpopNonceOptions` | `Udibo::OAuth2::DpopVerifier.new` (Nonce key and replay store) |
+| `@udibo/oauth2/server` | `DpopOptions` | `Udibo::OAuth2::DpopVerifier.new` (Nonce key and replay store) |
 | `@udibo/oauth2/server` | `DpopProof` | Pending |
-| `@udibo/oauth2/server` | `DpopProofTarget` | Pending |
+| `@udibo/oauth2/server` | `DpopProofTarget` | `Udibo::OAuth2::DpopVerifier#verify` (Request method and URI) |
 | `@udibo/oauth2/server` | `DpopReplayStore` | `Udibo::OAuth2::DpopReplayStore` |
 | `@udibo/oauth2/server` | `checkRedirectUriPattern` | `Udibo::OAuth2::RedirectUri.check_pattern` |
 | `@udibo/oauth2/server` | `isRedirectUriPattern` | `Udibo::OAuth2::RedirectUri.pattern?` |
@@ -125,12 +125,12 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `TokenRequest` | `Udibo::OAuth2::AuthorizationServer#call` (Request value) |
 | `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | `Udibo::OAuth2::AuthorizationServer.new` (authorization_code slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (authorization_code slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | Pending |
 | `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | `Udibo::OAuth2::AuthorizationServer.new` (client_credentials slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (client_credentials slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | `Udibo::OAuth2.check_client_token_sizes` (Signed sample sizes by token kind) |
 | `@udibo/oauth2/server/authorization` | `CheckClientTokenSizesOptions` | `Udibo::OAuth2.check_client_token_sizes` (Signed sample sizes by token kind) |
@@ -156,19 +156,19 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `verifyJwt` | `Udibo::OAuth2::Jwt.verify` |
 | `@udibo/oauth2/server/authorization` | `VerifyJwtOptions` | `Udibo::OAuth2::Jwt.verify` (Keywords) |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrant` | `Udibo::OAuth2::AuthorizationServer.new` (refresh_token slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenGrantOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (refresh_token slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `TokenReuseEvent` | Pending |
 | `@udibo/oauth2/server/authorization` | `PasswordGrant` | `Udibo::OAuth2::AuthorizationServer.new` (password slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `PasswordGrantOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `PasswordGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `PasswordGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (password slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrant` | `Udibo::OAuth2::AuthorizationServer.new` (device_code slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (device_code slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrant` | `Udibo::OAuth2::AuthorizationServer.new` (token_exchange slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeContext` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (token_exchange slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | `Udibo::OAuth2::JwtTokenGenerator#generate_access_token` (Registered client and token request keywords) |
 | `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | `Udibo::OAuth2::JwtTokenGenerator#generate_access_token` (Registered client and token request keywords) |
@@ -186,7 +186,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `TokenGenerator` | `Udibo::OAuth2::TokenGenerator` |
 | `@udibo/oauth2/server/authorization` | `TokenPolicy` | `Udibo::OAuth2::TokenPolicy` |
 | `@udibo/oauth2/server/authorization` | `TokenStore` | `Udibo::OAuth2::TokenStore` |
-| `@udibo/oauth2/server/authorization` | `TokenTypeHint` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenTypeHint` | `Udibo::OAuth2::DirectClient#introspect` (Token type hint keyword) |
 | `@udibo/oauth2/server/authorization` | `ClientService` | `Udibo::OAuth2::ClientService` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaults` | `Udibo::OAuth2::AuthorizationCodeService` |
 | `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | Pending |
@@ -246,9 +246,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/resource` | `JwtAccessTokenClaims` | `Udibo::OAuth2::Token#claims` (String-keyed claims) |
 | `@udibo/oauth2/server/public-suffix` | `isPublicSuffix` | `Udibo::OAuth2::PublicSuffix.public_suffix?` |
 | `@udibo/oauth2/server/public-suffix` | `publicSuffixListInfo` | `Udibo::OAuth2::PublicSuffix.info` |
-| `@udibo/oauth2/client` | `BaseLoginOptions` | Pending |
-| `@udibo/oauth2/client` | `BaseOptions` | Pending |
-| `@udibo/oauth2/client` | `LoginRedirect` | Pending |
+| `@udibo/oauth2/client` | `BaseLoginOptions` | `Udibo::OAuth2::DirectClient#authorize` (Authorization keywords and URL) |
+| `@udibo/oauth2/client` | `BaseOptions` | `Udibo::OAuth2::DirectClient.new` (Client keywords) |
+| `@udibo/oauth2/client` | `LoginRedirect` | `Udibo::OAuth2::DirectClient#authorize` (Authorization keywords and URL) |
 | `@udibo/oauth2/client` | `LogoutOptions` | Pending |
 | `@udibo/oauth2/client` | `LogoutRedirect` | Pending |
 | `@udibo/oauth2/client` | `OAuth2Client` | Pending |
@@ -366,9 +366,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity` | `SignInLinkBinding` | `Udibo::OAuth2::Identity.create_sign_in_link_binding` (Wrapped nonce and public binding) |
 | `@udibo/oauth2/identity` | `verifySignInLinkBinding` | `Udibo::OAuth2::Identity.verify_sign_in_link_binding?` (Browser nonce check) |
 | `@udibo/oauth2/identity` | `isRecentlyAuthenticated` | `Udibo::OAuth2::Identity.recently_authenticated?` (Time values and seconds) |
-| `@udibo/oauth2/identity` | `ListableSessionService` | Pending |
-| `@udibo/oauth2/identity` | `RevocableSessionService` | Pending |
-| `@udibo/oauth2/identity` | `SessionSummary` | Pending |
+| `@udibo/oauth2/identity` | `ListableSessionService` | `Udibo::OAuth2::Identity::_ListableSessionService` (RBS protocol) |
+| `@udibo/oauth2/identity` | `RevocableSessionService` | `Udibo::OAuth2::Identity::_RevocableSessionService` (RBS protocol) |
+| `@udibo/oauth2/identity` | `SessionSummary` | `Udibo::OAuth2::Identity::session_summary` (RBS record) |
 | `@udibo/oauth2/identity` | `supportsSessionListing` | `Udibo::OAuth2::Identity.supports_session_listing?` (Optional capability) |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | `Udibo::OAuth2::Identity::MailService#consume_sign_in_link` (Keywords and result) |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkResult` | `Udibo::OAuth2::Identity::MailService#consume_sign_in_link` (Keywords and result) |
@@ -402,7 +402,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity` | `MemoryLockoutStoreOptions` | `Udibo::OAuth2::Identity::MemoryLockoutStore.new` (Keywords) |
 | `@udibo/oauth2/identity` | `IdentityEvent` | `Udibo::OAuth2::Identity::Service.new` (Application services and event callback) |
 | `@udibo/oauth2/identity` | `IdentityEventHook` | `Udibo::OAuth2::Identity::Service.new` (Application services and event callback) |
-| `@udibo/oauth2/identity` | `SignInCodeFailureReason` | Pending |
+| `@udibo/oauth2/identity` | `SignInCodeFailureReason` | `Udibo::OAuth2::Identity::MailService#verify_sign_in_code` (Failure reason in the sign-in event) |
 | `@udibo/oauth2/identity` | `SignInFailureReason` | Pending |
 | `@udibo/oauth2/identity` | `IdentityError` | `Udibo::OAuth2::Identity::Error` |
 | `@udibo/oauth2/identity` | `IdentityErrorCode` | `Udibo::OAuth2::Identity::Error#code` (Error code) |
@@ -544,22 +544,22 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/migration` | `parsePhc` | `Udibo::OAuth2::Identity::LegacyVerifier.parse_phc` |
 | `@udibo/oauth2/identity/migration` | `Pbkdf2VerifierOptions` | Pending |
 | `@udibo/oauth2/identity/migration` | `pbkdf2Verifier` | `Udibo::OAuth2::Identity::LegacyVerifier.new` |
-| `@udibo/oauth2/hono/resource-server` | `HonoResourceServerConstructor` | Pending |
-| `@udibo/oauth2/hono/resource-server` | `HonoResourceServer` | Pending |
+| `@udibo/oauth2/hono/resource-server` | `HonoResourceServerConstructor` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
+| `@udibo/oauth2/hono/resource-server` | `HonoResourceServer` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
 | `@udibo/oauth2/hono/resource-server` | `HonoResourceServerVariables` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/hono/resource-server` | `OAUTH2_CONTEXT_KEY` | Framework-specific JS request plumbing |
-| `@udibo/oauth2/hono/authorization-server` | `HonoAuthenticateUserFn` | Pending |
+| `@udibo/oauth2/hono/authorization-server` | `HonoAuthenticateUserFn` | `Udibo::OAuth2::AuthorizationServer.new` (Login callable) |
 | `@udibo/oauth2/hono/authorization-server` | `HonoHandleConsentFn` | Pending |
-| `@udibo/oauth2/hono/authorization-server` | `HonoRoutesOptions` | Pending |
+| `@udibo/oauth2/hono/authorization-server` | `HonoRoutesOptions` | `Udibo::OAuth2::Rails::Routes#mount_oauth2` (Mount keywords) |
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizeHandlerOptions` | Pending |
-| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | Pending |
-| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | Pending |
+| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
+| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutSubject` | `Udibo::OAuth2::MemorySessionStore#logout` (Subject and session selectors) |
 | `@udibo/oauth2/hono/bff` | `BffCallbackError` | Pending |
 | `@udibo/oauth2/hono/bff` | `HonoBff` | `Udibo::OAuth2::Bff` |
-| `@udibo/oauth2/hono/bff` | `HonoBffBackchannelOptions` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBffBackchannelOptions` | `Udibo::OAuth2::Bff.new` (Back-channel logout and CSRF keywords) |
 | `@udibo/oauth2/hono/bff` | `HonoBffCookieOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
-| `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | `Udibo::OAuth2::Bff.new` (Back-channel logout and CSRF keywords) |
 | `@udibo/oauth2/hono/bff` | `HonoBffOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
 | `@udibo/oauth2/hono/bff` | `HonoBffPaths` | Pending |
 | `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Pending |
@@ -603,19 +603,19 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | Pending |
 | `@udibo/oauth2/hono/log` | `redactedRequestTarget` | Pending |
 | `@udibo/oauth2/hono/log` | `requestLogger` | Pending |
-| `@udibo/oauth2/express/resource-server` | `ExpressResourceServerConstructor` | Pending |
-| `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | Pending |
+| `@udibo/oauth2/express/resource-server` | `ExpressResourceServerConstructor` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
+| `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |
 | `@udibo/oauth2/express/resource-server` | `ExpressMiddleware` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/resource-server` | `ExpressNextFunction` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/resource-server` | `ExpressRequestLike` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/resource-server` | `ExpressResponseLike` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/resource-server` | `OAUTH2_CONTEXT_KEY` | Framework-specific JS request plumbing |
-| `@udibo/oauth2/express/authorization-server` | `ExpressAuthenticateUserFn` | Pending |
+| `@udibo/oauth2/express/authorization-server` | `ExpressAuthenticateUserFn` | `Udibo::OAuth2::AuthorizationServer.new` (Login callable) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressHandleConsentFn` | Pending |
-| `@udibo/oauth2/express/authorization-server` | `ExpressRoutesOptions` | Pending |
+| `@udibo/oauth2/express/authorization-server` | `ExpressRoutesOptions` | `Udibo::OAuth2::Rails::Routes#mount_oauth2` (Mount keywords) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizeHandlerOptions` | Pending |
-| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServerConstructor` | Pending |
-| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServer` | Pending |
+| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServerConstructor` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
+| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServer` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressMiddleware` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/authorization-server` | `ExpressNextFunction` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/authorization-server` | `ExpressRequestLike` | Framework-specific JS request plumbing |
@@ -730,7 +730,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing` | `MemoryTokenStoreOptions` | `Udibo::OAuth2::Testing::MemoryTokenStore.new` (Fixture configuration) |
 | `@udibo/oauth2/testing` | `MemoryUserService` | `Udibo::OAuth2::Testing::MemoryUserService` |
 | `@udibo/oauth2/testing` | `MemoryUserServiceOptions` | `Udibo::OAuth2::Testing::MemoryUserService.new` (Fixture configuration) |
-| `@udibo/oauth2/testing` | `MemoryUserShape` | Pending |
+| `@udibo/oauth2/testing` | `MemoryUserShape` | `Udibo::OAuth2::_User` (RBS protocol) |
 | `@udibo/oauth2/testing` | `createMemoryAuthorizationServer` | `Udibo::OAuth2::Testing::MemoryAuthorizationServer.new` |
 | `@udibo/oauth2/testing` | `CreateMemoryAuthorizationServerOptions` | `Udibo::OAuth2::Testing::MemoryAuthorizationServer.new` (Fixture keywords and seed records) |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerClientSeed` | `Udibo::OAuth2::Testing::MemoryAuthorizationServer.new` (Fixture keywords and seed records) |
@@ -739,18 +739,18 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerUserSeed` | `Udibo::OAuth2::Testing::MemoryAuthorizationServer.new` (Fixture keywords and seed records) |
 | `@udibo/oauth2/testing` | `createFakeTenant` | `Udibo::OAuth2::Testing::FakeTenant.new` |
 | `@udibo/oauth2/testing` | `FakeTenant` | `Udibo::OAuth2::Testing::FakeTenant` |
-| `@udibo/oauth2/testing` | `FakeTenantClient` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenantGrant` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenantLinkedAccount` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenantMachinePermission` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenantMembership` | Pending |
+| `@udibo/oauth2/testing` | `FakeTenantClient` | `Udibo::OAuth2::Testing::FakeTenant#add_client` (Client keywords) |
+| `@udibo/oauth2/testing` | `FakeTenantGrant` | `Udibo::OAuth2::Testing::FakeTenant#grant` (Grant and subject keywords) |
+| `@udibo/oauth2/testing` | `FakeTenantLinkedAccount` | `Udibo::OAuth2::Testing::FakeTenant#link_account` (Account arguments) |
+| `@udibo/oauth2/testing` | `FakeTenantMachinePermission` | `Udibo::OAuth2::Testing::FakeTenant#add_machine_client` (Permission strings) |
+| `@udibo/oauth2/testing` | `FakeTenantMembership` | `Udibo::OAuth2::Testing::FakeTenant#add_member` (Membership arguments) |
 | `@udibo/oauth2/testing` | `FakeTenantOptions` | `Udibo::OAuth2::Testing::FakeTenant.new` (Fixture configuration) |
-| `@udibo/oauth2/testing` | `FakeTenantOrganization` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenantOrganizationRole` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenantSignIn` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenantSubject` | Pending |
+| `@udibo/oauth2/testing` | `FakeTenantOrganization` | `Udibo::OAuth2::Testing::FakeTenant#add_organization` (Organization keywords) |
+| `@udibo/oauth2/testing` | `FakeTenantOrganizationRole` | `Udibo::OAuth2::Testing::FakeTenant#define_role` (Role keywords) |
+| `@udibo/oauth2/testing` | `FakeTenantSignIn` | `Udibo::OAuth2::Testing::FakeTenant#sign_in_as` (Sign-in arguments) |
+| `@udibo/oauth2/testing` | `FakeTenantSubject` | `Udibo::OAuth2::Testing::FakeTenant#grant` (Grant and subject keywords) |
 | `@udibo/oauth2/testing` | `FakeTenantTokenRequest` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenantUser` | Pending |
+| `@udibo/oauth2/testing` | `FakeTenantUser` | `Udibo::OAuth2::Testing::FakeTenant#add_user` (User keywords) |
 | `@udibo/oauth2/testing` | `TestPasskeyAlgorithm` | `Udibo::OAuth2::Testing::TestPasskeyAuthenticator#register` (Credential configuration) |
 | `@udibo/oauth2/testing` | `TestPasskeyAuthenticateOptions` | `Udibo::OAuth2::Testing::TestPasskeyAuthenticator#authenticate` (Assertion configuration) |
 | `@udibo/oauth2/testing` | `TestPasskeyAuthenticator` | `Udibo::OAuth2::Testing::TestPasskeyAuthenticator` |
@@ -761,7 +761,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `UserServiceContractOptions` | `Udibo::OAuth2::Testing::Contracts.user_service` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `ClientServiceContractOptions` | `Udibo::OAuth2::Testing::Contracts.client_service` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `runClientServiceContractTests` | `Udibo::OAuth2::Testing::Contracts.client_service` |
-| `@udibo/oauth2/testing/contract` | `ContractTokenStore` | Pending |
+| `@udibo/oauth2/testing/contract` | `ContractTokenStore` | `Udibo::OAuth2::Testing::Contracts::_FullStore` (RBS fixture protocol) |
 | `@udibo/oauth2/testing/contract` | `runTokenStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.token_store` |
 | `@udibo/oauth2/testing/contract` | `TokenStoreContractOptions` | `Udibo::OAuth2::Testing::Contracts.token_store` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `runTokenGeneratorContractTests` | `Udibo::OAuth2::Testing::Contracts.token_generator` |
@@ -774,21 +774,21 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `DpopTokenStorageContractOptions` | `Udibo::OAuth2::Testing::Contracts.dpop_token_storage` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `runDpopReplayStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.dpop_replay_store` |
 | `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | `Udibo::OAuth2::Testing::Contracts.dpop_token_storage` |
-| `@udibo/oauth2/testing/contract` | `RotationTokenStore` | Pending |
+| `@udibo/oauth2/testing/contract` | `RotationTokenStore` | `Udibo::OAuth2::Testing::Contracts::_FullStore` (RBS fixture protocol) |
 | `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | `Udibo::OAuth2::Testing::Contracts.token_rotation` |
 | `@udibo/oauth2/testing/contract` | `TokenRotationBarriers` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | `Udibo::OAuth2::Testing::Contracts.token_rotation` (Contract kit fixture arguments) |
-| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | Pending |
+| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | `Udibo::OAuth2::Testing::Contracts.token_rotation` (Clock-aware factory block) |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeBarriers` | Pending |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeContractOptions` | `Udibo::OAuth2::Testing::Contracts.code_exchange` (Contract kit fixture arguments) |
-| `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | Pending |
+| `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | `Udibo::OAuth2::Testing::Contracts::exchange_services` (RBS fixture tuple) |
 | `@udibo/oauth2/testing/contract` | `runCodeExchangeContractTests` | `Udibo::OAuth2::Testing::Contracts.code_exchange` |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeBarriers` | Pending |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractOptions` | `Udibo::OAuth2::Testing::Contracts.device_code_exchange` (Contract kit fixture arguments) |
-| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | Pending |
+| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | `Udibo::OAuth2::Testing::Contracts::exchange_services` (RBS fixture tuple) |
 | `@udibo/oauth2/testing/contract` | `runDeviceCodeExchangeContractTests` | `Udibo::OAuth2::Testing::Contracts.device_code_exchange` |
 | `@udibo/oauth2/testing/contract` | `runTokenReaderContractTests` | `Udibo::OAuth2::Testing::Contracts.token_reader` |
-| `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | Pending |
+| `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | `Udibo::OAuth2::Testing::Contracts.token_reader` (Clock-aware factory block) |
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractOptions` | `Udibo::OAuth2::Testing::Contracts.token_reader` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `AuthorizationCodeServiceContractOptions` | `Udibo::OAuth2::Testing::Contracts.authorization_code_service` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | `Udibo::OAuth2::Testing::Contracts.authorization_code_service` |
@@ -821,14 +821,14 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `TenantContractProfile` | Pending |
 | `@udibo/oauth2/testing/contract` | `TenantContractSignInOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `TenantContractTokens` | Pending |
-| `@udibo/oauth2/testing/contract` | `IdentityUserContractProfile` | Pending |
-| `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractFixture` | Pending |
+| `@udibo/oauth2/testing/contract` | `IdentityUserContractProfile` | `Udibo::OAuth2::Testing::Contracts.identity_user_store` (Store factory and account records) |
+| `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractFixture` | `Udibo::OAuth2::Testing::Contracts.identity_user_store` (Store factory and account records) |
 | `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractOptions` | `Udibo::OAuth2::Testing::Contracts.identity_user_store` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `runIdentityUserStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.identity_user_store` |
 | `@udibo/oauth2/testing/contract` | `IdentitySessionContractState` | Pending |
-| `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractFixture` | Pending |
+| `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractFixture` | `Udibo::OAuth2::Testing::Contracts.listable_session_service` (Service factory block) |
 | `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractOptions` | `Udibo::OAuth2::Testing::Contracts.listable_session_service` (Contract kit fixture arguments) |
-| `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractFixture` | Pending |
+| `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractFixture` | `Udibo::OAuth2::Testing::Contracts.revocable_session_service` (Service factory block) |
 | `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractOptions` | `Udibo::OAuth2::Testing::Contracts.revocable_session_service` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `runListableSessionServiceContractTests` | `Udibo::OAuth2::Testing::Contracts.listable_session_service` |
 | `@udibo/oauth2/testing/contract` | `runRevocableSessionServiceContractTests` | `Udibo::OAuth2::Testing::Contracts.revocable_session_service` |

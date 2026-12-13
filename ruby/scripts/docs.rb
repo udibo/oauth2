@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "yard"
+require "rbs"
 require "udibo/oauth2"
 require "udibo/oauth2/cli"
 require "udibo/oauth2/identity"
@@ -8,8 +9,17 @@ require "udibo/oauth2/rails"
 require "udibo/oauth2/testing"
 require "udibo/oauth2/testing/dev"
 
+loader = RBS::EnvironmentLoader.new
+Dir["udibo-*/sig"].each { |path| loader.add(path: Pathname(path)) }
+environment = RBS::Environment.from_loader(loader)
+protocols = (environment.interface_decls.keys + environment.type_alias_decls.keys).map do |name|
+  name.to_s.delete_prefix("::")
+end
+
 File.read("EXPORTS.md").scan(/\| `(Udibo::[^`]+)`/) do |target|
   name, separator, method = target.first.partition(/[.#]/)
+  next if separator.empty? && protocols.include?(name)
+
   object = Object.const_get(name)
   next if separator.empty?
 
