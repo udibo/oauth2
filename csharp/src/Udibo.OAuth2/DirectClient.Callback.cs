@@ -72,6 +72,7 @@ public sealed partial class DirectClient
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Propagate the original exception to all concurrent waiters.")]
     private async Task CompleteAsync(Dictionary<string, string> fields, string fingerprint, TaskCompletionSource<AuthorizationCallbackResult> completion, long current)
     {
+        bool reportFailure = true;
         try
         {
             var (endpoints, metadata) = await ResolveAsync(CancellationToken.None).ConfigureAwait(false);
@@ -79,6 +80,7 @@ public sealed partial class DirectClient
             if (fields.TryGetValue("iss", out var received) ? received != issuer :
                 metadata is { } doc && doc.TryGetProperty("authorization_response_iss_parameter_supported", out var required) && required.ValueKind == JsonValueKind.True)
                 throw InvalidResponse();
+            reportFailure = fields.ContainsKey("error");
             var code = fields.GetValueOrDefault("code");
             var error = fields.GetValueOrDefault("error");
             if ((error == null) == (code == null) || code is "" or Secret.Placeholder ||
@@ -108,11 +110,13 @@ public sealed partial class DirectClient
             // A waiter can resume on another thread as soon as the task completes.
             // Retire the in-flight entry first so a replay must take state again.
             lock (gate) callbacks.Remove(fingerprint);
+            Notify(new ClientEventArgs.Authenticated(bundle));
             completion.SetResult(response);
         }
         catch (Exception error)
         {
             lock (gate) callbacks.Remove(fingerprint);
+            if (reportFailure) Notify(new ClientEventArgs.Failed(error));
             completion.SetException(error);
             _ = completion.Task.Exception;
         }

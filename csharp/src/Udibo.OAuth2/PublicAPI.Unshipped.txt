@@ -1772,3 +1772,16 @@ Udibo.OAuth2.AuthorizationCodeDefaults
 Udibo.OAuth2.AuthorizationCodeDefaults.AuthorizationCodeDefaults(System.TimeProvider? clock = null, System.TimeSpan? lifetime = null) -> void
 Udibo.OAuth2.AuthorizationCodeDefaults.ExpiresAtAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset>!
 static Udibo.OAuth2.AuthorizationCodeDefaults.GenerateCodeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.ClientEventArgs
+Udibo.OAuth2.ClientEventArgs.Authenticated
+Udibo.OAuth2.ClientEventArgs.Authenticated.Tokens.get -> Udibo.OAuth2.TokenBundle!
+Udibo.OAuth2.ClientEventArgs.Failed
+Udibo.OAuth2.ClientEventArgs.Failed.Error.get -> System.Exception!
+Udibo.OAuth2.ClientEventArgs.LoggedOut
+Udibo.OAuth2.ClientEventArgs.LoggedOut.Reason.get -> Udibo.OAuth2.LogoutReason
+Udibo.OAuth2.ClientEventArgs.TokenRefreshed
+Udibo.OAuth2.ClientEventArgs.TokenRefreshed.Tokens.get -> Udibo.OAuth2.TokenBundle!
+Udibo.OAuth2.DirectClient.SessionChanged -> System.EventHandler<Udibo.OAuth2.ClientEventArgs!>?
+Udibo.OAuth2.LogoutReason
+Udibo.OAuth2.LogoutReason.InvalidGrant = 1 -> Udibo.OAuth2.LogoutReason
+Udibo.OAuth2.LogoutReason.User = 0 -> Udibo.OAuth2.LogoutReason

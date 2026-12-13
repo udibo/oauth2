@@ -76,6 +76,7 @@ public sealed partial class DirectClient
                 }
                 return true;
             }, cancellationToken).ConfigureAwait(false);
+            Notify(new ClientEventArgs.LoggedOut(LogoutReason.User));
         }
         finally
         {

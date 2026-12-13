@@ -284,12 +284,12 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `DiscoveryCacheEntry` | DiscoveryCacheEntry |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCache` | MemoryDiscoveryCache |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCacheOptions` | MemoryDiscoveryCache |
-| `@udibo/oauth2/client` | `AuthenticatedEvent` | Pending |
-| `@udibo/oauth2/client` | `ErrorEvent` | Pending |
-| `@udibo/oauth2/client` | `LoggedOutEvent` | Pending |
-| `@udibo/oauth2/client` | `OAuth2ClientEvent` | Pending |
-| `@udibo/oauth2/client` | `OAuth2ClientEventListener` | Pending |
-| `@udibo/oauth2/client` | `TokenRefreshedEvent` | Pending |
+| `@udibo/oauth2/client` | `AuthenticatedEvent` | ClientEventArgs.Authenticated |
+| `@udibo/oauth2/client` | `ErrorEvent` | ClientEventArgs.Failed |
+| `@udibo/oauth2/client` | `LoggedOutEvent` | ClientEventArgs.LoggedOut |
+| `@udibo/oauth2/client` | `OAuth2ClientEvent` | ClientEventArgs |
+| `@udibo/oauth2/client` | `OAuth2ClientEventListener` | System.EventHandler<ClientEventArgs> subscribed to DirectClient.SessionChanged |
+| `@udibo/oauth2/client` | `TokenRefreshedEvent` | ClientEventArgs.TokenRefreshed |
 | `@udibo/oauth2/client` | `AuthRequestRecord` | AuthRequestRecord |
 | `@udibo/oauth2/client` | `AuthRequestStorage` | IAuthRequestStorage |
 | `@udibo/oauth2/client` | `MemoryAuthRequestStorage` | MemoryAuthRequestStorage |
