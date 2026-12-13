@@ -1,0 +1,18 @@
+module Udibo::OAuth2
+  interface _AuthRequestStorage
+    def set: (Secret, Hash[Symbol, untyped]) -> void
+    def get: (Secret) -> Hash[Symbol, untyped]?
+    def take: (Secret) -> Hash[Symbol, untyped]?
+    def delete: (Secret) -> void
+    def clear: (?before: Time?) -> void
+  end
+  class MemoryAuthRequestStorage
+    include _AuthRequestStorage
+    @records: Hash[String, Hash[Symbol, untyped]]
+    @limit: Integer
+    @lock: Mutex
+    def initialize: (?limit: Integer) -> void
+    private
+    def digest: (Secret) -> String
+  end
+end
