@@ -23,6 +23,8 @@ members.set("signJwt", "JwsKey.Sign");
 members.set("verifyJwt", "JwsKey.Verify");
 members.set("importSigningKeyJwk", "JwsKey.ImportPrivate");
 mapped.set("BasicAuth", "BasicAuth");
+mapped.set("IdentifierKind", "Identity.IdentifierKind");
+members.set("classifyIdentifier", "Identity.Identifiers.Classify");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

@@ -337,9 +337,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity` | `PasswordIdentityServiceOptions` | Pending |
 | `@udibo/oauth2/identity` | `PBKDF2_SHA256` | Pending |
 | `@udibo/oauth2/identity` | `verifyPassword` | Pending |
-| `@udibo/oauth2/identity` | `classifyIdentifier` | Pending |
+| `@udibo/oauth2/identity` | `classifyIdentifier` | Identity.Identifiers.Classify |
 | `@udibo/oauth2/identity` | `createIdentifierResolver` | Pending |
-| `@udibo/oauth2/identity` | `IdentifierKind` | Pending |
+| `@udibo/oauth2/identity` | `IdentifierKind` | Identity.IdentifierKind |
 | `@udibo/oauth2/identity` | `IdentifierLookups` | Pending |
 | `@udibo/oauth2/identity` | `CreatedToken` | Pending |
 | `@udibo/oauth2/identity` | `CreateTokenOptions` | Pending |

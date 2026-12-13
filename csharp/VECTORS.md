@@ -14,7 +14,7 @@
 | `../spec/passkeys.yaml` | Pending #691 |
 | `../spec/presence.yaml` | Pending #691 |
 | `../spec/scope.yaml` | Pending #691 |
-| `../spec/text.yaml` | Pending #691 |
+| `../spec/text.yaml` | ProtocolCases.TextRules |
 | `../conformance/vectors/basic-auth.json` | Credentials.BasicVectors |
 | `../conformance/vectors/bff-auth-request-cookie.json` | Pending #691 |
 | `../conformance/vectors/bff-cookie-header.json` | Pending #691 |
@@ -37,5 +37,5 @@
 | `../conformance/vectors/resource-indicator.json` | NetworkVectors.Resources |
 | `../conformance/vectors/scope.json` | Values.ScopeVectors |
 | `../conformance/vectors/seal.json` | CryptoVectors.SealedValues |
-| `../conformance/vectors/text.json` | Pending #691 |
+| `../conformance/vectors/text.json` | ProtocolCases.TextRules |
 | `../conformance/vectors/totp.json` | Pending #691 |

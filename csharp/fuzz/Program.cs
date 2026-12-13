@@ -17,6 +17,9 @@ Fuzzer.LibFuzzer.Run(bytes =>
     string input = Encoding.UTF8.GetString(bytes);
     switch (target)
     {
+        case "form":
+            _ = ProtocolText.DecodeForm(bytes);
+            break;
         case "jws":
             if (input != Secret.Placeholder) _ = key.Value!.Verify(new(input), TimeProvider.System);
             break;

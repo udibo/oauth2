@@ -173,3 +173,6 @@ static Udibo.OAuth2.PublicNetwork.CreateHandler() -> System.Net.Http.HttpMessage
 static Udibo.OAuth2.PublicNetwork.IsPublic(System.Net.IPAddress! address) -> bool
 static Udibo.OAuth2.ResourceIndicator.IsValid(string! value) -> bool
 static Udibo.OAuth2.ResourceIndicator.Parse(string! value) -> string!
+Udibo.OAuth2.ProtocolText
+static Udibo.OAuth2.ProtocolText.DecodeForm(System.ReadOnlySpan<byte> body) -> System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>!
+static Udibo.OAuth2.ProtocolText.ParseNonNegativeInteger(string! text) -> long?

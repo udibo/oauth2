@@ -1,1 +1,8 @@
 #nullable enable
+Udibo.OAuth2.Identity.IdentifierKind
+Udibo.OAuth2.Identity.IdentifierKind.Email = 1 -> Udibo.OAuth2.Identity.IdentifierKind
+Udibo.OAuth2.Identity.IdentifierKind.Phone = 2 -> Udibo.OAuth2.Identity.IdentifierKind
+Udibo.OAuth2.Identity.IdentifierKind.Username = 0 -> Udibo.OAuth2.Identity.IdentifierKind
+Udibo.OAuth2.Identity.Identifiers
+static Udibo.OAuth2.Identity.Identifiers.Classify(string! identifier) -> (Udibo.OAuth2.Identity.IdentifierKind Kind, string! Value)
+static Udibo.OAuth2.Identity.Identifiers.FoldEmail(string! email) -> string!

@@ -1,3 +1,5 @@
+using Udibo.OAuth2.Identity;
+using System.Text;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -144,6 +146,49 @@ public sealed class ProtocolCases
                 default: Assert.Fail("Unknown expiry case"); break;
             }
         }
+    }
+
+    [Fact]
+    public void TextRules()
+    {
+        var vectors = JsonElement.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", "text.json")));
+        var rules = Rows("text.yaml", "rules").Children.Cast<YamlMappingNode>().ToDictionary(row => row["id"].ToString());
+        string[] expectedRules = { "text-whitespace", "identifier-kind", "email-fold", "form-decode", "non-negative-integer", "basic-credentials", "length-units" };
+        Assert.Equal(expectedRules.Order(), rules.Keys.Order());
+        Assert.Equal("basic-auth.json", rules["basic-credentials"]["vector"].ToString());
+        Assert.Equal("identifiers", rules["text-whitespace"]["vector"].ToString());
+        JsonElement.ArrayEnumerator Group(string id)
+        {
+            var cases = vectors.GetProperty(rules[id]["vector"].ToString()).EnumerateArray();
+            Assert.NotEmpty(cases);
+            return cases;
+        }
+        foreach (var row in Group("identifier-kind"))
+        {
+            var result = Identifiers.Classify(row.GetProperty("input").GetString()!);
+            Assert.Equal(row.GetProperty("value").GetString(), result.Value);
+            Assert.Equal(Enum.Parse<IdentifierKind>(row.GetProperty("kind").GetString()!, ignoreCase: true), result.Kind);
+        }
+        foreach (var row in Group("email-fold"))
+            Assert.Equal(row.GetProperty("output").GetString(), Identifiers.FoldEmail(row.GetProperty("input").GetString()!));
+        foreach (var row in Group("form-decode"))
+        {
+            var expected = row.GetProperty("pairs").EnumerateArray().Select(pair =>
+                new KeyValuePair<string, string>(pair[0].GetString()!, pair[1].GetString()!));
+            Assert.Equal(expected, ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(row.GetProperty("body").GetString()!)));
+        }
+        foreach (var row in Group("non-negative-integer"))
+        {
+            var value = row.GetProperty("value");
+            Assert.Equal(value.ValueKind == JsonValueKind.Null ? null : value.GetInt64(),
+                ProtocolText.ParseNonNegativeInteger(row.GetProperty("input").GetString()!));
+        }
+    }
+    [Fact]
+    public void RefuseMalformedUtf16()
+    {
+        Assert.Throws<EncoderFallbackException>(() => Identifiers.FoldEmail("\ud800"));
+        Assert.Throws<EncoderFallbackException>(() => Identifiers.Classify("\udfff"));
     }
 }
 
