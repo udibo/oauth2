@@ -25,10 +25,14 @@ public sealed partial class FakeTenant
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(permissions);
-        var registration = new FakeTenantClient(Id(), confidential ? Pkce.GenerateVerifier() : null);
-        var app = new App(registration.Id, new HashSet<GrantType> { GrantType.ClientCredentials }, [], new(scopes, StringComparer.Ordinal), permissions.Contains("resource_grants.read", StringComparer.Ordinal));
-        server.Clients.Register(app, registration.Secret);
-        return registration;
+        return RegisterClient(new()
+        {
+            Id = Id(),
+            Secret = confidential ? Secret.RandomToken() : null,
+            Grants = [GrantType.ClientCredentials],
+            MachineScopes = scopes.ToArray(),
+            ReadResourceGrants = permissions.Contains("resource_grants.read", StringComparer.Ordinal)
+        });
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Globalization", "CA1308", Justification = "Tenant role slugs use lowercase ASCII on the wire.")]

@@ -29,6 +29,86 @@ public sealed class TenantCases
     }
 
     [Fact]
+    public async Task JwtRegistrationUsesThePublishedSigningKey()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        using var tenant = new FakeTenant(clock: clock);
+        var user = tenant.AddUser(["posts:read"], username: "alice");
+        var org = tenant.AddOrganization();
+        tenant.AddMember(org, user, ["posts:write"]);
+        var options = new FakeTenantClientOptions
+        {
+            Id = "rp",
+            Secret = new("test-secret"),
+            RedirectUris = [new("https://one.example/cb"), new("https://two.example/cb")],
+            Audience = "blog",
+            AccessTokenFormat = AccessTokenFormat.Jwt
+        };
+        var app = tenant.RegisterClient(options);
+        Assert.Throws<ArgumentException>(() => tenant.RegisterClient(options));
+        Assert.Throws<ArgumentException>(() => tenant.RegisterClient(new() { Id = "machine", Grants = [GrantType.ClientCredentials] }));
+        var token = await tenant.IssueAccessTokenAsync(app.Id, user, org, cancellationToken: ct);
+        using var http = tenant.CreateHttpClient();
+        var keys = System.Text.Json.JsonElement.Parse(await http.GetStringAsync(new Uri(tenant.Issuer, "/api/oauth2/jwks"), ct));
+        using var key = JwsKey.ImportPublic(keys.GetProperty("keys")[0]);
+        var claims = key.VerifyAccessToken(token, tenant.Issuer.OriginalString, "blog", clock);
+        Assert.True(claims.HasValue);
+        Assert.Equal("alice", claims.Value.GetProperty("username").GetString());
+        Assert.Equal(org, claims.Value.GetProperty("org_id").GetString());
+    }
+
+    [Fact]
+    public async Task BrowserSessionKeepsThirdPartyCredentialsIndependent()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var tenant = new FakeTenant();
+        using var http = tenant.CreateHttpClient();
+        var user = tenant.AddUser(["read"]);
+        var org = tenant.AddOrganization(slug: "team");
+        tenant.AddMember(org, user, ["edit"]);
+        var callback = new Uri("https://rp.example/cb");
+        var own = tenant.AddClient(callback);
+        var third = tenant.RegisterClient(new() { Id = "third", RedirectUris = [callback], ThirdParty = true });
+        DirectClient Create(FakeTenantClient app) => new(new()
+        {
+            Issuer = tenant.Issuer, ClientId = app.Id, ClientSecret = app.Secret, TrustedHttpClient = http,
+            RedirectUri = callback, Scope = Scope.Parse("openid")
+        });
+        var client = Create(own);
+        var other = Create(third);
+        var login = await client.LoginAsync(cancellationToken: ct);
+        using var anonymous = await http.GetAsync(login.Url, ct);
+        Assert.False(anonymous.Headers.Contains("Set-Cookie"));
+        tenant.SignInAs(user, userAgent: "Test");
+        var refused = await client.LoginAsync(new() { ExtraParameters = new Dictionary<string, string> { ["organization"] = "missing" } }, ct);
+        using var denied = await http.GetAsync(refused.Url, ct);
+        Assert.Contains("error=invalid_request", denied.Headers.Location!.Query, StringComparison.Ordinal);
+        Assert.Contains("state=" + refused.State, denied.Headers.Location.Query, StringComparison.Ordinal);
+        string? cookie = null;
+        async Task<Secret> Login(DirectClient rp)
+        {
+            var redirect = await rp.LoginAsync(new() { ExtraParameters = new Dictionary<string, string> { ["organization"] = "team" } }, ct).ConfigureAwait(false);
+            using var browser = new HttpRequestMessage(HttpMethod.Get, redirect.Url);
+            if (cookie != null) browser.Headers.Add("Cookie", cookie);
+            using var response = await http.SendAsync(browser, ct).ConfigureAwait(false);
+            cookie ??= response.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+            var signedIn = await rp.HandleAuthorizationCallbackAsync(response.Headers.Location!, ct).ConfigureAwait(false);
+            return signedIn.Tokens.AccessToken;
+        }
+        var first = await Login(client).ConfigureAwait(true);
+        await Login(other).ConfigureAwait(true);
+        var second = await Login(client).ConfigureAwait(true);
+        Assert.False((await client.IntrospectAsync(first, cancellationToken: ct)).GetProperty("active").GetBoolean());
+        Assert.True((await client.IntrospectAsync(second, cancellationToken: ct)).GetProperty("active").GetBoolean());
+        await client.RevokeAsync(second, cancellationToken: ct);
+        await other.RefreshAsync(cancellationToken: ct);
+        var claims = await other.GetUserInfoAsync(ct);
+        Assert.Equal(user, claims.GetProperty("sub").GetString());
+        tenant.SignInAs(null);
+    }
+
+    [Fact]
     public async Task SharedTenantContractAsync()
     {
         using var tenant = new FakeTenant();

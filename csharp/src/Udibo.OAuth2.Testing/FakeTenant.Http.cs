@@ -35,6 +35,7 @@ public sealed partial class FakeTenant
         try
         {
             var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/oauth2/authorize") return await AuthorizeAsync(request, cancellationToken).ConfigureAwait(false);
             if (path == "/api/oauth2/revoke" && request.Content != null) return await RevokeAsync(request, cancellationToken).ConfigureAwait(false);
             if (path == "/api/oauth2/token" && request.Content != null)
             {
@@ -43,19 +44,35 @@ public sealed partial class FakeTenant
                 if (First(text, "organization_id") is { Length: > 0 } && !refresh)
                     return new OAuth2Exception(ErrorCode.InvalidRequest, new() { Message = "organization_id is only accepted on the refresh_token grant" }).ToOAuth2Response();
                 var previous = refresh ? First(text, "refresh_token") : null;
-                var binding = previous == null ? null : credentials.GetValueOrDefault(Digest(previous));
-                var last = binding?.Session == null ? null : sessions[binding.Session].Access.Single();
+                var code = First(text, "grant_type") == "authorization_code" ? First(text, "code") : null;
+                var binding = code != null ? pendingCodes.GetValueOrDefault(Digest(code)).Binding :
+                    previous == null ? null : credentials.GetValueOrDefault(Digest(previous));
+                issuingOrganization = binding?.Organization;
+                var session = binding?.Session == null ? null : sessions.GetValueOrDefault(binding.Session);
+                if (binding is { Session: not null, ThirdParty: false } && session == null)
+                    return new OAuth2Exception(ErrorCode.InvalidGrant).ToOAuth2Response();
+                var last = refresh && binding is { ThirdParty: false } ? session?.Access.SingleOrDefault() : null;
                 var response = await server.HandleAsync(request, cancellationToken).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode && binding?.Session != null && await server.Tokens.GetTokenAsync(last!.Expose(), CancellationToken.None).ConfigureAwait(false) == null)
-                    await EndAsync(sessions[binding.Session]).ConfigureAwait(false);
-                if (response.IsSuccessStatusCode && binding?.Session != null)
+                if (!response.IsSuccessStatusCode && last is not null && await server.Tokens.GetTokenAsync(last.Expose(), CancellationToken.None).ConfigureAwait(false) == null)
+                    await EndAsync(session!).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode && binding != null)
                 {
+                    if (code != null) pendingCodes.Remove(Digest(code));
                     var data = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken.None).ConfigureAwait(false))!;
-                    var session = sessions[binding.Session];
-                    session.Access.Clear();
-                    session.Access.Add(new((string)data["access_token"]!));
-                    session.Last = clock.GetUtcNow();
-                    credentials[Digest((string)data["access_token"]!)] = binding;
+                    var access = new Secret((string)data["access_token"]!);
+                    if (session != null)
+                    {
+                        if (!binding.ThirdParty)
+                        {
+                            if (code != null)
+                                foreach (var old in session.Access)
+                                    await server.Tokens.RevokeAsync(old.Expose(), TokenTypeHint.AccessToken, CancellationToken.None).ConfigureAwait(false);
+                            session.Access.Clear();
+                            session.Access.Add(access);
+                        }
+                        session.Last = clock.GetUtcNow();
+                    }
+                    credentials[Digest(access.Expose())] = binding;
                     if ((string?)data["refresh_token"] is { } fresh) credentials[Digest(fresh)] = binding;
                 }
                 return response;
@@ -103,7 +120,7 @@ public sealed partial class FakeTenant
             }
             return Problem(404, "No such route");
         }
-        finally { gate.Release(); }
+        finally { issuingOrganization = null; gate.Release(); }
     }
 
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;

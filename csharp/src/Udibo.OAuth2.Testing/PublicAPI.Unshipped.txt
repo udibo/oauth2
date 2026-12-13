@@ -820,3 +820,25 @@ Udibo.OAuth2.Testing.Contracts.ITenantContractFixture.RemoveMemberAsync(string! 
 Udibo.OAuth2.Testing.Contracts.ITenantContractFixture.SignInAsync(string! userId, string? organizationId = null, bool sameBrowser = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Testing.FakeTenantTokens!>!
 Udibo.OAuth2.Testing.FakeTenant.AddClient(System.Uri! redirectUri, bool confidential = true) -> Udibo.OAuth2.Testing.FakeTenantClient!
 Udibo.OAuth2.Testing.FakeTenant.IssueAccessTokenAsync(string! clientId, string! userId, string? organizationId = null, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.FakeTenant.RegisterClient(Udibo.OAuth2.Testing.FakeTenantClientOptions! options) -> Udibo.OAuth2.Testing.FakeTenantClient!
+Udibo.OAuth2.Testing.FakeTenantClientOptions
+Udibo.OAuth2.Testing.FakeTenantClientOptions.AccessTokenFormat.get -> Udibo.OAuth2.AccessTokenFormat
+Udibo.OAuth2.Testing.FakeTenantClientOptions.AccessTokenFormat.init -> void
+Udibo.OAuth2.Testing.FakeTenantClientOptions.Audience.get -> string?
+Udibo.OAuth2.Testing.FakeTenantClientOptions.Audience.init -> void
+Udibo.OAuth2.Testing.FakeTenantClientOptions.FakeTenantClientOptions() -> void
+Udibo.OAuth2.Testing.FakeTenantClientOptions.Grants.get -> System.Collections.Generic.IReadOnlyCollection<Udibo.OAuth2.GrantType>!
+Udibo.OAuth2.Testing.FakeTenantClientOptions.Grants.init -> void
+Udibo.OAuth2.Testing.FakeTenantClientOptions.Id.get -> string!
+Udibo.OAuth2.Testing.FakeTenantClientOptions.Id.init -> void
+Udibo.OAuth2.Testing.FakeTenantClientOptions.MachineScopes.get -> System.Collections.Generic.IReadOnlyCollection<string!>?
+Udibo.OAuth2.Testing.FakeTenantClientOptions.MachineScopes.init -> void
+Udibo.OAuth2.Testing.FakeTenantClientOptions.ReadResourceGrants.get -> bool
+Udibo.OAuth2.Testing.FakeTenantClientOptions.ReadResourceGrants.init -> void
+Udibo.OAuth2.Testing.FakeTenantClientOptions.RedirectUris.get -> System.Collections.Generic.IReadOnlyList<System.Uri!>!
+Udibo.OAuth2.Testing.FakeTenantClientOptions.RedirectUris.init -> void
+Udibo.OAuth2.Testing.FakeTenantClientOptions.Secret.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Testing.FakeTenantClientOptions.Secret.init -> void
+Udibo.OAuth2.Testing.FakeTenantClientOptions.ThirdParty.get -> bool
+Udibo.OAuth2.Testing.FakeTenantClientOptions.ThirdParty.init -> void
+Udibo.OAuth2.Testing.FakeTenant.SignInAs(string? userId, string? organizationId = null, string? userAgent = null, string? ipAddress = null) -> void
