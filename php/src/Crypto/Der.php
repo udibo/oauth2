@@ -53,6 +53,28 @@ final class Der
             : self::field(48, $id . self::field(3, "\0" . $bytes));
     }
 
+    public static function mlDsaPrivate(string $alg, #[\SensitiveParameter] string $seed): \OpenSSLAsymmetricKey|false
+    {
+        $der = self::mlDsa($alg, $seed, true);
+        return openssl_pkey_get_private("-----BEGIN PRIVATE KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PRIVATE KEY-----\n");
+    }
+
+    public static function mlDsaPublicBytes(string $algorithm, mixed $pem): string
+    {
+        if (!is_string($pem)) {
+            throw new \RuntimeException('Missing OpenSSL public key');
+        }
+        $public = base64_decode(str_replace(['-----BEGIN PUBLIC KEY-----','-----END PUBLIC KEY-----'], '', $pem), true);
+        $width = match ($algorithm) {
+            'ML-DSA-44' => 1312,'ML-DSA-65' => 1952,'ML-DSA-87' => 2592,
+            default => throw new \InvalidArgumentException('Unknown ML-DSA algorithm'),
+        };
+        if ($public === false || strlen($public) < $width || self::mlDsa($algorithm, substr($public, -$width), false) !== $public) {
+            throw new \RuntimeException('Invalid ML-DSA public key');
+        }
+        return substr($public, -$width);
+    }
+
     public static function signature(string $raw, int $width): string
     {
         if (strlen($raw) !== 2 * $width) {

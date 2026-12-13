@@ -139,9 +139,9 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | `Server\JwtTokenGenerator::__construct` |
 | `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Pending |
 | `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending |
-| `@udibo/oauth2/server/authorization` | `exportSigningKeyJwk` | Pending |
-| `@udibo/oauth2/server/authorization` | `GenerateSigningKeyOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `generateSigningKey` | Pending |
+| `@udibo/oauth2/server/authorization` | `exportSigningKeyJwk` | `Crypto\SigningKey::export` |
+| `@udibo/oauth2/server/authorization` | `GenerateSigningKeyOptions` | `SigningAlgorithm` |
+| `@udibo/oauth2/server/authorization` | `generateSigningKey` | `Crypto\SigningKey::generate` |
 | `@udibo/oauth2/server/authorization` | `importSigningKeyJwk` | `Crypto\SigningKey::__construct` |
 | `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProvider` | Pending |
 | `@udibo/oauth2/server/authorization` | `RotatingSigningKeyProviderOptions` | Pending |

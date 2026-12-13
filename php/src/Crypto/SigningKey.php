@@ -5,14 +5,18 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Crypto;
 
 use Brick\Math\BigInteger;
-use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\{Secret,SigningAlgorithm};
 
 /** OpenSSL private JWK for RS256, ES256 or RFC 9964 ML-DSA signatures. */
 final readonly class SigningKey
 {
     private \OpenSSLAsymmetricKey $private;
-    private string $algorithm;
-    private string $kid;
+    /** Pinned JOSE algorithm. */
+    public string $algorithm;
+    /** Identifier sent in signed token headers. */
+    public string $kid;
+    private \stdClass $public;
+    private Secret $document;
 
     /** Import an extractable signing key. Reject public/private mismatches before use. */
     public function __construct(#[\SensitiveParameter] \stdClass $jwk)
@@ -32,8 +36,7 @@ final readonly class SigningKey
         unset($public->priv, $public->d, $public->p, $public->q, $public->dp, $public->dq, $public->qi, $public->key_ops);
         $verifier = new VerificationKey($public, $alg);
         if (str_starts_with($alg, 'ML-DSA-')) {
-            $der = Der::mlDsa($alg, Jwk::decode($jwk->priv ?? null), true);
-            $private = openssl_pkey_get_private("-----BEGIN PRIVATE KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . "-----END PRIVATE KEY-----\n");
+            $private = Der::mlDsaPrivate($alg, Jwk::decode($jwk->priv ?? null));
         } else {
             $fields = $alg === 'ES256' ? ['x', 'y', 'd'] : ['n', 'e', 'd', 'p', 'q', 'dp', 'dq', 'qi'];
             $params = [];
@@ -64,6 +67,14 @@ final readonly class SigningKey
             throw new \InvalidArgumentException('Invalid signing key');
         }
         $this->private = $private;
+        $canonical = ['kid' => $kid,'alg' => $alg,'use' => 'sig'];
+        foreach (['kty','crv','x','y','d','n','e','p','q','dp','dq','qi','pub','priv'] as $name) {
+            if (is_string($jwk->$name ?? null)) {
+                $canonical[$name] = $jwk->$name;
+            }
+        }
+        $this->public = (object) array_intersect_key($canonical, array_flip(['kid','alg','use','kty','crv','x','y','n','e','pub']));
+        $this->document = new Secret(json_encode($canonical, JSON_THROW_ON_ERROR));
         $probe = $this->sign((object) ['test' => true]);
         if (!$verifier->acceptsProbe($probe)) {
             throw new \InvalidArgumentException('Mismatched key pair');
@@ -92,6 +103,57 @@ final readonly class SigningKey
             || !$values['iqmp']->multipliedBy($q)->mod($p)->isEqualTo(1)) {
             throw new \InvalidArgumentException('Inconsistent RSA parameters');
         }
+    }
+
+    /** Generate an extractable issuer key using the linked OpenSSL provider. */
+    public static function generate(SigningAlgorithm $algorithm = SigningAlgorithm::ES256, \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure()): self
+    {
+        $random = new \Random\Randomizer($engine);
+        $alg = $algorithm->value;
+        if ($algorithm === SigningAlgorithm::ES256 || $algorithm === SigningAlgorithm::RS256) {
+            $ec = $algorithm === SigningAlgorithm::ES256;
+            $key = openssl_pkey_new($ec ? ['private_key_type' => OPENSSL_KEYTYPE_EC,'curve_name' => 'prime256v1'] : ['private_key_type' => OPENSSL_KEYTYPE_RSA,'private_key_bits' => 2048]);
+            $details = $key === false ? false : openssl_pkey_get_details($key);
+            $fields = $details[$ec ? 'ec' : 'rsa'] ?? null;
+            if (!is_array($fields)) {
+                throw new \RuntimeException('OpenSSL could not generate a signing key');
+            }
+            $jwk = $ec ? (object) ['kty' => 'EC','crv' => 'P-256'] : (object) ['kty' => 'RSA'];
+            foreach ($ec ? ['x','y','d'] : ['n','e','d','p','q','dmp1','dmq1','iqmp'] as $field) {
+                $bytes = $fields[$field] ?? null;
+                if (!is_string($bytes)) {
+                    throw new \RuntimeException('Missing private key component');
+                }
+                $name = match ($field) {
+                    'dmp1' => 'dp','dmq1' => 'dq','iqmp' => 'qi',default => $field,
+                };
+                $jwk->$name = Jwk::encode($ec ? str_pad($bytes, 32, "\0", STR_PAD_LEFT) : $bytes);
+            }
+        } else {
+            if (PHP_VERSION_ID < 80400 || OPENSSL_VERSION_NUMBER < 0x30500000) {
+                throw new \InvalidArgumentException('ML-DSA requires PHP 8.4 and OpenSSL 3.5');
+            }
+            $seed = $random->getBytes(32);
+            $key = Der::mlDsaPrivate($alg, $seed);
+            $pem = $key === false ? null : (openssl_pkey_get_details($key)['key'] ?? null);
+            $jwk = (object) ['kty' => 'AKP','priv' => Jwk::encode($seed),'pub' => Jwk::encode(Der::mlDsaPublicBytes($alg, $pem))];
+        }
+        $jwk->kid = \Udibo\OAuth2\Store\OpaqueCredential::generate($random)->expose();
+        $jwk->alg = $alg;
+        $jwk->use = 'sig';
+        return new self($jwk);
+    }
+
+    /** Public verification material suitable for publication in a JWKS. */
+    public function publicJwk(): \stdClass
+    {
+        return clone $this->public;
+    }
+
+    /** Return a private JWK as sensitive JSON. Reveal only when writing to trusted storage. */
+    public function export(): Secret
+    {
+        return $this->document;
     }
 
     /** Sign application claims with a controlled type, key identifier and algorithm. */

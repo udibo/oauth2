@@ -159,6 +159,38 @@ final class ClientAdapterTest extends TestCase
         $this->clock->advance(1);
         $this->refused($check);
     }
+    public function testGeneratedKeyInPsrMetadata(): void
+    {
+        $key = SigningKey::generate();
+        $metadata = (object) ['issuer' => 'https://as.test','authorization_endpoint' => self::FIXED['authorization'],'token_endpoint' => self::FIXED['token'],'id_token_signing_alg_values_supported' => [$key->algorithm]];
+        $token = $key->sign((object) ['sub' => 'a','iss' => 'https://as.test','aud' => 'rp','exp' => 1234,'iat' => 1000]);
+        $this->transport->method('sendRequest')->willReturnCallback(static function ($request) use ($metadata, $token) {
+            $body = match ($request->getUri()->getPath()) {
+                '/keys' => ['keys' => new stdClass()],
+                '/token' => ['access_token' => 'token','token_type' => 'Bearer','id_token' => $token->expose()],
+                default => $metadata,
+            };
+            return new Response(200, [], json_encode($body));
+        });
+        $verifier = new IdTokenVerifier($this->http, $this->clock, 'https://as.test', 'rp');
+        $this->refused(fn() => $verifier->identity($token, self::FIXED['jwks'], null, ['ES256']));
+        $this->refused(fn() => (new Udibo\OAuth2\Crypto\VerificationKey($key->publicJwk(), 'ES256'))->accessToken($token, $this->clock, 'issuer', 'audience', -1));
+        $client = $this->client(null);
+        $bundle = new TokenBundle(new Secret('token'), 'Bearer', refreshToken: new Secret('refresh'));
+        $this->refused(fn() => $client->refresh($bundle, new Udibo\OAuth2\Scope('0')));
+        try {
+            $client->verifyLogoutToken($token);
+            self::fail();
+        } catch (OAuth2Error $error) {
+            self::assertTrue($error->upstream);
+        }
+        $state = $client->login()->state->expose();
+        $this->refused(fn() => $client->callback('https://rp.test/login?state=' . $state));
+        $metadata->id_token_signing_alg_values_supported = ['ES256',null];
+        $this->refused(fn() => $this->client(null)->login());
+        $metadata->authorization_response_iss_parameter_supported = 'true';
+        $this->refused(fn() => $this->client(null)->login());
+    }
     public function testBackchannelVerificationThroughPsrAdapters(): void
     {
         $keys = json_decode(file_get_contents('../conformance/vectors/jws.json'))->keys;
@@ -185,6 +217,7 @@ final class ClientAdapterTest extends TestCase
                 $jwt = (isset($signed->key) ? $other : $key)->sign($claims, 'logout+jwt');
                 try {
                     $subject = $client->verifyLogoutToken($jwt, $replay);
+                    self::assertEquals($subject->sub, $client->verifyLogoutToken($jwt)->sub);
                     self::assertSame(200, $status, $scenario->id);
                     self::assertTrue($subject->matches($claims->sub ?? null, isset($claims->sid) ? new Secret($claims->sid) : null));
                     if ($subject->sid !== null) {

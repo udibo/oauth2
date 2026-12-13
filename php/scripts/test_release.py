@@ -19,6 +19,8 @@ class Planner(unittest.TestCase):
             self.assertEqual(result.version, version)
             entry = with_entry("", result, datetime.now(UTC))
             self.assertEqual(plan(last, version, [], entry).notes, result.notes)
+        binary = Commit("abc", "fix(php): command", ("php/bin/udibo-oauth2",))
+        self.assertEqual(plan(last, last, [binary], "").version, (0, 1, 1))
         schema = Commit("abc", "fix(php): table", ("php/schema/windows.sql",))
         self.assertEqual(plan(last, last, [schema], "").version, (0, 1, 1))
         test = Commit("abc", "feat: unrelated", ("php/tests/Test.php",))
