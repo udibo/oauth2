@@ -1,0 +1,30 @@
+# PHP port decisions
+
+These decisions implement [the cross-language standard](../PORTING.md) and
+[the PHP plan](https://github.com/udibo/oauth2/issues/664). They describe the
+target API. See [the package status](README.md) for availability.
+
+| Decision | Rule and reason |
+| --- | --- |
+| Publish udibo/oauth2 under Udibo\OAuth2 with PSR-4 autoloading. Use udibo/http-error under Udibo\HttpError. Keep udibo/oauth2-laravel and udibo/oauth2-symfony separate. | Rules 17 and 22. An application can use the core without framework dependencies. Each package gets a read-only split mirror because Composer reads a repository's root. |
+| Support 64-bit PHP ^8.3 and test 8.3 through 8.6. Revisit the floor at the end of 2027 when PHP 8.3 leaves security support. | Rule 15. A native integer must represent every safe I-JSON integer exactly. |
+| Require openssl, sodium and mbstring. Require PDO and a corresponding driver only for SQL stores. | Rules 6, 15 and 23. Check algorithm support at construction, including linked OpenSSL support for ML-DSA. An unsupported algorithm cannot select a fallback. |
+| Use ClientInterface and TokenStoreInterface. Import Psr\Http\Client\ClientInterface as HttpClientInterface in examples. | Rules 1-4. PSR and Symfony use the Interface suffix. The HTTP transport and the OAuth client model remain distinct at call sites. |
+| Name model types with PHPStan @template parameters and bind them once on the service or implementation. | Rules 5 and 6. Static analysis preserves application types across stores and callbacks. Constructors still check store requirements at runtime. |
+| Accept named constructor arguments and return synchronously. | Rules 16 and 18. PHP applications can call the library directly without adopting an event loop. |
+| Use PSR-7 requests and responses, PSR-15 handlers and middleware, PSR-17 factories and PSR-18 clients. | Rule 17. Applications supply compatible implementations. Read raw query and form bytes to preserve repeated fields, dots, and the string "0". |
+| Use a readonly Scope with ordered unique strings and exact comparisons. | Rule 10. Preserve first occurrence and distinguish the empty scope from absence. Avoid numeric array key conversion by using prefixed lookup keys. |
+| Parse known values to string-backed enums. Pair each extensible enum with a readonly extension value that refuses known spellings. | Rule 11. PHP enum cases cannot carry arbitrary data. The extension constructor must prevent a second representation of a known value. Only registered error codes can be emitted. |
+| Use a named Absent enum case alongside null and the field's value type for fields in spec/presence.yaml. | Rule 12. Object-mode JSON decoding and property_exists distinguish omission from explicit null. Other optional fields use null for absence. |
+| Inject PSR-20 ClockInterface for wall time and a monotonic source for elapsed time. Use DateTimeImmutable for instants and state the unit on numeric durations. | Rule 13. Store operations take the supplied instant so independent workers agree on expiry. |
+| Wrap credentials in Secret and use #[\SensitiveParameter] on secret-bearing arguments. Require explicit expose() and compare with hash_equals(). | Rule 14. Refuse empty credentials and the redaction marker before lookup. Keep persisted Stored forms separate and test debug, logging, serialization, reflection and database paths. |
+| Derive OAuth2Error from HttpError. A single client factory marks errors upstream. Inspect only the caught Throwable at the handler. | Rules 7-9. Filter local headers by spec/errors.yaml. Map upstream and unexpected errors to a private server_error. An untrusted previous exception cannot change the response. |
+| Inject PSR-3 loggers, optional PSR-16 discovery and JWKS caches, clocks, randomness and transport. Keep mutable state on explicitly owned instances. | Rules 24 and 25. PHP-FPM creates independent request state. FrankenPHP, RoadRunner and Swoole can reuse a worker without sharing request data. |
+| Run PHPUnit store contracts against memory and independent PDO handles with process races. Run both React HTTP and php -S with persisted SQLite state in development. | Rules 20 and 27. Independent workers must enforce the same one-use and rotation invariants as long-lived applications. |
+| Release 0.x from main through owner-gated php/vX.Y.Z tags and plain mirror tags. | Rules 21 and 22. Packagist follows the mirror and root tags remain available to other packages. |
+
+## Divergences
+
+No behavior has been certified. Rule 26 requires an issue and ledger entry for
+each observable gap. Unsupported algorithm cases must record the capabilities
+of the runtime used in CI. A milestone closes only after its checks run.

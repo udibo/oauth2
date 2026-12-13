@@ -762,8 +762,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `ClientServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runClientServiceContractTests` | Testing.Contracts.AccountContracts.Clients |
 | `@udibo/oauth2/testing/contract` | `ContractTokenStore` | Pending |
-| `@udibo/oauth2/testing/contract` | `runTokenStoreContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenStoreContractOptions` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTokenStoreContractTests` | Testing.Contracts.TokenContracts.Stores |
+| `@udibo/oauth2/testing/contract` | `TokenStoreContractOptions` | Testing.Contracts.TokenStoreFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `runTokenGeneratorContractTests` | Testing.Contracts.IssuanceContracts.Generators |
 | `@udibo/oauth2/testing/contract` | `runTokenPolicyContractTests` | Testing.Contracts.IssuanceContracts.Policies |
 | `@udibo/oauth2/testing/contract` | `TokenGeneratorContractOptions` | Pending |
@@ -787,8 +787,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | Pending |
 | `@udibo/oauth2/testing/contract` | `runDeviceCodeExchangeContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `runTokenReaderContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTokenReaderContractTests` | Testing.Contracts.TokenContracts.Readers |
+| `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | Testing.Contracts.TokenReaderFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `AuthorizationCodeServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | Testing.Contracts.AuthorizationCodeContracts.Cases |
