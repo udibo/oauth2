@@ -32,10 +32,10 @@
 | `../conformance/vectors/phc.json` | Pending #691 |
 | `../conformance/vectors/pkce.json` | Credentials.PkceVectors |
 | `../conformance/vectors/private-address.json` | NetworkVectors.Addresses |
-| `../conformance/vectors/recovery-codes.json` | Pending #691 |
+| `../conformance/vectors/recovery-codes.json` | MfaVectors.RecoveryCases |
 | `../conformance/vectors/redirect-uri.json` | NetworkVectors.Redirects |
 | `../conformance/vectors/resource-indicator.json` | NetworkVectors.Resources |
 | `../conformance/vectors/scope.json` | Values.ScopeVectors |
 | `../conformance/vectors/seal.json` | CryptoVectors.SealedValues |
 | `../conformance/vectors/text.json` | ProtocolCases.TextRules |
-| `../conformance/vectors/totp.json` | Pending #691 |
+| `../conformance/vectors/totp.json` | MfaVectors.TotpCases |

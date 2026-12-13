@@ -6,3 +6,24 @@ Udibo.OAuth2.Identity.IdentifierKind.Username = 0 -> Udibo.OAuth2.Identity.Ident
 Udibo.OAuth2.Identity.Identifiers
 static Udibo.OAuth2.Identity.Identifiers.Classify(string! identifier) -> (Udibo.OAuth2.Identity.IdentifierKind Kind, string! Value)
 static Udibo.OAuth2.Identity.Identifiers.FoldEmail(string! email) -> string!
+Udibo.OAuth2.Identity.RecoveryCodes
+Udibo.OAuth2.Identity.RecoveryCodes.Codes.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Secret!>
+Udibo.OAuth2.Identity.RecoveryCodes.Hashes.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.Identity.Totp
+Udibo.OAuth2.Identity.Totp.BuildEnrollmentUri(Udibo.OAuth2.Secret! secret, string! issuer, string! accountName) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.Totp.GenerateCode(System.ReadOnlySpan<byte> key) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.Totp.GenerateCode(Udibo.OAuth2.Secret! secret) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.Totp.Totp(System.TimeProvider? clock = null, Udibo.OAuth2.Identity.TotpAlgorithm algorithm = Udibo.OAuth2.Identity.TotpAlgorithm.Sha1, int digits = 6, int periodSeconds = 30) -> void
+Udibo.OAuth2.Identity.Totp.Verify(Udibo.OAuth2.Secret! secret, Udibo.OAuth2.Secret! code, int windows = 1) -> long?
+Udibo.OAuth2.Identity.TotpAlgorithm
+Udibo.OAuth2.Identity.TotpAlgorithm.Sha1 = 0 -> Udibo.OAuth2.Identity.TotpAlgorithm
+Udibo.OAuth2.Identity.TotpAlgorithm.Sha256 = 1 -> Udibo.OAuth2.Identity.TotpAlgorithm
+Udibo.OAuth2.Identity.TotpAlgorithm.Sha512 = 2 -> Udibo.OAuth2.Identity.TotpAlgorithm
+const Udibo.OAuth2.Identity.RecoveryCodes.Length = 16 -> int
+static Udibo.OAuth2.Identity.RecoveryCodes.Generate(int count = 10) -> Udibo.OAuth2.Identity.RecoveryCodes!
+static Udibo.OAuth2.Identity.RecoveryCodes.Hash(Udibo.OAuth2.Secret! code) -> string!
+static Udibo.OAuth2.Identity.RecoveryCodes.Normalize(Udibo.OAuth2.Secret! code) -> Udibo.OAuth2.Secret!
+static Udibo.OAuth2.Identity.RecoveryCodes.Verify(Udibo.OAuth2.Secret! code, System.Collections.Generic.IReadOnlyList<string!>! hashes) -> int?
+static Udibo.OAuth2.Identity.Totp.DecodeSecret(Udibo.OAuth2.Secret! secret) -> byte[]!
+static Udibo.OAuth2.Identity.Totp.GenerateSecret() -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.Totp.VerifyBytes(System.ReadOnlySpan<byte> key, Udibo.OAuth2.Secret! code, int windows = 1) -> long?
