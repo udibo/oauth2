@@ -1,4 +1,6 @@
 module Udibo::OAuth2::Testing::Contracts
+  def self.session_store: (?clock: Udibo::OAuth2::Jwt::_Clock) { (Integer) -> untyped } -> cases
+  def self.waiter_after_failure?: (untyped, untyped) -> bool
   interface _Test
     def assert: (bool) -> void
   end

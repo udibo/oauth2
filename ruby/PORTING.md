@@ -167,3 +167,13 @@ and a three-state `:max_age`. Only a missing key consults the callback fallback.
 The contract opener receives a fixture and a block so connection-backed
 adapters can release handles in ensure. The bundled tests use separate
 delegators over one memory backend and make no cross-process durability claim.
+
+### Server-side BFF sessions
+
+`session_store:` accepts a store implementing the RBS session protocol.
+The default store hashes cookie credentials and freezes nested session data.
+A per-session mutex covers a fresh read and the proxied call because an
+invalid-token challenge can rotate credentials during the call. Refresh
+writes happen before the proxy retries. The lease belongs to the yielding
+fiber and expires in ensure. Conditional deletion compares the credential
+that actually failed. Sealed cookies remain a separate deployment mode.

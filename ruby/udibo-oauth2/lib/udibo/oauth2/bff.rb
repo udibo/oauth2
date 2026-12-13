@@ -5,7 +5,7 @@ module Udibo
     # Serve same-origin browser routes with server-side OAuth credentials.
     class Bff
       CONFIG = PROTOCOL.fetch("bff")
-      Session = Data.define(:client, :user, :sub, :sid, :created, :lock)
+      Session = Data.define(:client, :user, :sub, :sid, :created)
       ERRORS = %w[invalid_request unauthorized_client access_denied unsupported_response_type invalid_scope
                   server_error temporarily_unavailable login_required consent_required interaction_required
                   account_selection_required request_not_supported request_uri_not_supported invalid_target].freeze
@@ -20,7 +20,7 @@ module Udibo
                      default_return_to: "/", refresh_skew_seconds: 60,
                      rp_initiated_logout: CONFIG.fetch("rp_initiated_logout"),
                      secure: true, same_site: CONFIG.fetch("session_cookie_same_site"),
-                     csrf: CONFIG.fetch("csrf_enabled"), cookie_secret: nil,
+                     csrf: CONFIG.fetch("csrf_enabled"), cookie_secret: nil, session_store: nil,
                      backchannel_logout: nil, resolve_user: nil, clock: Clock.new, transport: nil,
                      allow_insecure_endpoints: false)
         uri = URI.parse(origin)
@@ -55,7 +55,9 @@ module Udibo
         @replay = MemoryDpopReplayStore.new(clock: clock, max_entries: 50_000)
         @cookies = BrowserCookies.new(cookie_secret, "#{origin}:#{issuer}:#{client_id}", clock) if cookie_secret
         @lock = Mutex.new
-        @sessions = {}
+        raise ArgumentError, "conflicting session stores" if session_store && cookie_secret
+
+        @sessions = session_store || MemorySessionStore.new(clock: clock)
         @pending = {}
         @issuer = issuer.dup.freeze
         @client_id = client_id.dup.freeze
@@ -204,7 +206,7 @@ module Udibo
         client = new_client
         claims = client.complete(request.url, state, record)
         user = @resolver ? @resolver.call(claims) : claims
-        session = Session.new(client, user, claims["sub"], claims["sid"], @clock.now, Mutex.new)
+        session = Session.new(client, user, claims["sub"], claims["sid"], @clock.now)
         id = save(session, old_id)
         redirect(@origin + record.fetch("returnTo", @default),
                  [cookie("login_state", remaining, remaining.empty? ? 0 : 600), cookie("session", id, 1_209_600)])
@@ -222,13 +224,9 @@ module Udibo
                                              "user" => session.user, "sid" => session.sid).compact
           return @cookies.seal_session(data)
         end
-        id = SecureRandom.urlsafe_base64(32)
-        @lock.synchronize do
-          @sessions.delete(old_id)
-          @sessions.shift while @sessions.length >= 10_000
-          @sessions[id] = session
-        end
-        id
+        @sessions.destroy(Secret.new(old_id)) if old_id && !old_id.empty?
+        @sessions.create(session.client.snapshot.merge(created_at: session.created,
+                                                       user: session.user, sid: session.sid)).expose
       end
 
       def lookup(id)
@@ -240,13 +238,12 @@ module Udibo
 
           client = new_client.restore(data)
           return Session.new(client, data["user"], data["sub"], data["sid"],
-                             Time.at(Rational(data.fetch("createdAt"), 1000)), Mutex.new)
+                             Time.at(Rational(data.fetch("createdAt"), 1000)))
         end
-        @lock.synchronize do
-          session = @sessions[id]
-          @sessions.delete(id) if session && session.created + 1_209_600 <= @clock.now
-          @sessions[id]
-        end
+        row = @sessions.read(Secret.new(id.to_s))
+        return unless row
+
+        Session.new(new_client.resume(row), row[:user], row[:sub], row[:sid], row.fetch(:created_at))
       end
 
       def session_info(session)
@@ -268,8 +265,16 @@ module Udibo
 
       def sign_out(request, params, id, session)
         target = @origin + return_to(params)
-        @lock.synchronize { @sessions.delete(id) }
-        target = session.lock.synchronize { session.client.sign_out(target, @rp) } if session
+        if @cookies
+          target = session.client.sign_out(target, @rp) if session
+        elsif session
+          key = Secret.new(id.to_s)
+          @sessions.with_refresh_lock(key) do
+            current = lookup(id)
+            @sessions.destroy(key)
+            target = current.client.sign_out(target, @rp) if current
+          end
+        end
         redirect(target, [cookie("session", "", 0)], status: request.method == "POST" ? 303 : 302)
       end
 
@@ -291,11 +296,7 @@ module Udibo
           return invalid unless jti.is_a?(String) && !jti.empty? && @replay.spend("logout:#{jti}",
                                                                                   expires_at: Time.at(claims.fetch("exp")))
         end
-        @lock.synchronize do
-          @sessions.delete_if do |_, session|
-            sid && session.sid ? sid == session.sid : sub && sub == session.sub
-          end
-        end
+        @sessions.logout(sub: sub, sid: sid)
         HttpBoundary.json({})
       rescue StandardError
         invalid
@@ -306,9 +307,26 @@ module Udibo
         message.headers.reject { |name, _| HOP.include?(name) || names.include?(name) || name.start_with?("x-forwarded-") }
       end
 
+      def proxy(request, url, id, session)
+        return session.client.proxy(request, url, filtered(request), @skew) if @cookies
+
+        key = Secret.new(id.to_s)
+        @sessions.with_refresh_lock(key) do |lease|
+          row = @sessions.read(key) || raise(Error.upstream(code: "invalid_grant"))
+          client = new_client.resume(row) do |change|
+            if change.is_a?(Secret)
+              lease.destroy(change)
+            else
+              lease.update(row.merge(change))
+            end
+          end
+          client.proxy(request, url, filtered(request), @skew)
+        end
+      end
+
       def forward(request, id, session)
         url = Browser.proxy_url(@upstream, request.url, strip_prefix: @prefix)
-        reply = session.lock.synchronize { session.client.proxy(request, url, filtered(request), @skew) }
+        reply = proxy(request, url, id, session)
         headers = filtered(reply).reject { |pair| %w[location vary cache-control].include?(pair.first) }
         vary = reply.values("vary").join(", ")
         unless vary.downcase.split(",").map(&:strip).intersect?(%w[cookie *])
@@ -337,7 +355,6 @@ module Udibo
       rescue Error => e
         raise unless e.upstream? && e.code == "invalid_grant"
 
-        @lock.synchronize { @sessions.delete(id) }
         signed_out
       end
     end
