@@ -10,6 +10,7 @@ use Udibo\OAuth2\Store\{MemoryOtpStore,MemoryAuthRequestStorage,OtpRecord,OtpSto
 final class AlternativeStoreTest extends TestCase
 {
     use ScopedAuthRequestStorageContract;
+    use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
     use SingleCodeOtpStoreContract;
     private OtpStoreInterface $store;
     private AuthRequestStorageInterface $pendingStore;
@@ -50,8 +51,11 @@ final class AlternativeStoreTest extends TestCase
             }
         };
         $this->pendingStore = new class (new MemoryAuthRequestStorage($this->clock, 60000), $this->clock) implements AuthRequestStorageInterface {
-            private array $expires = [];
-            public function __construct(private MemoryAuthRequestStorage $inner, private ManualClock $clock) {}
+            private ArrayObject $expires;
+            public function __construct(private MemoryAuthRequestStorage $inner, private ManualClock $clock)
+            {
+                $this->expires = new ArrayObject();
+            }
             public function get(#[SensitiveParameter] string $state): ?AuthRequestRecord
             {
                 return $this->inner->get($state);
@@ -90,7 +94,7 @@ final class AlternativeStoreTest extends TestCase
     }
     protected function requests(): AuthRequestStorageInterface
     {
-        return $this->pendingStore;
+        return clone $this->pendingStore;
     }
     protected function requestNow(): DateTimeImmutable
     {
@@ -114,7 +118,7 @@ final class AlternativeStoreTest extends TestCase
     }
     protected function raceRequests(#[SensitiveParameter] array $states): array
     {
-        return $this->startTogether($states, $this->pendingStore->take(...));
+        return $this->startTogether($states, fn(string $state) => $this->requests()->take($state));
     }
     protected function raceOtps(string $id, string $operation): array
     {

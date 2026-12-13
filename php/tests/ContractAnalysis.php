@@ -13,6 +13,7 @@ use Udibo\OAuth2\Testing\Contract\{TokenReaderContract, DurableTokenStoreContrac
  */
 abstract class ContractAnalysis extends TestCase
 {
+    use Udibo\OAuth2\Testing\Contract\AuthRequestStorageContract;
     use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
     use Udibo\OAuth2\Testing\Contract\SessionStoreContract;
     /** @use Udibo\OAuth2\Testing\Contract\DurableCodeExchangeContract<C,U> */

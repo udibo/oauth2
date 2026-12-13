@@ -82,6 +82,8 @@ final class MemoryAuthorizationServer
             }
             $endpoints[$endpoint->value] ??= rtrim($issuer, '/') . '/oauth2' . $endpoint->value;
         }
+        // Match the issuer-relative discovery URL used by DirectClient, including path issuers.
+        $endpoints[Endpoint::Metadata->value] ??= rtrim($issuer, '/') . Endpoint::Metadata->value;
         $code = $authorizationCode ? new AuthorizationCodeGrant(
             $this->tokens->authorizationCodes(),
             function (ServerRequestInterface $request): ?UserInterface {
@@ -117,7 +119,8 @@ final class MemoryAuthorizationServer
     {
         $actor = $user ?? $this->first ?? throw new \LogicException('Seed a user before authorizing');
         $request = $this->factory->createServerRequest('GET', $url->expose());
-        if ((string) $request->getUri()->withQuery('') !== $this->services->endpoints[Endpoint::Authorization->value]) {
+        $expected = $this->factory->createServerRequest('GET', $this->services->endpoints[Endpoint::Authorization->value]);
+        if ((string) $request->getUri()->withQuery('') !== (string) $expected->getUri()) {
             throw new \InvalidArgumentException('Unexpected authorization URL');
         }
         return $this->server->handle($request->withAttribute(self::class, $actor->id())->withAttribute('approved', $approve)->withAttribute(AuthenticationOutcome::class, $authentication));

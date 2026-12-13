@@ -2,6 +2,8 @@
 
 ## 0.1.0 (unreleased)
 
+- Combine DurableAuthRequestStorageContract with either AuthRequestStorageContract
+  or ScopedAuthRequestStorageContract to test the application's clearing policy.
 - Add grant concurrency contracts for code exchange, device redemption and refresh rotation.
 - Add PHP protocol values, PSR-15 client endpoint error handling and the conformance harness.
 - Add OpenSSL JOSE signing and verification, JWT expiry checks, password hashing, TOTP and recovery codes.

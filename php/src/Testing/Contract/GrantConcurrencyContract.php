@@ -43,6 +43,28 @@ trait GrantConcurrencyContract
     /** Count refresh reuse events observed during this test. */
     abstract protected function reuseEvents(): int;
 
+    /**
+     * All access and refresh candidates generated in this race, including discarded ones.
+     * @return array{list<Secret>,list<Secret>}
+     */
+    abstract protected function grantCandidates(): array;
+
+    private function onlyWinnerLive(#[\SensitiveParameter] ResponseInterface $winner): void
+    {
+        [$access,$refresh] = $this->issuedCredentials($winner);
+        [$accesses,$refreshes] = $this->grantCandidates();
+        self::assertNotEmpty($accesses);
+        self::assertNotEmpty($refreshes);
+        self::assertTrue($this->liveAccess($access));
+        self::assertTrue($this->liveRefresh($refresh));
+        foreach ($accesses as $candidate) {
+            self::assertSame($access->matches($candidate->expose()), $this->liveAccess($candidate));
+        }
+        foreach ($refreshes as $candidate) {
+            self::assertSame($refresh->matches($candidate->expose()), $this->liveRefresh($candidate));
+        }
+    }
+
     /** @return array{Secret,Secret} */
     private function issuedCredentials(#[\SensitiveParameter] ResponseInterface $response): array
     {
@@ -140,19 +162,16 @@ trait GrantConcurrencyContract
     public function testStaleParentLosesWithoutRevocation(): void
     {
         [$lost,$won] = $this->whileClaimed(GrantType::RefreshToken, before: true);
-        [, $refresh] = $this->issuedCredentials($won);
         $this->invalidGrant($lost);
-        self::assertTrue($this->liveRefresh($refresh));
+        $this->onlyWinnerLive($won);
         self::assertSame(0, $this->reuseEvents());
     }
     /** [contract:token-rotation/answers-replay-arrives-rotation-held] */
     public function testInFlightRotationIsNotReuse(): void
     {
         [$won,$lost] = $this->whileClaimed(GrantType::RefreshToken);
-        [$access,$refresh] = $this->issuedCredentials($won);
         $this->invalidGrant($lost);
-        self::assertTrue($this->liveAccess($access));
-        self::assertTrue($this->liveRefresh($refresh));
+        $this->onlyWinnerLive($won);
         self::assertSame(0, $this->reuseEvents());
     }
     /** [contract:token-rotation/does-not-hold-rotation-another] */

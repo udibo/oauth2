@@ -30,6 +30,7 @@ final class PdoStoreTest extends TestCase
     use DpopReplayStoreContract;
     use RateLimitStoreContract;
 
+    use Udibo\OAuth2\Testing\Contract\AuthRequestStorageContract;
     use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
 
     use Udibo\OAuth2\Testing\Contract\LockoutStoreContract;

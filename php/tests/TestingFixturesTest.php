@@ -31,6 +31,20 @@ final class TestingFixturesTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         $fixture->authorize(new Secret('https://elsewhere.example/oauth2/authorize'));
     }
+    public function testPathIssuerWithNormalizedAuthority(): void
+    {
+        $issuer = 'https://Issuer.Example:443/tenant';
+        $clock = new \Udibo\OAuth2\Testing\ManualClock(new DateTimeImmutable('@1000'));
+        $factory = new \Nyholm\Psr7\Factory\Psr17Factory();
+        $redirect = 'https://app.example/callback';
+        $app = new \Udibo\OAuth2\ClientRegistration('reports', [\Udibo\OAuth2\GrantType::AuthorizationCode], [$redirect]);
+        $fixture = new MemoryAuthorizationServer($factory, $clock, $issuer, [[new \Udibo\OAuth2\User('42', 'alice'), new Secret('fixture')]], [[$app]]);
+        $http = new \Udibo\OAuth2\Client\ClientHttp($fixture->transport, $factory, $factory);
+        $client = new \Udibo\OAuth2\Client\DirectClient($http, $clock, new \Udibo\OAuth2\Store\MemoryAuthRequestStorage($clock), $issuer, 'reports', $redirect);
+        $approved = $fixture->authorize($client->login()->url);
+        $tokens = $client->callback($approved->getHeaderLine('Location'));
+        self::assertNotNull($fixture->tokens->getToken($tokens->accessToken->expose()));
+    }
     public function testNoUser(): void
     {
         $server = new MemoryAuthorizationServer(new Psr17Factory(), new ManualClock(new DateTimeImmutable()), deviceCode: false);

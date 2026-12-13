@@ -14,10 +14,10 @@ use Udibo\OAuth2\Store\TokenStoreInterface;
 final class BffSessionFixture
 {
     /** Seed a session and retain the opaque cookie value for a test browser. */
-    public function __construct(private readonly SessionStoreInterface $store, private readonly ClockInterface $clock, #[\SensitiveParameter] ?TokenBundle $tokens = null, ?\stdClass $user = null, ?string $issuer = null)
+    public function __construct(private readonly SessionStoreInterface $store, private readonly ClockInterface $clock, #[\SensitiveParameter] ?TokenBundle $tokens = null, ?\stdClass $user = null, ?string $issuer = null, \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure())
     {
         $now = $clock->now();
-        $tokens ??= new TokenBundle(new Secret(bin2hex(random_bytes(32))), 'Bearer', $now->add(new \DateInterval('PT1H')));
+        $tokens ??= new TokenBundle(\Udibo\OAuth2\Store\OpaqueCredential::generate(new \Random\Randomizer($engine)), 'Bearer', $now->add(new \DateInterval('PT1H')));
         $this->session = new SessionData($tokens, $now, $now, $user, $issuer);
         $this->cookie = $store->create($this->session);
     }
@@ -56,13 +56,13 @@ final class BffSessionFixture
      * @param C $client
      * @param U|null $user
      */
-    public static function authenticated(SessionStoreInterface $store, ClockInterface $clock, TokenStoreInterface $tokens, ClientInterface $client, ?UserInterface $user = null, ?Scope $scope = null, int $accessTokenLifetimeSeconds = 3600, ?\stdClass $claims = null): self
+    public static function authenticated(SessionStoreInterface $store, ClockInterface $clock, TokenStoreInterface $tokens, ClientInterface $client, ?UserInterface $user = null, ?Scope $scope = null, int $accessTokenLifetimeSeconds = 3600, ?\stdClass $claims = null, \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure()): self
     {
         if ($accessTokenLifetimeSeconds <= 0) {
             throw new \InvalidArgumentException('Expected a positive lifetime');
         }
         $expires = $clock->now()->add(new \DateInterval("PT{$accessTokenLifetimeSeconds}S"));
-        $token = $tokens->save(new Token(new Secret(bin2hex(random_bytes(32))), $client, $user, $expires, $scope));
+        $token = $tokens->save(new Token(\Udibo\OAuth2\Store\OpaqueCredential::generate(new \Random\Randomizer($engine)), $client, $user, $expires, $scope));
         return new self($store, $clock, new TokenBundle($token->accessToken, 'Bearer', $expires, $scope === null ? null : (string) $scope), $claims);
     }
 }

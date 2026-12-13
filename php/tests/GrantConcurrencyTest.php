@@ -109,6 +109,25 @@ final readonly class GrantTestStore extends ReferenceTokenStore
         return false;
     }
 }
+final class GrantCandidates implements Udibo\OAuth2\TokenGeneratorInterface
+{
+    public array $access = [];
+    public array $refresh = [];
+    private Udibo\OAuth2\OpaqueTokenGenerator $inner;
+    public function __construct()
+    {
+        $this->inner = new Udibo\OAuth2\OpaqueTokenGenerator();
+    }
+    public function generateAccessToken(Udibo\OAuth2\AccessTokenRequest $request): Secret
+    {
+        return $this->access[] = $this->inner->generateAccessToken($request);
+    }
+    public function generateRefreshToken(Udibo\OAuth2\RefreshTokenRequest $request): Secret
+    {
+        return $this->refresh[] = $this->inner->generateRefreshToken($request);
+    }
+}
+
 final class GrantConcurrencyTest extends TestCase
 {
     use Udibo\OAuth2\Testing\Contract\GrantConcurrencyContract;
@@ -144,8 +163,14 @@ final class GrantConcurrencyTest extends TestCase
             unlink($this->file);
         }
     }
+    private GrantCandidates $candidates;
+    protected function grantCandidates(): array
+    {
+        return [$this->candidates->access, $this->candidates->refresh];
+    }
     protected function prepareRace(bool $independent): void
     {
+        $this->candidates = new GrantCandidates();
         $users = new MemoryUserService();
         $this->user = new User('test', 'test');
         $users->add($this->user, new Secret('fixture'));
@@ -199,6 +224,7 @@ final class GrantConcurrencyTest extends TestCase
             refreshToken: new RefreshTokenGrant(onReuse: function () {
                 ++$this->events;
             }),
+            generator: $this->candidates,
             devices: $store->devices(),
         ), $f, $f);
     }
