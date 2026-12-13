@@ -151,3 +151,11 @@ of the runtime used in CI. A milestone closes only after its checks run.
   be unique. Both stores reject accidental reuse and keep inactive records
   for overlapping attempt counters. Applications should remove old records
   after no verification request can still refer to them.
+- Rules 14 and 20. The MFA store wraps seeds in Secret. Recovery digests
+  use the string form returned by RecoveryCode::hash, with sensitive
+  parameters and redaction inside the store. Use schema/mfa.sql with a
+  dedicated connection and a separate 32-byte key shared across workers.
+  XChaCha20-Poly1305 binds the encrypted state to its user. Each write
+  takes the user's lock before reading the current state, including on
+  first enrollment. MySQL writes exceeding the TEXT limit fail before
+  an update so permissive SQL modes cannot truncate the ciphertext.

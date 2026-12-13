@@ -494,15 +494,15 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity/mfa` | `RecoveryCodeVerification` | Pending |
 | `@udibo/oauth2/identity/mfa` | `verifyRecoveryCode` | `Crypto\RecoveryCode::verify` |
 | `@udibo/oauth2/identity/mfa` | `VerifyRecoveryCodeOptions` | Pending |
-| `@udibo/oauth2/identity/mfa` | `MemoryMfaStore` | Pending |
+| `@udibo/oauth2/identity/mfa` | `MemoryMfaStore` | `Store\MemoryMfaStore` |
 | `@udibo/oauth2/identity/mfa` | `MfaEnrollmentConfirmation` | Pending |
 | `@udibo/oauth2/identity/mfa` | `MfaEnrollmentStart` | Pending |
 | `@udibo/oauth2/identity/mfa` | `MfaEnrollmentStatus` | Pending |
 | `@udibo/oauth2/identity/mfa` | `MfaService` | Pending |
 | `@udibo/oauth2/identity/mfa` | `MfaServiceOptions` | Pending |
-| `@udibo/oauth2/identity/mfa` | `MfaStore` | Pending |
+| `@udibo/oauth2/identity/mfa` | `MfaStore` | `Store\MfaStoreInterface` |
 | `@udibo/oauth2/identity/mfa` | `MfaTotpOptions` | Pending |
-| `@udibo/oauth2/identity/mfa` | `MfaTotpRecord` | Pending |
+| `@udibo/oauth2/identity/mfa` | `MfaTotpRecord` | `Store\MfaTotpRecord` |
 | `@udibo/oauth2/identity/mfa` | `MfaVerification` | Pending |
 | `@udibo/oauth2/identity/mfa` | `MfaVerifyFailureReason` | Pending |
 | `@udibo/oauth2/identity/mfa` | `MfaVerifyOptions` | Pending |
@@ -795,7 +795,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing/contract` | `DeviceAuthorizationServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runDeviceAuthorizationServiceContractTests` | `Testing\Contract\DeviceAuthorizationServiceContract` |
 | `@udibo/oauth2/testing/contract` | `MfaStoreContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runMfaStoreContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runMfaStoreContractTests` | `Testing\Contract\MfaStoreContract` |
 | `@udibo/oauth2/testing/contract` | `PasskeyChallengeStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `PasskeyStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runPasskeyChallengeStoreContractTests` | `Testing\Contract\PasskeyChallengeStoreContract` |
