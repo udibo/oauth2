@@ -14,7 +14,7 @@ concurrency:
   group: oauth2-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
-  # Go, C# and Ruby PRs need the named Node matrix checks required by branch protection.
+  # Go, PHP, C# and Ruby PRs need the named Node matrix checks required by branch protection.
   # Skipping a matrix job emits one placeholder check instead of its names.
   changes:
     name: Detect TypeScript changes
