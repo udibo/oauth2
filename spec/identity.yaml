@@ -158,11 +158,13 @@ rules:
       The memory lockout store holds at most max_entries records. A write
       that would pass the cap first drops records whose TTL has passed since
       their last write, then evicts unlocked records before locked ones:
-      among unlocked records the fewest failures first, among locked records
-      the lock that ends soonest, and on a tie the record first written. The
+      among unlocked records the fewest failures first, then the least
+      recent failure. Among locked records evict the lock that ends soonest.
+      Break remaining ties by evicting the record first written. The
       record being written is never evicted, so a store full of active locks
       still tracks a new account.
     scenarios:
+      - identity.lockout.equal-counts-evict-the-least-recent-failure
       - identity.lockout.full-of-locks-evicts-the-oldest-lock
       - identity.lockout.full-of-locks-evicts-the-soonest-ending-lock
   - id: totp-window

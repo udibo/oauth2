@@ -72,6 +72,8 @@ jobs:
       - run: dotnet format --no-restore --verify-no-changes
       - run: dotnet build -c Release --no-restore
       - name: Run tests and shared replays
+        env:
+          UDIBO_REPLAY_REPORT: ${{ runner.temp }}/udibo-replays-${{ github.run_id }}-${{ github.run_attempt }}.tsv
         run: |
           if [[ "${{ matrix.runtime }}" == 11 ]]; then
             dotnet --roll-forward LatestMajor tests/bin/Release/net10.0/Tests.dll --report-ctrf --report-ctrf-filename contracts.json
@@ -79,6 +81,8 @@ jobs:
             dotnet test --no-build -c Release --coverage --coverage-output-format cobertura --report-ctrf --report-ctrf-filename contracts.json
           fi
           python3 scripts/contract-coverage.py --language csharp tests/bin/Release/net10.0/TestResults/contracts.json
+          python3 scripts/inventory.py --evidence "$UDIBO_REPLAY_REPORT" --report tests/bin/Release/net10.0/TestResults/contracts.json
+          python3 scripts/test-contract-coverage.py tests/bin/Release/net10.0/TestResults/contracts.json
       - if: matrix.runtime == '10'
         run: python3 scripts/coverage-floor.py tests/bin/Release/net10.0/TestResults/*.cobertura.xml
       - if: runner.os == 'Linux' && matrix.runtime == '10'
@@ -87,7 +91,6 @@ jobs:
           node scripts/check-seal.ts
           node scripts/unicode.ts --check
           node scripts/public-suffix.ts --check
-          python3 scripts/inventory.py
           python3 scripts/licenses.py
           python3 scripts/release-age.py
           python3 scripts/release-test.py
