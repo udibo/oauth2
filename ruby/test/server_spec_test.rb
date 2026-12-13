@@ -66,6 +66,34 @@ class ServerSpecTest < Minitest::Test
     assert_predicate calls, :empty?
   end
 
+  def test_client_authentication_service_boundary
+    calls = []
+    client = @client
+    @clients.define_singleton_method(:get_authenticated) do |id, password|
+      calls << [id, password.nil?]
+      client
+    end
+    headers = [["content-type", "application/x-www-form-urlencoded"]]
+    form = ->(body) { OAuth::Request.new(method: "POST", url: "#{ISSUER}/extension", body: body, headers: headers) }
+    pair = @server.authenticate_client(form.call("client_id=app&client_secret="))
+
+    assert_predicate pair, :frozen?
+    assert_equal [@client, "none"], pair
+    assert_equal [["app", true]], calls
+    assert_raises(OAuth::Error) { @server.authenticate_client(form.call("client_id=app&client_secret=%5BREDACTED%5D")) }
+    headers << ["authorization", OAuth::Basic.encode("app", OAuth::Secret.new("fixture"))]
+    assert_raises(OAuth::Error) { @server.authenticate_client(form.call("client_id=another")) }
+    assert_raises(OAuth::Error) { @server.authenticate_client(form.call("client_assertion_type=example")) }
+    assert_equal 1, calls.size
+
+    client = @client.with(id: 42, token_endpoint_auth_method: "client_secret_basic")
+    error = assert_raises(OAuth::Error) { @server.authenticate_client(form.call("client_id=app")) }
+    assert_equal "server_error", error.code
+    @clients.define_singleton_method(:get_authenticated) { |*| raise IOError }
+    error = assert_raises(OAuth::Error) { @server.authenticate_client(form.call("client_id=app")) }
+    assert_instance_of IOError, error.cause
+  end
+
   def test_grant_configuration
     assert_raises(ArgumentError) do
       OAuth::AuthorizationServer.new(**@base, extra_grants: { "authorization_code" => ->(*) {} })

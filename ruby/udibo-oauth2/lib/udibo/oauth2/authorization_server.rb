@@ -169,6 +169,26 @@ module Udibo
         reject!("invalid_scope")
       end
 
+      # Authenticate an OAuth form request and return the registered client
+      # and the method that actually ran. This does not authorize a grant.
+      # @example
+      #   kit = Udibo::OAuth2::Testing
+      #   users = kit::MemoryUserService.new
+      #   clients = kit::MemoryClientService.new
+      #   clients.add(Data.define(:id, :token_endpoint_auth_method).new("app", "none"))
+      #   tokens = kit::MemoryTokenStore.new(users: users, clients: clients)
+      #   server = Udibo::OAuth2::AuthorizationServer.new(issuer: "https://issuer.example",
+      #     clients: clients, tokens: tokens, client_credentials: true)
+      #   request = Udibo::OAuth2::Request.new(method: "POST", url: "https://issuer.example/custom",
+      #     headers: [["content-type", "application/x-www-form-urlencoded"]], body: "client_id=app")
+      #   client, method = server.authenticate_client(request)
+      #   raise unless client.id == "app" && method == "none"
+      def authenticate_client(request)
+        authenticate(request, HttpBoundary.form(request, DEFAULTS.fetch("max_request_body_bytes")))
+      rescue StandardError => e
+        raise Error.at_boundary(e)
+      end
+
       private
 
       def reject!(code, cause = nil)
@@ -211,22 +231,39 @@ module Udibo
       end
 
       def authenticate(request, params)
+        id, password, method = presented_credentials(request, params)
+        client = fixed_answer(nil) { @clients.get_authenticated(id, password&.expose) }
+        reject!("invalid_client") unless client && (client.token_endpoint_auth_method == "none") == (method == "none")
+        reject!("server_error") unless client.id.is_a?(String) && !client.id.empty?
+
+        # @type var result: authenticated_client
+        result = [client, method.freeze]
+        result.freeze
+      end
+
+      def presented_credentials(request, params)
         headers = request.values("authorization")
         reject!("invalid_request") if headers.size > 1
-        if headers.first
-          reject!("invalid_request") if params.key?("client_secret") || params.key?("client_id")
-          id, password = Basic.parse(headers.first)
-          secret = password&.expose
+        basic = /(?:\A|,)[ \t]*basic(?:[ \t]|\z)/i.match?(headers.first.to_s)
+        assertion = params.key?("client_assertion") || params.key?("client_assertion_type")
+        reject!("invalid_request") if [basic, assertion, params.key?("client_secret")].count(true) > 1
+
+        if basic
+          id, password = Basic.parse(headers.first.to_s)
+          reject!("invalid_client") unless id && password
+          reject!("invalid_request") if params.key?("client_id") && params["client_id"] != id
           method = "client_secret_basic"
         else
           id = params["client_id"]
           secret = params["client_secret"]
-          method = secret ? "client_secret_post" : "none"
+          reject!("invalid_client") if Secret.placeholder?(secret)
+          password = Secret.new(secret) if secret
+          method = "client_secret_post"
         end
-        reject!("invalid_client") if id.to_s.empty? || secret == "" || Secret.placeholder?(secret)
-        client = fixed_answer(nil) { @clients.get_authenticated(id, secret) }
-        reject!("invalid_client") unless client && (client.token_endpoint_auth_method == "none") == (method == "none")
-        [client, method]
+        reject!("invalid_client") unless id.is_a?(String) && !id.empty?
+        return [id, nil, "none"] unless password && !password.expose.empty?
+
+        [id, password, method]
       end
 
       def parse_scope(value)

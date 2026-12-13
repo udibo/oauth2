@@ -392,3 +392,12 @@ An application can supply a separate consent callable or include the
 approval in its login record. Explicit consent sees the scope after token
 policy and can only narrow it. Both callbacks may return a Response to
 pause for interaction. The same callbacks serve Rack and Rails.
+
+### Client authentication
+
+AuthorizationServer#authenticate_client parses a core form request and
+returns a frozen pair of the registered client and the method actually
+used. A repeated client ID alongside Basic must agree. Reject combinations
+of Basic, body secret and assertion authentication before calling the
+client service. An empty password cannot count as proof and follows the
+public-client path with no secret.

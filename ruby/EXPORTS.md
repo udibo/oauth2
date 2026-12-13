@@ -5,7 +5,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | Entry | TypeScript | Ruby |
 | --- | --- | --- |
 | `@udibo/oauth2/server` | `AccessTokenFormat` | `Udibo::OAuth2::JwtTokenGenerator#generate_access_token` (Registered client and token request keywords) |
-| `@udibo/oauth2/server` | `ClientCredentials` | Pending |
+| `@udibo/oauth2/server` | `ClientCredentials` | `Udibo::OAuth2::AuthorizationServer::client_credentials` (Client ID, wrapped secret and method) |
 | `@udibo/oauth2/server` | `Client` | `Udibo::OAuth2::Token.new` (Application records and token attributes) |
 | `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest.new` (String-keyed authorization parameters) |
 | `@udibo/oauth2/server` | `AuthenticationContext` | `Udibo::OAuth2::AuthenticationRequest#satisfied_by?` (Login record with recorded time and reauthentication flag) |
@@ -105,8 +105,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServer` | `Udibo::OAuth2::AuthorizationServer` |
 | `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | Pending |
-| `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | `Udibo::OAuth2::AuthorizationServer::authenticated_client` (Registered client and effective method) |
+| `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | `Udibo::OAuth2::AuthorizationServer#authenticate_client` (Read and authenticate an OAuth form request) |
 | `@udibo/oauth2/server/authorization` | `ClientAuthenticationMethod` | `Udibo::OAuth2::DirectClient.new` (Keywords) |
 | `@udibo/oauth2/server/authorization` | `acceptScope` | `Udibo::OAuth2::AuthorizationServer#accept_scope` (Policy-filtered scope) |
 | `@udibo/oauth2/server/authorization` | `bindingExtensions` | Pending |

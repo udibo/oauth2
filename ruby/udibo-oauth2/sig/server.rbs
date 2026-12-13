@@ -85,6 +85,9 @@ module Udibo::OAuth2
   class AuthorizationServer
     type consent = ^(client: _RegisteredClient, scope: Scope?, user: _User, authentication: AuthenticationRequest, resource: String?, actor: parameters?) -> (:approve | :deny | Scope | Response)
     @consent: consent?
+    type client_credentials = [String, Secret?, String]
+    type authenticated_client = [_RegisteredClient, String]
+    def authenticate_client: (Request) -> authenticated_client
     def accept_scope: (client: _Client, scope: Scope?, ?user: _User?) -> Scope?
     @base_path: String
     @issuer: String
@@ -107,7 +110,8 @@ module Udibo::OAuth2
     def reject!: (String, ?StandardError?) -> bot
     def metadata: () -> parameters
     def fixed_answer: [A,B] (A) { () -> B } -> (A | B)
-    def authenticate: (Request, parameters) -> [_RegisteredClient, String]
+    def authenticate: (Request, parameters) -> authenticated_client
+    def presented_credentials: (Request, parameters) -> client_credentials
     def parse_scope: (String?) -> Scope?
     def issue: (Request, _RegisteredClient, String, parameters) -> Response
     def read_resource: (parameters) -> String?
