@@ -379,7 +379,7 @@ mapped.set("isUpstreamOAuth2Error", "UpstreamOAuth2Exception");
 mapped.set("isExternalAuthError", "Identity.ExternalAuthException");
 mapped.set("isIdentityError", "Identity.IdentityException");
 mapped.set("BackchannelLogoutSubject", "LogoutCriteria");
-members.set("parseScope", "Scope.Parse");
+members.set("parseScope", "Grants.ParseScope");
 members.set("isSecretPlaceholder", "Secret.Placeholder");
 for (const framework of ["Hono", "Express"]) {
   mapped.set(framework + "AuthorizationServer", "AspNetCore.AuthorizationRouting");
@@ -500,7 +500,10 @@ for (const [name, type] of Object.entries({
   ErrorResponse: "OAuth2Exception",
   ExchangeResult: "AuthorizationCallbackResult",
   GrantServiceRequirements: "AuthorizationServices<TClient, TUser>",
-  GrantSettings: "AuthorizationServerOptions<TClient, TUser>",
+  GrantSettings: "GrantSettings",
+  GenerateTokenRequest: "AccessTokenRequest<TClient, TUser>",
+  grantSettings: "GrantSettings",
+  bindingExtensions: "AccessTokenExtensions",
   JwtAccessTokenClient: "IClient",
   LoginRedirect: "AuthorizationRedirect",
   MemoryAuthRequestStorageFactory: "MemoryAuthRequestStorage",
@@ -573,6 +576,11 @@ for (const [name, member] of Object.entries({
   APPLE_AUDIENCE: "Identity.AppleClientSecretOptions.Audience",
   APPLE_CLIENT_SECRET_MAX_TTL_SECONDS: "Identity.AppleClientSecretOptions.MaxLifetimeSeconds",
 })) members.set(name, member);
+members.set("acceptScope", "Grants.AcceptScopeAsync");
+members.set("capAtFamilyExpiry", "Grants.CapAtFamilyExpiry");
+members.set("generateToken", "Grants.GenerateTokenAsync");
+members.set("saveIssuedToken", "Grants.SaveIssuedTokenAsync");
+members.set("grantServiceRequirements", "ExtensionGrant<TClient, TUser>.ValidateServices");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

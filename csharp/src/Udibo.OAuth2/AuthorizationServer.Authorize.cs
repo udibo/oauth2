@@ -161,9 +161,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             if (string.IsNullOrEmpty(state)) throw Invalid("state required");
             if (string.IsNullOrEmpty(Get("response_type"))) throw Invalid("response_type required");
             if (Get("response_type") != "code") throw new OAuth2Exception(ErrorCode.UnsupportedResponseType, new() { Message = "response_type not supported" });
-            Scope? scope;
-            try { scope = Get("scope") is { Length: > 0 } text ? Scope.Parse(text) : null; }
-            catch (FormatException) { throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "invalid scope" }); }
+            var scope = Grants.ParseScope(Get("scope"));
             if (scope != null && (services.ScopesSupported ?? options.ScopesSupported) is { } vocabulary && !vocabulary.Contains(scope))
                 throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "unsupported scope: " + scope.Tokens.First(t => !vocabulary.Tokens.Contains(t)) });
             var challenge = Get("code_challenge");

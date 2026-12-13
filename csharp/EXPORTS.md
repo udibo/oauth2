@@ -108,20 +108,20 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | AuthenticatedClient<TClient> |
 | `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | ClientCredentials.AuthenticateAsync |
 | `@udibo/oauth2/server/authorization` | `ClientAuthenticationMethod` | ClientAuthenticationMethod |
-| `@udibo/oauth2/server/authorization` | `acceptScope` | Pending |
-| `@udibo/oauth2/server/authorization` | `bindingExtensions` | Pending |
-| `@udibo/oauth2/server/authorization` | `capAtFamilyExpiry` | Pending |
-| `@udibo/oauth2/server/authorization` | `generateToken` | Pending |
-| `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | Pending |
+| `@udibo/oauth2/server/authorization` | `acceptScope` | Grants.AcceptScopeAsync |
+| `@udibo/oauth2/server/authorization` | `bindingExtensions` | AccessTokenExtensions |
+| `@udibo/oauth2/server/authorization` | `capAtFamilyExpiry` | Grants.CapAtFamilyExpiry |
+| `@udibo/oauth2/server/authorization` | `generateToken` | Grants.GenerateTokenAsync |
+| `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | AccessTokenRequest<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `Grant` | ExtensionGrant<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `GrantOptions` | ExtensionGrant<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | Pending |
+| `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | ExtensionGrant<TClient, TUser>.ValidateServices |
 | `@udibo/oauth2/server/authorization` | `GrantServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `GrantSettings` | AuthorizationServerOptions<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `grantSettings` | Pending |
-| `@udibo/oauth2/server/authorization` | `parseScope` | Scope.Parse |
-| `@udibo/oauth2/server/authorization` | `saveIssuedToken` | Pending |
+| `@udibo/oauth2/server/authorization` | `GrantSettings` | GrantSettings |
+| `@udibo/oauth2/server/authorization` | `grantSettings` | GrantSettings |
+| `@udibo/oauth2/server/authorization` | `parseScope` | Grants.ParseScope |
+| `@udibo/oauth2/server/authorization` | `saveIssuedToken` | Grants.SaveIssuedTokenAsync |
 | `@udibo/oauth2/server/authorization` | `TokenRequest` | GrantRequest<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | TokenConfirmation |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | AuthorizationCodeGrant |

@@ -40,43 +40,49 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     private static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     private static OAuth2Exception InvalidGrant(string message) => new(ErrorCode.InvalidGrant, new() { Message = message });
 
-    private async Task<IssuedToken<TClient, TUser>> GenerateUserTokenAsync(AuthorizationServices<TClient, TUser> services,
+    private Task<IssuedToken<TClient, TUser>> GenerateUserTokenAsync(AuthorizationServices<TClient, TUser> services,
         AccessTokenRequest<TClient, TUser> request, bool allowRefresh, RefreshToken<TClient, TUser>? ancestor, Secret? code, string? verifier, CancellationToken cancellationToken, string? exchangedFrom = null)
+        => GenerateAsync(services.Policy, services.Generator, request, options.Clock, options.MaxAccessTokenBytes, allowRefresh, ancestor, code, verifier, cancellationToken, exchangedFrom);
+
+    internal static async Task<IssuedToken<TClient, TUser>> GenerateAsync(ITokenPolicy<TClient, TUser> policy,
+        ITokenGenerator<TClient, TUser> generator, AccessTokenRequest<TClient, TUser> request, TimeProvider clock, int maxAccessTokenBytes,
+        bool allowRefresh, RefreshToken<TClient, TUser>? ancestor, Secret? code, string? verifier, CancellationToken cancellationToken, string? exchangedFrom = null)
     {
         var client = request.Client;
-        var user = request.User!;
+        var user = request.User;
+        var context = user == null ? null : request.AuthenticationContext;
         var scope = request.Scope;
         _ = Subjects.Resolve(client, user);
-        var policy = services.Policy;
         var accessExpiry = await policy.AccessTokenExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
         if (request.ExpiresAt is { } limit && (accessExpiry == null || accessExpiry > limit)) accessExpiry = limit;
         Secret? refresh = null;
         DateTimeOffset? refreshExpiry = null, anchor = null;
-        if (allowRefresh && request.Extensions.Actor == null)
+        if (allowRefresh && user != null && request.Extensions.Actor == null)
         {
-            anchor = ancestor?.FamilyCreatedAt ?? options.Clock.GetUtcNow();
+            anchor = ancestor?.FamilyCreatedAt ?? clock.GetUtcNow();
             refreshExpiry = await policy.RefreshTokenExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
             var ceiling = await policy.RefreshTokenFamilyExpiresAtAsync(client, user, anchor.Value, scope, cancellationToken).ConfigureAwait(false);
-            if (ancestor?.FamilyCreatedAt != null && await policy.RefreshTokenFamilyExpiresAtAsync(client, user, options.Clock.GetUtcNow(), scope, cancellationToken).ConfigureAwait(false) is { } candidate &&
+            if (ancestor?.FamilyCreatedAt != null && await policy.RefreshTokenFamilyExpiresAtAsync(client, user, clock.GetUtcNow(), scope, cancellationToken).ConfigureAwait(false) is { } candidate &&
                 (ceiling == null || candidate < ceiling)) ceiling = candidate;
             if (ceiling is { } cap)
             {
-                if (ancestor != null && Expiry.IsExpired(options.Clock, cap)) throw InvalidGrant("refresh_token family expired");
-                if (accessExpiry == null || accessExpiry > cap) accessExpiry = cap;
-                if (refreshExpiry == null || refreshExpiry > cap) refreshExpiry = cap;
+                if (ancestor != null && Expiry.IsExpired(clock, cap)) throw InvalidGrant("refresh_token family expired");
+                accessExpiry = Grants.CapAtFamilyExpiry(accessExpiry, cap);
+                refreshExpiry = Grants.CapAtFamilyExpiry(refreshExpiry, cap);
             }
-            refresh = await services.Generator.GenerateRefreshTokenAsync(new(client, user, scope), cancellationToken).ConfigureAwait(false);
+            if (request.ExpiresAt is { } end) refreshExpiry = Grants.CapAtFamilyExpiry(refreshExpiry, end);
+            refresh = await generator.GenerateRefreshTokenAsync(new(client, user, scope), cancellationToken).ConfigureAwait(false);
             if (refresh.Expose().Length == 0) throw new OAuth2Exception(ErrorCode.ServerError);
         }
-        var access = await services.Generator.GenerateAccessTokenAsync(new(client, user)
+        var access = await generator.GenerateAccessTokenAsync(new(client, user)
         {
             Scope = scope,
-            AuthenticationContext = request.AuthenticationContext,
+            AuthenticationContext = context,
             Resource = request.Resource,
             Extensions = request.Extensions,
             ExpiresAt = accessExpiry
         }, cancellationToken).ConfigureAwait(false);
-        if (access.Expose().Length == 0 || Encoding.UTF8.GetByteCount(access.Expose()) > options.MaxAccessTokenBytes)
+        if (access.Expose().Length == 0 || Encoding.UTF8.GetByteCount(access.Expose()) > maxAccessTokenBytes)
             throw new OAuth2Exception(ErrorCode.ServerError);
         var token = new Token<TClient, TUser>(access, client, user)
         {
@@ -85,7 +91,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             Confirmation = request.Extensions.Confirmation,
             Actor = request.Extensions.Actor,
             AccessTokenExpiresAt = accessExpiry,
-            AuthenticationContext = request.AuthenticationContext,
+            AuthenticationContext = context,
             Code = code,
             ExchangedFrom = exchangedFrom,
             CodeVerifierHash = verifier == null ? null : Digest(verifier),

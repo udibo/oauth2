@@ -15,6 +15,39 @@ public sealed class ExtensionConfiguration
     }
     private sealed record Person(string Id) : IUser;
     [Fact]
+    public async Task ExtensionGenerationUsesInjectedClockAndDefersCommit()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var people = new MemoryUserService<Person>();
+        var clients = new MemoryClientService<Client, Person>(people);
+        var client = new Client("app");
+        var person = new Person("person");
+        clients.Register(client, new("secret"));
+        people.Register(person, "user", new("password"));
+        var store = new MemoryTokenStore<Client, Person>(clients, people, clock);
+        var policy = new DefaultTokenPolicy<Client, Person>(clock);
+        var generator = new OpaqueTokenGenerator<Client, Person>();
+        var settings = new GrantSettings { AllowRefreshToken = true, Clock = clock };
+        var end = clock.GetUtcNow().AddMinutes(1);
+        var request = new AccessTokenRequest<Client, Person>(client, person) { ExpiresAt = end };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Grants.GenerateTokenAsync(policy, generator, request, settings, new(true)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Grants.AcceptScopeAsync(policy, client, person, null, new(true)));
+        var proposed = await Grants.GenerateTokenAsync(policy, generator, request, settings, ct);
+        var pair = Assert.IsType<IssuedToken<Client, Person>.WithRefresh>(proposed);
+        Assert.Equal(end, pair.Token.AccessTokenExpiresAt);
+        Assert.Equal(end, pair.Refresh.RefreshTokenExpiresAt);
+        Assert.Equal(clock.GetUtcNow(), pair.Refresh.FamilyCreatedAt);
+        Assert.Null(await store.GetTokenAsync(pair.Token.AccessToken.Expose(), ct));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Grants.SaveIssuedTokenAsync(store, proposed, new(true)));
+        await Grants.SaveIssuedTokenAsync(store, proposed, ct);
+        Assert.NotNull(await store.GetRefreshTokenAsync(pair.Refresh.Credential.Expose(), ct));
+        Assert.IsType<IssuedToken<Client, Person>.Access>(await Grants.GenerateTokenAsync(policy, generator, new(client, null), settings, ct));
+        Assert.IsType<IssuedToken<Client, Person>.Access>(await Grants.GenerateTokenAsync(policy, generator, request, cancellationToken: ct));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Grants.GenerateTokenAsync(policy, generator, request, settings with { MaxAccessTokenBytes = 0 }, ct));
+    }
+
+    [Fact]
     public async Task ValidateRegistrationAndCommitOnlyAfterPreparation()
     {
         var ct = TestContext.Current.CancellationToken;
