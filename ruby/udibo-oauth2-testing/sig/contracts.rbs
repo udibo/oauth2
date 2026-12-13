@@ -1,0 +1,26 @@
+module Udibo::OAuth2::Testing::Contracts
+  interface _Test
+    def assert: (bool) -> void
+  end
+  type cases = Hash[String, ^() -> bool]
+  def self.discovery_cache: () { () -> Udibo::OAuth2::_DiscoveryCache } -> cases
+  def self.minitest: (untyped, cases) -> void
+  def self.rspec: (untyped, cases) -> void
+
+  class Discovery
+    ISSUER: String
+    DOCUMENT: Hash[String, String]
+    CASES: Hash[String, Symbol]
+    @cache: Udibo::OAuth2::_DiscoveryCache
+    @calls: Thread::Queue[bool]
+    @started: Thread::Queue[bool]
+    @release: Thread::Queue[bool]
+    def self.cases: (^() -> Udibo::OAuth2::_DiscoveryCache) -> cases
+    def initialize: (Udibo::OAuth2::_DiscoveryCache) -> void
+    def run: (Symbol) -> bool
+    private
+    def check!: (untyped) -> bool
+    def resolve: (?fail_load: bool, ?hold: bool) -> (Hash[String, untyped] | :failed)
+    def overlap: (Symbol) -> bool
+  end
+end

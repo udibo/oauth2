@@ -280,9 +280,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `generateDpopKey` | Pending |
 | `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending |
 | `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_TTL_MS` | Pending |
-| `@udibo/oauth2/client` | `DiscoveryCache` | Pending |
-| `@udibo/oauth2/client` | `DiscoveryCacheEntry` | Pending |
-| `@udibo/oauth2/client` | `MemoryDiscoveryCache` | Pending |
+| `@udibo/oauth2/client` | `DiscoveryCache` | `Udibo::OAuth2::DiscoveryCache` |
+| `@udibo/oauth2/client` | `DiscoveryCacheEntry` | `Udibo::OAuth2::DiscoveryCacheEntry` |
+| `@udibo/oauth2/client` | `MemoryDiscoveryCache` | `Udibo::OAuth2::MemoryDiscoveryCache` |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCacheOptions` | Pending |
 | `@udibo/oauth2/client` | `AuthenticatedEvent` | Pending |
 | `@udibo/oauth2/client` | `ErrorEvent` | Pending |
@@ -450,9 +450,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/external` | `AzpPolicy` | Pending |
 | `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending |
 | `@udibo/oauth2/identity/external` | `DEFAULT_DISCOVERY_TTL_MS` | Pending |
-| `@udibo/oauth2/identity/external` | `DiscoveryCache` | Pending |
-| `@udibo/oauth2/identity/external` | `DiscoveryCacheEntry` | Pending |
-| `@udibo/oauth2/identity/external` | `MemoryDiscoveryCache` | Pending |
+| `@udibo/oauth2/identity/external` | `DiscoveryCache` | `Udibo::OAuth2::DiscoveryCache` |
+| `@udibo/oauth2/identity/external` | `DiscoveryCacheEntry` | `Udibo::OAuth2::DiscoveryCacheEntry` |
+| `@udibo/oauth2/identity/external` | `MemoryDiscoveryCache` | `Udibo::OAuth2::MemoryDiscoveryCache` |
 | `@udibo/oauth2/identity/external` | `MemoryDiscoveryCacheOptions` | Pending |
 | `@udibo/oauth2/identity/external` | `googleProvider` | Pending |
 | `@udibo/oauth2/identity/external` | `GoogleProviderOptions` | Pending |
@@ -811,7 +811,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `AuthRequestStorageContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runAuthRequestStorageContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `DiscoveryCacheContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runDiscoveryCacheContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runDiscoveryCacheContractTests` | `Udibo::OAuth2::Testing::Contracts.discovery_cache` |
 | `@udibo/oauth2/testing/contract` | `runTenantContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `TenantContractClient` | Pending |
 | `@udibo/oauth2/testing/contract` | `TenantContractFixture` | Pending |
