@@ -441,3 +441,15 @@ precedence. Header names are copied, normalized and frozen at construction.
 | `SessionRecord.stored` and `.restore` use the shared camelCase storage format. | This keeps exact JSON names and epoch milliseconds across cookie readers. Use the stored form only inside an encrypted boundary. |
 | `BrowserCookies` derives separate session and pending-request keys. | A BFF rotates both purposes together. The first key seals and older keys only read. Ruby retains its minimum of 32 bytes per key. |
 | Store and cookie options take positive whole seconds. | This matches Rack cookie units. A server session expires from creation. Stateless cookies expire from sealing and cannot be revoked by back-channel logout. |
+
+### BFF routing and logout
+
+Rack matches the full configured path for each route. There is no router prefix
+to strip. A custom CSRF header must use an X- name outside the forwarded family
+so a simple cross-origin request cannot provide it. Supply a Secret to pin its
+value. The proxy always removes this header before sending requests upstream.
+
+Enabling back-channel logout always checks the token identifier for replay.
+A single-process store is the default. Pass a shared atomic replay_store when
+running more than one process. Keys bind the issuer, client and identifier.
+This is stricter than deployments that enable logout without a replay store.

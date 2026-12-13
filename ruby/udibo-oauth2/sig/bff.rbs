@@ -47,6 +47,7 @@ module Udibo::OAuth2
   end
   class Bff
     CONFIG: parameters
+    ROUTES: Array[Symbol]
     Session: untyped
     ERRORS: Array[String]
     HOP: Array[String]
@@ -71,11 +72,16 @@ module Udibo::OAuth2
     @sessions: _SessionStore
     @pending: parameters
     @verifier: BrowserClient
-    @replay: MemoryDpopReplayStore
-    def initialize: (origin: String, issuer: String, client_id: String, ?client_secret: Secret?, ?scope: String?, ?api_upstream: String?, ?api_prefix: String, ?forward_headers: Array[String], ?default_return_to: String, ?max_return_to_length: Integer | Float, ?refresh_skew_seconds: Integer, ?rp_initiated_logout: bool, ?secure: bool, ?same_site: String, ?csrf: bool, ?cookie_secret: (Secret | Array[Secret])?, ?cookie_max_age: Integer, ?max_pending: Integer, ?session_store: _SessionStore?, ?backchannel_logout: parameters?, ?resolve_user: (^(parameters) -> parameters)?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?allow_insecure_endpoints: bool) -> void
+    @replay: _DpopReplayStore
+    attr_reader paths: Hash[Symbol, String]
+    @csrf_header: String
+    @csrf_value: Secret?
+    def initialize: (origin: String, issuer: String, client_id: String, ?client_secret: Secret?, ?scope: String?, ?api_upstream: String?, ?api_prefix: String, ?paths: Hash[Symbol, String], ?csrf_header: String, ?csrf_value: Secret?, ?replay_store: _DpopReplayStore?, ?forward_headers: Array[String], ?default_return_to: String, ?max_return_to_length: Integer | Float, ?refresh_skew_seconds: Integer, ?rp_initiated_logout: bool, ?secure: bool, ?same_site: String, ?csrf: bool, ?cookie_secret: (Secret | Array[Secret])?, ?cookie_max_age: Integer, ?max_pending: Integer, ?session_store: _SessionStore?, ?backchannel_logout: parameters?, ?resolve_user: (^(parameters) -> parameters)?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?allow_insecure_endpoints: bool) -> void
     def inspect: () -> String
     def call: (Request) -> Response
     private
+    def resolve_paths: (Hash[Symbol, String]) -> Hash[Symbol, String]
+    def valid_csrf?: (Request) -> bool
     def new_client: () -> BrowserClient
     def invalid: () -> Response
     def cookie_name: (String) -> String
