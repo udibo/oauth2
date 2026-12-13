@@ -1,0 +1,59 @@
+module Udibo::OAuth2
+  class DirectClient
+    type document = Hash[String, untyped]
+    type scope = String | Scope | nil
+    @clock: Jwt::_Clock
+    @cache: _DiscoveryCache
+    @transport: _Transport
+    @timeout: Integer | Float
+    @issuer: String
+    @insecure: bool
+    @id: String
+    @secret: Secret?
+    @auth: String
+    @redirect: String?
+    @fixed: Hash[String,String]?
+    @lock: Mutex
+    @pending: _AuthRequestStorage?
+    @token_storage: _TokenStorage
+    @refresh_storage: _RefreshTokenStorage?
+    @tokens: document?
+    @expires_at: Time?
+    @subject: String?
+    @proof_key: SigningKey?
+    @nonces: Hash[String,String]
+    def initialize: (issuer: String, client_id: String, ?redirect_uri: String?, ?client_secret: Secret?, ?token_endpoint_auth_method: String?, ?endpoints: Hash[String,String]?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?discovery_cache: _DiscoveryCache?, ?auth_request_storage: _AuthRequestStorage?, ?token_storage: _TokenStorage, ?refresh_token_storage: _RefreshTokenStorage?, ?timeout: Integer | Float, ?allow_private_network: bool, ?allow_insecure_endpoints: bool, ?dpop: bool) -> void
+    def inspect: () -> String
+    def authorize: (?scope: scope, ?extra: Hash[String,String]) -> String
+    def callback: (String, ?max_age: Integer?) -> document
+    def refresh: (?scope: scope) -> document
+    def revoke: (?token_type_hint: String) -> nil
+    def request: (method: String, url: String, ?headers: headers, ?body: String) -> Response
+    def device_authorize: (?scope: scope) -> document
+    def device_poll: (device_code: Secret) -> document
+    def poll_device_token: (device_code: Secret, ?interval: Integer, ?expires_at: Time) ?{ (Integer | Float) -> void } -> document
+    def introspect: (Secret, ?token_type_hint: String?) -> document
+    private
+    def pending_storage: () -> _AuthRequestStorage
+    def refresh_storage: () -> _RefreshTokenStorage
+    def restore_session: () -> void
+    def persist_session: (TokenBundle, Secret?) -> void
+    def tokens: () -> document
+    def refresh_locked: (scope) -> document
+    def endpoint: (String) -> URI::HTTP
+    def metadata: () -> document
+    def url_for: (String) -> String
+    def get: (String, ?max_bytes: Integer) -> Response
+    def object: (Response) -> document
+    def post: (String, document) -> document
+    def wrap: (document, Array[String]) -> document
+    def grant: (document, ?refreshing: bool, ?nonce: String?, ?max_age: untyped) -> document
+    def verify_id: (String, String?, untyped) -> String
+    def resource: (String, String, headers, String) -> Response
+    def send_request: (String, String, headers, String, Secret?) -> Response
+    def digest: (String) -> String
+    def proof: (SigningKey, String, String, String?, Secret?) -> String
+    def nonce_challenge?: (Response, Secret?) -> bool
+    def challenge?: (String, String, String) -> bool
+  end
+end

@@ -27,12 +27,14 @@ module Udibo::OAuth2
 
   class Secret
     REDACTED: String
+    def self.placeholder?: (String?) -> bool
     @read: ^() -> String
     def initialize: (String) -> void
     def expose: () -> String
     def matches?: (String) -> bool
     def to_s: () -> String
     alias inspect to_s
+    def as_json: (*untyped) -> String
     def to_json: (*untyped) -> String
     def pretty_print: (untyped) -> void
     def encode_with: (untyped) -> bot

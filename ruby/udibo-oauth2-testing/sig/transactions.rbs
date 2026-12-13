@@ -1,0 +1,35 @@
+module Udibo::OAuth2::Testing::Contracts
+  type transaction_factory = ^(Udibo::OAuth2::Testing::ManualClock, Method) -> untyped
+  def self.transactions: () { (Udibo::OAuth2::Testing::ManualClock, Method) -> untyped } -> cases
+  class Transactions
+    CASES: Hash[String, Array[Symbol]]
+    class Broken < Udibo::OAuth2::Token
+      def access_token: () -> bot
+    end
+    @clock: Udibo::OAuth2::Testing::ManualClock
+    @kind: Symbol
+    @fixture: untyped
+    @identity: { client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User }
+    @verifier: Udibo::OAuth2::Secret
+    @held: Queue[bool]
+    @release: Queue[bool]
+    @contending: Queue[bool]
+    @armed: bool?
+    @fault: bool?
+    @started: bool?
+    def initialize: (Symbol, transaction_factory) -> void
+    def run: (Symbol) -> untyped
+    private
+    def observe: (Symbol, Symbol) -> void
+    def overlap: (^() -> untyped, ^() -> untyped, ?parallel: bool) -> Array[untyped]
+    def grant: () -> Udibo::OAuth2::Response
+    def refused?: (Udibo::OAuth2::Response) -> bool
+    def grant_replay: (Udibo::OAuth2::Response, Udibo::OAuth2::Response) -> bool
+    def failure: (untyped, Symbol) -> bool
+    def pair: (String, String) -> Udibo::OAuth2::RefreshToken
+    def seed: (String) -> untyped
+    def commit: (untyped, String, ?broken: bool) -> bool
+    def spent?: (String) -> bool
+    def live?: (String) -> bool
+  end
+end

@@ -18,14 +18,14 @@ class InventoryTest < Minitest::Test
 
   def test_inventory
     files = Dir["../spec/*.yaml", "../conformance/vectors/*.json"].map { |path| path.delete_prefix("../") }
-    listed = File.read("VECTORS.md").scan(/^- (?:Replayed|Pending) `([^`]+)`$/).flatten
+    listed = File.read("VECTORS.md").scan(/^- Replayed `([^`]+)`$/).flatten
 
     assert_equal files.sort, listed.sort
   end
 
   def test_text_rules
-    rules = YAML.safe_load_file("../spec/text.yaml").fetch("rules")
-    vectors = JSON.parse(File.read("../conformance/vectors/text.json"))
+    rules = SharedInputs.spec("text").fetch("rules")
+    vectors = SharedInputs.vector("text")
     sections = rules.filter_map { |rule| rule["vector"] }.uniq
 
     assert_equal (vectors.keys - ["description"] + ["basic-auth.json"]).sort, sections.sort

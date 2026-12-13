@@ -54,8 +54,8 @@ public sealed class MemoryDiscoveryCache : IDiscoveryCache
     private static string Key(string issuer)
     {
         ArgumentException.ThrowIfNullOrEmpty(issuer);
-        string key = issuer.TrimEnd('/');
-        if (key.Length == 0) throw new ArgumentException("Missing issuer.", nameof(issuer));
+        string key = issuer.EndsWith('/') ? issuer[..^1] : issuer;
+        if (key.AsSpan().Trim('/').IsEmpty) throw new ArgumentException("Missing issuer.", nameof(issuer));
         return key;
     }
 
