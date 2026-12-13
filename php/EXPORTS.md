@@ -266,7 +266,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `DirectClient` | `Client\DirectClient` |
 | `@udibo/oauth2/client` | `DirectClientOptions` | `Client\DirectClient::__construct` |
 | `@udibo/oauth2/client` | `ExchangeOptions` | `Client\DirectClient::exchangeAuthorizationCode` |
-| `@udibo/oauth2/client` | `RefreshExchangeOptions` | `Client\DirectClient::refresh` |
+| `@udibo/oauth2/client` | `RefreshExchangeOptions` | `Client\DirectClient::exchangeRefreshToken` |
 | `@udibo/oauth2/client` | `ExchangeResult` | `Client\ExchangeResult` |
 | `@udibo/oauth2/client` | `IntrospectionResult` | `Client\DirectClient::introspect` |
 | `@udibo/oauth2/client` | `LoginOptions` | `Client\DirectClient::login` |

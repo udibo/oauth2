@@ -209,7 +209,7 @@ const mapping = new Map(Object.entries({
   MemoryUserShape: "User",
   VerifyJwtOptions: "Crypto\\VerificationKey::verify",
   BaseOptions: "Client\\ClientHttp::__construct",
-  RefreshExchangeOptions: "Client\\DirectClient::refresh",
+  RefreshExchangeOptions: "Client\\DirectClient::exchangeRefreshToken",
   OAuth2Client: "Client\\DirectClient",
   GenerateTokenRequest: "AccessTokenRequest or RefreshTokenRequest",
   HonoIdentityCsrfOptions: "Identity\\IdentityCsrfOptions",

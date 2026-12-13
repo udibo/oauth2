@@ -16,6 +16,18 @@ final readonly class IdTokenVerifier
 
     public function __construct(private ClientHttp $http, private ClockInterface $clock, private string $issuer, private string $clientId, private ?\Psr\SimpleCache\CacheInterface $cache = null) {}
 
+    /** @param list<string>|null $algorithms
+     * @return array{\stdClass,non-empty-string}
+     */
+    public function claims(#[\SensitiveParameter] Secret $token, string $jwksUri, ?array $algorithms): array
+    {
+        $claims = $this->verified($token, $jwksUri, $algorithms, false);
+        if (!is_string($claims->sub ?? null) || $claims->sub === '') {
+            throw new \UnexpectedValueException('Missing ID token subject');
+        }
+        return [$claims,$claims->sub];
+    }
+
     /** @param list<string>|null $algorithms */
     public function subject(#[\SensitiveParameter] Secret $token, string $jwksUri, ?string $expected, ?array $algorithms): string
     {
@@ -28,12 +40,12 @@ final readonly class IdTokenVerifier
      */
     public function identity(#[\SensitiveParameter] Secret $token, string $jwksUri, ?string $expected, ?array $algorithms): array
     {
-        $claims = $this->verified($token, $jwksUri, $algorithms, false);
-        if (!is_string($claims->sub ?? null) || $claims->sub === '' || ($expected !== null && $claims->sub !== $expected)) {
+        [$claims,$subject] = $this->claims($token, $jwksUri, $algorithms);
+        if ($expected !== null && $subject !== $expected) {
             throw new \UnexpectedValueException('ID token subject mismatch');
         }
         $sid = $claims->sid ?? null;
-        return [$claims->sub,is_string($sid) && $sid !== '' && strlen(mb_convert_encoding($sid, 'UTF-16LE', 'UTF-8')) <= 2 * self::MAX_SID_UNITS ? new Secret($sid) : null];
+        return [$subject,is_string($sid) && $sid !== '' && strlen(mb_convert_encoding($sid, 'UTF-16LE', 'UTF-8')) <= 2 * self::MAX_SID_UNITS ? new Secret($sid) : null];
     }
 
     /** @param list<string>|null $algorithms */

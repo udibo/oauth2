@@ -659,3 +659,15 @@ and validation. The metadata test evaluates the full condition matrix in
   its value, including an explicit null for no limit. Only a legacy record
   with the field absent falls back to the current configuration. Check
   auth_time after signature verification and before resolving the user.
+
+## Direct client grants and claims
+
+- Rules 8 and 14. The synchronous client returns the client-credentials
+  bundle to the caller and emits an authenticated event. The lower-level
+  refresh exchange takes a Secret and an optional previously verified ID
+  token. It returns only newly issued credentials and emits no session event.
+  Use refresh with a TokenBundle to retain an unrotated refresh credential.
+- Rules 12 and 16. Discovery, verified ID token claims and UserInfo return
+  JSON objects. UserInfo takes the current TokenBundle and checks its
+  verified subject. An old ID token can supply an additional equality
+  constraint even after expiry. Only verifyIdToken authenticates new claims.

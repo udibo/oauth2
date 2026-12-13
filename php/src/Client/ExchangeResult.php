@@ -6,7 +6,7 @@ namespace Udibo\OAuth2\Client;
 
 use Udibo\OAuth2\{Absent,Secret};
 
-/** A verified code exchange together with the consumed request's continuation data. */
+/** Verified token response and any continuation from a code exchange. */
 final readonly class ExchangeResult
 {
     /** Keep the initiating browser's settings with the verified result. */

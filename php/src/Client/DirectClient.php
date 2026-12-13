@@ -26,7 +26,7 @@ final readonly class DirectClient
      * Use discovery or supply fixed endpoints for one expected issuer.
      * Use a trusted JWKS cache isolated to this transport policy. Verified keys live for five minutes.
      * @param (\Closure(SessionEvent,?TokenBundle,?ErrorCode):void)|null $onEvent Observe successful exchanges, sign-out and token failures.
-     * @param array{authorization:string,token:string,jwks:string,revocation?:string,introspection?:string,device_authorization?:string,end_session?:string}|null $endpoints
+     * @param array{authorization:string,token:string,jwks:string,revocation?:string,introspection?:string,device_authorization?:string,end_session?:string,userinfo?:string}|null $endpoints
      */
     public function __construct(
         private ClientHttp $http,
@@ -78,13 +78,34 @@ final readonly class DirectClient
             }
             $fixed = [];
             foreach ($endpoints as $name => $url) {
-                if (!in_array($name, ['authorization','token','jwks','revocation','introspection','device_authorization','end_session'], true)) {
+                if (!in_array($name, ['authorization','token','jwks','revocation','introspection','device_authorization','end_session','userinfo'], true)) {
                     throw new \InvalidArgumentException('Unknown fixed endpoint');
                 }
                 $fixed[$name] = ClientHttp::endpoint($url);
             }
         }
         return $fixed;
+    }
+
+    /** Read validated provider metadata for an issuer configured for discovery. */
+    public function discover(): \stdClass
+    {
+        if ($this->endpoints !== null) {
+            throw new \LogicException('Discovery is unavailable with fixed endpoints');
+        }
+        return $this->metadata();
+    }
+
+    /** Whether the configured token endpoint authentication uses a client credential. */
+    public function isConfidential(): bool
+    {
+        return $this->clientSecret !== null;
+    }
+
+    /** Whether access tokens are bound to the client's proof key. */
+    public function usesDpop(): bool
+    {
+        return $this->dpop !== null;
     }
 
     private function metadata(): \stdClass
@@ -117,7 +138,7 @@ final readonly class DirectClient
                 throw new \UnexpectedValueException('Invalid ID token algorithms');
             }
         }
-        foreach (['authorization_endpoint' ,'token_endpoint','jwks_uri','revocation_endpoint','introspection_endpoint','device_authorization_endpoint','end_session_endpoint'] as $field) {
+        foreach (['authorization_endpoint' ,'token_endpoint','jwks_uri','revocation_endpoint','introspection_endpoint','device_authorization_endpoint','end_session_endpoint','userinfo_endpoint'] as $field) {
             if (property_exists($doc, $field)) {
                 ClientHttp::endpoint(is_string($doc->$field) ? $doc->$field : throw new \UnexpectedValueException('Invalid endpoint'));
             }
@@ -255,6 +276,82 @@ final readonly class DirectClient
         }
         [$tokens, $raw] = $this->exchange(['grant_type' => 'authorization_code','code' => $code,'redirect_uri' => $this->redirectUri,'code_verifier' => $record->codeVerifier->expose()], null);
         return new ExchangeResult($tokens, $record->returnTo, $record->maxAge, $record->scopeForwarded, $record->replacesSession, $raw);
+    }
+
+    /** Request a machine credential. The application owns the resulting token bundle. */
+    public function getClientCredentialsToken(?Scope $scope = null): TokenBundle
+    {
+        if (!$this->isConfidential()) {
+            throw new \LogicException('Client credentials require a confidential client');
+        }
+        $params = ['grant_type' => 'client_credentials'];
+        if ($scope !== null && (string) $scope !== '') {
+            $params['scope'] = (string) $scope;
+        }
+        return $this->token($params);
+    }
+
+    /**
+     * Exchange a refresh credential without emitting session events or retaining an old refresh token.
+     * Pass the originally verified ID token when present to bind a replacement to its issuer and subject.
+     */
+    public function exchangeRefreshToken(#[\SensitiveParameter] Secret $refreshToken, #[\SensitiveParameter] ?Secret $idToken = null): ExchangeResult
+    {
+        if ($refreshToken->expose() === '') {
+            throw new \InvalidArgumentException('Missing refresh token');
+        }
+        [$tokens,$raw] = $this->exchange(['grant_type' => 'refresh_token','refresh_token' => $refreshToken->expose()], null, $idToken);
+        return new ExchangeResult($tokens, null, \Udibo\OAuth2\Absent::Value, false, null, $raw);
+    }
+
+    /** Verify a signed ID token against this issuer, client, clock and trusted signing keys. */
+    public function verifyIdToken(#[\SensitiveParameter] Secret $idToken): \stdClass
+    {
+        try {
+            $metadata = $this->metadata();
+            if (!is_string($metadata->jwks_uri ?? null)) {
+                throw new \UnexpectedValueException('Missing ID token key set');
+            }
+            /** @var list<string>|null $algorithms */
+            $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
+            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache);
+            return $verifier->claims($idToken, $metadata->jwks_uri, $algorithms)[0];
+        } catch (\Throwable $cause) {
+            throw OAuth2Error::upstream(ErrorCode::ServerError, 'The ID token did not verify.', $cause);
+        }
+    }
+
+    /** Extract an additional equality constraint from a previously verified token, even after expiry. */
+    private function originalSubject(#[\SensitiveParameter] Secret $idToken): string
+    {
+        $parts = explode('.', $idToken->expose());
+        if (count($parts) !== 3) {
+            throw new \UnexpectedValueException('Invalid original ID token');
+        }
+        $claims = json_decode(\Udibo\OAuth2\Crypto\Jwk::decode($parts[1]), depth: 64, flags: JSON_THROW_ON_ERROR);
+        if (!$claims instanceof \stdClass || ($claims->iss ?? null) !== $this->issuer || !is_string($claims->sub ?? null) || $claims->sub === '') {
+            throw new \UnexpectedValueException('Original ID token has no matching issuer and subject');
+        }
+        return $claims->sub;
+    }
+
+    /** Fetch UserInfo for a current access token. Refresh and persist an expired bundle before calling. */
+    public function getUserInfo(#[\SensitiveParameter] TokenBundle $tokens): \stdClass
+    {
+        $subject = $tokens->subject;
+        if ($tokens->idToken !== null) {
+            $original = $this->originalSubject($tokens->idToken);
+            if ($subject !== null && $original !== $subject) {
+                throw OAuth2Error::upstream(ErrorCode::ServerError, 'UserInfo subject mismatch');
+            }
+            $subject = $original;
+        }
+        $request = $this->http->request('GET', $this->endpoint('userinfo_endpoint'))->withHeader('Accept', 'application/json');
+        $claims = ClientHttp::decode($this->authorized($request, $tokens, limit: ClientHttp::MAX_RESPONSE_BYTES));
+        if (!is_string($claims->sub ?? null) || $claims->sub === '' || ($subject !== null && $claims->sub !== $subject)) {
+            throw OAuth2Error::upstream(ErrorCode::ServerError, 'UserInfo subject mismatch');
+        }
+        return $claims;
     }
 
     /** Refresh a token set, retaining any unrotated refresh credential and binding the verified subject. */
@@ -519,7 +616,7 @@ final readonly class DirectClient
     /** @param array<string,string> $fields
      * @return array{TokenBundle,Secret}
      */
-    private function exchange(#[\SensitiveParameter] array $fields, #[\SensitiveParameter] ?TokenBundle $prior): array
+    private function exchange(#[\SensitiveParameter] array $fields, #[\SensitiveParameter] ?TokenBundle $prior, #[\SensitiveParameter] ?Secret $original = null): array
     {
         $response = $this->post('token_endpoint', $fields);
         $raw = new Secret((string) $response->getBody());
@@ -536,17 +633,29 @@ final readonly class DirectClient
         $sid = $prior?->providerSession;
         $id = null;
         if (property_exists($data, 'id_token')) {
-            $id = new Secret(self::field($data, 'id_token'));
-            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache);
-            $metadata = $this->metadata();
-            if (!is_string($metadata->jwks_uri ?? null)) {
-                throw new \UnexpectedValueException('Missing ID token key set');
-            }
-            /** @var list<string>|null $algorithms */
-            $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
-            [$subject,$verifiedSid] = $verifier->identity($id, $metadata->jwks_uri, $subject, $algorithms);
-            if ($prior === null) {
-                $sid = $verifiedSid;
+            try {
+                $id = new Secret(self::field($data, 'id_token'));
+                $original ??= $prior?->idToken;
+                if ($original !== null) {
+                    $expected = $this->originalSubject($original);
+                    if ($subject !== null && $subject !== $expected) {
+                        throw new \UnexpectedValueException('Original subject mismatch');
+                    }
+                    $subject = $expected;
+                }
+                $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache);
+                $metadata = $this->metadata();
+                if (!is_string($metadata->jwks_uri ?? null)) {
+                    throw new \UnexpectedValueException('Missing ID token key set');
+                }
+                /** @var list<string>|null $algorithms */
+                $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
+                [$subject,$verifiedSid] = $verifier->identity($id, $metadata->jwks_uri, $subject, $algorithms);
+                if ($prior === null) {
+                    $sid = $verifiedSid;
+                }
+            } catch (\Throwable $cause) {
+                throw OAuth2Error::upstream(ErrorCode::ServerError, 'The ID token did not verify.', $cause);
             }
         }
         return [new TokenBundle($access, $type, $expires, is_string($data->scope ?? null) ? $data->scope : $prior?->scope, $refresh, $id, $subject, $sid), $raw];
@@ -573,7 +682,7 @@ final readonly class DirectClient
         }
     }
 
-    private function authorized(#[\SensitiveParameter] RequestInterface $request, #[\SensitiveParameter] TokenBundle $tokens, bool $retry = true): ResponseInterface
+    private function authorized(#[\SensitiveParameter] RequestInterface $request, #[\SensitiveParameter] TokenBundle $tokens, bool $retry = true, ?int $limit = null): ResponseInterface
     {
         $url = (string) $request->getUri();
         if (($tokens->tokenType === 'DPoP') !== ($this->dpop !== null)) {
@@ -583,14 +692,14 @@ final readonly class DirectClient
         if ($this->dpop !== null) {
             $request = $request->withHeader('DPoP', $this->dpop->sign($request->getMethod(), $url, $this->clock, $tokens->accessToken)->expose());
         }
-        $response = $this->http->send($request);
+        $response = $this->http->send($request, $limit);
         $nonce = $response->getHeaderLine('DPoP-Nonce');
         if ($this->dpop !== null && $nonce !== '') {
             $this->dpop->remember($url, $nonce);
             if ($retry && $response->getStatusCode() === 401 && $request->getBody()->isSeekable()
                 && Challenge::contains($response->getHeaderLine('WWW-Authenticate'), 'DPoP', 'use_dpop_nonce')) {
                 $request->getBody()->rewind();
-                return $this->authorized($request, $tokens, false);
+                return $this->authorized($request, $tokens, false, $limit);
             }
         }
         return $response;
