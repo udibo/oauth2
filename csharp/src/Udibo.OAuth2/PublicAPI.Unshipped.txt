@@ -897,3 +897,4 @@ override Udibo.OAuth2.ResourceServices<TClient, TUser>.ToString() -> string!
 ~static Udibo.OAuth2.ResourceServices<TClient, TUser>.operator ==(Udibo.OAuth2.ResourceServices<TClient, TUser>? left, Udibo.OAuth2.ResourceServices<TClient, TUser>? right) -> bool
 Udibo.OAuth2.ResourceServer<TClient, TUser>.ResourceServer(System.Func<System.Net.Http.HttpRequestMessage!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.ResourceServices<TClient!, TUser!>!>!>! resolve, Udibo.OAuth2.ResourceServerOptions? options) -> void
 Udibo.OAuth2.ResourceServer<TClient, TUser>.ResourceServer(Udibo.OAuth2.ITokenReader<TClient!, TUser!>! reader) -> void
+Udibo.OAuth2.ResourceServer<TClient, TUser>.MaxTokenBodyBytes.get -> int

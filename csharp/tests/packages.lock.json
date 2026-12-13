@@ -181,6 +181,12 @@
           "Udibo.HttpError": "[0.1.0, )"
         }
       },
+      "udibo.oauth2.aspnetcore": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2": "[0.1.0, )"
+        }
+      },
       "udibo.oauth2.conformance": {
         "type": "Project",
         "dependencies": {
