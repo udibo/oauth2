@@ -38,7 +38,7 @@ internal sealed partial class ServerControl
         var options = seed["options"]?.AsObject() ?? new();
         Check(options, "device_code_lifetime", "drop_actor", "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce", "faults", "require_pkce");
         var faults = options["faults"]?.AsObject() ?? new();
-        Check(faults, "user_claims", "can_introspect", "introspection_claims", "client_lookup", "token_lookup");
+        Check(faults, "token_policy", "user_claims", "can_introspect", "introspection_claims", "client_lookup", "token_lookup");
         var policyFailure = Fault(faults["can_introspect"]);
         var profileFailure = Fault(faults["user_claims"]);
         var claimFailure = Fault(faults["introspection_claims"]);
@@ -164,7 +164,7 @@ internal sealed partial class ServerControl
                 Users = users,
                 Clients = clientService,
                 Tokens = store,
-                Policy = policy,
+                Policy = new FaultPolicy(policy, Fault(faults["token_policy"])),
                 Generator = signers == null ? new OpaqueTokenGenerator<Client, User>() : new JwtTokenGenerator<Client, User>(new()
                 {
                     SigningKeys = signers,
@@ -225,15 +225,15 @@ internal sealed partial class ServerControl
         }
         else
         {
-            app.MapMethods("/end_session", ["GET", "POST"], EndpointAsync);
-            app.MapGet("/.well-known/oauth-authorization-server", EndpointAsync);
-            app.MapGet("/.well-known/openid-configuration", EndpointAsync);
-            app.MapGet("/jwks", EndpointAsync);
-            app.MapMethods("/userinfo", ["GET", "POST"], EndpointAsync);
-            app.MapMethods("/authorize", ["GET", "POST"], EndpointAsync);
-            app.MapPost("/device_authorization", EndpointAsync);
-            app.MapPost("/revoke", EndpointAsync);
-            app.MapPost("/introspect", EndpointAsync);
+            app.Map("/end_session", EndpointAsync);
+            app.Map("/.well-known/oauth-authorization-server", EndpointAsync);
+            app.Map("/.well-known/openid-configuration", EndpointAsync);
+            app.Map("/jwks", EndpointAsync);
+            app.Map("/userinfo", EndpointAsync);
+            app.Map("/authorize", EndpointAsync);
+            app.Map("/device_authorization", EndpointAsync);
+            app.Map("/revoke", EndpointAsync);
+            app.Map("/introspect", EndpointAsync);
             app.Map("/token", EndpointAsync);
         }
         app.MapGet("/__resource", EndpointAsync);
