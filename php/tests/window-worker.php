@@ -26,6 +26,9 @@ if (in_array($expiry, ['revoke', 'rotate', 'compete'], true)) {
         $parent->familyCreatedAt,
     );
 }
+if ($expiry === 'request') {
+    $requests = new Udibo\OAuth2\Store\PdoAuthRequestStorage($pdo, $clock, 'owner', new Udibo\OAuth2\Secret(str_repeat('t', 32)));
+}
 echo "ready\n";
 if (fgets(STDIN) !== "go\n") {
     throw new RuntimeException('Barrier closed');
@@ -42,6 +45,9 @@ if ($expiry === 'compete' && $index === 1) {
     $result = $tokens->revoke($key, Udibo\OAuth2\TokenTypeHint::RefreshToken);
 } elseif ($expiry === 'rotate' || $expiry === 'compete') {
     $result = $tokens->rotate($parent, $next) !== null;
+} elseif ($expiry === 'request') {
+    $request = $requests->take($key[$index]);
+    $result = $request === null ? null : Udibo\OAuth2\Store\StoredAuthRequestRecord::fromRecord($request)->document()->expose();
 } elseif ($expiry === 'challenge') {
     $row = $store->take($key);
     $result = $row === null ? null : ['expiresAt' => $row->expiresAt->format(DATE_ATOM)] + (array) $row;

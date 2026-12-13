@@ -24,6 +24,8 @@ final class PdoStoreTest extends TestCase
     use DpopReplayStoreContract;
     use RateLimitStoreContract;
 
+    use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
+
     protected function rejectSuccessorInsert(): void
     {
         // The successor has the same owner as the spent parent. This constraint
@@ -202,6 +204,9 @@ final class PdoStoreTest extends TestCase
             $name = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_database()';
             self::assertSame('udibo_php_contract_test', $connection->query("SELECT $name")->fetchColumn());
         }
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/auth-requests.sql'));
+        $connection->exec('DELETE FROM udibo_requests');
+        $connection->exec('DELETE FROM udibo_request_clients');
         $schema = file_get_contents(__DIR__ . '/../schema/tokens.sql');
         if ($this->file === null) {
             $schemaName = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_schema()';
@@ -372,5 +377,21 @@ final class PdoStoreTest extends TestCase
         } catch (Throwable $failure) {
             self::assertInstanceOf($exception, $failure);
         }
+    }
+
+    protected function requestNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function requests(): Udibo\OAuth2\Store\AuthRequestStorageInterface
+    {
+        return new Udibo\OAuth2\Store\PdoAuthRequestStorage($this->connection(), $this->clock, 'owner', new Secret(str_repeat('t', 32)));
+    }
+
+    protected function raceRequests(#[SensitiveParameter] array $states): array
+    {
+        $results = $this->race(count($states), [$this->dsn, $states, 'request', null, null]);
+        return array_map(static fn(?string $result) => $result === null ? null : (new Udibo\OAuth2\Store\StoredAuthRequestRecord(new Secret($result)))->restore(), $results);
     }
 }
