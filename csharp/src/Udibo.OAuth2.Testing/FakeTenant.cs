@@ -27,7 +27,11 @@ public sealed record FakeTenantTokens(Secret AccessToken, Secret RefreshToken)
 public sealed partial class FakeTenant : IDisposable
 {
     private sealed record App(string Id, IReadOnlySet<GrantType> Grants, IReadOnlyList<string> RedirectUris, HashSet<string>? Scopes = null, bool ReadGrants = false) : IClient;
-    private sealed record Person(string Id, string? Username, HashSet<string> Permissions) : IUser;
+    private sealed record Person(string Id, string? Username, HashSet<string> Permissions, string? Email, bool EmailVerified, bool Password) : IUser
+    {
+        internal Dictionary<string, JsonObject> Accounts { get; } = new(StringComparer.Ordinal);
+        internal JsonObject Metadata { get; set; } = new();
+    }
     private sealed record Org(string Id, string Slug, string Name)
     {
         internal Dictionary<string, string[]> Roles { get; } = new(StringComparer.Ordinal);
@@ -71,6 +75,17 @@ public sealed partial class FakeTenant : IDisposable
             SigningKeys = new([SigningKey.Generate()]),
             Endpoints = new() { Authorization = Endpoint("authorize"), Token = Endpoint("token"), Introspection = Endpoint("introspect"), Revocation = Endpoint("revoke"), UserInfo = Endpoint("userinfo"), Jwks = Endpoint("jwks") },
             ScopesSupported = Scope.Parse("openid profile email offline_access identity:organizations:read identity:organizations:write"),
+            UserClaimsAsync = (person, scope, _, _) =>
+            {
+                var claims = new JsonObject();
+                if (scope?.Tokens.Contains("profile", StringComparer.Ordinal) == true) claims["preferred_username"] = person.Username ?? person.Id;
+                if (person.Email != null && scope?.Tokens.Contains("email", StringComparer.Ordinal) == true)
+                {
+                    claims["email"] = person.Email;
+                    claims["email_verified"] = person.EmailVerified;
+                }
+                return Task.FromResult(claims);
+            },
             CanIntrospectAsync = (app, issued, _) => Task.FromResult(app.Id == issued.Token.Client.Id),
             IntrospectionClaimsAsync = (issued, _) => Task.FromResult(Claims(issued.Token))
         });
@@ -78,10 +93,15 @@ public sealed partial class FakeTenant : IDisposable
     }
 
     /// <summary>Add a person with the specified tenant-wide permissions and return the generated identifier.</summary>
-    public string AddUser(IEnumerable<string> permissions, string? username = null)
+    public string AddUser(IEnumerable<string> permissions, string? username = null, string? email = null, bool emailVerified = true, bool password = true, JsonObject? userMetadata = null)
     {
         ArgumentNullException.ThrowIfNull(permissions);
-        var person = new Person(Id(), username, new(permissions, StringComparer.Ordinal));
+        var person = new Person(Id(), username, new(permissions, StringComparer.Ordinal), email, emailVerified, password);
+        if (userMetadata != null)
+        {
+            if (!ValidMetadata(userMetadata)) throw new ArgumentException("Invalid user metadata.", nameof(userMetadata));
+            person.Metadata = userMetadata.DeepClone().AsObject();
+        }
         server.Users.Register(person, username ?? person.Id, Pkce.GenerateVerifier());
         people.Add(person.Id, person);
         return person.Id;
@@ -157,7 +177,7 @@ public sealed partial class FakeTenant : IDisposable
     }
 
     /// <summary>Run discovery, browser approval, PKCE and the token exchange for the selected person.</summary>
-    public async Task<FakeTenantTokens> SignInAsync(string userId, string? organizationId = null, CancellationToken cancellationToken = default)
+    public async Task<FakeTenantTokens> SignInAsync(string userId, string? organizationId = null, bool sameBrowser = false, CancellationToken cancellationToken = default)
     {
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -165,7 +185,7 @@ public sealed partial class FakeTenant : IDisposable
             var person = people[userId];
             if (organizationId != null && Current(userId, organizationId) == null) throw new ArgumentException("Membership required.", nameof(organizationId));
             var joined = organizations.Values.Where(o => o.Members.ContainsKey(userId)).Take(2).ToArray();
-            var binding = new Binding(userId, organizationId ?? (joined.Length == 1 ? joined[0].Id : null), Id());
+
             using var http = server.CreateHttpClient();
             var refresh = new MemoryRefreshTokenStorage();
             var client = new DirectClient(new() { Issuer = Issuer, ClientId = Client.Id, ClientSecret = Client.Secret, RedirectUri = Redirect, Clock = clock, TrustedHttpClient = http, RefreshTokenStorage = refresh });
@@ -173,6 +193,13 @@ public sealed partial class FakeTenant : IDisposable
             using var browser = await server.AuthorizeAsync(login.Url, person, cancellationToken).ConfigureAwait(false);
             var result = await client.HandleAuthorizationCallbackAsync(browser.Headers.Location!, cancellationToken).ConfigureAwait(false);
             var pair = new FakeTenantTokens(result.Tokens.AccessToken, await refresh.GetAsync(cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("Expected a refresh token."));
+            var previous = sameBrowser && browsers.TryGetValue(userId, out var recent) ? sessions.GetValueOrDefault(recent) : null;
+            if (previous != null) await EndAsync(previous).ConfigureAwait(false);
+            var session = new Login(previous?.Id ?? Id(), userId, previous?.Created ?? clock.GetUtcNow()) { Last = clock.GetUtcNow() };
+            sessions.Add(session.Id, session);
+            browsers[userId] = session.Id;
+            session.Access.Add(pair.AccessToken);
+            var binding = new Binding(userId, organizationId ?? (joined.Length == 1 ? joined[0].Id : null), session.Id);
             credentials[Digest(pair.AccessToken.Expose())] = credentials[Digest(pair.RefreshToken.Expose())] = binding;
             return pair;
         }

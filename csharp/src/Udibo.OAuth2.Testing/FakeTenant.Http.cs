@@ -35,6 +35,7 @@ public sealed partial class FakeTenant
         try
         {
             var path = request.RequestUri!.AbsolutePath;
+            if (path == "/api/oauth2/revoke" && request.Content != null) return await RevokeAsync(request, cancellationToken).ConfigureAwait(false);
             if (path == "/api/oauth2/token" && request.Content != null)
             {
                 var text = await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -42,10 +43,18 @@ public sealed partial class FakeTenant
                 if (First(text, "organization_id") is { Length: > 0 } && !refresh)
                     return new OAuth2Exception(ErrorCode.InvalidRequest, new() { Message = "organization_id is only accepted on the refresh_token grant" }).ToOAuth2Response();
                 var previous = refresh ? First(text, "refresh_token") : null;
+                var binding = previous == null ? null : credentials.GetValueOrDefault(Digest(previous));
+                var last = binding == null ? null : sessions[binding.Session].Access.Single();
                 var response = await server.HandleAsync(request, cancellationToken).ConfigureAwait(false);
-                if (response.IsSuccessStatusCode && previous != null && credentials.TryGetValue(Digest(previous), out var binding))
+                if (!response.IsSuccessStatusCode && binding != null && await server.Tokens.GetTokenAsync(last!.Expose(), CancellationToken.None).ConfigureAwait(false) == null)
+                    await EndAsync(sessions[binding.Session]).ConfigureAwait(false);
+                if (response.IsSuccessStatusCode && binding != null)
                 {
                     var data = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken.None).ConfigureAwait(false))!;
+                    var session = sessions[binding.Session];
+                    session.Access.Clear();
+                    session.Access.Add(new((string)data["access_token"]!));
+                    session.Last = clock.GetUtcNow();
                     credentials[Digest((string)data["access_token"]!)] = binding;
                     if ((string?)data["refresh_token"] is { } fresh) credentials[Digest(fresh)] = binding;
                 }
@@ -53,7 +62,7 @@ public sealed partial class FakeTenant
             }
             if (path != "/api/oauth2/userinfo" && (!path.StartsWith("/api/", StringComparison.Ordinal) || path.StartsWith("/api/oauth2/", StringComparison.Ordinal)))
                 return await server.HandleAsync(request, cancellationToken).ConfigureAwait(false);
-            if (path != "/api/oauth2/userinfo" && !(path is "/api/memberships" or "/api/resource-grants" or "/api/organizations" or "/api/account" && request.Method == HttpMethod.Get || path is "/api/check" or "/api/check/batch" && request.Method == HttpMethod.Post)) return Problem(404, "No such route");
+            if (!path.StartsWith("/api/account", StringComparison.Ordinal) && path != "/api/oauth2/userinfo" && !(path is "/api/memberships" or "/api/resource-grants" or "/api/organizations" or "/api/account" && request.Method == HttpMethod.Get || path is "/api/check" or "/api/check/batch" && request.Method == HttpMethod.Post)) return Problem(404, "No such route");
             var resourceServer = new ResourceServer<App, Person>(server.Tokens, new() { Clock = clock, UseProblemDetails = true });
             Token<App, Person> token;
             try { token = (await resourceServer.AuthenticateAsync(request, cancellationToken: cancellationToken).ConfigureAwait(false)).Token; }
@@ -72,6 +81,7 @@ public sealed partial class FakeTenant
             if (token.User == null) return NoStore(Problem(403, "A machine credential has no self to answer for.", new() { ["reason"] = "machine_token" }));
             var raw = token.AccessToken.Expose();
             if (token.User is not { } user || !credentials.TryGetValue(Digest(raw), out var current)) return Problem(403, "Person required");
+            if (path.StartsWith("/api/account", StringComparison.Ordinal)) return NoStore(await AccountAsync(user, current, request, cancellationToken).ConfigureAwait(false));
             if (path == "/api/memberships" && request.Method == HttpMethod.Get)
             {
                 var memberships = new JsonArray();
