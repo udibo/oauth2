@@ -8,6 +8,8 @@ namespace Udibo.OAuth2;
 /// <summary>One relying party and one user session. Never share a session between users. Give each token and refresh store pair a single active DirectClient writer.</summary>
 public sealed class DirectClientOptions
 {
+    internal string DefaultReturnTo { get; init; } = "/";
+    internal int MaxReturnToLength { get; init; } = RedirectUris.DefaultMaxReturnToLength;
     internal DirectClient? KeyOwner { get; init; }
     /// <summary>Trusted ID and logout token algorithms. Discovery may further restrict these.</summary>
     public IReadOnlyCollection<SigningAlgorithm> IdTokenAlgorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];

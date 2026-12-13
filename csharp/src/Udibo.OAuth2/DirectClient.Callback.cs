@@ -104,7 +104,7 @@ public sealed partial class DirectClient
             if (options.RedirectUri is { } redirect) grant.Add("redirect_uri", redirect.OriginalString);
             var result = await ExchangeAsync(grant, endpoints, metadata, request.MaxAge, null, CancellationToken.None).ConfigureAwait(false);
             var bundle = await SaveAsync(current, result, false, CancellationToken.None).ConfigureAwait(false);
-            var response = new AuthorizationCallbackResult(bundle, request.ReturnTo == null ? null : RedirectUris.SafeReturnTo(request.ReturnTo)) { ReplacesSession = request.ReplacesSession };
+            var response = new AuthorizationCallbackResult(bundle, request.ReturnTo == null ? null : RedirectUris.SafeReturnTo(request.ReturnTo, options.DefaultReturnTo, options.MaxReturnToLength)) { ReplacesSession = request.ReplacesSession };
             // A waiter can resume on another thread as soon as the task completes.
             // Retire the in-flight entry first so a replay must take state again.
             lock (gate) callbacks.Remove(fingerprint);

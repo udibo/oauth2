@@ -70,6 +70,8 @@ public sealed record BffOptions
     public TimeSpan SessionMaxAge { get; init; } = TimeSpan.FromDays(14);
     /// <summary>Safe local destination after sign-in.</summary>
     public string DefaultReturnTo { get; init; } = "/";
+    /// <summary>Maximum return path length in UTF-16 code units. Use int.MaxValue for no additional limit.</summary>
+    public int MaxReturnToLength { get; init; } = RedirectUris.DefaultMaxReturnToLength;
     /// <summary>Enforce request provenance and the browser CSRF header.</summary>
     public bool CsrfEnabled { get; init; } = true;
     /// <summary>Required non-simple request header for browser API calls.</summary>
@@ -100,6 +102,7 @@ public sealed partial class Bff
     private readonly BffCookieOptions loginCookie;
     private readonly DirectClient keyOwner;
     private readonly Uri callback;
+    private Uri? authorizationEndpoint;
     private readonly string cookieName;
     private readonly string loginName;
     /// <summary>Configured sign-in, session and logout paths.</summary>
@@ -123,7 +126,8 @@ public sealed partial class Bff
         if ((options.Pending == null) == (options.CookiePending == null)) throw new ArgumentException("Choose one pending request store.", nameof(options));
         if (options.SessionMaxAge < TimeSpan.FromSeconds(1) || options.SessionMaxAge > TimeSpan.FromDays(400) ||
             options.Sessions is IBoundedSessionStore bounded && Math.Ceiling(bounded.MaxAge.TotalSeconds) > Math.Ceiling(options.SessionMaxAge.TotalSeconds)) throw new ArgumentException("Incompatible session lifetime.", nameof(options));
-        if (!Safe(options.DefaultReturnTo)) throw new ArgumentException("Expected a local return path.", nameof(options));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxReturnToLength);
+        if (options.DefaultReturnTo == null || RedirectUris.SafeReturnTo(options.DefaultReturnTo, maxLength: int.MaxValue) != options.DefaultReturnTo) throw new ArgumentException("Expected a local return path.", nameof(options));
         if (options.CsrfHeader is not { Length: > 2 } header || !header.StartsWith("X-", StringComparison.OrdinalIgnoreCase) ||
             !header.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
             header.Equals("X-Real-IP", StringComparison.OrdinalIgnoreCase) || options.CsrfValue is { } expected && string.IsNullOrWhiteSpace(expected))
@@ -153,6 +157,8 @@ public sealed partial class Bff
         Scope = options.Scope,
         RedirectUri = callback,
         SessionBinding = binding,
+        MaxReturnToLength = options.MaxReturnToLength,
+        DefaultReturnTo = options.DefaultReturnTo,
         Clock = options.Clock,
         DiscoveryCache = discovery,
         TrustedHttpClient = options.TrustedHttpClient,
@@ -162,7 +168,13 @@ public sealed partial class Bff
         RefreshTokenStorage = refresh
     });
     private static bool Safe(string? value) => value != null && RedirectUris.SafeReturnTo(value) == value;
-    private string Destination(string? value) => Safe(value) ? value! : options.DefaultReturnTo;
+    private string Destination(string? value) => RedirectUris.SafeReturnTo(value, options.DefaultReturnTo, options.MaxReturnToLength);
+
+    /// <summary>Resumes a local authorization request after sign-in. Before the first successful login redirect,
+    /// starts a fresh login at the configured route because the issuer endpoint is still unknown.</summary>
+    public string LoginContinuation(string? returnTo) =>
+        RedirectUris.LoginContinuation(returnTo, Volatile.Read(ref authorizationEndpoint), Paths.Login, options.DefaultReturnTo, options.MaxReturnToLength);
+
     private static string Hash(string value) => Base64Url.EncodeToString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
     private static string? Query(Uri url, string name)
     {
@@ -303,6 +315,7 @@ public sealed partial class Bff
                 }, ct).ConfigureAwait(false);
                 hashes.Add(Hash(login.State));
                 location = login.Url;
+                Volatile.Write(ref authorizationEndpoint, new Uri(location.GetLeftPart(UriPartial.Path)));
             }
             else
             {

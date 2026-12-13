@@ -27,6 +27,9 @@ public sealed class BffConfiguration
         Assert.Throws<ArgumentException>(() => new Bff(Valid with { Sessions = bounded, SessionMaxAge = TimeSpan.FromSeconds(1) }));
         _ = new Bff(Valid with { Sessions = bounded, SessionMaxAge = TimeSpan.FromMilliseconds(1001) });
         _ = new Bff(Valid with { Sessions = bounded, SessionMaxAge = TimeSpan.FromSeconds(3) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Bff(Valid with { MaxReturnToLength = 0 }));
+        var limited = new Bff(Valid with { MaxReturnToLength = 4, DefaultReturnTo = "/home", Paths = new() { Login = "/start" } });
+        Assert.Equal("/start?return_to=%2Fhome", limited.LoginContinuation("/long"));
         var bff = new Bff(Valid);
         using var request = new HttpRequestMessage(HttpMethod.Get, Valid.Origin);
         Assert.Null(await bff.ReadSessionAsync(request, TestContext.Current.CancellationToken));
