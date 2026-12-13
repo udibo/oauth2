@@ -231,12 +231,12 @@ class ServerHarness
     raise OAuth::Error.new(code: rule.fetch("error"), headers: rule.fetch("headers", {}))
   end
 
-  def claims(user, scope)
+  def claims(user, scope, context = nil)
     fault("user_claims")
     fields = []
     fields.push("email", "email_verified") if scope&.include?("email")
     fields.push("name", "given_name", "family_name", "preferred_username", "picture") if scope&.include?("profile")
-    user.claims.slice(*fields)
+    user.claims.slice(*fields).merge(context ? context.slice("amr") : {})
   end
 end
 

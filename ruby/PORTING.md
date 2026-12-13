@@ -520,3 +520,13 @@ session and login-state cookies with Path=/ and Max-Age, applies Secure
 and host constraints and serializes updates. It does not implement a
 general browser cookie jar. The server client posts logout itself and
 wraps the redirect in Secret because it may contain an ID token hint.
+
+### OIDC issuance
+
+The claims callable receives the user, scope and the frozen authentication
+context. Its result has string keys. The signing path takes nonce, acr
+and auth_time from the authorization flow and subject from the user.
+Set require_oidc to catch a missing key provider at construction. An
+over-budget initial ID token prevents the commit. A refresh omits an
+over-budget ID token and reports a fixed message through logger.error
+or Ruby's warning stream. A reporting failure cannot change the answer.

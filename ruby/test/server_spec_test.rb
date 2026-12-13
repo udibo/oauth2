@@ -28,6 +28,40 @@ class ServerSpecTest < Minitest::Test
                                                       verification_uri: "#{ISSUER}/verify")
   end
 
+  def test_oidc_configuration_and_logger
+    [{ require_oidc: true }, { max_id_token_bytes: 0 }, { max_body_bytes: -1 },
+     { max_token_body_bytes: 0 }].each do |options|
+      assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, **options) }
+    end
+    events = []
+    logger = Object.new
+    logger.define_singleton_method(:error) { |message| events << message }
+    token = OAuth::Token.new(client: @client, user: @user, access_token: OAuth::Crypto.random_token,
+                             scope: OAuth::Scope.parse("openid"), authentication_context: { "acr" => "single" })
+    contexts = []
+    claims = lambda do |_user, _scope, context|
+      contexts << context
+      { "name" => "person" }
+    end
+    server = OAuth::AuthorizationServer.new(**@base, signing_keys: [OAuth::SigningKey.generate], require_oidc: true,
+                                                     claims: claims, max_id_token_bytes: 1, logger: logger,
+                                                     max_body_bytes: 2)
+    assert_raises(OAuth::Error) { server.send(:token_response, token, nil) }
+    reply = server.send(:token_response, token, nil, refreshing: true)
+
+    refute JSON.parse(reply.body).key?("id_token")
+    assert_equal ["ID token omitted from refresh response because it exceeded max_id_token_bytes"], events
+    assert_same token.authentication_context, contexts.first
+    assert_predicate contexts.first, :frozen?
+    request = OAuth::Request.new(method: "POST", url: server.endpoints.fetch("token"), body: "abc")
+
+    assert_equal 413, server.call(request).status
+    broken = Object.new
+    broken.define_singleton_method(:error) { |_| raise IOError }
+
+    assert_nil OAuth::AuthorizationServer.new(**@base, logger: broken).send(:log_failure, "test")
+  end
+
   def test_resource_and_exchange_adapter_options
     policy = ->(**) { :truthy }
     assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, max_actor_depth: 9) }
