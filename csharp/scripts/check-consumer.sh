@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 dotnet pack -c Release --no-restore -o artifacts
+python3 scripts/package-audit.py
 root=$PWD
 cp .feed/Udibo.HttpError.*.nupkg artifacts/
 cp .packages/bouncycastle.cryptography/*/*.nupkg artifacts/
