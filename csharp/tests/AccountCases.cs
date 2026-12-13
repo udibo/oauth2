@@ -13,6 +13,32 @@ public sealed class AccountCases
 
     internal static IEnumerable<ContractCase> Cases()
     {
+        static TokenStoreFixture<TestClient, TestUser> Create()
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            var users = new MemoryUserService<TestUser>();
+            var clients = new MemoryClientService<TestClient, TestUser>(users);
+            var client = new TestClient("app");
+            var other = new TestClient("second");
+            clients.Register(client);
+            clients.Register(other);
+            var u = new TestUser("u", "pat");
+            var v = new TestUser("v", "lee");
+            users.Register(u, u.Username, new("pw"));
+            users.Register(v, v.Username, new("pw"));
+            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock);
+            return new(store, store.OpenHandle(), client, other, u, v, clock);
+        }
+        foreach (var test in TokenContracts.Stores<TestClient, TestUser>(_ => Task.FromResult(Create()))) yield return test;
+        foreach (var test in TokenContracts.Readers<TestClient, TestUser>(async ct =>
+        {
+            var f = Create();
+            var token = new Token<TestClient, TestUser>(new("valid"), f.Client, f.User) { Scope = Scope.Parse("read"), AccessTokenExpiresAt = f.Clock.GetUtcNow().AddMinutes(1) };
+            await f.Store.SaveAsync(token, ct).ConfigureAwait(false);
+            await f.Store.SaveAsync(new(new("revoked"), f.Client), ct).ConfigureAwait(false);
+            await f.Store.RevokeAsync("revoked", TokenTypeHint.AccessToken, ct).ConfigureAwait(false);
+            return new(f.Store, token.AccessToken, f.Client.Id, f.User.Id, token.Scope, [new("unknown"), new("revoked")], token.AccessTokenExpiresAt);
+        })) yield return test;
         foreach (var test in IssuanceContracts.Policies<TestClient, TestUser>(_ =>
         {
             var clock = new ManualClock(DateTimeOffset.UnixEpoch);
