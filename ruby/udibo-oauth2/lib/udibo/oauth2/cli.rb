@@ -7,7 +7,7 @@ module Udibo
     # Entry point for signing key management. Diagnostic output is separate
     # from private key material and never repeats arguments or exception text.
     class CLI
-      USAGE = "Usage: udibo-oauth2 [oidc] keygen | rotate | --version"
+      USAGE = "Usage: udibo-oauth2 [oidc] keygen | rotate | idp dev | --version"
       KEYGEN = "Usage: udibo-oauth2 oidc keygen [--alg ES256|RS256|ML-DSA-44|ML-DSA-65|ML-DSA-87]"
       ROTATE = "Usage: udibo-oauth2 oidc rotate --keys FILE (--out FILE | --stdout) --token-lifetime SECONDS [--alg ALG]"
       LIMIT = 1_048_576
@@ -32,6 +32,18 @@ module Udibo
         args = arguments.dup
         args.shift if args.first == "oidc"
         command = args.shift
+        if command == "idp" && args.shift == "dev"
+          begin
+            require "udibo/oauth2/testing/dev"
+            Udibo::OAuth2::Testing::Dev.run(args, output: @out, clock: @clock)
+          rescue LoadError
+            raise Invalid, "Install udibo-oauth2-testing and puma to run idp dev"
+          rescue StandardError
+            raise Invalid, "Development provider failed. Check the config, bind address and signing keys."
+          end
+          return 0
+        end
+
         if %w[--help -h].include?(command)
           @out.puts USAGE
         elsif %w[--version -V].include?(command) && args.empty?

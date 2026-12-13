@@ -2,7 +2,7 @@
 
 allowlist = File.read("../rust/deny.toml").match(/^allow = \[([^\]]+)\]/)[1].scan(/"([^"]+)"/).flatten
 pending = Gem.loaded_specs.values.select { |spec| spec.name.start_with?("udibo-") }
-pending.concat(%w[bcrypt argon2].map { |name| Gem.loaded_specs.fetch(name) })
+pending.concat(%w[bcrypt argon2 puma].map { |name| Gem.loaded_specs.fetch(name) })
 seen = Set.new
 until pending.empty?
   spec = pending.pop

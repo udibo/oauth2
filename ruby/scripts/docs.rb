@@ -6,6 +6,7 @@ require "udibo/oauth2/cli"
 require "udibo/oauth2/identity"
 require "udibo/oauth2/rails"
 require "udibo/oauth2/testing"
+require "udibo/oauth2/testing/dev"
 
 File.read("EXPORTS.md").scan(/\| `(Udibo::[\w:]+)(?:\.(\w+\??))?` \|$/) do |name, method|
   object = Object.const_get(name)

@@ -203,3 +203,12 @@ filter rewinds the Rack input and requires every role and permission from
 a trusted application resolver. The Railtie augments parameter filtering.
 Endpoint failures log a fixed event through Rails.logger. HTTP exceptions
 use the shared Action Controller renderer to preserve repeated fields.
+
+### Development provider
+
+The core executable loads the testing gem and Puma on demand. The provider
+accepts numeric addresses or localhost, checks the bound address before
+starting Puma, and prints only its issuer. It uses disposable memory stores,
+automatic consent, exact client registrations and a single-use browser form
+bound to the authorization URL. The OIDF profile explicitly opts into a
+non-loopback listener inside its private Compose network.
