@@ -13,7 +13,7 @@ module Udibo
       def self.sign(payload, key:, algorithm:, type: "JWT")
         raise ArgumentError, "expected JWT claims" unless payload.is_a?(Hash)
 
-        jwk = object(key.expose)
+        jwk = UniqueMembers.object(key.expose)
         signer = JwsKey.new(jwk, algorithm, signing: true)
         kid = jwk.fetch("kid") { Crypto.thumbprint(jwk) }
         raise ArgumentError, "invalid key id" unless kid.is_a?(String)
@@ -38,7 +38,8 @@ module Udibo
       # @example
       #   Udibo::OAuth2::Jwt.access_claims("bad", key: {}, algorithm: "ES256", clock: Udibo::OAuth2::Clock.new,
       #                                   issuer: "https://issuer.example", audience: "api")
-      def self.access_claims(token, key:, algorithm:, clock:, issuer:, audience:, skew_seconds: 0)
+      def self.access_claims(token, key:, algorithm:, clock:, issuer:, audience:, skew_seconds: 0,
+                             types: ["at+jwt"], client_id_claim: "client_id", token_id_claim: "jti")
         raise ArgumentError, "missing issuer or audience" if issuer.empty? || audience.empty?
 
         now = clock.now
@@ -46,14 +47,18 @@ module Udibo
         return unless result
 
         header, claims = result
-        return unless %w[at+jwt application/at+jwt].include?(header["typ"].to_s.downcase(:ascii))
+        kind = header["typ"].to_s.downcase(:ascii).delete_prefix("application/")
+        return unless types.empty? || types.include?(kind)
         return unless claims["iss"] == issuer
-        return unless %w[sub client_id jti].all? { |name| claims[name].is_a?(String) && !claims[name].empty? }
+        return unless ["sub", client_id_claim, token_id_claim].all? do |name|
+          claims[name].is_a?(String) && !claims[name].empty?
+        end
         return if %w[nonce at_hash c_hash s_hash].intersect?(claims.keys)
         return unless claims["iat"].is_a?(Numeric) && claims["iat"].finite?
 
         aud = claims["aud"]
-        return unless aud == audience || (aud.is_a?(Array) && aud.include?(audience))
+        wanted = audience.is_a?(Array) ? audience : [audience]
+        return unless aud.is_a?(Array) ? aud.intersect?(wanted) : wanted.include?(aud)
 
         if claims.key?("nbf")
           nbf = claims["nbf"]
@@ -69,12 +74,12 @@ module Udibo
         return unless parts.size == 3 && parts.none?(&:empty?)
 
         decoded = parts.map { |part| Crypto.decode(part) }
-        header = object(decoded.fetch(0))
+        header = UniqueMembers.object(decoded.fetch(0))
         return unless header["alg"] == algorithm && !header.key?("crit") && !header.key?("b64")
         return if key.key?("kid") && header.key?("kid") && key["kid"] != header["kid"]
         return unless JwsKey.new(key, algorithm).verify(parts.take(2).join("."), decoded.fetch(2))
 
-        claims = object(decoded.fetch(1))
+        claims = UniqueMembers.object(decoded.fetch(1))
         return if Expiry.jwt?(now: now, exp: claims.fetch("exp", ABSENT), required: required, skew_seconds: skew)
 
         [header, claims]
@@ -82,16 +87,7 @@ module Udibo
         nil
       end
 
-      def self.object(bytes)
-        text = bytes.dup.force_encoding(Encoding::UTF_8)
-        raise ArgumentError, "invalid UTF-8" unless text.valid_encoding?
-
-        value = JSON.parse(text, object_class: UniqueMembers, allow_duplicate_key: false, freeze: true, max_nesting: 64)
-        raise ArgumentError, "expected JSON object" unless value.is_a?(Hash)
-
-        value
-      end
-      private_class_method :checked, :object
+      private_class_method :checked
     end
   end
 end

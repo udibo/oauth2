@@ -26,9 +26,8 @@ module Udibo::OAuth2
     end
     def self.sign: (object, key: Secret, algorithm: String, ?type: String) -> Secret
     def self.verify: (String, key: object, algorithm: String, clock: _Clock, ?skew_seconds: Integer) -> object?
-    def self.access_claims: (String, key: object, algorithm: String, clock: _Clock, issuer: String, audience: String, ?skew_seconds: Integer) -> object?
+    def self.access_claims: (String, key: object, algorithm: String, clock: _Clock, issuer: String, audience: String | Array[String], ?skew_seconds: Integer, ?types: Array[String], ?client_id_claim: String, ?token_id_claim: String) -> object?
     def self.checked: (String, object, String, Time, Integer, bool) -> [object, object]?
-    def self.object: (String) -> object
   end
 end
 

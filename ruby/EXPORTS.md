@@ -237,11 +237,11 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/resource` | `AuthenticatedContext` | Pending |
 | `@udibo/oauth2/server/resource` | `ResourceServerConstructor` | Pending |
 | `@udibo/oauth2/server/resource` | `ResourceServer` | `Udibo::OAuth2::ResourceServer` |
-| `@udibo/oauth2/server/resource` | `CombinedTokenReader` | Pending |
+| `@udibo/oauth2/server/resource` | `CombinedTokenReader` | `Udibo::OAuth2::CombinedTokenReader` |
 | `@udibo/oauth2/server/resource` | `CombinedTokenReaderOptions` | Pending |
-| `@udibo/oauth2/server/resource` | `IntrospectionTokenReader` | Pending |
+| `@udibo/oauth2/server/resource` | `IntrospectionTokenReader` | `Udibo::OAuth2::IntrospectionTokenReader` |
 | `@udibo/oauth2/server/resource` | `IntrospectionTokenReaderOptions` | Pending |
-| `@udibo/oauth2/server/resource` | `JwksTokenReader` | Pending |
+| `@udibo/oauth2/server/resource` | `JwksTokenReader` | `Udibo::OAuth2::JwksTokenReader` |
 | `@udibo/oauth2/server/resource` | `JwksTokenReaderOptions` | Pending |
 | `@udibo/oauth2/server/resource` | `JwtAccessTokenClaims` | Pending |
 | `@udibo/oauth2/server/public-suffix` | `isPublicSuffix` | `Udibo::OAuth2::PublicSuffix.public_suffix?` |

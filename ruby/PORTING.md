@@ -244,3 +244,14 @@ target therefore runs in a fresh interpreter outside the application tests.
 The ten targets cover the Rust format list, cookies and HTTP Problem Details.
 Seeds contain synthetic values only. PR runs use a fixed seed and the nightly
 workflow varies it by run number.
+
+### Remote access token readers
+
+The opaque and signed readers use application callbacks for the client
+and optional user. Both preserve an immutable, string-keyed claims object
+and validate actor chains and confirmation data before mapping a token.
+The JWKS reader serializes refreshes per issuer instance, rate-limits
+unknown-key requests and bounds stale key use during a transport failure.
+HTTPS is required on remote reader endpoints. A combined reader chooses
+one path from the access-token media type. It never retries a rejected
+JWT through introspection.

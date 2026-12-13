@@ -65,3 +65,35 @@ raise unless controller.action_methods.include?("index")
 The [notes API](../../examples/api-service/README.md) exercises authorized,
 anonymous and insufficient-scope requests. The [Udibo guide](use-udibo.md)
 shows how to check a specific organization.
+
+## Read tokens from an external issuer
+
+For JWT access tokens, pin the issuer, expected audience and supported
+algorithms. The reader discovers the key set over HTTPS and shares it
+across threads. The application callbacks receive verified claims. Look
+up application records there when a subject or client must be registered
+locally.
+
+```ruby
+require "udibo/oauth2"
+
+model = Data.define(:id)
+jwt = Udibo::OAuth2::JwksTokenReader.new(
+  issuer: "https://issuer.example", audience: "https://api.example",
+  algorithms: ["RS256", "ES256"],
+  get_client: ->(claims) { model.new(claims.fetch("client_id")) },
+  get_user: ->(claims) { model.new(claims.fetch("sub")) }
+)
+api = Udibo::OAuth2::ResourceServer.new(token_reader: jwt)
+raise unless api.is_a?(Udibo::OAuth2::ResourceServer)
+```
+
+Opaque tokens require an `IntrospectionTokenReader` with the API's own
+confidential client credentials. The issuer must restrict the answer to
+tokens intended for this API. If it serves several resources, validate
+the returned audience in the mapper before accepting the token.
+
+For a migration, combine the readers with `CombinedTokenReader.new(jwt: jwt,
+introspection: opaque)`. The header selects a verification path. A failed
+JWT verification stays failed. Keep the reader's `types` and the combined
+reader's `jwt_types` aligned when accepting custom token types.
