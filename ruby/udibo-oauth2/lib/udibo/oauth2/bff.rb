@@ -10,18 +10,20 @@ module Udibo
                                          baggage traceparent tracestate x-request-id].freeze
 
       CONFIG = PROTOCOL.fetch("bff")
+      ROUTES = %i[login callback session logout backchannel].freeze
       Session = Data.define(:client, :user, :sub, :sid, :created)
       ERRORS = %w[invalid_request unauthorized_client access_denied unsupported_response_type invalid_scope
                   server_error temporarily_unavailable login_required consent_required interaction_required
                   account_selection_required request_not_supported request_uri_not_supported invalid_target].freeze
       HOP = %w[connection keep-alive proxy-authenticate proxy-authorization te trailer transfer-encoding upgrade
                host content-length cookie set-cookie authorization dpop x-csrf forwarded via].freeze
-      private_constant :CONFIG, :Session, :ERRORS, :HOP
+      private_constant :CONFIG, :ROUTES, :Session, :ERRORS, :HOP
 
       # Use a fixed public origin for callback URLs, cookie keys and logout checks.
       # @example
       #   Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
       def initialize(origin:, issuer:, client_id:, client_secret: nil, scope: nil, api_upstream: nil, api_prefix: "/api",
+                     paths: {}, csrf_header: CONFIG.fetch("csrf_header"), csrf_value: nil, replay_store: nil,
                      forward_headers: DEFAULT_PROXY_FORWARD_HEADERS,
                      default_return_to: "/", max_return_to_length: DEFAULT_MAX_RETURN_TO_LENGTH,
                      refresh_skew_seconds: 60,
@@ -46,6 +48,18 @@ module Udibo
         end
         raise ArgumentError, "invalid refresh skew" unless refresh_skew_seconds.is_a?(Integer) && refresh_skew_seconds >= 0
 
+        @paths = resolve_paths(paths)
+        unless csrf_header.is_a?(String) && /\A[xX]-[A-Za-z0-9_-]+\z/.match?(csrf_header) &&
+               !csrf_header.downcase.start_with?("x-forwarded-")
+          raise ArgumentError, "invalid CSRF header"
+        end
+        if !csrf_value.nil? && (!csrf_value.is_a?(Secret) || csrf_value.expose.empty?)
+          raise ArgumentError,
+                "invalid CSRF value"
+        end
+
+        @csrf_header = csrf_header.downcase.freeze
+        @csrf_value = csrf_value
         @clock = clock
         @origin = origin.dup.freeze
         @prefix = api_prefix.delete_suffix("/").freeze
@@ -70,7 +84,9 @@ module Udibo
         @rp = rp_initiated_logout
         @resolver = resolve_user
         @back = backchannel_logout&.dup&.freeze
-        @replay = MemoryDpopReplayStore.new(clock: clock, max_entries: 50_000)
+        raise ArgumentError, "back-channel logout requires replay protection" if @back && @back.fetch("replay", true) != true
+
+        @replay = replay_store || MemoryDpopReplayStore.new(clock: clock, max_entries: 50_000)
         if cookie_secret
           @cookies = BrowserCookies.new(secret: cookie_secret, context: "#{origin}:#{issuer}:#{client_id}", clock: clock,
                                         max_age: cookie_max_age, max_pending: max_pending)
@@ -89,9 +105,15 @@ module Udibo
                       clock: clock, allow_insecure_endpoints: allow_insecure_endpoints,
                       transport: transport || NetHttpTransport.new,
                       discovery_cache: MemoryDiscoveryCache.new(clock: clock),
-                      redirect_uri: origin + CONFIG.fetch("callback_path") }.freeze
+                      redirect_uri: origin + @paths.fetch(:callback) }.freeze
         @verifier = new_client
       end
+
+      # Application-local paths, also used to construct the OAuth redirect URI.
+      # @example
+      #   app = Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
+      #   app.paths.fetch(:callback)
+      attr_reader :paths
 
       # The clock shared with the session store and test fixtures.
       # @example
@@ -128,7 +150,7 @@ module Udibo
       def call(request)
         target = URI.parse(request.url)
         path = target.path.to_s
-        params = if [CONFIG.fetch("login_path"), CONFIG.fetch("callback_path"), CONFIG.fetch("logout_path")].include?(path)
+        params = if [@paths.fetch(:login), @paths.fetch(:callback), @paths.fetch(:logout)].include?(path)
                    HttpBoundary.parameters(target.query.to_s)
                  else
                    {} # : parameters
@@ -136,16 +158,16 @@ module Udibo
         header = request.values("cookie").join("; ")
         id = Browser.cookie(header, cookie_name("session"))
         pending = Browser.cookie(header, cookie_name("login_state"))
-        return login(params, pending) if path == CONFIG.fetch("login_path") && request.method == "GET"
-        return callback(request, params, pending, id) if path == CONFIG.fetch("callback_path") && request.method == "GET"
-        return backchannel(request) if path == CONFIG.fetch("backchannel_path") && @back && request.method == "POST"
+        return login(params, pending) if path == @paths.fetch(:login) && request.method == "GET"
+        return callback(request, params, pending, id) if path == @paths.fetch(:callback) && request.method == "GET"
+        return backchannel(request) if path == @paths.fetch(:backchannel) && @back && request.method == "POST"
 
-        logout = path == CONFIG.fetch("logout_path") && %w[POST GET].include?(request.method)
-        session_route = path == CONFIG.fetch("session_path") && request.method == "GET"
+        logout = path == @paths.fetch(:logout) && %w[POST GET].include?(request.method)
+        session_route = path == @paths.fetch(:session) && request.method == "GET"
         proxy = @upstream && (path == @prefix || path.start_with?("#{@prefix}/"))
         return Response.new(status: 404) unless logout || session_route || proxy
 
-        missing = !id.to_s.empty? && request.header(CONFIG.fetch("csrf_header")).to_s.empty?
+        missing = !id.to_s.empty? && !valid_csrf?(request)
         if @csrf && (logout && request.method == "GET" ? !same_origin?(request) : missing)
           return HttpBoundary.json({ "error" => "csrf_validation_failed" }, status: 403)
         end
@@ -163,6 +185,34 @@ module Udibo
       end
 
       private
+
+      def resolve_paths(paths)
+        raise ArgumentError, "unknown BFF route" unless paths.is_a?(Hash) && (paths.keys - ROUTES).empty?
+
+        result = ROUTES.to_h do |route|
+          path = paths.fetch(route) { CONFIG.fetch("#{route}_path") }
+          unless path.is_a?(String) && Browser.local_path?(path) && !path.match?(/[?#]/) && URI.parse(path).path == path
+            raise ArgumentError, "invalid BFF route"
+          end
+
+          Browser.check_path(path)
+          [route, path.dup.freeze]
+        end
+        raise ArgumentError, "duplicate BFF route" unless result.values.uniq.size == ROUTES.size
+
+        result.freeze
+      rescue URI::InvalidURIError
+        raise ArgumentError, "invalid BFF route"
+      end
+
+      def valid_csrf?(request)
+        fields = request.values(@csrf_header)
+        return false unless fields.size == 1
+
+        presented = fields.fetch(0)
+        expected = @csrf_value
+        expected ? expected.matches?(presented) : !presented.strip.empty?
+      end
 
       def new_client
         BrowserClient.new(auth_request_storage: MemoryAuthRequestStorage.new,
@@ -222,7 +272,8 @@ module Udibo
         if (cookies = @cookies)
           records = cookies.pending(key && Secret.new(key))
           row = records.delete(state)
-          return unless row && @replay.spend("state:#{state}", expires_at: @clock.now + 600)
+          return unless row && @replay.spend("state:#{OpenSSL::Digest::SHA256.hexdigest(state)}",
+                                             expires_at: @clock.now + 600)
 
           return [row, records.empty? ? "" : cookies.seal_pending(records).expose]
         end
@@ -329,11 +380,12 @@ module Udibo
         return invalid if !sub && !sid
         return invalid unless [sub, sid].compact.all? { |v| v.is_a?(String) && !v.empty? }
 
-        if @back["replay"]
-          jti = claims["jti"]
-          return invalid unless jti.is_a?(String) && !jti.empty? && @replay.spend("logout:#{jti}",
-                                                                                  expires_at: Time.at(claims.fetch("exp")))
-        end
+        jti = claims["jti"]
+        return invalid unless jti.is_a?(String) && !jti.empty?
+
+        key = OpenSSL::Digest::SHA256.hexdigest(JSON.generate([@issuer, @client_id, jti]))
+        return invalid unless @replay.spend("logout:#{key}", expires_at: Time.at(claims.fetch("exp")))
+
         @sessions.logout(sub: sub, sid: sid)
         HttpBoundary.json({})
       rescue StandardError
@@ -344,7 +396,8 @@ module Udibo
         names = message.values("connection").join(",").downcase.split(",").map(&:strip)
         message.headers.reject do |name, _|
           HOP.include?(name) || names.include?(name) || name.start_with?("x-forwarded-") ||
-            (message.is_a?(Request) && (!@forward.include?(name) || %w[accept-encoding cookie2].include?(name)))
+            (message.is_a?(Request) &&
+             (name == @csrf_header || !@forward.include?(name) || %w[accept-encoding cookie2].include?(name)))
         end
       end
 

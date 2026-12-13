@@ -259,6 +259,7 @@ describe("createTestSession CreateTestSessionOptions", "Testing::BrowserSession#
 describe("createAuthenticatedTestSession CreateAuthenticatedTestSessionOptions", "Testing::BrowserSession#authenticate", "Issue through the test token store");
 describe("readTestSession", "Testing::BrowserSession#read", "Session fixture snapshot");
 describe("forceTokenExpiry", "Testing::BrowserSession#expire", "Age the access token in the browser session");
+describe("HonoBffPaths", "Bff#paths", "Full local paths mounted directly by Rack");
 describe("DEFAULT_PROXY_FORWARD_HEADERS", "Bff::DEFAULT_PROXY_FORWARD_HEADERS", "Default inbound header allowlist");
 describe("HonoBffOptions HonoBffProxyOptions HonoBffCookieOptions", "Bff.new", "Rack integration options");
 describe("EncryptedCookieSessionStore EncryptedCookieSessionStoreOptions", "BrowserCookies#create", "Stateless session cookies");

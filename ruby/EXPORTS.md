@@ -561,7 +561,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff` | `HonoBffCookieOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
 | `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | `Udibo::OAuth2::Bff.new` (Back-channel logout and CSRF keywords) |
 | `@udibo/oauth2/hono/bff` | `HonoBffOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
-| `@udibo/oauth2/hono/bff` | `HonoBffPaths` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBffPaths` | `Udibo::OAuth2::Bff#paths` (Full local paths mounted directly by Rack) |
 | `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Pending |
 | `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | `Udibo::OAuth2::SessionCookieTooLargeError` (Browser storage limit) |
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | `Udibo::OAuth2::BrowserCookies#seal_pending` (Pending requests use a separate derived key) |

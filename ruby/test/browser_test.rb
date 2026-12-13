@@ -22,6 +22,30 @@ class BrowserTest < Minitest::Test
     assert_equal "/start?state=x", OAuth.login_continuation("/start?state=x", authorize_endpoint: "/start")
   end
 
+  def test_routing_configuration
+    options = { origin: "https://app.example", issuer: "https://issuer.example", client_id: "web" }
+
+    [{ callback: "//other" }, { login: "/auth/session" }, { session: "/a/%252e%252e/b" },
+     { session: "/a?query" }, { session: "/a b" }, { "login" => "/start" }].each do |paths|
+      assert_raises(ArgumentError) { OAuth::Bff.new(**options, paths: paths) }
+    end
+    [{ csrf_header: "Content-Type" }, { csrf_header: "x-forwarded-for" }, { csrf_value: OAuth::Secret.new("") },
+     { csrf_value: false }, { backchannel_logout: { "replay" => false } }].each do |invalid|
+      assert_raises(ArgumentError) { OAuth::Bff.new(**options, **invalid) }
+    end
+
+    route = +"/account"
+    app = OAuth::Bff.new(**options, paths: { session: route }, csrf_header: "X-Check", csrf_value: OAuth::Secret.new("ok"),
+                                    forward_headers: ["x-check"])
+    route.clear
+    request = OAuth::Request.new(method: "GET", url: "https://app.example/account", headers: [%w[x-check ok]])
+
+    assert_equal "/account", app.paths.fetch(:session)
+    assert_empty app.send(:filtered, request)
+    assert app.send(:valid_csrf?, request)
+    refute app.send(:valid_csrf?, OAuth::Request.new(method: "GET", url: request.url, headers: [%w[x-check wrong]]))
+  end
+
   def test_proxy_configuration_is_snapshotted_and_cannot_override_forbidden_fields
     settings = { origin: "https://app.example", issuer: "https://issuer.example", client_id: "web" }
 
