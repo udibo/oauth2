@@ -87,7 +87,7 @@ public sealed class ProtocolCases
     private static YamlNode Document(string spec)
     {
         var data = new YamlStream();
-        using var reader = File.OpenText(Path.Combine(AppContext.BaseDirectory, "spec", spec));
+        using var reader = new StreamReader(new MemoryStream(Replay.Load("spec", spec)));
         data.Load(reader);
         return Assert.Single(data.Documents).RootNode;
     }
@@ -101,7 +101,7 @@ public sealed class ProtocolCases
 
     private static JsonArray Cases(string name)
     {
-        var cases = JsonNode.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", name)))!["cases"]!.AsArray();
+        var cases = JsonNode.Parse(Replay.Load("vectors", name))!["cases"]!.AsArray();
         Assert.NotEmpty(cases);
         return cases;
     }
@@ -224,7 +224,7 @@ public sealed class ProtocolCases
     [Fact]
     public void TextRules()
     {
-        var vectors = JsonElement.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", "text.json")));
+        var vectors = JsonElement.Parse(Replay.Load("vectors", "text.json"));
         var rules = Rows("text.yaml", "rules").Children.Cast<YamlMappingNode>().ToDictionary(row => row["id"].ToString());
         string[] expectedRules = { "text-whitespace", "identifier-kind", "email-fold", "form-decode", "non-negative-integer", "basic-credentials", "length-units" };
         Assert.Equal(expectedRules.Order(), rules.Keys.Order());

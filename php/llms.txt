@@ -1,0 +1,4 @@
+# Udibo OAuth2 for PHP
+
+The PHP port is unreleased. Check [current status and examples](README.md)
+and the [documentation index](docs/index.md).
