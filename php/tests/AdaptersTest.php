@@ -27,6 +27,31 @@ final class AdaptersTest extends TestCase
         self::assertTrue($response->hasHeader('WWW-Authenticate'));
     }
 
+    public function testPrivateFailureReporting(): void
+    {
+        $factory = new Psr17Factory();
+        $handler = new class implements RequestHandlerInterface {
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                throw new OAuth2Error(ErrorCode::InvalidRequest, "invalid \xff");
+            }
+        };
+        $logger = $this->createMock(\Psr\Log\LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with('OAuth client endpoint failed', ['cause' => InvalidArgumentException::class]);
+        $endpoint = new ClientEndpoint($handler, $factory, $factory, logger: $logger);
+        self::assertSame(500, $endpoint->handle($factory->createServerRequest('POST', '/token'))->getStatusCode());
+        $this->expectException(InvalidArgumentException::class);
+        new ClientEndpoint($handler, $factory, $factory, "bad\r\n");
+    }
+
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    public function testUnavailableCipher(): void
+    {
+        require __DIR__ . "/unavailable-ciphers.php";
+        $this->expectException(RuntimeException::class);
+        new SealKey(new Secret("test"), "purpose");
+    }
+
     public function testSealVectors(): void
     {
         $suite = json_decode(file_get_contents('../conformance/vectors/seal.json'), flags: JSON_THROW_ON_ERROR);

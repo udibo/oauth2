@@ -31,6 +31,9 @@ final class OAuth2Error extends HttpError
         ?\Throwable $previous = null,
         bool $upstream = false,
     ) {
+        if (!mb_check_encoding([$message ?? '', $errorUri ?? ''], 'UTF-8')) {
+            throw new \InvalidArgumentException('Invalid OAuth error text');
+        }
         $this->error = $error;
         $this->upstream = $upstream;
         $meta = $error->metadata();

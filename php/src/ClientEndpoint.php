@@ -19,7 +19,12 @@ final readonly class ClientEndpoint implements RequestHandlerInterface
         private ResponseFactoryInterface $responses,
         private StreamFactoryInterface $streams,
         private string $realm = 'Service',
-    ) {}
+        private ?\Psr\Log\LoggerInterface $logger = null,
+    ) {
+        if (preg_match('/^[\x20-\x7e]+$/D', $realm) !== 1) {
+            throw new \InvalidArgumentException('Expected a printable ASCII realm');
+        }
+    }
 
     /** Handle one request, converting only the outer throwable to an OAuth error. */
     public function handle(ServerRequestInterface $request): ResponseInterface
@@ -27,7 +32,12 @@ final readonly class ClientEndpoint implements RequestHandlerInterface
         try {
             return $this->handler->handle($request);
         } catch (\Throwable $error) {
-            return OAuth2Error::atBoundary($error)->toOAuthResponse(
+            $local = OAuth2Error::atBoundary($error);
+            if ($local->status >= 500) {
+                // Neither upstream text nor throwable traces are safe log context.
+                $this->logger?->error('OAuth client endpoint failed', ['cause' => $error::class]);
+            }
+            return $local->toOAuthResponse(
                 $this->responses,
                 $this->streams,
                 $request->hasHeader('Authorization'),

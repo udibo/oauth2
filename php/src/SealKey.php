@@ -10,10 +10,13 @@ final readonly class SealKey
     private Secret $key;
 
     /** Derive an independent key with a stable, distinct HKDF info label per purpose. */
-    public function __construct(#[\SensitiveParameter] Secret $secret, string $info)
+    public function __construct(#[\SensitiveParameter] Secret $secret, string $info, private \Random\Randomizer $random = new \Random\Randomizer())
     {
         if ($info === '' || $secret->expose() === '') {
             throw new \InvalidArgumentException('Provide a secret and a purpose');
+        }
+        if (!in_array('aes-256-gcm', openssl_get_cipher_methods(), true)) {
+            throw new \RuntimeException('AES-256-GCM is unavailable');
         }
         $this->key = new Secret(hash_hkdf('sha256', $secret->expose(), 32, $info));
     }
@@ -21,7 +24,7 @@ final readonly class SealKey
     /** Seal bytes with a fresh 96-bit nonce and a 128-bit authentication tag. */
     public function seal(#[\SensitiveParameter] string $plaintext): string
     {
-        $iv = random_bytes(12);
+        $iv = $this->random->getBytes(12);
         $ciphertext = openssl_encrypt($plaintext, 'aes-256-gcm', $this->key->expose(), OPENSSL_RAW_DATA, $iv, $tag);
         if ($ciphertext === false || strlen($tag) !== 16) {
             throw new \RuntimeException('Sealing failed');
