@@ -540,8 +540,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity/migration` | `PasswordNotCheckedError` | Identity.PasswordNotCheckedException |
 | `@udibo/oauth2/identity/migration` | `findLegacyVerifier` | Pending |
 | `@udibo/oauth2/identity/migration` | `verifyLegacyPassword` | Pending |
-| `@udibo/oauth2/identity/migration` | `PhcHash` | Pending |
-| `@udibo/oauth2/identity/migration` | `parsePhc` | Pending |
+| `@udibo/oauth2/identity/migration` | `PhcHash` | Identity.PhcHash |
+| `@udibo/oauth2/identity/migration` | `parsePhc` | Identity.PhcHash.Parse |
 | `@udibo/oauth2/identity/migration` | `Pbkdf2VerifierOptions` | Pending |
 | `@udibo/oauth2/identity/migration` | `pbkdf2Verifier` | Pending |
 | `@udibo/oauth2/hono/resource-server` | `HonoResourceServerConstructor` | Pending |

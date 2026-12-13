@@ -39,6 +39,8 @@ mapped.set("IdentityService","Identity.IdentityService<TUser>");
 mapped.set("IdentityServiceOptions","Identity.IdentityServiceOptions<TUser>");
 mapped.set("IdentityUserStore","Identity.IIdentityUserStore<TUser>");
 mapped.set("IdentityEvent","Identity.IdentityEvent");
+mapped.set("PhcHash","Identity.PhcHash");
+members.set("parsePhc","Identity.PhcHash.Parse");
 mapped.set("PasswordNotCheckedError","Identity.PasswordNotCheckedException");
 mapped.set("IdentityError","Identity.IdentityException");
 mapped.set("IdentityErrorCode","Identity.IdentityErrorCode");

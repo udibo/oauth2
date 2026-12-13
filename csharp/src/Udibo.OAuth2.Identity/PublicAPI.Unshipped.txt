@@ -255,3 +255,10 @@ Udibo.OAuth2.Identity.PasswordNotCheckedException.PasswordNotCheckedException(st
 Udibo.OAuth2.Identity.PasswordNotCheckedException.PasswordNotCheckedException(string! message, System.Exception! innerException) -> void
 Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Logger.get -> Microsoft.Extensions.Logging.ILogger?
 Udibo.OAuth2.Identity.IdentityServiceOptions<TUser>.Logger.init -> void
+Udibo.OAuth2.Identity.PhcHash
+Udibo.OAuth2.Identity.PhcHash.Hash.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Identity.PhcHash.Id.get -> string!
+Udibo.OAuth2.Identity.PhcHash.Parameters.get -> System.Collections.Immutable.ImmutableDictionary<string!, string!>!
+Udibo.OAuth2.Identity.PhcHash.Salt.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Identity.PhcHash.Version.get -> long?
+static Udibo.OAuth2.Identity.PhcHash.Parse(Udibo.OAuth2.Secret! encoded) -> Udibo.OAuth2.Identity.PhcHash?
