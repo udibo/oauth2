@@ -10,6 +10,7 @@ internal sealed partial class IdentityControl
         ["sign_in"] = ["identifier", "password"],
         ["sign_up"] = ["login", "email", "password"],
         ["reset_sign_in_throttle"] = ["identifier"],
+        ["users.import"] = ["login", "email", "legacy"],
         ["users.seed"] = ["login", "email"],
         ["users.get"] = ["id"],
         ["lockout.reserve"] = ["user"],
@@ -24,7 +25,7 @@ internal sealed partial class IdentityControl
         ["rate_store.increment"] = ["key", "window_ms", "at_ms"],
         ["rate_store.size"] = []
     };
-    private static readonly string[] Points = ["users.create", "users.get_credential", "users.find_by_identifier", "users.replace_credential", "lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
+    private static readonly string[] Points = ["users.get_legacy_credential", "users.clear_legacy_credential", "users.create", "users.get_credential", "users.find_by_identifier", "users.replace_credential", "lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
     private static readonly Dictionary<string, IdentityErrorCode> Errors = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name, StringComparer.Ordinal);
     private State? state;
     private static void Check(JsonObject obj, params string[] allowed)
@@ -133,11 +134,11 @@ internal sealed partial class IdentityControl
         internal long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
         internal State(JsonObject config)
         {
-            Check(config, "log_only", "rate_limits", "resolver", "failed_sign_in_floor_ms", "lockout", "faults", "password", "rate_limit");
+            Check(config, "legacy", "log_only", "rate_limits", "resolver", "failed_sign_in_floor_ms", "lockout", "faults", "password", "rate_limit");
             var rate = Settings(config, "rate_limit");
             Check(rate, "limit", "window_ms");
             limiter = new(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms"));
-            passwords = new((int?)Settings(config, "password")["iterations"] ?? PasswordIdentityService.DefaultIterations);
+            passwords = new((int?)config["password"]?["iterations"] ?? PasswordIdentityService.DefaultIterations);
             if (config["password"] != null)
             {
                 var password = Object(config["password"]);
@@ -253,6 +254,7 @@ internal sealed partial class IdentityControl
                 case "sign_up":
                 case "sign_in":
                 case "reset_sign_in_throttle":
+                case "users.import":
                 case "users.seed":
                 case "users.get": return await AccountAsync(call, ct).ConfigureAwait(false);
                 case "rate.check":

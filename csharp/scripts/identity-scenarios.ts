@@ -7,10 +7,10 @@ let count = 0;
 for (const file of loadIdentityScenarioFiles()) {
   for (const scenario of file.scenarios) {
     if (![...scenarioOps(scenario)].every(op => supported.has(op))) continue;
-    if (!/^identity\.(lockout|rate_limit|canonical|floor|service)\./.test(scenario.id)) continue;
+    if (!/^identity\.(lockout|rate_limit|canonical|floor|service|migration|defaults)\./.test(scenario.id)) continue;
     console.log(scenario.id);
     await runIdentityScenario(target,scenario,ops);
     count++;
   }
 }
-if (count < 86) throw Error("Missing identity coverage: " + count);
+if (count < 96) throw Error("Missing identity coverage: " + count);

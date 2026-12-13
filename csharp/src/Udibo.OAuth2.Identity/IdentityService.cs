@@ -17,8 +17,8 @@ public interface IIdentityUserStore<TUser> where TUser : class, IUser
     Task<TUser?> FindByIdentifierAsync(string identifier, CancellationToken cancellationToken = default);
     /// <summary>Load the native credential if present.</summary>
     Task<PasswordCredential?> GetCredentialAsync(string userId, CancellationToken cancellationToken = default);
-    /// <summary>Atomically replace only if the hash, salt and parameters still match the observed credential.</summary>
-    Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential expected, PasswordCredential replacement, CancellationToken cancellationToken = default);
+    /// <summary>Atomically replace only if the hash, salt and parameters still match the observed credential. A null expectation requires absence.</summary>
+    Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential? expected, PasswordCredential replacement, CancellationToken cancellationToken = default);
 }
 
 /// <summary>A resolver could not check a password, for example because its concurrency limit was reached.</summary>
@@ -43,6 +43,8 @@ public sealed class IdentityEvent
     public string? UserId { get; }
     /// <summary>Canonical login supplied by the caller.</summary>
     public string? Identifier { get; }
+    /// <summary>Label of the verifier that upgraded a credential.</summary>
+    public string? VerifierId { get; internal init; }
     /// <summary>Failure classification for the audit sink only.</summary>
     public string? Reason { get; internal init; }
     /// <summary>Whether protection was enforced.</summary>
@@ -106,6 +108,9 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
         ArgumentNullException.ThrowIfNull(options.PasswordPolicy);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.FailedSignInFloor, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(options.FailedSignInFloor, TimeSpan.FromMilliseconds(uint.MaxValue - 1));
+        if (options.LegacyVerifiers.IsDefault || (!options.LegacyVerifiers.IsEmpty && options.Users is not ILegacyCredentialStore) ||
+            options.LegacyVerifiers.Any(v => v is null || string.IsNullOrWhiteSpace(v.Id)))
+            throw new ArgumentException("Configure named legacy verifiers with an ILegacyCredentialStore.", nameof(options));
         this.options = options;
     }
 
@@ -186,7 +191,9 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
         if (!resolved)
         {
             var credential = await options.Users.GetCredentialAsync(user.Id, ct).ConfigureAwait(false);
-            if (credential is null) return await RejectAsync("no_password", true).ConfigureAwait(false);
+            var legacy = credential is null && !options.LegacyVerifiers.IsEmpty ?
+                await ((ILegacyCredentialStore)options.Users).GetLegacyCredentialAsync(user.Id, ct).ConfigureAwait(false) : null;
+            if (credential is null && (legacy is null || legacy.Expose().Length == 0)) return await RejectAsync("no_password", true).ConfigureAwait(false);
             var reservation = protection is null ? null : await protection.ReserveAttemptAsync(user.Id, ct).ConfigureAwait(false) ?? throw new InvalidOperationException();
             if (reservation is { Locked: true, JustLocked: false })
             {
@@ -197,14 +204,36 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
                     return await RejectAsync(null, true).ConfigureAwait(false);
                 }
             }
-            bool valid;
-            try { valid = await VerifyAsync(user.Id, password, credential, ct).ConfigureAwait(false); }
+            bool? valid;
+            try
+            {
+                valid = credential is null ? await MigrateAsync(user.Id, password, legacy!, DummyAsync, ct).ConfigureAwait(false)
+                    : await VerifyAsync(user.Id, password, credential, ct).ConfigureAwait(false);
+
+            }
             catch
             {
                 await AnnounceAsync().ConfigureAwait(false);
                 throw;
             }
-            if (!valid)
+            if (valid is null)
+            {
+                await EmitAsync(new("sign_in.failed", user.Id, name) { Reason = "not_checked" }, ct).ConfigureAwait(false);
+                if (protection != null)
+                {
+                    bool released;
+                    try { released = await protection.ReleaseAttemptAsync(user.Id, ct).ConfigureAwait(false); }
+                    catch { await AnnounceAsync().ConfigureAwait(false); throw; }
+                    if (!released) await AnnounceAsync().ConfigureAwait(false);
+                    else if (reservation!.JustLocked)
+                    {
+                        var current = await protection.StatusAsync(user.Id, ct).ConfigureAwait(false);
+                        if (current.Locked) await EmitAsync(new("lockout", user.Id, name) { Failures = current.Failures, LockedUntil = current.LockedUntil, Enforced = !options.LogOnly }, ct).ConfigureAwait(false);
+                    }
+                }
+                return await RejectAsync(null, false).ConfigureAwait(false);
+            }
+            if (!valid.Value)
             {
                 await EmitAsync(new("sign_in.failed", user.Id, name) { Reason = "wrong_password" }, ct).ConfigureAwait(false);
                 await AnnounceAsync().ConfigureAwait(false);
@@ -219,10 +248,11 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
         await EmitAsync(new("sign_in.succeeded", user.Id, name), ct).ConfigureAwait(false);
         return user;
 
+        Task DummyAsync() => options.Passwords.HashAsync(password.Expose().Length == 0 ? new Secret("dummy") : password, ct);
         Task ReportAsync() => EmitAsync(new("sign_in.locked", user.Id, name) { Enforced = !options.LogOnly }, ct);
         async Task<TUser?> RejectAsync(string? reason, bool dummy)
         {
-            if (dummy) await options.Passwords.HashAsync(password.Expose().Length == 0 ? new Secret("dummy") : password, ct).ConfigureAwait(false);
+            if (dummy) await DummyAsync().ConfigureAwait(false);
             if (reason != null) await EmitAsync(new("sign_in.failed", user?.Id, name) { Reason = reason }, ct).ConfigureAwait(false);
             var delay = options.FailedSignInFloor - Stopwatch.GetElapsedTime(start);
             if (delay > TimeSpan.Zero) await (options.DelayAsync?.Invoke(delay, ct) ?? Task.Delay(delay, ct)).ConfigureAwait(false);

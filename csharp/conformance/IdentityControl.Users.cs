@@ -7,13 +7,14 @@ internal sealed partial class IdentityControl
     private sealed record Account(string Id, string Login, string Email) : IUser
     {
         internal PasswordCredential? Credential;
+        internal Secret? Legacy;
     }
     private sealed class Capture
     {
         internal readonly JsonArray Events = new();
         internal long Waited;
     }
-    private sealed partial class State : IIdentityUserStore<Account>
+    private sealed partial class State : IIdentityUserStore<Account>, ILegacyCredentialStore
     {
         private readonly AsyncLocal<Capture?> capture = new();
         private readonly Dictionary<string, Account> accounts = new(StringComparer.Ordinal);
@@ -23,6 +24,8 @@ internal sealed partial class IdentityControl
 
         private IdentityService<Account> CreateService(JsonObject config)
         {
+            var legacy = Settings(config, "legacy");
+            Check(legacy, "id");
             var limits = Settings(config, "rate_limits");
             Check(limits, "sign_in", "default");
             DefaultRateLimiter? Build(string key)
@@ -41,6 +44,7 @@ internal sealed partial class IdentityControl
             return new(new()
             {
                 Users = this,
+                LegacyVerifiers = config.ContainsKey("legacy") ? [LegacyPasswordVerifier.Pbkdf2(id: (string?)legacy["id"] ?? "pbkdf2")] : [],
                 Passwords = passwords,
                 Clock = clock,
                 FailedSignInFloor = Duration(config, "failed_sign_in_floor_ms") ?? TimeSpan.FromMilliseconds(250),
@@ -50,6 +54,7 @@ internal sealed partial class IdentityControl
                     var obj = new JsonObject { ["type"] = e.Type };
                     if (e.Identifier != null) obj["identifier"] = e.Identifier;
                     if (e.UserId != null) obj["user_id"] = e.UserId;
+                    if (e.VerifierId != null) obj["verifier_id"] = e.VerifierId;
                     if (e.Reason != null) obj["reason"] = e.Reason;
                     if (e.Failures != null) obj["failures"] = e.Failures;
                     if (e.Enforced != null) obj["enforced"] = e.Enforced;
@@ -80,7 +85,7 @@ internal sealed partial class IdentityControl
             lock (accountGate)
             {
                 if (accounts.Values.Any(x => x.Login == login || login.Length != 0 && x.Email == login || email.Length != 0 && (x.Login == email || x.Email == email))) throw new IdentityException(IdentityErrorCode.IdentifierTaken);
-                var user = new Account($"user-{accounts.Count + 1}", login, email) { Credential = credential };
+                var user = new Account($"user-{accounts.Count + 1}", login, email) { Credential = credential, Legacy = args["legacy"] != null ? new Secret(Text(args["legacy"])) : null };
                 accounts.Add(user.Id, user);
                 return user;
             }
@@ -94,17 +99,39 @@ internal sealed partial class IdentityControl
                 case "sign_up": user = await service.SignUpAsync(new() { ["login"] = Text(args["login"]), ["email"] = Text(args["email"]) }, new(Text(args["password"])), ct).ConfigureAwait(false); break;
                 case "sign_in": user = await service.SignInAsync(Text(args["identifier"]), new(Text(args["password"])), ct).ConfigureAwait(false); break;
                 case "reset_sign_in_throttle": await service.ResetSignInThrottleAsync(Text(args["identifier"]), ct).ConfigureAwait(false); return new();
+                case "users.import":
                 case "users.seed": user = Add(args, null); break;
                 default:
                     lock (accountGate)
                     {
-                        var credential = accounts.GetValueOrDefault(Text(args["id"]))?.Credential;
-                        return new() { ["has_credential"] = credential != null, ["legacy"] = false, ["verified"] = false, ["credential_params"] = credential?.Parameters is { } p ? new JsonObject { ["algorithm"] = p.Algorithm, ["iterations"] = p.Iterations } : null };
+                        var record = accounts.GetValueOrDefault(Text(args["id"])); var credential = record?.Credential;
+                        return new() { ["has_credential"] = credential != null, ["legacy"] = record?.Legacy is not null, ["verified"] = false, ["credential_params"] = credential?.Parameters is { } p ? new JsonObject { ["algorithm"] = p.Algorithm, ["iterations"] = p.Iterations } : null };
                     }
             }
             return new() { ["user_id"] = user?.Id };
         }
 
+        public async Task<Secret?> GetLegacyCredentialAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.get_legacy_credential", cancellationToken).ConfigureAwait(false);
+            lock (accountGate) return accounts.GetValueOrDefault(userId)?.Legacy;
+        }
+        public async Task<bool> UpgradeCredentialAsync(string userId, Secret expected, PasswordCredential replacement, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.replace_credential", cancellationToken).ConfigureAwait(false);
+            lock (accountGate)
+            {
+                if (!accounts.TryGetValue(userId, out var user) || user.Credential != null || user.Legacy?.Matches(expected) != true) return false;
+                user.Credential = replacement;
+                user.Legacy = null;
+                return true;
+            }
+        }
+        public async Task ClearLegacyCredentialAsync(string userId, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("users.clear_legacy_credential", cancellationToken).ConfigureAwait(false);
+            lock (accountGate) if (accounts.TryGetValue(userId, out var user)) user.Legacy = null;
+        }
         public async Task<Account> CreateAsync(JsonObject profile, PasswordCredential credential, CancellationToken cancellationToken = default)
         {
             await HitAsync("users.create", cancellationToken).ConfigureAwait(false);
@@ -120,7 +147,7 @@ internal sealed partial class IdentityControl
             await HitAsync("users.get_credential", cancellationToken).ConfigureAwait(false);
             lock (accountGate) return accounts.GetValueOrDefault(userId)?.Credential;
         }
-        public async Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential expected, PasswordCredential replacement, CancellationToken cancellationToken = default)
+        public async Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential? expected, PasswordCredential replacement, CancellationToken cancellationToken = default)
         {
             if (await HitAsync("users.replace_credential", cancellationToken).ConfigureAwait(false)) return false;
             lock (accountGate)

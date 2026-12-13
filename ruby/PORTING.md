@@ -359,3 +359,11 @@ result. The frozen result keeps the recognized response fields under
 :raw with credentials wrapped, and distinguishes an omitted refresh
 token from a newly issued one. Pass the previous verified bundle on a
 refresh to enforce subject continuity.
+
+### Direct client sessions
+
+The session snapshot uses symbol keys for Ruby state and exact string
+keys for claims. Recheck a stored ID token against the issuer before
+returning its claims. Logout returns a Secret or nil because an
+end-session URL can carry an ID token. A storage failure is surfaced
+after attempting all local clears and remote revocation.

@@ -327,6 +327,27 @@ and derives separate keys for sessions and pending authorizations. Supply
 at least 32 random bytes of secret material through the deployment secret
 manager. Use a server-side session store when you need back-channel logout.
 
+In PHP:
+
+```php
+<?php
+use Psr\Clock\ClockInterface;
+use Udibo\OAuth2\Bff\{EncryptedCookieSessionStore,EncryptedCookieAuthRequestStorage};
+use Udibo\OAuth2\Secret;
+
+$cookieStores = static function (
+    ClockInterface $clock,
+    string $clientId,
+    #[SensitiveParameter] Secret $sessionKey,
+    #[SensitiveParameter] Secret $requestKey,
+): array {
+    return [
+        new EncryptedCookieSessionStore($sessionKey, $clientId, $clock),
+        new EncryptedCookieAuthRequestStorage($requestKey, $clientId, $clock),
+    ];
+};
+```
+
 An unset `keyContext` means no binding. In TypeScript, check the value before
 passing it: an `undefined` read from a missing environment variable is accepted
 silently. In Rust, `std::env::var` fails on a missing variable and `build()`

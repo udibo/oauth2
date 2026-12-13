@@ -62,3 +62,15 @@ separate `refresh_token_storage` holds a `Secret`. Each implements `get`,
 boundary and `TokenBundle.restore` when reading it back. Never log the
 stored hash. A new client cannot resume a DPoP session without the original
 proof key.
+
+Use `client.session` for a UI snapshot. A renewable session with no usable
+access token reports zero seconds remaining. Call `client.renew_session`
+to attempt renewal. For a foreground action, `client.refresh` raises on
+failure. A rejected refresh grant clears the session. A temporary network
+failure leaves the credentials available for another attempt.
+
+For sign-out, call `client.logout(return_to: registered_uri)` from a
+CSRF-protected POST handler. Pass a configured URI, never a query parameter.
+The client clears local state and tries to revoke the refresh token. If
+it returns a Secret, unwrap it directly into the browser redirect. The URL
+can contain an ID token hint. A nil result means no redirect is needed.

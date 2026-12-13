@@ -25,11 +25,11 @@
 | `../conformance/vectors/grant-type.json` | ProtocolCases.GrantTypes |
 | `../conformance/vectors/jwk-thumbprint.json` | CryptoVectors.Thumbprints |
 | `../conformance/vectors/jws.json` | CryptoVectors.Jws |
-| `../conformance/vectors/legacy-password-hashes.json` | Pending #691 |
+| `../conformance/vectors/legacy-password-hashes.json` | MigrationVectors.LegacyHashCases |
 | `../conformance/vectors/passkey-authenticator-data.json` | Pending #691 |
 | `../conformance/vectors/passkey-ceremonies.json` | Pending #691 |
 | `../conformance/vectors/pbkdf2.json` | CryptoVectors.Passwords |
-| `../conformance/vectors/phc.json` | Pending #691 |
+| `../conformance/vectors/phc.json` | MigrationVectors.PhcCases |
 | `../conformance/vectors/pkce.json` | Credentials.PkceVectors |
 | `../conformance/vectors/private-address.json` | NetworkVectors.Addresses |
 | `../conformance/vectors/recovery-codes.json` | MfaVectors.RecoveryCases |

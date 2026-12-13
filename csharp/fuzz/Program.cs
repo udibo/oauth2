@@ -17,6 +17,9 @@ Fuzzer.LibFuzzer.Run(bytes =>
     string input = Encoding.UTF8.GetString(bytes);
     switch (target)
     {
+        case "phc":
+            if (input != Secret.Placeholder) _ = Udibo.OAuth2.Identity.PhcHash.Parse(new Secret(input));
+            break;
         case "dpop":
             VerifyProofAsync(input).GetAwaiter().GetResult();
             break;
