@@ -59,14 +59,7 @@ module Udibo
             "[contract:client-service/getuser/returns-associated-user-was-registered]" =>
               ->(store) { store.get_user(store.get("private") || raise)&.id == "owner" }
           }
-          checks.to_h do |tag, check|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              raise "Failed #{id}" unless check.call(yield)
-
-              true
-            end]
-          end
+          checked_cases(checks, &)
         end
 
         # Supply a store containing user "owner" with username "login" and password "pass".
@@ -86,14 +79,7 @@ module Udibo
             "[contract:user-service/getauthenticated/returns-user-username-password-match]" =>
               ->(store) { store.get_authenticated("login", "pass")&.id == "owner" }
           }
-          checks.to_h do |tag, check|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              raise "Failed #{id}" unless check.call(yield)
-
-              true
-            end]
-          end
+          checked_cases(checks, &)
         end
 
         # Check a fresh code store with the supplied registered client and user.

@@ -6,6 +6,10 @@ module Udibo::OAuth2::Testing::Contracts
   def self.client_service: () { () -> Udibo::OAuth2::_ClientService } -> cases
   def self.user_service: () { () -> Udibo::OAuth2::_UserService } -> cases
   def self.authorization_code_service: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_AuthorizationCodeService } -> cases
+  def self.checked_cases: [A] (Hash[String, ^(A) -> bool]) { () -> A } -> cases
+  def self.distinct?: (untyped, untyped) -> bool
+  def self.token_policy: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, ?scope: Udibo::OAuth2::Scope, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_TokenPolicy } -> cases
+  def self.token_generator: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, ?scope: Udibo::OAuth2::Scope, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_TokenGenerator } -> cases
   def self.race: () { () -> bool } -> Array[bool]
   def self.discovery_cache: () { () -> Udibo::OAuth2::_DiscoveryCache } -> cases
   def self.minitest: (untyped, cases) -> void
