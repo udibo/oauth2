@@ -37,6 +37,12 @@ public static class ExchangeContracts
             await using (fixture.Primary.ConfigureAwait(false)) await run(new(fixture, ct)).ConfigureAwait(false);
         });
         return Array.AsReadOnly<ContractCase>([
+            new ContractCase("[contract:code-exchange/revokecode-ignores-presented-verifier-replay]",
+                "RevokeCode ignores the presented verifier — a replay that names a public client, with any verifier, revokes the token exchangeCode saved (revokeCodeChecksVerifier: false)",
+                "C# stores bind a replayed code to the verifier that redeemed it."),
+            new ContractCase("[contract:code-exchange/independent-handles-not-covered]",
+                "Not run across independent handles: a code's survival and single redemption across workers is not covered (no openHandle)",
+                "The C# kit opens independent handles and verifies the committed state after disposal."),
             Case("[contract:code-exchange/claims-code-saves-token-call]",
                 "Claims the code and saves its token in one call, findable by the code",
                 s=>s.ReplayAsync(false,false)),
@@ -81,6 +87,9 @@ public static class ExchangeContracts
             await using (fixture.Primary.ConfigureAwait(false)) await run(new(fixture, ct)).ConfigureAwait(false);
         });
         return Array.AsReadOnly<ContractCase>([
+            new ContractCase("[contract:device-code-exchange/independent-handles-not-covered]",
+                "Not run across independent handles: an authorization's survival and single redemption across workers is not covered (no openHandle)",
+                "The C# kit opens independent handles and verifies the committed state after disposal."),
             Case("[contract:device-code-exchange/claims-authorization-both-codes-saves]",
                 "Claims the authorization by both codes and saves its token in one call",
                 s=>s.WorkersAsync(1,false)),

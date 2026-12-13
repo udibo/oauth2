@@ -79,6 +79,7 @@ jobs:
             dotnet test --no-build -c Release --coverage --coverage-output-format cobertura --report-ctrf --report-ctrf-filename contracts.json
           fi
           python3 scripts/contract-coverage.py --language csharp tests/bin/Release/net10.0/TestResults/contracts.json
+          python3 scripts/test-contract-coverage.py tests/bin/Release/net10.0/TestResults/contracts.json
       - if: matrix.runtime == '10'
         run: python3 scripts/coverage-floor.py tests/bin/Release/net10.0/TestResults/*.cobertura.xml
       - if: runner.os == 'Linux' && matrix.runtime == '10'

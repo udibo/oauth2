@@ -23,6 +23,7 @@ public sealed class DiscoveryCases
     {
         ArgumentNullException.ThrowIfNull(test);
         Assert.Equal(test.Id, test.ToString());
+        if (test.SkipReason is { } reason) Assert.Skip(reason);
         await test.RunAsync(TestContext.Current.CancellationToken);
     }
 
@@ -40,15 +41,20 @@ public sealed class DiscoveryCases
         var expected = Directory.GetFiles(directory, "*.yaml")
             .SelectMany(file => ((YamlSequenceNode)Read(file)["cases"]).Children)
             .ToDictionary(row => row["id"].ToString(), row => row["rule"].ToString(), StringComparer.Ordinal);
-        var pending = (YamlSequenceNode)Read(Path.Combine(directory, "untested", "csharp.yaml"))["ids"];
+        var ledger = Read(Path.Combine(directory, "untested", "csharp.yaml"));
+        var pending = (YamlSequenceNode)ledger["ids"];
+        var profiles = ((YamlSequenceNode)ledger["inapplicable"]).Children.ToDictionary(row => row["id"].ToString(), row => row["reason"].ToString(), StringComparer.Ordinal);
         foreach (var item in pending.Children) Assert.True(expected.Remove(item.ToString()), item.ToString());
         var actual = Fixtures().Select(row => row.Data).DistinctBy(test => test.Id);
         foreach (var test in actual)
         {
             Assert.True(expected.Remove(test.Id, out var rule), test.Id);
             Assert.Equal(rule, test.Rule);
+            profiles.Remove(test.Id, out var reason);
+            Assert.Equal(reason, test.SkipReason);
         }
         Assert.Empty(expected);
+        Assert.Empty(profiles);
     }
 
     private sealed class IndependentCache : IDiscoveryCache
