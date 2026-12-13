@@ -25,5 +25,7 @@ final readonly class DeliveryMessage
         /** Full link if a trusted base URL was configured. */
         #[\SensitiveParameter]
         public ?Secret $url = null,
+        /** Public digest tied to the requesting browser. */
+        public ?string $binding = null,
     ) {}
 }

@@ -339,3 +339,11 @@ and validation. The metadata test evaluates the full condition matrix in
 | A delivery closure accepts a DeliveryMessage containing the stored address, the purpose and a Secret token. A configured baseUrl supplies a Secret URL (rule 14). | A queue adapter can select the template by purpose. Callers must get the base URL from application configuration and the mailbox from the account record. |
 | A reset writes the credential and revokes local sessions atomically. Optional external session revocation follows that commit. | After a failed external revocation the application must retry that operation separately. Reusing a spent reset token is unsafe. Events report the failed step without exception text (rule 8). |
 | Supply a shared mailLimiter across requests. IdentityRateLimiters can override individual flows. | The default in-memory budget lasts as long as one service object. PHP-FPM and multi-worker applications need shared counters. |
+
+## Passwordless sign-in
+
+| PHP decision | Reason |
+| --- | --- |
+| Bind the link with SignInLinkBinding. Store the Secret nonce in the browser and send only its digest with the link. | An absent or mismatched proof leaves a bound link unspent. Returning SignInLinkRefusal preserves the distinction from an expired or unknown link. |
+| IdentityOtpOptions supplies a store, clock and optional settings. EmailOtpService accepts its own limiter for standalone use. | IdentityService charges one shared budget for code requests and verification. Injecting a separately throttled service would double-count requests. The otpStore argument remains available for reset-only applications. |
+| Use a Secret for digits, even for numeric-looking codes, and sample the clock after retiring the previous delivery. | Rule 14 protects the digits in diagnostics. Keeping a string preserves leading zeros. The full lifetime starts at issuance. |

@@ -16,7 +16,7 @@ final readonly class IdentityEvent
         /** Canonical identifier used for this lookup. */
         public ?string $identifier = null,
         /** Classification of a rejected attempt. */
-        public SignInFailureReason|LinkFailureReason|null $reason = null,
+        public SignInFailureReason|LinkFailureReason|SignInCodeFailureReason|null $reason = null,
         /** Whether protection blocked the attempt. */
         public ?bool $enforced = null,
         /** Delay until another attempt is permitted. */

@@ -47,4 +47,20 @@ enum IdentityEventType: string
     case CredentialMintFailed = 'credential_mint.failed';
     /** The application delivery hook failed. */
     case DeliveryFailed = 'delivery.failed';
+    /** Sign-in link requested. */
+    case SignInLinkRequested = 'signin_link.requested';
+    /** Sign-in link rate limited. */
+    case SignInLinkRateLimited = 'signin_link.rate_limited';
+    /** Sign-in link failed. */
+    case SignInLinkFailed = 'signin_link.failed';
+    /** Sign-in link consumed. */
+    case SignInLinkConsumed = 'signin_link.consumed';
+    /** Sign-in code requested. */
+    case SignInCodeRequested = 'signin_code.requested';
+    /** Sign-in code rate limited. */
+    case SignInCodeRateLimited = 'signin_code.rate_limited';
+    /** Sign-in code failed. */
+    case SignInCodeFailed = 'signin_code.failed';
+    /** Sign-in code verified. */
+    case SignInCodeVerified = 'signin_code.verified';
 }

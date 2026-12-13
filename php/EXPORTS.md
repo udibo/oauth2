@@ -356,22 +356,22 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `buildTokenUrl` | Pending |
 | `@udibo/oauth2/identity` | `buildUnlockUrl` | Pending |
 | `@udibo/oauth2/identity` | `buildVerificationUrl` | Pending |
-| `@udibo/oauth2/identity` | `CodeDeliveryHook` | Pending |
-| `@udibo/oauth2/identity` | `CodeDeliveryMessage` | Pending |
+| `@udibo/oauth2/identity` | `CodeDeliveryHook` | `Identity\IdentityService::__construct` |
+| `@udibo/oauth2/identity` | `CodeDeliveryMessage` | `Identity\CodeDeliveryMessage` |
 | `@udibo/oauth2/identity` | `DeliveryHook` | `Identity\IdentityService::__construct` |
 | `@udibo/oauth2/identity` | `DeliveryHooks` | Pending |
 | `@udibo/oauth2/identity` | `DeliveryMessage` | `Identity\DeliveryMessage` |
-| `@udibo/oauth2/identity` | `createSignInLinkBinding` | Pending |
-| `@udibo/oauth2/identity` | `SIGN_IN_LINK_BINDING_PARAM` | Pending |
-| `@udibo/oauth2/identity` | `SignInLinkBinding` | Pending |
-| `@udibo/oauth2/identity` | `verifySignInLinkBinding` | Pending |
+| `@udibo/oauth2/identity` | `createSignInLinkBinding` | `Identity\SignInLinkBinding::create` |
+| `@udibo/oauth2/identity` | `SIGN_IN_LINK_BINDING_PARAM` | `Identity\SignInLinkBinding::PARAM` |
+| `@udibo/oauth2/identity` | `SignInLinkBinding` | `Identity\SignInLinkBinding` |
+| `@udibo/oauth2/identity` | `verifySignInLinkBinding` | `Identity\SignInLinkBinding::verify` |
 | `@udibo/oauth2/identity` | `isRecentlyAuthenticated` | Pending |
 | `@udibo/oauth2/identity` | `ListableSessionService` | `Identity\ListableSessionServiceInterface` |
 | `@udibo/oauth2/identity` | `RevocableSessionService` | `Identity\RevocableSessionServiceInterface` |
 | `@udibo/oauth2/identity` | `SessionSummary` | `Identity\SessionSummary` |
 | `@udibo/oauth2/identity` | `supportsSessionListing` | Pending |
-| `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | Pending |
-| `@udibo/oauth2/identity` | `ConsumeSignInLinkResult` | Pending |
+| `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | `Identity\IdentityService::consumeSignInLink` |
+| `@udibo/oauth2/identity` | `ConsumeSignInLinkResult` | `Identity\SignInLinkConsumed or Identity\SignInLinkRefusal` |
 | `@udibo/oauth2/identity` | `IdentityRateLimiters` | `Identity\IdentityRateLimiters` |
 | `@udibo/oauth2/identity` | `IdentityService` | `Identity\IdentityService` |
 | `@udibo/oauth2/identity` | `IdentityServiceOptions` | `Identity\IdentityService::__construct` |
@@ -381,16 +381,16 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `UnlockAccountResult` | `Identity\AccountUnlocked or Identity\UnlockRefusal` |
 | `@udibo/oauth2/identity` | `VerifyEmailInput` | `Identity\IdentityService::verifyEmail` |
 | `@udibo/oauth2/identity` | `VerifyEmailResult` | `Identity\EmailVerified or Identity\LinkRefusal` |
-| `@udibo/oauth2/identity` | `VerifySignInCodeResult` | Pending |
-| `@udibo/oauth2/identity` | `EmailOtpService` | Pending |
-| `@udibo/oauth2/identity` | `EmailOtpServiceOptions` | Pending |
+| `@udibo/oauth2/identity` | `VerifySignInCodeResult` | `Identity\SignInCodeVerified` |
+| `@udibo/oauth2/identity` | `EmailOtpService` | `Identity\EmailOtpService` |
+| `@udibo/oauth2/identity` | `EmailOtpServiceOptions` | `Identity\EmailOtpService::__construct` |
 | `@udibo/oauth2/identity` | `MemoryOtpStore` | `Store\MemoryOtpStore` |
 | `@udibo/oauth2/identity` | `OtpRecord` | `Store\OtpRecord` |
 | `@udibo/oauth2/identity` | `OtpStore` | `Store\OtpStoreInterface` |
-| `@udibo/oauth2/identity` | `RequestedOtp` | Pending |
-| `@udibo/oauth2/identity` | `RequestOtpOptions` | Pending |
-| `@udibo/oauth2/identity` | `VerifyOtpOptions` | Pending |
-| `@udibo/oauth2/identity` | `VerifyOtpResult` | Pending |
+| `@udibo/oauth2/identity` | `RequestedOtp` | `Identity\RequestedOtp` |
+| `@udibo/oauth2/identity` | `RequestOtpOptions` | `Identity\EmailOtpService::request` |
+| `@udibo/oauth2/identity` | `VerifyOtpOptions` | `Identity\EmailOtpService::verify` |
+| `@udibo/oauth2/identity` | `VerifyOtpResult` | `Identity\VerifyOtpResult` |
 | `@udibo/oauth2/identity` | `DefaultAccountLockout` | `Identity\DefaultAccountLockout` |
 | `@udibo/oauth2/identity` | `AccountLockout` | `Identity\AccountLockoutInterface` |
 | `@udibo/oauth2/identity` | `AccountLockoutOptions` | `Identity\DefaultAccountLockout::__construct` |
@@ -402,7 +402,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `MemoryLockoutStoreOptions` | `Store\MemoryLockoutStore::__construct` |
 | `@udibo/oauth2/identity` | `IdentityEvent` | `Identity\IdentityEvent` |
 | `@udibo/oauth2/identity` | `IdentityEventHook` | `Identity\IdentityService::__construct` |
-| `@udibo/oauth2/identity` | `SignInCodeFailureReason` | Pending |
+| `@udibo/oauth2/identity` | `SignInCodeFailureReason` | `Identity\SignInCodeFailureReason` |
 | `@udibo/oauth2/identity` | `SignInFailureReason` | `Identity\SignInFailureReason` |
 | `@udibo/oauth2/identity` | `IdentityError` | `Identity\IdentityError` |
 | `@udibo/oauth2/identity` | `IdentityErrorCode` | `Identity\IdentityErrorCode` |
