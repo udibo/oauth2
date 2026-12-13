@@ -62,3 +62,12 @@ tests, before it accepts the report.
 
 Run `vendor/bin/phpunit --log-junit /tmp/php-results.xml` and
 `php scripts/contract-results.php /tmp/php-results.xml` from `php/`.
+
+### Test your integration with Udibo
+
+Use \`FakeTenant\` as the PSR-18 transport in tests. Provide the same issuer URL
+your application uses in its test configuration, a PSR-17 factory and a clock.
+Use \`addApplication\` to register your callback, \`addUser\` to seed a profile,
+and \`signInAs\` to choose who signs in. Send the browser request to the
+fixture and pass its Location header to \`DirectClient::callback\`. For API
+tests, \`issueAccessToken\` supplies a credential without a browser session.

@@ -59,6 +59,8 @@ jobs:
       - run: composer audit
       - name: Check native migration providers
         run: php -r 'FFI::cdef("", "libargon2.so.1"); FFI::cdef("", "libcrypto.so.3");'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: typescript
       - run: vendor/bin/phpunit --log-junit /tmp/php-results.xml --coverage-clover coverage.xml
         env:
           XDEBUG_MODE: coverage
