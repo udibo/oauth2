@@ -28,3 +28,244 @@ target API. See [the package status](README.md) for availability.
 No behavior has been certified. Rule 26 requires an issue and ledger entry for
 each observable gap. Unsupported algorithm cases must record the capabilities
 of the runtime used in CI. A milestone closes only after its checks run.
+
+## Implementation notes
+
+- Rule 14. Secret captures a SensitiveParameterValue inside a fresh closure.
+  PHP object equality then cannot compare the stored strings. Generic encoders
+  see the redacted value. Only matches() compares presented bytes.
+- Rule 15. The IDNA check uses symfony/polyfill-intl-idn for UTS 46 when
+  ext-intl is absent. PHP's URL parser alone accepts malformed ACE labels.
+  The standard filter extension validates IPv6 literals. PSR dependencies
+  enter the runtime manifest with the components that first consume them.
+- Rules 17 and 24. React HTTP and Nyholm PSR-7 are development dependencies.
+  The SQLite harness uses a temporary database and a new handler per request.
+  The PHP built-in server receives only the database location from its parent.
+- Rule 26. Open work is tracked by the [scenario ledger](../conformance/expected-failures/php.json),
+  [store inventory](../conformance/contracts/untested/php.yaml) and [vector inventory](VECTORS.md).
+  The no-redirect assertion for unregistered logout URLs holds even before the
+  logout endpoint is implemented. Full logout behavior remains under #678.
+- Rules 14 and 23. Signing keys use OpenSSL handles. Import validates RSA
+  private integer relationships with brick/math because OpenSSL can silently
+  fall back to a full exponentiation when CRT parameters are inconsistent.
+  Arbitrary precision arithmetic is confined to key import. PSS verification
+  checks RFC 8017 encoding and an exact digest-length salt after OpenSSL's
+  public operation. Issuance supports ES256, RS256 and RFC 9964 ML-DSA.
+- Rules 13 and 23. TOTP verification reads the clock once and returns the
+  newest matching step. The caller must commit the step or consume a matched
+  recovery code atomically. A match alone cannot authorize a session.
+- Rule 26, [#670](https://github.com/udibo/oauth2/issues/670). ML-DSA keys
+  require PHP 8.4 and OpenSSL 3.5 or newer for digest-free signing. Older
+  runtimes reject them at construction. Argon2id uses sodium. Legacy Argon2i support depends on the PHP
+  password provider. Argon2d and PHC scrypt records fail closed pending
+  suitable backends. The legacy vector file remains partial.
+- Rules 13 and 20. The replay store takes DateTimeImmutable wall-clock
+  expiries. Rate windows are elapsed milliseconds on a monotonic timeline.
+  Every worker must use the same origin for counter reads and pruning.
+  Wall-clock cleanup cannot expire a live rate window.
+- Rule 20. Reusable PHPUnit traits live under Testing\Contract. Fibers
+  exercise synchronous single-worker stores. Each database contender opens
+  its own connection in a child process before waiting for the parent's
+  start signal. Schema installation is explicit. The MySQL adapter verifies
+  InnoDB because a nontransactional table cannot enforce exclusive claims.
+- Rules 5, 6 and 10. ClientInterface exposes one immutable registration so an
+  application can use ClientRegistration directly or provide its own client.
+  Snapshot PHP array elements individually to sever references to the caller.
+  Policies return ScopeDecision::Accept, ScopeDecision::Reject or a concrete
+  Scope. A concrete empty scope remains distinct from accepting an absent one.
+- Rules 14 and 24. OpaqueTokenGenerator takes an instance of CryptoSafeEngine.
+  Application code can replace TokenGeneratorInterface without making a
+  predictable random engine a valid production setting.
+- Rules 5 and 14. The client and user services accept application-defined
+  model types. Reference PDO adapters use ClientRegistration and User, with
+  distinct client modes and one unique subject key across both directories.
+  Paired memory services reserve client subjects in the user directory.
+  Custom user directories must keep their subjects disjoint from client IDs.
+  Store high-entropy client secrets as SHA-256 digests and user passwords
+  as Argon2id hashes. A public client has no issued credential.
+- Rules 5, 13, 14 and 20. RefreshToken composes a Token so access-only
+  callers never receive a refresh credential. A refresh lookup cannot
+  reconstruct the original access secret from its digest. Its empty Secret
+  cannot authenticate. Both stores persist StoredToken snapshots with
+  SHA-256 credential digests, then resolve current principals on reads.
+  Replay grace accepts fractional seconds and compares milliseconds.
+- Rule 26. Install schema/tokens.sql once. Give each PDO token store a
+  dedicated exception-mode connection. The family lock, parent claim and
+  successor insert share a transaction. SQLite serializes writers. Other
+  engines can abort a transaction on conflicting lock orders, so the
+  adapter retries serialization conflicts up to three times. A spent
+  parent retains its family for later code replay, including when the
+  successor introduced the family. Use DurableTokenStoreContract with
+  independent handles and an insert fault fixture for persistent stores.
+- Rules 12 and 14. AuthRequestRecord uses Absent::Value, null and an integer
+  for the three max_age states. Only explicit false for scopeForwarded lifts
+  the callback scope check. StoredAuthRequestRecord wraps its JSON document
+  in Secret because the document contains the PKCE verifier and can carry
+  a session credential.
+- Rules 13, 20 and 24. Use a private pending request store for each client
+  and browser session. For PDO, install schema/auth-requests.sql and pass
+  a stable private owner ID and a separate 32-byte key. XChaCha20-Poly1305
+  binds the encrypted document to the owner and state digests. One lock
+  per owner serializes claims and insertion order across workers. The
+  default cap is 1000. Null disables the selected cap or pruning interval.
+  Pruning runs on writes. The callback still checks age against its clock.
+- Rules 5, 8, 13 and 14. Call authorizationCodes() on the reference token
+  store to create its paired code service. The PHP adapters share a single
+  transaction boundary so a failed token insert leaves the code usable.
+  The default lifetime is 600 seconds. The caller validates expiry.
+  PDO installations also need schema/codes.sql.
+- PHP uses the closed return union Exchanged, Claimed or Refused. The
+  reference stores only issue or report an unavailable code. A custom
+  adapter can return Refused with its OAuth2Error or throw. The grant
+  classifies the outer error as specified by spec/exchange.yaml.
+  Exchange uses the presented code digest for the claim and replay index.
+  Grant-level replay and held-claim cases are still pending under #671.
+- Rules 12, 13 and 14. The paired devices() service uses the defaults in
+  spec/defaults.yaml. Install schema/devices.sql for PDO. The two factories
+  on DeviceAuthorizationKey accept strings and immediately wrap the code.
+  A lookup only recovers the code presented by the caller. The other Secret
+  is empty. Approval with a null scope keeps the requested scope, matching
+  the shared optional-field rule. Pass an empty Scope to grant no scopes.
+  Decisions check expiry under the row lock, including on a database retry.
+  A committed decision stays final if a principal disappears during the
+  subsequent read. The grant checks approval and expiry before exchange.
+- Rule 24. The injected cryptographic engine generates both credentials.
+  User codes sample the reference alphabet uniformly in two groups of four.
+  The device credential is a UUIDv4. Store only SHA-256 digests of both.
+- Rules 13 and 20. Account locks expose DateTimeImmutable deadlines and
+  integer millisecond durations. The reference clock saturates an unbounded
+  duration at PHP_INT_MAX milliseconds. Install schema/lockout.sql for PDO.
+  A dedicated connection reserves each attempt under a row lock. Release
+  an attempt when its credential was never checked, and reset on success.
+  The bounded memory store keeps active locks beyond the idle lifetime.
+- Rule 26. The identity runner currently exercises the lockout operations
+  under PHPUnit and both live harness modes. The sign-in fault case still
+  needs the password sign-in implementation. The SQLite harness snapshots
+  only the test fixture inside its private database. It never accepts a
+  serialized fixture from the request body.
+- Rules 14 and 20. The OTP store supports overlapping deliveries. It orders
+  records by creation time and then insertion order. A successful claim
+  retires active codes for the pair through that creation time. Use
+  schema/otp.sql for the PDO store. Code hashes are wrapped in Secret
+  because the input space of a numeric code is small. A record ID must
+  be unique. Both stores reject accidental reuse and keep inactive records
+  for overlapping attempt counters. Applications should remove old records
+  after no verification request can still refer to them.
+- Rules 14 and 20. The MFA store wraps seeds in Secret. Recovery digests
+  use the string form returned by RecoveryCode::hash, with sensitive
+  parameters and redaction inside the store. Use schema/mfa.sql with a
+  dedicated connection and a separate 32-byte key shared across workers.
+  XChaCha20-Poly1305 binds the encrypted state to its user. Each write
+  takes the user's lock before reading the current state, including on
+  first enrollment. MySQL writes exceeding the TEXT limit fail before
+  an update so permissive SQL modes cannot truncate the ciphertext.
+- Rules 13 and 20. Passkey stores retain binary COSE keys, immutable
+  timestamps and browser hints. Lists use oldest creation time first,
+  with insertion order for ties, following the shared contract and Python.
+  Install schema/passkeys.sql for PDO. A per-owner lock enforces the cap
+  and a global primary key covers credentials across relying parties.
+  A revision makes updates observable even when a synced credential
+  reports zero twice at the same instant. The caller verifies assertions
+  and counter policy before the store compares the previous count.
+  The PDO adapter retries the entire rolled-back registration up to three
+  times on serialization conflicts, deadlocks and MariaDB error 1020.
+- Rules 13, 14 and 20. Applications implement RevocableSessionServiceInterface
+  and optionally ListableSessionServiceInterface. Use instanceof for listing
+  support. SessionSummary contains a non-secret record ID and UTF-8 display
+  fields. Omit undecodable browser hints. The reference registries store a
+  fixed activity snapshot and fixed absolute and idle deadlines at registration.
+  Install schema/identity-sessions.sql for PDO. Never reuse a record ID.
+  Authenticate each request separately and consult isLive with the authenticated
+  owner and record ID before accepting the session. Implement the interfaces
+  on your own authority for rolling session lifetimes.
+- Rules 8, 13, 14 and 20. IdentityUserStoreInterface is generic over an
+  application's IdentityUserInterface. Reference registration accepts
+  login (falling back to username and then identifier) and email. Blank
+  keys are refused. Keys match exactly, including case, after the calling
+  service's normalization. Both fields share a unique namespace to prevent
+  ambiguous sign-in. Extra profile fields are ignored. An email change
+  resets verification. The store binds a mailed link to the exact address.
+- PasswordCredential retains digest, salt and optional PasswordHashParams.
+  An imported hash is a Secret. Pass it as the legacyCredential argument
+  to replaceCredential when migrating. Credential checks compare bytes
+  with hash_equals. The nullable native expectation distinguishes a first
+  upgrade from rehashing a native password. Reads must use the primary.
+- Install schema/identity-users.sql and schema/identity-sessions.sql in
+  the same database. Supply one dedicated 32-byte identity encryption key
+  across workers. XChaCha20-Poly1305 binds each password record to its
+  account and column. A reset replaces the native password, drops the
+  foreign hash and revokes all live sessions in one transaction. The
+  memory adapter stages credential changes privately until revocation
+  succeeds. Use the same session registry to check every signed-in request.
+- IdentityError uses an IdentityErrorCode enum because PHP reserves the
+  exception code for an integer. Its integer code is the HTTP status.
+  Inspect the enum at the handler and expose only its wire value. Only
+  rate_limited carries a retryAfterMs value and it must be positive.
+- Rules 13 and 18. DiscoveryCacheInterface accepts a synchronous loader
+  returning validated public metadata. DiscoveryCacheEntry snapshots a
+  JSON object and returns a detached copy. A null deadline represents an
+  unbounded lifetime. The default memory cache holds 100 issuers for one
+  hour. PSR-16 stores the exact deadline alongside the document because
+  backends round lifetimes to seconds. Use separate namespaces for
+  different trust boundaries and never mix test and live transports.
+- The memory and PSR-16 caches allow independent concurrent loads. To
+  collapse overlapping loads within a fiber worker, install
+  revolt/event-loop and pass that worker's driver to CoalescingDiscoveryCache.
+  The explicit driver lets the scheduler wake each waiting fiber without a
+  global loop. An interrupted wait leaves the owner and other waiters alone.
+  Use IndependentDiscoveryCacheContract or CoalescingDiscoveryCacheContract
+  to test the appropriate mode. Both include DiscoveryCacheContract.
+- Rules 13, 14 and 20. TokenFlowRecord accepts a token digest and snapshots
+  the complete optional data object. A lookup includes expired and spent
+  links. The service checks purpose and expiry before a conditional claim.
+  Use a fresh digest for each issued link. Saving the same hash replaces
+  the whole record, as in the TypeScript store.
+- Install schema/token-flows.sql for PDO. The shared 32-byte key seals
+  each record including its subject, purpose, digest, expiry and binding.
+  A pair lock serializes invalidation and replacement. Set a retention
+  window long enough to report expired and consumed links. After that
+  window prune udibo_flow_tokens by expires_ms using an application-clock
+  cutoff. That column is a cleanup hint. Enforcement uses the sealed expiry.
+  During offline maintenance remove udibo_flow_pairs rows with no remaining
+  records. Keep those locks in place while writers are active.
+
+## Direct client
+
+- Rules 13, 14 and 24. Pass a PSR-18 transport and PSR-17 factories to
+  ClientHttp. Configure the transport to refuse redirects and bound DNS,
+  connect, read and total request time. PSR-18 cannot interrupt a blocked
+  call. The client also checks elapsed monotonic time after sending and
+  while reading bounded JSON. With private networking disabled, a transport
+  must implement NetworkGuardInterface and pin the actual dial address.
+- Rules 8 and 15. DirectClient accepts a PSR-20 clock, an atomic pending
+  request store scoped to the initiating session and an optional discovery
+  cache. A separate trusted PSR-16 cache may retain verified public signing
+  keys for five minutes. Isolate both caches by transport policy. ID tokens
+  use the issuer's RS256 or ES256 keys and the shared 120-second tolerance.
+  Device polling accepts an absolute deadline and a cancellable wait callback.
+- Rule 14. Pass TokenBundle explicitly and persist the replacement returned
+  by refresh or ProtectedResponse. If resource I/O fails after rotation,
+  RefreshedRequestException carries the replacement. Keep the DPoP key with
+  the credentials. Automatic retries require a seekable request body.
+  Client instances contain no process-wide session or token singleton.
+- In the conformance suite, a separate peer process serves cross pairings
+  so a synchronous client never waits on its own blocked event loop.
+
+## Resource server
+
+- Rules 5 and 16. A ResourceServer accepts a typed token reader or a
+  request resolver returning ResourceContext. A fixed origin and a resolver
+  cannot be supplied together. Use the application callbacks on TokenProjection
+  when the issuer maps its subjects differently from the standard projection,
+  which treats a subject equal to the client identifier as a machine.
+- Rules 7, 8 and 25. PSR-15 middleware attaches AuthenticatedContext under its
+  class name. It catches authentication failures only. The default response
+  uses OAuth JSON. Select problemDetails for RFC 9457. The PSR-3 logger gets
+  the exception class without request data or traces. DPoP challenge failures
+  at the resource use 401. The token endpoint retains the registered 400.
+- Rules 13, 14 and 24. Configure a five-second transport timeout for key
+  retrieval. Readers keep public keys per instance. The refresh interval
+  limits unknown-key requests, and failed fetches never reset the stale
+  deadline. Token bodies need a seekable PSR stream for form authentication
+  so downstream code sees the original cursor. Use an Authorization header
+  with streaming uploads. An invalid header never falls back to a body token.

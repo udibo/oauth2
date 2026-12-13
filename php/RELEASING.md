@@ -1,0 +1,35 @@
+# PHP release readiness
+
+Publication is disabled. The owner must first release udibo/http-error, then
+replace the path repository and dev-main dependency with the released version,
+refresh the lock and verify the clean consumer without the local checkout.
+The release workflow refuses a development path dependency.
+
+## Owner setup
+
+1. Create the read-only udibo/oauth2-php mirror, and separate mirrors for each
+   framework adapter when it ships. Set PHP_MIRROR_TOKEN to a mirror-only
+   contents-write credential in a protected php-release environment restricted
+   to main and php/v* tags. Allow the source workflow to commit and tag main.
+2. Claim the udibo vendor on Packagist and connect the mirror for automatic
+   GitHub updates. Packagist reads plain mirror tags directly. No registry
+   upload credential is needed.
+3. Configure phpDocumentor on version tags, host its output on the project's
+   documentation site and register the URL in docs/languages.json. Verify the
+   first php Codecov upload with CODECOV_TOKEN.
+4. Review the parity ledgers, independent security and design reviews, and
+   the checklist on #664. Only the owner sets PHP_RELEASE_ENABLED to true.
+
+## Automation
+
+Run python3 php/scripts/release.py --dry-run and bash php/scripts/split.sh
+from the repository root. The latter checks a temporary bare mirror. Composer
+infers the package version from the plain mirror tag. extra.release-version
+records a prepared release without overriding that inference.
+
+On a successful main build, conventional commits affecting shipped files
+choose the next release. Features and pre-1.0 breaking changes bump minor.
+Fixes, dependency updates, performance changes and reverts bump patch.
+A prepared higher version, changelog and skill pin take precedence. The
+workflow commits the release, tags php/vX.Y.Z, splits history and creates
+a GitHub release. Never publish or push release tags by hand.
