@@ -10,5 +10,6 @@ Gem::Specification.new do |spec|
   spec.required_ruby_version = ">= 3.4"
   spec.metadata["rubygems_mfa_required"] = "true"
   spec.files = Dir["lib/**/*.rb", "lib/**/*.json", "sig/**/*.rbs", "LICENSE"]
+  spec.add_dependency "simpleidn", "~> 0.3.0"
   spec.add_dependency "udibo-http_error", "~> 0.0.0"
 end

@@ -1,0 +1,11 @@
+module BCrypt
+  class Password
+    def initialize: (String) -> void
+    def is_password?: (String) -> bool
+  end
+end
+module Argon2
+  class Password
+    def self.verify_password: (String, String) -> bool
+  end
+end

@@ -1,0 +1,345 @@
+# frozen_string_literal: true
+
+module Udibo
+  module OAuth2
+    # Serve same-origin browser routes with server-side OAuth credentials.
+    class Bff
+      CONFIG = PROTOCOL.fetch("bff")
+      Session = Data.define(:client, :user, :sub, :sid, :created, :lock)
+      ERRORS = %w[invalid_request unauthorized_client access_denied unsupported_response_type invalid_scope
+                  server_error temporarily_unavailable login_required consent_required interaction_required
+                  account_selection_required request_not_supported request_uri_not_supported invalid_target].freeze
+      HOP = %w[connection keep-alive proxy-authenticate proxy-authorization te trailer transfer-encoding upgrade
+               host content-length cookie set-cookie authorization dpop x-csrf forwarded via].freeze
+      private_constant :CONFIG, :Session, :ERRORS, :HOP
+
+      # Use a fixed public origin for callback URLs, cookie keys and logout checks.
+      # @example
+      #   Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
+      def initialize(origin:, issuer:, client_id:, client_secret: nil, scope: nil, api_upstream: nil, api_prefix: "/api",
+                     default_return_to: "/", refresh_skew_seconds: 60,
+                     rp_initiated_logout: CONFIG.fetch("rp_initiated_logout"),
+                     secure: true, same_site: CONFIG.fetch("session_cookie_same_site"),
+                     csrf: CONFIG.fetch("csrf_enabled"), cookie_secret: nil,
+                     backchannel_logout: nil, resolve_user: nil, clock: Clock.new, transport: nil,
+                     allow_insecure_endpoints: false)
+        uri = URI.parse(origin)
+        unless uri.is_a?(URI::HTTP) && uri.hostname && !uri.userinfo && !uri.query && !uri.fragment &&
+               uri.path.to_s.empty? && (allow_insecure_endpoints || uri.scheme == "https")
+          raise ArgumentError, "invalid BFF origin"
+        end
+        raise ArgumentError, "invalid return path" unless Browser.local_path?(default_return_to)
+        raise ArgumentError, "invalid prefix" unless Browser.local_path?(api_prefix)
+        raise ArgumentError, "invalid SameSite" unless %w[Strict Lax None].include?(same_site)
+        raise ArgumentError, "cookie secret needs 32 bytes" if cookie_secret && cookie_secret.expose.bytesize < 32
+        raise ArgumentError, "backchannel logout requires server sessions" if cookie_secret && backchannel_logout
+
+        unless [secure, csrf, rp_initiated_logout].all? { |v| [true, false].include?(v) }
+          raise ArgumentError, "invalid browser policy"
+        end
+        raise ArgumentError, "invalid refresh skew" unless refresh_skew_seconds.is_a?(Integer) && refresh_skew_seconds >= 0
+
+        @clock = clock
+        @origin = origin.dup.freeze
+        @prefix = api_prefix.delete_suffix("/").freeze
+        @upstream = api_upstream&.dup&.freeze
+        @default = default_return_to.dup.freeze
+        @scope = scope&.dup&.freeze
+        @secure = secure
+        @site = same_site.dup.freeze
+        @csrf = csrf
+        @skew = refresh_skew_seconds
+        @rp = rp_initiated_logout
+        @resolver = resolve_user
+        @back = backchannel_logout&.dup&.freeze
+        @replay = MemoryDpopReplayStore.new(clock: clock, max_entries: 50_000)
+        @cookies = BrowserCookies.new(cookie_secret, "#{origin}:#{issuer}:#{client_id}", clock) if cookie_secret
+        @lock = Mutex.new
+        @sessions = {}
+        @pending = {}
+        @issuer = issuer.dup.freeze
+        @client_id = client_id.dup.freeze
+        @settings = { client_secret: client_secret,
+                      clock: clock, allow_insecure_endpoints: allow_insecure_endpoints,
+                      transport: transport || NetHttpTransport.new,
+                      discovery_cache: MemoryDiscoveryCache.new(clock: clock),
+                      redirect_uri: origin + CONFIG.fetch("callback_path") }.freeze
+        @verifier = new_client
+      end
+
+      # Keep browser sessions, pending requests and keys out of logs.
+      # @example
+      #   Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web").inspect
+      def inspect
+        "#<Udibo::OAuth2::Bff>"
+      end
+
+      # Route a browser request. Unknown paths return 404.
+      # @example
+      #   app = Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
+      #   app.call(Udibo::OAuth2::Request.new(method: "GET", url: "https://app.example/auth/session"))
+      def call(request)
+        target = URI.parse(request.url)
+        path = target.path.to_s
+        params = if [CONFIG.fetch("login_path"), CONFIG.fetch("callback_path"), CONFIG.fetch("logout_path")].include?(path)
+                   HttpBoundary.parameters(target.query.to_s)
+                 else
+                   {} # : parameters
+                 end
+        header = request.values("cookie").join("; ")
+        id = Browser.cookie(header, cookie_name("session"))
+        pending = Browser.cookie(header, cookie_name("login_state"))
+        return login(params, pending) if path == CONFIG.fetch("login_path") && request.method == "GET"
+        return callback(request, params, pending, id) if path == CONFIG.fetch("callback_path") && request.method == "GET"
+        return backchannel(request) if path == CONFIG.fetch("backchannel_path") && @back && request.method == "POST"
+
+        logout = path == CONFIG.fetch("logout_path") && %w[POST GET].include?(request.method)
+        session_route = path == CONFIG.fetch("session_path") && request.method == "GET"
+        proxy = @upstream && (path == @prefix || path.start_with?("#{@prefix}/"))
+        return Response.new(status: 404) unless logout || session_route || proxy
+
+        missing = !id.to_s.empty? && request.header(CONFIG.fetch("csrf_header")).to_s.empty?
+        if @csrf && (logout && request.method == "GET" ? !same_origin?(request) : missing)
+          return HttpBoundary.json({ "error" => "csrf_validation_failed" }, status: 403)
+        end
+
+        session = lookup(id)
+        return sign_out(request, params, id, session) if logout
+        return session_info(session) if session_route
+        return signed_out unless session
+
+        forward(request, id, session)
+      rescue URI::InvalidURIError, ArgumentError
+        invalid
+      rescue StandardError => e
+        HttpBoundary.failure(e, format: :problem_details)
+      end
+
+      private
+
+      def new_client
+        BrowserClient.new(issuer: @issuer, client_id: @client_id, **@settings)
+      end
+
+      def invalid
+        HttpBoundary.json({ "error" => "invalid_request" }, status: 400)
+      end
+
+      def cookie_name(kind)
+        name = CONFIG.fetch("#{kind}_cookie")
+        @secure ? name : name.delete_prefix("__Host-")
+      end
+
+      def cookie(kind, value, ttl)
+        attrs = ["#{cookie_name(kind)}=#{value}", "Path=/", "Max-Age=#{ttl}", "HttpOnly",
+                 "SameSite=#{kind == 'session' ? @site : CONFIG.fetch('login_state_cookie_same_site')}"]
+        attrs << "Secure" if @secure
+        ["set-cookie", attrs.join("; ")]
+      end
+
+      def redirect(target, cookies, status: 302)
+        # @type var fields: headers
+        fields = [["location", target], %w[cache-control no-store]]
+        Response.new(status: status, headers: fields + cookies)
+      end
+
+      def return_to(params)
+        path = params["return_to"]
+        Browser.local_path?(path) ? path : @default
+      end
+
+      def login(params, key)
+        client = new_client
+        url, state, record = client.begin_login(@scope, return_to(params))
+        if @cookies
+          records = @cookies.pending(key)
+          records[state] = record
+          key = @cookies.seal_pending(records)
+        else
+          @lock.synchronize do
+            key = SecureRandom.urlsafe_base64(32) unless key && @pending.key?(key)
+            @pending.shift while @pending.length >= 10_000 && !@pending.key?(key)
+            records = (@pending[key.to_s] ||= {})
+            record["codeVerifier"] = Secret.new(record.fetch("codeVerifier"))
+            records.shift while records.length >= 100
+            records[state] = record
+          end
+        end
+        redirect(url, [cookie("login_state", key, 600)])
+      end
+
+      def consume(key, state)
+        return unless key && state && !state.empty?
+
+        if @cookies
+          records = @cookies.pending(key)
+          row = records.delete(state)
+          return unless row && @replay.spend("state:#{state}", expires_at: @clock.now + 600)
+
+          return [row, records.empty? ? "" : @cookies.seal_pending(records)]
+        end
+        @lock.synchronize do
+          records = @pending[key]
+          row = records&.delete(state)
+          return unless row
+
+          row["codeVerifier"] = row.fetch("codeVerifier").expose
+          @pending.delete(key) if records.empty?
+          [row, records.empty? ? "" : key]
+        end
+      end
+
+      def callback(request, params, key, old_id)
+        state = params["state"]
+        record, remaining = consume(key, state)
+        return invalid unless record && remaining
+        return invalid if params.key?("iss") && params["iss"] != @issuer
+
+        if params.key?("error")
+          code = params["error"]
+          return invalid unless ERRORS.include?(code)
+
+          return HttpBoundary.json({ "error" => code }, status: 400)
+        end
+        client = new_client
+        claims = client.complete(request.url, state, record)
+        user = @resolver ? @resolver.call(claims) : claims
+        session = Session.new(client, user, claims["sub"], claims["sid"], @clock.now, Mutex.new)
+        id = save(session, old_id)
+        redirect(@origin + record.fetch("returnTo", @default),
+                 [cookie("login_state", remaining, remaining.empty? ? 0 : 600), cookie("session", id, 1_209_600)])
+      rescue Error => e
+        return invalid unless e.upstream? && e.code == "invalid_grant"
+
+        HttpBoundary.json({ "error" => e.code }, status: 400)
+      rescue TransportError, ArgumentError
+        invalid
+      end
+
+      def save(session, old_id)
+        if @cookies
+          data = session.client.stored.merge("createdAt" => (session.created.to_r * 1000).floor,
+                                             "user" => session.user, "sid" => session.sid).compact
+          return @cookies.seal_session(data)
+        end
+        id = SecureRandom.urlsafe_base64(32)
+        @lock.synchronize do
+          @sessions.delete(old_id)
+          @sessions.shift while @sessions.length >= 10_000
+          @sessions[id] = session
+        end
+        id
+      end
+
+      def lookup(id)
+        return if id.to_s.empty?
+
+        if @cookies
+          data = @cookies.session(id)
+          return unless data
+
+          client = new_client.restore(data)
+          return Session.new(client, data["user"], data["sub"], data["sid"],
+                             Time.at(Rational(data.fetch("createdAt"), 1000)), Mutex.new)
+        end
+        @lock.synchronize do
+          session = @sessions[id]
+          @sessions.delete(id) if session && session.created + 1_209_600 <= @clock.now
+          @sessions[id]
+        end
+      end
+
+      def session_info(session)
+        result = { "isAuthenticated" => !session.nil?, "user" => session&.user }
+        expires = session&.client&.remaining
+        result["sessionExpiresIn"] = [expires, 0].max if expires
+        HttpBoundary.json(result)
+      end
+
+      def same_origin?(request)
+        site = request.header("sec-fetch-site")
+        return %w[same-origin none].include?(site) if site
+
+        origin = request.header("origin")
+        return origin == @origin if origin
+
+        request.header("referer").to_s.start_with?("#{@origin}/")
+      end
+
+      def sign_out(request, params, id, session)
+        target = @origin + return_to(params)
+        @lock.synchronize { @sessions.delete(id) }
+        target = session.lock.synchronize { session.client.sign_out(target, @rp) } if session
+        redirect(target, [cookie("session", "", 0)], status: request.method == "POST" ? 303 : 302)
+      end
+
+      def signed_out
+        HttpBoundary.json({ "error" => "invalid_token" }, status: 401, headers: [cookie("session", "", 0)])
+      end
+
+      def backchannel(request)
+        params = HttpBoundary.form(request, @back.fetch("max_body_bytes", 65_536))
+        claims = @verifier.logout_claims(params.fetch("logout_token"))
+        return invalid unless claims
+
+        sub, sid = claims.values_at("sub", "sid")
+        return invalid if !sub && !sid
+        return invalid unless [sub, sid].compact.all? { |v| v.is_a?(String) && !v.empty? }
+
+        if @back["replay"]
+          jti = claims["jti"]
+          return invalid unless jti.is_a?(String) && !jti.empty? && @replay.spend("logout:#{jti}",
+                                                                                  expires_at: Time.at(claims.fetch("exp")))
+        end
+        @lock.synchronize do
+          @sessions.delete_if do |_, session|
+            sid && session.sid ? sid == session.sid : sub && sub == session.sub
+          end
+        end
+        HttpBoundary.json({})
+      rescue StandardError
+        invalid
+      end
+
+      def filtered(message)
+        names = message.values("connection").join(",").downcase.split(",").map(&:strip)
+        message.headers.reject { |name, _| HOP.include?(name) || names.include?(name) || name.start_with?("x-forwarded-") }
+      end
+
+      def forward(request, id, session)
+        url = Browser.proxy_url(@upstream, request.url, strip_prefix: @prefix)
+        reply = session.lock.synchronize { session.client.proxy(request, url, filtered(request), @skew) }
+        headers = filtered(reply).reject { |pair| %w[location vary cache-control].include?(pair.first) }
+        vary = reply.values("vary").join(", ")
+        unless vary.downcase.split(",").map(&:strip).intersect?(%w[cookie *])
+          vary = [vary, "Cookie"].reject(&:empty?).join(", ")
+        end
+        headers << ["vary", vary]
+        headers << ["cache-control", "private, no-store"]
+        location = reply.header("location")
+        if location
+          upstream = URI.parse(@upstream)
+          destination = URI.join(url, location)
+          if destination.is_a?(URI::HTTP) && upstream.is_a?(URI::HTTP) && !destination.userinfo &&
+             [destination.scheme, destination.hostname,
+              destination.port] == [upstream.scheme, upstream.hostname, upstream.port]
+            root = upstream.path.to_s.delete_suffix("/")
+            path = destination.path.to_s
+            if path == root || path.start_with?("#{root}/")
+              Browser.check_path(path)
+              mapped = @prefix + path.delete_prefix(root) + (destination.query ? "?#{destination.query}" : "")
+              headers << ["location", mapped] if Browser.local_path?(mapped)
+            end
+          end
+        end
+        headers << cookie("session", save(session, id), 1_209_600) if @cookies
+        Response.new(status: reply.status, headers: headers, body: reply.body)
+      rescue Error => e
+        raise unless e.upstream? && e.code == "invalid_grant"
+
+        @lock.synchronize { @sessions.delete(id) }
+        signed_out
+      end
+    end
+  end
+end
