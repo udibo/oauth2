@@ -1,4 +1,4 @@
-import { runTenantContractTests } from "../../typescript/src/testing/contract/tenant.ts";
+import { runTenantContractTests } from "@udibo/oauth2/testing/contract";
 
 const endpoint = process.env.UDIBO_TENANT_FIXTURE!;
 async function call(command: string, ...args: unknown[]) {

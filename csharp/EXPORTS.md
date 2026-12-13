@@ -812,15 +812,15 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `runAuthRequestStorageContractTests` | Testing.Contracts.AuthRequestContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `DiscoveryCacheContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runDiscoveryCacheContractTests` | Testing.Contracts.DiscoveryCacheContracts.Cases |
-| `@udibo/oauth2/testing/contract` | `runTenantContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractClient` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractFixture` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractMachineClientOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractMachinePermission` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractProfile` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractSignInOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `TenantContractTokens` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTenantContractTests` | TenantContract.RunAsync (source adapter in tools/tenant) |
+| `@udibo/oauth2/testing/contract` | `TenantContractClient` | Testing.FakeTenantClient |
+| `@udibo/oauth2/testing/contract` | `TenantContractFixture` | Testing.Contracts.ITenantContractFixture |
+| `@udibo/oauth2/testing/contract` | `TenantContractMachineClientOptions` | Testing.Contracts.ITenantContractFixture.AddMachineClientAsync |
+| `@udibo/oauth2/testing/contract` | `TenantContractMachinePermission` | Testing.Contracts.ITenantContractFixture.AddMachineClientAsync |
+| `@udibo/oauth2/testing/contract` | `TenantContractOptions` | Testing.Contracts.ITenantContractFixture |
+| `@udibo/oauth2/testing/contract` | `TenantContractProfile` | Testing.Contracts.ITenantContractFixture.AddUserAsync |
+| `@udibo/oauth2/testing/contract` | `TenantContractSignInOptions` | Testing.Contracts.ITenantContractFixture.SignInAsync |
+| `@udibo/oauth2/testing/contract` | `TenantContractTokens` | Testing.FakeTenantTokens |
 | `@udibo/oauth2/testing/contract` | `IdentityUserContractProfile` | Testing.Contracts.IdentityUserProfile |
 | `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractFixture` | Testing.Contracts.IIdentityUserFixture<TUser> |
 | `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractOptions` | Pending |
