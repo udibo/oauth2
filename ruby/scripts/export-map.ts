@@ -193,6 +193,8 @@ describe("storedTokenBundle StoredTokenBundle", "TokenBundle#stored", "Explicit 
 describe("restoreTokenBundle", "TokenBundle.restore", "Restore wrapped credentials");
 describe("TokenStorage MemoryTokenStorage", "MemoryTokenStorage", "Single-session storage protocol");
 describe("RefreshTokenStorage MemoryRefreshTokenStorage", "MemoryRefreshTokenStorage", "Separate refresh storage protocol");
+describe("StoredAuthRequestRecord storedAuthRequestRecord", "AuthRequestRecord.stored", "Explicit persistence boundary");
+describe("restoreAuthRequestRecord", "AuthRequestRecord.restore", "Wrap credentials and preserve max_age presence");
 describe("AuthRequestStorage AuthRequestRecord", "MemoryAuthRequestStorage#set", "Storage protocol and pending record");
 describe("CheckPermissionsOptions CheckPermissionsResult CheckResource", ".check_permissions", "Keywords and answer");
 describe("HonoBffOptions HonoBffProxyOptions HonoBffCookieOptions", "Bff.new", "Rack integration options");

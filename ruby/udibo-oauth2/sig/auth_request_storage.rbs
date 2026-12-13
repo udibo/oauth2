@@ -1,4 +1,10 @@
 module Udibo::OAuth2
+  module AuthRequestRecord
+    FIELDS: Array[Symbol]
+    def self.stored: (Hash[Symbol, untyped]) -> Hash[String, untyped]
+    def self.restore: (Hash[String, untyped]) -> Hash[Symbol, untyped]
+    def self.credential: (untyped) -> Secret
+  end
   interface _AuthRequestStorage
     def set: (Secret, Hash[Symbol, untyped]) -> void
     def get: (Secret) -> Hash[Symbol, untyped]?
