@@ -199,18 +199,7 @@ module Udibo
       def request(method:, url:, headers: [], body: "")
         endpoint(url)
         @lock.synchronize do
-          refresh_locked(nil) if @tokens && !tokens.key?("access_token")
-          deadline = @expires_at
-          refresh_locked(nil) if deadline && @clock.now >= deadline
-          response = resource(method, url, headers, body)
-          if response.status == 401 && tokens.key?("refresh_token") &&
-             response.values("www-authenticate").any? do |field|
-               challenge?(field, tokens.fetch("token_type"), "invalid_token")
-             end
-            refresh_locked(nil)
-            response = resource(method, url, headers, body)
-          end
-          response
+          request_locked(method, url, headers, body)
         end
       end
 
@@ -366,7 +355,146 @@ module Udibo
         end
       end
 
+      # Snapshot returned when no usable or renewable credentials remain.
+      SIGNED_OUT = { authenticated: false, user: nil, session_expires_in: nil, logout_url: nil }.freeze
+
+      # Resolve verified ID claims or the configured UserInfo response.
+      # @example
+      #   Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app").user
+      def user
+        @lock.synchronize { resolve_user }
+      end
+
+      # Inspect the current session. A renewable expired token reports zero
+      # seconds remaining. Fail closed when identity resolution fails.
+      # @example
+      #   Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app").session
+      def session
+        @lock.synchronize { session_snapshot }
+      rescue StandardError
+        SIGNED_OUT
+      end
+
+      # Attempt background renewal. A transient failure preserves the session.
+      # @example
+      #   Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app").renew_session
+      def renew_session
+        @lock.synchronize do
+          begin
+            refresh_locked(nil) if @tokens&.key?("refresh_token")
+          rescue StandardError
+            # A dead grant has already cleared local credentials.
+          end
+          session_snapshot
+        end
+      rescue StandardError
+        SIGNED_OUT
+      end
+
+      # Clear this session and pending authorizations before attempting
+      # revocation. The optional end-session URL can contain an ID token.
+      # Unwrap it only at the redirect boundary. Use a registered return URI.
+      # @example
+      #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     endpoints: { "end_session" => "https://issuer.example/end-session" })
+      #   client.logout(return_to: "https://app.example/")
+      def logout(return_to: nil)
+        @lock.synchronize do
+          previous = @tokens || {}
+          begin
+            clear_session
+          ensure
+            revoke_on_logout(previous["refresh_token"])
+          end
+          logout_redirect(previous["id_token"], return_to)
+        end
+      end
+
       private
+
+      def request_locked(method, url, headers, body)
+        refresh_locked(nil) if @tokens && !tokens.key?("access_token")
+        deadline = @expires_at
+        refresh_locked(nil) if deadline && @clock.now >= deadline
+        response = resource(method, url, headers, body)
+        if response.status == 401 && tokens.key?("refresh_token") &&
+           response.values("www-authenticate").any? do |field|
+             challenge?(field, tokens.fetch("token_type"), "invalid_token")
+           end
+          refresh_locked(nil)
+          response = resource(method, url, headers, body)
+        end
+        response
+      end
+
+      def clear_session
+        @tokens = @subject = @expires_at = nil
+        begin
+          @token_storage.clear
+        ensure
+          begin
+            @refresh_storage&.clear
+          ensure
+            @pending&.clear
+          end
+        end
+      end
+
+      def revoke_on_logout(refresh)
+        post("revocation", { "token" => refresh.expose, "token_type_hint" => "refresh_token" }) if refresh
+      rescue StandardError
+        nil
+      end
+
+      def logout_redirect(id_token, target)
+        uri = endpoint(url_for("end_session"))
+        params = URI.decode_www_form(uri.query.to_s).reject do |pair|
+          %w[id_token_hint post_logout_redirect_uri].include?(pair.first)
+        end
+        params << ["id_token_hint", id_token.expose] if id_token
+        params << ["post_logout_redirect_uri", target] if target && !target.empty?
+        uri.query = URI.encode_www_form(params) unless params.empty? && !uri.query
+        Secret.new(uri.to_s)
+      rescue StandardError
+        nil
+      end
+
+      def session_snapshot
+        current = @tokens
+        return SIGNED_OUT unless current
+
+        deadline = @expires_at
+        remaining = deadline && [(deadline - @clock.now).ceil, 0].max
+        remaining = 0 unless current["access_token"]
+        return SIGNED_OUT if remaining&.zero? && !current["refresh_token"]
+
+        # @type var snapshot: session_state
+        snapshot = { authenticated: true, user: remaining&.zero? ? nil : resolve_user,
+                     session_expires_in: remaining, logout_url: nil }
+        snapshot.freeze
+      end
+
+      def resolve_user
+        return unless @tokens && tokens["access_token"]
+
+        id = tokens["id_token"]
+        if id
+          subject = verify_id(id.expose, nil, nil)
+          raise TransportError, "unexpected ID subject" if @subject && @subject != subject
+
+          return UniqueMembers.object(Crypto.decode(id.expose.split(".").fetch(1)))
+        end
+        fixed = @fixed
+        uri = fixed ? fixed["userinfo"] : metadata["userinfo_endpoint"]
+        return unless uri
+
+        data = object(request_locked("GET", endpoint(uri).to_s, [], ""))
+        unless data["sub"].is_a?(String) && !data["sub"].empty? && (!@subject || data["sub"] == @subject)
+          raise TransportError, "unexpected UserInfo subject"
+        end
+
+        data
+      end
 
       def pending_storage
         @pending || raise(ArgumentError, "configure auth_request_storage for browser sign-in")
@@ -418,6 +546,9 @@ module Udibo
         form = { "grant_type" => "refresh_token", "refresh_token" => credential.expose }
         form["scope"] = Scope.parse(scope.to_s).to_s if scope
         grant(form, refreshing: true)
+      rescue Error => e
+        clear_session if e.upstream? && e.code == "invalid_grant"
+        raise
       end
 
       def endpoint(value)

@@ -249,12 +249,12 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `BaseLoginOptions` | `Udibo::OAuth2::DirectClient#authorize` (Authorization keywords and URL) |
 | `@udibo/oauth2/client` | `BaseOptions` | `Udibo::OAuth2::DirectClient.new` (Client keywords) |
 | `@udibo/oauth2/client` | `LoginRedirect` | `Udibo::OAuth2::DirectClient#authorize` (Authorization keywords and URL) |
-| `@udibo/oauth2/client` | `LogoutOptions` | Pending |
-| `@udibo/oauth2/client` | `LogoutRedirect` | Pending |
+| `@udibo/oauth2/client` | `LogoutOptions` | `Udibo::OAuth2::DirectClient#logout` (Registered return URI and wrapped redirect) |
+| `@udibo/oauth2/client` | `LogoutRedirect` | `Udibo::OAuth2::DirectClient#logout` (Registered return URI and wrapped redirect) |
 | `@udibo/oauth2/client` | `OAuth2Client` | Pending |
-| `@udibo/oauth2/client` | `SessionState` | Pending |
-| `@udibo/oauth2/client` | `SIGNED_OUT` | Pending |
-| `@udibo/oauth2/client` | `UserInfoClaims` | Pending |
+| `@udibo/oauth2/client` | `SessionState` | `Udibo::OAuth2::DirectClient::session_state` (RBS record) |
+| `@udibo/oauth2/client` | `SIGNED_OUT` | `Udibo::OAuth2::DirectClient::SIGNED_OUT` (Frozen session snapshot) |
+| `@udibo/oauth2/client` | `UserInfoClaims` | `Udibo::OAuth2::DirectClient#user` (Verified string-keyed claims) |
 | `@udibo/oauth2/client` | `BffClient` | Browser JavaScript |
 | `@udibo/oauth2/client` | `BffClientOptions` | Browser JavaScript |
 | `@udibo/oauth2/client` | `BffEndpoints` | Browser JavaScript |
