@@ -114,7 +114,13 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
     private readonly TimeProvider time;
     private readonly IntrospectionTokenReaderOptions limits;
     private readonly Lock cacheLock = new();
-    private readonly Dictionary<string, object> latest = new(StringComparer.Ordinal);
+    private sealed class Lookups
+    {
+        internal long Started;
+        internal long Inactive;
+        internal int Running;
+    }
+    private readonly Dictionary<string, Lookups> latest = new(StringComparer.Ordinal);
     private readonly OrderedDictionary<string, Entry> entries = new(StringComparer.Ordinal);
     private sealed record Entry(JsonElement Data, DateTimeOffset Started, long Timestamp, DateTimeOffset? ExpiresAt);
     private readonly AccessTokenMapping<TClient, TUser> mapping;
@@ -155,7 +161,8 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
         DateTimeOffset start;
         long stamp;
         Entry? hit;
-        var ticket = new object();
+        Lookups? batch = null;
+        long ticket = 0;
         lock (cacheLock)
         {
             start = time.GetUtcNow();
@@ -167,7 +174,12 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
                 entries.Remove(digest);
                 hit = null;
             }
-            if (hit == null) latest[digest] = ticket;
+            if (hit == null)
+            {
+                if (!latest.TryGetValue(digest, out batch)) latest[digest] = batch = new();
+                batch.Running++;
+                ticket = ++batch.Started;
+            }
         }
         if (hit != null) return await MapAsync(credential, hit.Data, cancellationToken).ConfigureAwait(false);
         try
@@ -177,7 +189,10 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
             lock (cacheLock)
             {
                 // Even an inactive answer from a later lookup supersedes this result.
-                if (latest.GetValueOrDefault(digest) != ticket) return null;
+                if (!data.TryGetProperty("active", out var active) || active.ValueKind != JsonValueKind.True)
+                    batch!.Inactive = Math.Max(ticket, batch.Inactive);
+                if (batch!.Inactive > ticket) return null;
+                if (batch.Started != ticket) return token;
                 var now = time.GetUtcNow();
                 if (token != null && now >= start && now - start < limits.CacheLifetime &&
                     time.GetElapsedTime(stamp) < limits.CacheLifetime && !(now >= token.AccessTokenExpiresAt))
@@ -190,7 +205,7 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
         }
         finally
         {
-            lock (cacheLock) if (latest.GetValueOrDefault(digest) == ticket) latest.Remove(digest);
+            lock (cacheLock) if (--batch!.Running == 0) latest.Remove(digest);
         }
     }
 
