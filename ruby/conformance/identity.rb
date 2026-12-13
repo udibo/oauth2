@@ -10,6 +10,8 @@ class IdentityHarness < ServerHarness
   Id = OAuth::Identity
   class BadSeed < StandardError; end
   OPS = {
+    "external.start" => %w[redirect_uri scopes prompt], "external.finish" => %w[params transient],
+    "external.alter_transient" => %w[transient set],
     "passkeys.start_registration" => %w[user_id name display_name],
     "passkeys.finish_registration" => %w[ceremony_id user_id response name],
     "passkeys.start_authentication" => %w[user_id],
@@ -37,6 +39,9 @@ class IdentityHarness < ServerHarness
   def initialize
     super
     @fault_lock = Mutex.new
+    configure("mail" => { "codes" => {} }, "passkeys" => { "rp_id" => "localhost", "rp_name" => "Test",
+                                                           "origins" => ["http://localhost"] })
+    @available_points = @points.keys.freeze
     reset_identity
   end
 
@@ -81,7 +86,7 @@ class IdentityHarness < ServerHarness
       case path
       when "/__conformance/info"
         return reply(200, language: "ruby", role: "identity", ops: OPS.keys, op_args: OPS,
-                          fault_points: @points.keys, error_codes: Id::Error::STATUS.keys)
+                          fault_points: @available_points, error_codes: Id::Error::STATUS.keys)
       when "/__conformance/identity/faults" then return reply(200, fired: @fired)
       end
     end
@@ -120,7 +125,7 @@ class IdentityHarness < ServerHarness
 
   def configure(data)
     raise ArgumentError unless (data.keys - %w[password lockout rate_limit faults rate_limits log_only
-                                               failed_sign_in_floor_ms resolver legacy mfa mail passkeys]).empty?
+                                               failed_sign_in_floor_ms resolver legacy mfa mail passkeys external]).empty?
 
     @points = {}
     lock = data.fetch("lockout", {})
@@ -135,6 +140,7 @@ class IdentityHarness < ServerHarness
     accounts(data)
     factors(data.fetch("mfa", {}))
     @passkeys = data["passkeys"] && passkeys(data["passkeys"])
+    configure_external(data["external"])
     arm(data.fetch("faults", {}))
   end
 
@@ -187,6 +193,73 @@ class IdentityHarness < ServerHarness
     args[:rate_limiter] = limiter(data["rate_limit"]) if data.key?("rate_limit")
     @mfa = Id::MfaService.new(clock: @clock, store: @factors, totp: Id::Totp.new(**totp),
                               events: method(:capture_event), **args)
+  end
+
+  def configure_external(config)
+    @attempts = {}
+    @external_error = nil
+    @external = nil
+    return unless config
+
+    @connection = OAuth::NetHttpTransport.new(allow_private_network: true)
+    @upstream = config.fetch("upstream").transform_values do |target|
+      uri = URI.parse(target)
+      raise ArgumentError unless uri.hostname == "127.0.0.1" && uri.scheme == "http" && !uri.userinfo
+
+      uri.origin
+    end
+    names = %w[provider issuer client_id client_secret scopes max_transient_age_ms authorization_endpoint token_endpoint
+               userinfo_endpoint require_iss uses_pkce scope_separator authorization_params azp team_id key_id private_key]
+    settings = options(config.except("upstream"), names)
+    %i[private_key client_secret].each do |key|
+      settings[key] = OAuth::Secret.new(settings[key]) if settings.key?(key)
+    end
+    settings[:profile_mapper] = method(:mapped_profile) if settings[:provider] == "oauth2"
+    @external = Id::ExternalAuthFlow.new(clock: @clock, transport: method(:upstream), **settings)
+  rescue Id::ExternalError => e
+    @external_error = e
+  end
+
+  def mapped_profile(data)
+    identifier = data["id"]
+    identifier = identifier.to_s if identifier.is_a?(Integer) && identifier.abs <= (2**53) - 1
+    fields = data.slice("name", "given_name", "family_name", "picture", "email", "email_verified")
+    fields.merge("subject" => identifier)
+  end
+
+  def upstream(request, **limits)
+    uri = URI.parse(request.url)
+    base = @upstream[uri.host]
+    unless base
+      (recording[:unmapped] ||= []) << uri.host
+      raise OAuth::TransportError
+    end
+    headers = request.headers + [["x-forwarded-host", uri.host]]
+    local = OAuth::Request.new(method: request.method, url: base + uri.request_uri, headers: headers, body: request.body)
+    @connection.call(local, **limits)
+  end
+
+  def external_call(operation, args)
+    raise @external_error if @external_error
+
+    case operation
+    when "external.start"
+      result = @external.start(**args.transform_keys(&:to_sym))
+      uri = URI.parse(result[:url].expose)
+      query = URI.decode_www_form(uri.query).group_by(&:first).transform_values do |pairs|
+        pairs.size == 1 ? pairs.first.last : pairs.map(&:last)
+      end
+      handle = SecureRandom.hex(16)
+      @attempts[handle] = result[:transient]
+      { url: { origin: uri.origin, path: uri.path, query: query }, transient: handle }
+    when "external.finish"
+      @external.finish(params: args["params"], transient: @attempts.fetch(args["transient"]))
+    when "external.alter_transient"
+      stored = JSON.parse(@attempts.fetch(args["transient"]).expose)
+      handle = SecureRandom.hex(16)
+      @attempts[handle] = OAuth::Secret.new(JSON.generate(stored.merge(args["set"])))
+      { transient: handle }
+    end
   end
 
   def accounts(data)
@@ -349,7 +422,10 @@ class IdentityHarness < ServerHarness
     args.each do |name, value|
       next if %w[binding nonce session_user].include?(name) && value.nil?
 
-      next if name == "response" && value.is_a?(Hash)
+      next if %w[params set response].include?(name) && value.is_a?(Hash)
+      next if name == "scopes" && (value.nil? || (value.is_a?(Array) && value.all?(String)))
+      next if name == "prompt" && value.nil?
+      raise ArgumentError if %w[params set response scopes].include?(name)
       next if name == "user_id" && value.nil? && operation.end_with?("_authentication")
       next if name == "display_name" && value.nil?
       next if name == "name" && value.nil? && operation == "passkeys.finish_registration"
@@ -376,6 +452,8 @@ class IdentityHarness < ServerHarness
       result[:ok] = dispatch(operation, args)
     rescue BadSeed
       raise ArgumentError
+    rescue Id::ExternalError => e
+      result[:error] = { code: e.code, message: e.message }
     rescue Id::Error => e
       result[:error] = { code: e.code, status: e.status, retry_after_ms: e.retry_after_ms }.compact
     rescue StandardError
@@ -387,6 +465,8 @@ class IdentityHarness < ServerHarness
   end
 
   def dispatch(operation, args)
+    return external_call(operation, args) if operation.start_with?("external.")
+
     user, key, at = args.values_at("user", "key", "at_ms")
     return passkey_call(operation, args) if operation.start_with?("passkeys.")
 

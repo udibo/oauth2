@@ -15,13 +15,8 @@ class IdentitySuiteTest < Minitest::Test
     IdentityHarness::OPS.each { |operation, fields| assert_equal declared.fetch(operation).fetch("args"), fields }
 
     app = IdentityHarness.new
-    env = { "CONFORMANCE_IDENTITY_TARGET" => app.start, "CONFORMANCE_LANG" => "ruby" }
-    # Run every scenario in the implemented areas, including future additions.
-    areas = %w[passkeys lockout rate_limit canonical service migration floor defaults mfa mail signin_link signin_code]
-    filter = "identity\\.(#{areas.join('|')})\\.|answers 400|answers exactly the error codes"
 
-    assert system(env, "node", "node_modules/vitest/vitest.mjs", "run", "--project", "identity", "-t", filter,
-                  chdir: "../conformance/runner")
+    assert system("node", "../conformance/runner/src/cli.ts", "--identity-target", app.start, "--lang", "ruby")
   ensure
     app&.stop
   end

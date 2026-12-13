@@ -2279,7 +2279,7 @@ jobs:
       - run: python3 scripts/conformance.py ${{ matrix.mode == 'sqlite' && '--sqlite' || '' }}
 
   ruby:
-    name: Ruby server, client and TypeScript cross pairings
+    name: Ruby server, client, BFF, identity and TypeScript cross pairings
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -2314,6 +2314,7 @@ jobs:
         run: |
           bundle exec ruby -Itest test/server_suite_test.rb
           bundle exec ruby -Itest test/bff_suite_test.rb
+          bundle exec ruby -Itest test/identity_suite_test.rb
           bundle exec ruby -Itest test/client_suite_test.rb
       - name: Run both cross-language pairings
         working-directory: ruby
