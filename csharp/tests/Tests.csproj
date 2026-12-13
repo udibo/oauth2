@@ -10,6 +10,7 @@
     <Content Include="../../conformance/contracts/untested/csharp.yaml" Link="contracts/untested/csharp.yaml" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="../../spec/*.yaml" Link="spec/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <ProjectReference Include="../conformance/Udibo.OAuth2.Conformance.csproj"/>
     <PackageReference Include="Microsoft.Data.Sqlite.Core"/>
     <PackageReference Include="SQLitePCLRaw.provider.sqlite3"/>
     <PackageReference Include="SQLitePCLRaw.provider.winsqlite3"/>
