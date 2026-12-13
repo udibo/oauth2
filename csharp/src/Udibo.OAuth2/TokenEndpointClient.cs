@@ -75,7 +75,7 @@ internal sealed class TokenEndpointClient
         return result;
     }
 
-    internal async Task<JsonElement> PostAsync(Dictionary<string, string> grant, bool discardSuccess, CancellationToken cancellationToken)
+    internal async Task<JsonElement> PostAsync(Dictionary<string, string> grant, bool discardSuccess, CancellationToken cancellationToken, bool resource = false, int maxBytes = 65536)
     {
         var fields = new Dictionary<string, string>(grant, StringComparer.Ordinal);
         fields.Remove("client_id");
@@ -104,7 +104,7 @@ internal sealed class TokenEndpointClient
         {
             try
             {
-                var json = await http.JsonAsync(Create, endpoint, false, ProtocolDefaults.MaxResponseBytes, cancellationToken, Observe, discardSuccess).ConfigureAwait(false);
+                var json = await http.JsonAsync(Create, endpoint, false, maxBytes, cancellationToken, resource ? EndpointHttp.CheckResourceStatus : Observe, discardSuccess).ConfigureAwait(false);
                 if (json.ValueKind == JsonValueKind.Object && EndpointHttp.ReportedError(json) is { } error) throw error;
                 return json;
             }

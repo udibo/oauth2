@@ -41,6 +41,8 @@ members.set("storedTokenBundle","TokenBundle.ToStored");
 members.set("restoreTokenBundle","StoredTokenBundle.Restore");
 for (const name of ["AuthorizationCallbackResult","DirectClient","DirectClientOptions","LoginOptions","AuthorizationRedirect"]) mapped.set(name,name);
 mapped.set("DeviceAuthorizationResponse","DeviceAuthorizationResponse");
+for (const name of ["CombinedTokenReader","JwksTokenReader","IntrospectionTokenReader"]) mapped.set(name,name+"<TClient, TUser>");
+mapped.set("JwksTokenReaderOptions","JwksTokenReaderOptions");
 mapped.set("DpopKey","DpopKey");
 mapped.set("DpopProof","DpopProof");
 mapped.set("DpopProofTarget","DpopTarget");
