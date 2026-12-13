@@ -38,7 +38,7 @@ if (isset($options['sqlite'])) {
     });
 } else {
     $socket = new SocketServer("127.0.0.1:$port");
-    $harness = new Harness(server: new ServerHarness(new PDO('sqlite::memory:')));
+    $harness = new Harness(server: new ServerHarness(new PDO('sqlite::memory:')), browser: new BffHarness(null));
     // Identity batch requests include 40,000 operations for the counter eviction test.
     // Buffer raw bytes only. Form parsing belongs to the protocol layer.
     $server = new HttpServer(
