@@ -363,7 +363,7 @@ describe("every workflow", () => {
   const dir = join(root, "..", ".github", "workflows");
   const files = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name));
 
-  it("runs no job but the TypeScript, Go, Java, Rust and Python release jobs in an environment", () => {
+  it("runs no job but the TypeScript, Go, Java, PHP, Rust, Python and Ruby release jobs in an environment", () => {
     const environments: string[] = [];
     for (const file of files) {
       const { jobs } = parse(readFileSync(join(dir, file), "utf8")) as Workflow;
@@ -377,11 +377,31 @@ describe("every workflow", () => {
       "go.yml: release → release",
       "java-release.yml: publish → maven-central",
       "java-release.yml: version → release",
+      "php-release.yml: release → php-release",
       "python-release.yml: publish → pypi",
       "python-release.yml: version → release",
+      "ruby-release.yml: release → rubygems",
       "rust-release.yml: release → crates-io",
       "rust-release.yml: version → release",
     ]);
+  });
+
+  it("restricts RubyGems OIDC to owner-enabled successful main builds", () => {
+    const ruby = parse(
+      read("../.github/workflows/ruby-release.yml"),
+    ) as Workflow;
+    const job = ruby.jobs.release!;
+    expect(job.permissions?.["id-token"]).toBe("write");
+    expect(job.if).toBe(
+      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository",
+    );
+    expect(ruby.on).toEqual({
+      workflow_run: {
+        workflows: ["Ruby CI"],
+        types: ["completed"],
+        branches: ["main"],
+      },
+    });
   });
 
   it("pins each action to a full commit SHA", () => {

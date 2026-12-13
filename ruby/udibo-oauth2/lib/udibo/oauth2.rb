@@ -1,0 +1,29 @@
+# frozen_string_literal: true
+
+require "udibo/http_error"
+
+# Libraries for Udibo applications.
+module Udibo
+  # OAuth 2.0 and OpenID Connect for Ruby.
+  module OAuth2
+  end
+end
+
+require_relative "oauth2/scope"
+require_relative "oauth2/secret"
+require_relative "oauth2/text"
+require_relative "oauth2/basic"
+require_relative "oauth2/values"
+require_relative "oauth2/error"
+require_relative "oauth2/crypto"
+require_relative "oauth2/sealer"
+require_relative "oauth2/clock"
+require_relative "oauth2/jwt"
+require_relative "oauth2/signing_key"
+require_relative "oauth2/discovery"
+require_relative "oauth2/services"
+require_relative "oauth2/authorization_code"
+require_relative "oauth2/token_policy"
+require_relative "oauth2/replay"
+require_relative "oauth2/device"
+require_relative "oauth2/token"

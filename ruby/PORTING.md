@@ -1,0 +1,39 @@
+# Ruby implementation decisions
+
+Follow the [shared porting standard](../PORTING.md) and [tracking issue](https://github.com/udibo/oauth2/issues/711).
+
+| Decision | Reason |
+| --- | --- |
+| Ruby 3.4+, synchronous duck types with RBS | Integrates with threaded Ruby servers. Cancellation outside StandardError propagates. |
+| Four gems with one VERSION and development lock | Identity, testing and Rails have different dependency needs. Their entry points are scaffolding until their milestones land. |
+| The development Gemfile pins HTTP Error by commit | Reproducible installs while the registry package is unavailable. Replace the pin and gemspec constraint before release. |
+| Railties is currently a development dependency | The Rails integration is pending. Its transitive RDoc license needs review against the shared allowlist before shipping the adapter. |
+| Frozen Scope with Enumerable and string JSON | Iteration preserves insertion order. Equality and hashing use set membership. Parsing raises ArgumentError so the caller can distinguish corrupt storage from invalid requests. |
+| Secret holds a frozen copy in a closure | A reflective dump of instance variables sees a Proc. Marshal refuses it and YAML serialization raises. Compare fixed-size digests with OpenSSL and reject empty credentials. |
+| GrantType.parse is the only constructor | Named cases cannot be recreated as extensions. |
+| ABSENT and nil | Preserve omitted and explicitly null protocol members separately. |
+| Error catalog generated from errors.yaml | The installed gem has no dependency on repository paths or a YAML reader. Preserve only allowed headers. Convert upstream and unrelated exceptions at the outer boundary. |
+| Millisecond stored deadlines and whole-second JWT comparisons | The caller passes the time read from its clock, preserving fractional NumericDate values. |
+
+## OpenSSL capability probe
+
+Ruby 3.4.8 linked to OpenSSL 3.5.7 generated ML-DSA-44, ML-DSA-65 and
+ML-DSA-87 keys, signed with a nil digest and verified with public keys
+reloaded from DER. Calling PKey#oid on the 65 key raised ArgumentError.
+Feature detection must exercise signing and verification. This probe does
+not establish JOSE support or enable an algorithm by default.
+
+## JOSE
+
+The signing set follows TypeScript's `server/signing-keys.ts`. ES256 and
+RS256 are portable. Requesting an ML-DSA algorithm explicitly imports its
+32-byte seed using PKCS#8 and verifies a signature against its public half.
+A missing provider rejects configuration. The resource profile additionally
+supports ES384, ES512, RS384, RS512 and the three RSA-PSS variants. The
+algorithm argument comes from trusted configuration. Generic JWT checks
+do not establish issuer, audience, subject or token use.
+
+Private JWK JSON and compact tokens use Secret. Public exports select only
+the required key fields and public metadata. RSA size is measured in bits.
+The OpenSSL adapter converts ECDSA integer pairs between DER and JOSE's
+fixed-width encoding.

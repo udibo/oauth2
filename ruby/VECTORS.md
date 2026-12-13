@@ -1,0 +1,41 @@
+# Shared vectors and specifications
+
+The file inventory is checked against the repository. Pending files have no passing claim.
+
+- Replayed `conformance/vectors/basic-auth.json`
+- Pending `conformance/vectors/bff-auth-request-cookie.json`
+- Pending `conformance/vectors/bff-cookie-header.json`
+- Pending `conformance/vectors/bff-proxy-url.json`
+- Pending `conformance/vectors/bff-session-cookie.json`
+- Pending `conformance/vectors/check-answer.json`
+- Replayed `conformance/vectors/error-responses.json`
+- Replayed `conformance/vectors/grant-type.json`
+- Replayed `conformance/vectors/jwk-thumbprint.json`
+- Replayed `conformance/vectors/jws.json`
+- Pending `conformance/vectors/legacy-password-hashes.json`
+- Pending `conformance/vectors/passkey-authenticator-data.json`
+- Pending `conformance/vectors/passkey-ceremonies.json`
+- Pending `conformance/vectors/pbkdf2.json`
+- Pending `conformance/vectors/phc.json`
+- Replayed `conformance/vectors/pkce.json`
+- Pending `conformance/vectors/private-address.json`
+- Pending `conformance/vectors/recovery-codes.json`
+- Pending `conformance/vectors/redirect-uri.json`
+- Pending `conformance/vectors/resource-indicator.json`
+- Replayed `conformance/vectors/scope.json`
+- Replayed `conformance/vectors/seal.json`
+- Replayed `conformance/vectors/text.json`
+- Pending `conformance/vectors/totp.json`
+- Pending `spec/bff.yaml`
+- Pending `spec/check.yaml`
+- Pending `spec/defaults.yaml`
+- Pending `spec/endpoints.yaml`
+- Replayed `spec/errors.yaml`
+- Pending `spec/exchange.yaml`
+- Replayed `spec/expiry.yaml`
+- Pending `spec/identity.yaml`
+- Pending `spec/metadata.yaml`
+- Pending `spec/passkeys.yaml`
+- Pending `spec/presence.yaml`
+- Replayed `spec/scope.yaml`
+- Replayed `spec/text.yaml`
