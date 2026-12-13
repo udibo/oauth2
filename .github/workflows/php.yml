@@ -70,6 +70,7 @@ jobs:
           vendor/bin/composer-unused
           node scripts/export-map.ts --check
           (cd ../typescript && pnpm install --frozen-lockfile)
+          (cd ../typescript && node scripts/contract-coverage.ts --language php)
           node scripts/jws-interop.ts
           php scripts/errors.php
           php scripts/check-secrets.php
