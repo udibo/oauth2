@@ -1,0 +1,32 @@
+import {execFileSync} from "node:child_process";
+import {readFileSync, writeFileSync} from "node:fs";
+import {resolve} from "node:path";
+import {publicSymbols} from "../../typescript/scripts/_exports.ts";
+
+const symbols = publicSymbols(resolve("../typescript/"));
+const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
+const mapping = new Map(Object.entries({
+  Scope: "Scope", Secret: "Secret", SECRET_PLACEHOLDER: "Secret::PLACEHOLDER",
+  ManualClock: "Testing\\ManualClock", BasicAuth: "BasicAuth",
+  encodeBasicAuth: "BasicAuth::encode", tryParseBasicAuth: "BasicAuth::parse",
+  generateCodeVerifier: "Pkce::generateVerifier", generateCodeChallenge: "Pkce::challenge",
+  verifyCodeChallenge: "Pkce::verify", validateCodeVerifier: "Pkce::valid",
+  OAuth2Error: "OAuth2Error", OAuth2ErrorOptions: "OAuth2Error::__construct",
+  OAuth2ErrorCode: "ErrorCode", toOAuth2Error: "OAuth2Error::atBoundary",
+  matchRedirectUri: "RedirectUri::match", classifyIdentifier: "Text::identifier",
+  deriveSealKey: "SealKey::__construct", seal: "SealKey::seal", unseal: "SealKey::unseal",
+}));
+for (const [name, target] of mapping) {
+  if (!symbols.some(s => s.name === name) || !php.has(target)) throw Error("Stale mapping " + name + " to " + target);
+}
+const out = ["# TypeScript to PHP export map", "",
+  "Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Udibo\\OAuth2. Pending exports are tracked by [#664](https://github.com/udibo/oauth2/issues/664).",
+  "", "| Import | TypeScript | PHP |", "| --- | --- | --- |"];
+for (const {specifier, name} of symbols) {
+  const target = mapping.get(name);
+  out.push("| `" + specifier + "` | `" + name + "` | " + (target ? "`" + target + "`" : "Pending") + " |");
+}
+const result = out.join("\n") + "\n";
+if (process.argv.includes("--check")) {
+  if (result !== readFileSync("EXPORTS.md", "utf8")) throw Error("Stale EXPORTS.md");
+} else writeFileSync("EXPORTS.md", result);
