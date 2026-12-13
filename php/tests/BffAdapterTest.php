@@ -37,6 +37,7 @@ final class BffAdapterTest extends TestCase
         $store = new MemorySessionStore($this->clock);
         $replay = new MemoryDpopReplayStore($this->clock);
         foreach ([
+            fn() => $this->build($store, maxAgeSeconds: -1),
             fn() => new BffPaths(session: '/auth/login'),fn() => new BffPaths(login: 'login'),
             fn() => new BffProxy($this->transport(), 'https://up.test', '//bad'),
             fn() => new BffProxy($this->transport(), 'https://up.test/%'),
@@ -109,6 +110,47 @@ final class BffAdapterTest extends TestCase
         self::assertSame(400, $app->handle(new ServerRequest('GET', '/auth/session', ['Cookie' => ['__Host-oauth2_session=a','__Host-oauth2_session=b']]))->getStatusCode());
         self::assertSame(400, $app->handle(new ServerRequest('GET', '/auth/login?return_to=a&return_to=b'))->getStatusCode());
     }
+    public function testCallbackHookReceivesOnlyRecognizedRefusals(): void
+    {
+        $app = $this->build(new MemorySessionStore($this->clock), onCallbackError: static fn($request, $error) => new Response(422, [], $error->error->value));
+        foreach (['registration_not_supported','invalid_request_uri','invalid_request_object'] as $name) {
+            $response = $app->handle(new ServerRequest('GET', '/auth/callback?iss=https://issuer.test&error=' . $name));
+            self::assertSame($name, (string) $response->getBody());
+        }
+        $app = $this->build(new MemorySessionStore($this->clock), $this->transport(static fn() => new Response(400, [], '{"error":"invalid_request"}')), onCallbackError: static fn($request, $error) => new Response(422, [], $error->error->value));
+        $error = $app->handle(new ServerRequest('GET', '/auth/callback?error=access_denied'));
+        self::assertSame('server_error', (string) $error->getBody());
+    }
+
+    public function testPsrCallbackHookUsesPinnedClockAndEncryptedState(): void
+    {
+        $key = \Udibo\OAuth2\Crypto\SigningKey::generate();
+        $store = new MemorySessionStore($this->clock);
+        $this->clock->advance(1000);
+        foreach ([null,439,1161,440] as $auth) {
+            $jwt = $key->sign((object) ['iss' => 'https://issuer.test','aud' => 'web','sub' => 'alice','iat' => 1100,'exp' => 1250,'auth_time' => $auth]);
+            $transport = $this->transport(static fn($r) => match ($r->getUri()->getPath()) {
+                '/.well-known/oauth-authorization-server' => new Response(200, [], '{"issuer":"https://issuer.test","authorization_endpoint":"https://issuer.test/auth","token_endpoint":"https://issuer.test/token","jwks_uri":"https://issuer.test/keys","id_token_signing_alg_values_supported":["ES256"]}'),
+                '/token' => new Response(200, [], json_encode(['access_token' => 'test','token_type' => 'Bearer','id_token' => $jwt->expose()])),
+                '/keys' => new Response(200, [], json_encode(['keys' => [$key->publicJwk()]])),
+            });
+            $login = $this->build($store, $transport, maxAgeSeconds: 0)->handle(new ServerRequest('GET', '/auth/login'));
+            $url = $login->getHeaderLine('Location');
+            self::assertStringContainsString('max_age=0', $url);
+            self::assertSame(1, preg_match('/[?&]state=([^&]+)/', $url, $matches));
+            $cookie = explode(';', $login->getHeaderLine('Set-Cookie'))[0];
+            $hook = static fn($request, $error) => new Response(422, [], $error->error->value);
+            $app = $this->build($store, $transport, onCallbackError: $hook);
+            $response = $app->handle(new ServerRequest('GET', '/auth/callback?state=' . $matches[1] . '&code=fixture', ['Cookie' => $cookie]));
+            self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+            if ($auth === 440) {
+                self::assertSame(302, $response->getStatusCode());
+            } else {
+                self::assertSame('login_required', (string) $response->getBody());
+            }
+        }
+    }
+
     public function testPsrLocationAndCacheHeaders(): void
     {
         foreach (['next' => '/api/next','//remote.test' => null,'https://other.test/' => null,'/other' => null,'/v1/../x' => null] as $location => $expected) {

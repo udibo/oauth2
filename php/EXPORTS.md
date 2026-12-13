@@ -1,6 +1,6 @@
 # TypeScript to PHP export map
 
-Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Udibo\OAuth2. Pending exports are tracked by [#664](https://github.com/udibo/oauth2/issues/664).
+Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Udibo\OAuth2.
 
 | Import | TypeScript | PHP |
 | --- | --- | --- |
@@ -555,7 +555,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | `Server\AuthorizationServer::__construct` |
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | `Server\AuthorizationServer` |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutSubject` | `Client\LogoutTokenSubject` |
-| `@udibo/oauth2/hono/bff` | `BffCallbackError` | Pending |
+| `@udibo/oauth2/hono/bff` | `BffCallbackError` | `Bff\BffCallbackError` |
 | `@udibo/oauth2/hono/bff` | `HonoBff` | `Bff\Bff` |
 | `@udibo/oauth2/hono/bff` | `HonoBffBackchannelOptions` | `Bff\Bff::__construct` |
 | `@udibo/oauth2/hono/bff` | `HonoBffCookieOptions` | `Bff\Bff::__construct` |

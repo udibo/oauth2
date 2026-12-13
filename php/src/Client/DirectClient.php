@@ -200,8 +200,16 @@ final readonly class DirectClient
 
     private function checkIssuer(?string $issuer): void
     {
-        if (($issuer !== null || ($this->metadata()->authorization_response_iss_parameter_supported ?? false) === true)
-            && $issuer !== $this->issuer) {
+        if ($issuer === null) {
+            try {
+                if (($this->metadata()->authorization_response_iss_parameter_supported ?? false) !== true) {
+                    return;
+                }
+            } catch (OAuth2Error $error) {
+                throw OAuth2Error::upstream($error->error === ErrorCode::TemporarilyUnavailable ? ErrorCode::TemporarilyUnavailable : ErrorCode::ServerError);
+            }
+        }
+        if ($issuer !== $this->issuer) {
             throw OAuth2Error::upstream(ErrorCode::InvalidRequest);
         }
     }

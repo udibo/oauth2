@@ -648,3 +648,14 @@ and validation. The metadata test evaluates the full condition matrix in
   query string to preserve repeated fields.
   Only callback emits session events. The low-level exchange preserves the
   original continuation for the caller to validate with ReturnTo::safe.
+
+## BFF callback policy
+
+- Rules 8 and 14. An optional onCallbackError receives a PSR-7 request
+  and a BffCallbackError with an ErrorCode or OidcCallbackErrorCode and a fixed public description.
+  The handler omits causes and issuer-supplied descriptions. It stamps
+  no-store on the returned response. The default remains Problem Details.
+- Rule 12. Bff::maxAgeSeconds is a constructor argument. A login records
+  its value, including an explicit null for no limit. Only a legacy record
+  with the field absent falls back to the current configuration. Check
+  auth_time after signature verification and before resolving the user.

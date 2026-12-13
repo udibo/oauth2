@@ -258,6 +258,7 @@ const mapping = new Map(Object.entries({
   MemoryAuthorizationServerUserSeed: "Testing\\MemoryAuthorizationServer::__construct",
   MemoryAuthorizationServerGrants: "Testing\\MemoryAuthorizationServer::__construct",
   MemoryAuthorizationServerHarness: "Testing\\MemoryAuthorizationServer",
+  BffCallbackError: "Bff\\BffCallbackError",
   HonoBff: "Bff\\Bff", HonoBffOptions: "Bff\\Bff::__construct", HonoBffPaths: "Bff\\BffPaths",
   HonoBffBackchannelOptions: "Bff\\Bff::__construct", HonoBffCsrfOptions: "Bff\\Bff::__construct",
   HonoBffCookieOptions: "Bff\\Bff::__construct", HonoBffProxyOptions: "Bff\\BffProxy::__construct",
@@ -586,13 +587,14 @@ for (const [name, target] of mapping) {
   if (!symbols.some(s => s.name === name) || !target.split(" or ").every(name => php.has(name))) throw Error("Stale mapping " + name + " to " + target);
 }
 const out = ["# TypeScript to PHP export map", "",
-  "Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Udibo\\OAuth2. Pending exports are tracked by [#664](https://github.com/udibo/oauth2/issues/664).",
+  "Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Udibo\\OAuth2.",
   "", "| Import | TypeScript | PHP |", "| --- | --- | --- |"];
 for (const {specifier, name} of symbols) {
   const target = mapping.get(name);
   const description = specifier === "@udibo/oauth2/react" || specifier.startsWith("@udibo/oauth2/react/")
     ? "TypeScript browser UI"
-    : nativeForms.get(name) ?? "Pending";
+    : nativeForms.get(name);
+  if (!target && !description) throw Error("Unmapped PHP export " + name);
   out.push("| `" + specifier + "` | `" + name + "` | " + (target ? "`" + target + "`" : description) + " |");
 }
 const result = out.join("\n") + "\n";

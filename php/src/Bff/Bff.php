@@ -27,6 +27,9 @@ final readonly class Bff implements RequestHandlerInterface
     private int $lifetime;
     /**
      * Bind an issuer and a registered web application to the public origin. Use a separate storage namespace per client.
+     * @param int|null $maxAgeSeconds Pin max_age at login. Null omits it. Zero requires authentication
+     * during the ten-minute login window. Allow 60 seconds of clock skew in either direction.
+     * @param (\Closure(ServerRequestInterface,BffCallbackError):ResponseInterface)|null $onCallbackError Render a refusal. Treat every request field as untrusted.
      * @param (\Closure(Secret):VerifiedLogout)|null $verifyLogout Optional replacement for issuer verification. Check signature, issuer, audience, event, iat and absence of nonce.
      * @param (\Closure(TokenBundle,?\stdClass):?\stdClass)|null $resolveUser Return only claims safe for the browser.
      */
@@ -60,11 +63,16 @@ final readonly class Bff implements RequestHandlerInterface
         private BffPaths $paths = new BffPaths(),
         private ?\Psr\Log\LoggerInterface $logger = null,
         private ?\Closure $verifyLogout = null,
+        private ?int $maxAgeSeconds = null,
+        private ?\Closure $onCallbackError = null,
     ) {
         ClientHttp::endpoint($origin);
         ClientHttp::endpoint($issuer);
         if (str_contains($origin, '?') || parse_url($origin, PHP_URL_PATH) !== null || str_contains($issuer, '?') || $clientId === '' || $clientSecret?->expose() === '' || !self::safe($defaultReturnTo) || $refreshSkewSeconds < 0 || $maxLogoutBytes < 1 || $maxLogoutBytes > 2147483647 || !in_array($sameSite, ['Lax','Strict','None'], true) || (!$secure && $sameSite === 'None') || preg_match('/^x-[a-zA-Z0-9_-]+$/iD', $csrfHeader) !== 1) {
             throw new \InvalidArgumentException('Invalid BFF configuration');
+        }
+        if ($maxAgeSeconds !== null && ($maxAgeSeconds < 0 || $maxAgeSeconds > 9007199254740991)) {
+            throw new \InvalidArgumentException('Invalid max_age');
         }
         if ($verifyLogout !== null && $backchannelReplay === null) {
             throw new \InvalidArgumentException('Supply replay storage with the logout verifier');
@@ -188,14 +196,27 @@ final readonly class Bff implements RequestHandlerInterface
         $cookie = $this->cookie($request, $this->sessionName);
         if ($method === 'GET' && $path === $routes->login) {
             $return = $this->destination($request);
-            $login = $client->login($this->scope);
+            $login = $client->login($this->scope, $this->maxAgeSeconds === null ? [] : ['max_age' => (string) $this->maxAgeSeconds]);
             $state = $login->state->expose();
             $saved = $pending->get($state) ?? throw new \RuntimeException('Missing pending request');
-            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, maxAge: null, scopeForwarded: false, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore || $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : new Secret($cookie)));
+            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, maxAge: $this->maxAgeSeconds, scopeForwarded: false, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore || $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : new Secret($cookie)));
             return $this->set($this->redirect($login->url->expose()), $this->loginName, $pending->cookie(), 600);
         }
         if ($method === 'GET' && $path === $routes->callback) {
-            $response = $this->callback($request, $client, $pending, $cookie);
+            try {
+                $response = $this->callback($request, $client, $pending, $cookie);
+            } catch (SessionCookieTooLarge) {
+                $this->warn('BFF session exceeded the cookie size limit');
+                $response = new BffCallbackError(ErrorCode::ServerError, 'the session is too large for a cookie');
+            } catch (\Throwable) {
+                $this->warn('BFF callback failed');
+                $response = new BffCallbackError(ErrorCode::InvalidGrant, 'could not complete the sign-in');
+            }
+            if ($response instanceof BffCallbackError) {
+                $response = $this->onCallbackError === null
+                    ? $this->problem(400, $response->error->value)
+                    : ($this->onCallbackError)($request, $response)->withHeader('Cache-Control', 'no-store');
+            }
             return $this->set($response, $this->loginName, $pending->cookie(), 600);
         }
         $logout = $path === $routes->logout && in_array($method, ['GET','POST'], true);
@@ -220,30 +241,57 @@ final readonly class Bff implements RequestHandlerInterface
     {
         return $this->lifetime - intdiv(Database::ms($this->clock->now()) - Database::ms($data->createdAt), 1000);
     }
-    private function callback(#[\SensitiveParameter] ServerRequestInterface $request, DirectClient $client, BrowserRequestsInterface $pending, #[\SensitiveParameter] string $cookie): ResponseInterface
+    private function callback(#[\SensitiveParameter] ServerRequestInterface $request, DirectClient $client, BrowserRequestsInterface $pending, #[\SensitiveParameter] string $cookie): ResponseInterface|BffCallbackError
     {
         $query = $request->getUri()->getQuery();
-        $fields = self::fields($query);
-        $saved = $pending->get($fields['state'] ?? '');
-        if ($saved === null) {
-            return $this->problem(400, 'invalid_request');
+        $invalid = new BffCallbackError(ErrorCode::InvalidRequest, 'invalid sign-in response');
+        try {
+            $fields = self::fields($query);
+        } catch (OAuth2Error|\InvalidArgumentException) {
+            return $invalid;
         }
         try {
-            $tokens = $client->callback($this->origin . $this->paths->callback . '?' . $query);
-        } catch (OAuth2Error $error) {
-            $code = $error->error->value;
-            if (isset($fields['error']) && !in_array($fields['error'], ['invalid_request','unauthorized_client','access_denied','unsupported_response_type','invalid_scope','server_error','temporarily_unavailable','interaction_required','login_required','account_selection_required','consent_required','request_not_supported','request_uri_not_supported','invalid_target'], true)) {
-                $code = 'invalid_request';
+            $client->verifyAuthorizationResponseIssuer($query);
+        } catch (\Throwable $error) {
+            if ($error instanceof OAuth2Error && $error->error === ErrorCode::InvalidRequest) {
+                return $invalid;
             }
-            return $this->problem(400, $code);
-        } catch (\UnexpectedValueException|\InvalidArgumentException) {
-            return $this->problem(400, 'invalid_request');
+            $this->warn('BFF issuer discovery failed');
+            $code = $error instanceof OAuth2Error && $error->error === ErrorCode::TemporarilyUnavailable ? ErrorCode::TemporarilyUnavailable : ErrorCode::ServerError;
+            return new BffCallbackError($code, 'could not check the authorization response issuer');
+        }
+        if (isset($fields['error'])) {
+            $refusal = $fields['error'];
+            $allowed = ['invalid_request','unauthorized_client','access_denied','unsupported_response_type','invalid_scope','server_error','temporarily_unavailable','interaction_required','login_required','account_selection_required','consent_required','request_not_supported','request_uri_not_supported','invalid_target'];
+            $code = in_array($refusal, $allowed, true) ? ErrorCode::from($refusal) : OidcCallbackErrorCode::tryFrom($refusal) ?? ErrorCode::InvalidRequest;
+            return new BffCallbackError($code, 'the authorization server refused the sign-in');
+        }
+        if (($fields['code'] ?? '') === '' || $pending->get($fields['state'] ?? '') === null) {
+            return $invalid;
+        }
+        try {
+            $saved = $client->exchangeAuthorizationCode($this->origin . $this->paths->callback . '?' . $query);
+            $tokens = $saved->tokens;
+        } catch (OAuth2Error $error) {
+            return new BffCallbackError($error->error, 'could not exchange the authorization code');
         }
         $claims = null;
         if ($tokens->idToken !== null) {
             $claims = json_decode(Jwk::decode(explode('.', $tokens->idToken->expose())[1]), flags: JSON_THROW_ON_ERROR);
             if (!$claims instanceof \stdClass) {
-                return $this->problem(400, 'invalid_request');
+                return $invalid;
+            }
+        }
+        $legacy = $saved->maxAge === \Udibo\OAuth2\Absent::Value;
+        $limit = $legacy ? $this->maxAgeSeconds : $saved->maxAge;
+        if ($limit !== null && ($claims !== null || (!$legacy && $saved->scopeForwarded))) {
+            $auth = $claims->auth_time ?? null;
+            if ((!is_int($auth) && !is_float($auth)) || !is_finite($auth)) {
+                return new BffCallbackError(ErrorCode::LoginRequired, 'the ID token has no valid auth_time');
+            }
+            $age = $this->clock->now()->getTimestamp() - $auth;
+            if ($age < -60 || $age > ($limit === 0 ? 600 : $limit) + 60) {
+                return new BffCallbackError(ErrorCode::LoginRequired, 'the ID token does not satisfy the requested authentication age');
             }
         }
         $user = $this->resolveUser === null ? $claims : ($this->resolveUser)($tokens, $claims);
