@@ -12,8 +12,8 @@
 | `../spec/identity.yaml` | ProtocolCases.IdentityCatalog |
 | `../spec/metadata.yaml` | ProtocolCases.MetadataFields |
 | `../spec/passkeys.yaml` | ProtocolCases.PasskeyPolicy |
-| `../spec/presence.yaml` | Pending #691 |
-| `../spec/scope.yaml` | Pending #691 |
+| `../spec/presence.yaml` | ProtocolCases.PresenceForms |
+| `../spec/scope.yaml` | ProtocolCases.ScopeChecks |
 | `../spec/text.yaml` | ProtocolCases.TextRules |
 | `../conformance/vectors/basic-auth.json` | Credentials.BasicVectors |
 | `../conformance/vectors/bff-auth-request-cookie.json` | BffCookiesTests.Pending |
