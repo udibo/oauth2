@@ -253,8 +253,13 @@ for (const [name, target] of api) {
   describe(options, target.slice("Udibo::OAuth2::".length), "Contract kit fixture arguments");
 }
 function identity(names: string, target: string, note: string) {
-  describe(names, "Identity::" + target, note);
+  describe(names, (target.startsWith(".") ? "Identity" : "Identity::") + target, note);
 }
+identity("PasswordPolicy", "PasswordPolicy", "New password validators");
+identity("checkPasswordPolicy PasswordPolicyResult", "PasswordPolicy#check", "Policy result");
+identity("assertPasswordPolicy", "PasswordPolicy#check!", "Raises weak_password on refusal");
+identity("BreachedPasswordOptions breachedPasswordValidator", "BreachedPasswordValidator.new", "Range service adapter");
+identity("CaptchaProvider CaptchaOutcome CaptchaVerifyContext CaptchaVerifyResult verifyCaptcha VerifyCaptchaOptions", ".verify_captcha", "Provider protocol and result");
 identity("PasswordHashParams", "PasswordHasher.new", "Iteration count");
 identity("PasswordIdentityService", "Service", "Password sign-in and migration");
 identity("PasswordIdentityServiceOptions IdentityUserStore IdentityEvent IdentityEventHook", "Service.new", "Application services and event callback");

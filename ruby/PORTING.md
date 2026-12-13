@@ -327,3 +327,16 @@ Use access_token_claims to opt in to extra claims for a resource server.
 The callback cannot overwrite the protocol claims. The shared harness
 supplies the same scoped profile fields as TypeScript. Registration-time
 size checks expose only algorithm names and byte counts.
+
+### Optional identity checks
+
+Validators receive Secret values. PasswordPolicy#check returns issues for
+the form. Service uses check! to raise weak_password and keeps a validator
+exception as a private cause. The range adapter sends only a SHA-1 prefix,
+requires HTTPS and bounds the response. Its event omits exception text.
+
+The Ruby port request requires fail-closed behavior. Both optional provider
+adapters therefore default to fail_open: false. TypeScript and Python
+default to true for provider outages. Set the option explicitly to get
+the same outage policy across deployments. A configured CAPTCHA provider
+never treats an absent token as an outage.

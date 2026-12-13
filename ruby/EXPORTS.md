@@ -416,18 +416,18 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity` | `RateLimiterOptions` | `Udibo::OAuth2::Identity::RateLimiter.new` (Keywords) |
 | `@udibo/oauth2/identity` | `RateLimitResult` | `Udibo::OAuth2::Identity::RateLimiter#check` (Result) |
 | `@udibo/oauth2/identity` | `RateLimitStore` | `Udibo::OAuth2::Identity::MemoryRateLimitStore` (Store protocol) |
-| `@udibo/oauth2/identity` | `CaptchaOutcome` | Pending |
-| `@udibo/oauth2/identity` | `CaptchaProvider` | Pending |
-| `@udibo/oauth2/identity` | `CaptchaVerifyContext` | Pending |
-| `@udibo/oauth2/identity` | `CaptchaVerifyResult` | Pending |
-| `@udibo/oauth2/identity` | `verifyCaptcha` | Pending |
-| `@udibo/oauth2/identity` | `VerifyCaptchaOptions` | Pending |
-| `@udibo/oauth2/identity` | `assertPasswordPolicy` | Pending |
-| `@udibo/oauth2/identity` | `checkPasswordPolicy` | Pending |
-| `@udibo/oauth2/identity` | `PasswordPolicy` | Pending |
-| `@udibo/oauth2/identity` | `PasswordPolicyResult` | Pending |
-| `@udibo/oauth2/identity` | `BreachedPasswordOptions` | Pending |
-| `@udibo/oauth2/identity` | `breachedPasswordValidator` | Pending |
+| `@udibo/oauth2/identity` | `CaptchaOutcome` | `Udibo::OAuth2::Identity.verify_captcha` (Provider protocol and result) |
+| `@udibo/oauth2/identity` | `CaptchaProvider` | `Udibo::OAuth2::Identity.verify_captcha` (Provider protocol and result) |
+| `@udibo/oauth2/identity` | `CaptchaVerifyContext` | `Udibo::OAuth2::Identity.verify_captcha` (Provider protocol and result) |
+| `@udibo/oauth2/identity` | `CaptchaVerifyResult` | `Udibo::OAuth2::Identity.verify_captcha` (Provider protocol and result) |
+| `@udibo/oauth2/identity` | `verifyCaptcha` | `Udibo::OAuth2::Identity.verify_captcha` (Provider protocol and result) |
+| `@udibo/oauth2/identity` | `VerifyCaptchaOptions` | `Udibo::OAuth2::Identity.verify_captcha` (Provider protocol and result) |
+| `@udibo/oauth2/identity` | `assertPasswordPolicy` | `Udibo::OAuth2::Identity::PasswordPolicy#check!` (Raises weak_password on refusal) |
+| `@udibo/oauth2/identity` | `checkPasswordPolicy` | `Udibo::OAuth2::Identity::PasswordPolicy#check` (Policy result) |
+| `@udibo/oauth2/identity` | `PasswordPolicy` | `Udibo::OAuth2::Identity::PasswordPolicy` (New password validators) |
+| `@udibo/oauth2/identity` | `PasswordPolicyResult` | `Udibo::OAuth2::Identity::PasswordPolicy#check` (Policy result) |
+| `@udibo/oauth2/identity` | `BreachedPasswordOptions` | `Udibo::OAuth2::Identity::BreachedPasswordValidator.new` (Range service adapter) |
+| `@udibo/oauth2/identity` | `breachedPasswordValidator` | `Udibo::OAuth2::Identity::BreachedPasswordValidator.new` (Range service adapter) |
 | `@udibo/oauth2/identity/external` | `ExternalAuthError` | `Udibo::OAuth2::Identity::ExternalError` |
 | `@udibo/oauth2/identity/external` | `ExternalAuthErrorCode` | `Udibo::OAuth2::Identity::ExternalError#code` (Error code) |
 | `@udibo/oauth2/identity/external` | `isExternalAuthError` | `Udibo::OAuth2::Identity::ExternalError` (Use is_a?) |
