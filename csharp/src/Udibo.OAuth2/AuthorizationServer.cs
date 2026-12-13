@@ -410,7 +410,8 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             var input = extra == null ? null : new GrantInput(request, form);
             var caller = extra?.AuthenticateClientAsync is { } authenticate
                 ? await authenticate(input!, services.Clients, cancellationToken).ConfigureAwait(false)
-                : await ClientCredentials.Extract(request, form).AuthenticateAsync(services.Clients, extra?.RequireClientAuthentication ?? (!exchange || options.TokenExchange!.AllowPublicClientAsync == null) && !device && !password && !codeGrant && !rotation, cancellationToken).ConfigureAwait(false);
+                : await ClientCredentials.Extract(request, form).ResolveAsync(services.Clients, extra?.RequireClientAuthentication ?? (!exchange || options.TokenExchange!.AllowPublicClientAsync == null) && !device && !password && !codeGrant && !rotation,
+                    codeGrant && !options.AuthorizationCode!.RequireClientAuthentication && Single(form, "code_verifier") is { Length: > 0 }, cancellationToken).ConfigureAwait(false);
             if (extra?.RequireClientAuthentication == true && caller.Method == ClientAuthenticationMethod.None) throw new OAuth2Exception(ErrorCode.InvalidClient);
             var client = caller.Client;
             if (exchange && caller.Method == ClientAuthenticationMethod.None && (options.TokenExchange!.AllowPublicClientAsync == null || !await options.TokenExchange.AllowPublicClientAsync(client, cancellationToken).ConfigureAwait(false))) throw new OAuth2Exception(ErrorCode.InvalidClient, new() { Message = "client authentication failed" });

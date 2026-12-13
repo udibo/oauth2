@@ -170,8 +170,8 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             var method = Get("code_challenge_method");
             if (grant.RequirePkce && string.IsNullOrEmpty(challenge)) throw Invalid("code_challenge required (PKCE is required for this grant)");
             if (method != null && string.IsNullOrEmpty(challenge)) throw Invalid("code_challenge required when code_challenge_method is set");
-            if (method is not (null or "S256")) throw Invalid("unsupported code_challenge_method");
-            if (challenge != null && !Pkce.IsValidVerifier(challenge)) throw Invalid("code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
+            if (challenge != null && !grant.ChallengeMethods.ContainsKey(method ?? "S256")) throw Invalid("unsupported code_challenge_method");
+            if (challenge != null && method is (null or "S256" or "plain") && !Pkce.IsValidVerifier(challenge)) throw Invalid("code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
             string? resource = null;
             if (services.AcceptResourceAsync != null)
             {

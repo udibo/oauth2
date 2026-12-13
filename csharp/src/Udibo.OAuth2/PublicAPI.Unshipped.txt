@@ -1272,3 +1272,7 @@ Udibo.OAuth2.LogoutTokenSubject.Subject.get -> string?
 Udibo.OAuth2.LogoutTokenSubject.TokenId.get -> string!
 Udibo.OAuth2.DirectClientOptions.IdTokenAlgorithms.get -> System.Collections.Generic.IReadOnlyCollection<Udibo.OAuth2.SigningAlgorithm>!
 Udibo.OAuth2.DirectClientOptions.IdTokenAlgorithms.init -> void
+Udibo.OAuth2.AuthorizationCodeGrant.ChallengeMethods.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Func<Udibo.OAuth2.Secret!, System.Threading.CancellationToken, System.Threading.Tasks.Task<string!>!>!>!
+Udibo.OAuth2.AuthorizationCodeGrant.ChallengeMethods.init -> void
+Udibo.OAuth2.AuthorizationCodeGrant.RequireClientAuthentication.get -> bool
+Udibo.OAuth2.AuthorizationCodeGrant.RequireClientAuthentication.init -> void

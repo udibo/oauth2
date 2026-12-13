@@ -81,7 +81,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         doc["response_types_supported"] = Values(code ? ["code"] : []);
         if (code)
         {
-            doc["code_challenge_methods_supported"] = Values(["S256"]);
+            if (options.AuthorizationCode!.ChallengeMethods.Count > 0) doc["code_challenge_methods_supported"] = Values(options.AuthorizationCode.ChallengeMethods.Keys);
             doc["authorization_response_iss_parameter_supported"] = true;
             doc["prompt_values_supported"] = Values(options.PromptValuesSupported.Distinct(StringComparer.Ordinal));
             doc["request_parameter_supported"] = false;
