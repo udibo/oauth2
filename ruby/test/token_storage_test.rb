@@ -15,6 +15,45 @@ class TokenStorageTest < Minitest::Test
                  token_storage: @access, refresh_token_storage: @refresh }
   end
 
+  def test_caller_managed_exchange_does_not_write_the_live_session
+    @access.set(Bundle.new(access_token: Secret.new("active")))
+    @refresh.set(Secret.new("current"))
+    pending = OAuth::MemoryAuthRequestStorage.new
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(100))
+    state = Secret.new("state")
+    pending.set(state, { code_verifier: OAuth::Crypto.generate_code_verifier, created_at: clock.now, max_age: nil,
+                         scope_forwarded: false, return_to: "/account" })
+    transport = lambda do |*, **|
+      OAuth::Response.new(status: 200, body: '{"access_token":"different","token_type":"Bearer","refresh_token":"rotated"}')
+    end
+    client = OAuth::DirectClient.new(**@options, transport: transport, clock: clock, redirect_uri: "https://app.example/cb")
+    exchange = client.exchange_authorization_code(code: Secret.new("code"), state: state, auth_request_storage: pending)
+
+    assert_nil pending.get(state)
+    assert_nil exchange.fetch(:max_age)
+    refute exchange.fetch(:scope_forwarded)
+    assert_equal "/account", exchange.fetch(:return_to)
+    assert_predicate exchange, :frozen?
+    assert_predicate exchange.fetch(:raw), :frozen?
+    assert exchange.fetch(:tokens).access_token.matches?("different")
+    rotated = client.exchange_refresh_token(exchange.fetch(:refresh_token), previous: exchange.fetch(:tokens))
+
+    assert rotated.fetch(:refresh_token).matches?("rotated")
+    assert @access.get.access_token.matches?("active")
+    assert @refresh.get.matches?("current")
+  end
+
+  def test_exchange_argument_types
+    client = OAuth::DirectClient.new(**@options)
+    assert_raises(ArgumentError) { client.exchange_refresh_token("unwrapped") }
+    assert_raises(ArgumentError) { client.exchange_refresh_token(Secret.new("")) }
+    assert_raises(ArgumentError) { client.exchange_refresh_token(Secret.new("token"), previous: {}) }
+    pending = OAuth::MemoryAuthRequestStorage.new
+    assert_raises(ArgumentError) do
+      client.exchange_authorization_code(code: Secret.new("code"), state: Secret.new("state"), auth_request_storage: pending)
+    end
+  end
+
   def test_storage_round_trip
     time = Time.at(1, 123_456_789, :nanosecond).getlocal("+05:30")
     bundle = Bundle.new(access_token: Secret.new("example"), id_token: Secret.new("id"),
