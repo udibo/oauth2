@@ -71,10 +71,17 @@ module Udibo
 
         def check(user, binding, body, batch)
           keys = body["permissions"]
-          return Response.new(status: 400) unless keys.is_a?(Array) && keys.size.between?(1, 50) && keys.all?(String)
+          keys = [keys] if keys.is_a?(String)
+          unless keys.is_a?(Array) && keys.size.between?(1, 50) && keys.all? { |key| key.is_a?(String) && !key.empty? }
+            return Response.new(status: 400)
+          end
 
           org = claims(user, binding)[:org_id]
-          resource = body["resource"] || (org && { "type" => "organization", "id" => org })
+          resource = body.fetch("resource", org && { "type" => "organization", "id" => org })
+          if batch || body.key?("resource")
+            return Response.new(status: 400) unless resource.is_a?(Hash) && resource["type"].is_a?(String)
+            return Response.new(status: 400) unless batch || resource["id"].is_a?(String)
+          end
           type = resource && resource["type"]
           if type && type != "organization" && @grants.none? { |row| row[:resource]["type"] == type }
             return Response.new(status: 400)
@@ -82,6 +89,8 @@ module Udibo
 
           ids = batch ? resource&.fetch("ids", nil) : [resource && resource["id"]]
           return Response.new(status: 400) unless ids.is_a?(Array) && ids.size.between?(1, 100)
+
+          return Response.new(status: 400) if resource && !ids.all?(String)
 
           results = ids.to_h do |id|
             return Response.new(status: 404) if type == "organization" && !@organizations.key?(id)

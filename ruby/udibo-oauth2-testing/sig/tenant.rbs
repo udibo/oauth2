@@ -40,8 +40,9 @@ module Udibo::OAuth2::Testing
     def deregister_permission: (String) -> void
     def grant: (resource: Hash[String,String], subject: Hash[String,String], permissions: Array[String]) -> String
     def sign_in_as: (String, ?organization: String?) -> void
-    def call: (Udibo::OAuth2::Request) -> reply
+    def call: (Udibo::OAuth2::Request, ?timeout: Numeric, ?max_bytes: Integer) -> reply
     private
+    def dispatch: (Udibo::OAuth2::Request) -> reply
     def timestamp: () -> String
     def register: (String, secret?, Array[String], Array[String], Array[String], Array[String]) -> void
     def digest: (String) -> String
