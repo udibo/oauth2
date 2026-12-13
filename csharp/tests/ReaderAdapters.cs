@@ -166,4 +166,31 @@ public sealed class ReaderAdapters
         await reader.GetTokenAsync("a", ct);
         Assert.Equal(6, handler.Posts);
     }
+    [Fact]
+    public async Task DelayedMappingCannotRestoreRevokedCredentialAsync()
+    {
+        using var handler = new Handler { Introspected = """{"active":true,"token_type":"Bearer","client_id":"app"}""" };
+        using var http = new HttpClient(handler, false);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mapping = new AccessTokenMapping<Client, User>
+        {
+            GetClientAsync = async (_, ct) =>
+        {
+            started.TrySetResult();
+            await resume.Task.WaitAsync(ct).ConfigureAwait(true);
+            return new Client("app");
+        }
+        };
+        var reader = new IntrospectionTokenReader<Client, User>(new("https://issuer.example/check"), "id", new("secret"), mapping, http, options: new() { CacheLifetime = TimeSpan.FromMinutes(1) });
+        var ct = TestContext.Current.CancellationToken;
+        var slow = reader.GetTokenAsync("a", ct);
+        await started.Task.WaitAsync(ct);
+        handler.Introspected = """{"active":false}""";
+        Assert.Null(await reader.GetTokenAsync("a", ct));
+        resume.SetResult();
+        Assert.Null(await slow.ConfigureAwait(true));
+        Assert.Null(await reader.GetTokenAsync("a", ct));
+        Assert.Equal(3, handler.Posts);
+    }
 }

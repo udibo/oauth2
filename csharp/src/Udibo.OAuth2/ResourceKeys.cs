@@ -109,7 +109,13 @@ internal sealed class ResourceKeys
             lock (gate)
             {
                 loading = null;
-                attempted = options.Clock.GetUtcNow();
+                try { attempted = options.Clock.GetUtcNow(); }
+                catch (Exception clockError)
+                {
+                    completion.SetException(clockError);
+                    _ = completion.Task.Exception;
+                    return;
+                }
                 if (error is UpstreamOAuth2Exception && keys.ValueKind == JsonValueKind.Array && attempted >= fetched && attempted - fetched <= options.MaxStale)
                     completion.SetResult(keys);
                 else

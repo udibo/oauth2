@@ -101,7 +101,7 @@ public sealed class IntrospectionTokenReaderOptions
 {
     /// <summary>Maximum age for cached active answers. Zero disables caching. Revocation can take this long to become visible.</summary>
     public TimeSpan CacheLifetime { get; init; }
-    /// <summary>Maximum number of active credentials cached by digest.</summary>
+    /// <summary>Maximum number of active credentials cached by digest. Budget for up to MaxResponseBytes per entry plus JSON overhead.</summary>
     public int CacheMaxEntries { get; init; } = 10000;
     /// <summary>Maximum bytes read from the issuer per introspection.</summary>
     public int MaxResponseBytes { get; init; } = ProtocolDefaults.MaxResponseBytes;
@@ -114,6 +114,7 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
     private readonly TimeProvider time;
     private readonly IntrospectionTokenReaderOptions limits;
     private readonly Lock cacheLock = new();
+    private readonly Dictionary<string, object> latest = new(StringComparer.Ordinal);
     private readonly OrderedDictionary<string, Entry> entries = new(StringComparer.Ordinal);
     private sealed record Entry(JsonElement Data, DateTimeOffset Started, long Timestamp, DateTimeOffset? ExpiresAt);
     private readonly AccessTokenMapping<TClient, TUser> mapping;
@@ -151,35 +152,46 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
         string digest;
         try { digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)); }
         finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
-        var start = time.GetUtcNow();
-        var stamp = time.GetTimestamp();
+        DateTimeOffset start;
+        long stamp;
         Entry? hit;
+        var ticket = new object();
         lock (cacheLock)
         {
+            start = time.GetUtcNow();
+            stamp = time.GetTimestamp();
             if (entries.TryGetValue(digest, out hit) &&
                 (start < hit.Started || start - hit.Started >= limits.CacheLifetime || time.GetElapsedTime(hit.Timestamp, stamp) >= limits.CacheLifetime ||
-                    start >= hit.ExpiresAt))
+                 start >= hit.ExpiresAt))
             {
                 entries.Remove(digest);
                 hit = null;
             }
+            if (hit == null) latest[digest] = ticket;
         }
         if (hit != null) return await MapAsync(credential, hit.Data, cancellationToken).ConfigureAwait(false);
-        var data = await FetchAsync(credential, cancellationToken).ConfigureAwait(false);
-        var token = await MapAsync(credential, data, cancellationToken).ConfigureAwait(false);
-        if (token != null && !Expiry.IsExpired(time, token.AccessTokenExpiresAt))
+        try
         {
+            var data = await FetchAsync(credential, cancellationToken).ConfigureAwait(false);
+            var token = await MapAsync(credential, data, cancellationToken).ConfigureAwait(false);
             lock (cacheLock)
             {
-                if (!entries.TryGetValue(digest, out var newer) || newer.Timestamp < stamp)
+                // Even an inactive answer from a later lookup supersedes this result.
+                if (latest.GetValueOrDefault(digest) != ticket) return null;
+                var now = time.GetUtcNow();
+                if (token != null && now >= start && now - start < limits.CacheLifetime &&
+                    time.GetElapsedTime(stamp) < limits.CacheLifetime && !(now >= token.AccessTokenExpiresAt))
                 {
-                    entries.Remove(digest);
                     if (entries.Count >= limits.CacheMaxEntries) entries.RemoveAt(0);
                     entries.Add(digest, new(data, start, stamp, token.AccessTokenExpiresAt));
                 }
             }
+            return token;
         }
-        return token;
+        finally
+        {
+            lock (cacheLock) if (latest.GetValueOrDefault(digest) == ticket) latest.Remove(digest);
+        }
     }
 
     private Task<JsonElement> FetchAsync(Secret credential, CancellationToken cancellationToken) =>
