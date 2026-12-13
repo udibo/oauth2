@@ -1,0 +1,29 @@
+# Udibo OAuth2 for Ruby
+
+Protect an API, connect a browser client or issue tokens for your application.
+The Ruby port is unreleased. Use the source bundle for the examples.
+
+## Start here
+
+- [Quickstart](docs/quickstart.md)
+- [Use Udibo with a Ruby app](docs/guides/use-udibo.md)
+- [Protect an API](docs/guides/protect-an-api.md)
+- [Add sign-in](docs/guides/add-sign-in.md)
+- [Host an authorization server](docs/guides/host-an-authorization-server.md)
+
+## Accounts and authentication
+
+- [Add password login](docs/guides/add-login.md)
+- [Add MFA](docs/guides/add-mfa.md)
+- [Add passkeys](docs/guides/add-passkeys.md)
+- [Sign in with a code or link](docs/guides/passwordless.md)
+- [Add social sign-in](docs/guides/social-sign-in.md)
+- [Keep your current provider](docs/guides/adopt-with-your-current-provider.md)
+- [Migrate password hashes on successful sign-in](docs/guides/migrate-passwords.md)
+- [Run a local identity provider](docs/guides/run-a-local-identity-provider.md)
+
+## Test and extend
+
+- [Test an application and its stores](docs/guides/testing.md)
+- [Extension points](docs/extension-points.md)
+- [Stability and compatibility](docs/stability.md)

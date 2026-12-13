@@ -1,0 +1,30 @@
+# Keep your current provider
+
+Start with a single registered client. Keep the issuer, client id,
+callback URL and permitted scopes in deployment configuration. Check that
+the provider supports authorization code with S256 PKCE. Use the issuer
+exactly as advertised, including any path.
+
+```ruby
+require "udibo/oauth2"
+
+cache = Udibo::OAuth2::MemoryDiscoveryCache.new
+build_client = lambda do
+  Udibo::OAuth2::DirectClient.new(
+    issuer: "https://accounts.example.org", client_id: "web",
+    redirect_uri: "https://app.example.org/auth/callback", discovery_cache: cache
+  )
+end
+raise if build_client.call.equal?(build_client.call)
+```
+
+Share discovery results across threads. Keep pending authorizations and
+tokens separate per browser session. When replacing a callback, register
+both exact URLs during the transition and let in-flight requests finish
+on the original route. Keep the old route until the last outstanding
+request expires.
+
+For federation into an existing account system, use the
+[external sign-in flow](social-sign-in.md). For a browser backend see
+[Add sign-in](add-sign-in.md). Confirm issuer, audience, scope and token
+format at the API before moving traffic.

@@ -11,7 +11,7 @@ Gem::Specification.new do |spec|
   spec.metadata["rubygems_mfa_required"] = "true"
   spec.bindir = "exe"
   spec.executables = ["udibo-oauth2"]
-  spec.files = Dir["exe/*", "lib/**/*.rb", "lib/**/*.json", "sig/**/*.rbs", "LICENSE"]
+  spec.files = Dir["exe/*", "lib/**/*.rb", "lib/**/*.json", "sig/**/*.rbs", "LICENSE", "README.md"]
   spec.add_dependency "simpleidn", "~> 0.3.0"
   spec.add_dependency "udibo-http_error", "~> 0.0.0"
 end

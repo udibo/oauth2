@@ -1,10 +1,10 @@
 name: Ruby CI
 on:
   pull_request:
-    paths: ['ruby/**', 'spec/**', 'conformance/**', 'typescript/src/**', 'typescript/scripts/_exports.ts', '.github/workflows/ruby*.yml', 'codecov.yml']
+    paths: ['ruby/**', 'spec/**', 'docs/**', 'conformance/**', 'typescript/src/**', 'typescript/scripts/_exports.ts', '.github/workflows/ruby*.yml', 'codecov.yml']
   push:
     branches: [main]
-    paths: ['ruby/**', 'spec/**', 'conformance/**', 'typescript/src/**', 'typescript/scripts/_exports.ts', '.github/workflows/ruby*.yml', 'codecov.yml']
+    paths: ['ruby/**', 'spec/**', 'docs/**', 'conformance/**', 'typescript/src/**', 'typescript/scripts/_exports.ts', '.github/workflows/ruby*.yml', 'codecov.yml']
   workflow_dispatch:
 permissions:
   contents: read
