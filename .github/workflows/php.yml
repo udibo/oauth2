@@ -81,6 +81,7 @@ jobs:
           php scripts/check-secrets.php
           php scripts/inventory.php
           php scripts/fuzz.php 2
+          python3 scripts/mutations.py
           php -d zend.assertions=1 scripts/docs.php
           python3 -m unittest discover -s scripts
           cd ..
