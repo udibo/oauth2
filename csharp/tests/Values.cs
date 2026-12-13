@@ -9,7 +9,7 @@ public sealed class Values
     [Fact]
     public void ScopeVectors()
     {
-        using var data = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", "scope.json")));
+        using var data = JsonDocument.Parse(Replay.Load("vectors", "scope.json"));
         var rows = data.RootElement.GetProperty("cases").EnumerateArray();
         Assert.NotEmpty(rows);
         foreach (var row in rows)
