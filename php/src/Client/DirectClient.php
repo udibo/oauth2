@@ -1,0 +1,404 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Udibo\OAuth2\Client;
+
+use Psr\Clock\ClockInterface;
+use Psr\Http\Message\{RequestInterface,ResponseInterface};
+use Udibo\OAuth2\{AuthRequestRecord,BasicAuth,ErrorCode,OAuth2Error,Pkce,Scope,Secret,Text,TokenTypeHint};
+use Udibo\OAuth2\Store\{AuthRequestStorageInterface,Database};
+
+/** Synchronous OAuth client. Keep pending state scoped to one client and browser session. */
+final readonly class DirectClient
+{
+    private DiscoveryCacheInterface $cache;
+    private ClientAuthentication $authentication;
+    private \Random\Randomizer $random;
+    private const array OWNED = ['response_type','client_id','redirect_uri','scope','state','code_challenge','code_challenge_method','request','request_uri','nonce'];
+    /** @var array<string,string>|null */
+    private ?array $endpoints;
+
+    /**
+     * Use discovery or supply fixed endpoints for one expected issuer.
+     * Use a trusted JWKS cache isolated to this transport policy. Verified keys live for five minutes.
+     * @param array{authorization:string,token:string,jwks:string,revocation?:string,device_authorization?:string}|null $endpoints
+     */
+    public function __construct(
+        private ClientHttp $http,
+        private ClockInterface $clock,
+        private AuthRequestStorageInterface $requests,
+        private string $issuer,
+        private string $clientId,
+        private string $redirectUri,
+        #[\SensitiveParameter]
+        private ?Secret $clientSecret = null,
+        ?ClientAuthentication $authentication = null,
+        ?DiscoveryCacheInterface $cache = null,
+        ?array $endpoints = null,
+        private ?DpopProof $dpop = null,
+        \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure(),
+        private ?\Psr\SimpleCache\CacheInterface $jwksCache = null,
+    ) {
+        ClientHttp::endpoint($issuer);
+        if ($clientId === '' || str_contains($issuer, '?') || $redirectUri === '' || str_contains($redirectUri, '#')) {
+            throw new \InvalidArgumentException('Invalid OAuth client configuration');
+        }
+        $this->authentication = $authentication ?? ($clientSecret === null ? ClientAuthentication::None : ClientAuthentication::Basic);
+        if (($this->authentication === ClientAuthentication::None) !== ($clientSecret === null) || $clientSecret?->expose() === '') {
+            throw new \InvalidArgumentException('Client credentials do not match authentication method');
+        }
+        ClientHttp::endpoint($redirectUri);
+        foreach (Text::form(explode('?', $redirectUri, 2)[1] ?? '') as [$name]) {
+            if (in_array(strtolower($name), ['code','state','iss','error','error_description','error_uri'], true)) {
+                throw new \InvalidArgumentException('Redirect URI includes a callback field');
+            }
+        }
+        $this->endpoints = self::fixed($endpoints);
+        $this->random = new \Random\Randomizer($engine);
+        $this->cache = $cache ?? new MemoryDiscoveryCache($clock);
+    }
+
+    /**
+     * @param array<array-key,string>|null $endpoints
+     * @return array<string,string>|null
+     */
+    private static function fixed(?array $endpoints): ?array
+    {
+        $fixed = null;
+        if ($endpoints !== null) {
+            if (!isset($endpoints['authorization'],$endpoints['token'],$endpoints['jwks'])) {
+                throw new \InvalidArgumentException('Missing fixed authorization, token or JWKS endpoint');
+            }
+            $fixed = [];
+            foreach ($endpoints as $name => $url) {
+                if (!in_array($name, ['authorization','token','jwks','revocation','device_authorization'], true)) {
+                    throw new \InvalidArgumentException('Unknown fixed endpoint');
+                }
+                $fixed[$name] = ClientHttp::endpoint($url);
+            }
+        }
+        return $fixed;
+    }
+
+    private function metadata(): \stdClass
+    {
+        if ($this->endpoints !== null) {
+            $doc = (object) ['issuer' => $this->issuer];
+            foreach ($this->endpoints as $key => $url) {
+                $doc->{$key === 'jwks' ? 'jwks_uri' : $key . '_endpoint'} = $url;
+            }
+            return $doc;
+        }
+        $entry = $this->cache->resolve($this->issuer, function (): \stdClass {
+            $issuer = rtrim($this->issuer, '/');
+            $path = parse_url($issuer, PHP_URL_PATH);
+            $base = is_string($path) && $path !== '' ? substr($issuer, 0, -strlen($path)) : $issuer;
+            $discovery = $base . '/.well-known/oauth-authorization-server' . (is_string($path) ? $path : '');
+            $response = $this->http->send($this->http->request('GET', $discovery), 262144);
+            $doc = $response->getStatusCode() === 404
+                ? $this->http->json($this->http->request('GET', $issuer . '/.well-known/openid-configuration'))
+                : ClientHttp::decode($response);
+            $this->checkMetadata($doc);
+            return $doc;
+        });
+        $doc = $entry->metadata();
+        $this->checkMetadata($doc);
+        return $doc;
+    }
+
+    private function checkMetadata(\stdClass $doc): void
+    {
+        if (($doc->issuer ?? null) !== $this->issuer || (property_exists($doc, 'authorization_response_iss_parameter_supported') && !is_bool($doc->authorization_response_iss_parameter_supported))) {
+            throw new \UnexpectedValueException('Invalid authorization server metadata');
+        }
+        if (property_exists($doc, 'id_token_signing_alg_values_supported')) {
+            $algorithms = $doc->id_token_signing_alg_values_supported;
+            if (!is_array($algorithms) || count(array_filter($algorithms, 'is_string')) !== count($algorithms)) {
+                throw new \UnexpectedValueException('Invalid ID token algorithms');
+            }
+        }
+        foreach (['authorization_endpoint' ,'token_endpoint','jwks_uri','revocation_endpoint','device_authorization_endpoint'] as $field) {
+            if (property_exists($doc, $field)) {
+                ClientHttp::endpoint(is_string($doc->$field) ? $doc->$field : throw new \UnexpectedValueException('Invalid endpoint'));
+            }
+        }
+    }
+
+    private function endpoint(string $name): string
+    {
+        $url = $this->metadata()->$name ?? null;
+        return is_string($url) ? ClientHttp::endpoint($url) : throw new \UnexpectedValueException('Missing OAuth endpoint');
+    }
+
+    /** @param array<array-key,mixed> $extra */
+    private static function validateExtras(array $extra): void
+    {
+        foreach ($extra as $key => $value) {
+            if (!is_string($key) || !is_string($value) || preg_match('/^[a-zA-Z0-9_-]+$/D', $key) !== 1 || in_array(strtolower($key), self::OWNED, true)) {
+                throw new \InvalidArgumentException('Invalid extra authorization parameter');
+            }
+        }
+    }
+
+    /**
+     * Start an S256 authorization code flow. Send the URL only to the initiating user.
+     * @param array<string,string> $extra Additional authorization parameters.
+     */
+    public function login(?Scope $scope = null, array $extra = []): LoginRedirect
+    {
+        self::validateExtras($extra);
+        $url = $this->endpoint('authorization_endpoint');
+        [$base,$query] = explode('?', $url, 2) + [1 => ''];
+        $state = Pkce::generateVerifier($this->random);
+        $verifier = Pkce::generateVerifier($this->random);
+        $pairs = [];
+        foreach (Text::form($query) as [$key,$value]) {
+            if (!in_array(strtolower($key), self::OWNED, true) && !array_key_exists($key, $extra)) {
+                $pairs[] = urlencode($key) . '=' . urlencode($value);
+            }
+        }
+        $params = ['response_type' => 'code','client_id' => $this->clientId,'redirect_uri' => $this->redirectUri,
+            'state' => $state->expose(),'code_challenge' => Pkce::challenge($verifier),'code_challenge_method' => 'S256'];
+        $text = $scope === null ? null : (string) $scope;
+        if ($text !== null && $text !== '') {
+            $params['scope'] = $text;
+        }
+        $pairs[] = http_build_query($params + $extra, '', '&', PHP_QUERY_RFC1738);
+        $this->requests->set($state->expose(), new AuthRequestRecord($verifier, $this->clock->now(), null, $text));
+        return new LoginRedirect(new Secret($base . '?' . implode('&', $pairs)), $state);
+    }
+
+    /** Consume a callback state once and exchange its code using the original verifier. */
+    public function callback(#[\SensitiveParameter] string $url): TokenBundle
+    {
+        [$base,$query] = explode('?', $url, 2) + [1 => ''];
+        [$target,$configured] = explode('?', $this->redirectUri, 2) + [1 => ''];
+        if ($base !== $target || str_contains($url, '#') || ($configured !== '' && !str_starts_with($query, $configured . '&'))) {
+            throw new \UnexpectedValueException('Unexpected callback URI');
+        }
+        $fields = [];
+        foreach (Text::form($query) as [$key,$value]) {
+            if (isset($fields[$key])) {
+                throw new \UnexpectedValueException('Repeated callback field');
+            }
+            $fields[$key] = $value;
+        }
+        $state = $fields['state'] ?? '';
+        if ($state === '' || $state === Secret::PLACEHOLDER) {
+            throw new \UnexpectedValueException('Missing callback state');
+        }
+        $record = $this->requests->take($state);
+        if ($record === null || Database::ms($this->clock->now()) - Database::ms($record->createdAt) >= 600000) {
+            throw new \UnexpectedValueException('Invalid callback state');
+        }
+        if ((isset($fields['iss']) || ($this->metadata()->authorization_response_iss_parameter_supported ?? false) === true)
+            && ($fields['iss'] ?? null) !== $this->issuer) {
+            throw new \UnexpectedValueException('Unexpected authorization response issuer');
+        }
+        if (isset($fields['error'])) {
+            throw OAuth2Error::upstream(ErrorCode::tryFrom($fields['error']) ?? ErrorCode::ServerError);
+        }
+        $code = $fields['code'] ?? '';
+        if ($code === '' || $code === Secret::PLACEHOLDER) {
+            throw new \UnexpectedValueException('Missing authorization code');
+        }
+        return $this->token(['grant_type' => 'authorization_code','code' => $code,'redirect_uri' => $this->redirectUri,'code_verifier' => $record->codeVerifier->expose()]);
+    }
+
+    /** Refresh a token set, retaining any unrotated refresh credential and binding the verified subject. */
+    public function refresh(#[\SensitiveParameter] TokenBundle $tokens, ?Scope $scope = null): TokenBundle
+    {
+        $refresh = $tokens->refreshToken ?? throw new \LogicException('No refresh token');
+        $params = ['grant_type' => 'refresh_token','refresh_token' => $refresh->expose()];
+        if ($scope !== null) {
+            $params['scope'] = (string) $scope;
+        }
+        return $this->token($params, $tokens);
+    }
+
+    /** Revoke an access or refresh credential. */
+    public function revoke(#[\SensitiveParameter] Secret $token, TokenTypeHint $hint): void
+    {
+        if ($token->expose() === '') {
+            throw new \InvalidArgumentException('Empty token');
+        }
+        $response = $this->post('revocation_endpoint', ['token' => $token->expose(),'token_type_hint' => $hint->value]);
+        if (!in_array($response->getStatusCode(), [200,204], true)) {
+            ClientHttp::decode($response);
+        }
+    }
+
+    /** Request a device challenge. */
+    public function authorizeDevice(?Scope $scope = null): DevicePrompt
+    {
+        $form = ['client_id' => $this->clientId];
+        if ($scope !== null) {
+            $form['scope'] = (string) $scope;
+        }
+        $data = ClientHttp::decode($this->post('device_authorization_endpoint', $form));
+        $interval = property_exists($data, 'interval') ? $data->interval : 5;
+        if (!is_int($data->expires_in ?? null) || $data->expires_in < 1 || !is_int($interval) || $interval < 1) {
+            throw new \UnexpectedValueException('Invalid device lifetime');
+        }
+        return new DevicePrompt(
+            new Secret(self::field($data, 'device_code')),
+            new Secret(self::field($data, 'user_code')),
+            ClientHttp::endpoint(self::field($data, 'verification_uri')),
+            $data->expires_in,
+            $interval,
+            property_exists($data, 'verification_uri_complete') ? new Secret(ClientHttp::endpoint(self::field($data, 'verification_uri_complete'))) : null,
+        );
+    }
+
+    /**
+     * Poll until authorization, denial or expiry. Pass the device grant's absolute deadline.
+     * @param (\Closure(int):void)|null $waitSeconds Optional cancellable wait in seconds.
+     */
+    public function pollDeviceToken(#[\SensitiveParameter] Secret $deviceCode, int $intervalSeconds = 5, ?\DateTimeImmutable $expiresAt = null, ?\Closure $waitSeconds = null): TokenBundle
+    {
+        if ($deviceCode->expose() === '') {
+            throw new \InvalidArgumentException('Missing device code');
+        }
+        $expiresAt ??= $this->clock->now()->modify('+30 minutes');
+        $intervalSeconds = max(1, $intervalSeconds);
+        $waitSeconds ??= static function (int $seconds): void {
+            sleep($seconds);
+        };
+        while (($remaining = $expiresAt->getTimestamp() - $this->clock->now()->getTimestamp()) > 0) {
+            try {
+                return $this->token(['grant_type' => 'urn:ietf:params:oauth:grant-type:device_code','device_code' => $deviceCode->expose()]);
+            } catch (OAuth2Error $error) {
+                if ($error->error === ErrorCode::SlowDown) {
+                    $intervalSeconds = min($remaining, $intervalSeconds) + 5;
+                } elseif ($error->error !== ErrorCode::AuthorizationPending) {
+                    throw $error;
+                }
+                $waitSeconds(min($remaining, $intervalSeconds));
+            }
+        }
+        throw OAuth2Error::upstream(ErrorCode::InvalidGrant);
+    }
+
+    /** @param array<string,string> $fields */
+    private function post(string $name, #[\SensitiveParameter] array $fields, bool $retry = true): ResponseInterface
+    {
+        $url = $this->endpoint($name);
+        if ($this->authentication !== ClientAuthentication::Basic) {
+            $fields['client_id'] = $this->clientId;
+        }
+        if ($this->authentication === ClientAuthentication::Post && $this->clientSecret !== null) {
+            $fields['client_secret'] = $this->clientSecret->expose();
+        }
+        $request = $this->http->request('POST', $url, http_build_query($fields, '', '&', PHP_QUERY_RFC1738))->withHeader('Accept', 'application/json');
+        if ($this->authentication === ClientAuthentication::Basic && $this->clientSecret !== null) {
+            $request = $request->withHeader('Authorization', (new BasicAuth($this->clientId, $this->clientSecret))->encode()->expose());
+        }
+        if ($this->dpop !== null) {
+            $request = $request->withHeader('DPoP', $this->dpop->sign('POST', $url, $this->clock)->expose());
+        }
+        $response = $this->http->send($request, 65536);
+        $nonce = $response->getHeaderLine('DPoP-Nonce');
+        if ($this->dpop !== null && $nonce !== '') {
+            $this->dpop->remember($url, $nonce);
+            if ($retry && $response->getStatusCode() === 400) {
+                try {
+                    ClientHttp::decode($response);
+                } catch (OAuth2Error $error) {
+                    if ($error->error->value !== 'use_dpop_nonce') {
+                        throw $error;
+                    }
+                    return $this->post($name, $fields, false);
+                }
+            }
+        }
+        return $response;
+    }
+
+    private static function field(#[\SensitiveParameter] \stdClass $data, string $name): string
+    {
+        $field = $data->$name ?? null;
+        if (!is_string($field) || $field === '' || $field === Secret::PLACEHOLDER) {
+            throw new \UnexpectedValueException('Invalid response field');
+        }
+        return $field;
+    }
+
+    /** @param array<string,string> $fields */
+    private function token(#[\SensitiveParameter] array $fields, #[\SensitiveParameter] ?TokenBundle $prior = null): TokenBundle
+    {
+        $data = ClientHttp::decode($this->post('token_endpoint', $fields));
+        $access = new Secret(self::field($data, 'access_token'));
+        $type = $this->dpop === null ? 'Bearer' : 'DPoP';
+        if (strcasecmp(self::field($data, 'token_type'), $type) !== 0 || (property_exists($data, 'scope') && !is_string($data->scope))) {
+            throw new \UnexpectedValueException('Unexpected token type or scope');
+        }
+        $expires = null;
+        if (property_exists($data, 'expires_in')) {
+            $seconds = $data->expires_in;
+            if (!is_int($seconds) || $seconds < 0 || $seconds > 9007199254740991) {
+                throw new \UnexpectedValueException('Invalid token lifetime');
+            }
+            $expires = Database::instant(Database::ms($this->clock->now()) + $seconds * 1000);
+        }
+        $refresh = property_exists($data, 'refresh_token') ? new Secret(self::field($data, 'refresh_token')) : $prior?->refreshToken;
+        $subject = $prior?->subject;
+        $id = null;
+        if (property_exists($data, 'id_token')) {
+            $id = new Secret(self::field($data, 'id_token'));
+            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache);
+            $metadata = $this->metadata();
+            if (!is_string($metadata->jwks_uri ?? null)) {
+                throw new \UnexpectedValueException('Missing ID token key set');
+            }
+            /** @var list<string>|null $algorithms */
+            $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
+            $subject = $verifier->subject($id, $metadata->jwks_uri, $subject, $algorithms);
+        }
+        return new TokenBundle($access, $type, $expires, is_string($data->scope ?? null) ? $data->scope : $prior?->scope, $refresh, $id, $subject);
+    }
+
+    /** Send a request to a trusted resource, renewing once on expiry or the matching invalid_token challenge. */
+    public function request(#[\SensitiveParameter] RequestInterface $request, #[\SensitiveParameter] TokenBundle $tokens): ProtectedResponse
+    {
+        $expired = $tokens->accessTokenExpiresAt !== null && $tokens->accessTokenExpiresAt <= $this->clock->now();
+        ClientHttp::endpoint((string) $request->getUri());
+        if (!$expired) {
+            $response = $this->authorized($request, $tokens);
+            if ($response->getStatusCode() !== 401 || $tokens->refreshToken === null || !$request->getBody()->isSeekable()
+                || !Challenge::contains($response->getHeaderLine('WWW-Authenticate'), $tokens->tokenType, 'invalid_token')) {
+                return new ProtectedResponse($response, $tokens);
+            }
+            $request->getBody()->rewind();
+        }
+        $tokens = $this->refresh($tokens);
+        try {
+            return new ProtectedResponse($this->authorized($request, $tokens), $tokens);
+        } catch (\Throwable) {
+            throw new RefreshedRequestException($tokens);
+        }
+    }
+
+    private function authorized(#[\SensitiveParameter] RequestInterface $request, #[\SensitiveParameter] TokenBundle $tokens, bool $retry = true): ResponseInterface
+    {
+        $url = (string) $request->getUri();
+        if (($tokens->tokenType === 'DPoP') !== ($this->dpop !== null)) {
+            throw new \InvalidArgumentException('Mismatched token binding');
+        }
+        $request = $request->withHeader('Authorization', $tokens->tokenType . ' ' . $tokens->accessToken->expose());
+        if ($this->dpop !== null) {
+            $request = $request->withHeader('DPoP', $this->dpop->sign($request->getMethod(), $url, $this->clock, $tokens->accessToken)->expose());
+        }
+        $response = $this->http->send($request);
+        $nonce = $response->getHeaderLine('DPoP-Nonce');
+        if ($this->dpop !== null && $nonce !== '') {
+            $this->dpop->remember($url, $nonce);
+            if ($retry && $response->getStatusCode() === 401 && $request->getBody()->isSeekable()
+                && Challenge::contains($response->getHeaderLine('WWW-Authenticate'), 'DPoP', 'use_dpop_nonce')) {
+                $request->getBody()->rewind();
+                return $this->authorized($request, $tokens, false);
+            }
+        }
+        return $response;
+    }
+}
