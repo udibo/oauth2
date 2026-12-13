@@ -297,10 +297,10 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `MemoryRefreshTokenStorage` | `Udibo::OAuth2::MemoryRefreshTokenStorage` (Separate refresh storage protocol) |
 | `@udibo/oauth2/client` | `MemoryTokenStorage` | `Udibo::OAuth2::MemoryTokenStorage` (Single-session storage protocol) |
 | `@udibo/oauth2/client` | `RefreshTokenStorage` | `Udibo::OAuth2::MemoryRefreshTokenStorage` (Separate refresh storage protocol) |
-| `@udibo/oauth2/client` | `restoreAuthRequestRecord` | Pending |
+| `@udibo/oauth2/client` | `restoreAuthRequestRecord` | `Udibo::OAuth2::AuthRequestRecord.restore` (Wrap credentials and preserve max_age presence) |
 | `@udibo/oauth2/client` | `restoreTokenBundle` | `Udibo::OAuth2::TokenBundle.restore` (Restore wrapped credentials) |
-| `@udibo/oauth2/client` | `StoredAuthRequestRecord` | Pending |
-| `@udibo/oauth2/client` | `storedAuthRequestRecord` | Pending |
+| `@udibo/oauth2/client` | `StoredAuthRequestRecord` | `Udibo::OAuth2::AuthRequestRecord.stored` (Explicit persistence boundary) |
+| `@udibo/oauth2/client` | `storedAuthRequestRecord` | `Udibo::OAuth2::AuthRequestRecord.stored` (Explicit persistence boundary) |
 | `@udibo/oauth2/client` | `StoredTokenBundle` | `Udibo::OAuth2::TokenBundle#stored` (Explicit persistence boundary) |
 | `@udibo/oauth2/client` | `storedTokenBundle` | `Udibo::OAuth2::TokenBundle#stored` (Explicit persistence boundary) |
 | `@udibo/oauth2/client` | `TokenBundle` | `Udibo::OAuth2::TokenBundle` (Immutable client credentials) |

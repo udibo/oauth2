@@ -285,3 +285,12 @@ local aliases in literal containers at JSON, form, formatting and logging
 calls. The keygen command explicitly emits private key material to the
 selected output stream. The cop cannot infer arbitrary application types
 or follow mutation across calls. Review storage and wire boundaries by hand.
+
+### Pending request persistence
+
+AuthRequestRecord converts only the named string keys to Ruby fields.
+It exposes both credentials only on the explicit storage path, preserves
+null separately from a missing max_age, and retains nanoseconds in UTC.
+The SQLite test uses disposable synthetic values to run the storage
+contracts across independently closed and reopened connections. It is
+a driver fixture. Use encryption for application storage.
