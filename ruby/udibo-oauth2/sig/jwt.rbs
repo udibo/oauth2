@@ -1,0 +1,46 @@
+module Udibo::OAuth2
+  class JwsKey
+    CURVES: Hash[String, [String, String, Integer]]
+    ML: Hash[String, Integer]
+    def self.ml_identifier: (String) -> OpenSSL::ASN1::Sequence
+    def self.from_seed: (String, String) -> untyped
+    def ml: (Hash[String, untyped], bool) -> untyped
+    RSA: Array[String]
+    PRIVATE_FIELDS: Array[String]
+    @key: untyped
+    @algorithm: String
+    @digest: String?
+    @curve: [String, String, Integer]?
+    def initialize: (Hash[String, untyped], String, ?signing: bool) -> void
+    def sign: (String) -> String
+    def verify: (String, String) -> bool
+    private
+    def member: (Hash[String, untyped], String, ?Integer?) -> String
+    def rsa: (Hash[String, untyped], bool) -> OpenSSL::PKey::RSA
+    def ec: (Hash[String, untyped], bool) -> OpenSSL::PKey::EC
+  end
+  module Jwt
+    type object = Hash[String, untyped]
+    interface _Clock
+      def now: () -> Time
+    end
+    def self.sign: (object, key: Secret, algorithm: String, ?type: String) -> Secret
+    def self.verify: (String, key: object, algorithm: String, clock: _Clock) -> object?
+    def self.access_claims: (String, key: object, algorithm: String, clock: _Clock, issuer: String, audience: String, ?skew_seconds: Integer) -> object?
+    def self.checked: (String, object, String, Time, Integer, bool) -> [object, object]?
+    def self.object: (String) -> object
+  end
+end
+
+module Udibo::OAuth2
+  class SigningKey
+    attr_reader public_jwk: Hash[String, String]
+    attr_reader private_jwk: Secret
+    def self.generate: (?algorithm: String, ?random: untyped) -> SigningKey
+    def self.binary: (OpenSSL::BN?) -> String
+    def self.generate_rsa: () -> Hash[String, String]
+    def self.generate_ec: () -> Hash[String, String]
+    def initialize: (Secret) -> void
+    def sign: (Hash[String, untyped], ?type: String) -> Secret
+  end
+end

@@ -4,6 +4,11 @@ import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
   ["Scope", "Udibo::OAuth2::Scope"],
+  ["generateSigningKey", "Udibo::OAuth2::SigningKey.generate"],
+  ["SigningKey", "Udibo::OAuth2::SigningKey"],
+  ["importSigningKeyJwk", "Udibo::OAuth2::SigningKey.new"],
+  ["signJwt", "Udibo::OAuth2::Jwt.sign"],
+  ["verifyJwt", "Udibo::OAuth2::Jwt.verify"],
   ["Clock", "Udibo::OAuth2::Clock"],
   ["ManualClock", "Udibo::OAuth2::Testing::ManualClock"],
   ["validateCodeVerifier", "Udibo::OAuth2::Crypto.valid_verifier?"],
