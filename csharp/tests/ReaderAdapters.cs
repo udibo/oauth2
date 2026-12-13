@@ -194,4 +194,47 @@ public sealed class ReaderAdapters
         Assert.Equal(revoked, await reader.GetTokenAsync("a", ct) == null);
         Assert.Equal(revoked ? 3 : 2, handler.Posts);
     }
+
+    [Fact]
+    public async Task ReaderSnapshotsIssuerProfileAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var key = JsonNode.Parse(Replay.Load("vectors", "jws.json"))!["keys"]!["es256-a"]!.AsObject();
+        using var signer = JwsKey.ImportPrivate(new(key.ToJsonString()));
+        key.Remove("d");
+        using var handler = new Handler { Keys = new JsonObject { ["keys"] = new JsonArray(key.DeepClone()) }.ToJsonString() };
+        using var http = new HttpClient(handler, false);
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        string[] types = ["application/custom"];
+        string[] audiences = ["api"];
+        var issuer = new Uri("https://issuer.example");
+        var settings = new JwksTokenReaderOptions
+        {
+            Issuer = issuer,
+            Audience = "other",
+            AdditionalAudiences = audiences,
+            Types = types,
+            ClientIdClaim = "app",
+            TokenIdClaim = "tid",
+            Clock = clock,
+            TrustedHttpClient = http,
+            Jwks = new(issuer, "/keys")
+        };
+        var map = new AccessTokenMapping<Client, User> { GetClientAsync = (claims, _) => Task.FromResult<Client?>(new(claims.GetProperty("app").GetString()!)) };
+        var reader = new JwksTokenReader<Client, User>(settings, map);
+        var fallback = new IntrospectionTokenReader<Client, User>(new(issuer, "/introspect"), "rp", new("secret"), map, http, clock);
+        var combined = new CombinedTokenReader<Client, User>(reader, fallback, types);
+        types[0] = "other";
+        audiences[0] = "other";
+        var header = JsonElement.Parse("""{"alg":"ES256","typ":"CUSTOM"}""");
+        var claims = JsonNode.Parse("""{"iss":"https://issuer.example","app":"client","sub":"u","tid":"id","aud":["api"],"exp":100,"iat":0}""")!.AsObject();
+        string Sign() => signer.Sign(header, JsonElement.Parse(claims.ToJsonString())).Expose();
+        Assert.Equal("client", (await combined.GetTokenAsync(Sign(), ct))?.Client.Id);
+        claims["nonce"] = "id-only";
+        Assert.Null(await combined.GetTokenAsync(Sign(), ct));
+        var inferred = new CombinedTokenReader<Client, User>(reader, fallback);
+        Assert.Null(await inferred.GetTokenAsync(Sign(), ct));
+        Assert.Equal(0, handler.Posts);
+        Assert.Throws<ArgumentException>(() => new CombinedTokenReader<Client, User>(reader, fallback, []));
+    }
 }
