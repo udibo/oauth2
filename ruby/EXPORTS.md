@@ -846,8 +846,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/clock` | `Clock` | `Udibo::OAuth2::Clock` |
 | `@udibo/oauth2/clock` | `systemClock` | `Udibo::OAuth2::Clock.new` (Default clock) |
 | `@udibo/oauth2/clock` | `epochSeconds` | `Udibo::OAuth2::Clock#now` (Use Time#to_i) |
-| `@udibo/oauth2/url` | `DEFAULT_MAX_RETURN_TO_LENGTH` | Pending |
-| `@udibo/oauth2/url` | `SafeReturnToOptions` | Pending |
-| `@udibo/oauth2/url` | `safeReturnTo` | Pending |
-| `@udibo/oauth2/url` | `LoginContinuationOptions` | Pending |
-| `@udibo/oauth2/url` | `loginContinuation` | Pending |
+| `@udibo/oauth2/url` | `DEFAULT_MAX_RETURN_TO_LENGTH` | `Udibo::OAuth2::DEFAULT_MAX_RETURN_TO_LENGTH` (UTF-16 code units) |
+| `@udibo/oauth2/url` | `SafeReturnToOptions` | `Udibo::OAuth2.safe_return_to` (Trusted fallback and max_length) |
+| `@udibo/oauth2/url` | `safeReturnTo` | `Udibo::OAuth2.safe_return_to` (Trusted fallback and max_length) |
+| `@udibo/oauth2/url` | `LoginContinuationOptions` | `Udibo::OAuth2.login_continuation` (Trusted continuation settings) |
+| `@udibo/oauth2/url` | `loginContinuation` | `Udibo::OAuth2.login_continuation` (Trusted continuation settings) |

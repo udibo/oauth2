@@ -203,6 +203,9 @@ describe("StoredAuthRequestRecord storedAuthRequestRecord", "AuthRequestRecord.s
 describe("restoreAuthRequestRecord", "AuthRequestRecord.restore", "Wrap credentials and preserve max_age presence");
 describe("AuthRequestStorage AuthRequestRecord", "MemoryAuthRequestStorage#set", "Storage protocol and pending record");
 describe("CheckPermissionsOptions CheckPermissionsResult CheckResource", ".check_permissions", "Keywords and answer");
+describe("DEFAULT_MAX_RETURN_TO_LENGTH", "DEFAULT_MAX_RETURN_TO_LENGTH", "UTF-16 code units");
+describe("safeReturnTo SafeReturnToOptions", ".safe_return_to", "Trusted fallback and max_length");
+describe("loginContinuation LoginContinuationOptions", ".login_continuation", "Trusted continuation settings");
 describe("HonoBffOptions HonoBffProxyOptions HonoBffCookieOptions", "Bff.new", "Rack integration options");
 describe("SessionStore SessionData", "MemorySessionStore#create", "Storage protocol and session record");
 describe("RefreshLockStore", "MemorySessionStore#with_refresh_lock", "Lease block");
