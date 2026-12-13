@@ -96,15 +96,31 @@ public sealed class CombinedTokenReader<TClient, TUser> : ITokenReader<TClient, 
     }
 }
 
-/// <summary>RFC 7662 token reader. Each lookup checks active state with the authorization server.</summary>
+/// <summary>Limits for introspection responses and optional active-answer caching.</summary>
+public sealed class IntrospectionTokenReaderOptions
+{
+    /// <summary>Maximum age for cached active answers. Zero disables caching. Revocation can take this long to become visible.</summary>
+    public TimeSpan CacheLifetime { get; init; }
+    /// <summary>Maximum number of active credentials cached by digest.</summary>
+    public int CacheMaxEntries { get; init; } = 10000;
+    /// <summary>Maximum bytes read from the issuer per introspection.</summary>
+    public int MaxResponseBytes { get; init; } = ProtocolDefaults.MaxResponseBytes;
+}
+
+/// <summary>RFC 7662 token reader. By default each lookup checks active state with the authorization server.</summary>
 public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
     private readonly TokenEndpointClient sender;
+    private readonly TimeProvider time;
+    private readonly IntrospectionTokenReaderOptions limits;
+    private readonly Lock cacheLock = new();
+    private readonly OrderedDictionary<string, Entry> entries = new(StringComparer.Ordinal);
+    private sealed record Entry(JsonElement Data, DateTimeOffset Started, long Timestamp, DateTimeOffset? ExpiresAt);
     private readonly AccessTokenMapping<TClient, TUser> mapping;
 
     /// <summary>Configures Basic client authentication. Injected clients must disable redirects and cookies.
     /// Use a dedicated endpoint for this resource or check the audience in the claims mapper.</summary>
-    public IntrospectionTokenReader(Uri endpoint, string clientId, Secret clientSecret, AccessTokenMapping<TClient, TUser> mapping, HttpClient? trustedHttpClient = null, TimeProvider? clock = null, TimeSpan? timeout = null)
+    public IntrospectionTokenReader(Uri endpoint, string clientId, Secret clientSecret, AccessTokenMapping<TClient, TUser> mapping, HttpClient? trustedHttpClient = null, TimeProvider? clock = null, TimeSpan? timeout = null, IntrospectionTokenReaderOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         ArgumentNullException.ThrowIfNull(clientSecret);
@@ -112,6 +128,11 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
         ArgumentNullException.ThrowIfNull(mapping.GetClientAsync);
         if (!EndpointHttp.Safe(endpoint, false)) throw new ArgumentException("Unsafe introspection URI.", nameof(endpoint));
         clock ??= TimeProvider.System;
+        time = clock;
+        limits = options ?? new();
+        if (limits.CacheLifetime < TimeSpan.Zero || limits.CacheLifetime > TimeSpan.FromMinutes(5) ||
+            limits.CacheMaxEntries < 1 || limits.MaxResponseBytes < 1 || limits.MaxResponseBytes >= Array.MaxLength)
+            throw new ArgumentOutOfRangeException(nameof(options));
         sender = new(new(trustedHttpClient ?? EndpointHttp.PublicClient, clock, timeout ?? TimeSpan.FromSeconds(5)), clock, endpoint, clientId, clientSecret, ClientAuthenticationMethod.ClientSecretBasic, null);
         this.mapping = mapping;
     }
@@ -124,7 +145,48 @@ public sealed class IntrospectionTokenReader<TClient, TUser> : ITokenReader<TCli
         Secret credential;
         try { credential = new(accessToken); }
         catch (ArgumentException) { return null; }
-        var data = await sender.PostAsync(new(StringComparer.Ordinal) { ["token"] = credential.Expose() }, false, cancellationToken, resource: true).ConfigureAwait(false);
+        if (limits.CacheLifetime == TimeSpan.Zero)
+            return await MapAsync(credential, await FetchAsync(credential, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
+        var bytes = System.Text.Encoding.UTF8.GetBytes(accessToken);
+        string digest;
+        try { digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)); }
+        finally { System.Security.Cryptography.CryptographicOperations.ZeroMemory(bytes); }
+        var start = time.GetUtcNow();
+        var stamp = time.GetTimestamp();
+        Entry? hit;
+        lock (cacheLock)
+        {
+            if (entries.TryGetValue(digest, out hit) &&
+                (start < hit.Started || start - hit.Started >= limits.CacheLifetime || time.GetElapsedTime(hit.Timestamp, stamp) >= limits.CacheLifetime ||
+                    start >= hit.ExpiresAt))
+            {
+                entries.Remove(digest);
+                hit = null;
+            }
+        }
+        if (hit != null) return await MapAsync(credential, hit.Data, cancellationToken).ConfigureAwait(false);
+        var data = await FetchAsync(credential, cancellationToken).ConfigureAwait(false);
+        var token = await MapAsync(credential, data, cancellationToken).ConfigureAwait(false);
+        if (token != null && !Expiry.IsExpired(time, token.AccessTokenExpiresAt))
+        {
+            lock (cacheLock)
+            {
+                if (!entries.TryGetValue(digest, out var newer) || newer.Timestamp < stamp)
+                {
+                    entries.Remove(digest);
+                    if (entries.Count >= limits.CacheMaxEntries) entries.RemoveAt(0);
+                    entries.Add(digest, new(data, start, stamp, token.AccessTokenExpiresAt));
+                }
+            }
+        }
+        return token;
+    }
+
+    private Task<JsonElement> FetchAsync(Secret credential, CancellationToken cancellationToken) =>
+        sender.PostAsync(new(StringComparer.Ordinal) { ["token"] = credential.Expose() }, false, cancellationToken, resource: true, maxBytes: limits.MaxResponseBytes);
+
+    private async Task<Token<TClient, TUser>?> MapAsync(Secret credential, JsonElement data, CancellationToken cancellationToken)
+    {
         if (!data.TryGetProperty("active", out var active) || active.ValueKind != JsonValueKind.True ||
             !data.TryGetProperty("token_type", out var field) || field.ValueKind != JsonValueKind.String) return null;
         var type = field.GetString()?.ToUpperInvariant();
