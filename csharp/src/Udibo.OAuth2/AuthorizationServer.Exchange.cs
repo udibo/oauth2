@@ -43,6 +43,11 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     private static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
     private static OAuth2Exception InvalidGrant(string message) => new(ErrorCode.InvalidGrant, new() { Message = message });
 
+    // A store cannot choose the public answer to a lookup or replay refusal.
+    // Keep generation, preparation and exchange outside this boundary.
+    private static OAuth2Exception LookupFailure(OAuth2Exception error) =>
+        error.Status < 500 ? new(ErrorCode.InvalidGrant) : new(ErrorCode.ServerError, new() { Cause = error });
+
     private Task<IssuedToken<TClient, TUser>> GenerateUserTokenAsync(AuthorizationServices<TClient, TUser> services,
         AccessTokenRequest<TClient, TUser> request, bool allowRefresh, RefreshToken<TClient, TUser>? ancestor, Secret? code, string? verifier, CancellationToken cancellationToken, string? exchangedFrom = null)
         => GenerateAsync(services.Policy, services.Generator, request, options.Clock, options.MaxAccessTokenBytes, allowRefresh, ancestor, code, verifier, cancellationToken, exchangedFrom);
@@ -137,7 +142,11 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         {
             if (caller.Method == ClientAuthenticationMethod.None && verifier == null) return InvalidGrant(reason);
             var hash = caller.Method == ClientAuthenticationMethod.None ? Digest(verifier!) : null;
-            if (!await store.RevokeCodeAsync(value, client, hash, cancellationToken).ConfigureAwait(false)) return InvalidGrant(reason);
+            try
+            {
+                if (!await store.RevokeCodeAsync(value, client, hash, cancellationToken).ConfigureAwait(false)) return InvalidGrant(reason);
+            }
+            catch (OAuth2Exception error) { throw LookupFailure(error); }
             if (services.OnCodeReuseAsync != null)
             {
                 try { await services.OnCodeReuseAsync(Digest(value), client, cancellationToken).ConfigureAwait(false); }
@@ -153,7 +162,9 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             catch (Exception error) { cancellationToken.ThrowIfCancellationRequested(); options.Report(LogFailure, error); }
         }
 
-        var code = await codes.GetAsync(value, cancellationToken).ConfigureAwait(false);
+        AuthorizationCode<TClient, TUser>? code;
+        try { code = await codes.GetAsync(value, cancellationToken).ConfigureAwait(false); }
+        catch (OAuth2Exception error) { throw LookupFailure(error); }
         if (code == null) throw await ReplayAsync("invalid code").ConfigureAwait(false);
         if (!code.Code.MatchesPresented(value) || Expiry.IsExpired(options.Clock, code.ExpiresAt)) throw InvalidGrant("invalid code");
         IssuedToken<TClient, TUser> issued;
