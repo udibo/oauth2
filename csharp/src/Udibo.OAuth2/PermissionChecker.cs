@@ -88,7 +88,7 @@ public sealed class PermissionChecker
             throw new ArgumentException("Expected an HTTPS check endpoint.", nameof(options));
         transport = new(options.TrustedHttpClient ?? EndpointHttp.PublicClient, options.Clock, options.Timeout);
     }
-    /// <summary>Check every requested permission on a resource or, when omitted, in the credential's own scope.</summary>
+    /// <summary>Check permissions for the exact requested resource. Supply an explicit organization resource for an organization-bound credential. Omit the resource only when the answer names no resource.</summary>
     /// <exception cref="UpstreamOAuth2Exception">An invalid or incomplete answer produces server_error.
     /// Transport failures and 5xx responses produce temporarily_unavailable.</exception>
     public async Task<CheckPermissionsResult> CheckPermissionsAsync(Secret accessToken, IEnumerable<string> permissions, CheckResource? resource = null, CancellationToken cancellationToken = default)

@@ -26,7 +26,8 @@ public sealed record FakeTenantTokens(Secret AccessToken, Secret RefreshToken)
 /// <summary>One isolated test application and its identity provider. Finish seeding before sending requests.</summary>
 public sealed partial class FakeTenant : IDisposable
 {
-    private sealed record App(string Id, IReadOnlySet<GrantType> Grants, IReadOnlyList<string> RedirectUris, HashSet<string>? Scopes = null, bool ReadGrants = false) : IClient;
+    private sealed record App(string Id, IReadOnlySet<GrantType> Grants, IReadOnlyList<string> RedirectUris, HashSet<string>? Scopes = null, bool ReadGrants = false,
+        AccessTokenFormat AccessTokenFormat = AccessTokenFormat.Opaque, string? Audience = null, bool ThirdParty = false) : IClient;
     private sealed record Person(string Id, string? Username, HashSet<string> Permissions, string? Email, bool EmailVerified, bool Password) : IUser
     {
         internal Dictionary<string, JsonObject> Accounts { get; } = new(StringComparer.Ordinal);
@@ -39,7 +40,7 @@ public sealed partial class FakeTenant : IDisposable
         internal Dictionary<string, string[]> Roles { get; } = new(StringComparer.Ordinal);
         internal Dictionary<string, HashSet<string>> Members { get; } = new(StringComparer.Ordinal);
     }
-    private sealed record Binding(string User, string? Organization, string Session);
+    private sealed record Binding(string User, string? Organization, string? Session, bool ThirdParty = false);
     private sealed record Grant(CheckResource Resource, string Subject, bool Organization, string[] Permissions, string Role, string? RoleId) { internal string GrantId { get; } = Id(); }
     private readonly Dictionary<string, Person> people = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Org> organizations = new(StringComparer.Ordinal);
@@ -50,6 +51,7 @@ public sealed partial class FakeTenant : IDisposable
     private readonly HashSet<string> removed = new(StringComparer.Ordinal);
     private readonly MemoryAuthorizationServer<App, Person> server;
     private readonly TimeProvider clock;
+    private readonly HashSet<string> redirectOrigins = new(StringComparer.Ordinal);
     private static readonly Uri Redirect = new("https://app.example/callback");
     private readonly SemaphoreSlim gate = new(1, 1);
     private static string Id() => Guid.NewGuid().ToString("N");
@@ -66,7 +68,7 @@ public sealed partial class FakeTenant : IDisposable
         this.clock = clock ?? TimeProvider.System;
         Issuer = issuer ?? new("https://tenant.example");
         if (!EndpointHttp.Safe(Issuer, false) || Issuer.PathAndQuery != "/") throw new ArgumentException("Expected an issuer origin.", nameof(issuer));
-        Client = new(Id(), Pkce.GenerateVerifier());
+
         Uri Endpoint(string name) => new(Issuer, "/api/oauth2/" + name);
         server = new(new()
         {
@@ -74,7 +76,20 @@ public sealed partial class FakeTenant : IDisposable
             Clock = this.clock,
             DeviceCode = false,
             Policy = new TenantPolicy(this.clock),
-            SigningKeys = new([SigningKey.Generate()]),
+            SigningKeys = keys,
+            Generator = new TenantGenerator(this),
+            AuthenticateUserAsync = (request, details, _) =>
+            {
+                if (request.Options.TryGetValue(RefuseOrganization, out var refused) && refused)
+                    throw new OAuth2Exception(ErrorCode.InvalidRequest);
+                request.Options.TryGetValue(MemoryAuthorizationServer<App, Person>.Identity, out var person);
+                return Task.FromResult(person == null ? null : new LoginResult<Person>(person)
+                {
+                    Reauthenticated = true,
+                    AuthorizedScope = details.RequestedScope,
+                    AuthenticationContext = new() { AuthTime = this.clock.GetUtcNow() }
+                });
+            },
             Endpoints = new() { Authorization = Endpoint("authorize"), Token = Endpoint("token"), Introspection = Endpoint("introspect"), Revocation = Endpoint("revoke"), UserInfo = Endpoint("userinfo"), Jwks = Endpoint("jwks") },
             ScopesSupported = Scope.Parse("openid profile email offline_access identity:organizations:read identity:organizations:write"),
             UserClaimsAsync = (person, scope, _, _) =>
@@ -91,7 +106,48 @@ public sealed partial class FakeTenant : IDisposable
             CanIntrospectAsync = (app, issued, _) => Task.FromResult(app.Id == issued.Token.Client.Id),
             IntrospectionClaimsAsync = (issued, _) => Task.FromResult(Claims(issued.Token))
         });
-        server.Clients.Register(new(Client.Id, new HashSet<GrantType> { GrantType.AuthorizationCode, GrantType.RefreshToken }, [Redirect.OriginalString]), Client.Secret);
+        Client = AddClient(Redirect);
+    }
+
+    /// <summary>Register a browser application with a single redirect. Public applications receive no secret.</summary>
+    public FakeTenantClient AddClient(Uri redirectUri, bool confidential = true)
+    {
+        ArgumentNullException.ThrowIfNull(redirectUri);
+        return RegisterClient(new() { Id = Id(), Secret = confidential ? Secret.RandomToken() : null, RedirectUris = [redirectUri] });
+    }
+
+    private string? OrganizationFor(string userId, string? organizationId)
+    {
+        if (organizationId != null)
+        {
+            if (Current(userId, organizationId) == null) throw new ArgumentException("Membership required.", nameof(organizationId));
+            return organizationId;
+        }
+        var joined = organizations.Values.Where(o => o.Members.ContainsKey(userId)).Take(2).ToArray();
+        return joined.Length == 1 ? joined[0].Id : null;
+    }
+
+    /// <summary>Issue a user access credential directly for tests. Defaults to openid scope and selects a
+    /// sole membership when the organization is omitted. This creates no browser session or refresh token.</summary>
+    public async Task<Secret> IssueAccessTokenAsync(string clientId, string userId, string? organizationId = null, Scope? scope = null, CancellationToken cancellationToken = default)
+    {
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var app = await server.Clients.GetAsync(clientId, cancellationToken).ConfigureAwait(false) ?? throw new ArgumentException("Unknown client.", nameof(clientId));
+            if (!people.TryGetValue(userId, out var person)) throw new ArgumentException("Unknown user.", nameof(userId));
+            var binding = new Binding(userId, OrganizationFor(userId, organizationId), null);
+            issuingOrganization = binding.Organization;
+            var proposed = await Grants.GenerateTokenAsync(server.Policy, server.Generator, new(app, person)
+            {
+                Scope = scope ?? Scope.Parse("openid")
+            }, new() { Clock = clock }, cancellationToken).ConfigureAwait(false);
+            var saved = await Grants.SaveIssuedTokenAsync(server.Tokens, proposed, cancellationToken).ConfigureAwait(false);
+            var access = saved.Token.AccessToken;
+            credentials[Digest(access.Expose())] = binding;
+            return access;
+        }
+        finally { issuingOrganization = null; gate.Release(); }
     }
 
     /// <summary>Add a person with the specified tenant-wide permissions and return the generated identifier.</summary>
@@ -176,7 +232,13 @@ public sealed partial class FakeTenant : IDisposable
     {
         if (token.User is not { } user) return new() { ["permissions"] = new JsonArray() };
         var binding = credentials.GetValueOrDefault(Digest(token.AccessToken.Expose()));
-        var org = Current(user.Id, binding?.Organization);
+        var result = Claims(user, binding?.Organization);
+        result["username"] = user.Username ?? user.Id;
+        return result;
+    }
+    private JsonObject Claims(Person user, string? organization)
+    {
+        var org = Current(user.Id, organization);
         var claims = new JsonObject { ["permissions"] = Strings(Permissions(user, org)) };
         if (org != null)
         {
@@ -194,8 +256,8 @@ public sealed partial class FakeTenant : IDisposable
         try
         {
             var person = people[userId];
-            if (organizationId != null && Current(userId, organizationId) == null) throw new ArgumentException("Membership required.", nameof(organizationId));
-            var joined = organizations.Values.Where(o => o.Members.ContainsKey(userId)).Take(2).ToArray();
+            var selected = OrganizationFor(userId, organizationId);
+            issuingOrganization = selected;
 
             using var http = server.CreateHttpClient();
             var refresh = new MemoryRefreshTokenStorage();
@@ -210,10 +272,10 @@ public sealed partial class FakeTenant : IDisposable
             sessions.Add(session.Id, session);
             browsers[userId] = session.Id;
             session.Access.Add(pair.AccessToken);
-            var binding = new Binding(userId, organizationId ?? (joined.Length == 1 ? joined[0].Id : null), session.Id);
+            var binding = new Binding(userId, selected, session.Id);
             credentials[Digest(pair.AccessToken.Expose())] = credentials[Digest(pair.RefreshToken.Expose())] = binding;
             return pair;
         }
-        finally { gate.Release(); }
+        finally { issuingOrganization = null; gate.Release(); }
     }
 }

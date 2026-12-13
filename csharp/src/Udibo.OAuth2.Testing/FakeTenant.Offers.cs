@@ -38,12 +38,12 @@ public sealed partial class FakeTenant
         ["invitedByUserId"] = offer.Inviter
     };
 
-    private static bool AllowedReturn(string? value)
+    private bool AllowedReturn(string? value)
     {
         if (value is not { Length: > 0 and <= 2048 } || value.Any(char.IsControl) || value.Contains('\\', StringComparison.Ordinal)) return false;
         if (value[0] == '/') return !value.StartsWith("//", StringComparison.Ordinal);
         return Uri.TryCreate(value, UriKind.Absolute, out var url) && url.UserInfo.Length == 0 &&
-            (url.GetLeftPart(UriPartial.Authority) == Redirect.GetLeftPart(UriPartial.Authority));
+            redirectOrigins.Contains(url.GetLeftPart(UriPartial.Authority));
     }
 
     private HttpResponseMessage Invite(Org org, Person caller, bool owner, JsonObject? body)

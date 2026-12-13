@@ -597,6 +597,7 @@ platform.set("OAuth2ClientEventListener", "System.EventHandler<ClientEventArgs> 
 members.set("requestLogger", "AspNetCore.RequestLogging.UseUdiboOAuth2RequestLogging");
 members.set("redactedRequestTarget", "AspNetCore.RequestLogging.RedactedRequestTarget");
 members.set("VerifyIssuerOptions", "DirectClientOptions.AuthorizationOrigin");
+members.set("FakeTenantTokenRequest", "Testing.FakeTenant.IssueAccessTokenAsync");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

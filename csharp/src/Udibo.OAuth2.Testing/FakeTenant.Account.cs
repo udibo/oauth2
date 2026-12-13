@@ -12,6 +12,9 @@ public sealed partial class FakeTenant
     private sealed record Login(string Id, string User, DateTimeOffset Created)
     {
         internal DateTimeOffset Last { get; set; } = Created;
+        internal string? UserAgent { get; init; }
+        internal string? IpAddress { get; init; }
+        internal Secret Cookie { get; } = Secret.RandomToken();
         internal List<Secret> Access { get; } = [];
     }
     private readonly Dictionary<string, Login> sessions = new(StringComparer.Ordinal);
@@ -32,7 +35,7 @@ public sealed partial class FakeTenant
         foreach (var access in login.Access) await server.Tokens.RevokeAsync(access.Expose(), TokenTypeHint.AccessToken, CancellationToken.None).ConfigureAwait(false);
         sessions.Remove(login.Id);
         if (browsers.GetValueOrDefault(login.User) == login.Id) browsers.Remove(login.User);
-        foreach (var key in credentials.Where(e => e.Value.Session == login.Id).Select(e => e.Key).ToArray()) credentials.Remove(key);
+        foreach (var key in credentials.Where(e => !e.Value.ThirdParty && e.Value.Session == login.Id).Select(e => e.Key).ToArray()) credentials.Remove(key);
     }
 
     private async Task<HttpResponseMessage> RevokeAsync(HttpRequestMessage request, CancellationToken ct)
@@ -41,7 +44,7 @@ public sealed partial class FakeTenant
         var presented = First(text, "token");
         var binding = presented == null ? null : credentials.GetValueOrDefault(Digest(presented));
         var response = await server.HandleAsync(request, ct).ConfigureAwait(false);
-        if (response.IsSuccessStatusCode && binding != null && sessions.TryGetValue(binding.Session, out var login))
+        if (response.IsSuccessStatusCode && binding?.Session != null && !binding.ThirdParty && sessions.TryGetValue(binding.Session, out var login))
         {
             foreach (var access in login.Access)
                 if (await server.Tokens.GetTokenAsync(access.Expose(), CancellationToken.None).ConfigureAwait(false) != null) return response;
@@ -113,17 +116,19 @@ public sealed partial class FakeTenant
             user.Accounts.Remove(id);
             return new(HttpStatusCode.NoContent);
         }
+        var current = binding.Session is { } sessionId && sessions.ContainsKey(sessionId) ? sessionId : null;
         var own = sessions.Values.Where(s => s.User == user.Id);
         if (path == "/api/account/sessions" && request.Method == HttpMethod.Get)
         {
             var rows = new JsonArray();
-            foreach (var login in own.OrderByDescending(s => s.Id == binding.Session).ThenByDescending(s => s.Last))
-                rows.Add((JsonNode)new JsonObject { ["id"] = login.Id, ["current"] = login.Id == binding.Session, ["createdAt"] = Iso(login.Created), ["lastActiveAt"] = Iso(login.Last), ["ipAddress"] = null, ["userAgent"] = null });
+            foreach (var login in own.OrderByDescending(s => s.Id == current).ThenByDescending(s => s.Last))
+                rows.Add((JsonNode)new JsonObject { ["id"] = login.Id, ["current"] = login.Id == current, ["createdAt"] = Iso(login.Created), ["lastActiveAt"] = Iso(login.Last), ["ipAddress"] = login.IpAddress, ["userAgent"] = login.UserAgent });
             return Json(new() { ["sessions"] = rows });
         }
         if (path == "/api/account/sessions/revoke-others" && request.Method == HttpMethod.Post)
         {
-            var others = own.Where(s => s.Id != binding.Session).ToArray();
+            if (current == null) return Problem(409, "Session not found.", new() { ["reason"] = "current_session_required" });
+            var others = own.Where(s => s.Id != current).ToArray();
             foreach (var other in others) await EndAsync(other).ConfigureAwait(false);
             return Json(new() { ["revoked"] = others.Length });
         }
@@ -131,7 +136,7 @@ public sealed partial class FakeTenant
         if (path.StartsWith(prefix, StringComparison.Ordinal) && request.Method == HttpMethod.Delete)
         {
             var id = path[prefix.Length..];
-            if (id == binding.Session) return Problem(409, "Cannot end the current session.", new() { ["reason"] = "current_session" });
+            if (id == current) return Problem(409, "Cannot end the current session.", new() { ["reason"] = "current_session" });
             if (!sessions.TryGetValue(id, out var selected) || selected.User != user.Id) return Problem(404, "Session not found.");
             await EndAsync(selected).ConfigureAwait(false);
             return new(HttpStatusCode.NoContent);

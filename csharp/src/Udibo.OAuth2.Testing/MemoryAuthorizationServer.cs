@@ -79,7 +79,7 @@ public sealed record MemoryAuthorizationServerOptions<TClient, TUser> where TCli
 /// <summary>One isolated test issuer. Requests use real grant handlers and in-memory stores.</summary>
 public sealed class MemoryAuthorizationServer<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
-    private static readonly HttpRequestOptionsKey<TUser> Identity = new("Udibo.Testing.User");
+    internal static readonly HttpRequestOptionsKey<TUser> Identity = new("Udibo.Testing.User");
     private readonly Dictionary<string, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>> routes = new(StringComparer.Ordinal);
     private readonly Uri authorization;
     /// <summary>Resolved token policy used by every grant.</summary>
