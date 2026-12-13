@@ -5,7 +5,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | Import | TypeScript | C# |
 | --- | --- | --- |
 | `@udibo/oauth2/server` | `AccessTokenFormat` | AccessTokenFormat |
-| `@udibo/oauth2/server` | `ClientCredentials` | Pending |
+| `@udibo/oauth2/server` | `ClientCredentials` | ClientCredentials |
 | `@udibo/oauth2/server` | `Client` | IClient |
 | `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | Pending |
 | `@udibo/oauth2/server` | `AuthenticationContext` | AuthenticationContext |
@@ -106,7 +106,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `AuthorizationServer` | Pending |
 | `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | AuthenticatedClient<TClient> |
-| `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | Pending |
+| `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | ClientCredentials.AuthenticateAsync |
 | `@udibo/oauth2/server/authorization` | `ClientAuthenticationMethod` | ClientAuthenticationMethod |
 | `@udibo/oauth2/server/authorization` | `acceptScope` | Pending |
 | `@udibo/oauth2/server/authorization` | `bindingExtensions` | Pending |

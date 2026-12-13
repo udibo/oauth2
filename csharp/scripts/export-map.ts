@@ -113,6 +113,8 @@ mapped.set("MemoryAuthorizationCodeService", "Testing.MemoryAuthorizationCodeSer
 members.set("runAuthorizationCodeServiceContractTests", "Testing.Contracts.AuthorizationCodeContracts.Cases");
 mapped.set("ClientAuthenticationMethod", "ClientAuthenticationMethod");
 mapped.set("AuthenticatedClient", "AuthenticatedClient<TClient>");
+mapped.set("ClientCredentials","ClientCredentials");
+members.set("authenticateRequestClient","ClientCredentials.AuthenticateAsync");
 mapped.set("ClientService", "IClientService<TClient, TUser>");
 mapped.set("UserService", "IUserService<TUser>");
 mapped.set("MemoryUserService", "Testing.MemoryUserService<TUser>");

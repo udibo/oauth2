@@ -906,3 +906,9 @@ Udibo.OAuth2.JwksTokenReaderOptions.TokenIdClaim.get -> string!
 Udibo.OAuth2.JwksTokenReaderOptions.TokenIdClaim.init -> void
 Udibo.OAuth2.JwksTokenReaderOptions.Types.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
 Udibo.OAuth2.JwksTokenReaderOptions.Types.init -> void
+Udibo.OAuth2.ClientCredentials
+Udibo.OAuth2.ClientCredentials.AuthenticateAsync<TClient, TUser>(Udibo.OAuth2.IClientService<TClient!, TUser!>! clients, bool requireSecret = true, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthenticatedClient<TClient!>!>!
+Udibo.OAuth2.ClientCredentials.ClientId.get -> string!
+Udibo.OAuth2.ClientCredentials.ClientSecret.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.ClientCredentials.Method.get -> Udibo.OAuth2.ClientAuthenticationMethod
+static Udibo.OAuth2.ClientCredentials.Extract(System.Net.Http.HttpRequestMessage! request, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.KeyValuePair<string!, string!>>! form) -> Udibo.OAuth2.ClientCredentials!
