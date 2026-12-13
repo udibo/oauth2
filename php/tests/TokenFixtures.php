@@ -83,4 +83,59 @@ trait TokenFixtures
         self::assertTrue($this->tokens()->revokeCode('code'));
         $this->assertGone('b');
     }
+
+    protected function codeNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function codes(): Udibo\OAuth2\Store\AuthorizationCodeServiceInterface
+    {
+        return $this->tokens()->authorizationCodes();
+    }
+
+    protected function exchanges(): Udibo\OAuth2\Store\AuthorizationCodeTokenStoreInterface
+    {
+        return $this->tokens();
+    }
+
+    protected function codeClient(): ClientRegistration
+    {
+        return $this->tokenClient();
+    }
+
+    protected function codeUser(): User
+    {
+        return $this->tokenUser();
+    }
+
+    public function testCodeIndexAfterRetirement(): void
+    {
+        foreach (['one', 'two'] as $name) {
+            $grant = $this->codes()->save($this->makeCode());
+            self::assertInstanceOf(Udibo\OAuth2\Store\Exchanged::class, $this->tokens()->exchangeCode('grant', $grant, $this->forExchange($name)));
+            self::assertTrue($this->tokens()->revokeCode('grant'));
+            self::assertNull($this->tokens()->getToken($name));
+        }
+    }
+
+    public function testOverflowingCodeLifetime(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->tokens()->authorizationCodes(PHP_INT_MAX);
+    }
+
+    public function testZeroCodeLifetime(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->tokens()->authorizationCodes(0);
+    }
+
+    public function testCodeCredentialBoundary(): void
+    {
+        self::assertFalse($this->codes()->revoke(Secret::PLACEHOLDER));
+        self::assertSame(Udibo\OAuth2\Store\Claimed::AlreadyUsed, $this->tokens()->exchangeCode('', $this->makeCode(), $this->forExchange()));
+        $this->expectException(InvalidArgumentException::class);
+        $this->codes()->save($this->makeCode(''));
+    }
 }

@@ -21,20 +21,13 @@ final readonly class OpaqueTokenGenerator implements TokenGeneratorInterface
     /** Generate a fresh opaque access credential. */
     public function generateAccessToken(AccessTokenRequest $request): Secret
     {
-        return $this->token();
+        return Store\OpaqueCredential::generate($this->random);
     }
 
     /** Generate a fresh opaque refresh credential. */
     public function generateRefreshToken(RefreshTokenRequest $request): Secret
     {
-        return $this->token();
+        return Store\OpaqueCredential::generate($this->random);
     }
 
-    private function token(): Secret
-    {
-        $bytes = $this->random->getBytes(16);
-        $bytes[6] = chr((ord($bytes[6]) & 15) | 64);
-        $bytes[8] = chr((ord($bytes[8]) & 63) | 128);
-        return new Secret(sprintf('%s%s-%s-%s-%s-%s%s%s', ...str_split(bin2hex($bytes), 4)));
-    }
 }

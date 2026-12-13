@@ -13,9 +13,28 @@ final class MemoryDirectoryTest extends TestCase
 {
     use DirectoryFixtures;
     use TokenFixtures;
+    use Udibo\OAuth2\Testing\Contract\CodeExchangeContract;
     use Udibo\OAuth2\Testing\Contract\TokenStoreContract;
 
     use Udibo\OAuth2\Testing\Contract\AuthRequestStorageContract;
+
+    protected function raceCodeClaims(#[SensitiveParameter] string $code, int $workers): array
+    {
+        return $this->runFibers($workers, fn() => $this->codes()->revoke($code));
+    }
+
+    protected function raceExchanges(#[SensitiveParameter] string $code, int $workers): array
+    {
+        $record = $this->codes()->get($code);
+        return $this->runFibers($workers, fn(int $i) => $this->tokens->exchangeCode($code, $record, $this->forExchange("access-$i")) instanceof Udibo\OAuth2\Store\Exchanged);
+    }
+
+    public function testRepeatedPendingCode(): void
+    {
+        $this->codes()->save($this->makeCode());
+        $this->expectException(RuntimeException::class);
+        $this->codes()->save($this->makeCode());
+    }
 
     private Udibo\OAuth2\Store\MemoryTokenStore $tokens;
     private Udibo\OAuth2\Testing\ManualClock $clock;
@@ -140,5 +159,15 @@ final class MemoryDirectoryTest extends TestCase
     protected function raceRequests(#[SensitiveParameter] array $states): array
     {
         return $this->runFibers(count($states), fn(int $i) => $this->requests()->take($states[$i]));
+    }
+
+    public function testRefusalKeepsOuterException(): void
+    {
+        $inner = new Udibo\OAuth2\OAuth2Error(Udibo\OAuth2\ErrorCode::InvalidGrant, 'private-cause');
+        $error = new Udibo\OAuth2\OAuth2Error(Udibo\OAuth2\ErrorCode::ServerError, previous: $inner);
+        $refusal = new Udibo\OAuth2\Store\Refused($error);
+        self::assertSame($error, $refusal->error);
+        self::assertSame($inner, $refusal->error->getPrevious());
+        self::assertStringNotContainsString('private-cause', json_encode($refusal, JSON_THROW_ON_ERROR));
     }
 }

@@ -24,4 +24,10 @@ interface TokenRowsInterface
     public function forgetCode(string $hash): void;
 
     public function familyBlocked(string $key, bool $block = false): bool;
+
+    public function code(string $hash): ?string;
+
+    public function saveCode(StoredAuthorizationCode $code): void;
+
+    public function claimCode(string $hash): bool;
 }

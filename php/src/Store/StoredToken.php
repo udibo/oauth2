@@ -31,20 +31,15 @@ final readonly class StoredToken
     ) {}
 
     /** @param Token<ClientInterface,UserInterface>|RefreshToken<ClientInterface,UserInterface> $input */
-    public static function snapshot(#[\SensitiveParameter] Token|RefreshToken $input): self
+    public static function snapshot(#[\SensitiveParameter] Token|RefreshToken $input, ?string $presentedCodeHash = null): self
     {
         $pair = $input instanceof RefreshToken ? $input : null;
         $token = $input instanceof RefreshToken ? $input->token : $input;
         if ($token->accessToken->expose() === '' || $pair?->refreshToken->expose() === '' || $pair?->familyId === ''
-            || $token->code?->expose() === '' || $token->user?->id() === '' || $token->user?->id() === $token->client->registration()->id) {
+            || ($presentedCodeHash === null && $token->code?->expose() === '') || $token->user?->id() === '' || $token->user?->id() === $token->client->registration()->id) {
             throw new \InvalidArgumentException('Invalid token binding or empty credential');
         }
-        $depth = 0;
-        for ($actor = $token->actor; $actor !== null; $actor = $actor->act) {
-            if (++$depth > 8) {
-                throw new \InvalidArgumentException('Actor chain exceeds eight entries');
-            }
-        }
+        self::checkActor($token->actor);
         return new self(
             hash('sha256', $token->accessToken->expose()),
             $pair === null ? null : hash('sha256', $pair->refreshToken->expose()),
@@ -60,9 +55,19 @@ final readonly class StoredToken
             $token->actor,
             $token->exchangedFrom,
             $token->confirmation,
-            $token->code === null ? null : hash('sha256', $token->code->expose()),
+            $presentedCodeHash ?? ($token->code === null ? null : hash('sha256', $token->code->expose())),
             $token->codeVerifierHash,
         );
+    }
+
+    public static function checkActor(?ActorClaim $chain): void
+    {
+        $depth = 0;
+        for ($actor = $chain; $actor !== null; $actor = $actor->act) {
+            if (++$depth > 8) {
+                throw new \InvalidArgumentException('Actor chain exceeds eight entries');
+            }
+        }
     }
 
     public function linkFamily(self $successor): ?self
@@ -126,7 +131,7 @@ final readonly class StoredToken
         return $token;
     }
 
-    private static function text(\stdClass $record, string $field): ?string
+    public static function text(\stdClass $record, string $field): ?string
     {
         $value = $record->{$field} ?? null;
         if ($value !== null && !is_string($value)) {
@@ -135,7 +140,7 @@ final readonly class StoredToken
         return $value;
     }
 
-    private static function required(\stdClass $record, string $field): string
+    public static function required(\stdClass $record, string $field): string
     {
         return self::text($record, $field) ?? throw new \UnexpectedValueException('Missing token field');
     }
@@ -152,7 +157,7 @@ final readonly class StoredToken
         return $time;
     }
 
-    private static function context(mixed $record): ?AuthenticationContext
+    public static function context(mixed $record): ?AuthenticationContext
     {
         if (!$record instanceof \stdClass) {
             return null;
@@ -171,7 +176,7 @@ final readonly class StoredToken
         return new AuthenticationContext(self::time(self::text($record, 'authTime')), self::text($record, 'acr'), $list);
     }
 
-    private static function actor(mixed $record): ?ActorClaim
+    public static function actor(mixed $record): ?ActorClaim
     {
         return $record instanceof \stdClass
             ? new ActorClaim(self::required($record, 'sub'), self::required($record, 'clientId'), self::actor($record->act ?? null))

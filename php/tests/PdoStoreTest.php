@@ -18,6 +18,7 @@ final class PdoStoreTest extends TestCase
 {
     use DirectoryFixtures;
     use TokenFixtures;
+    use Udibo\OAuth2\Testing\Contract\DurableCodeExchangeContract;
     use Udibo\OAuth2\Testing\Contract\DurableTokenStoreContract;
 
     use PasskeyChallengeStoreContract;
@@ -25,6 +26,16 @@ final class PdoStoreTest extends TestCase
     use RateLimitStoreContract;
 
     use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
+
+    protected function raceCodeClaims(#[SensitiveParameter] string $code, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $code, 'claim-code', null, null]);
+    }
+
+    protected function raceExchanges(#[SensitiveParameter] string $code, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $code, 'exchange-code', null, null]);
+    }
 
     protected function rejectSuccessorInsert(): void
     {
@@ -207,6 +218,8 @@ final class PdoStoreTest extends TestCase
         $connection->exec(file_get_contents(__DIR__ . '/../schema/auth-requests.sql'));
         $connection->exec('DELETE FROM udibo_requests');
         $connection->exec('DELETE FROM udibo_request_clients');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/codes.sql'));
+        $connection->exec('DELETE FROM udibo_codes');
         $schema = file_get_contents(__DIR__ . '/../schema/tokens.sql');
         if ($this->file === null) {
             $schemaName = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_schema()';
@@ -393,5 +406,38 @@ final class PdoStoreTest extends TestCase
     {
         $results = $this->race(count($states), [$this->dsn, $states, 'request', null, null]);
         return array_map(static fn(?string $result) => $result === null ? null : (new Udibo\OAuth2\Store\StoredAuthRequestRecord(new Secret($result)))->restore(), $results);
+    }
+
+    public function testCodeRowFaults(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        foreach (['tokens', 'codes'] as $schema) {
+            $db->exec(file_get_contents(__DIR__ . "/../schema/$schema.sql"));
+        }
+        $tokens = new Udibo\OAuth2\Store\PdoTokenStore($db, $this->clients(), $this->users(), $this->clock);
+        $codes = $tokens->authorizationCodes();
+        $grant = $this->makeCode();
+        $db->exec('CREATE TRIGGER skip BEFORE INSERT ON udibo_codes BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $codes->save($grant), RuntimeException::class);
+        $db->exec('DROP TRIGGER skip');
+        $codes->save($grant);
+        $db->exec('CREATE TRIGGER skip BEFORE DELETE ON udibo_codes BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $tokens->exchangeCode('grant', $grant, $this->forExchange()), RuntimeException::class);
+        self::assertNull($tokens->getToken('access'));
+        self::assertNotNull($codes->get('grant'));
+        $db->exec('DROP TRIGGER skip');
+        $tokens->revokeFamily('family');
+        $this->reject(fn() => $tokens->exchangeCode('grant', $grant, $this->pairFixture()), RuntimeException::class);
+        self::assertNotNull($codes->get('grant'));
+        $row = json_decode($db->query('SELECT payload FROM udibo_codes')->fetchColumn());
+        unset($row->challenge);
+        $update = $db->prepare('UPDATE udibo_codes SET payload = ?');
+        $update->execute([json_encode($row)]);
+        $this->reject(fn() => $codes->get('grant'), UnexpectedValueException::class);
+        $row->user = 'missing';
+        $update->execute([json_encode($row)]);
+        self::assertNull($codes->get('grant'));
+        $update->execute(['{}']);
+        $this->reject(fn() => $codes->get('grant'), UnexpectedValueException::class);
     }
 }

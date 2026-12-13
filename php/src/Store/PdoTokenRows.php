@@ -130,4 +130,42 @@ final readonly class PdoTokenRows implements TokenRowsInterface
         }
         return (int) $result === 1;
     }
+
+    public function code(string $hash): ?string
+    {
+        // A plain InnoDB read may still see the row another worker deleted
+        // after our transaction acquired its repeatable-read snapshot.
+        $lock = $this->db->inTransaction() && $this->driver !== 'sqlite' ? ' FOR UPDATE' : '';
+        $query = $this->db->prepare("SELECT payload FROM udibo_codes WHERE code_hash = ?$lock");
+        $query->execute([$hash]);
+        $row = $query->fetchColumn();
+        if ($row === false) {
+            return null;
+        }
+        return is_string($row) ? $row : throw new \UnexpectedValueException('Invalid authorization code data');
+    }
+
+    public function saveCode(StoredAuthorizationCode $code): void
+    {
+        Database::driver($this->db, 'udibo_codes');
+        $write = $this->db->prepare('INSERT INTO udibo_codes (code_hash,payload) VALUES (?,?)');
+        $write->execute([$code->hash, $code->payload]);
+        if ($write->rowCount() !== 1) {
+            throw new \RuntimeException('Authorization code was not saved');
+        }
+    }
+
+    public function claimCode(string $hash): bool
+    {
+        Database::driver($this->db, 'udibo_codes');
+        $write = $this->db->prepare('DELETE FROM udibo_codes WHERE code_hash = ?');
+        $write->execute([$hash]);
+        if ($write->rowCount() === 1) {
+            return true;
+        }
+        if ($this->code($hash) !== null) {
+            throw new \RuntimeException('Authorization code was not claimed');
+        }
+        return false;
+    }
 }

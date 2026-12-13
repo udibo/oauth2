@@ -5,16 +5,16 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Store;
 
 use Psr\Clock\ClockInterface;
-use Udibo\OAuth2\{ClientInterface, Expiry, RefreshToken, Secret, Token, TokenTypeHint, UserInterface};
+use Udibo\OAuth2\{AuthorizationCode, ClientInterface, Expiry, RefreshToken, Secret, Token, TokenTypeHint, UserInterface};
 
 /**
  * Common atomic operations for the memory and PDO stores.
  * @template TClient of ClientInterface
  * @template TUser of UserInterface
  * @implements RefreshTokenStoreInterface<TClient,TUser>
- * @implements CodeRevocationInterface<TClient>
+ * @implements AuthorizationCodeTokenStoreInterface<TClient,TUser>
  */
-abstract readonly class ReferenceTokenStore implements RefreshTokenStoreInterface, CodeRevocationInterface
+abstract readonly class ReferenceTokenStore implements RefreshTokenStoreInterface, AuthorizationCodeTokenStoreInterface
 {
     /**
      * @internal
@@ -260,5 +260,36 @@ abstract readonly class ReferenceTokenStore implements RefreshTokenStoreInterfac
             }
         }
         return $removed;
+    }
+
+    /**
+     * Create the matching code service. With PDO, install schema/codes.sql before first use.
+     * @return AuthorizationCodeServiceInterface<TClient,TUser>
+     */
+    final public function authorizationCodes(int $lifetimeSeconds = 600, \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure()): AuthorizationCodeServiceInterface
+    {
+        return new ReferenceAuthorizationCodeService($this->rows, $this->clients, $this->users, $this->clock, $lifetimeSeconds, $engine);
+    }
+
+    /** Commit the claim and token together using the credential presented at the endpoint. */
+    final public function exchangeCode(#[\SensitiveParameter] string $code, #[\SensitiveParameter] AuthorizationCode $authorizationCode, #[\SensitiveParameter] Token|RefreshToken $token): Exchanged|Claimed
+    {
+        if ($code === '' || $code === Secret::PLACEHOLDER) {
+            return Claimed::AlreadyUsed;
+        }
+        $hash = hash('sha256', $code);
+        $record = StoredToken::snapshot($token, $hash);
+        $issued = $this->rows->atomic(function () use ($hash, $record): bool {
+            if (!$this->rows->claimCode($hash)) {
+                return false;
+            }
+            $family = TokenIndex::Family->key($record);
+            if ($family !== null && $this->rows->familyBlocked($family)) {
+                throw new \RuntimeException('Cannot issue into a blocked token family');
+            }
+            $this->rows->insert($record, true);
+            return true;
+        });
+        return $issued ? new Exchanged($token) : Claimed::AlreadyUsed;
     }
 }

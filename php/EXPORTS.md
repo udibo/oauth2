@@ -172,8 +172,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrantServices` | Pending |
 | `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | `AccessTokenExtensions` |
 | `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | `AccessTokenRequest` |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeTokenStore` | Pending |
-| `@udibo/oauth2/server/authorization` | `CodeExchange` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeTokenStore` | `Store\AuthorizationCodeTokenStoreInterface` |
+| `@udibo/oauth2/server/authorization` | `CodeExchange` | `Store\Exchanged or Store\Claimed or Store\Refused` |
 | `@udibo/oauth2/server/authorization` | `defaultTokenPolicy` | `DefaultTokenPolicy` |
 | `@udibo/oauth2/server/authorization` | `DefaultTokenPolicyOptions` | `DefaultTokenPolicy::__construct` |
 | `@udibo/oauth2/server/authorization` | `DeviceCodeTokenStore` | Pending |
@@ -191,12 +191,12 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaults` | Pending |
 | `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaultsOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | `Store\AuthorizationCodeServiceInterface` |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | Pending |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | Pending |
 | `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | Pending |
 | `@udibo/oauth2/server/authorization` | `UserService` | `Store\UserServiceInterface` |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCode` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCode` | `AuthorizationCode` |
 | `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | Pending |
@@ -720,8 +720,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/react/testing` | `MockOAuth2ProviderProps` | Pending |
 | `@udibo/oauth2/react/testing` | `MockOAuth2Provider` | Pending |
 | `@udibo/oauth2/testing` | `ManualClock` | `Testing\ManualClock` |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeService` | Pending |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeServiceOptions` | Pending |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeService` | `Store\ReferenceTokenStore::authorizationCodes` |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeServiceOptions` | `Store\ReferenceTokenStore::authorizationCodes` |
 | `@udibo/oauth2/testing` | `MemoryClientService` | `Store\MemoryClientService` |
 | `@udibo/oauth2/testing` | `MemoryClientServiceOptions` | `Store\MemoryClientService::__construct` |
 | `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationService` | Pending |
@@ -782,7 +782,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing/contract` | `CodeExchangeBarriers` | Pending |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | Pending |
-| `@udibo/oauth2/testing/contract` | `runCodeExchangeContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runCodeExchangeContractTests` | `Testing\Contract\CodeExchangeContract` |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeBarriers` | Pending |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | Pending |
@@ -791,7 +791,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `AuthorizationCodeServiceContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | `Testing\Contract\AuthorizationCodeServiceContract` |
 | `@udibo/oauth2/testing/contract` | `DeviceAuthorizationServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runDeviceAuthorizationServiceContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `MfaStoreContractOptions` | Pending |
