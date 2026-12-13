@@ -51,6 +51,8 @@ mapped.set("OtpStore","Identity.IOtpStore");
 mapped.set("SessionSummary","Identity.SessionSummary");
 for(const type of ["TokenPurpose","CreatedToken","TokenFlowRecord","TokenFlowService","MemoryTokenFlowStore","TokenStatus"])mapped.set(type,"Identity."+type);
 mapped.set("TokenFlowStore","Identity.ITokenFlowStore");
+mapped.set("OtpStoreContractOptions","Testing.Contracts.OtpFixture");
+members.set("runOtpStoreContractTests","Testing.Contracts.OtpContracts.Cases");
 mapped.set("TokenFlowStoreContractOptions","Testing.Contracts.TokenFlowFixture");
 members.set("runTokenFlowStoreContractTests","Testing.Contracts.TokenFlowContracts.Cases");
 mapped.set("ResolvedToken","Identity.TokenStatus.Valid");

@@ -501,3 +501,21 @@ override Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.ToString() -> string!
 static Udibo.OAuth2.Testing.Contracts.TokenFlowContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.TokenFlowFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.operator !=(Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? left, Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.TokenFlowFixture.operator ==(Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? left, Udibo.OAuth2.Testing.Contracts.TokenFlowFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.OtpContracts
+Udibo.OAuth2.Testing.Contracts.OtpFixture
+Udibo.OAuth2.Testing.Contracts.OtpFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.OtpFixture!
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Deconstruct(out Udibo.OAuth2.Identity.IOtpStore! Store, out System.TimeProvider! Clock, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Equals(Udibo.OAuth2.Testing.Contracts.OtpFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.OtpFixture.OtpFixture(Udibo.OAuth2.Identity.IOtpStore! Store, System.TimeProvider! Clock, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Store.get -> Udibo.OAuth2.Identity.IOtpStore!
+Udibo.OAuth2.Testing.Contracts.OtpFixture.Store.init -> void
+override Udibo.OAuth2.Testing.Contracts.OtpFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.OtpFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.OtpFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.OtpContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.OtpFixture!>!>! create, bool oneActiveCode = false) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.OtpFixture.operator !=(Udibo.OAuth2.Testing.Contracts.OtpFixture? left, Udibo.OAuth2.Testing.Contracts.OtpFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.OtpFixture.operator ==(Udibo.OAuth2.Testing.Contracts.OtpFixture? left, Udibo.OAuth2.Testing.Contracts.OtpFixture? right) -> bool

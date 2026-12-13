@@ -519,6 +519,7 @@ Udibo.OAuth2.Identity.MemoryOtpStore.FindActiveAsync(string! email, Udibo.OAuth2
 Udibo.OAuth2.Identity.MemoryOtpStore.InvalidateAsync(string! email, Udibo.OAuth2.Identity.TokenPurpose purpose, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Udibo.OAuth2.Identity.MemoryOtpStore.InvalidateByIdAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Udibo.OAuth2.Identity.MemoryOtpStore.MemoryOtpStore() -> void
+Udibo.OAuth2.Identity.MemoryOtpStore.MemoryOtpStore(bool oneActiveCode) -> void
 Udibo.OAuth2.Identity.MemoryOtpStore.RecordAttemptAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
 Udibo.OAuth2.Identity.OtpRecord
 Udibo.OAuth2.Identity.OtpRecord.<Clone>$() -> Udibo.OAuth2.Identity.OtpRecord!

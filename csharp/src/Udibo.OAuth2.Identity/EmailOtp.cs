@@ -44,6 +44,11 @@ public interface IOtpStore
 /// <summary>Thread-safe in-memory email code store for tests. Retains inactive records for counting concurrent attempts.</summary>
 public sealed class MemoryOtpStore : IOtpStore
 {
+    private readonly bool oneActiveCode;
+    /// <summary>Keep overlapping requests until consumed or invalidated.</summary>
+    public MemoryOtpStore() { }
+    /// <summary>Choose whether creating a code immediately replaces all earlier requests for this address and purpose.</summary>
+    public MemoryOtpStore(bool oneActiveCode) => this.oneActiveCode = oneActiveCode;
     private readonly Lock gate = new();
     private readonly Dictionary<string, OtpRecord> records = new(StringComparer.Ordinal);
     private readonly List<string> active = [];
@@ -55,6 +60,7 @@ public sealed class MemoryOtpStore : IOtpStore
         lock (gate)
         {
             records.Add(record.Id, record);
+            if (oneActiveCode) active.RemoveAll(key => records[key].Email == record.Email && records[key].Purpose == record.Purpose);
             active.Add(record.Id);
         }
         return Task.CompletedTask;
