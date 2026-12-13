@@ -57,7 +57,10 @@ module Udibo
 
         # @type var values: parameters
         values = {}
-        URI.decode_www_form(text).each_with_object(values) do |(key, value), result|
+        # URI requires an ASCII input even when the form contains valid UTF-8.
+        # Escape only literal non-ASCII octets, keeping existing escapes and separators intact.
+        wire = text.ascii_only? ? text : text.b.gsub(/[\x80-\xff]/n) { |byte| format("%%%02X", byte.ord) }
+        URI.decode_www_form(wire).each_with_object(values) do |(key, value), result|
           raise Error.new(code: "invalid_request") if result.key?(key) && key != "resource"
 
           if key == "resource"
