@@ -82,6 +82,8 @@ for (const prefix of ["CodeExchange","DeviceCodeExchange"]) {
 }
 members.set("runAuthRequestStorageContractTests","Testing.Contracts.AuthRequestContracts.Cases");
 mapped.set("AuthRequestStorageContractOptions","Testing.Contracts.AuthRequestFixture");
+members.set("runDpopReplayStoreContractTests","Testing.Contracts.DpopReplayContracts.Cases");
+mapped.set("DpopReplayStoreContractOptions","Testing.Contracts.DpopReplayFixture");
 members.set("runTokenRotationContractTests","Testing.Contracts.RotationContracts.Cases");
 mapped.set("TokenRotationContractOptions","Testing.Contracts.RotationFixture<TClient, TUser>");
 mapped.set("TokenRotationContractServices","Testing.Contracts.RotationHandle<TClient, TUser>");
