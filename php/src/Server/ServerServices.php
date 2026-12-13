@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Server;
 
 use Psr\Clock\ClockInterface;
-use Udibo\OAuth2\{ClientInterface,DefaultTokenPolicy,GrantType,OpaqueTokenGenerator,Scope,Token,TokenGeneratorInterface,TokenPolicyInterface,UserInterface};
+use Udibo\OAuth2\{ActorClaim,AuthenticationContext,AuthorizationCode,ErrorCode,OAuth2Error,Pkce,ClientInterface,DefaultTokenPolicy,GrantType,OpaqueTokenGenerator,Scope,Token,TokenGeneratorInterface,TokenPolicyInterface,UserInterface};
 use Udibo\OAuth2\Client\ClientHttp;
 use Udibo\OAuth2\Resource\DpopVerifier;
 use Udibo\OAuth2\Store\{DeviceAuthorizationServiceInterface,DeviceCodeTokenStoreInterface,UserServiceInterface,AuthorizationCodeTokenStoreInterface,ClientServiceInterface,RefreshTokenStoreInterface,TokenStoreInterface};
@@ -211,5 +211,70 @@ final readonly class ServerServices
             $grants[] = GrantType::TokenExchange->value;
         }
         return [...$grants,...array_map('strval', array_keys($this->extensions))];
+    }
+
+    /**
+     * Persist a code for an already approved request. The caller must verify the registered redirect and obtain consent first.
+     * @param TClient $client
+     * @param TUser $user
+     * @return AuthorizationCode<TClient,TUser>
+     */
+    public function generateAuthorizationCode(
+        ClientInterface $client,
+        UserInterface $user,
+        ?Scope $scope = null,
+        ?string $redirectUri = null,
+        #[\SensitiveParameter]
+        ?string $challenge = null,
+        ?string $challengeMethod = null,
+        ?string $nonce = null,
+        ?AuthenticationContext $authenticationContext = null,
+        ?string $resource = null,
+        ?ActorClaim $actor = null,
+    ): AuthorizationCode {
+        $grant = $this->authorizationCode ?? throw new OAuth2Error(ErrorCode::UnsupportedGrantType);
+        $codes = $grant->codes;
+        if ($resource !== null && $this->resources === null) {
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        if ($resource !== null && !in_array($resource, $this->resources ?? [], true)) {
+            throw new OAuth2Error(ErrorCode::InvalidTarget);
+        }
+        if ($challenge !== null) {
+            $challengeMethod ??= 'S256';
+            if ($challengeMethod !== 'S256' || !Pkce::validChallenge($challenge)) {
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
+            }
+        } elseif ($grant->requirePkce || $challengeMethod !== null) {
+            throw new OAuth2Error(ErrorCode::InvalidRequest);
+        }
+        if ($actor !== null && $scope !== null) {
+            $scope = $scope->difference(new Scope('offline_access'));
+        }
+        $code = $codes->generateCode($client, $user, $scope);
+        if ($code->expose() === '') {
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        $stored = $codes->save(new AuthorizationCode(
+            $code,
+            $codes->expiresAt($client, $user, $scope),
+            $client,
+            $user,
+            $scope,
+            $redirectUri,
+            $challenge,
+            $challengeMethod,
+            $nonce,
+            $authenticationContext,
+            $resource,
+            $actor,
+        ));
+        $read = $actor !== null || $resource !== null ? $codes->get($code->expose()) : $stored;
+        if ($read === null || !Exchange::sameActor($stored->actor, $actor) || !Exchange::sameActor($read->actor, $actor)
+            || $stored->resource !== $resource || $read->resource !== $resource || !$stored->code->matches($code->expose())) {
+            $codes->revoke($code->expose());
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        return $stored;
     }
 }

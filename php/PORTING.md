@@ -581,3 +581,21 @@ and validation. The metadata test evaluates the full condition matrix in
   authentication. Its JSON object preserves extension names. PHP refuses
   a missing or non-boolean active flag as an upstream failure (rule 26,
   #687), so a truthy string cannot authorize access.
+
+## Grant helpers
+
+- Rules 8 and 14. AuthenticatedClient::fromRequest parses a PSR-7 form
+  once and returns the client and method. The server reuses the same
+  authentication logic after endpoint parsing. A code reuse observer
+  receives only the digest and the client, after confirmed revocation.
+- Rule 24. Compose AuthorizationCodeServiceDefaults into a custom code
+  store to obtain the same UUID generation and PSR-20 deadlines. Use
+  ServerServices::generateAuthorizationCode only after authorization and
+  redirect approval. The PSR handler performs both before calling it.
+- RefreshTokenGrant::capAtFamilyExpiry returns an immutable deadline.
+  Apply it to each expiry before signing so a signed token cannot
+  outlive its family. AccessTokenExtensions::fromBinding returns null
+  when neither a delegation nor a proof binding is present.
+- Even direct calls to generateAuthorizationCode enforce requirePkce
+  (rule 26, #687). A custom authorization page uses the same PKCE
+  requirement as the PSR-15 endpoint.

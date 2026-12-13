@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Server;
 
 use Psr\Http\Message\ServerRequestInterface;
-use Udibo\OAuth2\{ActorClaim,DeviceAuthorization,AccessTokenExtensions,AccessTokenRequest,AuthorizationCode,AuthenticationContext,BasicAuth,ClientInterface,ErrorCode,Expiry,GrantType,OAuth2Error,Pkce,RedirectUri,RefreshToken,RefreshTokenRequest,Scope,ScopeDecision,Secret,Token,TokenConfirmation,TokenTypeHint,UserInterface};
+use Udibo\OAuth2\{ActorClaim,DeviceAuthorization,AccessTokenExtensions,AccessTokenRequest,AuthorizationCode,AuthenticationContext,ClientInterface,ErrorCode,Expiry,GrantType,OAuth2Error,Pkce,RedirectUri,RefreshToken,RefreshTokenRequest,Scope,ScopeDecision,Secret,Token,TokenConfirmation,TokenTypeHint,UserInterface};
 use Udibo\OAuth2\Store\{DeviceCodeTokenStoreInterface,AuthorizationCodeTokenStoreInterface,Claimed,Refused,RefreshTokenStoreInterface};
 
 /**
@@ -76,7 +76,7 @@ final readonly class Exchange
      * @param \Closure():V $action
      * @return V|null
      */
-    private static function lookup(#[\SensitiveParameter] \Closure $action): mixed
+    public static function lookup(#[\SensitiveParameter] \Closure $action): mixed
     {
         try {
             return $action();
@@ -94,27 +94,8 @@ final readonly class Exchange
      */
     private function authenticate(#[\SensitiveParameter] array $fields): array
     {
-        $id = $fields['client_id'] ?? '';
-        $secret = $fields['client_secret'] ?? null;
-        if ($this->request->hasHeader('Authorization')) {
-            if ($secret !== null) {
-                throw new OAuth2Error(ErrorCode::InvalidRequest);
-            }
-            $auth = BasicAuth::parse($this->request->getHeaderLine('Authorization'));
-            if ($auth === null || ($id !== '' && $id !== $auth->clientId)) {
-                throw new OAuth2Error(ErrorCode::InvalidClient);
-            }
-            $id = $auth->clientId;
-            $secret = $auth->secret->expose();
-        }
-        if ($id === '' || $secret === '' || $secret === Secret::PLACEHOLDER) {
-            throw new OAuth2Error(ErrorCode::InvalidClient);
-        }
-        $client = self::lookup(fn() => $this->s->clients->getAuthenticated($id, $secret));
-        if ($client === null || $client->registration()->id !== $id) {
-            throw new OAuth2Error(ErrorCode::InvalidClient);
-        }
-        return [$client,$secret !== null];
+        $result = AuthenticatedClient::fromFields($this->request, $fields, $this->s->clients);
+        return [$result->client, $result->method !== \Udibo\OAuth2\Client\ClientAuthentication::None];
     }
 
     /** @return array<array-key,mixed> */
@@ -312,20 +293,7 @@ final readonly class Exchange
             if (($grant->approve)($request, $client, $user, $scope) !== true) {
                 throw new OAuth2Error(ErrorCode::AccessDenied);
             }
-            if ($actor !== null && $scope !== null) {
-                $scope = $scope->difference(new Scope('offline_access'));
-                if ($scope->tokens === []) {
-                    $scope = null;
-                }
-            }
-            $codes = $s->authorizationCode->codes;
-            $code = $codes->generateCode($client, $user, $scope);
-            if ($code->expose() === '') {
-                throw new OAuth2Error(ErrorCode::ServerError);
-            }
-            $stored = $codes->save(new AuthorizationCode(
-                $code,
-                $codes->expiresAt($client, $user, $scope),
+            $stored = $s->generateAuthorizationCode(
                 $client,
                 $user,
                 $scope,
@@ -336,15 +304,10 @@ final readonly class Exchange
                 $context,
                 $resource,
                 $actor,
-            ));
-            if (!self::sameActor($stored->actor, $actor) || ($actor !== null && !self::sameActor($codes->get($code->expose())?->actor, $actor)) || $stored->resource !== $resource) {
-                $codes->revoke($code->expose());
-                $reply['error'] = ErrorCode::ServerError->value;
-            } else {
-                $reply['code'] = $code->expose();
-            }
+            );
+            $reply['code'] = $stored->code->expose();
         } catch (OAuth2Error $error) {
-            if ($error->upstream || $error->status >= 500) {
+            if ($error->upstream) {
                 throw $error;
             }
             $reply['error'] = $error->error->value;
@@ -507,7 +470,7 @@ final readonly class Exchange
             $context?->authTime?->getTimestamp(),$context?->acr,$context?->amr,JwtTokenGenerator::actor($token->actor)], JSON_THROW_ON_ERROR);
     }
 
-    private static function sameActor(?\Udibo\OAuth2\ActorClaim $left, ?\Udibo\OAuth2\ActorClaim $right): bool
+    public static function sameActor(?\Udibo\OAuth2\ActorClaim $left, ?\Udibo\OAuth2\ActorClaim $right): bool
     {
         while ($left !== null && $right !== null && $left->sub === $right->sub && $left->clientId === $right->clientId) {
             $left = $left->act;
@@ -669,9 +632,7 @@ final readonly class Exchange
         $created = $prior->familyCreatedAt ?? $s->clock->now();
         $rotate = $authorization?->actor === null && $user !== null && ($prior !== null || $authorization !== null || $device !== null || $grant === GrantType::Password) && $s->refreshToken !== null && $client->registration()->allows(GrantType::RefreshToken);
         $cap = $rotate ? $s->policy->refreshTokenFamilyExpiresAt($client, $user, $created, $scope) : null;
-        if ($cap !== null && ($expiry === null || $cap < $expiry)) {
-            $expiry = $cap;
-        }
+        $expiry = RefreshTokenGrant::capAtFamilyExpiry($expiry, $cap);
         $auth = $authorization->authenticationContext ?? $prior?->token->authenticationContext;
         $actor = $authorization->actor ?? $prior?->token->actor;
         $resource = $authorization->resource ?? $prior?->token->resource;
@@ -680,7 +641,7 @@ final readonly class Exchange
         } elseif (($authorization !== null || $prior !== null) && isset($fields['resource']) && $s->resources !== null && $resource !== $fields['resource']) {
             throw new OAuth2Error(ErrorCode::InvalidTarget);
         }
-        $access = $s->generator->generateAccessToken(new AccessTokenRequest($client, $user, $scope, $auth, $expiry, $resource, new AccessTokenExtensions($actor, $binding)));
+        $access = $s->generator->generateAccessToken(new AccessTokenRequest($client, $user, $scope, $auth, $expiry, $resource, AccessTokenExtensions::fromBinding($binding, $actor)));
         if ($access->expose() === '') {
             throw new OAuth2Error(ErrorCode::ServerError);
         }
@@ -689,9 +650,7 @@ final readonly class Exchange
         if ($rotate) {
             $refresh = $s->generator->generateRefreshToken(new RefreshTokenRequest($client, $user, $scope));
             $until = $s->policy->refreshTokenExpiresAt($client, $user, $scope);
-            if ($cap !== null && ($until === null || $cap < $until)) {
-                $until = $cap;
-            }
+            $until = RefreshTokenGrant::capAtFamilyExpiry($until, $cap);
             if ($refresh->expose() === '' || Expiry::stored($until, $s->clock->now())) {
                 throw new OAuth2Error(ErrorCode::InvalidGrant);
             }
@@ -721,6 +680,20 @@ final readonly class Exchange
 
     /**
      * @param TClient $client
+     * @param AuthorizationCodeTokenStoreInterface<TClient,TUser> $store
+     */
+    private function revokeCode(AuthorizationCodeTokenStoreInterface $store, #[\SensitiveParameter] string $raw, ClientInterface $client, #[\SensitiveParameter] ?string $verifierHash): void
+    {
+        $revoked = self::lookup(fn() => $store->revokeCode($raw, $client, $verifierHash));
+        $observer = $this->s->authorizationCode?->onCodeReuse;
+        if ($revoked === true && $observer !== null) {
+            $event = new CodeReuseEvent(hash('sha256', $raw), $client);
+            $this->observe(static fn() => $observer($event));
+        }
+    }
+
+    /**
+     * @param TClient $client
      * @param array<array-key,string> $fields
      * @return AuthorizationCode<TClient,TUser>
      */
@@ -736,7 +709,7 @@ final readonly class Exchange
         $verifier = $fields['code_verifier'] ?? null;
         if ($record === null) {
             if ($confidential || ($verifier !== null && Pkce::valid($verifier))) {
-                self::lookup(fn() => $store->revokeCode($raw, $client, $confidential ? null : hash('sha256', $verifier)));
+                $this->revokeCode($store, $raw, $client, $confidential ? null : hash('sha256', $verifier));
             }
             throw new OAuth2Error(ErrorCode::InvalidGrant);
         }
@@ -756,7 +729,7 @@ final readonly class Exchange
             }
         } catch (OAuth2Error $error) {
             if (!$codes->revoke($raw) && ($confidential || ($verifier !== null && Pkce::valid($verifier)))) {
-                self::lookup(fn() => $store->revokeCode($raw, $client, $confidential ? null : hash('sha256', $verifier)));
+                $this->revokeCode($store, $raw, $client, $confidential ? null : hash('sha256', $verifier));
             }
             throw $error;
         }
@@ -891,7 +864,7 @@ final readonly class Exchange
             if ($result === Claimed::AlreadyUsed) {
                 $token = $issued instanceof RefreshToken ? $issued->token : $issued;
                 if ($confidential || $token->codeVerifierHash !== null) {
-                    self::lookup(fn() => $store->revokeCode($raw, $token->client, $confidential ? null : $token->codeVerifierHash));
+                    $this->revokeCode($store, $raw, $token->client, $confidential ? null : $token->codeVerifierHash);
                 }
                 throw $refusal ?? new OAuth2Error(ErrorCode::InvalidGrant);
             }

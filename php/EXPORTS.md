@@ -105,12 +105,12 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | `Server\AuthorizationServer::__construct` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServer` | `Server\AuthorizationServer` |
 | `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | `Testing\InProcessIssuer` |
-| `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | Pending |
-| `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | `Server\AuthenticatedClient` |
+| `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | `Server\AuthenticatedClient::fromRequest` |
 | `@udibo/oauth2/server/authorization` | `ClientAuthenticationMethod` | `Client\ClientAuthentication` |
 | `@udibo/oauth2/server/authorization` | `acceptScope` | `TokenPolicyInterface::acceptedScope` |
-| `@udibo/oauth2/server/authorization` | `bindingExtensions` | Pending |
-| `@udibo/oauth2/server/authorization` | `capAtFamilyExpiry` | Pending |
+| `@udibo/oauth2/server/authorization` | `bindingExtensions` | `AccessTokenExtensions::fromBinding` |
+| `@udibo/oauth2/server/authorization` | `capAtFamilyExpiry` | `Server\RefreshTokenGrant::capAtFamilyExpiry` |
 | `@udibo/oauth2/server/authorization` | `generateToken` | `TokenGeneratorInterface` |
 | `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | `AccessTokenRequest or RefreshTokenRequest` |
 | `@udibo/oauth2/server/authorization` | `Grant` | `Server\ExtensionGrantInterface` |
@@ -123,12 +123,12 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `parseScope` | `Scope::__construct` |
 | `@udibo/oauth2/server/authorization` | `saveIssuedToken` | `Store\TokenStoreInterface::save` |
 | `@udibo/oauth2/server/authorization` | `TokenRequest` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | `TokenConfirmation` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | `Server\AuthorizationCodeGrant` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantOptions` | `Server\AuthorizationCodeGrant::__construct` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantServices` | `Server\AuthorizationCodeGrant` |
-| `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | Pending |
-| `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | `Server\CodeReuseEvent` |
+| `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | `Server\ServerServices::generateAuthorizationCode` |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | `Server\ServerServices::clientCredentials` |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | `Server\ServerServices::clientCredentials` |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | `Server\ServerServices::clients or Server\ServerServices::tokens` |
@@ -188,9 +188,9 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `TokenStore` | `Store\TokenStoreInterface` |
 | `@udibo/oauth2/server/authorization` | `TokenTypeHint` | `TokenTypeHint` |
 | `@udibo/oauth2/server/authorization` | `ClientService` | `Store\ClientServiceInterface` |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaults` | Pending |
-| `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaultsOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaults` | `Store\AuthorizationCodeServiceDefaults` |
+| `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | `Store\AuthorizationCodeServiceDefaults::__construct` |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaultsOptions` | `Store\AuthorizationCodeServiceDefaults::__construct` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | `Store\AuthorizationCodeServiceInterface` |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | `DeviceAuthorizationKey` |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | `Store\DeviceAuthorizationServiceInterface` |

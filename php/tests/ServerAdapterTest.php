@@ -185,6 +185,77 @@ final class ServerAdapterTest extends TestCase
         $current = new SigningKeys([$key], $keys->publicKeys());
         self::assertNull($current->logoutHint($keys->sign(new stdClass())->expose(), $this->clock, self::ISSUER));
     }
+    public function testSingleReadClientAuthentication(): void
+    {
+        $request = new ServerRequest('POST', self::ISSUER . '/token', ['Content-Type' => 'application/x-www-form-urlencoded'], 'client_id=app&client_secret=test-only&ui.tag=a&ui.tag=b');
+        $result = Udibo\OAuth2\Server\AuthenticatedClient::fromRequest($request, $this->clients);
+        self::assertSame($this->client, $result->client);
+        self::assertSame(Udibo\OAuth2\Client\ClientAuthentication::Post, $result->method);
+        $other = $request->withHeader('Authorization', 'Other ignored');
+        self::assertSame($this->client, Udibo\OAuth2\Server\AuthenticatedClient::fromRequest($other, $this->clients)->client);
+        $basic = 'Basic ' . base64_encode('app:test-only');
+        $mismatch = $request->withHeader('Authorization', $basic)->withBody($this->http->createStream('client_id='));
+        $multiple = $request->withBody($this->http->createStream('client_id=app&client_secret=test-only&client_assertion=x'));
+        foreach ([[$request, 1],[$mismatch, 1024],[$multiple, 1024]] as [$input,$limit]) {
+            try {
+                Udibo\OAuth2\Server\AuthenticatedClient::fromRequest($input, $this->clients, $limit);
+                self::fail();
+            } catch (OAuth2Error $error) {
+                self::assertSame(ErrorCode::InvalidRequest, $error->error);
+            }
+        }
+        $this->expectException(InvalidArgumentException::class);
+        Udibo\OAuth2\Server\AuthenticatedClient::fromRequest($request, $this->clients, 0);
+    }
+
+    public function testCustomAuthorizationPage(): void
+    {
+        $codes = $this->tokens->authorizationCodes();
+        $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true);
+        $server = $this->services(authorizationCode: $grant);
+        $challenge = Udibo\OAuth2\Pkce::challenge(new Secret(str_repeat('a', 43)));
+        $record = $server->generateAuthorizationCode($this->client, $this->user, new Scope('offline_access'), challenge: $challenge, actor: new Udibo\OAuth2\ActorClaim('operator', 'app'));
+        self::assertSame('S256', $record->challengeMethod);
+        self::assertSame([], $record->scope?->tokens);
+        self::assertSame($challenge, $codes->get($record->code->expose())->challenge);
+        foreach ([
+            [[], ErrorCode::InvalidRequest],
+            [['challenge' => 'short'], ErrorCode::InvalidRequest],
+            [['resource' => 'https://api.test'], ErrorCode::ServerError],
+        ] as [$options, $error]) {
+            try {
+                $server->generateAuthorizationCode($this->client, $this->user, ...$options);
+                self::fail();
+            } catch (OAuth2Error $e) {
+                self::assertSame($error, $e->error);
+            }
+        }
+    }
+
+    public function testCodeReuseObserver(): void
+    {
+        $events = [];
+        $observer = static function ($event) use (&$events) {
+            $events[] = $event;
+            throw new RuntimeException('observer failed');
+        };
+        $store = $this->createMock(AuthorizationCodeTokenStoreInterface::class);
+        $store->expects(self::exactly(2))->method('revokeCode')->willReturn(false, true);
+        $codes = $this->createStub(AuthorizationCodeServiceInterface::class);
+        $codes->method('get')->willReturn(null);
+        $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, onCodeReuse: $observer);
+        $services = $this->services(tokens: $store, authorizationCode: $grant);
+        foreach (['missing','replayed'] as $raw) {
+            [$status,$body] = $this->post($services, ['grant_type' => 'authorization_code','code' => $raw]);
+            self::assertSame(400, $status);
+            self::assertSame('invalid_grant', $body->error);
+        }
+        self::assertCount(1, $events);
+        self::assertSame(hash('sha256', 'replayed'), $events[0]->codeHash);
+        self::assertSame($this->client, $events[0]->client);
+        self::assertStringNotContainsString('replayed', print_r($events, true));
+    }
+
     public function testSigningConfiguration(): void
     {
         $keys = new SigningKeys([self::key()]);

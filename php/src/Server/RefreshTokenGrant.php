@@ -29,4 +29,10 @@ final readonly class RefreshTokenGrant
             throw new \InvalidArgumentException('Invalid replay grace');
         }
     }
+
+    /** Bound an access or refresh expiry before signing. Null means no deadline of that kind. */
+    public static function capAtFamilyExpiry(?\DateTimeImmutable $expiry, ?\DateTimeImmutable $familyExpiresAt): ?\DateTimeImmutable
+    {
+        return $familyExpiresAt !== null && ($expiry === null || $familyExpiresAt < $expiry) ? $familyExpiresAt : $expiry;
+    }
 }
