@@ -145,7 +145,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             throw;
         }
         var before = Basis(issued.Token);
-        var id = await PrepareAsync(services, issued.Token, code.Nonce, cancellationToken).ConfigureAwait(false);
+        var id = await PrepareAsync(services, issued.Token, code.Nonce, false, cancellationToken).ConfigureAwait(false);
         if (before != Basis(issued.Token)) throw new OAuth2Exception(ErrorCode.ServerError);
         cancellationToken.ThrowIfCancellationRequested();
         CodeExchangeOutcome<TClient, TUser> result;
@@ -160,7 +160,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             case CodeExchangeOutcome<TClient, TUser>.Exchanged success:
                 var saved = success.Token;
                 await ClientCredentialsGrant.VerifySavedAsync(store, issued, saved, options, cancellationToken).ConfigureAwait(false);
-                if (before != Basis(saved.Token)) id = await PrepareAsync(services, saved.Token, code.Nonce, cancellationToken).ConfigureAwait(false);
+                if (before != Basis(saved.Token)) id = await PrepareAsync(services, saved.Token, code.Nonce, false, cancellationToken).ConfigureAwait(false);
                 return TokenResponse(saved, id);
             default: throw new OAuth2Exception(ErrorCode.ServerError);
         }
@@ -169,9 +169,9 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     private static (string Client, string? User, Scope? Scope, ActorClaim? Actor, AuthenticationContext? Context) Basis(Token<TClient, TUser> token) =>
         (token.Client.Id, token.User?.Id, token.Scope, token.Actor, token.AuthenticationContext);
 
-    private static async Task<Secret?> PrepareAsync(AuthorizationServices<TClient, TUser> services, Token<TClient, TUser> token, string? nonce, CancellationToken cancellationToken)
+    private async Task<Secret?> PrepareAsync(AuthorizationServices<TClient, TUser> services, Token<TClient, TUser> token, string? nonce, bool refresh, CancellationToken cancellationToken)
     {
-        if (services.PrepareIdTokenAsync == null || services.Issuer == null || token.User == null || token.Scope?.Tokens.Contains("openid") != true) return null;
+        if (services.PrepareIdTokenAsync == null && services.SigningKeys == null || services.Issuer == null || token.User == null || token.Scope?.Tokens.Contains("openid") != true) return null;
         var snapshot = new Token<TClient, TUser>(token.AccessToken, token.Client, token.User)
         {
             Scope = token.Scope,
@@ -182,8 +182,18 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             Confirmation = token.Confirmation,
             AccessTokenExpiresAt = token.AccessTokenExpiresAt
         };
-        var id = await services.PrepareIdTokenAsync(snapshot, cancellationToken).ConfigureAwait(false);
-        if (id is not null && (id.Expose().Length == 0 || Encoding.UTF8.GetByteCount(id.Expose()) > ProtocolDefaults.MaxIdTokenBytes)) throw new OAuth2Exception(ErrorCode.ServerError);
+        var id = services.SigningKeys is { } keys ? await SignIdAsync(keys, services.Issuer, snapshot, cancellationToken).ConfigureAwait(false) :
+            await services.PrepareIdTokenAsync!(snapshot, cancellationToken).ConfigureAwait(false);
+        if (id is not null)
+        {
+            if (id.Expose().Length == 0) throw new OAuth2Exception(ErrorCode.ServerError);
+            if (Encoding.UTF8.GetByteCount(id.Expose()) > options.MaxIdTokenBytes)
+            {
+                if (!refresh) throw new OAuth2Exception(ErrorCode.ServerError);
+                options.Report(LogFailure, new InvalidOperationException("Oversize ID token omitted during refresh."));
+                return null;
+            }
+        }
         return id;
     }
 }

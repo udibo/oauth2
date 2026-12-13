@@ -82,7 +82,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         }, true, current, null, null, cancellationToken).ConfigureAwait(false);
         if (issued is not IssuedToken<TClient, TUser>.WithRefresh next || current.Credential.Matches(next.Refresh.Credential)) throw new OAuth2Exception(ErrorCode.ServerError);
         var before = Basis(next.Token);
-        var id = await PrepareAsync(services, next.Token, null, cancellationToken).ConfigureAwait(false);
+        var id = await PrepareAsync(services, next.Token, null, true, cancellationToken).ConfigureAwait(false);
         if (before != Basis(next.Token)) throw new OAuth2Exception(ErrorCode.ServerError);
         cancellationToken.ThrowIfCancellationRequested();
         if (Expiry.IsExpired(options.Clock, current.RefreshTokenExpiresAt) || Expiry.IsExpired(options.Clock, next.Refresh.RefreshTokenExpiresAt)) throw InvalidGrant("invalid refresh_token");

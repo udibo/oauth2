@@ -1064,3 +1064,23 @@ Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxTokenBodyBytes.get ->
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxTokenBodyBytes.init -> void
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserInfoProblemDetails.get -> bool
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserInfoProblemDetails.init -> void
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleJwksRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxIdTokenBytes.get -> int
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxIdTokenBytes.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.SigningKeys.get -> Udibo.OAuth2.SigningKeys?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.SigningKeys.init -> void
+Udibo.OAuth2.SigningKey
+Udibo.OAuth2.SigningKey.Algorithm.get -> string!
+Udibo.OAuth2.SigningKey.ExportPrivate() -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.SigningKey.KeyId.get -> string!
+Udibo.OAuth2.SigningKey.PublicJwk.get -> System.Text.Json.JsonElement
+Udibo.OAuth2.SigningKeys
+Udibo.OAuth2.SigningKeys.Algorithms.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.SigningKeys.PublicKeys.get -> System.Collections.Immutable.ImmutableArray<System.Text.Json.JsonElement>
+Udibo.OAuth2.SigningKeys.Select(Udibo.OAuth2.SigningAlgorithm? algorithm = null) -> Udibo.OAuth2.SigningKey!
+Udibo.OAuth2.SigningKeys.SigningKeys(System.Collections.Generic.IEnumerable<Udibo.OAuth2.SigningKey!>! current, System.Collections.Generic.IEnumerable<Udibo.OAuth2.SigningKey!>? previous = null) -> void
+static Udibo.OAuth2.SigningKey.Import(Udibo.OAuth2.Secret! privateJwk) -> Udibo.OAuth2.SigningKey!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.MintIdTokenAsync(Udibo.OAuth2.Token<TClient!, TUser!>! token, Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>! services, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RequireOidc.get -> bool
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RequireOidc.init -> void
+static Udibo.OAuth2.SigningKey.Generate(Udibo.OAuth2.SigningAlgorithm algorithm = Udibo.OAuth2.SigningAlgorithm.ES256) -> Udibo.OAuth2.SigningKey!

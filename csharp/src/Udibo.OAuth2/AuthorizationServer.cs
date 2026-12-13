@@ -43,6 +43,8 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
 
     /// <summary>Exact issuer identifier advertised to resource servers.</summary>
     public Uri? Issuer { get; init; }
+    /// <summary>Current and retired OIDC keys for this request. A resolver can supply a new snapshot on rotation.</summary>
+    public SigningKeys? SigningKeys { get; init; }
     /// <summary>Runs after a rotated credential revokes its family. Notification failures do not undo revocation.</summary>
     public Func<RotatedOutRevocationEvent<TClient, TUser>, CancellationToken, Task>? OnRotatedOutRevocationAsync { get; init; }
     /// <summary>Restricts introspection of the resolved kind regardless of hint. A refresh lookup can carry an empty access credential. Defaults to any confidential caller.</summary>
@@ -55,12 +57,14 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public Uri? UserInfoEndpoint { get; init; }
     /// <summary>Checks one RFC 8707 target for grants accepting resource indicators. Null disables the extension.</summary>
     public ResourcePolicy<TClient, TUser>? AcceptResourceAsync { get; init; }
-    internal void Validate(bool proof, bool code, bool refresh)
+    internal void Validate(bool proof, bool code, bool refresh, bool requireOidc)
     {
         ArgumentNullException.ThrowIfNull(Clients);
         ArgumentNullException.ThrowIfNull(Tokens);
         ArgumentNullException.ThrowIfNull(Policy);
         ArgumentNullException.ThrowIfNull(Generator);
+        if (requireOidc && SigningKeys == null) throw new ArgumentException("OpenID Connect requires signing keys.");
+        if (SigningKeys != null && PrepareIdTokenAsync != null) throw new ArgumentException("Specify signing keys or a custom ID token preparer.");
         if (refresh && Tokens is not IRefreshTokenStore<TClient, TUser>) throw new ArgumentException("The refresh grant requires an atomic IRefreshTokenStore.");
         if (code && (Codes == null || Tokens is not IAuthorizationCodeTokenStore<TClient, TUser>))
             throw new ArgumentException("The authorization code grant requires Codes and an atomic IAuthorizationCodeTokenStore.");
@@ -210,6 +214,10 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public int MaxBodyBytes { get; init; } = ProtocolDefaults.MaxRequestBodyBytes;
     /// <summary>Maximum UTF-8 length of an access credential.</summary>
     public int MaxAccessTokenBytes { get; init; } = ProtocolDefaults.MaxAccessTokenBytes;
+    /// <summary>Require signing keys during static validation and every dynamic resolution.</summary>
+    public bool RequireOidc { get; init; }
+    /// <summary>Maximum encoded ID token length. An oversize ID token is omitted on refresh and refused on initial issuance.</summary>
+    public int MaxIdTokenBytes { get; init; } = ProtocolDefaults.MaxIdTokenBytes;
 }
 
 /// <summary>OAuth authorization endpoints operating on HTTP messages. Callers dispose the returned responses.</summary>
@@ -226,9 +234,9 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         ArgumentNullException.ThrowIfNull(options);
         if ((options.Services == null) == (options.Resolve == null)) throw new ArgumentException("Specify one service source.", nameof(options));
         ArgumentNullException.ThrowIfNull(options.Clock);
-        if (options.MaxBodyBytes < 1 || options.MaxAccessTokenBytes < 1 || options.Realm == null || options.Realm.Any(c => c is < ' ' or > '~'))
+        if (options.MaxBodyBytes < 1 || options.MaxAccessTokenBytes < 1 || options.MaxIdTokenBytes < 1 || options.Realm == null || options.Realm.Any(c => c is < ' ' or > '~'))
             throw new ArgumentException("Invalid endpoint limits or realm.", nameof(options));
-        options.Services?.Validate(options.ProofVerifier != null, options.AuthorizationCode != null, options.RefreshToken != null);
+        options.Services?.Validate(options.ProofVerifier != null, options.AuthorizationCode != null, options.RefreshToken != null, options.RequireOidc);
         realm = options.Realm.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
         if (options.PromptValuesSupported.IsDefaultOrEmpty || options.PromptValuesSupported.Any(value => string.IsNullOrEmpty(value) || value.Any(char.IsWhiteSpace)))
             throw new ArgumentException("Invalid supported prompt value.", nameof(options));
@@ -240,7 +248,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
     {
         if (options.Services != null) return options.Services;
         var services = await options.Resolve!(request, cancellationToken).ConfigureAwait(false);
-        services.Validate(options.ProofVerifier != null, options.AuthorizationCode != null, options.RefreshToken != null);
+        services.Validate(options.ProofVerifier != null, options.AuthorizationCode != null, options.RefreshToken != null, options.RequireOidc);
         return services;
     }
 
