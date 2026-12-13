@@ -212,3 +212,14 @@ starting Puma, and prints only its issuer. It uses disposable memory stores,
 automatic consent, exact client registrations and a single-use browser form
 bound to the authorization URL. The OIDF profile explicitly opts into a
 non-loopback listener inside its private Compose network.
+
+### Hosted service test double
+
+`Testing::FakeTenant` uses the real code grant, PKCE, token store and
+introspection endpoint. A mutex serializes each simulated request with
+fixture changes so a role removal takes effect on the next request.
+The fixture indexes opaque browser credentials by digest and keeps
+the organization selection with the original session across refreshes.
+The application-facing handler has no seed route. Only the unpublished
+loopback contract adapter accepts setup operations with a per-run key.
+It calls the shared TypeScript contract directly so new cases run in Ruby.
