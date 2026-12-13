@@ -20,6 +20,8 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
 {
     /// <summary>Client registration and credential checks.</summary>
     public required IClientService<TClient, TUser> Clients { get; init; }
+    /// <summary>User credentials service required by the legacy password grant.</summary>
+    public IUserService<TUser>? Users { get; init; }
     /// <summary>Durable access and refresh credential storage.</summary>
     public required ITokenStore<TClient, TUser> Tokens { get; init; }
     /// <summary>Scope and lifetime policy.</summary>
@@ -64,8 +66,9 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     internal Uri? Address(ServerEndpoint endpoint, Uri? configured) => configured ?? (Issuer == null ? null : new Uri(Issuer.OriginalString.TrimEnd('/') + endpoint.Path));
     internal Uri? ProofTokenEndpoint => Address(ServerEndpoint.Token, Endpoints.Token ?? TokenEndpoint);
     internal Uri? ProofUserInfoEndpoint => Address(ServerEndpoint.UserInfo, Endpoints.UserInfo ?? UserInfoEndpoint);
-    internal void Validate(bool proof, bool code, bool refresh, bool requireOidc)
+    internal void Validate(AuthorizationServerOptions<TClient, TUser> options)
     {
+        if (options.Password != null && Users == null) throw new ArgumentException("The password grant requires a user service.");
         ArgumentNullException.ThrowIfNull(Endpoints);
         Endpoints.Validate(false);
         if (Endpoints.Token != null && TokenEndpoint != null && Endpoints.Token.OriginalString != TokenEndpoint.OriginalString ||
@@ -76,14 +79,14 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
         ArgumentNullException.ThrowIfNull(Tokens);
         ArgumentNullException.ThrowIfNull(Policy);
         ArgumentNullException.ThrowIfNull(Generator);
-        if (requireOidc && SigningKeys == null) throw new ArgumentException("OpenID Connect requires signing keys.");
+        if (options.RequireOidc && SigningKeys == null) throw new ArgumentException("OpenID Connect requires signing keys.");
         if (SigningKeys != null && PrepareIdTokenAsync != null) throw new ArgumentException("Specify signing keys or a custom ID token preparer.");
-        if (refresh && Tokens is not IRefreshTokenStore<TClient, TUser>) throw new ArgumentException("The refresh grant requires an atomic IRefreshTokenStore.");
-        if (code && (Codes == null || Tokens is not IAuthorizationCodeTokenStore<TClient, TUser>))
+        if (options.RefreshToken != null && Tokens is not IRefreshTokenStore<TClient, TUser>) throw new ArgumentException("The refresh grant requires an atomic IRefreshTokenStore.");
+        if (options.AuthorizationCode != null && (Codes == null || Tokens is not IAuthorizationCodeTokenStore<TClient, TUser>))
             throw new ArgumentException("The authorization code grant requires Codes and an atomic IAuthorizationCodeTokenStore.");
         if (UserInfoEndpoint != null && (!EndpointHttp.Safe(UserInfoEndpoint, false) || UserInfoEndpoint.Query.Length != 0)) throw new ArgumentException("Invalid UserInfo endpoint.");
         if (Issuer != null && (!EndpointHttp.Safe(Issuer, false) || Issuer.Query.Length != 0)) throw new ArgumentException("Invalid issuer address.");
-        if (proof && (ProofTokenEndpoint == null || !EndpointHttp.Safe(ProofTokenEndpoint, false) || ProofTokenEndpoint.Query.Length != 0)) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
+        if (options.ProofVerifier != null && (ProofTokenEndpoint == null || !EndpointHttp.Safe(ProofTokenEndpoint, false) || ProofTokenEndpoint.Query.Length != 0)) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
     }
 }
 
@@ -195,6 +198,8 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public Func<HttpRequestMessage, CancellationToken, Task<AuthorizationServices<TClient, TUser>>>? Resolve { get; init; }
     /// <summary>Enables authorization and single-use code exchange when supplied.</summary>
     public AuthorizationCodeGrant? AuthorizationCode { get; init; }
+    /// <summary>Explicitly enable the legacy password grant. Disabled by default.</summary>
+    public PasswordGrant? Password { get; init; }
     /// <summary>Enables refresh rotation and reuse detection.</summary>
     public RefreshTokenGrant? RefreshToken { get; init; }
     /// <summary>Enables the client_credentials grant when supplied.</summary>
@@ -257,7 +262,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         ArgumentNullException.ThrowIfNull(options.Clock);
         if (options.MaxBodyBytes < 1 || options.MaxAccessTokenBytes < 1 || options.MaxIdTokenBytes < 1 || options.Realm == null || options.Realm.Any(c => c is < ' ' or > '~'))
             throw new ArgumentException("Invalid endpoint limits or realm.", nameof(options));
-        options.Services?.Validate(options.ProofVerifier != null, options.AuthorizationCode != null, options.RefreshToken != null, options.RequireOidc);
+        options.Services?.Validate(options);
         realm = options.Realm.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
         if (options.PromptValuesSupported.IsDefault || options.AcrValuesSupported.IsDefault || options.PromptValuesSupported.Concat(options.AcrValuesSupported).Any(value => string.IsNullOrEmpty(value) || value.Any(c => c is < '!' or > '~')))
             throw new ArgumentException("Invalid supported prompt value.", nameof(options));
@@ -271,7 +276,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
     {
         if (options.Services != null) return options.Services;
         var services = await options.Resolve!(request, cancellationToken).ConfigureAwait(false);
-        services.Validate(options.ProofVerifier != null, options.AuthorizationCode != null, options.RefreshToken != null, options.RequireOidc);
+        services.Validate(options);
         return services;
     }
 
@@ -368,6 +373,8 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             var type = Single(form, "grant_type");
             if (type == "client_credentials" && options.ClientCredentials != null) Single(form, "scope");
             bool codeGrant = type == "authorization_code" && options.AuthorizationCode != null;
+            bool password = type == "password" && options.Password != null;
+            if (password) { Single(form, "username"); Single(form, "password"); Single(form, "scope"); }
             bool rotation = type == "refresh_token" && options.RefreshToken != null;
             if (rotation) { Single(form, "refresh_token"); Single(form, "scope"); }
             if (codeGrant)
@@ -378,9 +385,9 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             }
             var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
             if (type == null) throw Invalid("grant_type parameter required");
-            if (!rotation && !codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
+            if (!password && !rotation && !codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
             var credentials = ClientCredentials.Extract(request, form);
-            var caller = await credentials.AuthenticateAsync(services.Clients, !codeGrant && !rotation, cancellationToken).ConfigureAwait(false);
+            var caller = await credentials.AuthenticateAsync(services.Clients, !password && !codeGrant && !rotation, cancellationToken).ConfigureAwait(false);
             var client = caller.Client;
             if (!client.Grants.Contains(GrantType.Parse(type))) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = $"client is not authorized to use the {type} grant type" });
             Scope? scope;
@@ -396,6 +403,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
                 else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.InvalidDPoPProof, new() { Message = "DPoP proof required" });
             }
             else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.ServerError);
+            if (password) return await PasswordAsync(services, client, form, scope, binding, cancellationToken).ConfigureAwait(false);
             if (rotation) return await RotateAsync(services, caller, form, scope, binding, cancellationToken).ConfigureAwait(false);
             if (codeGrant) return await ExchangeCodeAsync(services, caller, form, binding, cancellationToken).ConfigureAwait(false);
             var issued = await ClientCredentialsGrant.IssueAsync(services, client, scope, form, binding, options, cancellationToken).ConfigureAwait(false);

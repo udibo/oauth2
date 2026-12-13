@@ -30,6 +30,17 @@ public sealed class TokenEndpointAdapter
     }
 
     [Fact]
+    public async Task MissingUserServiceFailsAtEachConfigurationBoundary()
+    {
+        var services = Services(TimeProvider.System);
+        Assert.Throws<ArgumentException>(() => new AuthorizationServer<Client, IAccount>(new() { Services = services, Password = new() }));
+        var server = new AuthorizationServer<Client, IAccount>(new() { Password = new(), Resolve = (_, _) => Task.FromResult(services) });
+        using var request = Post("grant_type=password");
+        using var response = await server.HandleTokenRequestAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+    }
+
+    [Fact]
     public async Task LogoutMessagePrivacyAndCookieLines()
     {
         var ct = TestContext.Current.CancellationToken;

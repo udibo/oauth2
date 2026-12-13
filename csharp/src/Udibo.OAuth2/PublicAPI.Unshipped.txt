@@ -1142,3 +1142,11 @@ static Udibo.OAuth2.ServerEndpoint.Token.get -> Udibo.OAuth2.ServerEndpoint!
 static Udibo.OAuth2.ServerEndpoint.UserInfo.get -> Udibo.OAuth2.ServerEndpoint!
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.DiscoveryCacheControl.get -> string!
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.DiscoveryCacheControl.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Password.get -> Udibo.OAuth2.PasswordGrant?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Password.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Users.get -> Udibo.OAuth2.IUserService<TUser!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Users.init -> void
+Udibo.OAuth2.PasswordGrant
+Udibo.OAuth2.PasswordGrant.AllowRefreshToken.get -> bool
+Udibo.OAuth2.PasswordGrant.AllowRefreshToken.init -> void
+Udibo.OAuth2.PasswordGrant.PasswordGrant() -> void
