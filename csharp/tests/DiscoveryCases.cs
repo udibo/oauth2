@@ -19,6 +19,7 @@ public sealed class DiscoveryCases
                 return Task.FromResult(new AuthRequestFixture(new(store), ct => Task.FromResult(new AuthRequestHandle(store.OpenHandle())), clock));
             }, shared)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + (shared ? " shared" : " private"));
         }
+        foreach (var test in TokenFlowContracts.Cases(_ => Task.FromResult(new TokenFlowFixture(new Identity.MemoryTokenFlowStore(), new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1)))))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in IdentitySessionContracts.Revocation(AccountSessions.CreateAsync).Concat(IdentitySessionContracts.Listing(AccountSessions.CreateAsync))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in IdentityControl.AccountCases()) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in RateLimitContracts.Cases(_ => Task.FromResult(new RateLimitFixture(new Identity.MemoryRateLimitStore(), new ManualClock(DateTimeOffset.UnixEpoch)) { Tolerance = TimeSpan.Zero }))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);

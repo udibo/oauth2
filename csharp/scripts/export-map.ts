@@ -42,6 +42,8 @@ mapped.set("IdentityUser","IUser");
 mapped.set("SessionSummary","Identity.SessionSummary");
 for(const type of ["TokenPurpose","CreatedToken","TokenFlowRecord","TokenFlowService","MemoryTokenFlowStore","TokenStatus"])mapped.set(type,"Identity."+type);
 mapped.set("TokenFlowStore","Identity.ITokenFlowStore");
+mapped.set("TokenFlowStoreContractOptions","Testing.Contracts.TokenFlowFixture");
+members.set("runTokenFlowStoreContractTests","Testing.Contracts.TokenFlowContracts.Cases");
 mapped.set("ResolvedToken","Identity.TokenStatus.Valid");
 mapped.set("IdentitySessionContractState","Testing.Contracts.IdentitySessionState");
 for(const type of ["ListableSessionServiceContractFixture","RevocableSessionServiceContractFixture"]) mapped.set(type,"Testing.Contracts.IIdentitySessionFixture");
