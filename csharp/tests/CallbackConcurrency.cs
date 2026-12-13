@@ -99,7 +99,8 @@ public sealed class CallbackConcurrency
             }
             else
             {
-                await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.HandleAuthorizationCallbackAsync(callback, ct));
+                var refusal = await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.HandleAuthorizationCallbackAsync(callback, ct));
+                Assert.True(refusal.RequiresFreshLogin);
                 Assert.Null(await tokens.GetAsync(ct));
             }
         }

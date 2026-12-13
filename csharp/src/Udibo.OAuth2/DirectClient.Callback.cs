@@ -102,7 +102,7 @@ public sealed partial class DirectClient
                 ["code_verifier"] = request.CodeVerifier.Expose()
             };
             if (options.RedirectUri is { } redirect) grant.Add("redirect_uri", redirect.OriginalString);
-            var result = await ExchangeAsync(grant, endpoints, metadata, request.MaxAge, null, CancellationToken.None).ConfigureAwait(false);
+            var result = await ExchangeAsync(grant, endpoints, metadata, request.MaxAge.IsPresent ? request.MaxAge : options.LegacyMaxAge, null, CancellationToken.None).ConfigureAwait(false);
             var bundle = await SaveAsync(current, result, false, CancellationToken.None).ConfigureAwait(false);
             var response = new AuthorizationCallbackResult(bundle, request.ReturnTo == null ? null : RedirectUris.SafeReturnTo(request.ReturnTo, options.DefaultReturnTo, options.MaxReturnToLength)) { ReplacesSession = request.ReplacesSession };
             // A waiter can resume on another thread as soon as the task completes.
@@ -132,7 +132,7 @@ public sealed partial class DirectClient
         var result = await sender.ExchangeAsync(grant, cancellationToken).ConfigureAwait(false);
         if (result.Identity is not { } identity)
         {
-            if (maxAge.HasValue) throw EndpointHttp.Invalid("An ID token is required to verify authentication age.");
+            if (maxAge.HasValue) throw new UpstreamOAuth2Exception(ErrorCode.LoginRequired, "An ID token is required to verify authentication age.", null, null) { RequiresFreshLogin = true };
             return result;
         }
         var claims = await VerifyIdentityAsync(identity, endpoints, metadata, original, false, cancellationToken).ConfigureAwait(false);
@@ -140,7 +140,7 @@ public sealed partial class DirectClient
         {
             long now = options.Clock.GetUtcNow().ToUnixTimeSeconds();
             if (!claims.TryGetProperty("auth_time", out var time) || time.ValueKind != JsonValueKind.Number || !time.TryGetDouble(out var at) || !double.IsFinite(at) ||
-                at > now + 60 || (maxAge.Value == 0 ? at < now - 660 : at < now - maxAge.Value - 60)) throw EndpointHttp.Invalid("Authentication age did not verify.");
+                at > now + 60 || (maxAge.Value == 0 ? at < now - 660 : at < now - maxAge.Value - 60)) throw new UpstreamOAuth2Exception(ErrorCode.LoginRequired, "Authentication age did not verify.", null, null) { RequiresFreshLogin = true };
         }
         return result;
     }

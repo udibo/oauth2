@@ -1641,3 +1641,5 @@ static Udibo.OAuth2.RedirectUris.SafeReturnTo(string? path, string! fallback = "
 Udibo.OAuth2.Bff.LoginContinuation(string? returnTo) -> string!
 Udibo.OAuth2.BffOptions.MaxReturnToLength.get -> int
 Udibo.OAuth2.BffOptions.MaxReturnToLength.init -> void
+Udibo.OAuth2.BffOptions.ForwardedAuthorizationParameters.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.BffOptions.ForwardedAuthorizationParameters.init -> void

@@ -80,6 +80,9 @@ public sealed record BffOptions
     public string? CsrfValue { get; init; }
     /// <summary>Trusted authorization parameters supplied on each login, including max_age.</summary>
     public IReadOnlyDictionary<string, string>? AuthorizationParameters { get; init; }
+    /// <summary>Query field names the browser may send to the issuer. Only these exact names are forwarded.
+    /// Pin authentication controls such as max_age and acr_values in AuthorizationParameters instead.</summary>
+    public IReadOnlyCollection<string> ForwardedAuthorizationParameters { get; init; } = [];
     /// <summary>Optional transformation of verified claims into browser-visible account data.</summary>
     public Func<TokenBundle, JsonObject?, CancellationToken, Task<JsonObject?>>? ResolveUserAsync { get; init; }
     /// <summary>Shared issuer metadata cache.</summary>
@@ -97,6 +100,7 @@ public sealed partial class Bff
 {
     private readonly BffOptions options;
     private readonly IAuthRequestStorage pending;
+    private readonly Presence<long> pinnedMaxAge;
     private readonly Secret binding;
     private readonly IDiscoveryCache discovery;
     private readonly BffCookieOptions loginCookie;
@@ -132,11 +136,15 @@ public sealed partial class Bff
             !header.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
             header.Equals("X-Real-IP", StringComparison.OrdinalIgnoreCase) || options.CsrfValue is { } expected && string.IsNullOrWhiteSpace(expected))
             throw new ArgumentException("Expected a custom CSRF header.", nameof(options));
-        if (options.AuthorizationParameters?.Keys.Any(n => n.Equals("response_mode", StringComparison.OrdinalIgnoreCase)) == true)
-            throw new ArgumentException("The browser callback requires query response mode.", nameof(options));
         if (options.BackchannelLogout is { } receiver && (options.Sessions is not IBackchannelLogoutStore || receiver.MaxBodyBytes <= 0 || receiver.ReplayStore == null))
             throw new ArgumentException("Back-channel logout requires a searchable store, a replay store and a positive body limit.", nameof(options));
-        this.options = options with { AuthorizationParameters = options.AuthorizationParameters?.ToDictionary(StringComparer.Ordinal) };
+        ArgumentNullException.ThrowIfNull(options.ForwardedAuthorizationParameters);
+        this.options = options with
+        {
+            AuthorizationParameters = options.AuthorizationParameters?.ToDictionary(StringComparer.Ordinal),
+            ForwardedAuthorizationParameters = options.ForwardedAuthorizationParameters.ToArray()
+        };
+        pinnedMaxAge = ValidateParameters(this.options);
         if (options.Proxy != null) ConfigureProxy(options.Proxy);
         cookieName = options.Cookie.Resolve("oauth2_session");
         loginCookie = options.Cookie with { Name = null, SameSite = BffSameSite.Lax };
@@ -158,6 +166,7 @@ public sealed partial class Bff
         RedirectUri = callback,
         SessionBinding = binding,
         MaxReturnToLength = options.MaxReturnToLength,
+        LegacyMaxAge = pinnedMaxAge,
         DefaultReturnTo = options.DefaultReturnTo,
         Clock = options.Clock,
         DiscoveryCache = discovery,
@@ -167,6 +176,58 @@ public sealed partial class Bff
         TokenStorage = tokens,
         RefreshTokenStorage = refresh
     });
+    private static Presence<long> ValidateParameters(BffOptions options)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Check(string name)
+        {
+            if (string.IsNullOrEmpty(name) || !seen.Add(name) ||
+                name.Equals("response_mode", StringComparison.OrdinalIgnoreCase) ||
+                (!name.Equals("scope", StringComparison.OrdinalIgnoreCase) && !DirectClient.AcceptsParameter(name)))
+                throw new ArgumentException("Invalid, conflicting or reserved authorization parameter.", nameof(options));
+        }
+        var age = Presence<long>.Null;
+        if (options.AuthorizationParameters != null)
+            foreach (var (name, value) in options.AuthorizationParameters)
+            {
+                Check(name);
+                ArgumentNullException.ThrowIfNull(value);
+                if (name.Equals("scope", StringComparison.OrdinalIgnoreCase) && options.Scope != null)
+                    throw new ArgumentException("Specify a fixed scope only once.", nameof(options));
+                if (name.Equals("scope", StringComparison.OrdinalIgnoreCase) && value.Length > 0) _ = Scope.Parse(value);
+                if (name.Equals("max_age", StringComparison.OrdinalIgnoreCase))
+                    age = Presence<long>.FromValue(ProtocolText.ParseNonNegativeInteger(value) ??
+                        throw new ArgumentException("Expected a nonnegative max_age.", nameof(options)));
+            }
+        foreach (var name in options.ForwardedAuthorizationParameters)
+        {
+            Check(name);
+            if (name.Equals("max_age", StringComparison.OrdinalIgnoreCase) || name.Equals("acr_values", StringComparison.OrdinalIgnoreCase))
+                throw new ArgumentException("Pin authentication controls in AuthorizationParameters.", nameof(options));
+        }
+        return age;
+    }
+
+    internal (Scope? Scope, Dictionary<string, string> Extra) LoginParameters(Uri url)
+    {
+        Scope? scope = null;
+        var extra = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Add(string key, string value)
+        {
+            var folded = key.ToUpperInvariant();
+            if (folded == "SCOPE")
+            {
+                if (value.Length > 0) scope = Scope.Parse(value);
+            }
+            else extra.Add(folded switch { "PROMPT" => "prompt", "MAX_AGE" => "max_age", "ACR_VALUES" => "acr_values", _ => key }, value);
+        }
+        if (options.AuthorizationParameters != null)
+            foreach (var (name, value) in options.AuthorizationParameters) Add(name, value);
+        foreach (var name in options.ForwardedAuthorizationParameters)
+            if (Query(url, name) is { } value) Add(name, value);
+        return (scope, extra);
+    }
+
     private static bool Safe(string? value) => value != null && RedirectUris.SafeReturnTo(value) == value;
     private string Destination(string? value) => RedirectUris.SafeReturnTo(value, options.DefaultReturnTo, options.MaxReturnToLength);
 
@@ -307,9 +368,12 @@ public sealed partial class Bff
             Uri location;
             if (url.AbsolutePath == Paths.Login)
             {
+                var parameters = LoginParameters(url);
                 var login = await client.LoginAsync(new()
                 {
-                    ExtraParameters = options.AuthorizationParameters,
+                    ExtraParameters = parameters.Extra,
+                    Scope = parameters.Scope,
+                    ScopeForwarded = options.ForwardedAuthorizationParameters.Contains("scope", StringComparer.OrdinalIgnoreCase),
                     ReplacesSession = options.Sessions is not EncryptedCookieSessionStore && previous?.Expose().Length <= 512 ? previous : null,
                     ReturnTo = Destination(Query(url, "return_to"))
                 }, ct).ConfigureAwait(false);
@@ -325,7 +389,8 @@ public sealed partial class Bff
                 catch (UpstreamOAuth2Exception e)
                 {
                     string code = e.Code.ToString();
-                    if (Query(url, "error") == null) code = e.Code == ErrorCode.InvalidRequest ? "invalid_request" : "invalid_grant";
+                    if (e.RequiresFreshLogin) code = "login_required";
+                    else if (Query(url, "error") == null) code = e.Code == ErrorCode.InvalidRequest ? "invalid_request" : "invalid_grant";
                     else if (code is not ("invalid_request" or "unauthorized_client" or "access_denied" or "unsupported_response_type" or "invalid_scope" or "server_error" or "temporarily_unavailable" or "interaction_required" or "login_required" or "account_selection_required" or "consent_required" or "invalid_target" or "invalid_request_uri" or "invalid_request_object" or "request_not_supported" or "request_uri_not_supported" or "registration_not_supported")) code = "invalid_request";
                     response.StatusCode = HttpStatusCode.BadRequest;
                     response.Content = new StringContent(new JsonObject { ["error"] = code }.ToJsonString(), Encoding.UTF8, "application/json");

@@ -104,6 +104,7 @@ public sealed class OAuth2Exception : HttpErrorException
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1032", Justification = "An OAuth error requires a code and an upstream error can only originate in the client.")]
 public sealed class UpstreamOAuth2Exception : Exception
 {
+    internal bool RequiresFreshLogin { get; init; }
     internal UpstreamOAuth2Exception(ErrorCode code, string? message, string? errorUri, Exception? cause)
         : base(message, cause)
     {

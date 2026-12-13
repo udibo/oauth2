@@ -9,6 +9,7 @@ namespace Udibo.OAuth2;
 public sealed class DirectClientOptions
 {
     internal string DefaultReturnTo { get; init; } = "/";
+    internal Presence<long> LegacyMaxAge { get; init; }
     internal int MaxReturnToLength { get; init; } = RedirectUris.DefaultMaxReturnToLength;
     internal DirectClient? KeyOwner { get; init; }
     /// <summary>Trusted ID and logout token algorithms. Discovery may further restrict these.</summary>
@@ -53,6 +54,7 @@ public sealed class DirectClientOptions
 /// <summary>Parameters specific to one sign-in.</summary>
 public sealed class LoginOptions
 {
+    internal bool? ScopeForwarded { get; init; }
     internal Secret? ReplacesSession { get; init; }
     /// <summary>Replaces the configured scope for this request.</summary>
     public Scope? Scope { get; init; }
@@ -77,6 +79,9 @@ public sealed partial class DirectClient
 {
     private static readonly HashSet<string> Owned = new(StringComparer.OrdinalIgnoreCase)
         {"response_type","client_id","redirect_uri","state","code_challenge","code_challenge_method","scope","nonce","request","request_uri"};
+    internal static bool AcceptsParameter(string name) =>
+        !string.IsNullOrEmpty(name) && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') && !Owned.Contains(name);
+
     private readonly Secret binding;
     internal string RequestKey(string state)
     {
@@ -141,7 +146,7 @@ public sealed partial class DirectClient
         if (login?.ExtraParameters is { } supplied)
             foreach (var (name, value) in supplied)
             {
-                if (string.IsNullOrEmpty(name) || !name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') || Owned.Contains(name))
+                if (!AcceptsParameter(name))
                     throw new ArgumentException("Invalid or reserved authorization parameter.", nameof(login));
                 ArgumentNullException.ThrowIfNull(value);
                 extra.Add(name, value);
@@ -174,7 +179,7 @@ public sealed partial class DirectClient
         using var form = new FormUrlEncodedContent(fields);
         var query = await form.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var url = new UriBuilder(endpoint) { Query = query }.Uri;
-        await pending.SetAsync(RequestKey(state), new(verifier, options.Clock.GetUtcNow()) { MaxAge = maxAge, Scope = scope, ReturnTo = login?.ReturnTo, ReplacesSession = login?.ReplacesSession }, cancellationToken).ConfigureAwait(false);
+        await pending.SetAsync(RequestKey(state), new(verifier, options.Clock.GetUtcNow()) { MaxAge = maxAge, ScopeForwarded = login?.ScopeForwarded, Scope = scope, ReturnTo = login?.ReturnTo, ReplacesSession = login?.ReplacesSession }, cancellationToken).ConfigureAwait(false);
         return new(url, state);
     }
 }
