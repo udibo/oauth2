@@ -6,12 +6,9 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Clock">Time provider used by the service.</param>
 /// <param name="Cleanup">Optional teardown.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;OtpFixture&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in OtpContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;OtpFixture&gt;&gt; create) =&gt;
+///     OtpContracts.Cases(create);
 /// </code></example>
 public sealed record OtpFixture(IOtpStore Store, TimeProvider Clock, Func<Task>? Cleanup = null);
 

@@ -23,12 +23,9 @@ public sealed record AuthRequestHandle(IAuthRequestStorage Storage, Func<ValueTa
 /// <param name="OpenHandle">Opens another worker with the same backing state.</param>
 /// <param name="Clock">Time source shared with the store.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;AuthRequestFixture&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in AuthRequestContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;AuthRequestFixture&gt;&gt; create) =&gt;
+///     AuthRequestContracts.Cases(create);
 /// </code></example>
 public sealed record AuthRequestFixture(AuthRequestHandle Primary, Func<CancellationToken, Task<AuthRequestHandle>> OpenHandle, TimeProvider Clock);
 

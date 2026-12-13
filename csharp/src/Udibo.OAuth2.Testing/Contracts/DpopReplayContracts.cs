@@ -5,12 +5,9 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Clock">Time source used by the store.</param>
 /// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;DpopReplayFixture&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in DpopReplayContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;DpopReplayFixture&gt;&gt; create) =&gt;
+///     DpopReplayContracts.Cases(create);
 /// </code></example>
 public sealed record DpopReplayFixture(IDpopReplayStore Store, TimeProvider Clock, Func<Task>? Cleanup = null);
 

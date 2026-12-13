@@ -5,10 +5,23 @@ Configure the issuer and audience your application trusts. A signature
 establishes who issued the token. Use the endpoint policy to decide which
 operations the caller may perform.
 
-For hosted sign-in, register your callback URL with Udibo and enable the
-authorization code grant with PKCE. Use the [browser backend](../../examples/app-with-external-auth/Program.cs)
-to keep credentials off the page. Store pending sign-ins separately for
-each browser. The next sample uses a test tenant so you can run the entire
+## Connect your application
+
+1. [Get started with Udibo](https://www.udibo.com/docs/identity/get-started).
+   Set the trusted issuer to `https://{tenant-id}.udibo.com`, replacing
+   the placeholder with your tenant ID.
+2. Register the exact HTTPS callback. The browser backend defaults to
+   `/auth/callback` on your application's origin. Enable authorization code
+   with PKCE and grant `openid` plus the scopes the application needs.
+3. For a confidential registration, set `BffOptions.ClientId` and load
+   `BffOptions.ClientSecret` as a `Secret` from the application's secret
+   manager. Keep it on the server. The [browser backend](../../examples/app-with-external-auth/Program.cs)
+   example uses a public registration and omits that secret.
+4. Keep pending sign-ins separate for each browser. Omit
+   `TrustedHttpClient` for the hosted issuer so the built-in transport
+   checks public addresses.
+
+The next sample uses a test tenant so you can run the entire
 browser round trip locally. In a web app redirect the browser to
 `login.Url` and pass the returned callback URL to the same session's client.
 
@@ -33,7 +46,8 @@ if (result.Tokens.IdToken is null) throw new InvalidOperationException();
 ## Check current permissions
 
 A protected API can ask the service for a current decision before writing.
-Send the access token to the trusted check endpoint. Supply the organization
+Send the access token to `/api/check` at your configured issuer.
+Set `CheckPermissionsOptions.Endpoint` to the full HTTPS URL. Supply the organization
 the action targets so the client can verify the echoed resource. Ignore
 any permission the caller asserts in a request body. Deny access on a failed
 check or when the service is unavailable.

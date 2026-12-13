@@ -8,12 +8,9 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Other">Different account competing for approval.</param>
 /// <param name="Clock">Clock shared with the store.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;DeviceFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in DeviceContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;DeviceFixture&lt;IClient, IUser&gt;&gt;&gt; create) =&gt;
+///     DeviceContracts.Cases(create);
 /// </code></example>
 public sealed record DeviceFixture<TClient, TUser>(IDeviceAuthorizationService<TClient, TUser> Service,
     Func<IDeviceAuthorizationService<TClient, TUser>> OpenHandle, TClient Client, TUser User, TUser Other, TimeProvider Clock)

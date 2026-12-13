@@ -5,12 +5,9 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="User">Registered user with a nonempty Username.</param>
 /// <param name="Password">Test password.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;UserFixture&lt;IUser&gt;&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in AccountContracts.Users(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;UserFixture&lt;IUser&gt;&gt;&gt; create) =&gt;
+///     AccountContracts.Users(create);
 /// </code></example>
 public sealed record UserFixture<TUser>(IUserService<TUser> Service, TUser User, Secret Password) where TUser : class, IUser;
 
@@ -21,12 +18,9 @@ public sealed record UserFixture<TUser>(IUserService<TUser> Service, TUser User,
 /// <param name="Credential">Confidential client secret.</param>
 /// <param name="Owner">Account associated with the confidential client.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;ClientFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in AccountContracts.Clients(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;ClientFixture&lt;IClient, IUser&gt;&gt;&gt; create) =&gt;
+///     AccountContracts.Clients(create);
 /// </code></example>
 public sealed record ClientFixture<TClient, TUser>(IClientService<TClient, TUser> Service, TClient Public, TClient Confidential,
     Secret Credential, TUser Owner) where TClient : class, IClient where TUser : class, IUser;

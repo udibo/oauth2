@@ -25,12 +25,9 @@ public sealed record RotationHandle<TClient, TUser>(IRefreshTokenStore<TClient, 
 /// <param name="Clock">Store's injected time source.</param>
 /// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;RotationFixture&lt;IClient, IUser&gt;&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in RotationContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;RotationFixture&lt;IClient, IUser&gt;&gt;&gt; create) =&gt;
+///     RotationContracts.Cases(create);
 /// </code></example>
 public sealed record RotationFixture<TClient, TUser>(IRefreshTokenStore<TClient, TUser> Rotation, IAuthorizationCodeTokenStore<TClient, TUser> Codes,
     Func<CancellationToken, Task<RotationHandle<TClient, TUser>>> OpenHandle, TClient Client, TUser User, TimeProvider Clock, Func<Task>? Cleanup = null)

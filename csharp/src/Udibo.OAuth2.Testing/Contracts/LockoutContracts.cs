@@ -6,12 +6,9 @@ namespace Udibo.OAuth2.Testing.Contracts;
 /// <param name="Clock">Time source used by the store.</param>
 /// <param name="Cleanup">Optional asynchronous fixture teardown.</param>
 /// <example><code>
-/// static async Task CheckAsync(
-///     Func&lt;CancellationToken, Task&lt;LockoutFixture&gt;&gt; create, CancellationToken ct)
-/// {
-///     foreach (var test in LockoutContracts.Cases(create))
-///         if (test.SkipReason is null) await test.RunAsync(ct);
-/// }
+/// static IEnumerable&lt;ContractCase&gt; Rows(
+///     Func&lt;CancellationToken, Task&lt;LockoutFixture&gt;&gt; create) =&gt;
+///     LockoutContracts.Cases(create);
 /// </code></example>
 public sealed record LockoutFixture(ILockoutStore Store, TimeProvider Clock, Func<Task>? Cleanup = null)
 {
