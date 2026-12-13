@@ -10,6 +10,7 @@ From this directory use Ruby 3.4+ and Bundler 4.1.2.
 - Run `node scripts/export-map.ts --check` and `bundle exec ruby scripts/error_catalog.rb --check`.
   Regenerate either file by omitting the check flag.
 - Run `bash scripts/consumer.sh` for an isolated install.
+- Run `bash scripts/lowest.sh` for minimum third-party runtime versions and URI vectors.
 - Read each shared input through SharedInputs in the test that exercises it.
   List it in [VECTORS.md](VECTORS.md). Keep secrets out of assertion messages.
 - The owner controls release activation. Never publish or tag manually.
