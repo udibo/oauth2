@@ -49,6 +49,9 @@ def plan():
             notes = notes.replace("# Changes\n", f"# Changes\n\n## {target}\n\n{bullets}\n", 1)
             changelog.write_text(notes)
             props.write_text(props.read_text().replace(f"<Version>{current}</Version>", f"<Version>{target}</Version>"))
+            skill = Path("skills/udibo-oauth2-csharp/SKILL.md")
+            skill.write_text(skill.read_text().replace(f'version: "{current}"', f'version: "{target}"')
+                             .replace(f"Udibo.OAuth2@{current}", f"Udibo.OAuth2@{target}"))
             current = target
         elif tuple(map(int,current.split("."))) <= tuple(map(int,prior.split("."))):
             raise ValueError("Version must increase")

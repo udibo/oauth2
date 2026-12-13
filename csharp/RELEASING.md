@@ -12,3 +12,12 @@ published version, activate the release workflow with the TypeScript owner's
 environment allowlist change, and check the clean consumer. The release
 planner uses shipped-file Conventional Commits or a manually increased
 version with release notes. Never publish by hand.
+
+Use the repository's existing release environment and DEPLOY_KEY for
+atomic main and tag pushes. The nuget environment needs NUGET_USER as an
+environment variable and a Trusted Publishing policy naming the owner,
+repository, workflow and environment exactly. Restrict both environments
+to main. Only the publish job can obtain the short-lived OIDC credential.
+The version job refuses the local feed. NuGet lock files record dependency
+versions independently of the package version. Locked restore checks that
+they still apply to the release commit.

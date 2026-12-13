@@ -8,3 +8,17 @@ for message, expected in [
 ]:
     assert bump("0.2.3", [message]) == expected
 assert bump("1.0.0", ["feat!: change"]) == "2.0.0"
+
+from pathlib import Path
+import re
+from release import version
+
+current = version(Path("Directory.Build.props").read_text())
+skill = Path("skills/udibo-oauth2-csharp/SKILL.md")
+text = skill.read_text()
+assert f'version: "{current}"' in text
+assert f'targets: "Udibo.OAuth2@{current}"' in text
+links = re.findall(r'\]\(([^)]+)\)', text)
+assert links
+for link in links:
+    assert (skill.parent / link.split("#")[0]).is_file(), link
