@@ -1,0 +1,434 @@
+# frozen_string_literal: true
+
+module Udibo
+  module OAuth2
+    # Dispatch OAuth 2.0 requests against application-owned services.
+    class AuthorizationServer
+      # Resolve enabled grants and their store operations once, before accepting traffic.
+      # @example
+      #   kit = Udibo::OAuth2::Testing
+      #   users = kit::MemoryUserService.new
+      #   clients = kit::MemoryClientService.new
+      #   tokens = kit::MemoryTokenStore.new(users: users, clients: clients)
+      #   Udibo::OAuth2::AuthorizationServer.new(issuer: "https://issuer.example", clients: clients,
+      #     tokens: tokens, client_credentials: true)
+      def initialize(issuer:, clients:, tokens:, scopes: nil, users: nil, codes: nil, login: nil, logout: nil,
+                     clock: Clock.new, policy: nil, generator: TokenGenerator.new, signing_keys: [],
+                     device_code: false, devices: nil, verification_uri: nil, token_exchange: nil,
+                     extra_grants: {}, claims_supported: nil, acr_values: nil,
+                     client_credentials: false, password: false, authorization_code: false, refresh_token: false,
+                     require_pkce: true, realm: DEFAULTS.fetch("realm"), claims: nil, dpop: nil, resource_indicators: nil,
+                     can_introspect: nil, introspection_claims: nil, allow_insecure_issuer: false)
+        uri = URI.parse(issuer)
+        unless uri.is_a?(URI::HTTP) && (allow_insecure_issuer || uri.scheme == "https") &&
+               uri.host && !uri.userinfo && !uri.query && !uri.fragment
+          raise ArgumentError, "invalid issuer"
+        end
+
+        @issuer = issuer.dup.freeze
+        @base_path = uri.path.to_s.delete_suffix("/").freeze
+        @realm = HttpBoundary.realm(realm).freeze
+        @clients = clients
+        @tokens = tokens
+        @users = users
+        @codes = codes
+        @login = login
+        @logout = logout
+        @clock = clock
+        @scopes = scopes
+        @policy = policy || TokenPolicy.new(clock: clock)
+        @generator = generator
+        @keys = signing_keys.dup.freeze
+        @claims = claims
+        @dpop = dpop
+        @resources = resource_indicators&.map { |item| item.dup.freeze }&.freeze
+        @can_introspect = can_introspect
+        @extra_claims = introspection_claims
+        @pkce = require_pkce
+        @grants = []
+        if authorization_code
+          raise ArgumentError, "missing authorization services" unless login && codes && users
+
+          @tokens.public_method(:exchange_code)
+          @tokens.public_method(:revoke_code)
+          @grants << "authorization_code"
+        end
+        if device_code
+          raise ArgumentError, "missing device services" unless devices && verification_uri
+
+          @tokens.public_method(:exchange_device_code)
+          @devices = devices
+          @verification_uri = verification_uri.dup.freeze
+          @grants << DEVICE
+        end
+        if refresh_token
+          %i[rotate get_refresh_token get_revoked_refresh_token revoke_family save_refresh_token].each do |name|
+            @tokens.public_method(name)
+          end
+          @grants << "refresh_token"
+        end
+        @grants << "client_credentials" if client_credentials
+        raise ArgumentError, "missing user service" if password && !@users
+
+        @grants << "password" if password
+        @exchange_policy = token_exchange
+        @grants << EXCHANGE if token_exchange
+        @claims_supported = claims_supported&.map { |item| item.dup.freeze }&.freeze
+        @acr_values = acr_values&.map { |item| item.dup.freeze }&.freeze
+        extra_grants.each_key do |grant|
+          raise ArgumentError, "reserved grant" if PROTOCOL.fetch("grant_order").include?(grant)
+
+          GrantType.parse(grant)
+          @grants << grant.dup.freeze
+        end
+        @extra = extra_grants.dup.freeze
+        @grants.freeze
+        @resource = ResourceServer.new(token_reader: tokens, clock: clock, realm: realm, dpop: dpop)
+      rescue NameError => e
+        raise ArgumentError, "missing token store operation #{e.name}"
+      end
+
+      # Handle a core request, containing application failures at the HTTP boundary.
+      # @example
+      #   kit = Udibo::OAuth2::Testing
+      #   users = kit::MemoryUserService.new
+      #   clients = kit::MemoryClientService.new
+      #   tokens = kit::MemoryTokenStore.new(users: users, clients: clients)
+      #   server = Udibo::OAuth2::AuthorizationServer.new(issuer: "https://issuer.example", clients: clients,
+      #     tokens: tokens, client_credentials: true)
+      #   server.call(Udibo::OAuth2::Request.new(method: "GET", url: "https://issuer.example/.well-known/oauth-authorization-server"))
+      def call(request)
+        uri = URI.parse(request.url)
+        name, endpoint = ENDPOINTS.find { |_, spec| @base_path + spec.fetch("path") == uri.path }
+        return Response.new(status: 404) unless endpoint
+
+        methods = endpoint.fetch("methods")
+        return Response.new(status: 405, headers: [["allow", methods.join(", ")]]) unless methods.include?(request.method)
+
+        reject!("not_found") if @keys.empty? && %w[oidcMetadata userinfo jwks endSession].include?(name)
+        case name
+        when "metadata", "oidcMetadata" then HttpBoundary.json(metadata, cache: DEFAULTS.fetch("discovery_cache_control"),
+                                                                         pragma: false)
+        when "jwks" then HttpBoundary.json({ "keys" => @keys.map(&:public_jwk) },
+                                           cache: DEFAULTS.fetch("jwks_cache_control"))
+        when "userinfo"
+          @resource.protect(request, required_scope: Scope.new(["openid"])) do |token|
+            reject!("invalid_token") unless token.user
+            HttpBoundary.json(user_claims(token))
+          end
+        else
+          params = if request.method == "GET"
+                     HttpBoundary.parameters(uri.query.to_s)
+                   else
+                     HttpBoundary.form(request, DEFAULTS.fetch("max_request_body_bytes"))
+                   end
+          return end_session(params) if name == "endSession"
+          return authorize(params) if name == "authorization"
+          return Response.new(status: 404) unless %w[token introspection revocation deviceAuthorization].include?(name)
+
+          client, method = authenticate(request, params)
+          return authorize_device(client, params) if name == "deviceAuthorization"
+          return issue(request, client, method, params) if name == "token"
+
+          inspect_token(client, method, params, revoke: name == "revocation")
+        end
+      rescue StandardError => e
+        error = Error.at_boundary(e)
+        challenge = %(Basic realm="#{@realm}") if error.code == "invalid_client" && request.header("authorization")
+        override = 400 if name == "token" && error.code == "access_denied" && params&.fetch("grant_type", nil) == DEVICE
+        HttpBoundary.failure(error, challenge: challenge, status_override: override,
+                                    cache: %w[token introspection revocation deviceAuthorization].include?(name))
+      end
+
+      private
+
+      def reject!(code, cause = nil)
+        raise Error.new(code: code, cause: cause)
+      end
+
+      def metadata
+        code = @grants.include?("authorization_code")
+        flags = { "claims_supported" => @claims_supported, "acr_values" => @acr_values&.any?,
+                  "device_authorization" => @devices, "dpop" => @dpop, "scopes_supported" => @scopes,
+                  "signing_keys" => !@keys.empty?, "end_session" => @logout,
+                  "authorization_code_grant" => code, "challenge_methods" => code }
+        # @type var responses: Array[String]
+        responses = []
+        responses << "code" if code
+        values = { "claims_supported" => @claims_supported, "acr_values_supported" => @acr_values,
+                   "issuer" => @issuer, "grant_types_supported" => @grants, "scopes_supported" => @scopes&.to_a,
+                   "response_types_supported" => responses, "code_challenge_methods_supported" => ["S256"],
+                   "prompt_values_supported" => %w[none login consent],
+                   "id_token_signing_alg_values_supported" => @keys.map { |k| k.public_jwk.fetch("alg") }.uniq }
+        ENDPOINTS.each_value do |entry|
+          field = entry["metadata_field"]
+          values[field] = @issuer.delete_suffix("/") + entry.fetch("path") if field
+        end
+        # @type var document: parameters
+        document = {}
+        PROTOCOL.fetch("fields").each_with_object(document) do |entry, result|
+          next unless entry.fetch("when").all? { |flag| flags[flag] }
+
+          key = entry.fetch("name")
+          result[key] = entry.fetch("value") { values.fetch(key) }
+        end
+      end
+
+      def fixed_answer(fallback)
+        yield
+      rescue Error => e
+        reject!("server_error", e) unless e.exposed?
+        fallback
+      end
+
+      def authenticate(request, params)
+        headers = request.values("authorization")
+        reject!("invalid_request") if headers.size > 1
+        if headers.first
+          reject!("invalid_request") if params.key?("client_secret") || params.key?("client_id")
+          id, password = Basic.parse(headers.first)
+          secret = password&.expose
+          method = "client_secret_basic"
+        else
+          id = params["client_id"]
+          secret = params["client_secret"]
+          method = secret ? "client_secret_post" : "none"
+        end
+        reject!("invalid_client") if id.to_s.empty? || secret == "" || secret == "[REDACTED]"
+        client = fixed_answer(nil) { @clients.get_authenticated(id, secret) }
+        reject!("invalid_client") unless client && (client.token_endpoint_auth_method == "none") == (method == "none")
+        [client, method]
+      end
+
+      def parse_scope(value)
+        return unless value
+
+        scope = Scope.parse(value)
+        reject!("invalid_scope") if @scopes && !Scope.satisfied?(granted: @scopes, required: scope)
+        scope
+      rescue ArgumentError
+        reject!("invalid_scope")
+      end
+
+      def issue(request, client, method, params)
+        grant = params["grant_type"]
+        reject!("invalid_request") if grant.to_s.empty?
+        reject!("unsupported_grant_type") unless @grants.include?(grant)
+        reject!("unauthorized_client") unless client.grant_types.include?(grant)
+        requested_scope = parse_scope(params["scope"]) unless grant == "authorization_code"
+        jkt = @dpop&.verify(request) if request.header("dpop")
+        reject!("invalid_dpop_proof") if client.dpop_bound_access_tokens && !jkt
+        case grant
+        when DEVICE
+          device = poll_device(client, params)
+          user = device.user
+          scope = device.scope
+        when EXCHANGE
+          subject, scope, actor = exchange_subject(client, params)
+          user = subject.user
+        when "client_credentials"
+          reject!("invalid_client") if method == "none"
+          user = @clients.get_user(client)
+          scope = requested_scope
+        when "password"
+          reject!("invalid_request") if params["username"].to_s.empty? || params["password"].to_s.empty?
+          user = fixed_answer(nil) { @users.get_authenticated(params["username"], params["password"]) }
+          reject!("invalid_grant") unless user
+          scope = requested_scope
+        when "authorization_code"
+          code = verify_code(client, params)
+          user = code.user
+          scope = code.scope
+        when "refresh_token"
+          current = lookup_refresh(client, params)
+          user = current.user
+          scope = requested_scope || current.scope
+          reject!("invalid_scope") if scope && !Scope.satisfied?(granted: current.scope, required: scope)
+        else
+          user = @extra.fetch(grant).call(client, method, params.except("client_secret").freeze)
+          reject!("invalid_grant") unless user
+          scope = requested_scope
+        end
+        data = { client: client, user: user, scope: scope }
+        decision = @policy.accepted_scope(client: client, user: user, scope: scope)
+        reject!("invalid_scope") unless decision == :accept || decision.is_a?(Scope)
+        if decision.is_a?(Scope)
+          reject!("invalid_scope") unless Scope.satisfied?(granted: scope, required: decision)
+          data[:scope] = decision
+        end
+        source = code || current || subject
+        reject!("invalid_grant") if current&.confirmation && current.confirmation&.fetch("jkt") != jkt
+        resource = read_resource(params) unless ["password", DEVICE, EXCHANGE].include?(grant)
+        reject!("invalid_target") if source && resource && resource != source.resource
+        token = build_token(data, source, grant, jkt, resource || source&.resource, actor || source&.actor)
+        response = token_response(token, code&.nonce)
+        if code || device
+          saved = exchange(client, params, token, code, device)
+          unless saved.equal?(token)
+            reject!("server_error") unless saved.actor == token.actor
+            response = token_response(saved, code&.nonce)
+            token = saved
+          end
+        elsif current
+          reject!("invalid_grant") unless @tokens.rotate(current, token)
+        elsif token.is_a?(RefreshToken)
+          @tokens.save_refresh_token(token)
+        else
+          @tokens.save(token)
+        end
+        if token.actor && @tokens.get_token(token.access_token.expose)&.actor != token.actor
+          @tokens.revoke(token.access_token.expose)
+          reject!("server_error")
+        end
+        response
+      end
+
+      def read_resource(params)
+        resources = @resources
+        return unless resources
+
+        value = ResourceIndicator.read(params.fetch("resource", []))
+        reject!("invalid_target") if value && !resources.include?(value)
+        value
+      end
+
+      def lookup_refresh(client, params)
+        value = params["refresh_token"]
+        reject!("invalid_request") if value.to_s.empty?
+        token = fixed_answer(nil) { @tokens.get_refresh_token(value) }
+        unless token
+          revoked = fixed_answer(nil) { @tokens.get_revoked_refresh_token(value) }
+          @tokens.revoke_family(revoked.family_id) if revoked && revoked.client.id == client.id && revoked.family_id
+          reject!("invalid_grant")
+        end
+        reject!("invalid_grant") if token.client.id != client.id
+        reject!("invalid_grant") if Expiry.stored?(now: @clock.now,
+                                                   expires_at: token.refresh_token_expires_at)
+        token
+      end
+
+      def build_token(data, source, grant, jkt, resource, actor)
+        client, user, scope = data.values_at(:client, :user, :scope)
+        expiry = @policy.access_token_expires_at(client: client, user: user, scope: scope)
+        if grant == EXCHANGE
+          reject!("server_error") unless source.is_a?(Token)
+          expiry = [expiry, source.access_token_expires_at].compact.min
+          parent = OpenSSL::Digest::SHA256.hexdigest(source.access_token.expose)
+        end
+        context = source&.authentication_context
+        if client.access_token_format == "jwt"
+          key = @keys.find do |item|
+            !client.access_token_signed_response_alg || item.public_jwk["alg"] == client.access_token_signed_response_alg
+          end
+          reject!("server_error") unless key && expiry
+          payload = { "iss" => @issuer, "sub" => data[:user]&.id || client.id, "client_id" => client.id,
+                      "aud" => resource || client.audience || @issuer, "iat" => @clock.now.to_i, "exp" => expiry.to_i,
+                      "jti" => SecureRandom.uuid, "act" => actor, "cnf" => jkt && { "jkt" => jkt } }.compact
+          payload["scope"] = data[:scope].to_s if data[:scope]&.any?
+          access = key.sign(payload, type: "at+jwt")
+          reject!("server_error") if access.expose.bytesize > DEFAULTS.fetch("max_access_token_bytes")
+        else
+          access = @generator.generate_access_token(client: client, user: user, scope: scope,
+                                                    expires_at: expiry, authentication_context: context,
+                                                    resource: resource)
+        end
+        fields = { access_token_expires_at: expiry, authentication_context: context,
+                   actor: actor, exchanged_from: parent, resource: resource, confirmation: jkt && { "jkt" => jkt } }
+        fields[:code_verifier_hash] = source.challenge if source.is_a?(AuthorizationCode)
+        return Token.new(access_token: access, client: client, user: user, scope: scope, **fields) if actor
+        unless grant != "client_credentials" && @grants.include?("refresh_token") &&
+               client.grant_types.include?("refresh_token")
+          return Token.new(access_token: access, client: client, user: user, scope: scope,
+                           **fields)
+        end
+
+        reject!("server_error") unless user
+        current = source if source.is_a?(RefreshToken)
+        created = current&.family_created_at || @clock.now
+        maximum = @policy.refresh_token_family_expires_at(client: data[:client], user: data[:user],
+                                                          family_created_at: created)
+        expires = [@policy.refresh_token_expires_at(client: client, user: user, scope: scope), maximum].compact.min
+        reject!("invalid_grant") if Expiry.stored?(now: @clock.now, expires_at: expires)
+        refresh = @generator.generate_refresh_token(client: client, user: user, scope: scope)
+        RefreshToken.new(access_token: access, client: client, user: user, scope: scope, **fields, refresh_token: refresh,
+                         refresh_token_expires_at: expires, family_created_at: created,
+                         family_id: current&.family_id || SecureRandom.uuid)
+      end
+
+      def token_response(token, nonce)
+        # @type var result: parameters
+        result = { "access_token" => token.access_token.expose, "token_type" => token.confirmation ? "DPoP" : "Bearer" }
+        result["issued_token_type"] = ACCESS if token.exchanged_from
+        result["expires_in"] = (token.access_token_expires_at - @clock.now).floor if token.access_token_expires_at
+        result["scope"] = token.scope.to_s if token.scope&.any?
+        result["refresh_token"] = token.refresh_token.expose if token.is_a?(RefreshToken)
+        if !token.exchanged_from && token.user && token.scope&.include?("openid")
+          # @type var registered: untyped
+          registered = token.client
+          alg = registered.id_token_signed_response_alg
+          key = @keys.find { |entry| !alg || entry.public_jwk["alg"] == alg }
+          reject!("server_error") unless key
+          now = @clock.now.to_i
+          claims = user_claims(token).merge(token.authentication_context || {}).merge(
+            "iss" => @issuer, "aud" => token.client.id, "sub" => token.user&.id, "iat" => now,
+            "exp" => now + DEFAULTS.fetch("access_token_lifetime")
+          )
+          claims["nonce"] = nonce if nonce
+          result["id_token"] = key.sign(claims).expose
+          reject!("server_error") if result["id_token"].bytesize > DEFAULTS.fetch("max_id_token_bytes")
+        end
+        HttpBoundary.json(result)
+      end
+
+      def user_claims(token)
+        # @type var fields: parameters
+        fields = {}
+        fields = @claims.call(token.user, token.scope) if @claims
+        fields = fields.except("act")
+        fields["act"] = token.actor if token.actor
+        fields.merge("sub" => token.user&.id)
+      end
+
+      def inspect_token(client, method, params, revoke:)
+        reject!("invalid_client") if !revoke && method == "none"
+        value = params["token"]
+        reject!("invalid_request") if value.to_s.empty?
+        inactive = revoke ? Response.new(status: 200) : HttpBoundary.json({ "active" => false })
+        fixed_answer(inactive) do
+          token = @tokens.get_token(value)
+          refresh = !token && @grants.include?("refresh_token")
+          token = @tokens.get_refresh_token(value) if refresh
+          return inactive unless token
+
+          if revoke
+            return inactive unless token.client.id == client.id
+
+            if refresh && token.family_id
+              @tokens.revoke_family(token.family_id)
+            else
+              @tokens.revoke(value, token_type: refresh ? :refresh_token : :access_token)
+            end
+            return inactive
+          end
+          expires = refresh ? token.refresh_token_expires_at : token.access_token_expires_at
+          return inactive if Expiry.stored?(now: @clock.now, expires_at: expires)
+          return inactive if @can_introspect && !@can_introspect.call(client, token)
+
+          # @type var fields: parameters
+          fields = {}
+          fields = @extra_claims.call(token) if @extra_claims
+          fields = fields.merge("active" => true, "client_id" => token.client.id, "iss" => @issuer,
+                                "sub" => token.user&.id, "exp" => expires&.to_i,
+                                "scope" => token.scope&.any? ? token.scope.to_s : nil,
+                                "token_type" => if refresh
+                                                  nil
+                                                else
+                                                  (token.confirmation ? "DPoP" : "Bearer")
+                                                end,
+                                "cnf" => token.confirmation, "act" => token.actor, "aud" => token.resource)
+          HttpBoundary.json(fields.compact)
+        end
+      end
+    end
+  end
+end

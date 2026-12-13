@@ -31,7 +31,7 @@ module Release
     tags = git("tag", "--merged", "HEAD", "--sort=-version:refname", "-l", "ruby/v*").lines.map(&:strip)
     last = tags.find { |tag| tag.match?(%r{\Aruby/v\d+\.\d+\.\d+\z}) }
     range = last ? "#{last}..HEAD" : "HEAD"
-    shipped = %w[VERSION udibo-*/lib/** udibo-*/sig/** udibo-*/exe/** udibo-*/LICENSE udibo-*/*.gemspec]
+    shipped = %w[VERSION udibo-*/lib/** udibo-*/sig/** udibo-*/exe/** udibo-*/LICENSE udibo-*/README.md udibo-*/*.gemspec]
     messages = git("log", "--format=%B%x00", range, "--", *shipped).split("\0").map(&:strip).reject(&:empty?)
     current = File.read("VERSION").strip
     version = next_version(last&.delete_prefix("ruby/v") || "0.0.0", current, messages)

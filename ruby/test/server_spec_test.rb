@@ -1,0 +1,173 @@
+# frozen_string_literal: true
+
+require_relative "test_helper"
+require_relative "../conformance/server"
+require "yaml"
+
+class ServerSpecTest < Minitest::Test
+  OAuth = Udibo::OAuth2
+  Kit = OAuth::Testing
+  DEVICE = "urn:ietf:params:oauth:grant-type:device_code"
+  ISSUER = "https://as.example"
+
+  def setup
+    @clock = Kit::ManualClock.new(now: Time.at(1_767_225_600))
+    @users = Kit::MemoryUserService.new
+    @clients = Kit::MemoryClientService.new(users: @users)
+    @user = ServerHarness::User.new("user", "alice", {})
+    @users.add(@user)
+    @client = ServerHarness::Client.new("app", ["authorization_code", DEVICE], "none", [], [], nil, "opaque",
+                                        nil, false, nil)
+    @clients.add(@client)
+    @codes = Kit::MemoryAuthorizationCodeService.new(clients: @clients, users: @users, clock: @clock)
+    @devices = Kit::MemoryDeviceAuthorizationService.new(clients: @clients, users: @users, clock: @clock)
+    @tokens = Kit::MemoryTokenStore.new(users: @users, clients: @clients, codes: @codes, devices: @devices, clock: @clock)
+    @base = { issuer: ISSUER, clients: @clients, tokens: @tokens, users: @users, clock: @clock }
+    @server = OAuth::AuthorizationServer.new(**@base, codes: @codes, devices: @devices, login: ->(*) {},
+                                                      authorization_code: true, device_code: true,
+                                                      verification_uri: "#{ISSUER}/verify")
+  end
+
+  def test_grant_configuration
+    assert_raises(ArgumentError) do
+      OAuth::AuthorizationServer.new(**@base, extra_grants: { "authorization_code" => ->(*) {} })
+    end
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, authorization_code: true) }
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, device_code: true) }
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, tokens: Object.new, refresh_token: true) }
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, users: nil, password: true) }
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, issuer: "http://example.org") }
+    assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, clock_skew: -1) }
+    assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, realm: "invalid\n") }
+    assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, max_token_body_bytes: 0) }
+    assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, error_format: :unknown) }
+    assert_raises(ArgumentError) { OAuth::DpopVerifier.new(replay: nil) }
+  end
+
+  def test_ruby_grant_and_policy_callbacks
+    name = "urn:example:application-grant"
+    @clients.add(@client.with(id: "custom", grant_types: [name], token_endpoint_auth_method: "client_secret_post"),
+                 secret: OAuth::Secret.new("test-secret"))
+    policy = OAuth::TokenPolicy.new(clock: @clock).dup
+    def policy.accepted_scope(scope:, **)
+      scope & Udibo::OAuth2::Scope.new(["read"])
+    end
+
+    handler = lambda do |client, method, params|
+      assert_equal "custom", client.id
+      assert_equal "client_secret_post", method
+      refute params.key?("client_secret")
+      @user
+    end
+    server = OAuth::AuthorizationServer.new(**@base, extra_grants: { name => handler }, policy: policy)
+    body = URI.encode_www_form(client_id: "custom", client_secret: "test-secret", grant_type: name, scope: "read write")
+    request = OAuth::Request.new(method: "POST", url: "#{ISSUER}/token", body: body,
+                                 headers: [["content-type", "application/x-www-form-urlencoded"]])
+
+    assert_equal "read", JSON.parse(server.call(request).body).fetch("scope")
+  end
+
+  def test_protocol_configuration
+    defaults = SharedInputs.spec("defaults").fetch("defaults")
+
+    defaults.each { |row| assert_equal row.fetch("value"), OAuth::DEFAULTS.fetch(row.fetch("name")) }
+    endpoints = SharedInputs.spec("endpoints").fetch("endpoints")
+    endpoints.each do |row|
+      request = OAuth::Request.new(method: "DELETE", url: ISSUER + row.fetch("path"))
+      response = @server.call(request)
+
+      assert_equal 405, response.status
+      assert_equal row.fetch("methods"), response.header("allow").split(", ")
+    end
+    metadata = SharedInputs.spec("metadata")
+    request = OAuth::Request.new(method: "GET", url: "#{ISSUER}/.well-known/oauth-authorization-server")
+    actual = JSON.parse(@server.call(request).body)
+    enabled = %w[authorization_code_grant challenge_methods device_authorization]
+    metadata.fetch("fields").each do |row|
+      name = row.fetch("name")
+
+      assert_equal (row.fetch("when") - enabled).empty?, actual.key?(name), name
+      assert_equal row.fetch("value"), actual[name] if actual.key?(name) && row.key?("value")
+    end
+
+    assert_equal metadata.fetch("grant_type_order") & @client.grant_types, actual.fetch("grant_types_supported")
+  end
+
+  SharedInputs.spec("exchange").fetch("outcomes").each do |row|
+    row.fetch("grants").each do |grant, rule|
+      define_method("test_#{grant}_#{row.fetch('outcome')}") do
+        device = grant == "device_code"
+        request = exchange_request(device)
+        events = []
+        watch(@devices, :revoke, events) if device
+        watch(@codes, :revoke, events) unless device
+        watch(@tokens, :revoke_code, events)
+        simulate(device ? :exchange_device_code : :exchange_code, row.fetch("outcome"))
+        response = @server.call(request)
+        expected = rule.fetch("error")
+        if expected.nil?
+          assert_equal 200, response.status
+          assert JSON.parse(response.body).key?("access_token")
+        else
+          if expected == "store"
+            expected = row.fetch("outcome").include?("server_error") ? "temporarily_unavailable" : "invalid_grant"
+          end
+
+          assert_equal expected, JSON.parse(response.body).fetch("error")
+          assert_equal rule.fetch("consume"), events.include?(:revoke)
+          assert_equal rule.fetch("replay_check") == true, events.include?(:revoke_code)
+          if response.status >= 500
+            @clock.advance(milliseconds: 6000)
+
+            assert_equal 200, @server.call(request).status
+          end
+        end
+      end
+    end
+  end
+
+  private
+
+  def watch(service, name, events)
+    original = service.method(name)
+    service.define_singleton_method(name) do |*args, **options|
+      events << name
+      original.call(*args, **options)
+    end
+  end
+
+  def simulate(operation, outcome)
+    original = @tokens.method(operation)
+    failed = false
+    @tokens.define_singleton_method(operation) do |value, **options|
+      return original.call(value, **options) if failed || outcome == "exchanged"
+
+      failed = true
+      error = OAuth::Error.new(code: outcome.include?("server_error") ? "temporarily_unavailable" : "invalid_grant")
+      case outcome
+      when "claimed" then OAuth::CodeExchange.new(:claimed)
+      when "refused", "refused_server_error" then OAuth::CodeExchange.new(:refused, error: error)
+      when "failed_client_error", "failed_server_error" then raise error
+      when "failed_other" then raise RuntimeError.new("wrapped"), cause: error
+      else raise ArgumentError, "unknown outcome"
+      end
+    end
+  end
+
+  def exchange_request(device)
+    data = { client: @client, user: @user, expires_at: @clock.now + 600 }
+    code = OAuth::Secret.new("presented")
+    if device
+      @devices.save(OAuth::DeviceAuthorization.new(**data, device_code: code, user_code: OAuth::Secret.new("user-code")))
+      params = { grant_type: DEVICE, device_code: code.expose }
+    else
+      verifier = OAuth::Secret.new("p" * 43)
+      @codes.save(OAuth::AuthorizationCode.new(**data, code: code, challenge: OAuth::Crypto.challenge(verifier),
+                                                       challenge_method: "S256"))
+      params = { grant_type: "authorization_code", code: code.expose, code_verifier: verifier.expose }
+    end
+    OAuth::Request.new(method: "POST", url: "#{ISSUER}/token",
+                       headers: [["content-type", "application/x-www-form-urlencoded"]],
+                       body: URI.encode_www_form(params.merge(client_id: @client.id)))
+  end
+end
