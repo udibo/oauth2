@@ -1,0 +1,185 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace Udibo.OAuth2;
+
+/// <summary>Options for authorization code issuance and atomic redemption.</summary>
+public sealed class AuthorizationCodeGrant
+{
+    /// <summary>Require S256 proof key binding for every client. A supplied challenge is always enforced.</summary>
+    public bool RequirePkce { get; init; } = true;
+    /// <summary>Permit refresh issuance for non-delegated resource owners.</summary>
+    public bool AllowRefreshToken { get; init; } = true;
+}
+
+public sealed partial class AuthorizationServer<TClient, TUser>
+{
+    private static string Digest(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+    private static OAuth2Exception InvalidGrant(string message) => new(ErrorCode.InvalidGrant, new() { Message = message });
+
+    private async Task<IssuedToken<TClient, TUser>> GenerateUserTokenAsync(AuthorizationServices<TClient, TUser> services,
+        AccessTokenRequest<TClient, TUser> request, bool allowRefresh, Secret? code, string? verifier, CancellationToken cancellationToken)
+    {
+        var client = request.Client;
+        var user = request.User!;
+        var scope = request.Scope;
+        _ = Subjects.Resolve(client, user);
+        var policy = services.Policy;
+        var accessExpiry = await policy.AccessTokenExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
+        Secret? refresh = null;
+        DateTimeOffset? refreshExpiry = null, anchor = null;
+        if (allowRefresh && request.Extensions.Actor == null)
+        {
+            anchor = options.Clock.GetUtcNow();
+            refresh = await services.Generator.GenerateRefreshTokenAsync(new(client, user, scope), cancellationToken).ConfigureAwait(false);
+            if (refresh.Expose().Length == 0) throw new OAuth2Exception(ErrorCode.ServerError);
+            refreshExpiry = await policy.RefreshTokenExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
+            if (await policy.RefreshTokenFamilyExpiresAtAsync(client, user, anchor.Value, scope, cancellationToken).ConfigureAwait(false) is { } cap)
+            {
+                if (accessExpiry == null || accessExpiry > cap) accessExpiry = cap;
+                if (refreshExpiry == null || refreshExpiry > cap) refreshExpiry = cap;
+            }
+        }
+        var access = await services.Generator.GenerateAccessTokenAsync(new(client, user)
+        {
+            Scope = scope,
+            AuthenticationContext = request.AuthenticationContext,
+            Resource = request.Resource,
+            Extensions = request.Extensions,
+            ExpiresAt = accessExpiry
+        }, cancellationToken).ConfigureAwait(false);
+        if (access.Expose().Length == 0 || Encoding.UTF8.GetByteCount(access.Expose()) > options.MaxAccessTokenBytes)
+            throw new OAuth2Exception(ErrorCode.ServerError);
+        var token = new Token<TClient, TUser>(access, client, user)
+        {
+            Scope = scope,
+            Resource = request.Resource,
+            Confirmation = request.Extensions.Confirmation,
+            Actor = request.Extensions.Actor,
+            AccessTokenExpiresAt = accessExpiry,
+            AuthenticationContext = request.AuthenticationContext,
+            Code = code,
+            CodeVerifierHash = verifier == null ? null : Digest(verifier),
+
+        };
+        if (refresh is null) return new IssuedToken<TClient, TUser>.Access(token);
+        return new IssuedToken<TClient, TUser>.WithRefresh(new(token, refresh) { FamilyId = Guid.NewGuid().ToString("D"), FamilyCreatedAt = anchor, RefreshTokenExpiresAt = refreshExpiry });
+    }
+
+    private static void CheckCode(AuthorizationCode<TClient, TUser> code, TClient client, string? verifier, string? redirect, bool requirePkce)
+    {
+        if (verifier != null)
+        {
+            if (!Pkce.IsValidVerifier(verifier)) throw Invalid("code_verifier must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
+            if (code.ChallengeMethod is not (null or "S256")) throw new OAuth2Exception(ErrorCode.ServerError);
+            if (code.Challenge == null || !Pkce.Verify(new(verifier), code.Challenge)) throw InvalidGrant("code_verifier verification failed");
+        }
+        else if (code.Challenge != null) throw Invalid("code_verifier required");
+        else if (requirePkce) throw Invalid("PKCE is required for this grant");
+        if (code.Client.Id != client.Id) throw InvalidGrant("code was issued to another client");
+        if (code.RedirectUri != null && redirect == null) throw InvalidGrant("redirect_uri parameter required");
+        if (code.RedirectUri != redirect) throw InvalidGrant(code.RedirectUri == null ? "did not expect redirect_uri parameter" : "incorrect redirect_uri");
+    }
+
+    private async Task<HttpResponseMessage> ExchangeCodeAsync(AuthorizationServices<TClient, TUser> services, AuthenticatedClient<TClient> caller,
+        IReadOnlyList<KeyValuePair<string, string>> form, TokenConfirmation? binding, CancellationToken cancellationToken)
+    {
+        var value = Single(form, "code") ?? throw Invalid("code parameter required");
+        if (value.Length == 0 || value == Secret.Placeholder) throw InvalidGrant("invalid code");
+        var verifier = Single(form, "code_verifier");
+        var grant = options.AuthorizationCode!;
+        var store = (IAuthorizationCodeTokenStore<TClient, TUser>)services.Tokens;
+        var codes = services.Codes!;
+        var client = caller.Client;
+
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "A notification cannot undo revocation.")]
+        async Task<OAuth2Exception> ReplayAsync(string reason)
+        {
+            if (caller.Method == ClientAuthenticationMethod.None && verifier == null) return InvalidGrant(reason);
+            var hash = caller.Method == ClientAuthenticationMethod.None ? Digest(verifier!) : null;
+            if (!await store.RevokeCodeAsync(value, client, hash, cancellationToken).ConfigureAwait(false)) return InvalidGrant(reason);
+            if (services.OnCodeReuseAsync != null)
+            {
+                try { await services.OnCodeReuseAsync(Digest(value), client, cancellationToken).ConfigureAwait(false); }
+                catch (Exception e) { cancellationToken.ThrowIfCancellationRequested(); options.Report(LogFailure, e); }
+            }
+            return InvalidGrant("code already used");
+        }
+
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Preserve the original refusal on cleanup failure.")]
+        async Task ConsumeAsync()
+        {
+            try { if (!await codes.RevokeAsync(value, cancellationToken).ConfigureAwait(false)) await ReplayAsync("code already used").ConfigureAwait(false); }
+            catch (Exception error) { cancellationToken.ThrowIfCancellationRequested(); options.Report(LogFailure, error); }
+        }
+
+        var code = await codes.GetAsync(value, cancellationToken).ConfigureAwait(false);
+        if (code == null) throw await ReplayAsync("invalid code").ConfigureAwait(false);
+        if (!code.Code.MatchesPresented(value) || Expiry.IsExpired(options.Clock, code.ExpiresAt)) throw InvalidGrant("invalid code");
+        IssuedToken<TClient, TUser> issued;
+        try
+        {
+            CheckCode(code, client, verifier, Single(form, "redirect_uri"), grant.RequirePkce);
+            if (services.AcceptResourceAsync != null)
+            {
+                var resources = form.Where(p => p.Key == "resource").ToArray();
+                if (resources.Length > 1 || resources.Length == 1 && ResourceIndicator.Parse(resources[0].Value) != code.Resource)
+                    throw new OAuth2Exception(ErrorCode.InvalidTarget, new() { Message = "invalid resource" });
+            }
+            issued = await GenerateUserTokenAsync(services, new(client, code.User)
+            {
+                Scope = code.Scope,
+                Resource = code.Resource,
+                Extensions = new(code.Actor, binding),
+                AuthenticationContext = code.AuthenticationContext
+            }, grant.AllowRefreshToken, code.Code, verifier, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await ConsumeAsync().ConfigureAwait(false);
+            throw;
+        }
+        var before = Basis(issued.Token);
+        var id = await PrepareAsync(services, issued.Token, code.Nonce, cancellationToken).ConfigureAwait(false);
+        if (before != Basis(issued.Token)) throw new OAuth2Exception(ErrorCode.ServerError);
+        cancellationToken.ThrowIfCancellationRequested();
+        CodeExchangeOutcome<TClient, TUser> result;
+        try { result = await store.ExchangeCodeAsync(value, code, issued, cancellationToken).ConfigureAwait(false); }
+        catch (OAuth2Exception e) when (e.Status < 500) { result = new CodeExchangeOutcome<TClient, TUser>.Refused(e); }
+        switch (result)
+        {
+            case CodeExchangeOutcome<TClient, TUser>.Claimed: throw await ReplayAsync("code already used").ConfigureAwait(false);
+            case CodeExchangeOutcome<TClient, TUser>.Refused refusal:
+                if (refusal.Error.Status < 500) await ConsumeAsync().ConfigureAwait(false);
+                throw refusal.Error;
+            case CodeExchangeOutcome<TClient, TUser>.Exchanged success:
+                var saved = success.Token;
+                await ClientCredentialsGrant.VerifySavedAsync(store, issued, saved, options, cancellationToken).ConfigureAwait(false);
+                if (before != Basis(saved.Token)) id = await PrepareAsync(services, saved.Token, code.Nonce, cancellationToken).ConfigureAwait(false);
+                return TokenResponse(saved, id);
+            default: throw new OAuth2Exception(ErrorCode.ServerError);
+        }
+    }
+
+    private static (string Client, string? User, Scope? Scope, ActorClaim? Actor, AuthenticationContext? Context) Basis(Token<TClient, TUser> token) =>
+        (token.Client.Id, token.User?.Id, token.Scope, token.Actor, token.AuthenticationContext);
+
+    private static async Task<Secret?> PrepareAsync(AuthorizationServices<TClient, TUser> services, Token<TClient, TUser> token, string? nonce, CancellationToken cancellationToken)
+    {
+        if (services.PrepareIdTokenAsync == null || services.Issuer == null || token.User == null || token.Scope?.Tokens.Contains("openid") != true) return null;
+        var snapshot = new Token<TClient, TUser>(token.AccessToken, token.Client, token.User)
+        {
+            Scope = token.Scope,
+            Actor = token.Actor,
+            Nonce = nonce,
+            AuthenticationContext = token.AuthenticationContext,
+            Resource = token.Resource,
+            Confirmation = token.Confirmation,
+            AccessTokenExpiresAt = token.AccessTokenExpiresAt
+        };
+        var id = await services.PrepareIdTokenAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        if (id is not null && (id.Expose().Length == 0 || Encoding.UTF8.GetByteCount(id.Expose()) > ProtocolDefaults.MaxIdTokenBytes)) throw new OAuth2Exception(ErrorCode.ServerError);
+        return id;
+    }
+}
