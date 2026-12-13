@@ -332,3 +332,4 @@ static Udibo.OAuth2.Testing.Contracts.ExchangeContracts.Devices<TClient, TUser>(
 ~static Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>.operator ==(Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>? left, Udibo.OAuth2.Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>? right) -> bool
 ~static Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.operator !=(Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? left, Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? right) -> bool
 ~static Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>.operator ==(Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? left, Udibo.OAuth2.Testing.Contracts.ExchangeHandle<TService, TStore>? right) -> bool
+Udibo.OAuth2.Testing.Contracts.ContractCase.SkipReason.get -> string?
