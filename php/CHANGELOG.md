@@ -9,3 +9,4 @@
 - Add client and user service contracts and reference memory and PDO directories.
 - Add memory and PDO access and refresh token stores with atomic rotation and family revocation.
 - Add single-use pending sign-in records and encrypted, session-scoped PDO storage.
+- Add authorization code services and atomic exchanges with explicit outcomes.

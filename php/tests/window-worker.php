@@ -26,6 +26,14 @@ if (in_array($expiry, ['revoke', 'rotate', 'compete'], true)) {
         $parent->familyCreatedAt,
     );
 }
+if ($expiry === 'exchange-code' || $expiry === 'claim-code') {
+    $users = new Udibo\OAuth2\Store\PdoUserService($pdo);
+    $clients = new Udibo\OAuth2\Store\PdoClientService($pdo, $users);
+    $tokens = new Udibo\OAuth2\Store\PdoTokenStore($pdo, $clients, $users, $clock);
+    $codes = $tokens->authorizationCodes();
+    $code = $codes->get($key) ?? throw new RuntimeException('Missing authorization');
+    $candidate = new Udibo\OAuth2\Token(new Udibo\OAuth2\Secret("access-$index"), $code->client, $code->user);
+}
 if ($expiry === 'request') {
     $requests = new Udibo\OAuth2\Store\PdoAuthRequestStorage($pdo, $clock, 'owner', new Udibo\OAuth2\Secret(str_repeat('t', 32)));
 }
@@ -45,6 +53,10 @@ if ($expiry === 'compete' && $index === 1) {
     $result = $tokens->revoke($key, Udibo\OAuth2\TokenTypeHint::RefreshToken);
 } elseif ($expiry === 'rotate' || $expiry === 'compete') {
     $result = $tokens->rotate($parent, $next) !== null;
+} elseif ($expiry === 'exchange-code') {
+    $result = $tokens->exchangeCode($key, $code, $candidate) instanceof Udibo\OAuth2\Store\Exchanged;
+} elseif ($expiry === 'claim-code') {
+    $result = $codes->revoke($key);
 } elseif ($expiry === 'request') {
     $request = $requests->take($key[$index]);
     $result = $request === null ? null : Udibo\OAuth2\Store\StoredAuthRequestRecord::fromRecord($request)->document()->expose();

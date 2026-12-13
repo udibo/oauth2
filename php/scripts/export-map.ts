@@ -33,6 +33,13 @@ const mapping = new Map(Object.entries({
   runTokenExchangeContractTests: "Testing\\Contract\\TokenStoreContract",
   runDpopTokenStorageContractTests: "Testing\\Contract\\TokenStoreContract",
   runTokenReaderContractTests: "Testing\\Contract\\TokenReaderContract",
+  CodeExchange: "Store\\Exchanged or Store\\Claimed or Store\\Refused",
+  AuthorizationCode: "AuthorizationCode", AuthorizationCodeService: "Store\\AuthorizationCodeServiceInterface",
+  AuthorizationCodeTokenStore: "Store\\AuthorizationCodeTokenStoreInterface",
+  MemoryAuthorizationCodeService: "Store\\ReferenceTokenStore::authorizationCodes",
+  MemoryAuthorizationCodeServiceOptions: "Store\\ReferenceTokenStore::authorizationCodes",
+  runAuthorizationCodeServiceContractTests: "Testing\\Contract\\AuthorizationCodeServiceContract",
+  runCodeExchangeContractTests: "Testing\\Contract\\CodeExchangeContract",
   AuthRequestRecord: "AuthRequestRecord", AuthRequestStorage: "Store\\AuthRequestStorageInterface",
   MemoryAuthRequestStorage: "Store\\MemoryAuthRequestStorage", MemoryAuthRequestStorageOptions: "Store\\MemoryAuthRequestStorage::__construct",
   StoredAuthRequestRecord: "Store\\StoredAuthRequestRecord", storedAuthRequestRecord: "Store\\StoredAuthRequestRecord::fromRecord",
@@ -59,7 +66,7 @@ const mapping = new Map(Object.entries({
   deriveSealKey: "SealKey::__construct", seal: "SealKey::seal", unseal: "SealKey::unseal",
 }));
 for (const [name, target] of mapping) {
-  if (!symbols.some(s => s.name === name) || !php.has(target)) throw Error("Stale mapping " + name + " to " + target);
+  if (!symbols.some(s => s.name === name) || !target.split(" or ").every(name => php.has(name))) throw Error("Stale mapping " + name + " to " + target);
 }
 const out = ["# TypeScript to PHP export map", "",
   "Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Udibo\\OAuth2. Pending exports are tracked by [#664](https://github.com/udibo/oauth2/issues/664).",

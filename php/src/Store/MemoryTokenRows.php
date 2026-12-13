@@ -16,11 +16,11 @@ final class MemoryTokenRows implements TokenRowsInterface
 
     public function atomic(#[\SensitiveParameter] \Closure $operation): mixed
     {
-        $before = [$this->rows, $this->blocked, $this->forgotten];
+        $before = [$this->rows, $this->blocked, $this->forgotten, $this->codes];
         try {
             return $operation();
         } catch (\Throwable $e) {
-            [$this->rows, $this->blocked, $this->forgotten] = $before;
+            [$this->rows, $this->blocked, $this->forgotten, $this->codes] = $before;
             throw $e;
         }
     }
@@ -30,12 +30,9 @@ final class MemoryTokenRows implements TokenRowsInterface
         if ($index === TokenIndex::Access) {
             return isset($this->rows[$hash]) ? [$this->rows[$hash]] : [];
         }
-        if ($index === TokenIndex::Code && isset($this->forgotten[$hash])) {
-            return [];
-        }
         $found = [];
         foreach ($this->rows as $row) {
-            if ($index->key($row->token) === $hash) {
+            if ($index->key($row->token) === $hash && ($index !== TokenIndex::Code || !isset($this->forgotten[$row->token->accessHash]))) {
                 $found[] = $row;
             }
         }
@@ -62,7 +59,9 @@ final class MemoryTokenRows implements TokenRowsInterface
 
     public function forgetCode(string $hash): void
     {
-        $this->forgotten[$hash] = true;
+        foreach ($this->matching(TokenIndex::Code, $hash) as $row) {
+            $this->forgotten[$row->token->accessHash] = true;
+        }
     }
 
     public function familyBlocked(string $key, bool $block = false): bool
@@ -71,5 +70,30 @@ final class MemoryTokenRows implements TokenRowsInterface
             $this->blocked[$key] = true;
         }
         return isset($this->blocked[$key]);
+    }
+
+    /** @var array<string,string> */
+    private array $codes = [];
+
+    public function code(string $hash): ?string
+    {
+        return $this->codes[$hash] ?? null;
+    }
+
+    public function saveCode(StoredAuthorizationCode $code): void
+    {
+        if (isset($this->codes[$code->hash])) {
+            throw new \RuntimeException('Authorization code collision');
+        }
+        $this->codes[$code->hash] = $code->payload;
+    }
+
+    public function claimCode(string $hash): bool
+    {
+        if (!isset($this->codes[$hash])) {
+            return false;
+        }
+        unset($this->codes[$hash]);
+        return true;
     }
 }

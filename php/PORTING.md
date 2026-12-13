@@ -109,3 +109,14 @@ of the runtime used in CI. A milestone closes only after its checks run.
   per owner serializes claims and insertion order across workers. The
   default cap is 1000. Null disables the selected cap or pruning interval.
   Pruning runs on writes. The callback still checks age against its clock.
+- Rules 5, 8, 13 and 14. Call authorizationCodes() on the reference token
+  store to create its paired code service. The PHP adapters share a single
+  transaction boundary so a failed token insert leaves the code usable.
+  The default lifetime is 600 seconds. The caller validates expiry.
+  PDO installations also need schema/codes.sql.
+- PHP uses the closed return union Exchanged, Claimed or Refused. The
+  reference stores only issue or report an unavailable code. A custom
+  adapter can return Refused with its OAuth2Error or throw. The grant
+  classifies the outer error as specified by spec/exchange.yaml.
+  Exchange uses the presented code digest for the claim and replay index.
+  Grant-level replay and held-claim cases are still pending under #671.
