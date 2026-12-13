@@ -263,6 +263,15 @@ TypeScript, `IntrospectionTokenReader`'s opt-in `cacheTtlMs` trades some of
 that prompt revocation for fewer introspection calls: an API reuses an active
 answer for up to five minutes.
 
+In C#:
+
+```csharp
+var previous = SigningKey.Generate(SigningAlgorithm.RS256);
+var current = SigningKey.Generate(SigningAlgorithm.ES256);
+var signing = new SigningKeys([current], [previous]);
+if (signing.PublicKeys.Length != 2) throw new InvalidOperationException();
+```
+
 In Ruby:
 
 ```ruby
@@ -274,6 +283,9 @@ current = Udibo::OAuth2::SigningKey.generate(algorithm: "ES256")
 jwks = { "keys" => [current, previous].map(&:public_jwk) }
 raise unless jwks.fetch("keys").map { |key| key.fetch("kid") }.uniq.size == 2
 ```
+
+In C# the current and previous keys share a publication snapshot. The previous
+key remains available for verification.
 
 For production, load persistent keys from protected storage. Verify that
 all consumers support the new algorithm before changing the issuer default.

@@ -9111,6 +9111,25 @@ final class LocalBff {
 }
 ```
 
+In C#:
+
+```csharp
+using var local = new HttpClient(new HttpClientHandler
+{
+    AllowAutoRedirect = false, UseCookies = false, UseProxy = false
+});
+var app = new Bff(new()
+{
+    Origin = new("http://127.0.0.1:3000"),
+    Issuer = new("http://127.0.0.1:9000"),
+    ClientId = "notes",
+    Cookie = new() { Secure = false },
+    Sessions = new MemorySessionStore(),
+    Pending = new MemoryAuthRequestStorage(shared: true),
+    TrustedHttpClient = local, AllowInsecureEndpoints = true
+});
+```
+
 In Ruby:
 
 ```ruby
@@ -9129,6 +9148,10 @@ end
 
 local_notes_app
 ```
+
+In C# the local HTTP setting and the injected transport are independent. Only
+use this transport with a trusted development issuer. Omit both overrides in
+production.
 
 Register the Ruby callback as `http://127.0.0.1:3000/auth/callback` on the
 local issuer. Restrict the transport with private network access to this
@@ -9523,6 +9546,23 @@ final class CookieStores {
 }
 ```
 
+In C#:
+
+```csharp
+// Test stand-ins for two independent values from protected configuration.
+var key = Secret.RandomToken();
+var binding = Secret.RandomToken();
+using var sessions = new EncryptedCookieSessionStore(key, keyContext: "notes-production");
+using var pending = new EncryptedCookieAuthRequestStorage(key, keyContext: "notes-production");
+var backend = new Bff(new()
+{
+    Origin = new("https://app.example.org"),
+    Issuer = new("https://accounts.example.org"),
+    ClientId = "notes", Sessions = sessions, CookiePending = pending,
+    SessionBinding = binding
+});
+```
+
 In Ruby:
 
 ```ruby
@@ -9535,6 +9575,12 @@ Udibo::OAuth2::Bff.new(
   cookie_secret: Udibo::OAuth2::Secret.new(ENV.fetch("SESSION_SECRET"))
 )
 ```
+
+In C# keep both stores alive for the lifetime of the backend. Generate the
+cookie key and session binding once per application, each from at least 32
+random bytes. Load both from protected configuration on every replica so that a
+callback can reach a different instance. Use a transactional server-side store
+when requests must share an atomic claim.
 
 The Ruby BFF binds its encrypted cookies to the origin, issuer and client id
 and derives separate keys for sessions and pending authorizations. Supply
@@ -10009,6 +10055,15 @@ TypeScript, `IntrospectionTokenReader`'s opt-in `cacheTtlMs` trades some of
 that prompt revocation for fewer introspection calls: an API reuses an active
 answer for up to five minutes.
 
+In C#:
+
+```csharp
+var previous = SigningKey.Generate(SigningAlgorithm.RS256);
+var current = SigningKey.Generate(SigningAlgorithm.ES256);
+var signing = new SigningKeys([current], [previous]);
+if (signing.PublicKeys.Length != 2) throw new InvalidOperationException();
+```
+
 In Ruby:
 
 ```ruby
@@ -10020,6 +10075,9 @@ current = Udibo::OAuth2::SigningKey.generate(algorithm: "ES256")
 jwks = { "keys" => [current, previous].map(&:public_jwk) }
 raise unless jwks.fetch("keys").map { |key| key.fetch("kid") }.uniq.size == 2
 ```
+
+In C# the current and previous keys share a publication snapshot. The previous
+key remains available for verification.
 
 For production, load persistent keys from protected storage. Verify that
 all consumers support the new algorithm before changing the issuer default.
@@ -10091,6 +10149,25 @@ sections apply only when you host those flows.
 - [ ] Client secrets, cookie keys, and signing keys stay on the backend and out
       of logs.
 
+In C#:
+
+```csharp
+var issuer = new MemoryAuthorizationServer<IClient, IUser>(new());
+var api = new ResourceServer<IClient, IUser>(issuer.Tokens);
+using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.org/notes");
+try
+{
+    await api.AuthenticateAsync(request, new() { Scope = Scope.Parse("notes:read") });
+    throw new InvalidOperationException("Anonymous access unexpectedly succeeded.");
+}
+catch (OAuth2Exception failure)
+{
+    using var response = api.CreateErrorResponse(failure);
+    if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized ||
+        !response.Headers.WwwAuthenticate.Any()) throw new InvalidOperationException();
+}
+```
+
 In Ruby:
 
 ```ruby
@@ -10105,6 +10182,9 @@ answer = api.protect(request, required_scope: Udibo::OAuth2::Scope.parse("notes:
 end
 raise unless answer.status == 401 && answer.header("www-authenticate")
 ```
+
+In C# the test issuer supplies an empty token store. Repeat this check against
+your deployed ASP.NET Core policy.
 
 Repeat the anonymous-request check through the deployed proxy to confirm
 it preserves the authentication challenge.
@@ -11469,6 +11549,33 @@ abstract class Users<U extends IdentityUser> implements IdentityUserStore<U> {
 }
 ```
 
+In C#:
+
+```csharp
+static async Task<int> ResetCredentialAsync(
+    Func<Task> updateCredential,
+    Func<Task> clearImportedHash,
+    Func<Task<int>> revokeSessions)
+{
+    using var transaction = new System.Transactions.TransactionScope(
+        System.Transactions.TransactionScopeAsyncFlowOption.Enabled);
+    await updateCredential();
+    await clearImportedHash();
+    int revoked = await revokeSessions();
+    transaction.Complete();
+    return revoked;
+}
+
+// Exercise the order with stand-ins for database writes.
+var writes = new List<string>();
+int count = await ResetCredentialAsync(
+    () => { writes.Add("credential"); return Task.CompletedTask; },
+    () => { writes.Add("import"); return Task.CompletedTask; },
+    () => { writes.Add("sessions"); return Task.FromResult(2); });
+if (count != 2 || !writes.SequenceEqual(["credential", "import", "sessions"]))
+    throw new InvalidOperationException();
+```
+
 In Ruby:
 
 ```ruby
@@ -11492,6 +11599,12 @@ class AccountRepository
   end
 end
 ```
+
+In C# bind all three operations to the same user in the store's
+`ResetCredentialAsync` implementation. Open the database connection inside the
+scope and enlist it in the ambient transaction. A failed write must throw before
+`Complete`. The sample list checks call order only. Use an explicit database
+transaction when the driver cannot enlist.
 
 Let database exceptions leave the transaction block so Active Record
 rolls it back. A successful block returns the number of sessions deleted.

@@ -25,6 +25,25 @@ sections apply only when you host those flows.
 - [ ] Client secrets, cookie keys, and signing keys stay on the backend and out
       of logs.
 
+In C#:
+
+```csharp
+var issuer = new MemoryAuthorizationServer<IClient, IUser>(new());
+var api = new ResourceServer<IClient, IUser>(issuer.Tokens);
+using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.org/notes");
+try
+{
+    await api.AuthenticateAsync(request, new() { Scope = Scope.Parse("notes:read") });
+    throw new InvalidOperationException("Anonymous access unexpectedly succeeded.");
+}
+catch (OAuth2Exception failure)
+{
+    using var response = api.CreateErrorResponse(failure);
+    if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized ||
+        !response.Headers.WwwAuthenticate.Any()) throw new InvalidOperationException();
+}
+```
+
 In Ruby:
 
 ```ruby
@@ -39,6 +58,9 @@ answer = api.protect(request, required_scope: Udibo::OAuth2::Scope.parse("notes:
 end
 raise unless answer.status == 401 && answer.header("www-authenticate")
 ```
+
+In C# the test issuer supplies an empty token store. Repeat this check against
+your deployed ASP.NET Core policy.
 
 Repeat the anonymous-request check through the deployed proxy to confirm
 it preserves the authentication challenge.
