@@ -178,8 +178,9 @@ module Udibo
         if hint
           # @type var claims: parameters?
           claims = nil
-          @keys.each do |key|
-            claims = Jwt.verify(hint, key: key.public_jwk, algorithm: key.public_jwk.fetch("alg"), clock: @clock)
+          provider = @keys || raise(Error.new(code: "not_found"))
+          provider.public_jwks.fetch("keys").each do |key|
+            claims = Jwt.verify(hint, key: key, algorithm: key.fetch("alg"), clock: @clock)
             break if claims
           end
           reject!("invalid_request") unless claims && claims["iss"] == @issuer && claims["aud"].is_a?(String)

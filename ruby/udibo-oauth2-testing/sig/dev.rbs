@@ -20,14 +20,14 @@ module Udibo::OAuth2::Testing
       @sessions: Udibo::OAuth2::MemorySessionStore
       @forms: Udibo::OAuth2::MemoryAuthRequestStorage
       @users: Udibo::OAuth2::Testing::MemoryUserService
-      @keys: Array[Udibo::OAuth2::SigningKey]
+      @keys: Udibo::OAuth2::_SigningKeyProvider
       @clients: Udibo::OAuth2::Testing::MemoryClientService
       @tokens: Udibo::OAuth2::Testing::MemoryTokenStore
       @settings: untyped
       def initialize: (String, untyped, untyped, Udibo::OAuth2::Jwt::_Clock) -> void
       def call: (Hash[String,untyped]) -> untyped
       private
-      def signing_keys: (untyped, untyped) -> Array[Udibo::OAuth2::SigningKey]
+      def signing_keys: (untyped, untyped) -> (Udibo::OAuth2::_SigningKeyProvider)
       def seed_users: (untyped) -> Array[String]
       def register: (Udibo::OAuth2::Testing::MemoryClientService, untyped) -> Array[String]
       def claims: (untyped, Udibo::OAuth2::Scope?) -> Hash[String,untyped]

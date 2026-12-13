@@ -180,6 +180,10 @@ describe("getChallengeMethod challengeMethods ChallengeMethod ChallengeMethods",
 describe("generateCodeChallenge", "Crypto.challenge", "S256");
 describe("systemClock", "Clock.new", "Default clock");
 describe("epochSeconds", "Clock#now", "Use Time#to_i");
+describe("SIGNING_ALGORITHMS", "SigningKey::ALGORITHMS", "Issuer algorithms");
+describe("SigningKeyProvider StaticSigningKeyProvider", "StaticSigningKeyProvider", "Signing key provider protocol");
+describe("RotatingSigningKeyProvider", "RotatingSigningKeyProvider", "Current and previous keys");
+describe("RotatingSigningKeyProviderOptions", "RotatingSigningKeyProvider.new", "Keywords");
 describe("GenerateSigningKeyOptions SigningAlgorithm", "SigningKey.generate", "algorithm keyword");
 describe("exportSigningKeyJwk", "SigningKey#private_jwk", "Use public_jwk for public export");
 describe("VerifyJwtOptions", "Jwt.verify", "Keywords");

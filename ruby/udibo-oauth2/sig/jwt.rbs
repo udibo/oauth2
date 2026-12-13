@@ -33,6 +33,7 @@ end
 
 module Udibo::OAuth2
   class SigningKey
+    ALGORITHMS: Array[String]
     attr_reader public_jwk: Hash[String, String]
     attr_reader private_jwk: Secret
     def self.generate: (?algorithm: String, ?random: untyped) -> SigningKey
@@ -41,5 +42,24 @@ module Udibo::OAuth2
     def self.generate_ec: () -> Hash[String, String]
     def initialize: (Secret) -> void
     def sign: (Hash[String, untyped], ?type: String) -> Secret
+  end
+end
+
+module Udibo::OAuth2
+  interface _SigningKeyProvider
+    def signing_algorithms: () -> Array[String]
+    def signing_key: (?String?) -> SigningKey
+    def public_jwks: () -> Hash[String, Array[Hash[String, String]]]
+  end
+  class RotatingSigningKeyProvider
+    include _SigningKeyProvider
+    @current: Hash[String, SigningKey]
+    @jwks: Hash[String, Array[Hash[String, String]]]
+    @signing_algorithms: Array[String]
+    def initialize: (current: Array[SigningKey], ?previous: Array[SigningKey]) -> void
+    def self.load: (Secret) -> RotatingSigningKeyProvider
+  end
+  class StaticSigningKeyProvider < RotatingSigningKeyProvider
+    def initialize: (Array[SigningKey]) -> void
   end
 end

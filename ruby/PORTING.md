@@ -309,3 +309,11 @@ Measure destinations in UTF-16 code units to match the TypeScript browser
 limit. Interpret Ruby binary strings as strict UTF-8. Check the browser
 pathname after processing backslashes and encoded dot segments while
 returning the original safe text, so authorization parameters survive.
+
+### Signing key providers
+
+A static array configures one current key per algorithm. An application
+provider supplies signing_algorithms, signing_key and public_jwks. The
+rotating provider stores only public material for previous keys. Immutable
+snapshots let a deployment change signing keys without mutating a provider
+while requests are using it.
