@@ -77,9 +77,10 @@ internal sealed class TokenEndpointClient
             fields.Add("client_id", id);
             if (password is not null) fields.Add("client_secret", password.Expose());
         }
+        var requestNonce = nonce;
         HttpRequestMessage Create(Uri uri)
         {
-            var proof = key?.CreateProof(new(HttpMethod.Post, uri), nonce);
+            var proof = key?.CreateProof(new(HttpMethod.Post, uri), requestNonce);
             var message = new HttpRequestMessage(HttpMethod.Post, uri) { Content = new FormUrlEncodedContent(fields) };
             message.Headers.Accept.ParseAdd("application/json");
             if (basic) message.Headers.Authorization = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(new BasicAuth(id, password!).Encode().Expose());
@@ -89,14 +90,16 @@ internal sealed class TokenEndpointClient
         void Observe(HttpResponseMessage response)
         {
             if (key != null && response.Headers.TryGetValues("DPoP-Nonce", out var values) && values.ToArray() is [var value] &&
-                value.Length is > 0 and <= 4096 && value.All(c => c is >= '!' and <= '~' and not '"' and not '\\')) nonce = value;
+                value.Length is > 0 and <= 4096 && value.All(c => c is >= '!' and <= '~' and not '"' and not '\\')) requestNonce = nonce = value;
         }
         for (var attempt = 0; ; attempt++)
         {
             try
             {
                 var json = await http.JsonAsync(Create, endpoint, false, ProtocolDefaults.MaxResponseBytes, cancellationToken, Observe).ConfigureAwait(false);
-                return PendingTokens.Parse(json, clock.GetUtcNow());
+                var result = PendingTokens.Parse(json, clock.GetUtcNow());
+                if (result.Scheme == TokenScheme.DPoP && key == null) throw EndpointHttp.Invalid("A DPoP token requires a proof key.");
+                return result;
             }
             catch (UpstreamOAuth2Exception e) when (attempt == 0 && key != null && e.Code == ErrorCode.UseDPoPNonce) { }
         }

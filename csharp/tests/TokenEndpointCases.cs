@@ -13,7 +13,7 @@ public sealed class TokenEndpointCases
     public void JsonNumberAndCredentialBoundaries()
     {
         foreach (var json in new[]{
-            "{}", """{"error":"invalid_grant","access_token":"a"}""",
+            "{}", """{"access_token":"a","error":null}""", """{"error":"invalid_grant","access_token":"a"}""",
             """{"access_token":false}""", """{"access_token":"[REDACTED]"}""",
             """{"access_token":"a","refresh_token":""}""", """{"access_token":"a","id_token":null}""",
             """{"access_token":"a","token_type":"other"}""", """{"access_token":"a","scope":"a  b"}"""})

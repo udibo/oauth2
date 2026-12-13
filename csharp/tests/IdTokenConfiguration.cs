@@ -11,7 +11,7 @@ public sealed class IdTokenConfiguration
     public void RejectMalformedProtectedHeaders()
     {
         var algorithms = new HashSet<string>(StringComparer.Ordinal) { "ES256" };
-        foreach (var text in new[] { "invalid", "*.a.b", "ew.a.b", "e30.a.b" })
+        foreach (var text in new[] { "invalid", "*.a.b", "ew.a.b", "e30.a.b", "ew.e30.AA", "e30.e30.AA", "e30.W10.AA" })
             Assert.Throws<UpstreamOAuth2Exception>(() => IdTokenValidation.Header(new(text), algorithms));
     }
 
@@ -33,7 +33,7 @@ public sealed class IdTokenConfiguration
         Assert.Throws<UpstreamOAuth2Exception>(() => check.Verify(signed, set, algorithms, new("other")));
         Assert.Throws<UpstreamOAuth2Exception>(() => check.Verify(signed, set, algorithms, original: JsonElement.Parse("{}")));
         Assert.Throws<UpstreamOAuth2Exception>(() => check.Verify(signed, JsonElement.Parse("[]"), algorithms));
-        Assert.Throws<UpstreamOAuth2Exception>(() => check.Verify(signed, JsonElement.Parse("""[{"kid":"one"}]"""), algorithms));
+        Assert.Throws<UpstreamOAuth2Exception>(() => check.Verify(signed, JsonElement.Parse("""[{"kid":"one","kty":"EC","crv":"P-256"}]"""), algorithms));
         foreach (var change in new[] { """{"iat":"0"}""", """{"nbf":121}""", """{"aud":null}""", """{"aud":[null,"client"]}""", """{"azp":false}""", """{"exp":null}""", """{"sub":""}""" })
         {
             var data = JsonNode.Parse(claims.GetRawText())!;

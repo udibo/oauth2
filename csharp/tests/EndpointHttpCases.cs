@@ -106,7 +106,7 @@ public sealed class EndpointHttpCases
         for (int i = 0; i < 6; i++) await RefusalAsync();
         var error = await RefusalAsync();
         Assert.Equal(ErrorCode.InvalidGrant, error.Code);
-        Assert.Equal("upstreamtext", error.Message);
+        Assert.Equal("upstream text", error.Message);
         Assert.Equal("help", error.ErrorUri);
         Assert.Equal(ErrorCode.ServerError, (await RefusalAsync()).Code);
         Assert.Equal(ErrorCode.ServerError, (await RefusalAsync()).Code);

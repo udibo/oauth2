@@ -146,16 +146,30 @@ internal sealed class EndpointHttp
     {
         string? Read(string field) => body.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
         var text = Read("error");
-        if (string.IsNullOrEmpty(text)) return null;
+        if (string.IsNullOrEmpty(text)) return body.TryGetProperty("error", out _) ? Invalid("Invalid upstream error code.") : null;
         try
         {
             var code = ErrorCode.Parse(text);
-            return new(code, Sanitize(Read("error_description")) ?? text, Sanitize(Read("error_uri")), null);
+            return new(code, Sanitize(Read("error_description") ?? text)!, Sanitize(Read("error_uri")), null);
         }
         catch (FormatException) { return Invalid("Invalid upstream error code."); }
     }
 
-    private static string? Sanitize(string? value) => value is null ? null : new string(value.Where(c => !char.IsControl(c)).Take(512).ToArray());
+    private static string? Sanitize(string? value)
+    {
+        if (value == null) return null;
+        var result = new System.Text.StringBuilder();
+        bool control = false;
+        foreach (char c in value)
+        {
+            if (!char.IsControl(c)) result.Append(c);
+            else if (!control) result.Append(' ');
+            control = char.IsControl(c);
+        }
+        string trimmed = result.ToString().Trim();
+        if (trimmed.Length <= 200) return trimmed;
+        return char.IsHighSurrogate(trimmed[199]) ? trimmed[..199] + '\uFFFD' : trimmed[..200];
+    }
 }
 
 /// <summary>Validates issuer metadata and resolves endpoints from RFC 8414 or OpenID Connect discovery.</summary>

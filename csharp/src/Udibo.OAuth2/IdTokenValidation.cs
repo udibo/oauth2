@@ -13,10 +13,13 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
     internal static JsonElement Header(Secret token, IReadOnlySet<string> allowed)
     {
         var parts = token.Expose().Split('.', 4);
-        if (parts.Length != 3 || !CryptoProvider.TryDecode(parts[0], out var bytes)) throw Refused();
+        if (parts.Length != 3 || !CryptoProvider.TryDecode(parts[0], out var bytes) ||
+            !CryptoProvider.TryDecode(parts[1], out var body) || parts[2].Length == 0 || !CryptoProvider.TryDecode(parts[2], out _)) throw Refused();
         try
         {
             JwsKey.ValidateJson(bytes);
+            JwsKey.ValidateJson(body);
+            if (JsonElement.Parse(body, new JsonDocumentOptions { AllowDuplicateProperties = false }).ValueKind != JsonValueKind.Object) throw Refused();
             var header = JsonElement.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (header.ValueKind != JsonValueKind.Object || Text(header, "alg") is not { } alg || !allowed.Contains(alg) ||
                 header.TryGetProperty("kid", out _) && Text(header, "kid") is null ||
@@ -28,24 +31,44 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
         catch (Exception e) when (e is JsonException or InvalidOperationException) { throw Refused(); }
     }
 
+    internal static bool Candidate(JsonElement jwk, JsonElement header)
+    {
+        if (jwk.ValueKind != JsonValueKind.Object || Text(header, "kid") is { } kid && kid != Text(jwk, "kid") ||
+            jwk.TryGetProperty("use", out _) && Text(jwk, "use") != "sig" ||
+            jwk.TryGetProperty("key_ops", out var ops) && (ops.ValueKind != JsonValueKind.Array ||
+            !ops.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() == "verify"))) return false;
+        var alg = Text(header, "alg");
+        if (jwk.TryGetProperty("alg", out _) && Text(jwk, "alg") != alg) return false;
+        return alg switch
+        {
+            "ES256" => Text(jwk, "kty") == "EC" && Text(jwk, "crv") == "P-256",
+            "RS256" => Text(jwk, "kty") == "RSA" && Text(jwk, "n") is { } n && CryptoProvider.TryDecode(n, out var bytes)
+                && bytes.Length >= 256 && bytes[0] != 0 && (bytes.Length > 256 || bytes[0] >= 128),
+            "ML-DSA-44" or "ML-DSA-65" or "ML-DSA-87" => Text(jwk, "kty") == "AKP" && Text(jwk, "alg") == alg,
+            _ => false
+        };
+    }
+
+    private static JwsKey? TryImport(JsonElement jwk)
+    {
+        try { return JwsKey.ImportPublic(jwk); }
+        catch (Exception e) when (e is CryptographicException or ArgumentException or FormatException or NotSupportedException) { return null; }
+    }
+
     internal JsonElement Verify(Secret token, JsonElement keys, IReadOnlySet<string> allowed, Secret? nonce = null, JsonElement? original = null)
     {
         var header = Header(token, allowed);
-        var kid = Text(header, "kid");
         if (keys.ValueKind != JsonValueKind.Array || keys.GetArrayLength() is 0 or > 128) throw Refused();
         foreach (var jwk in keys.EnumerateArray())
         {
-            if (jwk.ValueKind != JsonValueKind.Object || kid != null && kid != Text(jwk, "kid")) continue;
-            try
+            if (!Candidate(jwk, header)) continue;
+            using var key = TryImport(jwk);
+            if (key == null) continue;
+            if (key.Verify(token, Clock, TimeSpan.FromSeconds(ProtocolDefaults.IdTokenClockTolerance)) is { } claims)
             {
-                using var key = JwsKey.ImportPublic(jwk);
-                if (key.Verify(token, Clock, TimeSpan.FromSeconds(ProtocolDefaults.IdTokenClockTolerance)) is { } claims)
-                {
-                    CheckClaims(claims, nonce, original);
-                    return claims;
-                }
+                CheckClaims(claims, nonce, original);
+                return claims;
             }
-            catch (Exception e) when (e is CryptographicException or ArgumentException or FormatException or NotSupportedException) { }
         }
         throw Refused();
     }
