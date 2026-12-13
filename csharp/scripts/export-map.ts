@@ -297,6 +297,8 @@ for (const action of ["Authentication","Registration"]) {
   members.set("Passkey"+action+"Response","Identity.PasskeyService.Finish"+action+"Async");
   for (const verb of ["Start","Finish"]) members.set(verb+"Passkey"+action+"Options","Identity.PasskeyService."+verb+action+"Async");
 }
+mapped.set("TestPasskeyAlgorithm","Identity.PasskeyAlgorithm");
+for (const type of ["TestPasskeyAuthenticateOptions","TestPasskeyAuthenticator","TestPasskeyAuthenticatorOptions","TestPasskeyCredential","TestPasskeyRegisterOptions"]) mapped.set(type,"Testing."+type);
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
