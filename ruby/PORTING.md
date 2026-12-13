@@ -184,3 +184,13 @@ that actually failed. Sealed cookies remain a separate deployment mode.
 endpoint. A single string stays a string on the wire. Resource and answer
 keys remain exact JSON strings. The result is an immutable hash limited to
 the requested permission names, with upstream errors for malformed replies.
+
+### Store transaction schedules
+
+The testing kit reserves each presented credential before publishing under
+the memory store mutex. The optional claim hook runs outside the mutex,
+so a held claim cannot block an unrelated family. An exception releases
+the reservation without spending the input. The contract fixture opens
+independent Ruby handles over one shared backend. A durable adapter can
+supply its own connection per block. These tests do not establish
+cross-process durability for the memory implementation.

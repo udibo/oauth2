@@ -11,19 +11,22 @@ module Udibo::OAuth2::Testing
     @codes: MemoryAuthorizationCodeService?
     @devices: MemoryDeviceAuthorizationService?
     @lock: Mutex
+    @claims: Hash[Array[Symbol | String], ConditionVariable]
+    @claim_hook: (^(Symbol, Symbol) -> void)?
     @access: Hash[String, untyped]
     @refresh: Hash[String, untyped]
     @revoked: Hash[String, untyped]
     @families: Hash[String, bool]
     @issued: Hash[String, Array[untyped]]
-    def initialize: (clients: ::Udibo::OAuth2::_ClientService, users: ::Udibo::OAuth2::_UserService, ?clock: ::Udibo::OAuth2::Jwt::_Clock, ?codes: MemoryAuthorizationCodeService?, ?devices: MemoryDeviceAuthorizationService?) -> void
+    def initialize: (clients: ::Udibo::OAuth2::_ClientService, users: ::Udibo::OAuth2::_UserService, ?clock: ::Udibo::OAuth2::Jwt::_Clock, ?codes: MemoryAuthorizationCodeService?, ?devices: MemoryDeviceAuthorizationService?, ?claim_hook: (^(Symbol, Symbol) -> void)?) -> void
     private
     def transaction: [T] () { () -> T } -> T
     def digest: (String) -> String
     def verifier_matches?: (String?, String) -> bool?
     def prepare: (::Udibo::OAuth2::Token, ?presented: String?) -> untyped
     def hydrate: (untyped, String, String?) -> untyped
-    def exchange: (untyped, ::Udibo::OAuth2::Token) { () -> bool } -> ::Udibo::OAuth2::CodeExchange
+    def claim: [T] (Symbol, String) { () -> T } -> T
+    def exchange: (Symbol, String, untyped, ::Udibo::OAuth2::Token) { () -> bool } -> ::Udibo::OAuth2::CodeExchange
     def validate_insert: (untyped) -> void
     def insert: (untyped) -> void
     def publish: (untyped) -> void

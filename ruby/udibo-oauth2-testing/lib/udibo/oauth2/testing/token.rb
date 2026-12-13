@@ -15,7 +15,9 @@ module Udibo
         #   users = kit::MemoryUserService.new
         #   clients = kit::MemoryClientService.new
         #   store = kit::MemoryTokenStore.new(users: users, clients: clients)
-        def initialize(clients:, users:, clock: Clock.new, codes: nil, devices: nil)
+        def initialize(clients:, users:, clock: Clock.new, codes: nil, devices: nil, claim_hook: nil)
+          @claim_hook = claim_hook
+          @claims = {}
           @clients = clients
           @users = users
           @clock = clock
@@ -151,7 +153,7 @@ module Udibo
           replacement = prepare(successor)
           raise ArgumentError, "expected refresh pair" unless replacement.refresh
 
-          transaction do
+          claim(:rotation, key) do
             previous = @refresh[key]
             next unless previous
             next if @families[previous.fields[:family_id]] || @families[replacement.fields[:family_id]]
@@ -275,7 +277,7 @@ module Udibo
           codes = @codes || raise(ArgumentError, "missing code service")
           raise ArgumentError, "expected authorization code" unless authorization.is_a?(AuthorizationCode)
 
-          exchange(prepare(token, presented: code), token) { codes.revoke(code) }
+          exchange(:code, digest(code), prepare(token, presented: code), token) { codes.revoke(code) }
         end
 
         # Claim by the presented device credential and publish the prepared token.
@@ -296,13 +298,39 @@ module Udibo
           devices = @devices || raise(ArgumentError, "missing device service")
           raise ArgumentError, "expected device authorization" unless authorization.is_a?(DeviceAuthorization)
 
-          exchange(prepare(token), token) { devices.revoke(device_code: code) }
+          exchange(:device, digest(code), prepare(token), token) { devices.revoke(device_code: code) }
         end
 
         private
 
         def transaction(&)
           @lock.synchronize { Thread.handle_interrupt(Exception => :never, &) }
+        end
+
+        # Reserve only the presented credential. The fixture can pause or fail
+        # this claim before the atomic publication transaction. Nothing is
+        # consumed until the transaction succeeds, including on interruption.
+        def claim(kind, key, &)
+          index = [kind, key]
+          owned = ConditionVariable.new
+          begin
+            @claim_hook&.call(:before, kind)
+            @lock.synchronize do
+              while (other = @claims[index])
+                other.wait(@lock)
+              end
+              @claims[index] = owned
+            end
+            @claim_hook&.call(:claimed, kind)
+            transaction(&)
+          ensure
+            @lock.synchronize do
+              if @claims[index].equal?(owned)
+                @claims.delete(index)
+                owned.broadcast
+              end
+            end
+          end
         end
 
         def digest(value)
@@ -348,10 +376,10 @@ module Udibo
           end
         end
 
-        def exchange(entry, token)
+        def exchange(kind, key, entry, token)
           success = CodeExchange.new(:exchanged, token: token)
           claimed = CodeExchange.new(:claimed)
-          transaction do
+          claim(kind, key) do
             validate_insert(entry)
             next claimed unless yield
 
