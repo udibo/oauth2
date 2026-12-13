@@ -10,7 +10,7 @@ use Udibo\OAuth2\Store\{MemoryIdentityUserStore, MemoryIdentitySessionService, M
 use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Identity\{TokenFlowService,DeliveryMessage,AccountUnlocked,UnlockRefusal,EmailVerified,LinkRefusal,IdentityUserInterface};
 use Udibo\OAuth2\Store\{TokenFlowStoreInterface,TokenFlowRecord,MemoryTokenFlowStore,IdentityUserStoreInterface};
-use Udibo\OAuth2\Identity\{IdentityOtpOptions,CodeDeliveryMessage,SignInLinkConsumed,SignInLinkRefusal,TokenPurpose};
+use Udibo\OAuth2\Identity\{Pbkdf2Verifier,IdentityOtpOptions,CodeDeliveryMessage,SignInLinkConsumed,SignInLinkRefusal,TokenPurpose};
 use Udibo\OAuth2\Store\{MemoryOtpStore,OtpStoreInterface,OtpRecord};
 
 final class ScenarioCodes implements OtpStoreInterface
@@ -112,6 +112,7 @@ final readonly class ScenarioAccounts implements IdentityUserStoreInterface
     }
     public function replaceCredential(string $userId, #[SensitiveParameter] ?PasswordCredential $expected, #[SensitiveParameter] PasswordCredential $credential, #[SensitiveParameter] ?Secret $legacyCredential = null): bool
     {
+        $this->h->hit('users.replace_credential');
         return $this->users->replaceCredential($userId, $expected, $credential, $legacyCredential);
     }
     public function markEmailVerified(string $userId, ?string $email = null): void
@@ -121,10 +122,12 @@ final readonly class ScenarioAccounts implements IdentityUserStoreInterface
     }
     public function getLegacyCredential(string $userId): ?Secret
     {
+        $this->h->hit('users.get_legacy_credential');
         return $this->users->getLegacyCredential($userId);
     }
     public function clearLegacyCredential(string $userId): void
     {
+        $this->h->hit('users.clear_legacy_credential');
         $this->users->clearLegacyCredential($userId);
     }
 }
@@ -210,7 +213,9 @@ final class ScenarioUsers extends MemoryIdentityUserStore
     }
     protected function insert(IdentityUser $user, #[SensitiveParameter] ?PasswordCredential $credential, #[SensitiveParameter] ?Secret $legacy): void
     {
-        $this->harness->hit('users.create');
+        if ($legacy === null) {
+            $this->harness->hit('users.create');
+        }
         parent::insert($user, $credential, $legacy);
         $this->ids[] = $user->id();
     }
@@ -227,14 +232,14 @@ final class ScenarioUsers extends MemoryIdentityUserStore
     public function info(string $id): array
     {
         $credential = parent::getCredential($id);
-        return ['has_credential' => $credential !== null,'credential_params' => $credential?->params,'legacy' => false,'verified' => $this->account($id)?->emailVerified];
+        return ['has_credential' => $credential !== null,'credential_params' => $credential?->params,'legacy' => parent::getLegacyCredential($id) !== null,'verified' => $this->account($id)?->emailVerified];
     }
     public function __serialize(): array
     {
         $rows = [];
         foreach ($this->ids as $id) {
             $credential = parent::getCredential($id);
-            $rows[] = [$this->account($id),$credential?->hash->expose(),$credential?->salt,$credential?->params];
+            $rows[] = [$this->account($id),$credential?->hash->expose(),$credential?->salt,$credential?->params,parent::getLegacyCredential($id)?->expose()];
         }
         return [$this->harness,$rows,$this->harness->clock];
     }
@@ -242,8 +247,8 @@ final class ScenarioUsers extends MemoryIdentityUserStore
     {
         [$this->harness,$rows,$clock] = $data;
         parent::__construct(new MemoryIdentitySessionService($clock));
-        foreach ($rows as [$user,$hash,$salt,$params]) {
-            parent::insert($user, $hash === null ? null : new PasswordCredential(new Secret($hash), $salt, $params), null);
+        foreach ($rows as [$user,$hash,$salt,$params,$legacy]) {
+            parent::insert($user, $hash === null ? null : new PasswordCredential(new Secret($hash), $salt, $params), $legacy === null ? null : new Secret($legacy));
             $this->ids[] = $user->id();
         }
     }
@@ -297,6 +302,9 @@ final class IdentityHarness implements LockoutStoreInterface
         }
         $limit = $config->rate_limits->sign_in ?? $config->rate_limits->default ?? null;
         $resolver = $config->resolver ?? null;
+        if (isset($config->legacy)) {
+            $args['legacyVerifiers'] = [new Pbkdf2Verifier(...(array) $config->legacy)];
+        }
         if (isset($config->mail)) {
             $args['tokens'] = new TokenFlowService($this->links, $this->clock);
             $args['mailLimiter'] = $this->limiter($config->rate_limits->default ?? new stdClass());
@@ -326,7 +334,7 @@ final class IdentityHarness implements LockoutStoreInterface
             ($config->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce,
             ...$args,
             onEvent: function (IdentityEvent $event) {
-                $this->events[] = array_filter(['email' => $event->email,'sessions_revoked' => $event->sessionsRevoked,'hook' => $event->hook,'invalidated' => $event->invalidated,'flow' => $event->flow,'error' => $event->error,'type' => $event->type,'user_id' => $event->userId,'identifier' => $event->identifier,'reason' => $event->reason,'enforced' => $event->enforced,'retry_after_ms' => $event->retryAfterMs,'failures' => $event->lockout?->failures,'locked_until_ms' => $event->lockout?->lockedUntil === null ? null : Database::ms($event->lockout->lockedUntil)], static fn($v) => $v !== null);
+                $this->events[] = array_filter(['verifier_id' => $event->verifierId,'email' => $event->email,'sessions_revoked' => $event->sessionsRevoked,'hook' => $event->hook,'invalidated' => $event->invalidated,'flow' => $event->flow,'error' => $event->error,'type' => $event->type,'user_id' => $event->userId,'identifier' => $event->identifier,'reason' => $event->reason,'enforced' => $event->enforced,'retry_after_ms' => $event->retryAfterMs,'failures' => $event->lockout?->failures,'locked_until_ms' => $event->lockout?->lockedUntil === null ? null : Database::ms($event->lockout->lockedUntil)], static fn($v) => $v !== null);
             },
             resolveUnknownIdentifier: $resolver === null ? null : function (string $key, #[SensitiveParameter] Secret $password) use ($hasher, $resolver) {
                 return match ($resolver->returns) {
@@ -364,11 +372,12 @@ final class IdentityHarness implements LockoutStoreInterface
 
     private function configure(stdClass $input): void
     {
-        self::options($input, ['mail','password','lockout','faults','resolver','log_only','failed_sign_in_floor_ms','rate_limits','rate_limit']);
+        self::options($input, ['legacy','mail','password','lockout','faults','resolver','log_only','failed_sign_in_floor_ms','rate_limits','rate_limit']);
         self::options($input->rate_limits ?? new stdClass(), ['default','sign_in']);
         foreach ([$input->rate_limits->default ?? new stdClass(),$input->rate_limit ?? new stdClass(),$input->rate_limits->sign_in ?? new stdClass()] as $limit) {
             self::options($limit, ['limit','window_ms']);
         }
+        self::options($input->legacy ?? new stdClass(), ['id']);
         self::options($input->mail ?? new stdClass(), ['codes']);
         self::options($input->mail->codes ?? new stdClass(), ['max_attempts','ttl_ms','digits']);
         $this->codes = new ScenarioCodes($this);
@@ -405,7 +414,7 @@ final class IdentityHarness implements LockoutStoreInterface
 
     private function arm(stdClass $faults): void
     {
-        self::options($faults, ['otp_store.create','otp_store.consume','otp_store.find_active','otp_store.invalidate','otp_store.invalidate_by_id','otp_store.record_attempt','users.find_by_email','users.email_of','users.mark_email_verified','users.reset_credential','token_store.replace_pending','token_store.save','token_store.delete_by_subject','token_store.get','token_store.mark_consumed','delivery.send','users.create','users.get_credential','users.find_by_identifier','rate_store.increment','rate_store.reset','lockout_store.get', 'lockout_store.increment', 'lockout_store.release', 'lockout_store.clear', 'lockout_store.lock']);
+        self::options($faults, ['users.get_legacy_credential','users.clear_legacy_credential','users.replace_credential','otp_store.create','otp_store.consume','otp_store.find_active','otp_store.invalidate','otp_store.invalidate_by_id','otp_store.record_attempt','users.find_by_email','users.email_of','users.mark_email_verified','users.reset_credential','token_store.replace_pending','token_store.save','token_store.delete_by_subject','token_store.get','token_store.mark_consumed','delivery.send','users.create','users.get_credential','users.find_by_identifier','rate_store.increment','rate_store.reset','lockout_store.get', 'lockout_store.increment', 'lockout_store.release', 'lockout_store.clear', 'lockout_store.lock']);
         foreach ($faults as $fault) {
             self::options($fault, ['error','plain', 'after', 'times', 'before', 'refuse', 'optional']);
         }
@@ -499,6 +508,7 @@ final class IdentityHarness implements LockoutStoreInterface
                 'reset_password' => ['user_id' => $this->service()->resetPassword(new Secret($args->token), new Secret($args->password))],
                 'verify_email' => $this->service()->verifyEmail(new Secret($args->token), $args->session_user),
                 'unlock_account' => $this->service()->unlockAccount(new Secret($args->token)),
+                'users.import' => ['user_id' => $this->users->import(['login' => $args->login,'email' => $args->email], new Secret($args->legacy))->id()],
                 'users.seed' => ['user_id' => $this->users->seed($args->login, $args->email, null)->id()],
                 'users.get' => $this->users->info($args->id),
                 'sign_up' => ['user_id' => $this->service()->signUp(['login' => $args->login === '' ? null : $args->login,'email' => $args->email === '' ? null : $args->email], new Secret($args->password))->id()],

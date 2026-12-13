@@ -18,6 +18,7 @@ final readonly class IdentityService
      * Supply shared stores for every protection that spans requests.
      * @param null|\Closure(DeliveryMessage):void $delivery
      * @param null|\Closure(CodeDeliveryMessage):void $codeDelivery
+     * @param list<LegacyPasswordVerifierInterface> $legacyVerifiers
      * @param IdentityUserStoreInterface<TUser> $users
      * @param null|\Closure(IdentityEvent):void $onEvent
      * @param null|\Closure(string,Secret):?TUser $resolveUnknownIdentifier
@@ -47,6 +48,7 @@ final readonly class IdentityService
         private ?string $baseUrl = null,
         private ?IdentityOtpOptions $otp = null,
         private ?\Closure $codeDelivery = null,
+        private array $legacyVerifiers = [],
     ) {
         if ($otp !== null && $otpStore !== null) {
             throw new \InvalidArgumentException('Use otp for code issuance or otpStore for reset-only cleanup');
@@ -106,7 +108,7 @@ final readonly class IdentityService
         }
     }
     /**
-     * Authenticate or return null after the failed sign-in floor. Storage errors propagate.
+     * Authenticate or return null after the failed sign-in floor. Lookup and protection errors propagate. Migration writes are best effort.
      * @return TUser|null
      */
     public function signIn(string $identifier, #[\SensitiveParameter] Secret $password): ?IdentityUserInterface
@@ -173,7 +175,8 @@ final readonly class IdentityService
             return false;
         }
         $credential = $this->users->getCredential($id);
-        if ($credential === null) {
+        $legacy = $credential === null && $this->legacyVerifiers !== [] ? $this->users->getLegacyCredential($id) : null;
+        if ($credential === null && ($legacy === null || $legacy->expose() === '')) {
             $this->equalize($password);
             $this->emit(new IdentityEvent(IdentityEventType::SignInFailed, $id, $identifier, SignInFailureReason::NoPassword));
             return false;
@@ -186,7 +189,31 @@ final readonly class IdentityService
         }
         $accepted = false;
         try {
-            $accepted = $this->passwords->verify($password, $credential) && $password->expose() !== '' && $this->upgrade($id, $password, $credential);
+            if ($credential !== null) {
+                $accepted = $this->passwords->verify($password, $credential) && $password->expose() !== '' && $this->upgrade($id, $password, $credential);
+            } elseif ($legacy !== null) {
+                $verifier = LegacyPassword::find($this->legacyVerifiers, $legacy);
+                try {
+                    $verified = $password->expose() !== '' && $verifier?->verify($password, $legacy) === true;
+                } catch (PasswordNotCheckedException) {
+                    $this->equalize($password);
+                    $this->emit(new IdentityEvent(IdentityEventType::SignInFailed, $id, $identifier, SignInFailureReason::NotChecked));
+                    if ($this->lockout !== null && $this->lockout->releaseAttempt($id) && $attempt?->justLocked === true) {
+                        $status = $this->lockout->status($id);
+                        $attempt = $status->locked ? new LockoutFailureResult($status->failures, true, $status->lockedUntil) : null;
+                    }
+                    return false;
+                } catch (\Throwable) {
+                    $this->log('Imported password verifier failed');
+                    $verified = false;
+                }
+                if ($verified && $verifier !== null) {
+                    $accepted = $this->migrate($id, $password, $legacy, $verifier->id());
+                }
+                if (!$accepted) {
+                    $this->equalize($password);
+                }
+            }
             if (!$accepted) {
                 $this->emit(new IdentityEvent(IdentityEventType::SignInFailed, $id, $identifier, SignInFailureReason::WrongPassword));
             }
@@ -196,6 +223,26 @@ final readonly class IdentityService
                 $this->emit(new IdentityEvent(IdentityEventType::Lockout, $id, $identifier, enforced: $this->protectionMode === ProtectionMode::Enforce, lockout: $attempt));
             }
         }
+    }
+    private function migrate(string $id, #[\SensitiveParameter] Secret $password, #[\SensitiveParameter] Secret $stored, string $verifierId): bool
+    {
+        try {
+            $changed = $this->users->replaceCredential($id, null, $this->passwords->hash($password), $stored);
+        } catch (\Throwable) {
+            $this->log('Password migration write failed');
+            return true;
+        }
+        if (!$changed) {
+            $latest = $this->users->getCredential($id);
+            return $latest !== null && $this->passwords->verify($password, $latest);
+        }
+        try {
+            $this->users->clearLegacyCredential($id);
+        } catch (\Throwable) {
+            $this->log('Imported hash cleanup failed');
+        }
+        $this->emit(new IdentityEvent(IdentityEventType::PasswordUpgraded, $id, verifierId: $verifierId));
+        return true;
     }
     private function upgrade(string $id, #[\SensitiveParameter] Secret $password, #[\SensitiveParameter] PasswordCredential $credential): bool
     {

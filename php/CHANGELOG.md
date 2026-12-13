@@ -27,3 +27,4 @@
 - Add password registration, sign-in, rate limiting, policy validators and account lockout events.
 - Add single-use links, password reset, email verification, account unlock and delivery hooks.
 - Add browser-bound sign-in links and single-use email codes with a shared attempt budget.
+- Add opt-in imported password verifiers and conditional upgrade on sign-in.

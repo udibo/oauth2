@@ -35,5 +35,7 @@ final readonly class IdentityEvent
         public ?string $flow = null,
         /** Sanitized operational message. */
         public ?string $error = null,
+        /** Source verifier after successful password migration. */
+        public ?string $verifierId = null,
     ) {}
 }
