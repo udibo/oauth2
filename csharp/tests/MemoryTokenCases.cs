@@ -5,7 +5,10 @@ namespace Udibo.OAuth2.Tests;
 
 public sealed class MemoryTokenCases
 {
-    private sealed record App(string Id) : IClient;
+    private sealed record App(string Id) : IClient
+    {
+        public IReadOnlySet<GrantType> Grants { get; } = new HashSet<GrantType> { GrantType.RefreshToken };
+    }
     private sealed record Person(string Id) : IUser;
     private sealed class PausedUsers : IUserService<Person>
     {
@@ -144,5 +147,46 @@ public sealed class MemoryTokenCases
         Assert.Null(await store.GetTokenAsync("child", ct));
         Assert.False(await store.RevokeAsync("child", TokenTypeHint.AccessToken, ct));
         Assert.NotNull(await store.GetRevokedRefreshTokenAsync("child-refresh", ct));
+    }
+
+    [Fact]
+    public async Task ReplayObserverFailureDoesNotReplaceRotationResult()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        users.Found.SetResult(user);
+        var observed = false;
+        var server = new AuthorizationServer<App, Person>(new()
+        {
+            Clock = clock,
+            RefreshToken = new() { ReplayGrace = TimeSpan.FromSeconds(3), ResourceIndicators = true },
+            Services = new()
+            {
+                Tokens = store,
+                Clients = clients,
+                Policy = new DefaultTokenPolicy<App, Person>(clock),
+                Generator = new OpaqueTokenGenerator<App, Person>(),
+                OnTokenReuseAsync = (evt, _) =>
+                {
+                    observed = evt.FamilyRevoked && evt.FamilyId == "f" && evt.User == user && evt.Client == client;
+                    throw new InvalidOperationException();
+                }
+            }
+        });
+        await store.SaveRefreshTokenAsync(Pair("initial"), ct);
+        async Task<System.Net.HttpStatusCode> RotateAsync()
+        {
+            using var post = new HttpRequestMessage(HttpMethod.Post, new Uri("https://issuer.example/token"))
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string> { { "grant_type", "refresh_token" }, { "client_id", "app" }, { "refresh_token", "refresh-initial" } })
+            };
+            using var response = await server.HandleTokenRequestAsync(post, ct).ConfigureAwait(false);
+            return response.StatusCode;
+        }
+        Assert.Equal(System.Net.HttpStatusCode.OK, await RotateAsync());
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, await RotateAsync());
+        Assert.False(observed);
+        clock.Advance(TimeSpan.FromSeconds(4));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, await RotateAsync());
+        Assert.True(observed);
     }
 }

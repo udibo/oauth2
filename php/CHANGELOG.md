@@ -1,0 +1,53 @@
+# Changes
+
+## 0.1.0 (unreleased)
+
+- Convert HttpFoundation messages at a PSR-15 boundary for Laravel and Symfony applications.
+- Publish 92 independent PHPUnit cases for testing a disposable Udibo application fixture.
+- Test hosted Udibo sign-in, checks, organization membership and account sessions without network access using FakeTenant.
+- Check permissions with the hosted Udibo service through a PSR-18 transport.
+- Combine DurableAuthRequestStorageContract with either AuthRequestStorageContract
+  or ScopedAuthRequestStorageContract to test the application's clearing policy.
+- Add grant concurrency contracts for code exchange, device redemption and refresh rotation.
+- Add PHP protocol values, PSR-15 client endpoint error handling and the conformance harness.
+- Add OpenSSL JOSE signing and verification, JWT expiry checks, password hashing, TOTP and recovery codes.
+- Add memory and PDO replay, rate-limit and passkey challenge stores with PHPUnit contract traits.
+- Add client registration, token requests, token policy and opaque credential generation.
+- Add client and user service contracts and reference memory and PDO directories.
+- Add memory and PDO access and refresh token stores with atomic rotation and family revocation.
+- Add single-use pending sign-in records and encrypted, session-scoped PDO storage.
+- Add authorization code services and atomic exchanges with explicit outcomes.
+- Add device authorization decisions, polling and single-use exchange by the presented device code.
+- Add atomic account lockout stores, the reservation policy and the identity lockout harness.
+- Add email code storage with atomic attempt counters and retirement of earlier deliveries.
+- Add MFA stores with encrypted PDO records and atomic enrollment, replay and recovery claims.
+- Add memory and PDO passkey stores with global credential uniqueness and atomic counter updates.
+- Add identity session listing, counted revocation and reusable PHPUnit contracts.
+- Add identity accounts, typed failures, imported password upgrades and resets atomic with session revocation.
+- Add memory and PSR-16 discovery caches with optional in-flight sharing for Revolt workers.
+- Add encrypted single-use link storage and serialize replacement by purpose and subject.
+- Add a PSR-18 direct client with PKCE, signed ID tokens, device polling, DPoP and protected requests.
+- Add PSR-15 resource authentication with signed and introspected tokens, DPoP, scope, roles and permissions.
+- Add the PSR-15 authorization server, grant slots, issuer discovery, rotating signing keys, delegation, proof binding and UserInfo.
+- Advertise supported claims, authentication contexts and custom prompts. Pass parsed sign-in requirements through a PSR-7 request attribute.
+- Verify OpenID logout tokens, retain the provider session across refresh and notify application session observers.
+- Add password registration, sign-in, rate limiting, policy validators and account lockout events.
+- Add single-use links, password reset, email verification, account unlock and delivery hooks.
+- Add browser-bound sign-in links and single-use email codes with a shared attempt budget.
+- Add opt-in imported password verifiers and conditional upgrade on sign-in.
+- Add TOTP enrollment, MFA verification, recovery-code rotation and replay reporting.
+- Add PSR-15 identity routes, CAPTCHA verification and a breached-password validator.
+- Register, verify, rename and remove passkeys with a bounded CBOR reader and single-use challenges.
+- Add bounded bcrypt, Argon2 and scrypt migration adapters with per-verifier limits on memory-intensive checks.
+- Add browser-bound external sign-in, stored transients and a generic OAuth provider with application profile mapping.
+- Add GitHub and Discord sign-in, verified email selection and provider-specific avatar handling.
+- Discover OpenID Connect and Google providers, verify ID tokens against rotating issuer keys and merge subject-bound UserInfo.
+- Add Sign in with Apple, signed client secret renewal and optional external signing.
+- Add BFF session stores for memory and PDO with conditional refresh leases, provider logout and a PHPUnit contract trait.
+- Add a PSR-15 browser backend, rotating sealed cookies, a resource proxy and OpenID Connect back-channel logout.
+- Generate and rotate OIDC signing keys with the Composer binary. Accept generated key objects directly in the server key ring.
+- Run a local development issuer with React HTTP, scoped claims, browser login, consent, logout and authenticated test controls.
+- Exercise sign-in in process, seed test sessions and check application policies with PHPUnit.
+- Refuse unsupported OpenID request objects before checking outer state, and identify a rejected redirect URI on the authorization error page.
+- Honor the configured automatic or interactive consent policy for the development issuer.
+- Check scoped pending-login cleanup and single-code replacement policies with separate PHPUnit traits.
