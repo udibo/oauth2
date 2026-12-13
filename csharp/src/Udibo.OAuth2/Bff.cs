@@ -114,6 +114,12 @@ public sealed record BffOptions
     public Scope? Scope { get; init; }
     /// <summary>Session storage dedicated to this application and issuer.</summary>
     public required ISessionStore Sessions { get; init; }
+    /// <summary>Refresh lead time for in-process protection without a proxy.</summary>
+    public TimeSpan RefreshSkew { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>Allow overlapping requests to follow a rotated cookie for this long without a proxy.</summary>
+    public TimeSpan RotatedCookieGrace { get; init; } = TimeSpan.FromSeconds(10);
+    /// <summary>Limit retained cookie successors without a proxy.</summary>
+    public int MaxRotatedCookies { get; init; } = 1000;
     /// <summary>Optional authenticated proxy for a trusted API.</summary>
     public BffProxyOptions? Proxy { get; init; }
     /// <summary>Shared pending sign-in storage. Supply either Pending or CookiePending.</summary>
@@ -207,6 +213,8 @@ public sealed partial class Bff
             ForwardedAuthorizationParameters = options.ForwardedAuthorizationParameters.ToArray()
         };
         pinnedMaxAge = ValidateParameters(this.options);
+        if (options.RefreshSkew < TimeSpan.Zero || options.RotatedCookieGrace < TimeSpan.Zero || options.MaxRotatedCookies <= 0)
+            throw new ArgumentException("Invalid session refresh limits.", nameof(options));
         if (options.Proxy != null) ConfigureProxy(options.Proxy);
         cookieName = options.Cookie.Resolve("oauth2_session");
         loginCookie = options.Cookie with { Name = null, SameSite = BffSameSite.Lax };

@@ -598,6 +598,7 @@ members.set("requestLogger", "AspNetCore.RequestLogging.UseUdiboOAuth2RequestLog
 members.set("redactedRequestTarget", "AspNetCore.RequestLogging.RedactedRequestTarget");
 members.set("VerifyIssuerOptions", "DirectClientOptions.AuthorizationOrigin");
 members.set("FakeTenantTokenRequest", "Testing.FakeTenant.IssueAccessTokenAsync");
+members.set("HonoBffResourceServer", "Bff.ProtectAsync");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
@@ -611,11 +612,12 @@ for (const [name, target] of members) {
 }
 if (!readFileSync("adapters/tenant/TenantContract.cs", "utf8").includes("Task RunAsync(ITenantContractFixture")) throw Error("Missing source adapter for runTenantContractTests");
 const lines = ["# TypeScript to C# export map", "",
-  "Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tracked in [#691](https://github.com/udibo/oauth2/issues/691).", "",
+  "Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped C# names against the public API and refuses unaccounted exports.", "",
   "| Import | TypeScript | C# |", "| --- | --- | --- |"];
 for (const {specifier, name} of symbols) {
   const target = mapped.get(name) ?? members.get(name) ?? platform.get(name) ?? (name === "runTenantContractTests" ? "TenantContract.RunAsync (source adapter in tools/tenant)" : name === "ScopeSyntaxError" ? "System.FormatException" :
-    specifier.includes("/react") ? "React UI stays in TypeScript" : "Pending");
+    specifier.includes("/react") ? "React UI stays in TypeScript" : undefined);
+  if (!target) throw Error("Unmapped TypeScript export " + specifier + " " + name);
   lines.push("| `" + specifier + "` | `" + name + "` | " + target + " |");
 }
 const output = lines.join("\n") + "\n";

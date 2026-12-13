@@ -51,7 +51,7 @@ public sealed partial class Bff
         {
             for (int hop = 0; hop < 4 && successors.TryGetValue(key, out var link); hop++)
             {
-                if (options.Clock.GetElapsedTime(link.Start) >= options.Proxy!.RotatedCookieGrace)
+                if (options.Clock.GetElapsedTime(link.Start) >= (options.Proxy?.RotatedCookieGrace ?? options.RotatedCookieGrace))
                 {
                     successors.Remove(key);
                     break;
@@ -86,9 +86,9 @@ public sealed partial class Bff
                 if (rotations.GetValueOrDefault(key) != source) return;
                 rotations.Remove(key);
                 if (updated == null) Forget(entry.Cookie);
-                else if (!entry.Cookie.Matches(updated.Cookie) && options.Proxy!.RotatedCookieGrace > TimeSpan.Zero)
+                else if (!entry.Cookie.Matches(updated.Cookie) && (options.Proxy?.RotatedCookieGrace ?? options.RotatedCookieGrace) > TimeSpan.Zero)
                 {
-                    if (successors.Count >= options.Proxy.MaxRotatedCookies)
+                    if (successors.Count >= (options.Proxy?.MaxRotatedCookies ?? options.MaxRotatedCookies))
                         successors.Remove(successors.MinBy(pair => pair.Value.Start).Key);
                     successors[key] = (updated.Cookie, Hash(updated.Cookie.Expose()), options.Clock.GetTimestamp());
                 }
