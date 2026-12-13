@@ -290,17 +290,17 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `OAuth2ClientEvent` | Pending |
 | `@udibo/oauth2/client` | `OAuth2ClientEventListener` | Pending |
 | `@udibo/oauth2/client` | `TokenRefreshedEvent` | Pending |
-| `@udibo/oauth2/client` | `AuthRequestRecord` | Pending |
-| `@udibo/oauth2/client` | `AuthRequestStorage` | Pending |
-| `@udibo/oauth2/client` | `MemoryAuthRequestStorage` | Pending |
-| `@udibo/oauth2/client` | `MemoryAuthRequestStorageOptions` | Pending |
+| `@udibo/oauth2/client` | `AuthRequestRecord` | AuthRequestRecord |
+| `@udibo/oauth2/client` | `AuthRequestStorage` | IAuthRequestStorage |
+| `@udibo/oauth2/client` | `MemoryAuthRequestStorage` | MemoryAuthRequestStorage |
+| `@udibo/oauth2/client` | `MemoryAuthRequestStorageOptions` | MemoryAuthRequestStorage |
 | `@udibo/oauth2/client` | `MemoryRefreshTokenStorage` | Pending |
 | `@udibo/oauth2/client` | `MemoryTokenStorage` | Pending |
 | `@udibo/oauth2/client` | `RefreshTokenStorage` | Pending |
-| `@udibo/oauth2/client` | `restoreAuthRequestRecord` | Pending |
+| `@udibo/oauth2/client` | `restoreAuthRequestRecord` | StoredAuthRequestRecord.Restore |
 | `@udibo/oauth2/client` | `restoreTokenBundle` | Pending |
-| `@udibo/oauth2/client` | `StoredAuthRequestRecord` | Pending |
-| `@udibo/oauth2/client` | `storedAuthRequestRecord` | Pending |
+| `@udibo/oauth2/client` | `StoredAuthRequestRecord` | StoredAuthRequestRecord |
+| `@udibo/oauth2/client` | `storedAuthRequestRecord` | AuthRequestRecord.ToStored |
 | `@udibo/oauth2/client` | `StoredTokenBundle` | Pending |
 | `@udibo/oauth2/client` | `storedTokenBundle` | Pending |
 | `@udibo/oauth2/client` | `TokenBundle` | Pending |
@@ -768,25 +768,25 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `runTokenPolicyContractTests` | Testing.Contracts.IssuanceContracts.Policies |
 | `@udibo/oauth2/testing/contract` | `TokenGeneratorContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenPolicyContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runTokenExchangeContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenExchangeContractOptions` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTokenExchangeContractTests` | Testing.Contracts.TokenContracts.Exchanges |
+| `@udibo/oauth2/testing/contract` | `TokenExchangeContractOptions` | Testing.Contracts.BindingFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `DpopReplayStoreContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `DpopTokenStorageContractOptions` | Pending |
+| `@udibo/oauth2/testing/contract` | `DpopTokenStorageContractOptions` | Testing.Contracts.BindingFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `runDpopReplayStoreContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | Testing.Contracts.TokenContracts.SenderBindings |
 | `@udibo/oauth2/testing/contract` | `RotationTokenStore` | Pending |
-| `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | Testing.Contracts.RotationContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `TokenRotationBarriers` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | Pending |
+| `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | Testing.Contracts.RotationFixture<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | Testing.Contracts.RotationHandle<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeBarriers` | Pending |
-| `@udibo/oauth2/testing/contract` | `CodeExchangeContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | Pending |
-| `@udibo/oauth2/testing/contract` | `runCodeExchangeContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `CodeExchangeContractOptions` | Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore> |
+| `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | Testing.Contracts.ExchangeHandle<TService, TStore> |
+| `@udibo/oauth2/testing/contract` | `runCodeExchangeContractTests` | Testing.Contracts.ExchangeContracts.Codes |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeBarriers` | Pending |
-| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | Pending |
-| `@udibo/oauth2/testing/contract` | `runDeviceCodeExchangeContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractOptions` | Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore> |
+| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | Testing.Contracts.ExchangeHandle<TService, TStore> |
+| `@udibo/oauth2/testing/contract` | `runDeviceCodeExchangeContractTests` | Testing.Contracts.ExchangeContracts.Devices |
 | `@udibo/oauth2/testing/contract` | `runTokenReaderContractTests` | Testing.Contracts.TokenContracts.Readers |
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | Testing.Contracts.TokenReaderFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractOptions` | Pending |
@@ -808,8 +808,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `runRateLimitStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `LockoutStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runLockoutStoreContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `AuthRequestStorageContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runAuthRequestStorageContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `AuthRequestStorageContractOptions` | Testing.Contracts.AuthRequestFixture |
+| `@udibo/oauth2/testing/contract` | `runAuthRequestStorageContractTests` | Testing.Contracts.AuthRequestContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `DiscoveryCacheContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runDiscoveryCacheContractTests` | Testing.Contracts.DiscoveryCacheContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `runTenantContractTests` | Pending |
