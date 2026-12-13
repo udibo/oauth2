@@ -8,9 +8,12 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/IdentityHarness.php';
+
 /** Test-only seed and clock handler. Each SQLite request has a fresh instance. */
 final class Harness implements RequestHandlerInterface
 {
+    private ?IdentityHarness $identity = null;
     private ?stdClass $state = null;
 
     public function __construct(private readonly ?PDO $store = null)
@@ -46,6 +49,26 @@ final class Harness implements RequestHandlerInterface
             return $this->state === null ? self::json(503, ['error' => 'not_seeded']) : self::json(501, ['error' => 'not_implemented']);
         }
         try {
+            if ($path === '/__conformance/identity/reset' && $request->getMethod() === 'POST') {
+                $this->identity = new IdentityHarness();
+                $this->state = (object) ['identity' => true];
+                return self::json(204);
+            }
+            if (isset($this->state->identity) && (str_starts_with($path, '/__conformance/identity/') || $path === '/__conformance/clock')) {
+                if ($this->identity === null) {
+                    $this->identity = isset($this->state->snapshot) ? IdentityHarness::restore($this->state->snapshot) : new IdentityHarness();
+                }
+                $body = (string) $request->getBody();
+                $input = $body === '' ? new stdClass() : json_decode($body, flags: JSON_THROW_ON_ERROR);
+                if (!$input instanceof stdClass) {
+                    throw new InvalidArgumentException('Expected identity object');
+                }
+                [$status, $answer] = $this->identity->dispatch($request->getMethod(), basename($path), $input);
+                if ($this->store !== null) {
+                    $this->state->snapshot = $this->identity->snapshot();
+                }
+                return self::json($status, $answer);
+            }
             $input = json_decode((string) $request->getBody(), flags: JSON_THROW_ON_ERROR);
             if ($request->getMethod() !== 'POST' || !$input instanceof stdClass) {
                 throw new InvalidArgumentException('Expected a JSON object via POST');

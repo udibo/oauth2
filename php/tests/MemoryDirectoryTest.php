@@ -8,6 +8,7 @@ use Udibo\OAuth2\Store\{MemoryClientService, MemoryUserService};
 
 require_once __DIR__ . '/DirectoryFixtures.php';
 require_once __DIR__ . '/TokenFixtures.php';
+require_once __DIR__ . '/LockoutWorkers.php';
 
 final class MemoryDirectoryTest extends TestCase
 {
@@ -18,6 +19,8 @@ final class MemoryDirectoryTest extends TestCase
     use Udibo\OAuth2\Testing\Contract\TokenStoreContract;
 
     use Udibo\OAuth2\Testing\Contract\AuthRequestStorageContract;
+
+    use Udibo\OAuth2\Testing\Contract\LockoutStoreContract;
 
     protected function raceDecisions(string $action, int $workers): array
     {
@@ -198,5 +201,17 @@ final class MemoryDirectoryTest extends TestCase
         self::assertSame($error, $refusal->error);
         self::assertSame($inner, $refusal->error->getPrevious());
         self::assertStringNotContainsString('private-cause', json_encode($refusal, JSON_THROW_ON_ERROR));
+    }
+
+    private Udibo\OAuth2\Store\MemoryLockoutStore $lockoutStore;
+
+    protected function lockouts(): Udibo\OAuth2\Store\LockoutStoreInterface
+    {
+        return $this->lockoutStore ??= new Udibo\OAuth2\Store\MemoryLockoutStore(new Udibo\OAuth2\Testing\ManualClock($this->attemptTime()));
+    }
+
+    protected function raceLockouts(string $action, DateTimeImmutable $now): array
+    {
+        return $this->runFibers(8, fn(int $index) => lockoutWorker($this->lockouts(), $action, $index, $now));
     }
 }

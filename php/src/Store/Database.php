@@ -37,4 +37,16 @@ final class Database
         return $time->getTimestamp() * 1000 + (int) $time->format('v');
     }
 
+
+    public static function instant(int $milliseconds): \DateTimeImmutable
+    {
+        $seconds = intdiv($milliseconds, 1000);
+        $part = $milliseconds % 1000;
+        if ($part < 0) {
+            --$seconds;
+            $part += 1000;
+        }
+        $value = \DateTimeImmutable::createFromFormat('U.v', sprintf('%d.%03d', $seconds, $part));
+        return $value !== false ? $value : throw new \UnexpectedValueException('Invalid millisecond timestamp');
+    }
 }

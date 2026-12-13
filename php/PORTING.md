@@ -132,3 +132,14 @@ of the runtime used in CI. A milestone closes only after its checks run.
 - Rule 24. The injected cryptographic engine generates both credentials.
   User codes sample the reference alphabet uniformly in two groups of four.
   The device credential is a UUIDv4. Store only SHA-256 digests of both.
+- Rules 13 and 20. Account locks expose DateTimeImmutable deadlines and
+  integer millisecond durations. The reference clock saturates an unbounded
+  duration at PHP_INT_MAX milliseconds. Install schema/lockout.sql for PDO.
+  A dedicated connection reserves each attempt under a row lock. Release
+  an attempt when its credential was never checked, and reset on success.
+  The bounded memory store keeps active locks beyond the idle lifetime.
+- Rule 26. The identity runner currently exercises the lockout operations
+  under PHPUnit and both live harness modes. The sign-in fault case still
+  needs the password sign-in implementation. The SQLite harness snapshots
+  only the test fixture inside its private database. It never accepts a
+  serialized fixture from the request body.

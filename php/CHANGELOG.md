@@ -11,3 +11,4 @@
 - Add single-use pending sign-in records and encrypted, session-scoped PDO storage.
 - Add authorization code services and atomic exchanges with explicit outcomes.
 - Add device authorization decisions, polling and single-use exchange by the presented device code.
+- Add atomic account lockout stores, the reservation policy and the identity lockout harness.

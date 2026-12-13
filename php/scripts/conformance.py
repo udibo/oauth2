@@ -35,6 +35,7 @@ try:
     for args in [["--target", url], ["--client-target", url], ["--bff-target", url],
                  ["--target", url, "--client-target", url]]:
         subprocess.run(["node", "../conformance/runner/src/cli.ts", "--lang", "php", *args], check=True)
+    subprocess.run(["node", "scripts/identity.ts", url], check=True)
 finally:
     process.stdin.close()
     try:
