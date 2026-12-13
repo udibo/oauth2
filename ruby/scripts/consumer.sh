@@ -22,6 +22,7 @@ host_paths=$(bundle exec ruby -e 'print Gem.path.join(File::PATH_SEPARATOR)')
 cd "$dir"
 export GEM_HOME="$dir/gems" GEM_PATH="$dir/gems"
 gem install --local --no-document ./udibo-*.gem
+"$GEM_HOME/bin/udibo-oauth2" --version
 ruby -rudibo/oauth2 -rudibo/oauth2/identity -rudibo/oauth2/testing -e '
   abort unless Udibo::OAuth2::Scope.parse("read").include?("read")
 '
