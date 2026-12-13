@@ -12,6 +12,35 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ProtocolCases
 {
     [Fact]
+    public void IdentityCatalog()
+    {
+        var defaults = typeof(IdentityDefaults).GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .ToDictionary(p => JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name), p => Convert.ToString(p.GetRawConstantValue(), CultureInfo.InvariantCulture));
+        foreach (var row in Rows("identity.yaml", "defaults").Children)
+        {
+            Assert.True(defaults.Remove(row["name"].ToString(), out var value));
+            Assert.Equal(row["value"].ToString(), value);
+        }
+        Assert.Empty(defaults);
+        var codes = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name);
+        foreach (var row in Rows("identity.yaml", "errors").Children)
+        {
+            var name = row["code"].ToString();
+            Assert.True(codes.Remove(name, out var code));
+            var required = row["retry_after"].ToString() == "required";
+            var error = new IdentityException(code, required ? TimeSpan.FromTicks(1) : null);
+            Assert.Equal(name, error.WireCode);
+            Assert.Equal(name, error.Message);
+            Assert.Equal(row["status"].ToString(), error.Status.ToString(CultureInfo.InvariantCulture));
+            Assert.Equal(required, error.RetryAfter.HasValue);
+            Assert.Throws<ArgumentException>(() => new IdentityException(code, required ? null : TimeSpan.FromSeconds(1)));
+        }
+        Assert.Empty(codes);
+        Assert.Throws<ArgumentOutOfRangeException>(() => IdentityException.Name((IdentityErrorCode)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => IdentityException.StatusFor((IdentityErrorCode)99));
+    }
+
+    [Fact]
     public void DefaultValues()
     {
         var defaults = typeof(ProtocolDefaults).GetProperties(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
@@ -84,10 +113,95 @@ public sealed class ProtocolCases
         await source.CancelAsync();
         Assert.Throws<OperationCanceledException>(() => EndpointFailure.Respond(FixedAnswer.Revocation, new OperationCanceledException(source.Token), request, cancellationToken: source.Token));
     }
+    [Fact]
+    public void EndpointDefinitions()
+    {
+        var table = ServerEndpoint.All.ToDictionary(e => e.Name, StringComparer.Ordinal);
+        foreach (YamlMappingNode row in Rows("endpoints.yaml", "endpoints").Children)
+        {
+            Assert.True(table.Remove(row["key"].ToString(), out var endpoint));
+            Assert.Equal(row["path"].ToString(), endpoint.Path);
+            Assert.Equal(((YamlSequenceNode)row["methods"]).Children.Select(x => x.ToString()), endpoint.Methods);
+            Assert.Equal(row.Children.TryGetValue("metadata_field", out var field) ? field.ToString() : null, endpoint.MetadataField);
+            using var refused = endpoint.Refusal();
+            Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, refused.StatusCode);
+            Assert.Equal(endpoint.Methods, refused.Content.Headers.Allow);
+        }
+        Assert.Empty(table);
+    }
+
+    [Fact]
+    public async Task MetadataFields()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var spec = Document("metadata.yaml");
+        var conditions = ((YamlSequenceNode)spec["conditions"]).Children.Select(x => x["name"].ToString()).ToArray();
+        var keys = new SigningKeys([SigningKey.Generate()]);
+        var users = new MemoryUserService<AppUser>();
+        var clients = new MemoryClientService<AppClient, AppUser>(users);
+        var codes = new MemoryAuthorizationCodeService<AppClient, AppUser>(clients, users);
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var proof = new DpopVerifier(new MemoryDpopReplayStore(clock), clock);
+        var issuer = new Uri("https://issuer.example/path");
+        var token = new Uri("https://token.example/exchange");
+        foreach (var disabled in conditions.Append("all").Append("none"))
+        {
+            bool Enabled(string name) => disabled != "all" && disabled != name;
+            bool code = Enabled("authorization_code_grant") && Enabled("challenge_methods");
+            var services = new AuthorizationServices<AppClient, AppUser>
+            {
+                Clients = clients,
+                Codes = codes,
+                Tokens = new MemoryTokenStore<AppClient, AppUser>(clients, users, clock, codes),
+                Generator = new OpaqueTokenGenerator<AppClient, AppUser>(),
+                Policy = new DefaultTokenPolicy<AppClient, AppUser>(clock),
+                Issuer = issuer,
+                SigningKeys = Enabled("signing_keys") ? keys : null,
+                ClaimsSupported = Enabled("claims_supported") ? ["sub"] : null,
+                Endpoints = new() { Token = token, DeviceAuthorization = Enabled("device_authorization") ? new Uri("https://device.example/code") : null }
+            };
+            var server = new AuthorizationServer<AppClient, AppUser>(new()
+            {
+                Services = services,
+                AuthorizationCode = code ? new() : null,
+                RefreshToken = new(),
+                ClientCredentials = new(),
+                Clock = clock,
+                ScopesSupported = Enabled("scopes_supported") ? Scope.Parse("openid read") : null,
+                AcrValuesSupported = Enabled("acr_values") ? ["verified"] : [],
+                EndSessionAsync = Enabled("end_session") ? (_, _) => Task.FromResult(new EndSessionResult()) : null,
+                ProofVerifier = Enabled("dpop") ? proof : null
+            });
+            using var request = new HttpRequestMessage(HttpMethod.Get, issuer);
+            using var response = await server.HandleOidcMetadataRequestAsync(request, ct);
+            Assert.Equal(services.SigningKeys == null ? System.Net.HttpStatusCode.NotFound : System.Net.HttpStatusCode.OK, response.StatusCode);
+            var metadata = server.Metadata(services);
+            Assert.Equal(token.OriginalString, (string?)metadata["token_endpoint"]);
+            Assert.Equal(issuer.OriginalString + ServerEndpoint.Authorization.Path, (string?)metadata["authorization_endpoint"]);
+            var installed = new HashSet<string> { "refresh_token", "client_credentials" };
+            if (code) installed.Add("authorization_code");
+            Assert.Equal(((YamlSequenceNode)spec["grant_type_order"]).Children.Select(n => n.ToString()).Where(installed.Contains),
+                metadata["grant_types_supported"]!.AsArray().Select(n => (string)n!));
+            foreach (YamlMappingNode field in ((YamlSequenceNode)spec["fields"]).Children)
+            {
+                string name = field["name"].ToString();
+                var required = ((YamlSequenceNode)field["when"]).Children.All(n => n.ToString() is "authorization_code_grant" or "challenge_methods" ? code : Enabled(n.ToString()));
+                Assert.Equal(required, metadata.ContainsKey(name));
+                if (required && field.Children.TryGetValue("value", out var expected))
+                {
+                    if (expected is YamlSequenceNode values) Assert.Equal(values.Children.Select(v => v.ToString()), metadata[name]!.AsArray().Select(n => (string)n!));
+                    else Assert.Equal(expected.ToString(), metadata[name]!.ToJsonString());
+                }
+                metadata.Remove(name);
+            }
+            Assert.Empty(metadata);
+        }
+    }
+
     private static YamlNode Document(string spec)
     {
         var data = new YamlStream();
-        using var reader = File.OpenText(Path.Combine(AppContext.BaseDirectory, "spec", spec));
+        using var reader = new StreamReader(new MemoryStream(Replay.Load("spec", spec)));
         data.Load(reader);
         return Assert.Single(data.Documents).RootNode;
     }
@@ -101,7 +215,7 @@ public sealed class ProtocolCases
 
     private static JsonArray Cases(string name)
     {
-        var cases = JsonNode.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", name)))!["cases"]!.AsArray();
+        var cases = JsonNode.Parse(Replay.Load("vectors", name))!["cases"]!.AsArray();
         Assert.NotEmpty(cases);
         return cases;
     }
@@ -224,7 +338,7 @@ public sealed class ProtocolCases
     [Fact]
     public void TextRules()
     {
-        var vectors = JsonElement.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", "text.json")));
+        var vectors = JsonElement.Parse(Replay.Load("vectors", "text.json"));
         var rules = Rows("text.yaml", "rules").Children.Cast<YamlMappingNode>().ToDictionary(row => row["id"].ToString());
         string[] expectedRules = { "text-whitespace", "identifier-kind", "email-fold", "form-decode", "non-negative-integer", "basic-credentials", "length-units" };
         Assert.Equal(expectedRules.Order(), rules.Keys.Order());
