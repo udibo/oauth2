@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Udibo\OAuth2\Store;
+
+/** @internal Digests index single-row updates. The family row serializes rotations with revocations. */
+final readonly class PdoTokenRows implements TokenRowsInterface
+{
+    private string $driver;
+
+    public function __construct(private \PDO $db)
+    {
+        $this->driver = Database::driver($db, 'udibo_tokens');
+        Database::driver($db, 'udibo_families');
+    }
+
+    public function atomic(#[\SensitiveParameter] \Closure $operation): mixed
+    {
+        // User/code revocation discovers families through their members, while
+        // rotation locks a family first. A database can abort either operation
+        // on a lock cycle. Retry only serialization conflicts and MariaDB's ER_CHECKREAD.
+        for ($attempt = 1; ; ++$attempt) {
+            try {
+                return $this->transaction($operation);
+            } catch (\PDOException $failure) {
+                $changed = $this->driver === 'mysql' && ($failure->errorInfo[1] ?? null) === 1020;
+                if ($attempt >= 4 || (!$changed && !in_array($failure->getCode(), ['40001', '40P01'], true))) {
+                    throw $failure;
+                }
+            }
+        }
+    }
+
+    /**
+     * @template T
+     * @param \Closure():T $operation
+     * @return T
+     */
+    private function transaction(#[\SensitiveParameter] \Closure $operation): mixed
+    {
+        Database::check($this->db);
+        $this->db->beginTransaction();
+        try {
+            if ($this->driver === 'sqlite') {
+                $this->db->exec('UPDATE udibo_tokens SET live = live WHERE 0 = 1');
+            }
+            $result = $operation();
+            $this->db->commit();
+            return $result;
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public function matching(TokenIndex $index, string $hash): array
+    {
+        $lock = $this->db->inTransaction() && $this->driver !== 'sqlite' ? ' FOR UPDATE' : '';
+        $query = $this->db->prepare("SELECT payload, live, rotated_at, access_hash, refresh_hash, family_key, user_key, code_hash FROM udibo_tokens WHERE {$index->value} = ?$lock");
+        $query->execute([$hash]);
+        $rows = [];
+        while (($row = $query->fetch(\PDO::FETCH_NUM)) !== false) {
+            if (!is_string($row[0]) || !in_array($row[1], [1, 0, '1', '0'], true)
+                || ($row[2] !== null && !is_string($row[2]))) {
+                throw new \UnexpectedValueException('Invalid token row');
+            }
+            $token = StoredToken::decode($row[0]);
+            if ($index->key($token) !== $hash || $row[3] !== $token->accessHash || $row[4] !== $token->refreshHash
+                || $row[5] !== TokenIndex::Family->key($token) || $row[6] !== TokenIndex::User->key($token)
+                || ($row[7] !== $token->codeHash && !($row[7] === null && (int) $row[1] === 0))) {
+                throw new \UnexpectedValueException('Token index mismatch');
+            }
+            $rows[] = new TokenRow($token, (int) $row[1] === 1, StoredToken::time($row[2]));
+        }
+        return $rows;
+    }
+
+    public function insert(StoredToken $token, bool $live): void
+    {
+        $insert = $this->db->prepare('INSERT INTO udibo_tokens (access_hash,refresh_hash,family_key,user_key,code_hash,live,payload) VALUES (?,?,?,?,?,?,?)');
+        $insert->execute([$token->accessHash, $token->refreshHash, TokenIndex::Family->key($token),
+            TokenIndex::User->key($token), $token->codeHash, (int) $live, $token->encode()]);
+        if ($insert->rowCount() !== 1) {
+            throw new \RuntimeException('Token was not persisted');
+        }
+    }
+
+    public function retire(string $accessHash, ?\DateTimeImmutable $rotatedAt = null, ?StoredToken $linked = null): bool
+    {
+        $set = 'live = 0, rotated_at = ?';
+        $params = [$rotatedAt?->format('Y-m-d\TH:i:s.uP')];
+        if ($linked !== null) {
+            $set .= ', family_key = ?, payload = ?';
+            $params[] = TokenIndex::Family->key($linked);
+            $params[] = $linked->encode();
+        }
+        $write = $this->db->prepare("UPDATE udibo_tokens SET $set WHERE access_hash = ? AND live = 1");
+        $write->execute([...$params, $accessHash]);
+        if ($write->rowCount() === 1) {
+            return true;
+        }
+        if (($this->matching(TokenIndex::Access, $accessHash)[0]->live ?? false) === true) {
+            throw new \RuntimeException('Token revocation was not persisted');
+        }
+        return false;
+    }
+
+    public function forgetCode(string $hash): void
+    {
+        $this->db->prepare('UPDATE udibo_tokens SET code_hash = NULL WHERE code_hash = ?')->execute([$hash]);
+    }
+
+    public function familyBlocked(string $key, bool $block = false): bool
+    {
+        $conflict = $this->driver === 'mysql'
+            ? 'ON DUPLICATE KEY UPDATE family_key = family_key'
+            : 'ON CONFLICT(family_key) DO UPDATE SET family_key = excluded.family_key';
+        $this->db->prepare("INSERT INTO udibo_families (family_key,blocked) VALUES (?,0) $conflict")->execute([$key]);
+        if ($block) {
+            $this->db->prepare('UPDATE udibo_families SET blocked = 1 WHERE family_key = ?')->execute([$key]);
+        }
+        $query = $this->db->prepare('SELECT blocked FROM udibo_families WHERE family_key = ?');
+        $query->execute([$key]);
+        $result = $query->fetchColumn();
+        if (!in_array($result, [0, 1, '0', '1'], true) || ($block && (int) $result !== 1)) {
+            throw new \RuntimeException('Missing family state');
+        }
+        return (int) $result === 1;
+    }
+}

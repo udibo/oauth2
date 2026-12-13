@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+use PHPUnit\Framework\TestCase;
+use Udibo\OAuth2\{ClientRegistration, Secret, User};
+use Udibo\OAuth2\Store\{MemoryClientService, MemoryUserService};
+
+require_once __DIR__ . '/DirectoryFixtures.php';
+require_once __DIR__ . '/TokenFixtures.php';
+
+final class MemoryDirectoryTest extends TestCase
+{
+    use DirectoryFixtures;
+    use TokenFixtures;
+    use Udibo\OAuth2\Testing\Contract\TokenStoreContract;
+
+    use Udibo\OAuth2\Testing\Contract\AuthRequestStorageContract;
+
+    private Udibo\OAuth2\Store\MemoryTokenStore $tokens;
+    private Udibo\OAuth2\Testing\ManualClock $clock;
+
+    protected function tokens(): Udibo\OAuth2\Store\MemoryTokenStore
+    {
+        return $this->tokens;
+    }
+
+    protected function raceRevocations(#[SensitiveParameter] string $value, int $workers): array
+    {
+        return $this->runFibers($workers, fn() => $this->tokens->revoke($value, Udibo\OAuth2\TokenTypeHint::RefreshToken));
+    }
+
+    protected function raceRotations(#[SensitiveParameter] string $value, int $workers): array
+    {
+        $current = $this->tokens->getRefreshToken($value);
+        return $this->runFibers($workers, fn(int $i) => $this->tokens->rotate($current, $this->pairFixture("next-$i")) !== null);
+    }
+
+    protected function raceRevocationWithRotation(string $operation): void
+    {
+        $parent = $this->tokens->getRefreshToken('r-a');
+        $successor = $this->pairFixture('successor');
+        $this->runFibers(2, function (int $i) use ($parent, $successor, $operation) {
+            if ($i === 0) {
+                return $this->tokens->rotate($parent, $successor);
+            }
+            return match ($operation) {
+                'family' => $this->tokens->revokeFamily('family'),
+                'user' => $this->tokens->revokeByUser('ut-1'),
+                'code' => $this->tokens->revokeCode('code'),
+                'revoke' => $this->tokens->revoke('r-a', Udibo\OAuth2\TokenTypeHint::RefreshToken)
+                    || ($this->tokens->getRevokedRefreshToken('r-a')?->rotatedAt !== null && $this->tokens->revokeFamily('family')),
+            };
+        });
+    }
+
+    private function runFibers(int $count, Closure $work): array
+    {
+        $tasks = [];
+        for ($i = 0; $i < $count; ++$i) {
+            $task = new Fiber(static function () use ($work, $i) {
+                Fiber::suspend();
+                return $work($i);
+            });
+            $task->start();
+            $tasks[] = $task;
+        }
+        return array_map(static function (Fiber $task) {
+            $task->resume();
+            return $task->getReturn();
+        }, $tasks);
+    }
+
+    private MemoryUserService $users;
+    private MemoryClientService $clients;
+
+    protected function setUp(): void
+    {
+        $this->users = new MemoryUserService();
+        $this->clients = new MemoryClientService($this->users);
+        $this->clock = new Udibo\OAuth2\Testing\ManualClock(new DateTimeImmutable('@123'));
+        $this->tokens = new Udibo\OAuth2\Store\MemoryTokenStore($this->clients, $this->users, $this->clock);
+    }
+
+    protected function users(): MemoryUserService
+    {
+        return $this->users;
+    }
+
+    protected function clients(): MemoryClientService
+    {
+        return $this->clients;
+    }
+
+    public function testSharedSubjectNamespace(): void
+    {
+        $this->registerClient();
+        try {
+            $this->users->add(new User('client-1', 'one'), new Secret('test'));
+            self::fail('User and client shared a subject');
+        } catch (InvalidArgumentException $e) {
+            self::assertNull($this->users->get('client-1'));
+        }
+        $other = new MemoryClientService($this->users);
+        $this->expectException(InvalidArgumentException::class);
+        $other->add(new ClientRegistration('client-1'));
+    }
+
+    public function testRefusedRegistrations(): void
+    {
+        $owner = $this->registerOwner();
+        foreach ([
+            fn() => $this->clients()->add(new ClientRegistration($owner->id())),
+            fn() => $this->users()->add($owner, new Secret('duplicate')),
+            fn() => $this->clients()->add(new ClientRegistration('other'), new Secret('')),
+            static fn() => new User('', 'name'),
+        ] as $invalid) {
+            try {
+                $invalid();
+                self::fail('Invalid registration accepted');
+            } catch (InvalidArgumentException $e) {
+                self::assertNotSame('', $e->getMessage());
+            }
+        }
+        $this->users->add(new User('other', 'other'), new Secret('test'));
+        self::assertNotNull($this->users->get('other'));
+    }
+
+    protected function requestNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+    private Udibo\OAuth2\Store\MemoryAuthRequestStorage $requests;
+
+    protected function requests(): Udibo\OAuth2\Store\AuthRequestStorageInterface
+    {
+        return $this->requests ??= new Udibo\OAuth2\Store\MemoryAuthRequestStorage($this->clock);
+    }
+
+    protected function raceRequests(#[SensitiveParameter] array $states): array
+    {
+        return $this->runFibers(count($states), fn(int $i) => $this->requests()->take($states[$i]));
+    }
+}
