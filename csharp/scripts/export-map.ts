@@ -489,6 +489,74 @@ for (const [name, member] of Object.entries({
   challengeMethods: "AuthorizationCodeGrant.ChallengeMethods",
   getChallengeMethod: "AuthorizationCodeGrant.ChallengeMethods",
 })) members.set(name, member);
+for (const [name, type] of Object.entries({
+  AuthRequestStorageFactory: "IAuthRequestStorage",
+  AuthenticationOutcome: "LoginResult<TUser>",
+  BaseLoginOptions: "LoginOptions",
+  BaseOptions: "DirectClientOptions",
+  CombinedTokenReaderOptions: "CombinedTokenReader<TClient, TUser>",
+  ContractTokenStore: "ITokenStore<TClient, TUser>",
+  EndpointKey: "ServerEndpoint",
+  ErrorResponse: "OAuth2Exception",
+  ExchangeResult: "AuthorizationCallbackResult",
+  GrantServiceRequirements: "AuthorizationServices<TClient, TUser>",
+  GrantSettings: "AuthorizationServerOptions<TClient, TUser>",
+  JwtAccessTokenClient: "IClient",
+  LoginRedirect: "AuthorizationRedirect",
+  MemoryAuthRequestStorageFactory: "MemoryAuthRequestStorage",
+  MemoryAuthorizationCodeServiceOptions: "Testing.MemoryAuthorizationCodeService<TClient, TUser>",
+  MemoryClientServiceOptions: "Testing.MemoryClientService<TClient, TUser>",
+  MemoryDeviceAuthorizationServiceOptions: "Testing.MemoryDeviceAuthorizationService<TClient, TUser>",
+  MemoryUserServiceOptions: "Testing.MemoryUserService<TUser>",
+  MemoryUserShape: "IUser",
+  OAuth2ProblemDetailsExtensions: "OAuth2ErrorOptions",
+  ResolvedEndpoints: "AuthorizationServerEndpoints",
+  ResourcePolicyContext: "ResourcePolicy<TClient, TUser>",
+  RotationTokenStore: "IRefreshTokenStore<TClient, TUser>",
+  TokenRequest: "GrantRequest<TClient, TUser>",
+  TokenRequestBinding: "TokenConfirmation",
+  TokenResponse: "TokenBundle",
+})) mapped.set(name, type);
+for (const [name, member] of Object.entries({
+  CodeReuseEvent: "AuthorizationServices<TClient, TUser>.OnCodeReuseAsync",
+  DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS: "Identity.AppleClientSecretOptions.LifetimeSeconds",
+  DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: "MemoryDiscoveryCache.MemoryDiscoveryCache",
+  DEFAULT_DISCOVERY_TTL_MS: "MemoryDiscoveryCache.MemoryDiscoveryCache",
+  DEFAULT_MAX_ACCESS_TOKEN_BYTES: "AuthorizationServerOptions<TClient, TUser>.MaxAccessTokenBytes",
+  DEFAULT_MAX_ID_TOKEN_BYTES: "AuthorizationServerOptions<TClient, TUser>.MaxIdTokenBytes",
+  DEFAULT_MAX_TRANSIENT_AGE_MS: "Identity.ExternalAuthFlow.ExternalAuthFlow",
+  ExchangeOptions: "DirectClient.HandleAuthorizationCallbackAsync",
+  GenerateAuthorizationCodeOptions: "IAuthorizationCodeService<TClient, TUser>.GenerateCodeAsync",
+  GenerateSigningKeyOptions: "SigningKey.Generate",
+  IntrospectionResponse: "AuthorizationServer<TClient, TUser>.HandleIntrospectionRequestAsync",
+  LogoutOptions: "DirectClient.LogoutAsync",
+  LogoutRedirect: "DirectClient.LogoutAsync",
+  Pbkdf2VerifierOptions: "Identity.LegacyPasswordVerifier.Pbkdf2",
+  PollDeviceTokenOptions: "DirectClient.PollDeviceTokenAsync",
+  RefreshExchangeOptions: "DirectClient.RefreshAsync",
+  VerifyJwtOptions: "JwsKey.Verify",
+  sealJson: "SealKey.Seal",
+  unsealJson: "SealKey.Unseal",
+  timingSafeEqualString: "Secret.Matches",
+})) members.set(name, member);
+for (const [name, type] of Object.entries({
+  CodeExchange: "CodeExchangeOutcome<TClient, TUser>",
+  AuthorizeParameters: "AuthorizeAuthenticationRequest<TClient>",
+  SIGNING_ALGORITHMS: "SigningAlgorithm",
+  BUILT_IN_GRANT_TYPES: "GrantType",
+  BffEndpoints: "BffPaths",
+  OAuth2Client: "DirectClient",
+})) mapped.set(name, type);
+members.set("AuthorizedRequest", "DirectClient.SendAsync");
+members.set("RECOVERY_CODE_LENGTH", "Identity.RecoveryCodes.Length");
+members.set("BEARER_TOKEN", "TokenScheme.Bearer");
+members.set("DPOP_TOKEN", "TokenScheme.DPoP");
+members.set("SIGNED_OUT", "BffSessionState.IsAuthenticated");
+for (const name of ["ServedBy", "UncheckedServices"])
+  platform.set(name, "C# checks the client and user types of each grant against AuthorizationServices at compile time.");
+for (const name of ["BffClient", "BffClientOptions"])
+  platform.set(name, "Browser-side BFF client for JavaScript applications.");
+platform.set("PrivateNetworkRefusedError", "PublicNetwork refuses the connection with System.Net.Http.HttpRequestException.");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
@@ -497,7 +565,7 @@ for (const [name, target] of mapped) {
     throw Error("Stale export mapping for " + name);
 }
 for (const [name, target] of members) {
-  if (!symbols.some(s => s.name === name) || !api.some(s => s.startsWith("const Udibo.OAuth2." + target + " =") || s.includes("Udibo.OAuth2." + target + "(") || s.includes("Udibo.OAuth2." + target + "<") || s.includes("Udibo.OAuth2." + target + ".get -> ")))
+  if (!symbols.some(s => s.name === name) || !api.some(s => s.startsWith("Udibo.OAuth2." + target + " =") || s.startsWith("const Udibo.OAuth2." + target + " =") || s.includes("Udibo.OAuth2." + target + "(") || s.includes("Udibo.OAuth2." + target + "<") || s.includes("Udibo.OAuth2." + target + ".get -> ")))
     throw Error("Stale member mapping for " + name);
 }
 if (!readFileSync("adapters/tenant/TenantContract.cs", "utf8").includes("Task RunAsync(ITenantContractFixture")) throw Error("Missing source adapter for runTenantContractTests");
