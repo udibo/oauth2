@@ -453,3 +453,11 @@ Enabling back-channel logout always checks the token identifier for replay.
 A single-process store is the default. Pass a shared atomic replay_store when
 running more than one process. Keys bind the issuer, client and identifier.
 This is stricter than deployments that enable logout without a replay store.
+
+### Identity mail primitives
+
+Use `TokenFlowService#status` for non-consuming inspection. Ruby's `inspect`
+stays a zero-argument diagnostic method. The public `EmailOtpService#request`
+uses a delivery block and revokes only its own record if the block raises.
+The higher-level mail service throttles before account lookup, so it uses one
+limiter there and skips the inner request throttle.
