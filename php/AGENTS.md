@@ -18,3 +18,10 @@ metadata with php scripts/errors.php.
 Install the runner from conformance/runner using pnpm install --frozen-lockfile.
 Run python3 scripts/conformance.py and repeat with --sqlite from php/.
 The runner treats a newly passing ledger entry as a failure.
+
+Run `php scripts/fuzz.php 30` to exercise the Basic, DPoP, form, JWT,
+passkey, PHC, redirect URI and scope parsers. The nightly job runs for
+five minutes. Run `python3 scripts/mutations.py` when changing secrets,
+expiry or PKCE. The mutation gate checks the baseline, changes one
+expression in a temporary file, and requires an assertion failure from
+the same tests. Keep the source selectors current when refactoring.

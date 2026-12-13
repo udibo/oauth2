@@ -33,6 +33,22 @@ The example runs against the development checkout. It assumes the application
 has already verified the access token. A parsed scope alone cannot authenticate
 a request.
 
+See the [three loopback HTTP examples](examples/README.md) for runnable routes.
+
+## Connect a client
+
+Use [DirectClient](docs/guides/add-sign-in.md) for server-side sign-in.
+The [external application](examples/app-with-external-auth/index.php)
+executes the callback and checks permissions against a fake issuer.
+A [browser backend](examples/bff.php) keeps credentials on the server.
+
+## Issue tokens
+
+The [local issuer example](examples/app-with-own-auth/index.php) exercises
+a client credentials grant and uses the token at a protected API.
+See [hosting an authorization server](docs/guides/host-an-authorization-server.md)
+or [use Udibo](docs/guides/use-udibo.md) for hosted sign-in.
+
 ## Check a password
 
 This single-worker example enables a sign-in budget and account lockout.

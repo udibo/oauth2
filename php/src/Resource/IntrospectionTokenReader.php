@@ -37,7 +37,7 @@ final readonly class IntrospectionTokenReader implements TokenReaderInterface
         try {
             $request = $this->http->request('POST', $this->endpoint, 'token=' . urlencode($accessToken) . '&token_type_hint=access_token')
                 ->withHeader('Authorization', $this->credentials->encode()->expose())->withHeader('Accept', 'application/json');
-            $claims = ClientHttp::decode($this->http->send($request, 65536));
+            $claims = ClientHttp::decode($this->http->send($request, ClientHttp::MAX_RESPONSE_BYTES));
         } catch (\Throwable $failure) {
             throw OAuth2Error::upstream(ErrorCode::ServerError, previous: $failure);
         }

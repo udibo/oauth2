@@ -12,6 +12,7 @@ use Udibo\OAuth2\Store\DpopReplayStoreInterface;
 /** Verify and spend ES256 proof-of-possession JWTs against a trusted target URL. */
 final readonly class DpopVerifier
 {
+    private const MAX_JTI_UNITS = 256;
     /** Use one shared replay store across every worker accepting the same proofs. */
     public function __construct(private ClockInterface $clock, private DpopReplayStoreInterface $replay, private int $maxAgeSeconds = 60, private int $maxFutureSeconds = 5)
     {
@@ -37,7 +38,7 @@ final readonly class DpopVerifier
         $iat = $claims->iat ?? null;
         $now = (float) $this->clock->now()->format('U.v');
         if ($claims === null || (!is_float($iat) && !is_int($iat)) || !is_finite($iat) || $iat < $now - $this->maxAgeSeconds || $iat > $now + $this->maxFutureSeconds
-            || !is_string($claims->jti ?? null) || $claims->jti === '' || strlen(mb_convert_encoding($claims->jti, 'UTF-16LE', 'UTF-8')) > 512
+            || !is_string($claims->jti ?? null) || $claims->jti === '' || strlen(mb_convert_encoding($claims->jti, 'UTF-16LE', 'UTF-8')) > 2 * self::MAX_JTI_UNITS
             || ($claims->htm ?? null) !== $method || !is_string($claims->htu ?? null) || self::uri($target) !== self::uri($claims->htu)
             || ($accessToken !== null && (!is_string($claims->ath ?? null) || !hash_equals(Jwk::encode(hash('sha256', $accessToken->expose(), true)), $claims->ath)))) {
             throw new OAuth2Error(ErrorCode::InvalidDpopProof);

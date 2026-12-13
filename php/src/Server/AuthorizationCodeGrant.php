@@ -17,6 +17,7 @@ final readonly class AuthorizationCodeGrant
 {
     /**
      * Require a fresh approval decision for the current request, client and scope.
+     * @param (\Closure(CodeReuseEvent<TClient>):void)|null $onCodeReuse Called after confirmed revocation.
      * @param AuthorizationCodeServiceInterface<TClient,TUser> $codes
      * @param \Closure(ServerRequestInterface,TClient):(?TUser) $user Return the authenticated user or null.
      * @param \Closure(ServerRequestInterface,TClient,TUser,?Scope):bool $approve Approve only the effective scope.
@@ -36,5 +37,7 @@ final readonly class AuthorizationCodeGrant
         public ?\Closure $authentication = null,
         /** Application-supplied actor for a delegated sign-in. */
         public ?\Closure $actor = null,
+        /** Observe a replay without receiving the raw code. Observer failures do not change the refusal. */
+        public ?\Closure $onCodeReuse = null,
     ) {}
 }

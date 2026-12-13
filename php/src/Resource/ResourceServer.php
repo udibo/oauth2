@@ -7,13 +7,14 @@ namespace Udibo\OAuth2\Resource;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\{ServerRequestInterface,ResponseFactoryInterface,ResponseInterface,StreamFactoryInterface};
 use Psr\Http\Server\{MiddlewareInterface,RequestHandlerInterface};
-use Udibo\OAuth2\{ClientInterface,ErrorCode,Expiry,OAuth2Error,Scope,Secret,Text,UserInterface};
+use Udibo\OAuth2\{ClientInterface,ErrorCode,Expiry,OAuth2Error,RequireConditions,Scope,Secret,Text,UserInterface};
 use Udibo\OAuth2\Store\TokenReaderInterface;
 
 /**
  * PSR-15 middleware. Retrieve the result with $request->getAttribute(AuthenticatedContext::class).
  * @template TClient of ClientInterface
  * @template TUser of UserInterface
+ * @example examples/resource.php
  */
 final readonly class ResourceServer implements MiddlewareInterface
 {
@@ -46,6 +47,44 @@ final readonly class ResourceServer implements MiddlewareInterface
             }
         } elseif ($dpop !== null) {
             ResourceContext::checkOrigin($origin);
+        }
+    }
+
+    /** Apply the configured policy only when both scopes contain names. */
+    public function scopeSatisfies(?Scope $granted, Scope $required): bool
+    {
+        return $required->satisfiedBy($granted, $this->satisfies);
+    }
+
+    /**
+     * Check scope with this server's policy. Authorization::hasScope uses literal containment.
+     * @param AuthenticatedContext<TClient,TUser> $context
+     */
+    public function hasScope(AuthenticatedContext $context, Scope $required): bool
+    {
+        return $this->scopeSatisfies($context->token->scope, $required);
+    }
+
+    /** Refuse missing scope with a challenge naming the required scope. */
+    public function assertScope(?Scope $granted, Scope $required): void
+    {
+        if (!$this->scopeSatisfies($granted, $required)) {
+            throw new OAuth2Error(ErrorCode::InsufficientScope, 'insufficient scope', extensions: ['requiredScope' => (string) $required]);
+        }
+    }
+
+    /**
+     * Check scope first, then organization, account roles, organization roles and permissions.
+     * @param AuthenticatedContext<TClient,TUser> $context
+     */
+    public function assertAuthorized(AuthenticatedContext $context, RequireConditions $conditions): void
+    {
+        if ($conditions->scope !== null) {
+            $this->assertScope($context->token->scope, $conditions->scope);
+        }
+        $failure = $context->authorization->unmet($conditions);
+        if ($failure !== null) {
+            throw new OAuth2Error(ErrorCode::InsufficientPermissions, $failure->description());
         }
     }
 
@@ -105,8 +144,8 @@ final readonly class ResourceServer implements MiddlewareInterface
                 throw new OAuth2Error(ErrorCode::InvalidDpopProof, resourceChallenge: true);
             }
         }
-        if ($this->requiredScope !== null && !$this->requiredScope->satisfiedBy($token->scope, $this->satisfies)) {
-            throw new OAuth2Error(ErrorCode::InsufficientScope, extensions: ['requiredScope' => (string) $this->requiredScope]);
+        if ($this->requiredScope !== null) {
+            $this->assertScope($token->scope, $this->requiredScope);
         }
         return new AuthenticatedContext($token);
     }
@@ -170,8 +209,9 @@ final readonly class ResourceServer implements MiddlewareInterface
                     $value .= ', error_description="' . $description . '"';
                 }
             }
-            if ($error->error === ErrorCode::InsufficientScope && (string) $this->requiredScope !== '') {
-                $value .= ', scope="' . (string) $this->requiredScope . '"';
+            $scope = $error->extensions()->requiredScope ?? (string) $this->requiredScope;
+            if ($error->error === ErrorCode::InsufficientScope && is_string($scope) && preg_match('/^[\x20-\x21\x23-\x5b\x5d-\x7e]+$/D', $scope) === 1) {
+                $value .= ', scope="' . $scope . '"';
             }
             $parts[] = $value;
         }

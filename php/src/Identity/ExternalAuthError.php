@@ -7,6 +7,8 @@ namespace Udibo\OAuth2\Identity;
 /** A classified provider failure with no raw upstream text or credentials. */
 final class ExternalAuthError extends \RuntimeException
 {
+    private const MAX_CHARS = 200;
+
     /** Mark responses that originated at the remote provider. */
     public function __construct(
         /** Provider configuration identifier. */
@@ -30,6 +32,6 @@ final class ExternalAuthError extends \RuntimeException
     private static function safe(string $text): string
     {
         $clean = preg_replace('/\p{Cc}+/u', ' ', $text) ?? '';
-        return mb_substr(trim($clean), 0, 200, 'UTF-8');
+        return mb_substr(trim($clean), 0, self::MAX_CHARS, 'UTF-8');
     }
 }

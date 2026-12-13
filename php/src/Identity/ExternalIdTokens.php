@@ -13,6 +13,10 @@ use Udibo\OAuth2\Store\Database;
 /** @internal Signature verification and key rotation shared by external OpenID providers. */
 final class ExternalIdTokens
 {
+    private const COOLDOWN_MS = 30000;
+
+    private const TTL_MS = 3600000;
+
     private ?string $slot = null;
     private ?string $snapshot = null;
     public function __construct(private readonly string $provider, private readonly string $clientId, private readonly ExternalHttp $http, private readonly ClockInterface $clock, private readonly int $tolerance, private readonly AzpPolicy $azp, private readonly ?CacheInterface $cache = null)
@@ -30,7 +34,7 @@ final class ExternalIdTokens
     {
         $this->slot = $slot;
         $this->snapshot = json_encode(['fetched' => $fetched,'attempt' => $attempt,'keys' => $keys], JSON_THROW_ON_ERROR);
-        $this->cache?->set($slot, $this->snapshot, 3600);
+        $this->cache?->set($slot, $this->snapshot, intdiv(self::TTL_MS, 1000));
     }
     /** @param list<\stdClass> $keys */
     private function check(array $keys, ?string $kid, string $alg, #[\SensitiveParameter] Secret $jwt, \DateTimeImmutable $now): ?\stdClass
@@ -98,7 +102,7 @@ final class ExternalIdTokens
             if (!$doc instanceof \stdClass || !is_int($doc->fetched ?? null) || !is_int($doc->attempt ?? null)) {
                 $this->fail();
             }
-            if ($doc->fetched <= $ms && $ms - $doc->fetched < 3600000) {
+            if ($doc->fetched <= $ms && $ms - $doc->fetched < self::TTL_MS) {
                 $keys = $this->keys($doc->keys ?? null);
                 $fetched = $doc->fetched;
                 $claims = $this->check($keys, $kid, $header->alg, $jwt, $now);
@@ -106,12 +110,12 @@ final class ExternalIdTokens
                     return $claims;
                 }
             }
-            if ($ms - $doc->attempt < 30000) {
+            if ($ms - $doc->attempt < self::COOLDOWN_MS) {
                 $this->fail();
             }
         }
         $this->save($slot, $fetched, $ms, $keys);
-        $jwks = $this->http->json($url, limit: 262144);
+        $jwks = $this->http->json($url, limit: \Udibo\OAuth2\Client\ClientHttp::MAX_KEY_SET_BYTES);
         if (!$jwks instanceof \stdClass) {
             $this->fail();
         }

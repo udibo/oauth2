@@ -14,7 +14,11 @@ final class MailAdapterTest extends TestCase
     {
         $tokens = new TokenFlowService(new MemoryTokenFlowStore(), new ManualClock(new DateTimeImmutable()));
         $secret = new Secret('sensitive');
-        foreach ([fn() => new IdentityTtl(0),fn() => $tokens->create('demo', 'u', 0),fn() => DeliveryUrl::forPurpose('https://name@host.test', TokenPurpose::PasswordReset, $secret)] as $invalid) {
+        self::assertSame('https://app.example/app/verify?code=t', DeliveryUrl::buildTokenUrl('https://app.example/app/', 'verify', new Secret('t'), 'code')->expose());
+        $url = DeliveryUrl::buildTokenUrl('https://rp.test/base', '/go?ui.tag=a&key=x&ui.tag=b&key=y#done', $secret, 'key');
+        self::assertSame('https://rp.test/go?ui.tag=a&key=sensitive&ui.tag=b#done', $url->expose());
+        self::assertSame(Secret::PLACEHOLDER, (string) $url);
+        foreach ([fn() => DeliveryUrl::buildTokenUrl('https://rp.test', 'https://outside.test', $secret),fn() => DeliveryUrl::buildTokenUrl('https://rp.test', '//outside.test/', $secret),fn() => new IdentityTtl(0),fn() => $tokens->create('demo', 'u', 0),fn() => DeliveryUrl::forPurpose('https://name@host.test', TokenPurpose::PasswordReset, $secret)] as $invalid) {
             try {
                 $invalid();
                 self::fail('Expected invalid configuration');

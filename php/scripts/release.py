@@ -62,7 +62,7 @@ def shipped(path: str) -> bool:
         return relative.startswith(("src/", "examples/")) or relative in {
             "composer.json", "README.md", "LICENSE"
         }
-    return path.startswith(("php/src/", "php/schema/", "php/bin/")) or path in {
+    return path.startswith(("php/src/", "php/schema/", "php/resources/", "php/bin/")) or path in {
         "php/composer.json",
         "php/README.md",
         "php/LICENSE",

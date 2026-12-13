@@ -14,20 +14,14 @@ final readonly class BffProxy
     /** Request headers forwarded in addition to the server's bearer credential. */
     public const DEFAULT_FORWARD_HEADERS = ['accept','accept-language','content-language','content-type','if-match','if-modified-since','if-none-match','if-unmodified-since','range','user-agent','baggage','traceparent','tracestate','x-request-id'];
     private const HOP = ['connection','keep-alive','proxy-authenticate','proxy-authorization','te','trailer','transfer-encoding','upgrade','content-length'];
-    private string $base;
-    private string $path;
-    private string $origin;
+    private ProxyTarget $target;
     /** @param list<string> $forwardHeaders Replace the default request allowlist. Credentials and forwarding headers stay blocked. */
     public function __construct(private ClientHttp $http, string $upstream, private string $prefix = '/api', private array $forwardHeaders = self::DEFAULT_FORWARD_HEADERS)
     {
-        $this->base = rtrim(ClientHttp::endpoint($upstream), '/');
-        $path = parse_url($this->base, PHP_URL_PATH);
-        $this->path = is_string($path) ? $path : '';
-        $this->origin = substr($this->base, 0, strlen($this->base) - strlen($this->path));
-        if (str_contains($upstream, '?') || !str_starts_with($prefix, '/') || str_starts_with($prefix, '//') || str_ends_with($prefix, '/') || strpbrk($prefix, "?#\\") !== false) {
+        $this->target = new ProxyTarget($upstream);
+        if (!str_starts_with($prefix, '/') || str_starts_with($prefix, '//') || str_ends_with($prefix, '/') || strpbrk($prefix, "?#\\") !== false) {
             throw new \InvalidArgumentException('Expected a fixed upstream and path prefix');
         }
-        ProxyTarget::checkPath($this->path);
         ProxyTarget::checkPath($prefix);
     }
     /** Whether a path belongs to this mount. */
@@ -48,13 +42,10 @@ final readonly class BffProxy
             throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
         try {
-            ProxyTarget::checkPath($path);
+            $url = $this->target->resolve('https://inbound.invalid' . $path . '?' . $request->getUri()->getQuery(), $this->prefix);
         } catch (\InvalidArgumentException) {
             throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
-        $query = $request->getUri()->getQuery();
-        $suffix = substr($path, strlen($this->prefix));
-        $url = $this->base . ($suffix === '' ? '/' : $suffix) . ($query === '' ? '' : '?' . $query);
         $out = $this->http->request($request->getMethod(), $url)->withBody($request->getBody());
         $blocked = [...self::HOP,...self::named($request),'authorization','cookie','cookie2','accept-encoding','host','forwarded','dpop',strtolower($csrfHeader)];
         foreach ($this->forwardHeaders as $name) {
@@ -95,17 +86,17 @@ final readonly class BffProxy
         if ($value === '' || str_starts_with($value, '//') || preg_match('/[\x00-\x20\x7f\\\\]/', $value) !== 0) {
             return null;
         }
-        if (str_starts_with($value, $this->origin . '/')) {
-            $value = substr($value, strlen($this->origin));
+        if (str_starts_with($value, $this->target->origin . '/')) {
+            $value = substr($value, strlen($this->target->origin));
         } elseif (!str_starts_with($value, '/')) {
             if (preg_match('/^[a-z][a-z0-9+.-]*:/i', $value) !== 0) {
                 return null;
             }
-            $current = explode('?', substr($url, strlen($this->origin)), 2)[0];
+            $current = explode('?', substr($url, strlen($this->target->origin)), 2)[0];
             $value = (str_starts_with($value, '?') || str_starts_with($value, '#') ? $current : substr($current, 0, (int) strrpos($current, '/') + 1)) . $value;
         }
         $target = substr($value, 0, strcspn($value, '?#'));
-        if ($target !== $this->path && !str_starts_with($target, $this->path . '/')) {
+        if ($target !== $this->target->path && !str_starts_with($target, $this->target->path . '/')) {
             return null;
         }
         try {
@@ -113,6 +104,6 @@ final readonly class BffProxy
         } catch (\InvalidArgumentException) {
             return null;
         }
-        return $this->prefix . substr($value, strlen($this->path));
+        return $this->prefix . substr($value, strlen($this->target->path));
     }
 }

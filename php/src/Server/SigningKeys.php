@@ -33,6 +33,9 @@ final readonly class SigningKeys
             }
             $kid = $input->kid ?? \Udibo\OAuth2\Crypto\Jwk::thumbprint($input);
             $alg = $input->alg ?? (($input->kty ?? null) === 'RSA' ? 'RS256' : 'ES256');
+            if ($signer === null && is_string($kid) && isset($seen[$kid])) {
+                continue;
+            }
             if (!is_string($kid) || $kid === '' || isset($seen[$kid]) || !is_string($alg)) {
                 throw new \InvalidArgumentException('Each key needs a distinct kid and algorithm');
             }

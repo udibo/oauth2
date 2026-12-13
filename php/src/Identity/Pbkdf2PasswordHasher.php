@@ -24,13 +24,22 @@ final readonly class Pbkdf2PasswordHasher implements PasswordHasherInterface
             throw new \InvalidArgumentException('Invalid PBKDF2 iterations');
         }
     }
+    /** Generate a lowercase hexadecimal salt using this hasher's secure random source. */
+    public function generateSalt(int $length = 16): string
+    {
+        if ($length < 1 || $length > 65536) {
+            throw new \InvalidArgumentException('Expected between 1 and 65536 salt bytes');
+        }
+        return bin2hex($this->random->getBytes($length));
+    }
+
     /** Derive a credential with explicit parameters. */
     public function hash(#[\SensitiveParameter] Secret $password): PasswordCredential
     {
         if ($password->expose() === '') {
             throw new \InvalidArgumentException('Empty password');
         }
-        $salt = bin2hex($this->random->getBytes(16));
+        $salt = $this->generateSalt();
         return new PasswordCredential(Password::pbkdf2($password, $salt, $this->iterations), $salt, new PasswordHashParams(self::ALGORITHM, $this->iterations));
     }
     /** Accept historical records without parameters at their original work factor. */

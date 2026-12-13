@@ -4,20 +4,20 @@ declare(strict_types=1);
 
 namespace Udibo\OAuth2\Bff;
 
-use Udibo\OAuth2\Crypto\Jwk;
+use Udibo\OAuth2\SealKey;
 use Udibo\OAuth2\Secret;
 
 /** @internal Purpose-separated keys. Only the first key seals new cookies. */
 final readonly class CookieCipher
 {
-    /** @var non-empty-list<Secret> */
+    /** @var non-empty-list<SealKey> */
     private array $keys;
-    private \Random\Randomizer $random;
     /** @param Secret|array<array-key,Secret> $keys */
     public function __construct(#[\SensitiveParameter] Secret|array $keys, string $purpose, string $context, \Random\CryptoSafeEngine $engine)
     {
-        $secrets = $keys instanceof Secret ? [$keys] : $keys;
-        if ($context === '' || $secrets === [] || !array_is_list($secrets)) {
+        $secrets = $keys instanceof Secret ? self::keyList($keys) : $keys;
+        $info = "udibo:oauth2:bff:$purpose-cookie:v1:context:$context";
+        if (!mb_check_encoding($context, 'UTF-8') || strlen($info) > 1024 || $context === '' || $secrets === [] || !array_is_list($secrets)) {
             throw new \InvalidArgumentException('Supply a cookie key and application context');
         }
         $derived = [];
@@ -25,30 +25,31 @@ final readonly class CookieCipher
             if (strlen($secret->expose()) < 16) {
                 throw new \InvalidArgumentException('Cookie secrets require at least 16 bytes');
             }
-            $derived[] = new Secret(hash_hkdf('sha256', $secret->expose(), 32, "udibo-bff/v1/$purpose/" . $context));
+            $derived[] = new SealKey($secret, $info, new \Random\Randomizer($engine));
         }
         $this->keys = $derived;
-        $this->random = new \Random\Randomizer($engine);
     }
+
+    /** @return list<Secret> Keep credential wrappers intact through key rotation. */
+    private static function keyList(#[\SensitiveParameter] Secret ...$keys): array
+    {
+        return array_values($keys);
+    }
+
     public function seal(#[\SensitiveParameter] Secret $document): Secret
     {
-        $nonce = $this->random->getBytes(24);
-        return new Secret(Jwk::encode($nonce . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt($document->expose(), '', $nonce, $this->keys[0]->expose())));
+        return new Secret($this->keys[0]->seal($document->expose()));
     }
-    public function open(#[\SensitiveParameter] string $cookie): ?Secret
+
+    public function open(#[\SensitiveParameter] string $cookie): ?\stdClass
     {
-        if (strlen($cookie) > 3800 || strlen($cookie) < 54) {
-            return null;
-        }
-        try {
-            $bytes = Jwk::decode($cookie);
-        } catch (\InvalidArgumentException) {
+        if (strlen($cookie) > 3800 || strlen($cookie) < 38) {
             return null;
         }
         foreach ($this->keys as $key) {
-            $document = sodium_crypto_aead_xchacha20poly1305_ietf_decrypt(substr($bytes, 24), '', substr($bytes, 0, 24), $key->expose());
-            if ($document !== false) {
-                return new Secret($document);
+            $document = $key->unsealJson($cookie);
+            if ($document instanceof \stdClass) {
+                return $document;
             }
         }
         return null;

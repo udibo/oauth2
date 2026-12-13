@@ -11,7 +11,22 @@ use Udibo\OAuth2\Crypto\{Jwk, VerificationKey};
 /** @internal Validate an ID token using only the configured issuer's public key set. */
 final readonly class IdTokenVerifier
 {
+    private const MAX_SID_UNITS = 512;
+    private const CLOCK_TOLERANCE_SECONDS = 120;
+
     public function __construct(private ClientHttp $http, private ClockInterface $clock, private string $issuer, private string $clientId, private ?\Psr\SimpleCache\CacheInterface $cache = null) {}
+
+    /** @param list<string>|null $algorithms
+     * @return array{\stdClass,non-empty-string}
+     */
+    public function claims(#[\SensitiveParameter] Secret $token, string $jwksUri, ?array $algorithms): array
+    {
+        $claims = $this->verified($token, $jwksUri, $algorithms, false);
+        if (!is_string($claims->sub ?? null) || $claims->sub === '') {
+            throw new \UnexpectedValueException('Missing ID token subject');
+        }
+        return [$claims,$claims->sub];
+    }
 
     /** @param list<string>|null $algorithms */
     public function subject(#[\SensitiveParameter] Secret $token, string $jwksUri, ?string $expected, ?array $algorithms): string
@@ -25,12 +40,12 @@ final readonly class IdTokenVerifier
      */
     public function identity(#[\SensitiveParameter] Secret $token, string $jwksUri, ?string $expected, ?array $algorithms): array
     {
-        $claims = $this->verified($token, $jwksUri, $algorithms, false);
-        if (!is_string($claims->sub ?? null) || $claims->sub === '' || ($expected !== null && $claims->sub !== $expected)) {
+        [$claims,$subject] = $this->claims($token, $jwksUri, $algorithms);
+        if ($expected !== null && $subject !== $expected) {
             throw new \UnexpectedValueException('ID token subject mismatch');
         }
         $sid = $claims->sid ?? null;
-        return [$claims->sub,is_string($sid) && $sid !== '' && strlen(mb_convert_encoding($sid, 'UTF-16LE', 'UTF-8')) <= 1024 ? new Secret($sid) : null];
+        return [$subject,is_string($sid) && $sid !== '' && strlen(mb_convert_encoding($sid, 'UTF-16LE', 'UTF-8')) <= 2 * self::MAX_SID_UNITS ? new Secret($sid) : null];
     }
 
     /** @param list<string>|null $algorithms */
@@ -49,7 +64,7 @@ final readonly class IdTokenVerifier
             return $subject;
         }
         $key = hash('sha256', json_encode(['oidc-logout',$this->issuer,$this->clientId,$claims->jti], JSON_THROW_ON_ERROR));
-        if ($claims->exp > intdiv(PHP_INT_MAX, 1000) - 120 || !$replay->spend($key, new \DateTimeImmutable('@' . ($claims->exp + 120)))) {
+        if ($claims->exp > intdiv(PHP_INT_MAX, 1000) - self::CLOCK_TOLERANCE_SECONDS || !$replay->spend($key, new \DateTimeImmutable('@' . ($claims->exp + self::CLOCK_TOLERANCE_SECONDS)))) {
             throw new \UnexpectedValueException('Logout claim unavailable');
         }
         return $subject;
@@ -93,11 +108,11 @@ final readonly class IdTokenVerifier
     private function check(#[\SensitiveParameter] Secret $token, \stdClass $header, array $keys, bool $logout, ?string $slot): ?\stdClass
     {
         $instant = $this->clock->now();
-        $verificationClock = new class ($instant) implements ClockInterface {
+        $verificationClock = new class ($instant->modify('-' . self::CLOCK_TOLERANCE_SECONDS . ' seconds')) implements ClockInterface {
             public function __construct(private readonly \DateTimeImmutable $now) {}
             public function now(): \DateTimeImmutable
             {
-                return $this->now->modify('-120 seconds');
+                return $this->now;
             }
         };
         foreach ($keys as $jwk) {
@@ -128,9 +143,9 @@ final readonly class IdTokenVerifier
         if (($claims->iss ?? null) !== $this->issuer
             || !in_array($this->clientId, $aud, true) || count(array_filter($aud, 'is_string')) !== count($aud)
             || (!$logout && (count($aud) > 1 || property_exists($claims, 'azp')) && ($claims->azp ?? null) !== $this->clientId)
-            || !is_int($claims->iat ?? null) || $claims->iat > $now + 120
-            || (property_exists($claims, 'nbf') && (!is_int($claims->nbf) || $claims->nbf > $now + 120))
-            || Expiry::jwt($claims->exp ?? null, $now, skewSeconds: 120)) {
+            || !is_int($claims->iat ?? null) || $claims->iat > $now + self::CLOCK_TOLERANCE_SECONDS
+            || (property_exists($claims, 'nbf') && (!is_int($claims->nbf) || $claims->nbf > $now + self::CLOCK_TOLERANCE_SECONDS))
+            || Expiry::jwt($claims->exp ?? null, $now, skewSeconds: self::CLOCK_TOLERANCE_SECONDS)) {
             throw new \UnexpectedValueException('ID token claim mismatch');
         }
     }
