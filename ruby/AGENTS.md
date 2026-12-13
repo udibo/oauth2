@@ -44,3 +44,7 @@ in the runner's outbox. Never use it with real accounts.
 Run `bundle exec ruby test/passkey_test.rb` for passkey ceremony vectors,
 CBOR boundaries, configuration and the challenge and credential contracts.
 The shared passkey scenarios run with the other identity areas.
+
+The identity suite includes external sign-in. Use the full runner without
+filters for sign-off. Its fake providers run on loopback. Never point the
+harness at a real account or use real provider keys.

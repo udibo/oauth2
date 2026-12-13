@@ -142,3 +142,17 @@ in VECTORS.md until all its rules run.
 
 Run the identity harness for passkeys as well as the account areas above.
 External providers remain pending.
+
+### External sign-in
+
+| Decision | Reason |
+| --- | --- |
+| ExternalAuthFlow selects a connector by provider name | Applications can use discovery, supply a generic OAuth profile mapper, or select a built-in provider without adapting the HTTP or storage API. |
+| Wrap the browser URL and serialized transient in Secret | The URL contains state. The transient contains the PKCE verifier and nonce, so only the application should persist it and release it to the initiating session. |
+| Keep error messages fixed and inspect the outer error code | No provider text or credential enters the operator message. |
+| Share discovery loads and serialize key refreshes per connector | Overlapping callbacks reuse one fetch. Unknown key IDs and failed loads cannot force another fetch within thirty seconds. |
+| Preserve the signed email and verification pair unless UserInfo supplies an address | A new address requires its own verification flag. UserInfo cannot replace signed protocol claims and must name the same subject. |
+| Generate Apple client secrets from a P-256 PEM through OpenSSL | Signing uses the injected clock. A signed Apple ID token is required even when no access token accompanies it. |
+
+The identity runner now checks all 44 operations without an area filter.
+The test HTTP adapter forwards only to the runner's configured loopback fakes.

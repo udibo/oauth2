@@ -3,6 +3,14 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
+  ["ExternalAuthError", "Udibo::OAuth2::Identity::ExternalError"],
+  ["ExternalAuthFlow", "Udibo::OAuth2::Identity::ExternalAuthFlow"],
+  ["oidcProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
+  ["githubProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
+  ["googleProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
+  ["appleProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
+  ["discordProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
+  ["oauth2Provider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
   ["PasskeyService", "Udibo::OAuth2::Identity::PasskeyService"],
   ["MemoryPasskeyStore", "Udibo::OAuth2::Identity::MemoryPasskeyStore"],
   ["MemoryPasskeyChallengeStore", "Udibo::OAuth2::Identity::MemoryPasskeyChallengeStore"],
