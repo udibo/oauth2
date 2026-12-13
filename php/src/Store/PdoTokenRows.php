@@ -168,4 +168,48 @@ final readonly class PdoTokenRows implements TokenRowsInterface
         }
         return false;
     }
+
+    public function device(string $hash, bool $byUserCode): ?StoredDevice
+    {
+        Database::driver($this->db, 'udibo_devices');
+        $column = $byUserCode ? 'user_hash' : 'device_hash';
+        $lock = $this->db->inTransaction() && $this->driver !== 'sqlite' ? ' FOR UPDATE' : '';
+        $query = $this->db->prepare("SELECT device_hash, user_hash, payload FROM udibo_devices WHERE $column = ?$lock");
+        $query->execute([$hash]);
+        $row = $query->fetch(\PDO::FETCH_NUM);
+        if ($row === false) {
+            return null;
+        }
+        if (!is_string($row[0]) || !is_string($row[1]) || !is_string($row[2]) || $row[$byUserCode ? 1 : 0] !== $hash) {
+            throw new \UnexpectedValueException('Invalid device authorization row');
+        }
+        return StoredDevice::decode($row[2], $row[0], $row[1]);
+    }
+
+    public function saveDevice(StoredDevice $device, bool $update = false): void
+    {
+        Database::driver($this->db, 'udibo_devices');
+        $statement = $this->db->prepare($update
+            ? 'UPDATE udibo_devices SET payload = ? WHERE device_hash = ? AND user_hash = ?'
+            : 'INSERT INTO udibo_devices (payload, device_hash, user_hash) VALUES (?,?,?)');
+        $payload = $device->encode();
+        $statement->execute([$payload, $device->deviceHash, $device->userHash]);
+        if ($statement->rowCount() !== 1 && (!$update || $this->device($device->deviceHash, false)?->encode() !== $payload)) {
+            throw new \RuntimeException('Device authorization was not persisted');
+        }
+    }
+
+    public function claimDevice(string $hash, bool $byUserCode): bool
+    {
+        $record = $this->device($hash, $byUserCode);
+        if ($record === null) {
+            return false;
+        }
+        $statement = $this->db->prepare('DELETE FROM udibo_devices WHERE device_hash = ? AND user_hash = ?');
+        $statement->execute([$record->deviceHash, $record->userHash]);
+        if ($statement->rowCount() !== 1) {
+            throw new \RuntimeException('Device authorization was not claimed');
+        }
+        return true;
+    }
 }

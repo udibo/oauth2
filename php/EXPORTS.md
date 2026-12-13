@@ -176,7 +176,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `CodeExchange` | `Store\Exchanged or Store\Claimed or Store\Refused` |
 | `@udibo/oauth2/server/authorization` | `defaultTokenPolicy` | `DefaultTokenPolicy` |
 | `@udibo/oauth2/server/authorization` | `DefaultTokenPolicyOptions` | `DefaultTokenPolicy::__construct` |
-| `@udibo/oauth2/server/authorization` | `DeviceCodeTokenStore` | Pending |
+| `@udibo/oauth2/server/authorization` | `DeviceCodeTokenStore` | `Store\DeviceCodeTokenStoreInterface` |
 | `@udibo/oauth2/server/authorization` | `opaqueTokenGenerator` | `OpaqueTokenGenerator` |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | `RefreshTokenRequest` |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | `Store\RefreshTokenStoreInterface` |
@@ -192,16 +192,16 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaultsOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | `Store\AuthorizationCodeServiceInterface` |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | Pending |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | Pending |
-| `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | Pending |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | `DeviceAuthorizationKey` |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | `Store\DeviceAuthorizationServiceInterface` |
+| `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | `DeviceAuthorization::key` |
 | `@udibo/oauth2/server/authorization` | `UserService` | `Store\UserServiceInterface` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCode` | `AuthorizationCode` |
 | `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | Pending |
 | `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | Pending |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | Pending |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | `DeviceAuthorization` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | Pending |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | Pending |
 | `@udibo/oauth2/server/authorization` | `ErrorResponse` | Pending |
@@ -724,8 +724,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing` | `MemoryAuthorizationCodeServiceOptions` | `Store\ReferenceTokenStore::authorizationCodes` |
 | `@udibo/oauth2/testing` | `MemoryClientService` | `Store\MemoryClientService` |
 | `@udibo/oauth2/testing` | `MemoryClientServiceOptions` | `Store\MemoryClientService::__construct` |
-| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationService` | Pending |
-| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationServiceOptions` | Pending |
+| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationService` | `Store\ReferenceTokenStore::devices` |
+| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationServiceOptions` | `Store\ReferenceTokenStore::devices` |
 | `@udibo/oauth2/testing` | `MemoryTokenStore` | `Store\MemoryTokenStore` |
 | `@udibo/oauth2/testing` | `MemoryTokenStoreOptions` | `Store\MemoryTokenStore::__construct` |
 | `@udibo/oauth2/testing` | `MemoryUserService` | `Store\MemoryUserService` |
@@ -786,14 +786,14 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeBarriers` | Pending |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | Pending |
-| `@udibo/oauth2/testing/contract` | `runDeviceCodeExchangeContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runDeviceCodeExchangeContractTests` | `Testing\Contract\DeviceCodeExchangeContract` |
 | `@udibo/oauth2/testing/contract` | `runTokenReaderContractTests` | `Testing\Contract\TokenReaderContract` |
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `AuthorizationCodeServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | `Testing\Contract\AuthorizationCodeServiceContract` |
 | `@udibo/oauth2/testing/contract` | `DeviceAuthorizationServiceContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runDeviceAuthorizationServiceContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runDeviceAuthorizationServiceContractTests` | `Testing\Contract\DeviceAuthorizationServiceContract` |
 | `@udibo/oauth2/testing/contract` | `MfaStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runMfaStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `PasskeyChallengeStoreContractOptions` | Pending |
