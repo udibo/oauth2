@@ -519,3 +519,23 @@ override Udibo.OAuth2.Testing.Contracts.OtpFixture.ToString() -> string!
 static Udibo.OAuth2.Testing.Contracts.OtpContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.OtpFixture!>!>! create, bool oneActiveCode = false) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.OtpFixture.operator !=(Udibo.OAuth2.Testing.Contracts.OtpFixture? left, Udibo.OAuth2.Testing.Contracts.OtpFixture? right) -> bool
 static Udibo.OAuth2.Testing.Contracts.OtpFixture.operator ==(Udibo.OAuth2.Testing.Contracts.OtpFixture? left, Udibo.OAuth2.Testing.Contracts.OtpFixture? right) -> bool
+Udibo.OAuth2.Testing.Contracts.MfaContracts
+Udibo.OAuth2.Testing.Contracts.MfaFixture
+Udibo.OAuth2.Testing.Contracts.MfaFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.MfaFixture!
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Deconstruct(out Udibo.OAuth2.Identity.IMfaStore! Store, out string! Subject, out string! OtherSubject, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Equals(Udibo.OAuth2.Testing.Contracts.MfaFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.MfaFixture.MfaFixture(Udibo.OAuth2.Identity.IMfaStore! Store, string! Subject = "user-1", string! OtherSubject = "user-2", System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.OtherSubject.get -> string!
+Udibo.OAuth2.Testing.Contracts.MfaFixture.OtherSubject.init -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Store.get -> Udibo.OAuth2.Identity.IMfaStore!
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Store.init -> void
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Subject.get -> string!
+Udibo.OAuth2.Testing.Contracts.MfaFixture.Subject.init -> void
+override Udibo.OAuth2.Testing.Contracts.MfaFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.MfaFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.MfaFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.MfaContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.MfaFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.MfaFixture.operator !=(Udibo.OAuth2.Testing.Contracts.MfaFixture? left, Udibo.OAuth2.Testing.Contracts.MfaFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.MfaFixture.operator ==(Udibo.OAuth2.Testing.Contracts.MfaFixture? left, Udibo.OAuth2.Testing.Contracts.MfaFixture? right) -> bool
