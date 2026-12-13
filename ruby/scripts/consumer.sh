@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 dir=$(mktemp -d)
+cp -R examples "$dir/"
 http=$(bundle info udibo-http_error --path)
 for source in "$http" udibo-*; do
   (cd "$source" && gem build ./*.gemspec --output "$dir/$(basename ./*.gemspec .gemspec).gem")
@@ -40,3 +41,4 @@ GEM_PATH="$GEM_HOME:$host_paths" ruby -rudibo/oauth2/rails -e '
   abort unless Udibo::OAuth2::Rails::Railtie < Rails::Railtie
   abort unless Gem.loaded_specs.fetch("udibo-oauth2-rails").full_gem_path.start_with?(ENV.fetch("GEM_HOME"))
 '
+GEM_PATH="$GEM_HOME:$host_paths" ruby examples/test.rb
