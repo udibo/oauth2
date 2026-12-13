@@ -20,7 +20,7 @@ final readonly class ExternalHttp
         }
     }
     /** @param array<string,string> $extra */
-    public static function redirect(string $url, string $clientId, #[\SensitiveParameter] ExternalAuthorizationUrlInput $request, array $extra = [], string $separator = ' '): Secret
+    public static function redirect(string $url, string $clientId, #[\SensitiveParameter] ExternalAuthorizationUrlInput $request, array $extra = [], string $separator = ' ', bool $github = false): Secret
     {
         [$base,$search] = explode('?', $url, 2) + [1 => ''];
         $params = [];
@@ -28,8 +28,8 @@ final readonly class ExternalHttp
             $params[$key] = $value;
         }
         $params = array_replace($params, $extra, ['response_type' => 'code','client_id' => $clientId,'redirect_uri' => $request->redirectUri,'scope' => implode($separator, $request->scopes),'state' => $request->state->expose()]);
-        if ($request->nonce !== null) {
-            $params['nonce'] = $request->nonce->expose();
+        if ($github) {
+            unset($params['response_type']);
         }
         if ($request->codeVerifier !== null) {
             $params['code_challenge'] = Pkce::challenge($request->codeVerifier);
@@ -41,7 +41,7 @@ final readonly class ExternalHttp
         return new Secret($base . '?' . http_build_query($params, '', '&'));
     }
     /** @param array<string,string>|null $form */
-    public function json(string $endpoint, #[\SensitiveParameter] ?array $form = null, #[\SensitiveParameter] ?Secret $bearer = null, string $accept = 'application/json', int $limit = 65536): mixed
+    public function json(string $endpoint, #[\SensitiveParameter] ?array $form = null, #[\SensitiveParameter] ?Secret $bearer = null, string $accept = 'application/json', int $limit = 65536, bool $optional = false): mixed
     {
         try {
             $request = $this->http->request($form === null ? 'GET' : 'POST', $endpoint, $form === null ? null : http_build_query($form, '', '&'))->withHeader('Accept', $accept);
@@ -53,6 +53,9 @@ final readonly class ExternalHttp
             }
             $response = $this->http->send($request, $limit);
             if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
+                if ($optional) {
+                    return null;
+                }
                 throw new \UnexpectedValueException('Provider refused request');
             }
             $body = (string) $response->getBody();
@@ -64,9 +67,12 @@ final readonly class ExternalHttp
             throw new ExternalAuthError($this->provider, ExternalAuthErrorCode::ProviderError, true, $form === null ? "Unable to read the provider response. Check the endpoint and transport." : "Token exchange failed. Check the endpoint and application credentials.");
         }
     }
-    public function exchange(string $endpoint, #[\SensitiveParameter] ExternalProfileInput $callback, string $clientId, #[\SensitiveParameter] ?Secret $secret, string $field = 'access_token'): \stdClass
+    public function exchange(string $endpoint, #[\SensitiveParameter] ExternalProfileInput $callback, string $clientId, #[\SensitiveParameter] ?Secret $secret, string $field = 'access_token', bool $github = false): \stdClass
     {
         $body = ['grant_type' => 'authorization_code','code' => $callback->code->expose(),'redirect_uri' => $callback->redirectUri,'client_id' => $clientId];
+        if ($github) {
+            unset($body['grant_type']);
+        }
         if ($secret !== null) {
             $body['client_secret'] = $secret->expose();
         }

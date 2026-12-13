@@ -603,7 +603,7 @@ final class IdentityHarness implements LockoutStoreInterface
         $this->external = null;
         if (isset($input->external)) {
             self::options($input->external, ['provider','issuer','client_id','client_secret','scopes','max_transient_age_ms','upstream','authorization_endpoint','token_endpoint','userinfo_endpoint','require_iss','uses_pkce','scope_separator','authorization_params']);
-            if ($input->external->provider !== 'oauth2') {
+            if (!in_array($input->external->provider, ['oauth2','github','discord'], true)) {
                 throw new InvalidArgumentException('Unsupported provider');
             }
             $this->external = new ExternalFixture($input->external, $this->clock);

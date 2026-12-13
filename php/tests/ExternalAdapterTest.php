@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Udibo\OAuth2\Identity\{GithubProvider,DiscordProvider,ExternalAuthorizationUrlInput};
 use PHPUnit\Framework\TestCase;
 use Nyholm\Psr7\{Response,Factory\Psr17Factory};
 use Psr\Http\Client\ClientInterface;
@@ -60,5 +61,27 @@ final class ExternalAdapterTest extends TestCase
         }
         $error = new ExternalAuthError("label\n", ExternalAuthErrorCode::NonceMismatch, true);
         self::assertStringNotContainsString("\n", $error->getMessage());
+    }
+
+    public function testSocialProviderConfiguration(): void
+    {
+        $factory = new Psr17Factory();
+        $http = new ClientHttp($this->createStub(ClientInterface::class), $factory, $factory);
+        foreach ([fn() => new GithubProvider('id', new Secret(''), $http),fn() => DiscordProvider::create('id', new Secret(''), $http)] as $create) {
+            try {
+                $create();
+                self::fail('Expected missing client secret refusal');
+            } catch (ExternalAuthError $error) {
+                self::assertSame(ExternalAuthErrorCode::Configuration, $error->error);
+            }
+        }
+        $github = new GithubProvider('id', new Secret('key'), $http);
+        self::assertSame('GitHub', $github->displayName());
+        $subject = new ReflectionMethod(GithubProvider::class, 'subject');
+        self::assertSame('18446744073709551615', $subject->invoke(null, '18446744073709551615'));
+        foreach ([$github,DiscordProvider::create('id', new Secret('key'), $http)] as $provider) {
+            $request = new ExternalAuthorizationUrlInput('https://app.test/callback', new Secret('state'), [], nonce: new Secret('nonce-value'));
+            self::assertStringNotContainsString('nonce-value', $provider->buildAuthorizationUrl($request)->expose());
+        }
     }
 }

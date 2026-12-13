@@ -121,6 +121,8 @@ const mapping = new Map(Object.entries({
   ListableSessionService: "Identity\\ListableSessionServiceInterface",
   runRevocableSessionServiceContractTests: "Testing\\Contract\\RevocableSessionServiceContract",
   runListableSessionServiceContractTests: "Testing\\Contract\\ListableSessionServiceContract",
+  githubProvider: "Identity\\GithubProvider", GithubProviderOptions: "Identity\\GithubProvider::__construct",
+  discordProvider: "Identity\\DiscordProvider::create", DiscordProviderOptions: "Identity\\DiscordProvider::create",
   ExternalAuthError: "Identity\\ExternalAuthError",
   ExternalAuthErrorCode: "Identity\\ExternalAuthErrorCode",
   ExternalAuthorizationUrlInput: "Identity\\ExternalAuthorizationUrlInput",

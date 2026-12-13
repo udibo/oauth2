@@ -6,7 +6,7 @@ use Nyholm\Psr7\{Factory\Psr17Factory,Uri};
 use Psr\Http\Message\{RequestInterface,ResponseInterface};
 use Udibo\OAuth2\{Secret,Text};
 use Udibo\OAuth2\Client\{ClientHttp,NetworkGuardInterface};
-use Udibo\OAuth2\Identity\{ExternalAuthFlow,ExternalProviderInterface,OAuth2Provider,OAuth2ProfileMapping,StoredExternalAuthTransient};
+use Udibo\OAuth2\Identity\{GithubProvider,DiscordProvider,ExternalAuthFlow,ExternalProviderInterface,OAuth2Provider,OAuth2ProfileMapping,StoredExternalAuthTransient};
 use Udibo\OAuth2\Store\Database;
 
 /** Route virtual HTTPS hosts exclusively to the runner's ephemeral loopback servers. */
@@ -37,6 +37,12 @@ final class ExternalFixture implements NetworkGuardInterface
         $factory = new Psr17Factory();
         $http = new ClientHttp($this, $factory, $factory);
         $secret = new Secret($c->client_secret ?? '');
+        if ($c->provider === 'github') {
+            return new GithubProvider($c->client_id, $secret, $http, ...(isset($c->scopes) ? [$c->scopes] : []));
+        }
+        if ($c->provider === 'discord') {
+            return DiscordProvider::create($c->client_id, $secret, $http, ...(isset($c->scopes) ? [$c->scopes] : []));
+        }
         if ($c->provider !== 'oauth2') {
             throw new LogicException('Unsupported provider');
         }
