@@ -39,6 +39,8 @@ internal sealed partial class IdentityControl
             {
                 var provider = Text(config["provider"]) switch
                 {
+                    "github" => ExternalProviders.GitHub(Social(config, upstreamClient)),
+                    "discord" => ExternalProviders.Discord(Social(config, upstreamClient)),
                     "oauth2" => Generic(config, upstreamClient),
                     _ => throw new FormatException()
                 };
@@ -48,6 +50,11 @@ internal sealed partial class IdentityControl
             catch { Close(); throw; }
         }
 #pragma warning restore CA2000
+        private SocialProviderOptions Social(JsonObject config, HttpClient http)
+        {
+            Check(config, "provider", "upstream", "client_id", "client_secret", "scopes", "max_transient_age_ms");
+            return new() { ClientId = Text(config["client_id"]), ClientSecret = new(Text(config["client_secret"])), Scopes = ReadScopes(config["scopes"]), HttpClient = http, Clock = clock };
+        }
         private OAuth2Provider Generic(JsonObject config, HttpClient http)
         {
             Check(config, "upstream", "provider", "client_id", "client_secret", "authorization_endpoint", "token_endpoint", "userinfo_endpoint", "issuer", "require_iss", "uses_pkce", "scopes", "scope_separator", "authorization_params", "max_transient_age_ms");

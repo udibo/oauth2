@@ -1023,3 +1023,25 @@ static Udibo.OAuth2.Identity.OAuth2ProviderOptions.operator !=(Udibo.OAuth2.Iden
 static Udibo.OAuth2.Identity.OAuth2ProviderOptions.operator ==(Udibo.OAuth2.Identity.OAuth2ProviderOptions? left, Udibo.OAuth2.Identity.OAuth2ProviderOptions? right) -> bool
 static Udibo.OAuth2.Identity.StoredExternalAuthTransient.FromJson(System.Text.Json.Nodes.JsonObject! document) -> Udibo.OAuth2.Identity.StoredExternalAuthTransient!
 virtual Udibo.OAuth2.Identity.OAuth2ProfileMapper.Invoke(System.Text.Json.Nodes.JsonObject! profile, Udibo.OAuth2.Identity.OAuth2TokenResult! tokens) -> Udibo.OAuth2.Identity.OAuth2ProfileMapping!
+Udibo.OAuth2.Identity.ExternalProviders
+Udibo.OAuth2.Identity.SocialProviderOptions
+Udibo.OAuth2.Identity.SocialProviderOptions.<Clone>$() -> Udibo.OAuth2.Identity.SocialProviderOptions!
+Udibo.OAuth2.Identity.SocialProviderOptions.ClientId.get -> string!
+Udibo.OAuth2.Identity.SocialProviderOptions.ClientId.init -> void
+Udibo.OAuth2.Identity.SocialProviderOptions.ClientSecret.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.SocialProviderOptions.ClientSecret.init -> void
+Udibo.OAuth2.Identity.SocialProviderOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Identity.SocialProviderOptions.Clock.init -> void
+Udibo.OAuth2.Identity.SocialProviderOptions.Equals(Udibo.OAuth2.Identity.SocialProviderOptions? other) -> bool
+Udibo.OAuth2.Identity.SocialProviderOptions.HttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.Identity.SocialProviderOptions.HttpClient.init -> void
+Udibo.OAuth2.Identity.SocialProviderOptions.Scopes.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.Identity.SocialProviderOptions.Scopes.init -> void
+Udibo.OAuth2.Identity.SocialProviderOptions.SocialProviderOptions() -> void
+override Udibo.OAuth2.Identity.SocialProviderOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.SocialProviderOptions.GetHashCode() -> int
+override Udibo.OAuth2.Identity.SocialProviderOptions.ToString() -> string!
+static Udibo.OAuth2.Identity.ExternalProviders.Discord(Udibo.OAuth2.Identity.SocialProviderOptions! options) -> Udibo.OAuth2.Identity.OAuth2Provider!
+static Udibo.OAuth2.Identity.ExternalProviders.GitHub(Udibo.OAuth2.Identity.SocialProviderOptions! options) -> Udibo.OAuth2.Identity.IExternalProvider!
+static Udibo.OAuth2.Identity.SocialProviderOptions.operator !=(Udibo.OAuth2.Identity.SocialProviderOptions? left, Udibo.OAuth2.Identity.SocialProviderOptions? right) -> bool
+static Udibo.OAuth2.Identity.SocialProviderOptions.operator ==(Udibo.OAuth2.Identity.SocialProviderOptions? left, Udibo.OAuth2.Identity.SocialProviderOptions? right) -> bool

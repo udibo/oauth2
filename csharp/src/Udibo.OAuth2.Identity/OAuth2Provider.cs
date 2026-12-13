@@ -84,21 +84,28 @@ internal static class ProviderHttp
     {
         if (actual is null ? required : actual != expected) throw new ExternalAuthException(id, ExternalAuthErrorCode.InvalidCallback);
     }
-    internal static async Task<JsonNode> ReadAsync(HttpClient http, TimeProvider clock, string id, HttpRequestMessage request, CancellationToken ct)
+    internal static async Task<JsonNode> ReadAsync(HttpClient http, TimeProvider clock, string id, HttpRequestMessage request, CancellationToken ct, bool optional = false)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10), clock);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
         var target = request.RequestUri;
         try
         {
-            request.Headers.Accept.Add(new("application/json"));
+            if (request.RequestUri?.Host == "api.github.com")
+            {
+                request.Headers.UserAgent.ParseAdd("Udibo.OAuth2");
+                request.Headers.Accept.Add(new("application/vnd.github+json"));
+            }
+            else request.Headers.Accept.Add(new("application/json"));
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
             if (response.RequestMessage?.RequestUri is { } final && final != target) throw Refused(id);
+            if (optional && !response.IsSuccessStatusCode && (int)response.StatusCode >= 400) return new JsonObject();
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > Limit) throw Refused(id);
             await response.Content.LoadIntoBufferAsync(Limit, timeout.Token).ConfigureAwait(false);
             var bytes = await response.Content.ReadAsByteArrayAsync(timeout.Token).ConfigureAwait(false);
             if (bytes.Length > Limit) throw Refused(id);
-            return JsonNode.Parse(bytes, documentOptions: new() { AllowDuplicateProperties = false }) ?? throw Refused(id);
+            JwsKey.ValidateJson(bytes);
+            return JsonNode.Parse(bytes, documentOptions: new() { AllowDuplicateProperties = false }) ?? (optional ? new JsonObject() : throw Refused(id));
         }
         catch (ExternalAuthException) { throw; }
 #pragma warning disable CA1031 // Keep transport messages and provider content out of public diagnostics.
@@ -117,18 +124,18 @@ internal static class ProviderHttp
         if (Text(node) is not { Length: > 0 } text || text == Secret.Placeholder || text.Any(char.IsControl)) throw Refused(id);
         return new(text);
     }
-    internal static async Task<JsonNode> GetAsync(HttpClient http, TimeProvider clock, string id, Uri uri, Secret? bearer, CancellationToken ct)
+    internal static async Task<JsonNode> GetAsync(HttpClient http, TimeProvider clock, string id, Uri uri, Secret? bearer, CancellationToken ct, bool optional = false)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, uri);
         if (bearer is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer.Expose());
-        return await ReadAsync(http, clock, id, request, ct).ConfigureAwait(false);
+        return await ReadAsync(http, clock, id, request, ct, optional).ConfigureAwait(false);
     }
     internal static IReadOnlyList<KeyValuePair<string, string>> Query(Uri uri) => uri.Query.Length == 0 ? [] : ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(uri.Query[1..]));
-    internal static async Task<Secret> AuthorizeAsync(Uri endpoint, string clientId, ExternalAuthTransient transient, string scope, string? prompt, IEnumerable<KeyValuePair<string, string>> extra, CancellationToken ct)
+    internal static async Task<Secret> AuthorizeAsync(Uri endpoint, string clientId, ExternalAuthTransient transient, string scope, string? prompt, IEnumerable<KeyValuePair<string, string>> extra, CancellationToken ct, bool includeResponseType = true)
     {
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var pair in Query(endpoint).Concat(extra)) fields[pair.Key] = pair.Value;
-        fields["response_type"] = "code";
+        if (includeResponseType) fields["response_type"] = "code";
         fields["client_id"] = clientId;
         fields["redirect_uri"] = transient.RedirectUri;
         fields["scope"] = scope;
