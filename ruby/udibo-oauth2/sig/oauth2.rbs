@@ -27,6 +27,7 @@ module Udibo::OAuth2
 
   class Secret
     REDACTED: String
+    def self.placeholder?: (String?) -> bool
     @read: ^() -> String
     def initialize: (String) -> void
     def expose: () -> String

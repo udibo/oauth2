@@ -20,9 +20,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `OAuth2Types` | TypeScript generics |
 | `@udibo/oauth2/server` | `Scope` | `Udibo::OAuth2::Scope` |
 | `@udibo/oauth2/server` | `ScopeSyntaxError` | `Udibo::OAuth2::Scope.parse` (Raises ArgumentError on invalid syntax) |
-| `@udibo/oauth2/server` | `isSecretPlaceholder` | `Udibo::OAuth2::Secret.new` (Constructor refuses the reserved redaction string) |
+| `@udibo/oauth2/server` | `isSecretPlaceholder` | `Udibo::OAuth2::Secret.placeholder?` (Reserved value predicate) |
 | `@udibo/oauth2/server` | `Secret` | `Udibo::OAuth2::Secret` |
-| `@udibo/oauth2/server` | `SECRET_PLACEHOLDER` | `Udibo::OAuth2::Secret.new` (Constructor refuses the reserved redaction string) |
+| `@udibo/oauth2/server` | `SECRET_PLACEHOLDER` | `Udibo::OAuth2::Secret::REDACTED` (Reserved redaction string) |
 | `@udibo/oauth2/server` | `SecretInput` | `Udibo::OAuth2::Secret.new` (Explicit string wrapping) |
 | `@udibo/oauth2/server` | `Authorization` | `Udibo::OAuth2::Authorization` (Immutable authorization snapshot) |
 | `@udibo/oauth2/server` | `authorizationFromClaims` | `Udibo::OAuth2::Authorization.from_claims` (String-keyed verified claims) |
@@ -305,9 +305,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `storedTokenBundle` | `Udibo::OAuth2::TokenBundle#stored` (Explicit persistence boundary) |
 | `@udibo/oauth2/client` | `TokenBundle` | `Udibo::OAuth2::TokenBundle` (Immutable client credentials) |
 | `@udibo/oauth2/client` | `TokenStorage` | `Udibo::OAuth2::MemoryTokenStorage` (Single-session storage protocol) |
-| `@udibo/oauth2/client` | `isSecretPlaceholder` | `Udibo::OAuth2::Secret.new` (Constructor refuses the reserved redaction string) |
+| `@udibo/oauth2/client` | `isSecretPlaceholder` | `Udibo::OAuth2::Secret.placeholder?` (Reserved value predicate) |
 | `@udibo/oauth2/client` | `Secret` | `Udibo::OAuth2::Secret` |
-| `@udibo/oauth2/client` | `SECRET_PLACEHOLDER` | `Udibo::OAuth2::Secret.new` (Constructor refuses the reserved redaction string) |
+| `@udibo/oauth2/client` | `SECRET_PLACEHOLDER` | `Udibo::OAuth2::Secret::REDACTED` (Reserved redaction string) |
 | `@udibo/oauth2/client` | `SecretInput` | `Udibo::OAuth2::Secret.new` (Explicit string wrapping) |
 | `@udibo/oauth2/client` | `checkPermissions` | `Udibo::OAuth2.check_permissions` |
 | `@udibo/oauth2/client` | `CheckPermissionsOptions` | `Udibo::OAuth2.check_permissions` (Keywords and answer) |

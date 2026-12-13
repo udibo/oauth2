@@ -101,9 +101,13 @@ module Udibo
       def verify_code(client, params)
         value = params["code"]
         reject!("invalid_request") if value.to_s.empty?
+        reject!("invalid_grant") if Secret.placeholder?(value)
         record = fixed_answer(nil) { @codes.get(value) }
-        verifier = Secret.new(params["code_verifier"].to_s)
-        hash = Crypto.challenge(verifier) if Crypto.valid_verifier?(verifier)
+        raw = params["code_verifier"].to_s
+        unless Secret.placeholder?(raw)
+          verifier = Secret.new(raw)
+          hash = Crypto.challenge(verifier) if Crypto.valid_verifier?(verifier)
+        end
         unless record
           replay_code(client, value, hash)
           reject!("invalid_grant")

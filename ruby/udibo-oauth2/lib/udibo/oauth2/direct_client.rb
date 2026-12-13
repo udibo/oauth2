@@ -136,7 +136,7 @@ module Udibo
           raise Error.upstream(code: params.fetch("error")) if params.key?("error")
 
           code = params.fetch("code", "")
-          raise ArgumentError, "missing authorization code" if code.empty? || code == "[REDACTED]"
+          raise ArgumentError, "missing authorization code" if code.empty? || Secret.placeholder?(code)
 
           grant({ "grant_type" => "authorization_code", "code" => code,
                   "code_verifier" => pending.fetch(:code_verifier).expose,

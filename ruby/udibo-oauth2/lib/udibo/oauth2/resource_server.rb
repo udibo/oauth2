@@ -43,7 +43,7 @@ module Udibo
 
         scheme, value = presented(request)
         raise Error.new(code: "access_denied", message: "authentication required") unless value
-        raise Error.new(code: "invalid_token") if value.empty? || value == "[REDACTED]"
+        raise Error.new(code: "invalid_token") if value.empty? || Secret.placeholder?(value)
 
         token = @reader.get_token(value)
         if !token || Expiry.stored?(now: @clock.now, expires_at: token.access_token_expires_at, skew_seconds: @skew)

@@ -8,7 +8,13 @@ module Udibo
     class Secret
       # Placeholder for every generic output path.
       REDACTED = "[REDACTED]"
-      private_constant :REDACTED
+
+      # Detect a generic serialization result before passing a credential to a service.
+      # @example
+      #   Udibo::OAuth2::Secret.placeholder?("[REDACTED]")
+      def self.placeholder?(value)
+        value == REDACTED
+      end
 
       # Snapshot a credential without placing plaintext in a printable field.
       # @example

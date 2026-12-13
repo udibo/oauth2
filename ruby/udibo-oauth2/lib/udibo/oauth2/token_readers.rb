@@ -110,7 +110,7 @@ module Udibo
       #     client_id: "api", client_secret: Udibo::OAuth2::Secret.new("fixture"), get_client: ->(_) {})
       #   reader.get_token("")
       def get_token(value)
-        return if value.empty? || value == "[REDACTED]"
+        return if value.empty? || Secret.placeholder?(value)
 
         request = Request.new(method: "POST", url: @url,
                               headers: [%w[content-type application/x-www-form-urlencoded], %w[accept application/json],
@@ -175,6 +175,8 @@ module Udibo
       #     get_client: ->(_) {})
       #   reader.get_token("unrecognized")
       def get_token(value)
+        return if value.empty? || Secret.placeholder?(value)
+
         header = UniqueMembers.header(value)
         return unless header
 
@@ -277,6 +279,8 @@ module Udibo
       #   reader = Udibo::OAuth2::Testing::MemoryAuthorizationServer.new.services.fetch(:tokens)
       #   Udibo::OAuth2::CombinedTokenReader.new(jwt: reader, introspection: reader).get_token("unknown")
       def get_token(value)
+        return if value.empty? || Secret.placeholder?(value)
+
         header = UniqueMembers.header(value)
         type = header && header["typ"].to_s.downcase(:ascii).delete_prefix("application/")
         (@types.include?(type) ? @jwt : @opaque).get_token(value)
