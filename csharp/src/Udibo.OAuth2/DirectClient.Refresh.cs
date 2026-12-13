@@ -11,7 +11,7 @@ public sealed partial class DirectClient
     public Task<TokenBundle> RefreshAsync(Scope? scope = null, CancellationToken cancellationToken = default) =>
         RefreshSessionAsync(scope, null, cancellationToken);
 
-    private Task<TokenBundle> RefreshSessionAsync(Scope? scope, long? expected, CancellationToken cancellationToken)
+    private Task<TokenBundle> RefreshSessionAsync(Scope? scope, long? expected, CancellationToken cancellationToken, bool quiet = false)
     {
         cancellationToken.ThrowIfCancellationRequested();
         TaskCompletionSource<TokenBundle> source;
@@ -28,7 +28,7 @@ public sealed partial class DirectClient
             source = new(TaskCreationOptions.RunContinuationsAsynchronously);
             refreshing = (current, scope, source);
         }
-        _ = RotateAsync(source, current, scope);
+        _ = RotateAsync(source, current, scope, quiet);
         return source.Task.WaitAsync(cancellationToken);
     }
 
@@ -57,7 +57,7 @@ public sealed partial class DirectClient
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Complete all waiters with the original store or exchange error.")]
-    private async Task RotateAsync(TaskCompletionSource<TokenBundle> source, long current, Scope? scope)
+    private async Task RotateAsync(TaskCompletionSource<TokenBundle> source, long current, Scope? scope, bool quiet)
     {
         try
         {
@@ -120,7 +120,7 @@ public sealed partial class DirectClient
         }
         catch (Exception error)
         {
-            if (current == Volatile.Read(ref version) && (error is not UpstreamOAuth2Exception upstream || upstream.Code != ErrorCode.InvalidGrant))
+            if (!quiet && current == Volatile.Read(ref version) && (error is not UpstreamOAuth2Exception upstream || upstream.Code != ErrorCode.InvalidGrant))
                 Notify(new ClientEventArgs.Failed(error));
             source.SetException(error);
             _ = source.Task.Exception;

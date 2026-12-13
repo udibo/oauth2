@@ -46,6 +46,7 @@ public sealed class LocalIssuer
         var result = await client.HandleAuthorizationCallbackAsync(approval.Headers.Location!, ct);
         Assert.Same(result.Tokens, await tokens.GetAsync(ct));
         var verified = await client.VerifyIdTokenAsync(Assert.IsType<Secret>(result.Tokens.IdToken), ct);
+        Assert.Equal(verified.GetProperty("sub").GetString(), (await client.GetUserAsync(ct))?.GetProperty("sub").GetString());
         var userInfo = await client.GetUserInfoAsync(ct);
         Assert.Equal(verified.GetProperty("sub").GetString(), userInfo.GetProperty("sub").GetString());
         await client.RefreshAsync(cancellationToken: ct);

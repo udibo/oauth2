@@ -129,14 +129,7 @@ public sealed partial class DirectClient
                 try { throw new UpstreamOAuth2Exception(ErrorCode.Parse(error), "The authorization request was refused.", null, null); }
                 catch (FormatException) { throw InvalidResponse(); }
             }
-            var grant = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                ["grant_type"] = "authorization_code",
-                ["code"] = code!,
-                ["code_verifier"] = request.CodeVerifier.Expose()
-            };
-            if (callbackUri is { } redirect) grant.Add("redirect_uri", redirect.OriginalString);
-            var result = await ExchangeAsync(grant, endpoints, metadata, request.MaxAge.IsPresent ? request.MaxAge : options.LegacyMaxAge, null, CancellationToken.None).ConfigureAwait(false);
+            var result = await RedeemAsync(new(code!), request, endpoints, metadata, CancellationToken.None).ConfigureAwait(false);
             var bundle = await SaveAsync(current, result, false, CancellationToken.None).ConfigureAwait(false);
             var response = new AuthorizationCallbackResult(bundle, request.ReturnTo == null ? null : RedirectUris.SafeReturnTo(request.ReturnTo, options.DefaultReturnTo, options.MaxReturnToLength)) { ReplacesSession = request.ReplacesSession };
             // A waiter can resume on another thread as soon as the task completes.
@@ -171,7 +164,7 @@ public sealed partial class DirectClient
             if (maxAge.HasValue) throw new UpstreamOAuth2Exception(ErrorCode.LoginRequired, "An ID token is required to verify authentication age.", null, null) { RequiresFreshLogin = true };
             return result;
         }
-        var claims = await VerifyIdentityAsync(identity, endpoints, metadata, original, false, grant["grant_type"] != GrantType.DeviceCode.ToString(), cancellationToken).ConfigureAwait(false);
+        var claims = await VerifyIdentityAsync(identity, endpoints, metadata, original, false, grant["grant_type"] is "authorization_code" or "refresh_token", cancellationToken).ConfigureAwait(false);
         if (maxAge.HasValue)
         {
             long now = options.Clock.GetUtcNow().ToUnixTimeSeconds();
@@ -210,7 +203,7 @@ public sealed partial class DirectClient
 
     private Task<TokenBundle> SaveAsync(long current, PendingTokens result, bool preserveRefresh, CancellationToken cancellationToken)
     {
-        var bundle = new TokenBundle(result.Access, result.Scheme) { IdToken = result.Identity, Scope = result.Scope, AccessTokenExpiresAt = result.Expiry };
+        var bundle = result.Bundle();
         return SerializeAsync(async () =>
         {
             if (preserveRefresh ? current != Volatile.Read(ref version) : current <= Volatile.Read(ref committed)) throw InvalidSession();
