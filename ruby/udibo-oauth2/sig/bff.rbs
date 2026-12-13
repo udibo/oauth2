@@ -46,6 +46,8 @@ module Udibo::OAuth2
     Session: untyped
     ERRORS: Array[String]
     HOP: Array[String]
+    DEFAULT_PROXY_FORWARD_HEADERS: Array[String]
+    @forward: Array[String]
     @clock: Jwt::_Clock
     @origin: String
     @prefix: String
@@ -62,7 +64,7 @@ module Udibo::OAuth2
     @pending: parameters
     @verifier: BrowserClient
     @replay: MemoryDpopReplayStore
-    def initialize: (origin: String, issuer: String, client_id: String, ?client_secret: Secret?, ?scope: String?, ?api_upstream: String?, ?api_prefix: String, ?default_return_to: String, ?max_return_to_length: Integer | Float, ?refresh_skew_seconds: Integer, ?rp_initiated_logout: bool, ?secure: bool, ?same_site: String, ?csrf: bool, ?cookie_secret: Secret?, ?session_store: _SessionStore?, ?backchannel_logout: parameters?, ?resolve_user: (^(parameters) -> parameters)?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?allow_insecure_endpoints: bool) -> void
+    def initialize: (origin: String, issuer: String, client_id: String, ?client_secret: Secret?, ?scope: String?, ?api_upstream: String?, ?api_prefix: String, ?forward_headers: Array[String], ?default_return_to: String, ?max_return_to_length: Integer | Float, ?refresh_skew_seconds: Integer, ?rp_initiated_logout: bool, ?secure: bool, ?same_site: String, ?csrf: bool, ?cookie_secret: Secret?, ?session_store: _SessionStore?, ?backchannel_logout: parameters?, ?resolve_user: (^(parameters) -> parameters)?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?allow_insecure_endpoints: bool) -> void
     def inspect: () -> String
     def call: (Request) -> Response
     private

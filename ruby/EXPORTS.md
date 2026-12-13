@@ -570,7 +570,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff` | `encryptedCookieAuthRequestStorage` | Pending |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieAuthRequestStorageOptions` | Pending |
 | `@udibo/oauth2/hono/bff` | `MemoryAuthRequestStorageFactory` | Pending |
-| `@udibo/oauth2/hono/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | Pending |
+| `@udibo/oauth2/hono/bff` | `DEFAULT_PROXY_FORWARD_HEADERS` | `Udibo::OAuth2::Bff::DEFAULT_PROXY_FORWARD_HEADERS` (Default inbound header allowlist) |
 | `@udibo/oauth2/hono/bff` | `HonoBffProxyOptions` | `Udibo::OAuth2::Bff.new` (Rack integration options) |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutStore` | `Udibo::OAuth2::MemorySessionStore#logout` (Subject and session selectors) |
 | `@udibo/oauth2/hono/bff` | `BoundedSessionStore` | Pending |

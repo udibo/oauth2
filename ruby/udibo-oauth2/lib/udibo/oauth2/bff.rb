@@ -4,6 +4,11 @@ module Udibo
   module OAuth2
     # Serve same-origin browser routes with server-side OAuth credentials.
     class Bff
+      # Browser request fields eligible for forwarding to the configured API.
+      DEFAULT_PROXY_FORWARD_HEADERS = %w[accept accept-language content-language content-type if-match
+                                         if-modified-since if-none-match if-unmodified-since range user-agent
+                                         baggage traceparent tracestate x-request-id].freeze
+
       CONFIG = PROTOCOL.fetch("bff")
       Session = Data.define(:client, :user, :sub, :sid, :created)
       ERRORS = %w[invalid_request unauthorized_client access_denied unsupported_response_type invalid_scope
@@ -17,6 +22,7 @@ module Udibo
       # @example
       #   Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
       def initialize(origin:, issuer:, client_id:, client_secret: nil, scope: nil, api_upstream: nil, api_prefix: "/api",
+                     forward_headers: DEFAULT_PROXY_FORWARD_HEADERS,
                      default_return_to: "/", max_return_to_length: DEFAULT_MAX_RETURN_TO_LENGTH,
                      refresh_skew_seconds: 60,
                      rp_initiated_logout: CONFIG.fetch("rp_initiated_logout"),
@@ -44,6 +50,15 @@ module Udibo
         @origin = origin.dup.freeze
         @prefix = api_prefix.delete_suffix("/").freeze
         @upstream = api_upstream&.dup&.freeze
+        raise ArgumentError, "expected an array of header names" unless forward_headers.is_a?(Array)
+
+        @forward = forward_headers.map do |name|
+          unless name.is_a?(String) && name.ascii_only? && /\A[!#$%&'*+.^_`|~0-9A-Za-z-]+\z/.match?(name)
+            raise ArgumentError, "invalid proxy header name"
+          end
+
+          name.downcase.freeze
+        end.uniq.freeze
         OAuth2.safe_return_to(nil, max_length: max_return_to_length)
         @max_return_to_length = max_return_to_length
         @default = default_return_to.dup.freeze
@@ -308,7 +323,10 @@ module Udibo
 
       def filtered(message)
         names = message.values("connection").join(",").downcase.split(",").map(&:strip)
-        message.headers.reject { |name, _| HOP.include?(name) || names.include?(name) || name.start_with?("x-forwarded-") }
+        message.headers.reject do |name, _|
+          HOP.include?(name) || names.include?(name) || name.start_with?("x-forwarded-") ||
+            (message.is_a?(Request) && (!@forward.include?(name) || %w[accept-encoding cookie2].include?(name)))
+        end
       end
 
       def proxy(request, url, id, session)

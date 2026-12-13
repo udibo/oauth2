@@ -22,6 +22,21 @@ class BrowserTest < Minitest::Test
     assert_equal "/start?state=x", OAuth.login_continuation("/start?state=x", authorize_endpoint: "/start")
   end
 
+  def test_proxy_configuration_is_snapshotted_and_cannot_override_forbidden_fields
+    settings = { origin: "https://app.example", issuer: "https://issuer.example", client_id: "web" }
+
+    [nil, "x-trace", [:trace], ["x-header\n"]].each do |names|
+      assert_raises(ArgumentError) { OAuth::Bff.new(**settings, forward_headers: names) }
+    end
+    names = %w[X-Test cookie cookie2 x-csrf dpop authorization accept-encoding host forwarded x-forwarded-for x-trace]
+    bff = OAuth::Bff.new(**settings, forward_headers: names)
+    names << "later"
+    request = OAuth::Request.new(method: "GET", url: "https://app.example/api",
+                                 headers: names.map { |name| [name, "value"] } + [%w[connection x-trace]])
+
+    assert_equal [%w[x-test value]], bff.send(:filtered, request)
+  end
+
   def test_cookie_header
     SharedInputs.vector("bff-cookie-header").fetch("cases").each do |row|
       value = Browser.cookie(row["cookie"], row["cookie_name"])

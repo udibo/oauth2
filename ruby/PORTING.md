@@ -427,3 +427,9 @@ subject to the current session. The ID token hint may be expired. Only
 this hint path reads a signature-checked payload without an expiry
 decision. Access, ID and back-channel logout token validation continue
 to check expiry. A refusal suppresses redirect state and all cookies.
+
+### BFF forwarding
+
+The default proxy header list matches TypeScript. A custom list replaces
+it. The forbidden field set and fields named by Connection still take
+precedence. Header names are copied, normalized and frozen at construction.
