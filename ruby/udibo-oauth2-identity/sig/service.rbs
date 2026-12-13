@@ -30,12 +30,12 @@ module Udibo::OAuth2::Identity
     @lockout: untyped
     @limiter: _Limiter?
     @resolver: untyped
-    @verifiers: Hash[String, LegacyVerifier]
+    @verifiers: Hash[String, _LegacyVerifier]
     @floor: Integer
     @elapsed_clock: untyped
     @sleeper: untyped
     def initialize: (users: _Accounts, ?passwords: PasswordHasher, ?password_policy: PasswordPolicy, ?lockout: untyped, ?rate_limiter: _Limiter?,
-                     ?log_only: bool, ?resolver: untyped, ?legacy_verifiers: Hash[String, LegacyVerifier],
+                     ?log_only: bool, ?resolver: untyped, ?legacy_verifiers: Hash[String, _LegacyVerifier],
                      ?events: untyped, ?failed_sign_in_floor_ms: Integer, ?elapsed_clock: untyped, ?sleeper: untyped) -> void
     def sign_up: (profile: untyped, password: secret) -> _Account
     def sign_in: (identifier: String, password: secret) -> _Account?
@@ -51,6 +51,7 @@ module Udibo::OAuth2::Identity
     def authenticate: (String, String, secret) -> bool?
     def announce: (String, String, result?) -> void
     def verify: (String, secret, PasswordCredential?, untyped) -> bool?
+    def matches_legacy?: (_LegacyVerifier, secret, secret) -> bool
     def upgrade: (String, secret, PasswordCredential?, secret?, String?) -> bool?
   end
   interface _MfaStore

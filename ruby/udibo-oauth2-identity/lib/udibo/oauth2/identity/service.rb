@@ -214,10 +214,19 @@ module Udibo
             return false unless @passwords.verify?(password, native) == true
             return true unless @passwords.needs_rehash?(native)
           else
-            verifier = @verifiers.find { |_, handler| handler.matches?(password, legacy) == true }
+            verifier = LegacyVerifier.find(@verifiers, legacy)
             return dummy(password) unless verifier
+            return false unless matches_legacy?(verifier.last, password, legacy)
           end
           upgrade(user_id, password, native, legacy, verifier&.first)
+        end
+
+        def matches_legacy?(verifier, password, legacy)
+          verifier.matches?(password, legacy) == true
+        rescue PasswordNotChecked
+          raise
+        rescue StandardError
+          false
         end
 
         def upgrade(user_id, password, native, legacy, verifier_id)
