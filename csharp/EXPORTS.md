@@ -556,11 +556,11 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | Pending |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutSubject` | Pending |
 | `@udibo/oauth2/hono/bff` | `BffCallbackError` | Pending |
-| `@udibo/oauth2/hono/bff` | `HonoBff` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBff` | Bff |
 | `@udibo/oauth2/hono/bff` | `HonoBffBackchannelOptions` | Pending |
 | `@udibo/oauth2/hono/bff` | `HonoBffCookieOptions` | BffCookieOptions |
-| `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | Pending |
-| `@udibo/oauth2/hono/bff` | `HonoBffOptions` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | BffOptions |
+| `@udibo/oauth2/hono/bff` | `HonoBffOptions` | BffOptions |
 | `@udibo/oauth2/hono/bff` | `HonoBffPaths` | Pending |
 | `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | Pending |
 | `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | Pending |

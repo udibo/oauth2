@@ -1376,3 +1376,58 @@ override Udibo.OAuth2.LogoutCriteria.GetHashCode() -> int
 override Udibo.OAuth2.LogoutCriteria.ToString() -> string!
 static Udibo.OAuth2.LogoutCriteria.operator !=(Udibo.OAuth2.LogoutCriteria? left, Udibo.OAuth2.LogoutCriteria? right) -> bool
 static Udibo.OAuth2.LogoutCriteria.operator ==(Udibo.OAuth2.LogoutCriteria? left, Udibo.OAuth2.LogoutCriteria? right) -> bool
+Udibo.OAuth2.Bff
+Udibo.OAuth2.Bff.Bff(Udibo.OAuth2.BffOptions! options) -> void
+Udibo.OAuth2.Bff.HandleAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.BffOptions
+Udibo.OAuth2.BffOptions.<Clone>$() -> Udibo.OAuth2.BffOptions!
+Udibo.OAuth2.BffOptions.AllowInsecureEndpoints.get -> bool
+Udibo.OAuth2.BffOptions.AllowInsecureEndpoints.init -> void
+Udibo.OAuth2.BffOptions.BffOptions() -> void
+Udibo.OAuth2.BffOptions.ClientId.get -> string!
+Udibo.OAuth2.BffOptions.ClientId.init -> void
+Udibo.OAuth2.BffOptions.ClientSecret.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.BffOptions.ClientSecret.init -> void
+Udibo.OAuth2.BffOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.BffOptions.Clock.init -> void
+Udibo.OAuth2.BffOptions.Cookie.get -> Udibo.OAuth2.BffCookieOptions!
+Udibo.OAuth2.BffOptions.Cookie.init -> void
+Udibo.OAuth2.BffOptions.CookiePending.get -> Udibo.OAuth2.EncryptedCookieAuthRequestStorage?
+Udibo.OAuth2.BffOptions.CookiePending.init -> void
+Udibo.OAuth2.BffOptions.CsrfEnabled.get -> bool
+Udibo.OAuth2.BffOptions.CsrfEnabled.init -> void
+Udibo.OAuth2.BffOptions.CsrfHeader.get -> string!
+Udibo.OAuth2.BffOptions.CsrfHeader.init -> void
+Udibo.OAuth2.BffOptions.DefaultReturnTo.get -> string!
+Udibo.OAuth2.BffOptions.DefaultReturnTo.init -> void
+Udibo.OAuth2.BffOptions.DiscoveryCache.get -> Udibo.OAuth2.IDiscoveryCache?
+Udibo.OAuth2.BffOptions.DiscoveryCache.init -> void
+Udibo.OAuth2.BffOptions.Equals(Udibo.OAuth2.BffOptions? other) -> bool
+Udibo.OAuth2.BffOptions.Issuer.get -> System.Uri!
+Udibo.OAuth2.BffOptions.Issuer.init -> void
+Udibo.OAuth2.BffOptions.Origin.get -> System.Uri!
+Udibo.OAuth2.BffOptions.Origin.init -> void
+Udibo.OAuth2.BffOptions.Pending.get -> Udibo.OAuth2.IAuthRequestStorage?
+Udibo.OAuth2.BffOptions.Pending.init -> void
+Udibo.OAuth2.BffOptions.ResolveUserAsync.init -> void
+Udibo.OAuth2.BffOptions.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.BffOptions.Scope.init -> void
+Udibo.OAuth2.BffOptions.SessionBinding.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.BffOptions.SessionBinding.init -> void
+Udibo.OAuth2.BffOptions.SessionMaxAge.get -> System.TimeSpan
+Udibo.OAuth2.BffOptions.SessionMaxAge.init -> void
+Udibo.OAuth2.BffOptions.Sessions.get -> Udibo.OAuth2.ISessionStore!
+Udibo.OAuth2.BffOptions.Sessions.init -> void
+Udibo.OAuth2.BffOptions.TrustedHttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.BffOptions.TrustedHttpClient.init -> void
+override Udibo.OAuth2.BffOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.BffOptions.GetHashCode() -> int
+override Udibo.OAuth2.BffOptions.ToString() -> string!
+static Udibo.OAuth2.BffOptions.operator !=(Udibo.OAuth2.BffOptions? left, Udibo.OAuth2.BffOptions? right) -> bool
+static Udibo.OAuth2.BffOptions.operator ==(Udibo.OAuth2.BffOptions? left, Udibo.OAuth2.BffOptions? right) -> bool
+Udibo.OAuth2.Bff.ReadSessionAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.SessionData?>!
+Udibo.OAuth2.BffOptions.AuthorizationParameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Udibo.OAuth2.BffOptions.AuthorizationParameters.init -> void
+Udibo.OAuth2.BffOptions.CsrfValue.get -> string?
+Udibo.OAuth2.BffOptions.CsrfValue.init -> void
+Udibo.OAuth2.BffOptions.ResolveUserAsync.get -> System.Func<Udibo.OAuth2.TokenBundle!, System.Text.Json.Nodes.JsonObject?, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject?>!>?
