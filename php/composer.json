@@ -52,7 +52,13 @@
         "illuminate/routing": "^12.0 || ^13.0",
         "illuminate/support": "^12.0 || ^13.0",
         "illuminate/events": "^12.0 || ^13.0",
-        "illuminate/container": "^12.0 || ^13.0"
+        "illuminate/container": "^12.0 || ^13.0",
+        "symfony/config": "^6.4 || ^7.4 || ^8.1",
+        "symfony/dependency-injection": "^6.4 || ^7.4 || ^8.1",
+        "symfony/http-kernel": "^6.4 || ^7.4 || ^8.1",
+        "symfony/routing": "^6.4 || ^7.4 || ^8.1",
+        "symfony/security-core": "^6.4 || ^7.4 || ^8.1",
+        "symfony/security-http": "^6.4 || ^7.4 || ^8.1"
     },
     "bin": [
         "bin/udibo-oauth2"
@@ -83,7 +89,8 @@
             "/conformance",
             "/coverage.xml",
             "/vendor",
-            "/laravel"
+            "/laravel",
+            "/symfony"
         ]
     },
     "repositories": [
@@ -101,7 +108,8 @@
     ],
     "autoload-dev": {
         "psr-4": {
-            "Udibo\\OAuth2\\Laravel\\": "laravel/src/"
+            "Udibo\\OAuth2\\Laravel\\": "laravel/src/",
+            "Udibo\\OAuth2\\Symfony\\": "symfony/src/"
         }
     }
 }

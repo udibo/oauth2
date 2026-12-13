@@ -10,7 +10,7 @@ require __DIR__ . '/../vendor/autoload.php';
 
 $parser = (new ParserFactory())->createForNewestSupportedVersion();
 $finder = new NodeFinder();
-foreach (['src' => '', 'laravel/src' => 'Laravel\\'] as $root => $prefix) {
+foreach (['symfony/src' => 'Symfony\\', 'src' => '', 'laravel/src' => 'Laravel\\'] as $root => $prefix) {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root)) as $file) {
         if ($file->getExtension() !== 'php') {
             continue;

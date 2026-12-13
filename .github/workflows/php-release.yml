@@ -65,7 +65,7 @@ jobs:
         run: |
           test -n "$GH_TOKEN"
           gh auth setup-git
-          for package in core laravel; do
+          for package in core laravel symfony; do
             mirror=https://github.com/udibo/oauth2-php.git
             if [[ "$package" != core ]]; then mirror="https://github.com/udibo/oauth2-$package-php.git"; fi
             if [[ "$GITHUB_REF_TYPE" != tag ]]; then bash php/scripts/split.sh HEAD "$mirror" "$package"; fi

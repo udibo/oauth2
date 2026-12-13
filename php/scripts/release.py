@@ -57,8 +57,9 @@ def parse_version(value: str) -> Version | None:
 
 def shipped(path: str) -> bool:
     """Whether a repository-root path changes what an installer of udibo/oauth2 gets."""
-    if path.startswith("php/laravel/"):
-        return path.startswith("php/laravel/src/") or path.removeprefix("php/laravel/") in {
+    if path.startswith(("php/laravel/", "php/symfony/")):
+        relative = path.split("/", 2)[2]
+        return relative.startswith(("src/", "examples/")) or relative in {
             "composer.json", "README.md", "LICENSE"
         }
     return path.startswith(("php/src/", "php/schema/", "php/bin/")) or path in {

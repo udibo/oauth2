@@ -5,8 +5,9 @@ from datetime import UTC, datetime
 
 class Planner(unittest.TestCase):
     def test_adapter(self):
-        for path in ("src/ResourceMiddleware.php", "composer.json", "README.md", "LICENSE"):
+        for path in ("examples/routes.php", "src/ResourceMiddleware.php", "composer.json", "README.md", "LICENSE"):
             self.assertTrue(shipped("php/laravel/" + path))
+            self.assertTrue(shipped("php/symfony/" + path))
         self.assertFalse(shipped("php/laravel/tests/LaravelTest.php"))
 
     def test_versions(self):

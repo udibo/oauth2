@@ -49,7 +49,7 @@ jobs:
             # Isolate the test matrix from the PHP range of development linters.
             version=^13
             if [[ "${{ matrix.php }}" == 8.3 ]]; then version=^12; fi
-            jq --arg version "$version" '.["require-dev"] = {"phpunit/phpunit":$version,"illuminate/contracts":"^12.0 || ^13.0","illuminate/http":"^12.0 || ^13.0","illuminate/routing":"^12.0 || ^13.0","illuminate/support":"^12.0 || ^13.0","illuminate/events":"^12.0 || ^13.0","illuminate/container":"^12.0 || ^13.0","nyholm/psr7":"^1.8.3","revolt/event-loop":"^1.0","symfony/yaml":"^7.2 || ^8.0","symfony/psr-http-message-bridge":"^6.4 || ^7.4 || ^8.1","symfony/http-foundation":"^6.4 || ^7.4 || ^8.1"}' composer.json > matrix.json
+            jq --arg version "$version" '.["require-dev"] = {"phpunit/phpunit":$version,"symfony/config":"^6.4 || ^7.4 || ^8.1","symfony/dependency-injection":"^6.4 || ^7.4 || ^8.1","symfony/http-kernel":"^6.4 || ^7.4 || ^8.1","symfony/routing":"^6.4 || ^7.4 || ^8.1","symfony/security-core":"^6.4 || ^7.4 || ^8.1","symfony/security-http":"^6.4 || ^7.4 || ^8.1","illuminate/contracts":"^12.0 || ^13.0","illuminate/http":"^12.0 || ^13.0","illuminate/routing":"^12.0 || ^13.0","illuminate/support":"^12.0 || ^13.0","illuminate/events":"^12.0 || ^13.0","illuminate/container":"^12.0 || ^13.0","nyholm/psr7":"^1.8.3","revolt/event-loop":"^1.0","symfony/yaml":"^7.2 || ^8.0","symfony/psr-http-message-bridge":"^6.4 || ^7.4 || ^8.1","symfony/http-foundation":"^6.4 || ^7.4 || ^8.1"}' composer.json > matrix.json
             export COMPOSER=matrix.json
             echo "COMPOSER=matrix.json" >> "$GITHUB_ENV"
             args=()
@@ -86,6 +86,7 @@ jobs:
           python3 php/scripts/release.py --dry-run
           bash php/scripts/split.sh
           bash php/scripts/split.sh HEAD "" laravel
+          bash php/scripts/split.sh HEAD "" symfony
       - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
         if: matrix.php == '8.4' && matrix.dependencies == 'highest'
         with:

@@ -54,10 +54,12 @@ cp examples/PolicyTest.php tests/TenantContractTest.php "$work/consumer-package/
 )
 
 # Install each adapter and the matching core archive outside the checkout.
-for adapter in laravel; do
+root=$PWD
+for adapter in laravel symfony; do
   composer --working-dir="$adapter" validate --strict
   composer --working-dir="$adapter" archive --format=zip --dir="$work" --file="$adapter"
   unzip -q "$work/$adapter.zip" -d "$work/$adapter"
+  test -s "$work/$adapter/examples/routes.php"
   mkdir "$work/app-$adapter"
   (
     cd "$work/app-$adapter"
@@ -81,5 +83,13 @@ for adapter in laravel; do
           }
       }
     ' "$adapter"
+    if [[ "$adapter" == symfony && "$(php -r 'echo PHP_MINOR_VERSION;')" == 4 ]]; then
+      for series in 6.4 7.4 8.1; do
+        constraints=$(jq -r --arg series "$series" '.require | keys[] | select(startswith("symfony/")) | .+":"+$series+".*"' "$root/symfony/composer.json")
+        mapfile -t packages <<<"$constraints"
+        composer require --dev "phpunit/phpunit:^12 || ^13" "revolt/event-loop:^1" "${packages[@]}" --with-all-dependencies --no-plugins --no-scripts --no-interaction
+        (cd "$root" && "$work/app-$adapter/vendor/bin/phpunit" --no-configuration --bootstrap "$work/app-$adapter/vendor/autoload.php" symfony/tests)
+      done
+    fi
   )
 done

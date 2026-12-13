@@ -5,7 +5,7 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 
 $names = [];
-foreach (['src' => '', 'laravel/src' => 'Laravel\\'] as $root => $prefix) {
+foreach (['symfony/src' => 'Symfony\\', 'src' => '', 'laravel/src' => 'Laravel\\'] as $root => $prefix) {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root)) as $file) {
         if ($file->getExtension() !== 'php') {
             continue;

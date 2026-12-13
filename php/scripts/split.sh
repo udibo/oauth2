@@ -4,7 +4,7 @@ set -euo pipefail
 ref=${1:-HEAD}
 case "${3:-core}" in
   core) prefix=php ;;
-  laravel) prefix=php/laravel ;;
+  laravel|symfony) prefix=php/$3 ;;
   *) exit 2 ;;
 esac
 split=$(git subtree split --prefix="$prefix" "$ref")

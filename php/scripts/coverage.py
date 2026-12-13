@@ -7,7 +7,7 @@ from pathlib import Path
 
 project = ET.parse("coverage.xml").find("project")
 files = {Path(f.attrib["name"]).resolve(): f.find("metrics") for f in project.iter("file")}
-roots = {"udibo/oauth2": Path("src"), "udibo/oauth2-laravel": Path("laravel/src")}
+roots = {"udibo/oauth2-symfony": Path("symfony/src"), "udibo/oauth2": Path("src"), "udibo/oauth2-laravel": Path("laravel/src")}
 if not files or files.keys() != {p.resolve() for root in roots.values() for p in root.rglob("*.php")}:
     sys.exit("Clover file inventory does not match src/")
 rows = ["| Package or file | Lines | Coverage | Floor |", "|---|---:|---:|---:|"]
