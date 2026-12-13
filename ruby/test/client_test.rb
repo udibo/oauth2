@@ -27,6 +27,32 @@ class ClientTest < Minitest::Test
     assert_raises(ArgumentError) { client.callback("https://app.example/cb?version=2&state=missing") }
   end
 
+  def test_origin_override_preserves_the_configured_path
+    client = Client.new(**OPTIONS, issuer: "https://issuer.example/team",
+                                   auth_request_storage: OAuth::MemoryAuthRequestStorage.new,
+                                   refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new)
+    origin = "https://login.example"
+    url = URI.parse(client.authorize(origin: origin))
+
+    assert_equal "login.example", url.host
+    assert_equal "/authorize", url.path
+    assert_nil client.verify_authorization_response_issuer({ "iss" => ["#{origin}/team"] }, origin: origin)
+    assert_raises(ArgumentError) { client.verify_authorization_response_issuer({ "iss" => origin }, origin: origin) }
+    assert_raises(ArgumentError) { client.authorize(origin: "#{origin}/team") }
+  end
+
+  def test_callback_handler_gets_a_fixed_error
+    codes = []
+    app = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
+                         on_callback_error: lambda { |_, error|
+                           codes << error.code
+                           OAuth::Response.new(status: 400)
+                         })
+    app.call(OAuth::Request.new(method: "GET", url: "https://app.example/auth/callback?error=untrusted"))
+
+    assert_equal ["invalid_request"], codes
+  end
+
   def test_two_threads_claim_one_callback
     calls = Queue.new
     transport = lambda do |request, **|

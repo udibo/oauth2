@@ -31,7 +31,8 @@ module Udibo
                      secure: true, same_site: CONFIG.fetch("session_cookie_same_site"),
                      csrf: CONFIG.fetch("csrf_enabled"), cookie_secret: nil, session_store: nil,
                      cookie_max_age: DEFAULT_SESSION_MAX_AGE_MS / 1000, max_pending: 3,
-                     backchannel_logout: nil, resolve_user: nil, clock: Clock.new, transport: nil,
+                     backchannel_logout: nil, resolve_user: nil, on_callback_error: nil,
+                     clock: Clock.new, transport: nil,
                      allow_insecure_endpoints: false)
         uri = URI.parse(origin)
         unless uri.is_a?(URI::HTTP) && uri.hostname && !uri.userinfo && !uri.query && !uri.fragment &&
@@ -82,6 +83,7 @@ module Udibo
         @csrf = csrf
         @skew = refresh_skew_seconds
         @rp = rp_initiated_logout
+        @on_callback_error = on_callback_error
         @resolver = resolve_user
         @back = backchannel_logout&.dup&.freeze
         raise ArgumentError, "back-channel logout requires replay protection" if @back && @back.fetch("replay", true) != true
@@ -289,30 +291,47 @@ module Udibo
       end
 
       def callback(request, params, key, old_id)
+        outcome = complete_callback(request, params, key, old_id)
+        return outcome if outcome.is_a?(Response)
+
+        handler = @on_callback_error
+        return handler.call(request, outcome) if handler
+
+        HttpBoundary.json({ "error" => outcome.code }, status: outcome.code == "server_error" ? 500 : 400)
+      end
+
+      def complete_callback(request, params, key, old_id)
         state = params["state"]
         record, remaining = consume(key, state)
-        return invalid unless record && remaining
-        return invalid if params.key?("iss") && params["iss"] != @issuer
+        return Error.upstream(code: "invalid_request") unless record && remaining
 
+        begin
+          @verifier.verify_authorization_response_issuer(params)
+        rescue ArgumentError => e
+          return Error.upstream(code: "invalid_request", cause: e)
+        end
         if params.key?("error")
           code = params["error"]
-          return invalid unless ERRORS.include?(code)
-
-          return HttpBoundary.json({ "error" => code }, status: 400)
+          return Error.upstream(code: ERRORS.include?(code) ? code : "invalid_request")
         end
+        return Error.upstream(code: "invalid_request") if params["code"].to_s.empty?
+
         client = new_client
-        claims = client.complete(request.url, state, record)
+        begin
+          claims = client.complete(request.url, state, record)
+        rescue TransportError => e
+          return Error.upstream(code: "invalid_grant", cause: e)
+        end
         user = @resolver ? @resolver.call(claims) : claims
         session = Session.new(client, user, claims["sub"], claims["sid"], @clock.now)
         id = save(session, old_id)
         redirect(@origin + OAuth2.safe_return_to(record["returnTo"], @default, max_length: @max_return_to_length),
                  [cookie("login_state", remaining, remaining.empty? ? 0 : 600), cookie("session", id, @session_age)])
       rescue Error => e
-        return invalid unless e.upstream? && e.code == "invalid_grant"
-
-        HttpBoundary.json({ "error" => e.code }, status: 400)
-      rescue TransportError, ArgumentError
-        invalid
+        code = e.upstream? && %w[invalid_grant login_required].include?(e.code) ? e.code : "server_error"
+        Error.upstream(code: code, cause: e)
+      rescue StandardError => e
+        Error.upstream(code: "server_error", cause: e)
       end
 
       def save(session, old_id)

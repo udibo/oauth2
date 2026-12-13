@@ -1,4 +1,12 @@
 module Udibo::OAuth2
+  interface _OAuth2Client
+    def user: () -> DirectClient::document?
+    def session: () -> DirectClient::session_state
+    def renew_session: () -> DirectClient::session_state
+    def logout: (?return_to: String?) -> Secret?
+    def request: (method: String, url: String, ?headers: headers, ?body: String) -> Response
+    def subscribe: () { (DirectClient::event) -> void } -> ^() -> nil
+  end
   class DirectClient
     type document = Hash[String, untyped]
     type scope = String | Scope | nil
@@ -24,8 +32,9 @@ module Udibo::OAuth2
     @nonces: Hash[String,String]
     def initialize: (issuer: String, client_id: String, ?redirect_uri: String?, ?client_secret: Secret?, ?token_endpoint_auth_method: String?, ?endpoints: Hash[String,String]?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?discovery_cache: _DiscoveryCache?, ?auth_request_storage: _AuthRequestStorage?, ?token_storage: _TokenStorage, ?refresh_token_storage: _RefreshTokenStorage?, ?timeout: Integer | Float, ?allow_private_network: bool, ?allow_insecure_endpoints: bool, ?dpop: bool) -> void
     def inspect: () -> String
-    def authorize: (?scope: scope, ?extra: Hash[String,String]) -> String
-    def callback: (String, ?max_age: Integer?) -> document
+    def authorize: (?scope: scope, ?extra: Hash[String,String], ?origin: String?) -> String
+    def verify_authorization_response_issuer: (parameters, ?origin: String?) -> nil
+    def callback: (String, ?max_age: Integer?, ?origin: String?) -> document
     def refresh: (?scope: scope) -> document
     def revoke: (?token_type_hint: String) -> nil
     def request: (method: String, url: String, ?headers: headers, ?body: String) -> Response
@@ -65,6 +74,7 @@ module Udibo::OAuth2
     def persist_session: (TokenBundle, Secret?) -> void
     def tokens: () -> document
     def refresh_locked: (scope) -> document
+    def at_origin: (URI::HTTP, String) -> URI::HTTP
     def endpoint: (String) -> URI::HTTP
     def metadata: () -> document
     def url_for: (String) -> String

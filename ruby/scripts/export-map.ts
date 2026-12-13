@@ -238,6 +238,9 @@ describe("Client User ActorClaim TokenConfirmation", "Token.new", "Application r
 describe("JwtAccessTokenClaims", "Token#claims", "String-keyed claims");
 describe("DirectClientOptions AuthorizationServerEndpoints ClientAuthenticationMethod", "DirectClient.new", "Keywords");
 describe("LoginOptions AuthorizationRedirect", "DirectClient#authorize", "Keywords and redirect URL");
+describe("OAuth2Client", "DirectClient", "Shared _OAuth2Client duck type");
+describe("VerifyIssuerOptions", "DirectClient#verify_authorization_response_issuer", "Optional trusted browser origin");
+describe("BffCallbackError", "Bff.new", "on_callback_error receives the request and a sanitized Error");
 describe("AuthorizationCallbackResult", "DirectClient#callback", "Callback result");
 describe("AuthorizedRequest", "DirectClient#request", "Request keywords");
 describe("PollDeviceTokenOptions", "DirectClient#poll_device_token", "Interval, deadline and delay block");
