@@ -1,0 +1,20 @@
+# Changes
+
+## 0.1.0 (unreleased)
+
+- Add PHP protocol values, PSR-15 client endpoint error handling and the conformance harness.
+- Add OpenSSL JOSE signing and verification, JWT expiry checks, password hashing, TOTP and recovery codes.
+- Add memory and PDO replay, rate-limit and passkey challenge stores with PHPUnit contract traits.
+- Add client registration, token requests, token policy and opaque credential generation.
+- Add client and user service contracts and reference memory and PDO directories.
+- Add memory and PDO access and refresh token stores with atomic rotation and family revocation.
+- Add single-use pending sign-in records and encrypted, session-scoped PDO storage.
+- Add authorization code services and atomic exchanges with explicit outcomes.
+- Add device authorization decisions, polling and single-use exchange by the presented device code.
+- Add atomic account lockout stores, the reservation policy and the identity lockout harness.
+- Add email code storage with atomic attempt counters and retirement of earlier deliveries.
+- Add MFA stores with encrypted PDO records and atomic enrollment, replay and recovery claims.
+- Add memory and PDO passkey stores with global credential uniqueness and atomic counter updates.
+- Add identity session listing, counted revocation and reusable PHPUnit contracts.
+- Add identity accounts, typed failures, imported password upgrades and resets atomic with session revocation.
+- Add memory and PSR-16 discovery caches with optional in-flight sharing for Revolt workers.
