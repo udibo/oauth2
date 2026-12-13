@@ -30,7 +30,13 @@ public sealed class BffFixtureTests
         var updated = await fixture.ForceTokenExpiryAsync(header, cancellationToken: ct);
         using var request = new HttpRequestMessage();
         request.Headers.Add("Cookie", updated.Expose());
-        var aged = await new Bff(options).ReadSessionAsync(request, ct);
+        var state = await new Bff(options).ReadSessionAsync(request, ct);
+        Assert.True(state.IsAuthenticated);
+        Assert.Equal(0, state.SessionExpiresIn);
+        Assert.Equal(options.Paths.Logout, state.LogoutPath);
+        state.User!["name"] = "changed";
+        Assert.Equal("Alice", (string?)state.User["name"]);
+        var aged = await fixture.ReadAsync(updated, ct);
         Assert.NotNull(aged);
         Assert.Equal("Alice", (string?)aged.User!["name"]);
         Assert.Equal(current.Tokens.Scope, aged.Tokens.Scope);

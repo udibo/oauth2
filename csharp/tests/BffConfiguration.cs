@@ -14,6 +14,33 @@ public sealed class BffConfiguration
     };
 
     [Fact]
+    public async Task CallbackHookOwnsTheApplicationResponseAsync()
+    {
+        var oversized = new SessionCookieTooLargeException(4100, 3900);
+        Assert.Equal(4100, oversized.Size);
+        Assert.Equal(3900, oversized.Limit);
+        var diagnostic = new BffCallbackError(ErrorCode.ServerError, "Session unavailable.") { Cause = oversized };
+        Assert.Equal("server_error", diagnostic.ToString());
+        Assert.DoesNotContain("Cause", System.Text.Json.JsonSerializer.Serialize(diagnostic), StringComparison.Ordinal);
+        var ct = TestContext.Current.CancellationToken;
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(Valid.Origin, "/auth/callback"));
+        var bff = new Bff(Valid with
+        {
+            OnCallbackErrorAsync = (incoming, error, token) =>
+            {
+                Assert.Same(request, incoming);
+                Assert.Equal(ct, token);
+                Assert.Equal(ErrorCode.InvalidRequest, error.Code);
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.SeeOther) { Headers = { Location = new Uri("/sign-in", UriKind.Relative) } });
+            }
+        });
+        using var response = await bff.HandleAsync(request, ct);
+        Assert.Equal("/sign-in", response.Headers.Location?.OriginalString);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Contains("Cookie", response.Headers.Vary);
+    }
+
+    [Fact]
     public void ParameterOptionsAreValidatedAndSnapshotted()
     {
         foreach (var name in new[] { "State", "login.hint", "scope ", "response_Mode", "request_uri", "MAX_age", "ACR_VALUES" })
@@ -64,7 +91,7 @@ public sealed class BffConfiguration
         Assert.Equal("/start?return_to=%2Fhome", limited.LoginContinuation("/long"));
         var bff = new Bff(Valid);
         using var request = new HttpRequestMessage(HttpMethod.Get, Valid.Origin);
-        Assert.Null(await bff.ReadSessionAsync(request, TestContext.Current.CancellationToken));
+        Assert.False((await bff.ReadSessionAsync(request, TestContext.Current.CancellationToken)).IsAuthenticated);
         using var response = await bff.HandleAsync(request, TestContext.Current.CancellationToken);
         Assert.Equal(System.Net.HttpStatusCode.NotFound, response.StatusCode);
     }

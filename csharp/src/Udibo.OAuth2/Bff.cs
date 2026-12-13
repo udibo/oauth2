@@ -5,8 +5,39 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Udibo.OAuth2;
+
+/// <summary>Browser-facing session snapshot. Contains only the user profile, expiration delay and logout path.</summary>
+public sealed class BffSessionState
+{
+    internal BffSessionState(SessionData? data, string logoutPath, TimeProvider clock)
+    {
+        if (data == null) return;
+        IsAuthenticated = true;
+        profile = data.User;
+        LogoutPath = logoutPath;
+        if (data.Tokens.AccessTokenExpiresAt is { } end)
+            SessionExpiresIn = Math.Max(0, (long)Math.Round((end - clock.GetUtcNow()).TotalSeconds, MidpointRounding.AwayFromZero));
+    }
+    private readonly JsonObject? profile;
+    /// <summary>Whether an active session exists.</summary>
+    [JsonPropertyName("isAuthenticated")]
+    public bool IsAuthenticated { get; }
+    /// <summary>A detached copy of the application-supplied user profile when available.</summary>
+    [JsonPropertyName("user")]
+    public JsonObject? User => profile?.DeepClone().AsObject();
+    /// <summary>Seconds until the current access token expires, or null if unknown.</summary>
+    [JsonPropertyName("sessionExpiresIn")]
+    public long? SessionExpiresIn { get; }
+    /// <summary>The local logout path for an authenticated browser.</summary>
+    [JsonPropertyName("logoutUrl")]
+    public string? LogoutPath { get; }
+}
+
+[JsonSerializable(typeof(BffSessionState))]
+internal sealed partial class BffJsonContext : JsonSerializerContext;
 
 /// <summary>Distinct absolute paths on the trusted application origin.</summary>
 public sealed record BffPaths
@@ -35,9 +66,40 @@ public sealed record BffPaths
     }
 }
 
+/// <summary>Sanitized sign-in failure. The description is local and contains no upstream text or callback parameters.</summary>
+/// <param name="Code">The validated error code.</param>
+/// <param name="Description">A fixed explanation suitable for the browser.</param>
+public sealed record BffCallbackError(ErrorCode Code, string Description)
+{
+    /// <summary>Optional server-side diagnostic information. Never forward this to a browser or log it without redaction.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Exception? Cause { get; internal init; }
+    /// <inheritdoc/>
+    public override string ToString() => Code.ToString();
+}
+
+/// <summary>The browser cannot reliably store a session cookie of this size.</summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1032", Justification = "A size and limit are required to diagnose the configured session store.")]
+public sealed class SessionCookieTooLargeException : Exception
+{
+    /// <summary>Report the encoded name and value length in bytes, without retaining the cookie.</summary>
+    public SessionCookieTooLargeException(int size, int limit) : base(FormattableString.Invariant($"The {size}-byte session cookie exceeds the {limit}-byte limit. Use a stateful session store."))
+    {
+        Size = size;
+        Limit = limit;
+    }
+    /// <summary>Encoded name, equals sign and value length in bytes.</summary>
+    public int Size { get; }
+    /// <summary>Maximum permitted length in bytes.</summary>
+    public int Limit { get; }
+}
+
 /// <summary>Trusted server configuration for one browser application and issuer.</summary>
 public sealed record BffOptions
 {
+    /// <summary>Optionally render a sign-in error page or redirect to a trusted local path.
+    /// Return a new response. The caller of HandleAsync disposes it. The BFF adds pending cookies and no-store headers.</summary>
+    public Func<HttpRequestMessage, BffCallbackError, CancellationToken, Task<HttpResponseMessage>>? OnCallbackErrorAsync { get; init; }
     /// <summary>Local endpoints, distinct from the proxy mount.</summary>
     public BffPaths Paths { get; init; } = new();
     /// <summary>Public application origin. Never derive it from a request header.</summary>
@@ -265,11 +327,12 @@ public sealed partial class Bff
     }
     private bool MissingCsrf(HttpRequestMessage request, Secret? cookie) => options.CsrfEnabled && cookie is not null &&
         (!request.Headers.TryGetValues(options.CsrfHeader, out var values) || !values.Any(v => !string.IsNullOrWhiteSpace(v) && (options.CsrfValue == null || options.CsrfValue == v)));
-    /// <summary>Read the session for server rendering. Never serialize its credentials into the page.</summary>
-    public Task<SessionData?> ReadSessionAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    /// <summary>Read the same profile and expiry information as the session route for private, uncached server rendering.</summary>
+    public async Task<BffSessionState> ReadSessionAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
-        return ReadAsync(Cookie(request), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
+        return new(await ReadAsync(Cookie(request), cancellationToken).ConfigureAwait(false), Paths.Logout, options.Clock);
     }
     private async Task<SessionData?> ReadAsync(Secret? cookie, CancellationToken ct)
     {
@@ -304,15 +367,8 @@ public sealed partial class Bff
                 var cookie = Cookie(request);
                 if (MissingCsrf(request, cookie)) return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
                 var data = await ReadAsync(cookie, cancellationToken).ConfigureAwait(false);
-                var answer = new JsonObject
-                {
-                    ["isAuthenticated"] = data != null,
-                    ["user"] = data?.User,
-                    ["logoutUrl"] = data == null ? null : Paths.Logout,
-                    ["sessionExpiresIn"] = null
-                };
-                if (data?.Tokens.AccessTokenExpiresAt is { } end) answer["sessionExpiresIn"] = Math.Max(0, (long)Math.Round((end - options.Clock.GetUtcNow()).TotalSeconds, MidpointRounding.AwayFromZero));
-                var result = Json(answer);
+                var state = new BffSessionState(data, Paths.Logout, options.Clock);
+                var result = Json(JsonSerializer.SerializeToNode(state, BffJsonContext.Default.BffSessionState)!.AsObject());
                 if (data == null && cookie is not null) BffCookies.Write(result, cookieName, options.Cookie, null, null);
                 return result;
             }
@@ -353,6 +409,7 @@ public sealed partial class Bff
         BffCookies.Write(response, loginName, loginCookie, value.Length == 0 ? null : new Secret(value), AuthRequestRecord.Lifetime);
     }
 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "The callback boundary maps session and hook failures to fixed local errors after checking cancellation.")]
     private async Task<HttpResponseMessage> SignInAsync(HttpRequestMessage request, Uri url, CancellationToken ct)
     {
         HttpResponseMessage? response = new();
@@ -383,7 +440,8 @@ public sealed partial class Bff
             }
             else
             {
-                if (Query(url, "state") is not { Length: > 0 } state || !hashes.Remove(Hash(state))) return Error();
+                if (Query(url, "state") is not { Length: > 0 } state || !hashes.Remove(Hash(state)))
+                    return await CallbackErrorAsync(request, response, new(ErrorCode.InvalidRequest, "State was not started in this browser."), ct).ConfigureAwait(false);
                 AuthorizationCallbackResult result;
                 try { result = await client.HandleAuthorizationCallbackAsync(new UriBuilder(callback) { Query = url.Query }.Uri, ct).ConfigureAwait(false); }
                 catch (UpstreamOAuth2Exception e)
@@ -392,37 +450,48 @@ public sealed partial class Bff
                     if (e.RequiresFreshLogin) code = "login_required";
                     else if (Query(url, "error") == null) code = e.Code == ErrorCode.InvalidRequest ? "invalid_request" : "invalid_grant";
                     else if (code is not ("invalid_request" or "unauthorized_client" or "access_denied" or "unsupported_response_type" or "invalid_scope" or "server_error" or "temporarily_unavailable" or "interaction_required" or "login_required" or "account_selection_required" or "consent_required" or "invalid_target" or "invalid_request_uri" or "invalid_request_object" or "request_not_supported" or "request_uri_not_supported" or "registration_not_supported")) code = "invalid_request";
-                    response.StatusCode = HttpStatusCode.BadRequest;
-                    response.Content = new StringContent(new JsonObject { ["error"] = code }.ToJsonString(), Encoding.UTF8, "application/json");
-                    response.Headers.CacheControl = new() { NoStore = true };
-                    response.Headers.Vary.Add("Cookie");
+                    var description = e.RequiresFreshLogin ? "A fresh sign-in is required." :
+                        Query(url, "error") != null ? "The authorization server refused the sign-in." :
+                        code == "invalid_request" ? "Invalid authorization response." : "Code exchange failed.";
                     WritePending(response, hashes, recorded);
-                    var failure = response;
-                    response = null;
-                    return failure;
+                    return await CallbackErrorAsync(request, response, new(ErrorCode.Parse(code), description) { Cause = Query(url, "error") == null ? e : null }, ct).ConfigureAwait(false);
                 }
-                var data = await SessionAsync(result.Tokens, await refresh.GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
-                var fresh = await options.Sessions.CreateAsync(data, ct).ConfigureAwait(false);
-                if (fresh.Expose() is "" or Secret.Placeholder || previous is not null && fresh.Matches(previous) ||
-                    recorded is not null && fresh.Matches(recorded) || result.ReplacesSession is not null && fresh.Matches(result.ReplacesSession)) throw new InvalidOperationException("Expected a fresh session.");
                 try
                 {
-                    if (cookieName.Length + 1 + Uri.EscapeDataString(fresh.Expose()).Length > 3900) throw new InvalidOperationException("Session cookie is too large.");
-                    if (previous is not null) await DestroyAsync(previous, ct).ConfigureAwait(false);
-                    if (result.ReplacesSession is { } old && (previous is null || !previous.Matches(old)))
-                        await DestroyAsync(old, ct).ConfigureAwait(false);
-                    if (recorded is not null && (previous is null || !previous.Matches(recorded)) &&
-                        (result.ReplacesSession is null || !result.ReplacesSession.Matches(recorded)))
-                        await DestroyAsync(recorded, ct).ConfigureAwait(false);
-                    recorded = fresh;
+                    var data = await SessionAsync(result.Tokens, await refresh.GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                    var fresh = await options.Sessions.CreateAsync(data, ct).ConfigureAwait(false);
+                    if (fresh.Expose() is "" or Secret.Placeholder || previous is not null && fresh.Matches(previous) ||
+                        recorded is not null && fresh.Matches(recorded) || result.ReplacesSession is not null && fresh.Matches(result.ReplacesSession)) throw new InvalidOperationException("Expected a fresh session.");
+                    try
+                    {
+                        var size = cookieName.Length + 1 + Uri.EscapeDataString(fresh.Expose()).Length;
+                        if (size > 3900) throw new SessionCookieTooLargeException(size, 3900);
+                        if (previous is not null) await DestroyAsync(previous, ct).ConfigureAwait(false);
+                        if (result.ReplacesSession is { } old && (previous is null || !previous.Matches(old)))
+                            await DestroyAsync(old, ct).ConfigureAwait(false);
+                        if (recorded is not null && (previous is null || !previous.Matches(recorded)) &&
+                            (result.ReplacesSession is null || !result.ReplacesSession.Matches(recorded)))
+                            await DestroyAsync(recorded, ct).ConfigureAwait(false);
+                        recorded = fresh;
+                    }
+                    catch
+                    {
+                        await DestroyAsync(fresh, CancellationToken.None).ConfigureAwait(false);
+                        throw;
+                    }
+                    BffCookies.Write(response, cookieName, options.Cookie, fresh, options.SessionMaxAge);
+                    location = new(options.Origin, Destination(result.ReturnTo));
                 }
-                catch
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception cause)
                 {
-                    await DestroyAsync(fresh, CancellationToken.None).ConfigureAwait(false);
-                    throw;
+                    ct.ThrowIfCancellationRequested();
+                    WritePending(response, hashes, recorded);
+                    BffCallbackError error = cause is SessionCookieTooLargeException
+                        ? new(ErrorCode.ServerError, "The session is too large to store in a cookie.")
+                        : new(ErrorCode.InvalidGrant, "Code exchange failed.");
+                    return await CallbackErrorAsync(request, response, error with { Cause = cause }, ct).ConfigureAwait(false);
                 }
-                BffCookies.Write(response, cookieName, options.Cookie, fresh, options.SessionMaxAge);
-                location = new(options.Origin, Destination(result.ReturnTo));
             }
             WritePending(response, hashes, recorded);
             var answer = Redirect(response, location);
@@ -431,6 +500,26 @@ public sealed partial class Bff
         }
         finally { response?.Dispose(); }
     }
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The caller owns the completed response. The finally block disposes it if header processing fails.")]
+    private async Task<HttpResponseMessage> CallbackErrorAsync(HttpRequestMessage request, HttpResponseMessage pendingResponse,
+        BffCallbackError error, CancellationToken ct)
+    {
+        HttpResponseMessage? answer = options.OnCallbackErrorAsync == null
+            ? Json(new() { ["error"] = error.Code.ToString(), ["error_description"] = error.Description }, HttpStatusCode.BadRequest)
+            : await options.OnCallbackErrorAsync(request, error, ct).ConfigureAwait(false);
+        try
+        {
+            answer.Headers.CacheControl = new() { NoStore = true };
+            if (!answer.Headers.Vary.Contains("Cookie")) answer.Headers.Vary.Add("Cookie");
+            if (pendingResponse.Headers.TryGetValues("Set-Cookie", out var cookies))
+                answer.Headers.TryAddWithoutValidation("Set-Cookie", cookies);
+            var completed = answer;
+            answer = null;
+            return completed;
+        }
+        finally { answer?.Dispose(); }
+    }
+
     private async Task<SessionData> SessionAsync(TokenBundle tokens, Secret? refresh, CancellationToken ct)
     {
         var claims = DirectClient.OriginalClaims(tokens.IdToken);
