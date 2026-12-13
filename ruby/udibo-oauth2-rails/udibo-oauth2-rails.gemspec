@@ -9,6 +9,6 @@ Gem::Specification.new do |spec|
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.4"
   spec.metadata["rubygems_mfa_required"] = "true"
-  spec.files = Dir["lib/**/*.rb", "sig/**/*.rbs", "LICENSE"]
+  spec.files = Dir["lib/**/*.rb", "sig/**/*.rbs", "LICENSE", "README.md"]
   spec.add_dependency "udibo-oauth2", spec.version.to_s
 end

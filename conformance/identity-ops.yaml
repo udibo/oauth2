@@ -13,7 +13,7 @@
 # must list its events as an array, so an extra or duplicated event fails.
 version: 1
 # Languages whose harness serves every op; no op may be pending in them.
-complete_languages: [typescript, rust, go, python, java]
+complete_languages: [typescript, rust, go, python, java, ruby]
 # The exact number of ops pending in each language, and of scenarios that
 # skip because they call one. Change the numbers in the same change as the
 # pending entries; they only ever go down. A port's tracking issue carries
@@ -27,7 +27,7 @@ ops:
       no fault.
     args: [id]
     result: [has_credential, credential_params, legacy, verified]
-    exports: { typescript: [], rust: [], go: [], python: [], java: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [], ruby: [] }
   users.seed:
     summary: >-
       Add an account with no password credential (one made through a
@@ -35,7 +35,7 @@ ops:
       calls no library export and trips no fault.
     args: [login, email]
     result: [user_id]
-    exports: { typescript: [], rust: [], go: [], python: [], java: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [], ruby: [] }
   users.import:
     summary: >-
       Add an account carrying only an imported password hash from another
@@ -43,7 +43,7 @@ ops:
       own user store.
     args: [login, email, legacy]
     result: [user_id]
-    exports: { typescript: [], rust: [], go: [], python: [], java: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [], ruby: [] }
   sign_up:
     exact_events: true
     summary: Create an account with a password.
@@ -55,6 +55,7 @@ ops:
       go: [Service.SignUp]
       python: [IdentityService.sign_up]
       java: [IdentityService.signUp]
+      ruby: [Service.sign_up]
   sign_in:
     exact_events: true
     summary: Check an identifier and password.
@@ -66,6 +67,7 @@ ops:
       go: [Service.SignIn]
       python: [IdentityService.sign_in]
       java: [IdentityService.signIn]
+      ruby: [Service.sign_in]
   reset_sign_in_throttle:
     summary: Clear the sign-in rate-limit window for an identifier.
     args: [identifier]
@@ -76,6 +78,7 @@ ops:
       go: [Service.ResetSignInThrottle]
       python: [IdentityService.reset_sign_in_throttle]
       java: [IdentityService.resetSignInThrottle]
+      ruby: [Service.reset_sign_in_throttle]
   lockout.reserve:
     summary: Count one attempt before its password is checked.
     args: [user]
@@ -86,6 +89,7 @@ ops:
       go: [AccountLockout.ReserveAttempt]
       python: [DefaultAccountLockout.reserve_attempt]
       java: [DefaultAccountLockout.reserveAttempt]
+      ruby: [Lockout.reserve_attempt]
   lockout.release:
     summary: Take back one reserved attempt whose password was never checked.
     args: [user]
@@ -96,6 +100,7 @@ ops:
       go: [AccountLockout.ReleaseAttempt]
       python: [DefaultAccountLockout.release_attempt]
       java: [DefaultAccountLockout.releaseAttempt]
+      ruby: [Lockout.release_attempt]
   lockout.reset:
     summary: Clear an account's failures and lock.
     args: [user]
@@ -106,6 +111,7 @@ ops:
       go: [AccountLockout.Reset]
       python: [DefaultAccountLockout.reset]
       java: [DefaultAccountLockout.reset]
+      ruby: [Lockout.reset]
   lockout.status:
     summary: Read an account's lock state without counting an attempt.
     args: [user]
@@ -116,6 +122,7 @@ ops:
       go: [AccountLockout.Status]
       python: [DefaultAccountLockout.status]
       java: [DefaultAccountLockout.status]
+      ruby: [Lockout.status]
   lockout_store.increment:
     summary: Count a failure in the memory lockout store at an explicit time.
     args: [user, at_ms]
@@ -126,6 +133,7 @@ ops:
       go: [MemoryLockoutStore.Increment]
       python: [MemoryLockoutStore.increment]
       java: [MemoryLockoutStore.increment]
+      ruby: [MemoryLockoutStore.increment]
   lockout_store.get:
     summary: Read the memory lockout store at an explicit time; null when absent.
     args: [user, at_ms]
@@ -137,6 +145,7 @@ ops:
       go: [MemoryLockoutStore.Get]
       python: [MemoryLockoutStore.get]
       java: [MemoryLockoutStore.get]
+      ruby: [MemoryLockoutStore.get]
   lockout_store.size:
     summary: How many records the memory lockout store holds.
     args: []
@@ -147,6 +156,7 @@ ops:
       go: [MemoryLockoutStore.Len]
       python: [MemoryLockoutStore.__len__]
       java: [MemoryLockoutStore.size]
+      ruby: [MemoryLockoutStore.size]
   rate.check:
     summary: Count one attempt for a key and report whether it is allowed.
     args: [key]
@@ -157,6 +167,7 @@ ops:
       go: [RateLimiter.Check]
       python: [DefaultRateLimiter.check]
       java: [DefaultRateLimiter.check]
+      ruby: [RateLimiter.check]
   rate.reset:
     summary: Clear a key's window.
     args: [key]
@@ -167,6 +178,7 @@ ops:
       go: [RateLimiter.Reset]
       python: [DefaultRateLimiter.reset]
       java: [DefaultRateLimiter.reset]
+      ruby: [RateLimiter.reset]
   rate_store.increment:
     summary: Count an attempt in the memory rate-limit store at an explicit time.
     args: [key, window_ms, at_ms]
@@ -177,6 +189,7 @@ ops:
       go: [MemoryRateLimitStore.Increment]
       python: [MemoryRateLimitStore.increment]
       java: [MemoryRateLimitStore.increment]
+      ruby: [MemoryRateLimitStore.increment]
   rate_store.size:
     summary: How many windows the memory rate-limit store holds.
     args: []
@@ -187,6 +200,7 @@ ops:
       go: [MemoryRateLimitStore.Len]
       python: [MemoryRateLimitStore.__len__]
       java: [MemoryRateLimitStore.size]
+      ruby: [MemoryRateLimitStore.size]
   mfa_store.activate:
     summary: Store an active TOTP secret directly, through set-pending then activate, with a last used step.
     args: [user, secret, step]
@@ -197,6 +211,7 @@ ops:
       go: [MemoryMFAStore.SetPendingTOTP, MemoryMFAStore.ActivateTOTP]
       python: [MemoryMfaStore.set_pending_totp, MemoryMfaStore.activate_totp]
       java: [MemoryMfaStore.setPendingTotp, MemoryMfaStore.activateTotp]
+      ruby: [MemoryMfaStore.stage, MemoryMfaStore.confirm]
   mfa.start_enrollment:
     exact_events: true
     summary: Start TOTP enrollment; the secret stays pending until confirmed.
@@ -208,6 +223,7 @@ ops:
       go: [MFAService.StartEnrollment]
       python: [MfaService.start_enrollment]
       java: [MfaService.startEnrollment]
+      ruby: [MfaService.start_enrollment]
   mfa.confirm_enrollment:
     exact_events: true
     summary: Confirm the pending secret with a code and issue recovery codes.
@@ -219,6 +235,7 @@ ops:
       go: [MFAService.ConfirmEnrollment]
       python: [MfaService.confirm_enrollment]
       java: [MfaService.confirmEnrollment]
+      ruby: [MfaService.confirm_enrollment]
   mfa.verify:
     exact_events: true
     summary: Check a TOTP or recovery code; method is null, totp or recovery.
@@ -230,6 +247,7 @@ ops:
       go: [MFAService.Verify]
       python: [MfaService.verify]
       java: [MfaService.verify]
+      ruby: [MfaService.verify]
   mfa.regenerate_recovery_codes:
     exact_events: true
     summary: Replace every recovery code.
@@ -241,6 +259,7 @@ ops:
       go: [MFAService.RegenerateRecoveryCodes]
       python: [MfaService.regenerate_recovery_codes]
       java: [MfaService.regenerateRecoveryCodes]
+      ruby: [MfaService.regenerate_recovery_codes]
   mfa.disable:
     exact_events: true
     summary: Remove TOTP and recovery codes.
@@ -252,6 +271,7 @@ ops:
       go: [MFAService.Disable]
       python: [MfaService.disable]
       java: [MfaService.disable]
+      ruby: [MfaService.disable]
   mfa.status:
     summary: none, pending or active.
     args: [user]
@@ -262,6 +282,7 @@ ops:
       go: [MFAService.Status]
       python: [MfaService.enrollment_status]
       java: [MfaService.enrollmentStatus]
+      ruby: [MfaService.enrollment_status]
   request_password_reset:
     exact_events: true
     exact_outbox: true
@@ -276,6 +297,7 @@ ops:
       go: [Service.RequestPasswordReset]
       python: [IdentityService.request_password_reset]
       java: [IdentityService.requestPasswordReset]
+      ruby: [MailService.request_password_reset]
   reset_password:
     exact_events: true
     exact_outbox: true
@@ -288,6 +310,7 @@ ops:
       go: [Service.ResetPassword]
       python: [IdentityService.reset_password]
       java: [IdentityService.resetPassword]
+      ruby: [MailService.reset_password]
   request_email_verification:
     exact_events: true
     exact_outbox: true
@@ -300,6 +323,7 @@ ops:
       go: [Service.RequestEmailVerification]
       python: [IdentityService.request_email_verification]
       java: [IdentityService.requestEmailVerification]
+      ruby: [MailService.request_email_verification]
   verify_email:
     exact_events: true
     exact_outbox: true
@@ -320,6 +344,7 @@ ops:
       go: [Service.VerifyEmail]
       python: [IdentityService.verify_email]
       java: [IdentityService.verifyEmail]
+      ruby: [MailService.verify_email]
   request_account_unlock:
     exact_events: true
     exact_outbox: true
@@ -332,6 +357,7 @@ ops:
       go: [Service.RequestAccountUnlock]
       python: [IdentityService.request_account_unlock]
       java: [IdentityService.requestAccountUnlock]
+      ruby: [MailService.request_account_unlock]
   unlock_account:
     exact_events: true
     exact_outbox: true
@@ -348,6 +374,7 @@ ops:
       go: [Service.UnlockAccount]
       python: [IdentityService.unlock_account]
       java: [IdentityService.unlockAccount]
+      ruby: [MailService.unlock_account]
   request_sign_in_link:
     exact_events: true
     exact_outbox: true
@@ -363,6 +390,7 @@ ops:
       go: [Service.RequestSignInLink]
       python: [IdentityService.request_sign_in_link]
       java: [IdentityService.requestSignInLink]
+      ruby: [MailService.request_sign_in_link]
   consume_sign_in_link:
     exact_events: true
     exact_outbox: true
@@ -382,6 +410,7 @@ ops:
       go: [Service.ConsumeSignInLink]
       python: [IdentityService.consume_sign_in_link]
       java: [IdentityService.consumeSignInLink]
+      ruby: [MailService.consume_sign_in_link]
   request_sign_in_code:
     exact_events: true
     exact_outbox: true
@@ -396,6 +425,7 @@ ops:
       go: [Service.RequestSignInCode]
       python: [IdentityService.request_sign_in_code]
       java: [IdentityService.requestSignInCode]
+      ruby: [MailService.request_sign_in_code]
   verify_sign_in_code:
     exact_events: true
     exact_outbox: true
@@ -413,6 +443,7 @@ ops:
       go: [Service.VerifySignInCode]
       python: [IdentityService.verify_sign_in_code]
       java: [IdentityService.verifySignInCode]
+      ruby: [MailService.verify_sign_in_code]
   external.start:
     exact_events: true
     exact_upstream: true
@@ -431,6 +462,7 @@ ops:
       go: [Flow.Start]
       python: [ExternalAuthFlow.start]
       java: [ExternalAuthFlow.start]
+      ruby: [ExternalAuthFlow.start]
   external.finish:
     exact_events: true
     exact_upstream: true
@@ -447,6 +479,7 @@ ops:
       go: [Flow.Finish]
       python: [ExternalAuthFlow.finish]
       java: [ExternalAuthFlow.finish]
+      ruby: [ExternalAuthFlow.finish]
   external.alter_transient:
     summary: >-
       Change fields of a stored transient, as an app's own storage could, and
@@ -455,7 +488,7 @@ ops:
       codeVerifier) to new values. Calls no library export.
     args: [transient, set]
     result: [transient]
-    exports: { typescript: [], rust: [], go: [], python: [], java: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [], ruby: [] }
 
   passkeys.start_registration:
     exact_events: true
@@ -472,6 +505,7 @@ ops:
       go: [Service.BeginRegistration]
       python: [PasskeyService.start_registration]
       java: [PasskeyService.startRegistration]
+      ruby: [PasskeyService.start_registration]
   passkeys.finish_registration:
     exact_events: true
     summary: >-
@@ -489,6 +523,7 @@ ops:
       go: [Service.FinishRegistration]
       python: [PasskeyService.finish_registration]
       java: [PasskeyService.finishRegistration]
+      ruby: [PasskeyService.finish_registration]
   passkeys.start_authentication:
     exact_events: true
     summary: >-
@@ -503,6 +538,7 @@ ops:
       go: [Service.BeginAuthentication]
       python: [PasskeyService.start_authentication]
       java: [PasskeyService.startAuthentication]
+      ruby: [PasskeyService.start_authentication]
   passkeys.finish_authentication:
     exact_events: true
     summary: >-
@@ -519,6 +555,7 @@ ops:
       go: [Service.FinishAuthentication]
       python: [PasskeyService.finish_authentication]
       java: [PasskeyService.finishAuthentication]
+      ruby: [PasskeyService.finish_authentication]
   passkeys.list:
     summary: >-
       The user's passkeys under the configured relying party, oldest first.
@@ -530,6 +567,7 @@ ops:
       go: [Service.List]
       python: [PasskeyService.list_passkeys]
       java: [PasskeyService.listPasskeys]
+      ruby: [PasskeyService.list]
   passkeys.rename:
     exact_events: true
     summary: Rename one of the user's passkeys; `renamed` is false when it is not theirs.
@@ -541,6 +579,7 @@ ops:
       go: [Service.Rename]
       python: [PasskeyService.rename_passkey]
       java: [PasskeyService.renamePasskey]
+      ruby: [PasskeyService.rename]
   passkeys.remove:
     exact_events: true
     summary: Remove one of the user's passkeys; `removed` is false when it is not theirs.
@@ -552,6 +591,7 @@ ops:
       go: [Service.Remove]
       python: [PasskeyService.remove_passkey]
       java: [PasskeyService.removePasskey]
+      ruby: [PasskeyService.remove]
 
 # Event types the phase-1 scenarios observe, with their canonical fields
 # (besides `type`). `optional` fields may be absent; a language without
