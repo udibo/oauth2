@@ -4,7 +4,7 @@ require_relative "test_helper"
 
 class JwsTest < Minitest::Test
   OAuth = Udibo::OAuth2
-  DATA = JSON.parse(File.read("../conformance/vectors/jws.json"))
+  DATA = SharedInputs.vector("jws")
   PRIVATE = %w[d p q dp dq qi].freeze
 
   def test_sign
