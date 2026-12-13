@@ -754,3 +754,7 @@ Udibo.OAuth2.LoginOptions.Scope.get -> Udibo.OAuth2.Scope?
 Udibo.OAuth2.LoginOptions.Scope.init -> void
 Udibo.OAuth2.DirectClientOptions.SessionBinding.get -> Udibo.OAuth2.Secret?
 Udibo.OAuth2.DirectClientOptions.SessionBinding.init -> void
+Udibo.OAuth2.AuthorizationCallbackResult
+Udibo.OAuth2.AuthorizationCallbackResult.ReturnTo.get -> string?
+Udibo.OAuth2.AuthorizationCallbackResult.Tokens.get -> Udibo.OAuth2.TokenBundle!
+Udibo.OAuth2.DirectClient.HandleAuthorizationCallbackAsync(System.Uri! callback, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationCallbackResult!>!

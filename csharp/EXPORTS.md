@@ -258,7 +258,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `BffClient` | Pending |
 | `@udibo/oauth2/client` | `BffClientOptions` | Pending |
 | `@udibo/oauth2/client` | `BffEndpoints` | Pending |
-| `@udibo/oauth2/client` | `AuthorizationCallbackResult` | Pending |
+| `@udibo/oauth2/client` | `AuthorizationCallbackResult` | AuthorizationCallbackResult |
 | `@udibo/oauth2/client` | `AuthorizationRedirect` | AuthorizationRedirect |
 | `@udibo/oauth2/client` | `AuthorizedRequest` | Pending |
 | `@udibo/oauth2/client` | `AuthorizationServerEndpoints` | AuthorizationServerEndpoints |
