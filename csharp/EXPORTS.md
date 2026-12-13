@@ -89,9 +89,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `UncheckedServices` | Pending |
 | `@udibo/oauth2/server/authorization` | `ServedBy` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerGrants` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerServices` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerServices` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | AuthorizationServerOptions<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | Pending |
@@ -103,7 +103,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `ENDPOINT_PATHS` | Pending |
 | `@udibo/oauth2/server/authorization` | `ENDPOINT_METHODS` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServer` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServer` | AuthorizationServer<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | AuthenticatedClient<TClient> |
 | `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | ClientCredentials.AuthenticateAsync |
@@ -129,7 +129,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantServices` | Pending |
 | `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | Pending |
 | `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | Pending |
+| `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | ClientCredentialsGrant |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | Pending |
 | `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | Pending |
