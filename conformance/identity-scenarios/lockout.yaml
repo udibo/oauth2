@@ -425,3 +425,22 @@ scenarios:
       - call: sign_in
         args: { identifier: a@b.co, password: correct horse battery }
         expect: { error: { code: unexpected }, events: [] }
+
+  - id: identity.lockout.equal-counts-evict-the-least-recent-failure
+    title: Among unlocked accounts with equal counts the least recent failure is evicted even when its record was created later
+    configure: { lockout: { store: { max_entries: 2 } } }
+    steps:
+      - <<: *reserve
+      - clock: { advance_ms: 1 }
+      - call: lockout.reserve
+        args: { user: u2 }
+        repeat: 2
+      - clock: { advance_ms: 1 }
+      - <<: *reserve
+      - call: lockout.reserve
+        args: { user: u3 }
+      - <<: *status
+        expect: { ok: { failures: 2, locked: false } }
+      - call: lockout.status
+        args: { user: u2 }
+        expect: { ok: { failures: 0, locked: false } }
