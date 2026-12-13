@@ -82,3 +82,19 @@ The server harness refuses deterministic randomness and unsupported seed
 options. The current implementation serves the shared server scenarios.
 Custom endpoint paths, framework integration and the full set of provider
 extension points still need work. The in-memory stores are test doubles.
+
+## Browser sessions
+
+| Decision | Reason |
+| --- | --- |
+| Bff wraps one DirectClient per session | Session credentials and refresh locks stay separate. A shared discovery cache coalesces metadata requests. |
+| The origin is mandatory | Redirects and logout provenance checks use the configured scheme and authority, independent of Host. |
+| Default to bounded process-local sessions | Credentials stay on the server. Per-session locks serialize refresh and logout. |
+| A cookie secret selects AES-GCM storage | The authenticated records carry the TypeScript and Rust wire keys. The issuer, application and origin separate the derived keys. |
+| Back-channel logout requires server-side sessions | A receiver needs to invalidate sessions by OP subject and session id. A browser-held cookie cannot provide that index. |
+| The proxy rejects ambiguous paths before URL construction | URI normalization could erase traversal evidence before the upstream boundary checks it. |
+
+In-memory session state and replay protection have process scope. Encrypted
+cookie sessions can be restored by other workers given the same secret and
+context, but do not coordinate concurrent refresh across workers. Use one
+process for this implementation pending shared store support.

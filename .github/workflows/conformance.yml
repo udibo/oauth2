@@ -2281,6 +2281,7 @@ jobs:
         working-directory: ruby
         run: |
           bundle exec ruby -Itest test/server_suite_test.rb
+          bundle exec ruby -Itest test/bff_suite_test.rb
           bundle exec ruby -Itest test/client_suite_test.rb
       - name: Run both cross-language pairings
         working-directory: ruby

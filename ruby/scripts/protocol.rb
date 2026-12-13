@@ -9,7 +9,8 @@ endpoints = YAML.safe_load_file("../spec/endpoints.yaml").fetch("endpoints").to_
 end
 metadata = YAML.safe_load_file("../spec/metadata.yaml")
 errors = YAML.safe_load_file("../spec/errors.yaml").fetch("errors")
-data = { defaults: defaults, endpoints: endpoints, grant_order: metadata.fetch("grant_type_order"),
+bff = YAML.safe_load_file("../spec/bff.yaml").fetch("defaults").to_h { |row| row.values_at("name", "value") }
+data = { bff: bff, defaults: defaults, endpoints: endpoints, grant_order: metadata.fetch("grant_type_order"),
          fields: metadata.fetch("fields").map { |row| row.except("source") },
          bearer_errors: errors.filter_map { |row| row.fetch("code") if row["bearer_challenge"] },
          dpop_errors: errors.filter_map { |row| row.fetch("code") if row["dpop_challenge"] } }

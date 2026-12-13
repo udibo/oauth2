@@ -1,4 +1,19 @@
 {
+  "bff": {
+    "login_path": "/auth/login",
+    "callback_path": "/auth/callback",
+    "session_path": "/auth/session",
+    "logout_path": "/auth/logout",
+    "session_cookie": "__Host-oauth2_session",
+    "login_state_cookie": "__Host-oauth2_login_state",
+    "session_cookie_same_site": "Lax",
+    "login_state_cookie_same_site": "Lax",
+    "csrf_enabled": true,
+    "csrf_header": "x-csrf",
+    "rp_initiated_logout": false,
+    "backchannel_logout": false,
+    "backchannel_path": "/auth/backchannel"
+  },
   "defaults": {
     "authorization_code_lifetime": 600,
     "access_token_lifetime": 3600,
