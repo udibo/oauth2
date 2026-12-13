@@ -340,3 +340,10 @@ adapters therefore default to fail_open: false. TypeScript and Python
 default to true for provider outages. Set the option explicitly to get
 the same outage policy across deployments. A configured CAPTCHA provider
 never treats an absent token as an outage.
+
+### Apple client assertions
+
+AppleClientSecret is a callable factory for one Services ID. A Mutex
+serializes renewal. Signing uses the injected clock, and the cache drops
+an assertion if the clock moves behind its issue time. The external flow
+also accepts an application-owned factory returning a Secret.

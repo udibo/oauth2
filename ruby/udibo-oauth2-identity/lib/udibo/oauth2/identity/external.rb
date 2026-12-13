@@ -48,6 +48,7 @@ module Udibo
         def initialize(provider:, client_id:, client_secret: nil, issuer: nil, authorization_endpoint: nil,
                        token_endpoint: nil, userinfo_endpoint: nil, require_iss: false, uses_pkce: false,
                        authorization_params: {}, scopes: nil, scope_separator: " ", max_transient_age_ms: 600_000,
+                       apple_client_secret: nil, apple_expires_in: AppleClientSecret::DEFAULT_TTL,
                        team_id: nil, key_id: nil, private_key: nil, azp: "conditional", profile_mapper: nil,
                        clock: Clock.new, transport: NetHttpTransport.new)
           @provider = provider.dup.freeze
@@ -84,12 +85,15 @@ module Udibo
             fixed("https://discord.com/oauth2/authorize", "https://discord.com/api/oauth2/token",
                   "https://discord.com/api/users/@me")
           when "apple"
-            @issuer = "https://appleid.apple.com"
-            @team = team_id&.dup&.freeze
-            @kid = key_id&.dup&.freeze
-            @private_key = private_key
-            raise ExternalError, "configuration" unless text?(@team) && text?(@kid) && private_key.is_a?(Secret)
+            @issuer = AppleClientSecret::AUDIENCE
+            if apple_client_secret
+              @apple = apple_client_secret
+            else
+              raise ExternalError, "configuration" unless team_id && key_id && private_key
 
+              @apple = AppleClientSecret.new(team_id: team_id, key_id: key_id, client_id: @client, private_key: private_key,
+                                             expires_in: apple_expires_in, clock: @clock)
+            end
             fixed("#{@issuer}/auth/authorize", "#{@issuer}/auth/token", nil, jwks: "#{@issuer}/auth/keys")
           when "oauth2"
             @issuer = endpoint(issuer) if issuer
@@ -290,7 +294,12 @@ module Udibo
           else
             form["client_id"] = @client
             form["client_secret"] = @secret.expose if @secret
-            form["client_secret"] = apple_secret if @provider == "apple"
+            if @provider == "apple"
+              secret = @apple&.call
+              raise ExternalError, "configuration" unless secret.is_a?(Secret) && !secret.expose.empty?
+
+              form["client_secret"] = secret.expose
+            end
           end
           data = object(request(config.fetch("token_endpoint"), form: form, authorization: authorization))
           if data.key?("error") || (@provider != "apple" && !text?(data["access_token"]))
