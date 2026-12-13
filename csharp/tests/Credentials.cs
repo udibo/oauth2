@@ -13,7 +13,7 @@ namespace Udibo.OAuth2.Tests;
 public sealed class Credentials
 {
     private static JsonDocument Load(string name) =>
-        JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", name)));
+        JsonDocument.Parse(Replay.Load("vectors", name));
 
     [Fact]
     public void BasicVectors()
