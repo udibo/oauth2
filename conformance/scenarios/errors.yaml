@@ -76,6 +76,8 @@ scenarios:
         expect:
           status: 405
           headers:
+            cache-control: { $absent: true }
+            pragma: { $absent: true }
             allow: { $regex: "^\\s*POST\\s*$" }
       - request:
           path: /jwks
