@@ -222,7 +222,8 @@ for (const grant of ["ClientCredentials", "AuthorizationCode", "Password", "Refr
   const slot = grant === "DeviceAuthorization" ? "device_code" : grant.replace(/[A-Z]/g, c => "_" + c.toLowerCase()).slice(1);
   describe(grant + "Grant " + grant + "GrantServices", "AuthorizationServer.new", slot + " slot and server-level services");
 }
-describe("AuthorizationServerContext TokenRequest AuthorizeParameters", "AuthorizationServer#call", "Request value");
+describe("AuthorizationServerContext", "AuthorizationServer.resolve", "Select a prevalidated server once per request");
+describe("TokenRequest AuthorizeParameters", "AuthorizationServer#call", "Request value");
 describe("AuthorizationServerMetadata TokenResponse IntrospectionResponse ErrorResponse DeviceAuthorizationResponse", "AuthorizationServer#call", "JSON response body");
 describe("Authorization", "Authorization", "Immutable authorization snapshot");
 describe("AuthorizationInit OrganizationContext", "Authorization.new", "Grant keywords and active organization");
