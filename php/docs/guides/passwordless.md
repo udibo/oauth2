@@ -26,3 +26,40 @@ Install the token-flows, otp and windows schemas. Use PdoTokenFlowStore,
 PdoOtpStore and PdoWindowStore. Reuse the same OTP store for password
 reset cleanup. Configure a shared mailLimiter to retain address-based
 budgets between requests.
+
+## Test delivery without sending mail
+
+Capture one code in memory to exercise a round trip. In your application
+deliver the message to the address in the message and read the submitted
+code from the confirmation form.
+
+```php
+<?php
+use Udibo\OAuth2\Identity\{CodeDeliveryMessage, IdentityOtpOptions};
+use Udibo\OAuth2\Store\MemoryOtpStore;
+use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore};
+use Udibo\OAuth2\Testing\ManualClock;
+use Udibo\OAuth2\Identity\{DefaultAccountLockout, DefaultRateLimiter, IdentityService};
+use Udibo\OAuth2\Store\{MemoryLockoutStore, MemoryRateLimitStore};
+
+$clock = new ManualClock(new DateTimeImmutable());
+$users = new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock));
+
+$inbox = null;
+$identity = new IdentityService(
+    $users,
+    signInLimiter: new DefaultRateLimiter(new MemoryRateLimitStore()),
+    lockout: new DefaultAccountLockout(new MemoryLockoutStore($clock), $clock),
+    otp: new IdentityOtpOptions(new MemoryOtpStore(), $clock),
+    codeDelivery: static function (#[SensitiveParameter] CodeDeliveryMessage $mail) use (&$inbox): void {
+        $inbox = $mail->code;
+    },
+);
+$email = 'alice@example.test';
+$user = $identity->signUp(['login' => 'alice', 'email' => $email], Secret::randomToken());
+$identity->requestSignInCode($email);
+assert($inbox instanceof Secret);
+$result = $identity->verifySignInCode($email, $inbox);
+assert($result?->userId === $user->id());
+```

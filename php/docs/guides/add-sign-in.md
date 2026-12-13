@@ -40,3 +40,39 @@ redacts credentials and cannot persist a usable session.
 Keep each token set scoped to its owner. If your application separates
 the refresh credential, coordinate replacement in the same transaction.
 On logout clear every copy and invalidate the browser session.
+
+## Exercise the callback with a test issuer
+
+Use a fresh pending store per browser in this example. In a web application,
+restore the same browser's pending records during the callback. Validate the
+destination before issuing a redirect.
+
+```php
+<?php
+use Udibo\OAuth2\Client\{ClientHttp, DirectClient};
+use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
+use Udibo\OAuth2\{ClientRegistration, GrantType, ReturnTo, Scope, Secret, User};
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Udibo\OAuth2\Testing\{ManualClock, MemoryAuthorizationServer};
+
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+
+$callback = 'https://app.example/callback';
+$app = new ClientRegistration('web', [GrantType::AuthorizationCode], [$callback]);
+$issuer = new MemoryAuthorizationServer(
+    $factory, $clock, 'https://issuer.example',
+    users: [[new User('42', 'alice'), Secret::randomToken()]],
+    clients: [[$app]], scopes: new Scope('read'),
+);
+$client = new DirectClient(
+    new ClientHttp($issuer->transport, $factory, $factory),
+    $clock, new MemoryAuthRequestStorage($clock),
+    $issuer->transport->issuer, 'web', $callback,
+);
+$start = $client->login(new Scope('read'), returnTo: '/reports');
+$approved = $issuer->authorize($start->url);
+$result = $client->exchangeAuthorizationCode($approved->getHeaderLine('Location'));
+assert(ReturnTo::safe($result->returnTo) === '/reports');
+assert($result->tokens->scope === 'read');
+```

@@ -22,3 +22,30 @@ OIDC providers verify the ID token signature and require matching subjects
 when using UserInfo. Keep the issuer, callback and trusted keys under
 application control. Supply shared discovery and JWKS caches in worker
 deployments. See [adopting an issuer](adopt-with-your-current-provider.md).
+
+## Check the provider configuration offline
+
+This test uses a disposable secret and a local transport to inspect the
+provider defaults without contacting Google. Supply a real client ID,
+secret and a network transport when you wire the provider into your app.
+
+```php
+<?php
+use Udibo\OAuth2\Identity\GoogleProvider;
+use Udibo\OAuth2\Client\ClientHttp;
+use Udibo\OAuth2\Secret;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Udibo\OAuth2\Testing\{ManualClock, MemoryAuthorizationServer};
+
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+
+$fixture = new MemoryAuthorizationServer($factory, $clock);
+$provider = GoogleProvider::create(
+    'test-client', Secret::randomToken(),
+    new ClientHttp($fixture->transport, $factory, $factory), $clock,
+);
+assert($provider->usesPkce());
+assert($provider->usesNonce());
+assert(in_array('openid', $provider->defaultScopes(), true));
+```

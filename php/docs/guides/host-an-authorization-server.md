@@ -36,3 +36,35 @@ RedirectUri::checkPattern before saving it. Reject any violation. Supply
 the same list as the isPublicSuffix argument to ServerServices. The
 server otherwise ignores wildcard registrations. Restrict preview hosts
 to a parent domain you control and keep the registered path fixed.
+
+## Exercise the machine grant
+
+This fixture registers a confidential reporting service and sends a
+request through the server with a single scope. The transport stays
+in process. Keep production client credentials in secret storage.
+
+```php
+<?php
+use Udibo\OAuth2\Client\{ClientHttp, DirectClient};
+use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
+use Udibo\OAuth2\{ClientRegistration, GrantType, Scope, Secret};
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Udibo\OAuth2\Testing\{ManualClock, MemoryAuthorizationServer};
+
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+
+$secret = Secret::randomToken();
+$app = new ClientRegistration('reports', [GrantType::ClientCredentials]);
+$issuer = new MemoryAuthorizationServer(
+    $factory, $clock, 'https://issuer.example',
+    clients: [[$app, $secret]], scopes: new Scope('reports:read'),
+);
+$client = new DirectClient(
+    new ClientHttp($issuer->transport, $factory, $factory),
+    $clock, new MemoryAuthRequestStorage($clock),
+    $issuer->transport->issuer, 'reports', 'https://app.example/callback', $secret,
+);
+$tokens = $client->getClientCredentialsToken(new Scope('reports:read'));
+assert($tokens->scope === 'reports:read');
+```

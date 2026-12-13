@@ -22,3 +22,36 @@ The bounded native Argon2 and scrypt integrations require ext-ffi and,
 respectively, libargon2.so.1 and libcrypto.so.3 on Linux. Check library
 availability at startup. Leave resource caps enabled and require a reset
 for unsupported records. Remove a verifier after its last record is gone.
+
+## Verify the first successful login upgrades the hash
+
+Generate a disposable bcrypt record to exercise the import path. A real
+migration imports the existing hash and receives the password only when
+the user signs in.
+
+```php
+<?php
+use Udibo\OAuth2\Identity\BcryptVerifier;
+use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore};
+use Udibo\OAuth2\Testing\ManualClock;
+use Udibo\OAuth2\Identity\{DefaultAccountLockout, DefaultRateLimiter, IdentityService};
+use Udibo\OAuth2\Store\{MemoryLockoutStore, MemoryRateLimitStore};
+
+$clock = new ManualClock(new DateTimeImmutable());
+$users = new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock));
+
+$password = Secret::randomToken();
+$legacy = new Secret(password_hash($password->expose(), PASSWORD_BCRYPT));
+$user = $users->import(['login' => 'alice'], $legacy);
+$identity = new IdentityService(
+    $users,
+    signInLimiter: new DefaultRateLimiter(new MemoryRateLimitStore()),
+    lockout: new DefaultAccountLockout(new MemoryLockoutStore($clock), $clock),
+    legacyVerifiers: [new BcryptVerifier()],
+);
+assert($users->getCredential($user->id()) === null);
+$verified = $identity->signIn('alice', $password);
+assert($verified?->id() === $user->id());
+assert($users->getCredential($user->id()) !== null);
+```

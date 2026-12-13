@@ -18,3 +18,31 @@ and require a fresh sign-in when changing it.
 
 If your application owns passwords, see [password migration](migrate-passwords.md).
 For hosted sign-in, follow [Use Udibo](use-udibo.md).
+
+## Check discovery before switching traffic
+
+First run this against an in-process issuer. For the staging check, use
+your application's PSR-18 transport and configured issuer. Compare the
+returned endpoints with the provider's published metadata.
+
+```php
+<?php
+use Udibo\OAuth2\Client\{ClientHttp, DirectClient};
+use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Udibo\OAuth2\Testing\{ManualClock, MemoryAuthorizationServer};
+
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+
+$issuer = 'https://issuer.example';
+$fixture = new MemoryAuthorizationServer($factory, $clock, $issuer);
+$client = new DirectClient(
+    new ClientHttp($fixture->transport, $factory, $factory),
+    $clock, new MemoryAuthRequestStorage($clock),
+    $issuer, 'web', 'https://app.example/callback',
+);
+$metadata = $client->discover();
+assert($metadata->issuer === $issuer);
+assert(str_starts_with($metadata->token_endpoint, $issuer . '/'));
+```

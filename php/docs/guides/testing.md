@@ -84,3 +84,24 @@ fixture can withdraw a permission key.
 
 The supplied [fixture](../../tests/TenantContractTest.php) uses
 `FakeTenant` and `DirectClient` and needs no running service.
+
+## Control time without sleeping
+
+Advance a manual clock to check when a new pending login prunes an
+expired one. The store takes a lifetime in milliseconds.
+
+```php
+<?php
+use Udibo\OAuth2\{AuthRequestRecord, Secret};
+use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
+use Udibo\OAuth2\Testing\ManualClock;
+
+$clock = new ManualClock(new DateTimeImmutable());
+$pending = new MemoryAuthRequestStorage($clock, ttlMs: 1000);
+$pending->set('first', new AuthRequestRecord(Secret::randomToken(), $clock->now()));
+$clock->advance(2);
+$pending->set('second', new AuthRequestRecord(Secret::randomToken(), $clock->now()));
+assert($pending->get('first') === null);
+assert($pending->take('second') instanceof AuthRequestRecord);
+assert($pending->take('second') === null);
+```
