@@ -188,15 +188,15 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `TokenStore` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenTypeHint` | Pending |
 | `@udibo/oauth2/server/authorization` | `ClientService` | `Udibo::OAuth2::ClientService` |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaults` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaults` | `Udibo::OAuth2::AuthorizationCodeService` |
 | `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaultsOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | `Udibo::OAuth2::AuthorizationCodeService` |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | Pending |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | Pending |
 | `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | Pending |
 | `@udibo/oauth2/server/authorization` | `UserService` | `Udibo::OAuth2::UserService` |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCode` | Pending |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCode` | `Udibo::OAuth2::AuthorizationCode` |
 | `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | Pending |
@@ -720,7 +720,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/react/testing` | `MockOAuth2ProviderProps` | Browser only |
 | `@udibo/oauth2/react/testing` | `MockOAuth2Provider` | Browser only |
 | `@udibo/oauth2/testing` | `ManualClock` | `Udibo::OAuth2::Testing::ManualClock` |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeService` | Pending |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeService` | `Udibo::OAuth2::Testing::MemoryAuthorizationCodeService` |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationCodeServiceOptions` | Pending |
 | `@udibo/oauth2/testing` | `MemoryClientService` | `Udibo::OAuth2::Testing::MemoryClientService` |
 | `@udibo/oauth2/testing` | `MemoryClientServiceOptions` | Pending |
@@ -791,7 +791,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenReaderContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `AuthorizationCodeServiceContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | `Udibo::OAuth2::Testing::Contracts.authorization_code_service` |
 | `@udibo/oauth2/testing/contract` | `DeviceAuthorizationServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runDeviceAuthorizationServiceContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `MfaStoreContractOptions` | Pending |
