@@ -115,6 +115,10 @@ mapped.set("ClientAuthenticationMethod", "ClientAuthenticationMethod");
 mapped.set("AuthenticatedClient", "AuthenticatedClient<TClient>");
 for (const name of ["AuthorizationServer", "AuthorizationServerOptions"]) mapped.set(name,name+"<TClient, TUser>");
 mapped.set("AuthorizationServerServices","AuthorizationServices<TClient, TUser>");
+for(const name of ["AuthorizeAuthenticationRequest","AuthenticationRequest"]) mapped.set(name,"AuthorizeAuthenticationRequest<TClient>");
+members.set("satisfiesAuthenticationRequest","AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy");
+members.set("AuthenticateUserFn","AuthorizationServices<TClient, TUser>.AuthenticateUserAsync");
+members.set("HandleConsentFn","AuthorizationServices<TClient, TUser>.HandleConsentAsync");
 mapped.set("RotatedOutRevocationEvent","RotatedOutRevocationEvent<TClient, TUser>");
 mapped.set("ClientCredentialsGrant","ClientCredentialsGrant");
 mapped.set("AuthorizationCodeGrant","AuthorizationCodeGrant");
@@ -149,7 +153,7 @@ for (const [name, target] of mapped) {
     throw Error("Stale export mapping for " + name);
 }
 for (const [name, target] of members) {
-  if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "(")) || s.includes("Udibo.OAuth2." + target + "<")))
+  if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "(")) || s.includes("Udibo.OAuth2." + target + "<") || s.includes("Udibo.OAuth2." + target + ".get -> ")))
     throw Error("Stale member mapping for " + name);
 }
 const lines = ["# TypeScript to C# export map", "",
