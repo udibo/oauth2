@@ -1,0 +1,24 @@
+module Udibo::OAuth2
+  type scope_decision = :accept | :reject | Scope
+  interface _TokenPolicy
+    def accepted_scope: (client: _Client, ?user: _User?, ?scope: Scope?) -> scope_decision
+    def access_token_expires_at: (client: _Client, ?user: _User?, ?scope: Scope?) -> Time?
+    def refresh_token_expires_at: (client: _Client, user: _User, ?scope: Scope?) -> Time?
+    def refresh_token_family_expires_at: (client: _Client, family_created_at: Time, ?user: _User?, ?scope: Scope?) -> Time?
+  end
+  class TokenPolicy
+    include _TokenPolicy
+    @clock: Jwt::_Clock
+    @access: Integer
+    @refresh: Integer
+    @maximum: Integer?
+    def initialize: (?clock: Jwt::_Clock, ?access_token_lifetime: Integer, ?refresh_token_lifetime: Integer, ?refresh_token_max_lifetime: Integer?) -> void
+  end
+  interface _TokenGenerator
+    def generate_access_token: (client: _Client, ?user: _User?, ?scope: Scope?, ?authentication_context: Hash[String, untyped]?, ?expires_at: Time?, ?resource: String?, ?extensions: Hash[String, untyped]?) -> Secret
+    def generate_refresh_token: (client: _Client, user: _User, ?scope: Scope?) -> Secret
+  end
+  class TokenGenerator
+    include _TokenGenerator
+  end
+end

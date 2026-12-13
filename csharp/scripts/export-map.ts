@@ -34,6 +34,18 @@ mapped.set("DeviceCodeTokenStore", "IDeviceCodeTokenStore<TClient, TUser>");
 mapped.set("RefreshTokenStore", "IRefreshTokenStore<TClient, TUser>");
 mapped.set("MemoryTokenStore", "Testing.MemoryTokenStore<TClient, TUser>");
 mapped.set("MemoryTokenStoreOptions", "Testing.MemoryTokenStore<TClient, TUser>");
+for (const name of ["TokenBundle","StoredTokenBundle","MemoryTokenStorage","MemoryRefreshTokenStorage"]) mapped.set(name,name);
+mapped.set("RefreshTokenStorage","IRefreshTokenStorage");
+mapped.set("TokenStorage","ITokenStorage");
+members.set("storedTokenBundle","TokenBundle.ToStored");
+members.set("restoreTokenBundle","StoredTokenBundle.Restore");
+mapped.set("AuthRequestRecord","AuthRequestRecord");
+mapped.set("StoredAuthRequestRecord","StoredAuthRequestRecord");
+mapped.set("AuthRequestStorage","IAuthRequestStorage");
+mapped.set("MemoryAuthRequestStorage","MemoryAuthRequestStorage");
+mapped.set("MemoryAuthRequestStorageOptions","MemoryAuthRequestStorage");
+members.set("storedAuthRequestRecord","AuthRequestRecord.ToStored");
+members.set("restoreAuthRequestRecord","StoredAuthRequestRecord.Restore");
 mapped.set("TokenPolicy", "ITokenPolicy<TClient, TUser>");
 mapped.set("TokenGenerator", "ITokenGenerator<TClient, TUser>");
 mapped.set("defaultTokenPolicy", "DefaultTokenPolicy<TClient, TUser>");
@@ -51,6 +63,14 @@ mapped.set("MemoryDeviceAuthorizationService", "Testing.MemoryDeviceAuthorizatio
 members.set("deviceAuthorizationKey", "DeviceAuthorizationKey.From");
 mapped.set("TokenExchangeContractOptions","Testing.Contracts.BindingFixture<TClient, TUser>");
 mapped.set("DpopTokenStorageContractOptions","Testing.Contracts.BindingFixture<TClient, TUser>");
+members.set("runCodeExchangeContractTests","Testing.Contracts.ExchangeContracts.Codes");
+members.set("runDeviceCodeExchangeContractTests","Testing.Contracts.ExchangeContracts.Devices");
+for (const prefix of ["CodeExchange","DeviceCodeExchange"]) {
+  mapped.set(prefix+"ContractOptions","Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>");
+  mapped.set(prefix+"ContractServices","Testing.Contracts.ExchangeHandle<TService, TStore>");
+}
+members.set("runAuthRequestStorageContractTests","Testing.Contracts.AuthRequestContracts.Cases");
+mapped.set("AuthRequestStorageContractOptions","Testing.Contracts.AuthRequestFixture");
 members.set("runTokenRotationContractTests","Testing.Contracts.RotationContracts.Cases");
 mapped.set("TokenRotationContractOptions","Testing.Contracts.RotationFixture<TClient, TUser>");
 mapped.set("TokenRotationContractServices","Testing.Contracts.RotationHandle<TClient, TUser>");
