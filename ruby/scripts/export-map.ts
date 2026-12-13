@@ -156,7 +156,8 @@ describe("OAuth2ErrorClass isOAuth2Error", "Error", "Ruby exception class and is
 describe("isLocalOAuth2Error isUpstreamOAuth2Error", "Error#upstream?", "False for local errors");
 describe("ScopeSyntaxError", "Scope.parse", "Raises ArgumentError on invalid syntax");
 describe("SecretInput", "Secret.new", "Explicit string wrapping");
-describe("SECRET_PLACEHOLDER isSecretPlaceholder", "Secret.new", "Constructor refuses the reserved redaction string");
+describe("SECRET_PLACEHOLDER", "Secret::REDACTED", "Reserved redaction string");
+describe("isSecretPlaceholder", "Secret.placeholder?", "Reserved value predicate");
 describe("BasicAuth tryParseBasicAuth", "Basic.parse", "Pair or nil");
 describe("base64urlEncode", "Crypto.base64url", "Binary string input");
 describe("base64urlDecode", "Crypto.decode", "Binary string output");

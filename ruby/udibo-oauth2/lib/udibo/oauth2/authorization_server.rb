@@ -194,7 +194,7 @@ module Udibo
           secret = params["client_secret"]
           method = secret ? "client_secret_post" : "none"
         end
-        reject!("invalid_client") if id.to_s.empty? || secret == "" || secret == "[REDACTED]"
+        reject!("invalid_client") if id.to_s.empty? || secret == "" || Secret.placeholder?(secret)
         client = fixed_answer(nil) { @clients.get_authenticated(id, secret) }
         reject!("invalid_client") unless client && (client.token_endpoint_auth_method == "none") == (method == "none")
         [client, method]
@@ -232,6 +232,7 @@ module Udibo
           scope = requested_scope
         when "password"
           reject!("invalid_request") if params["username"].to_s.empty? || params["password"].to_s.empty?
+          reject!("invalid_grant") if Secret.placeholder?(params["password"])
           user = fixed_answer(nil) { @users.get_authenticated(params["username"], params["password"]) }
           reject!("invalid_grant") unless user
           scope = requested_scope
@@ -295,6 +296,7 @@ module Udibo
       def lookup_refresh(client, params)
         value = params["refresh_token"]
         reject!("invalid_request") if value.to_s.empty?
+        reject!("invalid_grant") if Secret.placeholder?(value)
         token = fixed_answer(nil) { @tokens.get_refresh_token(value) }
         unless token
           revoked = fixed_answer(nil) { @tokens.get_revoked_refresh_token(value) }
@@ -394,6 +396,8 @@ module Udibo
         value = params["token"]
         reject!("invalid_request") if value.to_s.empty?
         inactive = revoke ? Response.new(status: 200) : HttpBoundary.json({ "active" => false })
+        return inactive if Secret.placeholder?(value)
+
         fixed_answer(inactive) do
           token = @tokens.get_token(value)
           refresh = !token && @grants.include?("refresh_token")

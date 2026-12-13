@@ -29,6 +29,7 @@ module Udibo
       def poll_device(client, params)
         code = params["device_code"]
         reject!("invalid_request") if code.to_s.empty?
+        reject!("invalid_grant") if Secret.placeholder?(code)
         record = fixed_answer(nil) { @devices.get_by_device_code(code) }
         reject!("invalid_grant") unless record && record.client.id == client.id
         reject!("expired_token") if Expiry.stored?(now: @clock.now, expires_at: record.expires_at)
@@ -66,6 +67,7 @@ module Udibo
       end
 
       def read_subject(value)
+        reject!("invalid_grant") if Secret.placeholder?(value)
         token = fixed_answer(nil) { @tokens.get_token(value) }
         reject!("invalid_grant") if !token || token.confirmation || Expiry.stored?(now: @clock.now,
                                                                                    expires_at: token.access_token_expires_at)

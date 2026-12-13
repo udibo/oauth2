@@ -28,6 +28,34 @@ class ServerSpecTest < Minitest::Test
                                                       verification_uri: "#{ISSUER}/verify")
   end
 
+  def test_store_callbacks_never_receive_serialization_placeholders
+    calls = Queue.new
+    methods = %i[get get_token get_refresh_token get_revoked_refresh_token get_by_device_code get_authenticated]
+    [@tokens, @codes, @devices, @users].each do |store|
+      methods.each do |method|
+        store.define_singleton_method(method) { |*| calls << method }
+      end
+    end
+    placeholder = OAuth::Secret::REDACTED
+    server = OAuth::AuthorizationServer.new(**@base, password: true)
+    params = { "grant_type" => "password", "username" => "name", "password" => placeholder }
+    client = @client.with(grant_types: ["password"])
+    request = OAuth::Request.new(method: "POST", url: "#{ISSUER}/token")
+
+    assert_raises(OAuth::Error) { server.send(:issue, request, client, "none", params) }
+    assert_raises(OAuth::Error) { @server.send(:verify_code, @client, { "code" => placeholder }) }
+    assert_raises(OAuth::Error) { @server.send(:poll_device, @client, { "device_code" => placeholder }) }
+    assert_raises(OAuth::Error) { @server.send(:lookup_refresh, @client, { "refresh_token" => placeholder }) }
+    assert_raises(OAuth::Error) { @server.send(:read_subject, placeholder) }
+    [true, false].each do |revoke|
+      @server.send(:inspect_token, @client, "client_secret_basic", { "token" => placeholder }, revoke: revoke)
+    end
+    reader = OAuth::CombinedTokenReader.new(jwt: @tokens, introspection: @tokens)
+
+    assert_nil reader.get_token(placeholder)
+    assert_predicate calls, :empty?
+  end
+
   def test_grant_configuration
     assert_raises(ArgumentError) do
       OAuth::AuthorizationServer.new(**@base, extra_grants: { "authorization_code" => ->(*) {} })
