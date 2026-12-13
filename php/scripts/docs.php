@@ -107,6 +107,15 @@ foreach (['sign-in', 'check-permissions'] as $name) {
     }
 }
 
+// These long-running examples execute in the loopback job, outside this process.
+$webExamples = [];
+$runner = file_get_contents("scripts/web-examples.py");
+foreach (glob("examples/*/serve.php") as $server) {
+    if (!str_contains($runner, $server)) {
+        throw new LogicException("Missing loopback test for $server");
+    }
+    $webExamples[] = $server;
+}
 $examples = [...glob('examples/*.php'), ...glob('examples/*/index.php')];
 foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator('src')) as $file) {
     if ($file->getExtension() !== 'php') {
@@ -114,7 +123,7 @@ foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator('src')) as
     }
     preg_match_all('/@example\s+(\S+)/', file_get_contents($file->getPathname()), $matches);
     foreach ($matches[1] as $example) {
-        if (!in_array($example, $examples, true)) {
+        if (!in_array($example, [...$examples, ...$webExamples], true)) {
             throw new LogicException("Unknown API example $example");
         }
     }

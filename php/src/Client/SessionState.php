@@ -30,11 +30,11 @@ final readonly class SessionState
         return new self(true, $user, $sessionExpiresIn === null ? null : max(0, $sessionExpiresIn), $logoutUrl);
     }
 
-    /** @internal Match the BFF JSON contract, omitting unknown scheduling hints. */
+    /** @internal Match the BFF JSON contract, omitting scheduling hints when signed out. */
     public function browserResponse(): \stdClass
     {
         $body = (object) ['isAuthenticated' => $this->isAuthenticated,'user' => $this->user];
-        if ($this->sessionExpiresIn !== null) {
+        if ($this->isAuthenticated) {
             $body->sessionExpiresIn = $this->sessionExpiresIn;
         }
         if ($this->logoutUrl !== null) {

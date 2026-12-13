@@ -50,3 +50,20 @@ Use bySlug for a slug and any for an active organization without a
 specific ID. For conditional display use ResourceServer::hasScope to
 apply the server's scope policy. Authorization::hasScope on the snapshot
 performs a literal scope check.
+
+## Protect a route in the browser application
+
+Use `Bff::protect($resources, $scope)` as PSR-15 middleware when the API
+runs in the same application. An explicit bearer token takes precedence.
+For cookie requests send the configured CSRF header even on GET. The
+handler reads the verified identity from the request attribute named by
+`AuthenticatedContext::class`. The browser session token stays out of
+the handler's headers. See the [reports route](../../examples/app-with-own-auth/serve.php).
+
+Use `Bff::attachToken()` only before trusted middleware that already
+checks bearer tokens. It adds the session token to the downstream request
+and allows anonymous requests through. It cannot protect a route by itself.
+
+When using encrypted cookie sessions, put your exception-to-response
+middleware inside the BFF middleware. This lets the BFF return a rotated
+session cookie even if the application handler throws.

@@ -579,7 +579,8 @@ and validation. The metadata test evaluates the full condition matrix in
   paths. PHP rejects absolute and network-path overrides to prevent a
   delivery link sending credentials to a different host (rule 26, #687).
 - SessionState::signedOut constructs a fresh snapshot. The PSR handler
-  emits only the browser-facing fields, omitting unknown expiry hints.
+  returns a null expiry hint for signed-in sessions without an expiry.
+  Signed-out responses omit both expiry and logout hints.
 - Rules 8 and 12. DirectClient::introspect requires confidential client
   authentication. Its JSON object preserves extension names. PHP refuses
   a missing or non-boolean active flag as an upstream failure (rule 26,
@@ -714,3 +715,26 @@ and validation. The metadata test evaluates the full condition matrix in
   checks. Applications supply the caller identity at their HTTP boundary.
   Like the Go handler the memory store caps live challenges at 10,000,
   reclaims expired entries when full and rejects overflow.
+
+## Local APIs in a browser application
+
+Under rules 8, 14, 17 and 22, Bff::protect and Bff::attachToken return
+PSR-15 middleware. Both share the proxy's cookie store and refresh logic.
+Protect passes the verified context on the original PSR-7 request so
+application logging middleware does not see a synthesized credential.
+AttachToken explicitly forwards the credential for a trusted verifier.
+Downstream exceptions propagate to the application's error handler.
+
+Rule 26 (#682). Like Hono and Axum, the session probe reports browser
+sign-in state independently of token expiry. PHP retains its stricter
+check on forwarding. If an access token has already expired and cannot
+be refreshed, the BFF withholds it from middleware and the proxy. The
+reference adapters leave expiry enforcement to the downstream verifier.
+This avoids propagating a credential known to have expired to an API
+that may have a different clock or apply a grace period.
+
+Rule 26 (#682). Bff::readSession only reads state for server rendering.
+It has no PSR-7 response on which to expire a cookie. PHP relies on
+the bounded store and the browser cookie Max-Age to expire sessions,
+and rejects over-age records on every read. Hono can set a clearing
+cookie directly and Axum returns response cookies with the snapshot.

@@ -18,6 +18,8 @@ use Udibo\OAuth2\Store\TokenReaderInterface;
  */
 final readonly class ResourceServer implements MiddlewareInterface
 {
+    use RequestAuthority;
+
     /**
      * Use a fixed external origin for proof verification, independent of forwarded or Host headers.
      * @param TokenReaderInterface<TClient,TUser>|(\Closure(ServerRequestInterface):ResourceContext<TClient,TUser>) $reader
@@ -113,6 +115,7 @@ final readonly class ResourceServer implements MiddlewareInterface
     /** @return AuthenticatedContext<TClient,TUser> Verified context or an OAuth2Error on refusal. */
     public function authenticate(#[\SensitiveParameter] ServerRequestInterface $request): AuthenticatedContext
     {
+        $this->checkAuthority($request);
         [$bound,$raw] = $this->presented($request);
         if ($raw === '' || $raw === Secret::PLACEHOLDER) {
             throw new OAuth2Error(ErrorCode::InvalidToken);

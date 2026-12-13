@@ -6,7 +6,8 @@ namespace Udibo\OAuth2\Bff;
 
 use Psr\Clock\ClockInterface;
 use Psr\Http\Message\{ResponseFactoryInterface,ResponseInterface,ServerRequestInterface,StreamFactoryInterface};
-use Psr\Http\Server\RequestHandlerInterface;
+use Psr\Http\Server\{MiddlewareInterface, RequestHandlerInterface};
+use Udibo\OAuth2\Resource\{AuthenticatedContext,RequestAuthority,ResourceServer};
 use Udibo\HttpError\HttpError;
 use Udibo\OAuth2\{AuthRequestRecord,ErrorCode,OAuth2Error,Scope,Secret,Text,TokenTypeHint};
 use Udibo\OAuth2\Client\{Challenge,ClientHttp,DirectClient,DiscoveryCacheInterface,MemoryDiscoveryCache,SessionState,TokenBundle};
@@ -19,6 +20,8 @@ use Udibo\OAuth2\Store\{Database,ReplayStoreInterface};
  */
 final readonly class Bff implements RequestHandlerInterface
 {
+    use RequestAuthority;
+
     /** @var non-empty-list<string> */
     private array $idTokenAlgorithms;
 
@@ -61,7 +64,7 @@ final readonly class Bff implements RequestHandlerInterface
         private string $defaultReturnTo = '/',
         private bool $csrf = true,
         private string $csrfHeader = 'x-csrf',
-        private int $refreshSkewSeconds = 60,
+        private int $refreshSkewSeconds = 30,
         private bool $rpInitiatedLogout = false,
         private ?ReplayStoreInterface $backchannelReplay = null,
         private int $maxLogoutBytes = 65536,
@@ -170,6 +173,140 @@ final readonly class Bff implements RequestHandlerInterface
         }
         return str_starts_with($request->getHeaderLine('Referer'), $this->origin . '/');
     }
+    /**
+     * Supply a session bearer token to trusted downstream middleware.
+     * An inbound bearer takes precedence. This does not authenticate a route.
+     */
+    public function attachToken(): MiddlewareInterface
+    {
+        return $this->middleware(null, null);
+    }
+
+    /**
+     * Authenticate a local API with a bearer token or a browser session.
+     * The handler receives AuthenticatedContext on the original request.
+     * @param ResourceServer<*,*> $resources Verifier for this API.
+     * @example examples/app-with-own-auth/serve.php
+     */
+    public function protect(ResourceServer $resources, ?Scope $requiredScope = null): MiddlewareInterface
+    {
+        return $this->middleware($resources, $requiredScope);
+    }
+
+    /** @param ResourceServer<*,*>|null $resources */
+    private function middleware(?ResourceServer $resources, ?Scope $required): MiddlewareInterface
+    {
+        return new class (function (#[\SensitiveParameter] ServerRequestInterface $request, RequestHandlerInterface $next) use ($resources, $required): ResponseInterface {
+            if ($resources !== null) {
+                try {
+                    $this->checkAuthority($request);
+                } catch (OAuth2Error $error) {
+                    return $resources->refuse($error);
+                }
+            }
+            $auth = $request;
+            $bearer = preg_match('/^Bearer\s+\S/i', $request->getHeaderLine('Authorization')) === 1;
+            $session = null;
+            $changed = null;
+            $clear = false;
+            if (!$bearer) {
+                try {
+                    $cookie = $this->cookie($request, $this->sessionName);
+                    if ($this->csrf && $cookie !== '' && trim($request->getHeaderLine($this->csrfHeader)) === '') {
+                        return $this->problem(403, 'csrf_validation_failed');
+                    }
+                    $session = $this->session($cookie);
+                    if ($session !== null) {
+                        $client = $this->client($this->requests->forRequest(''));
+                        [$session,$changed] = $this->active($client, $cookie, $session);
+                    }
+                    if ($session !== null) {
+                        $auth = $request->withHeader('Authorization', 'Bearer ' . $session->tokens->accessToken->expose());
+                    }
+                } catch (SessionUnavailable) {
+                    $clear = true;
+                    $session = null;
+                } catch (\Throwable $error) {
+                    return $this->failure($error);
+                }
+            }
+            if ($resources === null) {
+                $response = $next->handle($auth);
+            } else {
+                try {
+                    if (!$bearer && $session === null) {
+                        throw new OAuth2Error(ErrorCode::AccessDenied, 'authentication required');
+                    }
+                    $context = $resources->authenticate($auth);
+                    if ($required !== null) {
+                        $resources->assertScope($context->token->scope, $required);
+                    }
+                } catch (\Throwable $failure) {
+                    $context = $resources->refuse($failure);
+                }
+                if ($context instanceof ResponseInterface) {
+                    $response = $context;
+                } else {
+                    $response = $next->handle($request->withAttribute(AuthenticatedContext::class, $context));
+                }
+            }
+            if ($clear) {
+                return $this->set($response, $this->sessionName, null);
+            }
+            return $session !== null && $changed !== null
+                ? $this->set($response, $this->sessionName, $changed, max(0, $this->remaining($session)))
+                : $response;
+        }) implements MiddlewareInterface {
+            /** @param \Closure(ServerRequestInterface,RequestHandlerInterface):ResponseInterface $run */
+            public function __construct(private readonly \Closure $run) {}
+
+            /** Run the configured authentication step before the downstream handler. */
+            public function process(#[\SensitiveParameter] ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
+            {
+                return ($this->run)($request, $handler);
+            }
+        };
+    }
+
+    /**
+     * Read the browser sign-in state for server-rendered pages without refreshing tokens.
+     * Keep the rendered page private and vary it by Cookie. Use protect() to authorize requests.
+     */
+    public function readSession(#[\SensitiveParameter] ServerRequestInterface $request): SessionState
+    {
+        return $this->state($this->session($this->cookie($request, $this->sessionName)));
+    }
+
+    private function state(?SessionData $session): SessionState
+    {
+        return $session === null ? SessionState::signedOut() : SessionState::signedIn($session->user, $this->expires($session), $this->paths->logout);
+    }
+
+    /** @phpstan-impure A concurrent worker can replace or remove the session between reads. */
+    private function session(#[\SensitiveParameter] string $cookie): ?SessionData
+    {
+        $session = $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : $this->sessions->read($cookie);
+        if ($session !== null && ($session->issuer !== $this->issuer || $this->remaining($session) <= 0)) {
+            $session = null;
+        }
+        return $session;
+    }
+
+    /** @return array{?SessionData,?Secret} */
+    private function active(DirectClient $client, #[\SensitiveParameter] string $cookie, #[\SensitiveParameter] ?SessionData $session): array
+    {
+        if ($session !== null) {
+            $expiry = $session->tokens->accessTokenExpiresAt;
+            $milliseconds = $expiry === null ? null : Database::ms($expiry) - Database::ms($this->clock->now());
+            if ($milliseconds !== null && $milliseconds < $this->refreshSkewSeconds * 1000 && $session->tokens->refreshToken !== null) {
+                return $this->renew($client, $cookie, $session);
+            } elseif ($milliseconds !== null && $milliseconds <= 0) {
+                $session = null;
+            }
+        }
+        return [$session,null];
+    }
+
     /** Serve the configured routes. Unknown paths receive 404. */
     public function handle(#[\SensitiveParameter] ServerRequestInterface $request): ResponseInterface
     {
@@ -191,6 +328,12 @@ final readonly class Bff implements RequestHandlerInterface
     }
     private function failure(#[\SensitiveParameter] \Throwable $error): ResponseInterface
     {
+        if ($error instanceof RefreshUnavailable) {
+            return $this->responses->createResponse(502)
+                ->withHeader('Content-Type', 'application/json')
+                ->withHeader('Cache-Control', 'no-store')
+                ->withBody($this->streams->createStream('{"error":"temporarily_unavailable","error_description":"token refresh temporarily unavailable"}'));
+        }
         $local = OAuth2Error::atBoundary($error);
         if ($local->status >= 500) {
             $this->warn('BFF request failed');
@@ -249,10 +392,7 @@ final readonly class Bff implements RequestHandlerInterface
         if ($this->csrf && ($logout && $method === 'GET' ? !$this->sameOrigin($request) : $cookie !== '' && trim($request->getHeaderLine($this->csrfHeader)) === '')) {
             return $this->problem(403, 'csrf_validation_failed');
         }
-        $session = $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : $this->sessions->read($cookie);
-        if ($session !== null && ($session->issuer !== $this->issuer || $this->remaining($session) <= 0)) {
-            $session = null;
-        }
+        $session = $this->session($cookie);
         if ($logout) {
             return $this->logout($client, $request, $cookie, $session);
         }
@@ -384,7 +524,7 @@ final readonly class Bff implements RequestHandlerInterface
     private function expires(SessionData $session): ?int
     {
         $expires = $session->tokens->accessTokenExpiresAt;
-        return $expires === null ? null : (int) floor((Database::ms($expires) - Database::ms($this->clock->now())) / 1000);
+        return $expires === null ? null : (int) round((Database::ms($expires) - Database::ms($this->clock->now())) / 1000);
     }
     /** @return array{SessionData,Secret} */
     private function renew(DirectClient $client, #[\SensitiveParameter] string $cookie, #[\SensitiveParameter] SessionData $prior): array
@@ -394,7 +534,8 @@ final readonly class Bff implements RequestHandlerInterface
             if ($active->issuer !== $this->issuer || $this->remaining($active) <= 0) {
                 throw new SessionUnavailable();
             }
-            if (!$active->tokens->accessToken->matches($prior->tokens->accessToken->expose())) {
+            if (!$active->tokens->accessToken->matches($prior->tokens->accessToken->expose())
+                || !($prior->tokens->refreshToken?->matches($active->tokens->refreshToken?->expose() ?? '') ?? false)) {
                 return [$active,new Secret($cookie)];
             }
             $refresh = $active->tokens->refreshToken ?? throw new SessionUnavailable();
@@ -402,33 +543,40 @@ final readonly class Bff implements RequestHandlerInterface
                 $tokens = $client->refresh($active->tokens);
             } catch (OAuth2Error $error) {
                 if ($error->error !== ErrorCode::InvalidGrant) {
-                    throw $error;
+                    throw new RefreshUnavailable(previous: $error);
                 }
-                if ($lease !== null) {
-                    $lease->destroy($refresh->expose());
-                } else {
+                $current = $this->session($cookie) ?? throw new SessionUnavailable();
+                if (!$refresh->matches($current->tokens->refreshToken?->expose() ?? '')) {
+                    return [$current,new Secret($cookie)];
+                }
+                if ($lease === null) {
                     $this->sessions->destroy($cookie);
+                } elseif (!$lease->destroy($refresh->expose())) {
+                    $current = $this->session($cookie) ?? throw new SessionUnavailable();
+                    if ($refresh->matches($current->tokens->refreshToken?->expose() ?? '')) {
+                        throw new RefreshUnavailable();
+                    }
+                    return [$current,new Secret($cookie)];
                 }
                 throw new SessionUnavailable();
             }
             $session = new SessionData($tokens, $active->createdAt, $this->clock->now(), $active->user, $this->issuer);
             return [$session,$lease === null ? $this->sessions->update($cookie, $session) : $lease->update($session)];
         };
-        return $this->sessions instanceof RefreshLockStoreInterface ? $this->sessions->withRefreshLock($cookie, $run) : $run(null);
+        try {
+            return $this->sessions instanceof RefreshLockStoreInterface ? $this->sessions->withRefreshLock($cookie, $run) : $run(null);
+        } catch (SessionUnavailable|RefreshUnavailable $error) {
+            throw $error;
+        } catch (\RuntimeException $error) {
+            throw new RefreshUnavailable(previous: $error);
+        }
     }
     private function authenticated(DirectClient $client, #[\SensitiveParameter] ServerRequestInterface $request, #[\SensitiveParameter] string $cookie, #[\SensitiveParameter] ?SessionData $session, ?BffProxy $proxy): ResponseInterface
     {
         $changed = null;
         try {
-            if ($session !== null) {
-                $seconds = $this->expires($session);
-                if ($seconds !== null && $seconds <= $this->refreshSkewSeconds && $session->tokens->refreshToken !== null) {
-                    [$session,$changed] = $this->renew($client, $cookie, $session);
-                } elseif ($seconds !== null && $seconds <= 0) {
-                    $session = null;
-                }
-            }
             if ($proxy !== null) {
+                [$session,$changed] = $this->active($client, $cookie, $session);
                 if ($session === null) {
                     return $this->problem(401, 'invalid_token');
                 }
@@ -444,9 +592,8 @@ final readonly class Bff implements RequestHandlerInterface
                     }
                 }
             } else {
-                $state = $session === null ? SessionState::signedOut() : SessionState::signedIn($session->user, $this->expires($session));
-                $data = $state->browserResponse();
-                $response = $this->responses->createResponse(200)->withHeader('Content-Type', 'application/json')->withHeader('Cache-Control', 'no-store')->withBody($this->streams->createStream(json_encode($data, JSON_THROW_ON_ERROR)));
+                $data = $this->state($session)->browserResponse();
+                $response = $this->responses->createResponse(200)->withHeader('Content-Type', 'application/json')->withHeader('Cache-Control', 'no-store')->withHeader('Vary', 'Cookie')->withBody($this->streams->createStream(json_encode($data, JSON_THROW_ON_ERROR)));
             }
         } catch (SessionUnavailable) {
             return $this->set($this->problem(401, 'invalid_token'), $this->sessionName, null);

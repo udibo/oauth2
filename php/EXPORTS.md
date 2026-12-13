@@ -562,7 +562,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | `Bff\Bff::__construct` |
 | `@udibo/oauth2/hono/bff` | `HonoBffOptions` | `Bff\Bff::__construct` |
 | `@udibo/oauth2/hono/bff` | `HonoBffPaths` | `Bff\BffPaths` |
-| `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | `Bff\BffProxy` |
+| `@udibo/oauth2/hono/bff` | `HonoBffResourceServer` | `Resource\ResourceServer` |
 | `@udibo/oauth2/hono/bff` | `SessionCookieTooLargeError` | `Bff\SessionCookieTooLarge` |
 | `@udibo/oauth2/hono/bff` | `AuthRequestCookieOptions` | `Bff\EncryptedCookieAuthRequestStorage::__construct` |
 | `@udibo/oauth2/hono/bff` | `AuthRequestStorageFactory` | `Bff\AuthRequestStorageFactoryInterface` |
