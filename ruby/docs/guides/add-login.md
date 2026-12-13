@@ -60,3 +60,28 @@ A CAPTCHA provider implements `verify(token, context)` and returns a hash
 with a boolean `:success` and optional numeric `:score`. Pass the wrapped
 response to `Udibo::OAuth2::Identity.verify_captcha` and check the returned
 `:decision` before starting the account operation.
+
+## Mount account forms
+
+Mount the Rack application at its configured paths behind a fixed public
+origin. The two password reset POST routes work with a mail service.
+Pass your delivery callable when constructing it. This example discards
+messages and only checks the route configuration.
+
+```ruby
+require "udibo/oauth2/identity"
+
+identity = Udibo::OAuth2::Identity
+service = identity::MailService.new(users: Object.new, delivery: ->(_message) {})
+routes = identity::Routes.new(service, max_body_bytes: 65_536)
+app = routes.rack(origin: "https://app.example")
+raise unless app.respond_to?(:call)
+```
+
+To enable sign-up and sign-in, pass an `on_authenticated:` callable
+that takes the request, account and action symbol. Have it complete
+any remaining factors before issuing a session and return an
+`Udibo::OAuth2::Response`. Enable email verification separately with
+`session_user_id:`, a callable that reads the signed-in id from the
+request. Allowlist profile fields before saving them. JSON profile keys
+stay strings. Send the identifier, email, password and token as strings.

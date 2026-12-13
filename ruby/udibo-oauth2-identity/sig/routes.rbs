@@ -1,0 +1,34 @@
+module Udibo::OAuth2::Identity
+  interface _RouteService
+    def request_password_reset: (String) -> nil
+    def reset_password: (token: secret, password: secret) -> String?
+    def verify_email: (secret, session_user_id: String?) -> result
+    def sign_up: (profile: untyped, password: secret) -> _Account
+    def sign_in: (identifier: String, password: secret) -> _Account?
+  end
+  class Routes
+    type request = Udibo::OAuth2::Request
+    type response = Udibo::OAuth2::Response
+    type document = Hash[String, untyped]
+    type authenticated = ^(request, _Account, Symbol) -> response
+    type session = ^(request) -> String?
+    PATHS: Hash[Symbol, String]
+    @service: _RouteService
+    @actions: Hash[String, Symbol]
+    @session: session?
+    @authenticated: authenticated?
+    @origins: Array[String]
+    @limit: Integer
+    @csrf: bool
+    def initialize: (_RouteService, ?paths: Hash[Symbol, String], ?on_authenticated: authenticated?, ?session_user_id: session?, ?max_body_bytes: Integer, ?csrf: bool, ?allowed_origins: Array[String]) -> void
+    def call: (request) -> response
+    def rack: (origin: String) -> ^(document) -> untyped
+    private
+    def origin: (String) -> String
+    def trusted?: (request, URI::Generic) -> bool
+    def parse: (request) -> document?
+    def dispatch: (Symbol, request, document) -> response
+    def verification: (result) -> response
+    def failure: (String, Integer, ?Integer?) -> response
+  end
+end

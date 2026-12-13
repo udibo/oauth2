@@ -597,10 +597,10 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/bff/testing` | `readTestSession` | `Udibo::OAuth2::Testing::BrowserSession#read` (Session fixture snapshot) |
 | `@udibo/oauth2/hono/bff/testing` | `SessionStoreContractOptions` | `Udibo::OAuth2::Testing::Contracts.session_store` (Contract kit fixture arguments) |
 | `@udibo/oauth2/hono/bff/testing` | `runSessionStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.session_store` |
-| `@udibo/oauth2/hono/identity` | `HonoIdentityPaths` | Pending |
-| `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | Pending |
-| `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | Pending |
-| `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | Pending |
+| `@udibo/oauth2/hono/identity` | `HonoIdentityPaths` | `Udibo::OAuth2::Identity::Routes::PATHS` (Full local paths) |
+| `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | `Udibo::OAuth2::Identity::Routes.new` (Origin guard, callbacks and byte limit) |
+| `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | `Udibo::OAuth2::Identity::Routes.new` (Origin guard, callbacks and byte limit) |
+| `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | `Udibo::OAuth2::Identity::Routes#rack` (Rack 3 browser form adapter) |
 | `@udibo/oauth2/hono/log` | `redactedRequestTarget` | `Udibo::OAuth2.redacted_request_target` (Drop query values and fragments) |
 | `@udibo/oauth2/hono/log` | `requestLogger` | `Udibo::OAuth2::Rack::RequestLogger.new` (Rack middleware with Logger interface) |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServerConstructor` | `Udibo::OAuth2::ResourceServer#protect` (Rack request and response via Udibo::OAuth2::Rack, or Rails require_oauth2) |

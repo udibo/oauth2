@@ -362,6 +362,9 @@ identity("APPLE_CLIENT_SECRET_MAX_TTL_SECONDS", "AppleClientSecret::MAX_TTL", "M
 identity("DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS", "AppleClientSecret::DEFAULT_TTL", "Default seconds");
 identity("AppleClientSecretFactory AppleClientSecretOptions createAppleClientSecretFactory", "AppleClientSecret.new", "Callable factory options");
 identity("generateAppleClientSecret", "AppleClientSecret#generate", "Wrapped assertion");
+identity("HonoIdentityPaths", "Routes::PATHS", "Full local paths");
+identity("HonoIdentityCsrfOptions HonoIdentityOptions", "Routes.new", "Origin guard, callbacks and byte limit");
+identity("honoIdentityRoutes", "Routes#rack", "Rack 3 browser form adapter");
 identity("ExternalProvider ExternalAuthorizationUrlInput", "ExternalAuthFlow.new", "Provider duck type, authorization endpoint and options");
 identity("ExternalProfileInput", "ExternalAuthFlow#finish", "Provider callback keywords with wrapped credentials");
 identity("OAuth2ProfileMapping OAuth2TokenResult", "ExternalAuthFlow.new", "Profile mapper input and return fields");
