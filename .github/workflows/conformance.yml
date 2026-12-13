@@ -2335,7 +2335,7 @@ jobs:
           bash scripts/server-cross.sh
 
   csharp-client:
-    name: Run C# server, client, resource and cross-language suites
+    name: Run C# server, client, identity, resource and cross-language suites
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -2357,7 +2357,7 @@ jobs:
         working-directory: typescript
       - run: pnpm install --frozen-lockfile
         working-directory: conformance/runner
-      - name: Build and run both client suites
+      - name: Build and run C# suites
         working-directory: csharp
         run: |
           bash scripts/http-error.sh
@@ -2365,11 +2365,11 @@ jobs:
           dotnet build conformance --no-restore -c Release
           bash scripts/client-interop.sh "$RUNNER_TEMP/csharp-client"
           bash scripts/server-interop.sh "$RUNNER_TEMP/csharp-client"
-      - name: Summarize client results
+      - name: Summarize C# results
         if: always()
         working-directory: conformance/runner
         run: |
-          for suite in client cross core core-typescript core-csharp aspnet aspnet-typescript aspnet-csharp; do
+          for suite in client cross identity core core-typescript core-csharp aspnet aspnet-typescript aspnet-csharp; do
             report="$RUNNER_TEMP/csharp-client/$suite.xml"
             if test -f "$report"; then
               node src/summary.ts "$report" "csharp-$suite" >> "$GITHUB_STEP_SUMMARY"

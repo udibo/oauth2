@@ -100,6 +100,9 @@ internal sealed partial class IdentityControl
                 await ReplyAsync(context, 200, new() { ["fired"] = fired }).ConfigureAwait(false);
                 return;
             }
+            // The shared flood scenarios submit over 10,000 operations in one loopback batch.
+            if (command == "batch" && context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+                limit.MaxRequestBodySize = 4 * 1024 * 1024;
             var body = Object(await JsonNode.ParseAsync(context.Request.Body, documentOptions: new() { AllowDuplicateProperties = false }, cancellationToken: ct).ConfigureAwait(false));
             JsonObject answer;
             switch (command)
