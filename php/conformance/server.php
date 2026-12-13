@@ -16,13 +16,15 @@ if (!ctype_digit($port) || (int) $port > 65535) {
 }
 if (isset($options['sqlite'])) {
     $database = tempnam(sys_get_temp_dir(), 'oauth2-');
+    $tokens = tempnam(sys_get_temp_dir(), 'oauth-tokens-');
     $child = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/router.php'], [
         0 => ['file', '/dev/null', 'r'], 1 => STDERR, 2 => ['pipe', 'w'],
-    ], $pipes, env_vars: ['HARNESS_DB' => $database] + getenv());
-    register_shutdown_function(static function () use ($child, $database): void {
+    ], $pipes, env_vars: ['HARNESS_DB' => $database,'HARNESS_TOKENS' => $tokens] + getenv());
+    register_shutdown_function(static function () use ($child, $database, $tokens): void {
         proc_terminate($child);
         proc_close($child);
         unlink($database);
+        unlink($tokens);
     });
     $startup = fgets($pipes[2]);
     if (!preg_match('~http://127\.0\.0\.1:[1-9][0-9]*~', (string) $startup, $match)) {
@@ -36,7 +38,7 @@ if (isset($options['sqlite'])) {
     });
 } else {
     $socket = new SocketServer("127.0.0.1:$port");
-    $harness = new Harness();
+    $harness = new Harness(server: new ServerHarness(new PDO('sqlite::memory:')));
     // Identity batch requests include 10,050 operations for the default cap.
     // Buffer raw bytes only. Form parsing belongs to the protocol layer.
     $server = new HttpServer(
