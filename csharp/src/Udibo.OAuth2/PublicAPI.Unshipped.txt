@@ -581,3 +581,176 @@ virtual Udibo.OAuth2.IssuedToken<TClient, TUser>.PrintMembers(System.Text.String
 override sealed Udibo.OAuth2.CodeExchangeOutcome<TClient, TUser>.ToString() -> string!
 override sealed Udibo.OAuth2.IssuedToken<TClient, TUser>.ToString() -> string!
 override sealed Udibo.OAuth2.ScopeDecision.ToString() -> string!
+Udibo.OAuth2.AuthRequestRecord
+Udibo.OAuth2.AuthRequestRecord.AuthRequestRecord(Udibo.OAuth2.Secret! codeVerifier, System.DateTimeOffset createdAt) -> void
+Udibo.OAuth2.AuthRequestRecord.CodeVerifier.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.AuthRequestRecord.CreatedAt.get -> System.DateTimeOffset
+Udibo.OAuth2.AuthRequestRecord.IsLive(System.TimeProvider! clock) -> bool
+Udibo.OAuth2.AuthRequestRecord.MaxAge.get -> Udibo.OAuth2.Presence<long>
+Udibo.OAuth2.AuthRequestRecord.MaxAge.init -> void
+Udibo.OAuth2.AuthRequestRecord.ReplacesSession.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.AuthRequestRecord.ReplacesSession.init -> void
+Udibo.OAuth2.AuthRequestRecord.ReturnTo.get -> string?
+Udibo.OAuth2.AuthRequestRecord.ReturnTo.init -> void
+Udibo.OAuth2.AuthRequestRecord.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.AuthRequestRecord.Scope.init -> void
+Udibo.OAuth2.AuthRequestRecord.ScopeForwarded.get -> bool?
+Udibo.OAuth2.AuthRequestRecord.ScopeForwarded.init -> void
+Udibo.OAuth2.AuthRequestRecord.ToStored() -> Udibo.OAuth2.StoredAuthRequestRecord!
+Udibo.OAuth2.IAuthRequestStorage
+Udibo.OAuth2.IAuthRequestStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.IAuthRequestStorage.DeleteAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.IAuthRequestStorage.GetAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
+Udibo.OAuth2.IAuthRequestStorage.SetAsync(string! state, Udibo.OAuth2.AuthRequestRecord! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.IAuthRequestStorage.TakeAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
+Udibo.OAuth2.MemoryAuthRequestStorage
+Udibo.OAuth2.MemoryAuthRequestStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryAuthRequestStorage.DeleteAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryAuthRequestStorage.GetAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
+Udibo.OAuth2.MemoryAuthRequestStorage.MemoryAuthRequestStorage(System.TimeProvider? clock = null, int maxEntries = 1000, bool shared = false) -> void
+Udibo.OAuth2.MemoryAuthRequestStorage.OpenHandle() -> Udibo.OAuth2.MemoryAuthRequestStorage!
+Udibo.OAuth2.MemoryAuthRequestStorage.SetAsync(string! state, Udibo.OAuth2.AuthRequestRecord! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryAuthRequestStorage.TakeAsync(string! state, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthRequestRecord?>!
+Udibo.OAuth2.StoredAuthRequestRecord
+Udibo.OAuth2.StoredAuthRequestRecord.ExposeJson() -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.StoredAuthRequestRecord.Restore() -> Udibo.OAuth2.AuthRequestRecord!
+static Udibo.OAuth2.AuthRequestRecord.Lifetime.get -> System.TimeSpan
+static Udibo.OAuth2.StoredAuthRequestRecord.FromJson(System.Text.Json.Nodes.JsonObject! value) -> Udibo.OAuth2.StoredAuthRequestRecord!
+Udibo.OAuth2.IRefreshTokenStorage
+Udibo.OAuth2.IRefreshTokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.IRefreshTokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.IRefreshTokenStorage.SetAsync(Udibo.OAuth2.Secret! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.ITokenStorage
+Udibo.OAuth2.ITokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.ITokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle?>!
+Udibo.OAuth2.ITokenStorage.SetAsync(Udibo.OAuth2.TokenBundle! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryRefreshTokenStorage
+Udibo.OAuth2.MemoryRefreshTokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryRefreshTokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret?>!
+Udibo.OAuth2.MemoryRefreshTokenStorage.MemoryRefreshTokenStorage() -> void
+Udibo.OAuth2.MemoryRefreshTokenStorage.SetAsync(Udibo.OAuth2.Secret! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryTokenStorage
+Udibo.OAuth2.MemoryTokenStorage.ClearAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemoryTokenStorage.GetAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle?>!
+Udibo.OAuth2.MemoryTokenStorage.MemoryTokenStorage() -> void
+Udibo.OAuth2.MemoryTokenStorage.SetAsync(Udibo.OAuth2.TokenBundle! value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.StoredTokenBundle
+Udibo.OAuth2.StoredTokenBundle.ExposeJson() -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.StoredTokenBundle.Restore() -> Udibo.OAuth2.TokenBundle!
+Udibo.OAuth2.TokenBundle
+Udibo.OAuth2.TokenBundle.AccessToken.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.TokenBundle.AccessTokenExpiresAt.get -> System.DateTimeOffset?
+Udibo.OAuth2.TokenBundle.AccessTokenExpiresAt.init -> void
+Udibo.OAuth2.TokenBundle.IdToken.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.TokenBundle.IdToken.init -> void
+Udibo.OAuth2.TokenBundle.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.TokenBundle.Scope.init -> void
+Udibo.OAuth2.TokenBundle.ToStored() -> Udibo.OAuth2.StoredTokenBundle!
+Udibo.OAuth2.TokenBundle.TokenBundle(Udibo.OAuth2.Secret! accessToken, Udibo.OAuth2.TokenScheme tokenType) -> void
+Udibo.OAuth2.TokenBundle.TokenType.get -> Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.TokenScheme.Bearer = 0 -> Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.TokenScheme.DPoP = 1 -> Udibo.OAuth2.TokenScheme
+static Udibo.OAuth2.StoredTokenBundle.FromJson(System.Text.Json.Nodes.JsonObject! value) -> Udibo.OAuth2.StoredTokenBundle!
+Udibo.OAuth2.DpopKey
+Udibo.OAuth2.DpopKey.CreateProof(Udibo.OAuth2.DpopTarget! target, string? nonce = null) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DpopKey.Dispose() -> void
+Udibo.OAuth2.DpopKey.PublicJwk.get -> System.Text.Json.JsonElement
+Udibo.OAuth2.DpopKey.Thumbprint.get -> string!
+Udibo.OAuth2.DpopProof
+Udibo.OAuth2.DpopProof.PublicJwk.get -> System.Text.Json.JsonElement
+Udibo.OAuth2.DpopProof.Thumbprint.get -> string!
+Udibo.OAuth2.DpopTarget
+Udibo.OAuth2.DpopTarget.AccessToken.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DpopTarget.AccessToken.init -> void
+Udibo.OAuth2.DpopTarget.DpopTarget(System.Net.Http.HttpMethod! method, System.Uri! url) -> void
+Udibo.OAuth2.DpopTarget.Method.get -> System.Net.Http.HttpMethod!
+Udibo.OAuth2.DpopTarget.Url.get -> System.Uri!
+Udibo.OAuth2.DpopVerifier
+Udibo.OAuth2.DpopVerifier.DpopVerifier(Udibo.OAuth2.IDpopReplayStore! replayStore, System.TimeProvider? clock = null, Udibo.OAuth2.IDpopNoncePolicy? noncePolicy = null, System.TimeSpan? maxAge = null, System.TimeSpan? maxFuture = null) -> void
+Udibo.OAuth2.DpopVerifier.VerifyAsync(System.Net.Http.HttpRequestMessage! request, Udibo.OAuth2.DpopTarget! target, Udibo.OAuth2.IClient? client = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DpopProof?>!
+Udibo.OAuth2.IDpopNoncePolicy
+Udibo.OAuth2.IDpopNoncePolicy.CheckAsync(string! nonce, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.IDpopNoncePolicy.IssueAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string!>!
+Udibo.OAuth2.IDpopNoncePolicy.RequiredAsync(Udibo.OAuth2.IClient? client, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.IDpopReplayStore
+Udibo.OAuth2.IDpopReplayStore.SpendAsync(string! key, System.DateTimeOffset expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.MemoryDpopReplayStore
+Udibo.OAuth2.MemoryDpopReplayStore.MemoryDpopReplayStore(System.TimeProvider? clock = null, int maxEntries = 100000) -> void
+Udibo.OAuth2.MemoryDpopReplayStore.SpendAsync(string! key, System.DateTimeOffset expiresAt, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+static Udibo.OAuth2.DpopKey.Generate(System.TimeProvider? clock = null) -> Udibo.OAuth2.DpopKey!
+Udibo.OAuth2.DpopTarget.Binding.get -> Udibo.OAuth2.TokenConfirmation?
+Udibo.OAuth2.DpopTarget.Binding.init -> void
+static Udibo.OAuth2.DpopKey.ImportPrivate(Udibo.OAuth2.Secret! jwk, System.TimeProvider? clock = null) -> Udibo.OAuth2.DpopKey!
+Udibo.OAuth2.AuthorizationServerEndpoints
+Udibo.OAuth2.AuthorizationServerEndpoints.Authorization.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Authorization.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.AuthorizationServerEndpoints() -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.DeviceAuthorization.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.DeviceAuthorization.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.EndSession.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.EndSession.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Introspection.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Introspection.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Jwks.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Jwks.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Revocation.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Revocation.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.Token.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.Token.init -> void
+Udibo.OAuth2.AuthorizationServerEndpoints.UserInfo.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServerEndpoints.UserInfo.init -> void
+Udibo.OAuth2.IssuerDiscovery
+Udibo.OAuth2.IssuerDiscovery.DiscoverAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DiscoveryCacheEntry!>!
+Udibo.OAuth2.IssuerDiscovery.GetEndpointsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationServerEndpoints!>!
+Udibo.OAuth2.IssuerDiscovery.IssuerDiscovery(System.Uri! issuer, System.Net.Http.HttpClient? trustedHttpClient = null, Udibo.OAuth2.IDiscoveryCache? cache = null, System.TimeProvider? clock = null, System.TimeSpan? timeout = null, bool allowInsecureEndpoints = false) -> void
+Udibo.OAuth2.AuthorizationRedirect
+Udibo.OAuth2.AuthorizationRedirect.State.get -> string!
+Udibo.OAuth2.AuthorizationRedirect.Url.get -> System.Uri!
+Udibo.OAuth2.DirectClient
+Udibo.OAuth2.DirectClient.DirectClient(Udibo.OAuth2.DirectClientOptions! options) -> void
+Udibo.OAuth2.DirectClient.LoginAsync(Udibo.OAuth2.LoginOptions? login = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationRedirect!>!
+Udibo.OAuth2.DirectClientOptions
+Udibo.OAuth2.DirectClientOptions.AllowInsecureEndpoints.get -> bool
+Udibo.OAuth2.DirectClientOptions.AllowInsecureEndpoints.init -> void
+Udibo.OAuth2.DirectClientOptions.AuthRequestStorage.get -> Udibo.OAuth2.IAuthRequestStorage?
+Udibo.OAuth2.DirectClientOptions.AuthRequestStorage.init -> void
+Udibo.OAuth2.DirectClientOptions.AuthenticationMethod.get -> Udibo.OAuth2.ClientAuthenticationMethod?
+Udibo.OAuth2.DirectClientOptions.AuthenticationMethod.init -> void
+Udibo.OAuth2.DirectClientOptions.ClientId.get -> string!
+Udibo.OAuth2.DirectClientOptions.ClientId.init -> void
+Udibo.OAuth2.DirectClientOptions.ClientSecret.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DirectClientOptions.ClientSecret.init -> void
+Udibo.OAuth2.DirectClientOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.DirectClientOptions.Clock.init -> void
+Udibo.OAuth2.DirectClientOptions.DirectClientOptions() -> void
+Udibo.OAuth2.DirectClientOptions.DiscoveryCache.get -> Udibo.OAuth2.IDiscoveryCache?
+Udibo.OAuth2.DirectClientOptions.DiscoveryCache.init -> void
+Udibo.OAuth2.DirectClientOptions.Endpoints.get -> Udibo.OAuth2.AuthorizationServerEndpoints?
+Udibo.OAuth2.DirectClientOptions.Endpoints.init -> void
+Udibo.OAuth2.DirectClientOptions.Issuer.get -> System.Uri!
+Udibo.OAuth2.DirectClientOptions.Issuer.init -> void
+Udibo.OAuth2.DirectClientOptions.ProofKey.get -> Udibo.OAuth2.DpopKey?
+Udibo.OAuth2.DirectClientOptions.ProofKey.init -> void
+Udibo.OAuth2.DirectClientOptions.RedirectUri.get -> System.Uri?
+Udibo.OAuth2.DirectClientOptions.RedirectUri.init -> void
+Udibo.OAuth2.DirectClientOptions.RefreshTokenStorage.get -> Udibo.OAuth2.IRefreshTokenStorage?
+Udibo.OAuth2.DirectClientOptions.RefreshTokenStorage.init -> void
+Udibo.OAuth2.DirectClientOptions.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.DirectClientOptions.Scope.init -> void
+Udibo.OAuth2.DirectClientOptions.Timeout.get -> System.TimeSpan
+Udibo.OAuth2.DirectClientOptions.Timeout.init -> void
+Udibo.OAuth2.DirectClientOptions.TokenStorage.get -> Udibo.OAuth2.ITokenStorage?
+Udibo.OAuth2.DirectClientOptions.TokenStorage.init -> void
+Udibo.OAuth2.DirectClientOptions.TrustedHttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.DirectClientOptions.TrustedHttpClient.init -> void
+Udibo.OAuth2.LoginOptions
+Udibo.OAuth2.LoginOptions.ExtraParameters.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>?
+Udibo.OAuth2.LoginOptions.ExtraParameters.init -> void
+Udibo.OAuth2.LoginOptions.LoginOptions() -> void
+Udibo.OAuth2.LoginOptions.ReturnTo.get -> string?
+Udibo.OAuth2.LoginOptions.ReturnTo.init -> void
+Udibo.OAuth2.LoginOptions.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.LoginOptions.Scope.init -> void
+Udibo.OAuth2.DirectClientOptions.SessionBinding.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.DirectClientOptions.SessionBinding.init -> void

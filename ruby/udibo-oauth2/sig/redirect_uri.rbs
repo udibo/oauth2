@@ -1,0 +1,25 @@
+module SimpleIDN
+  def self.to_ascii: (String) -> String
+  def self.to_unicode: (String) -> String
+end
+module Udibo::OAuth2
+  module PublicSuffix
+    LOCK: Mutex
+    self.@snapshot: Hash[String,untyped]?
+    def self.snapshot: () -> Hash[String,untyped]
+    def self.info: () -> Hash[String,untyped]
+    def self.public_suffix?: (String) -> bool
+  end
+  module RedirectUri
+    interface _Suffix
+      def call: (String) -> bool
+    end
+    LOOPBACK: Regexp
+    def self.pattern?: (String) -> bool
+    def self.check_pattern: (String, ?public_suffix: _Suffix?) -> Symbol?
+    def self.match: (Array[String], String, ?public_suffix: _Suffix?) -> String?
+    def self.parse: (String) -> URI::Generic?
+    def self.matches?: (String, String) -> bool
+    def self.valid_label?: (String) -> bool
+  end
+end
