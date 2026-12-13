@@ -1,0 +1,13 @@
+# Changes
+
+## 0.1.0 (unreleased)
+
+- Add PHP protocol values, PSR-15 client endpoint error handling and the conformance harness.
+- Add OpenSSL JOSE signing and verification, JWT expiry checks, password hashing, TOTP and recovery codes.
+- Add memory and PDO replay, rate-limit and passkey challenge stores with PHPUnit contract traits.
+- Add client registration, token requests, token policy and opaque credential generation.
+- Add client and user service contracts and reference memory and PDO directories.
+- Add memory and PDO access and refresh token stores with atomic rotation and family revocation.
+- Add single-use pending sign-in records and encrypted, session-scoped PDO storage.
+- Add authorization code services and atomic exchanges with explicit outcomes.
+- Add device authorization decisions, polling and single-use exchange by the presented device code.
