@@ -777,3 +777,81 @@ Udibo.OAuth2.Identity.MemoryMfaStore.GetTotpAsync(string! userId, System.Threadi
 Udibo.OAuth2.Identity.MemoryMfaStore.MemoryMfaStore() -> void
 Udibo.OAuth2.Identity.MemoryMfaStore.SetPendingTotpAsync(string! userId, Udibo.OAuth2.Secret! secretBase32, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
 Udibo.OAuth2.Identity.MemoryMfaStore.SetRecoveryHashesAsync(string! userId, System.Collections.Immutable.ImmutableArray<string!> hashes, Udibo.OAuth2.Secret? expectedKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.BreachedPasswordOptions
+Udibo.OAuth2.Identity.BreachedPasswordOptions.<Clone>$() -> Udibo.OAuth2.Identity.BreachedPasswordOptions!
+Udibo.OAuth2.Identity.BreachedPasswordOptions.BaseUrl.get -> System.Uri!
+Udibo.OAuth2.Identity.BreachedPasswordOptions.BaseUrl.init -> void
+Udibo.OAuth2.Identity.BreachedPasswordOptions.BreachedPasswordOptions() -> void
+Udibo.OAuth2.Identity.BreachedPasswordOptions.Equals(Udibo.OAuth2.Identity.BreachedPasswordOptions? other) -> bool
+Udibo.OAuth2.Identity.BreachedPasswordOptions.FailOpen.get -> bool
+Udibo.OAuth2.Identity.BreachedPasswordOptions.FailOpen.init -> void
+Udibo.OAuth2.Identity.BreachedPasswordOptions.Logger.get -> Microsoft.Extensions.Logging.ILogger?
+Udibo.OAuth2.Identity.BreachedPasswordOptions.Logger.init -> void
+Udibo.OAuth2.Identity.BreachedPasswordOptions.MaxResponseBytes.get -> int
+Udibo.OAuth2.Identity.BreachedPasswordOptions.MaxResponseBytes.init -> void
+Udibo.OAuth2.Identity.BreachedPasswordOptions.OnEventAsync.get -> System.Func<Udibo.OAuth2.Identity.IdentityEvent!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Identity.BreachedPasswordOptions.OnEventAsync.init -> void
+Udibo.OAuth2.Identity.BreachedPasswordOptions.Threshold.get -> int
+Udibo.OAuth2.Identity.BreachedPasswordOptions.Threshold.init -> void
+Udibo.OAuth2.Identity.BreachedPasswordOptions.Timeout.get -> System.TimeSpan
+Udibo.OAuth2.Identity.BreachedPasswordOptions.Timeout.init -> void
+Udibo.OAuth2.Identity.BreachedPasswordValidator
+Udibo.OAuth2.Identity.BreachedPasswordValidator.BreachedPasswordValidator(System.Net.Http.HttpClient! httpClient, Udibo.OAuth2.Identity.BreachedPasswordOptions! options) -> void
+Udibo.OAuth2.Identity.BreachedPasswordValidator.ValidateAsync(Udibo.OAuth2.Secret! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<string?>!
+Udibo.OAuth2.Identity.Captcha
+Udibo.OAuth2.Identity.CaptchaOutcome
+Udibo.OAuth2.Identity.CaptchaOutcome.<Clone>$() -> Udibo.OAuth2.Identity.CaptchaOutcome!
+Udibo.OAuth2.Identity.CaptchaOutcome.CaptchaOutcome(bool Passed, bool Challenged, bool Degraded, double? Score = null) -> void
+Udibo.OAuth2.Identity.CaptchaOutcome.Challenged.get -> bool
+Udibo.OAuth2.Identity.CaptchaOutcome.Challenged.init -> void
+Udibo.OAuth2.Identity.CaptchaOutcome.Deconstruct(out bool Passed, out bool Challenged, out bool Degraded, out double? Score) -> void
+Udibo.OAuth2.Identity.CaptchaOutcome.Degraded.get -> bool
+Udibo.OAuth2.Identity.CaptchaOutcome.Degraded.init -> void
+Udibo.OAuth2.Identity.CaptchaOutcome.Equals(Udibo.OAuth2.Identity.CaptchaOutcome? other) -> bool
+Udibo.OAuth2.Identity.CaptchaOutcome.Passed.get -> bool
+Udibo.OAuth2.Identity.CaptchaOutcome.Passed.init -> void
+Udibo.OAuth2.Identity.CaptchaOutcome.Score.get -> double?
+Udibo.OAuth2.Identity.CaptchaOutcome.Score.init -> void
+Udibo.OAuth2.Identity.CaptchaProvider
+Udibo.OAuth2.Identity.CaptchaVerifyContext
+Udibo.OAuth2.Identity.CaptchaVerifyContext.<Clone>$() -> Udibo.OAuth2.Identity.CaptchaVerifyContext!
+Udibo.OAuth2.Identity.CaptchaVerifyContext.Action.get -> string?
+Udibo.OAuth2.Identity.CaptchaVerifyContext.Action.init -> void
+Udibo.OAuth2.Identity.CaptchaVerifyContext.CaptchaVerifyContext(string? Ip = null, string? Action = null) -> void
+Udibo.OAuth2.Identity.CaptchaVerifyContext.Deconstruct(out string? Ip, out string? Action) -> void
+Udibo.OAuth2.Identity.CaptchaVerifyContext.Equals(Udibo.OAuth2.Identity.CaptchaVerifyContext? other) -> bool
+Udibo.OAuth2.Identity.CaptchaVerifyContext.Ip.get -> string?
+Udibo.OAuth2.Identity.CaptchaVerifyContext.Ip.init -> void
+Udibo.OAuth2.Identity.CaptchaVerifyResult
+Udibo.OAuth2.Identity.CaptchaVerifyResult.<Clone>$() -> Udibo.OAuth2.Identity.CaptchaVerifyResult!
+Udibo.OAuth2.Identity.CaptchaVerifyResult.CaptchaVerifyResult(bool Success, double? Score = null) -> void
+Udibo.OAuth2.Identity.CaptchaVerifyResult.Deconstruct(out bool Success, out double? Score) -> void
+Udibo.OAuth2.Identity.CaptchaVerifyResult.Equals(Udibo.OAuth2.Identity.CaptchaVerifyResult? other) -> bool
+Udibo.OAuth2.Identity.CaptchaVerifyResult.Score.get -> double?
+Udibo.OAuth2.Identity.CaptchaVerifyResult.Score.init -> void
+Udibo.OAuth2.Identity.CaptchaVerifyResult.Success.get -> bool
+Udibo.OAuth2.Identity.CaptchaVerifyResult.Success.init -> void
+Udibo.OAuth2.Identity.IdentityEvent.FailedOpen.get -> bool?
+Udibo.OAuth2.Identity.IdentityEvent.Validator.get -> string?
+override Udibo.OAuth2.Identity.BreachedPasswordOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.BreachedPasswordOptions.GetHashCode() -> int
+override Udibo.OAuth2.Identity.BreachedPasswordOptions.ToString() -> string!
+override Udibo.OAuth2.Identity.CaptchaOutcome.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.CaptchaOutcome.GetHashCode() -> int
+override Udibo.OAuth2.Identity.CaptchaOutcome.ToString() -> string!
+override Udibo.OAuth2.Identity.CaptchaVerifyContext.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.CaptchaVerifyContext.GetHashCode() -> int
+override Udibo.OAuth2.Identity.CaptchaVerifyContext.ToString() -> string!
+override Udibo.OAuth2.Identity.CaptchaVerifyResult.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.CaptchaVerifyResult.GetHashCode() -> int
+override Udibo.OAuth2.Identity.CaptchaVerifyResult.ToString() -> string!
+static Udibo.OAuth2.Identity.BreachedPasswordOptions.operator !=(Udibo.OAuth2.Identity.BreachedPasswordOptions? left, Udibo.OAuth2.Identity.BreachedPasswordOptions? right) -> bool
+static Udibo.OAuth2.Identity.BreachedPasswordOptions.operator ==(Udibo.OAuth2.Identity.BreachedPasswordOptions? left, Udibo.OAuth2.Identity.BreachedPasswordOptions? right) -> bool
+static Udibo.OAuth2.Identity.Captcha.VerifyAsync(Udibo.OAuth2.Identity.CaptchaProvider? provider, Udibo.OAuth2.Secret? token, bool failOpen, Udibo.OAuth2.Identity.CaptchaVerifyContext? context = null, Microsoft.Extensions.Logging.ILogger? logger = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.CaptchaOutcome!>!
+static Udibo.OAuth2.Identity.CaptchaOutcome.operator !=(Udibo.OAuth2.Identity.CaptchaOutcome? left, Udibo.OAuth2.Identity.CaptchaOutcome? right) -> bool
+static Udibo.OAuth2.Identity.CaptchaOutcome.operator ==(Udibo.OAuth2.Identity.CaptchaOutcome? left, Udibo.OAuth2.Identity.CaptchaOutcome? right) -> bool
+static Udibo.OAuth2.Identity.CaptchaVerifyContext.operator !=(Udibo.OAuth2.Identity.CaptchaVerifyContext? left, Udibo.OAuth2.Identity.CaptchaVerifyContext? right) -> bool
+static Udibo.OAuth2.Identity.CaptchaVerifyContext.operator ==(Udibo.OAuth2.Identity.CaptchaVerifyContext? left, Udibo.OAuth2.Identity.CaptchaVerifyContext? right) -> bool
+static Udibo.OAuth2.Identity.CaptchaVerifyResult.operator !=(Udibo.OAuth2.Identity.CaptchaVerifyResult? left, Udibo.OAuth2.Identity.CaptchaVerifyResult? right) -> bool
+static Udibo.OAuth2.Identity.CaptchaVerifyResult.operator ==(Udibo.OAuth2.Identity.CaptchaVerifyResult? left, Udibo.OAuth2.Identity.CaptchaVerifyResult? right) -> bool
+virtual Udibo.OAuth2.Identity.CaptchaProvider.Invoke(Udibo.OAuth2.Secret! token, Udibo.OAuth2.Identity.CaptchaVerifyContext? context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.CaptchaVerifyResult!>!
