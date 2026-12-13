@@ -1,0 +1,10 @@
+# frozen_string_literal: true
+
+target :library do
+  signature "udibo-*/sig"
+  library "udibo-http_error"
+  library "json"
+  library "uri"
+  library "openssl"
+  check "udibo-*/lib"
+end
