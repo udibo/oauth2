@@ -12,6 +12,88 @@ use Udibo\OAuth2\Identity\{TokenFlowService,DeliveryMessage,AccountUnlocked,Unlo
 use Udibo\OAuth2\Store\{TokenFlowStoreInterface,TokenFlowRecord,MemoryTokenFlowStore,IdentityUserStoreInterface};
 use Udibo\OAuth2\Identity\{Pbkdf2Verifier,IdentityOtpOptions,CodeDeliveryMessage,SignInLinkConsumed,SignInLinkRefusal,TokenPurpose};
 use Udibo\OAuth2\Store\{MemoryOtpStore,OtpStoreInterface,OtpRecord};
+use Udibo\OAuth2\Identity\{MfaService,MfaMethod,MfaTotpOptions,MfaVerified};
+use Udibo\OAuth2\Store\{MfaStoreInterface,MfaTotpRecord,MemoryMfaStore};
+
+final class ScenarioMfa implements MfaStoreInterface
+{
+    private MemoryMfaStore $store;
+    private array $ids = [];
+    private array $confirming = [];
+    public function __construct(private IdentityHarness $h)
+    {
+        $this->store = new MemoryMfaStore();
+    }
+    public function getTotp(string $userId): ?MfaTotpRecord
+    {
+        $this->h->hit('mfa_store.get');
+        return $this->store->getTotp($userId);
+    }
+    public function setPendingTotp(string $userId, #[SensitiveParameter] Secret $secretBase32): void
+    {
+        $this->store->setPendingTotp($userId, $secretBase32);
+        $this->ids[$userId] = $userId;
+    }
+    public function activateTotp(string $userId, #[SensitiveParameter] Secret $secretBase32, int $lastStep): bool
+    {
+        $this->h->hit('mfa_store.confirm');
+        return $this->confirming[$userId] = $this->store->activateTotp($userId, $secretBase32, $lastStep);
+    }
+    public function clearTotp(string $userId): void
+    {
+        $this->store->clearTotp($userId);
+    }
+    public function advanceLastStep(string $userId, int $step): bool
+    {
+        $this->h->hit('mfa_store.advance');
+        return $this->store->advanceLastStep($userId, $step);
+    }
+    public function getRecoveryHashes(string $userId): array
+    {
+        return $this->store->getRecoveryHashes($userId);
+    }
+    public function setRecoveryHashes(string $userId, #[SensitiveParameter] array $hashes): void
+    {
+        $confirming = $this->confirming[$userId] ?? false;
+        unset($this->confirming[$userId]);
+        if ($hashes === []) {
+            $this->h->hit('mfa_store.disable');
+        } elseif (!$confirming) {
+            $this->h->hit('mfa_store.rotate_recovery');
+        }
+        $this->store->setRecoveryHashes($userId, $hashes);
+    }
+    public function consumeRecoveryHash(string $userId, #[SensitiveParameter] string $hash): bool
+    {
+        $this->h->hit('mfa_store.spend_recovery');
+        return $this->store->consumeRecoveryHash($userId, $hash);
+    }
+    public function __serialize(): array
+    {
+        $rows = [];
+        foreach ($this->ids as $id) {
+            $r = $this->store->getTotp($id);
+            $rows[] = [$id,$r?->secretBase32?->expose(),$r?->lastStep,$r?->pendingSecretBase32?->expose(),$this->store->getRecoveryHashes($id)];
+        }
+        return [$this->h,$rows,$this->confirming];
+    }
+    public function __unserialize(array $data): void
+    {
+        [$this->h,$rows,$this->confirming] = $data;
+        $this->store = new MemoryMfaStore();
+        foreach ($rows as [$id,$key,$step,$pending,$hashes]) {
+            $this->ids[$id] = $id;
+            if ($key !== null) {
+                $this->store->setPendingTotp($id, new Secret($key));
+                $this->store->activateTotp($id, new Secret($key), $step);
+            }
+            if ($pending !== null) {
+                $this->store->setPendingTotp($id, new Secret($pending));
+            }
+            $this->store->setRecoveryHashes($id, $hashes);
+        }
+    }
+}
 
 final class ScenarioCodes implements OtpStoreInterface
 {
@@ -292,6 +374,46 @@ final class IdentityHarness implements LockoutStoreInterface
         }
         return new DefaultRateLimiter(new ScenarioRates($this, $this->rates), fn(): int => Database::ms($this->clock->now()), ...$args);
     }
+    private function event(IdentityEvent $event): void
+    {
+        $this->events[] = array_filter(['method' => $event->method,'remaining_recovery_codes' => $event->remainingRecoveryCodes,'verifier_id' => $event->verifierId,'email' => $event->email,'sessions_revoked' => $event->sessionsRevoked,'hook' => $event->hook,'invalidated' => $event->invalidated,'flow' => $event->flow,'error' => $event->error,'type' => $event->type,'user_id' => $event->userId,'identifier' => $event->identifier,'reason' => $event->reason,'enforced' => $event->enforced,'retry_after_ms' => $event->retryAfterMs,'failures' => $event->lockout?->failures,'locked_until_ms' => $event->lockout?->lockedUntil === null ? null : Database::ms($event->lockout->lockedUntil)], static fn($v) => $v !== null);
+    }
+    private ScenarioMfa $factors;
+    private function mfa(string $op, stdClass $args): array|stdClass
+    {
+        $config = $this->config->mfa;
+        $totp = (array) ($config->totp ?? []);
+        if (isset($totp['period_ms'])) {
+            $totp['periodSeconds'] = intdiv($totp['period_ms'], 1000);
+            unset($totp['period_ms']);
+        }
+        $mfa = new MfaService($this->factors, $this->clock, new MfaTotpOptions(...$totp), rateLimiter: $this->limiter($config->rate_limit ?? new stdClass()), protectionMode: ($config->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce, onEvent: $this->event(...));
+        $id = $args->user;
+        $expose = static fn(#[SensitiveParameter] Secret $code) => $code->expose();
+        switch ($op) {
+            case 'mfa_store.activate':
+                $key = new Secret($args->secret);
+                $this->factors->setPendingTotp($id, $key);
+                return ['activated' => $this->factors->activateTotp($id, $key, $args->step)];
+            case 'mfa.status':return ['status' => $mfa->enrollmentStatus($id)];
+            case 'mfa.start_enrollment':
+                $start = $mfa->startEnrollment($id, $args->issuer, $args->account_name);
+                return ['secret' => $start->base32->expose(),'provisioning_uri' => $start->otpauthUri->expose()];
+            case 'mfa.confirm_enrollment':
+                $confirmation = $mfa->confirmEnrollment($id, new Secret($args->code));
+                return ['confirmed' => $confirmation !== null,'recovery_codes' => array_map($expose, $confirmation->recoveryCodes ?? [])];
+            case 'mfa.verify':
+                $result = $mfa->verify($id, new Secret($args->code), isset($args->method) ? MfaMethod::from($args->method) : null);
+                return $result instanceof MfaVerified ? ['valid' => true,'reason' => null,'method' => $result->method,'remaining_recovery_codes' => $result->remainingRecoveryCodes] : ['valid' => false,'reason' => $result,'method' => null,'remaining_recovery_codes' => null];
+            case 'mfa.disable':
+                $mfa->disable($id);
+                return new stdClass();
+            case 'mfa.regenerate_recovery_codes':
+                return ['recovery_codes' => array_map($expose, $mfa->regenerateRecoveryCodes($id))];
+            default:throw new BadMethodCallException();
+        }
+    }
+
     private function service(): IdentityService
     {
         $config = $this->config;
@@ -333,9 +455,7 @@ final class IdentityHarness implements LockoutStoreInterface
             isset($config->lockout) ? $this->lockout : null,
             ($config->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce,
             ...$args,
-            onEvent: function (IdentityEvent $event) {
-                $this->events[] = array_filter(['verifier_id' => $event->verifierId,'email' => $event->email,'sessions_revoked' => $event->sessionsRevoked,'hook' => $event->hook,'invalidated' => $event->invalidated,'flow' => $event->flow,'error' => $event->error,'type' => $event->type,'user_id' => $event->userId,'identifier' => $event->identifier,'reason' => $event->reason,'enforced' => $event->enforced,'retry_after_ms' => $event->retryAfterMs,'failures' => $event->lockout?->failures,'locked_until_ms' => $event->lockout?->lockedUntil === null ? null : Database::ms($event->lockout->lockedUntil)], static fn($v) => $v !== null);
-            },
+            onEvent: $this->event(...),
             resolveUnknownIdentifier: $resolver === null ? null : function (string $key, #[SensitiveParameter] Secret $password) use ($hasher, $resolver) {
                 return match ($resolver->returns) {
                     'create' => $password->matches($resolver->password) ? $this->users->create(['login' => $key,'email' => str_contains($key, '@') ? $key : null], $hasher->hash($password)) : null,
@@ -372,11 +492,18 @@ final class IdentityHarness implements LockoutStoreInterface
 
     private function configure(stdClass $input): void
     {
-        self::options($input, ['legacy','mail','password','lockout','faults','resolver','log_only','failed_sign_in_floor_ms','rate_limits','rate_limit']);
+        self::options($input, ['mfa','legacy','mail','password','lockout','faults','resolver','log_only','failed_sign_in_floor_ms','rate_limits','rate_limit']);
         self::options($input->rate_limits ?? new stdClass(), ['default','sign_in']);
         foreach ([$input->rate_limits->default ?? new stdClass(),$input->rate_limit ?? new stdClass(),$input->rate_limits->sign_in ?? new stdClass()] as $limit) {
             self::options($limit, ['limit','window_ms']);
         }
+        self::options($input->mfa ?? new stdClass(), ['totp','rate_limit','log_only']);
+        self::options($input->mfa->rate_limit ?? new stdClass(), ['limit','window_ms']);
+        self::options($input->mfa->totp ?? new stdClass(), ['algorithm','digits','period_ms','windows']);
+        if (isset($input->mfa->totp->period_ms) && $input->mfa->totp->period_ms % 1000 !== 0) {
+            throw new InvalidArgumentException();
+        }
+        $this->factors = new ScenarioMfa($this);
         self::options($input->legacy ?? new stdClass(), ['id']);
         self::options($input->mail ?? new stdClass(), ['codes']);
         self::options($input->mail->codes ?? new stdClass(), ['max_attempts','ttl_ms','digits']);
@@ -414,7 +541,7 @@ final class IdentityHarness implements LockoutStoreInterface
 
     private function arm(stdClass $faults): void
     {
-        self::options($faults, ['users.get_legacy_credential','users.clear_legacy_credential','users.replace_credential','otp_store.create','otp_store.consume','otp_store.find_active','otp_store.invalidate','otp_store.invalidate_by_id','otp_store.record_attempt','users.find_by_email','users.email_of','users.mark_email_verified','users.reset_credential','token_store.replace_pending','token_store.save','token_store.delete_by_subject','token_store.get','token_store.mark_consumed','delivery.send','users.create','users.get_credential','users.find_by_identifier','rate_store.increment','rate_store.reset','lockout_store.get', 'lockout_store.increment', 'lockout_store.release', 'lockout_store.clear', 'lockout_store.lock']);
+        self::options($faults, ['mfa_store.get','mfa_store.advance','mfa_store.confirm','mfa_store.disable','mfa_store.rotate_recovery','mfa_store.spend_recovery','users.get_legacy_credential','users.clear_legacy_credential','users.replace_credential','otp_store.create','otp_store.consume','otp_store.find_active','otp_store.invalidate','otp_store.invalidate_by_id','otp_store.record_attempt','users.find_by_email','users.email_of','users.mark_email_verified','users.reset_credential','token_store.replace_pending','token_store.save','token_store.delete_by_subject','token_store.get','token_store.mark_consumed','delivery.send','users.create','users.get_credential','users.find_by_identifier','rate_store.increment','rate_store.reset','lockout_store.get', 'lockout_store.increment', 'lockout_store.release', 'lockout_store.clear', 'lockout_store.lock']);
         foreach ($faults as $fault) {
             self::options($fault, ['error','plain', 'after', 'times', 'before', 'refuse', 'optional']);
         }
@@ -497,7 +624,7 @@ final class IdentityHarness implements LockoutStoreInterface
     {
         try {
             $user = $args->user ?? '';
-            $result = match ($op) {
+            $result = str_starts_with($op, 'mfa') ? $this->mfa($op, $args) : match ($op) {
                 'request_sign_in_link' => $this->service()->requestSignInLink($args->email, $args->binding),
                 'consume_sign_in_link' => $this->service()->consumeSignInLink(new Secret($args->token), $args->nonce === null ? null : new Secret($args->nonce), $args->require_binding),
                 'request_sign_in_code' => $this->service()->requestSignInCode($args->email),
@@ -632,7 +759,7 @@ final class IdentityHarness implements LockoutStoreInterface
     public static function restore(string $snapshot): self
     {
         $value = unserialize(base64_decode($snapshot, true), ['allowed_classes' => [
-            ScenarioCodes::class,ScenarioLinks::class,ScenarioUsers::class,IdentityUser::class,PasswordHashParams::class,MemoryRateLimitStore::class,RateLimitWindow::class,self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
+            ScenarioMfa::class,ScenarioCodes::class,ScenarioLinks::class,ScenarioUsers::class,IdentityUser::class,PasswordHashParams::class,MemoryRateLimitStore::class,RateLimitWindow::class,self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
             DefaultAccountLockout::class, MemoryLockoutStore::class, LockoutRecord::class,
         ]]);
         return $value instanceof self ? $value : throw new UnexpectedValueException('Invalid test snapshot');

@@ -16,7 +16,7 @@ final readonly class IdentityEvent
         /** Canonical identifier used for this lookup. */
         public ?string $identifier = null,
         /** Classification of a rejected attempt. */
-        public SignInFailureReason|LinkFailureReason|SignInCodeFailureReason|null $reason = null,
+        public SignInFailureReason|LinkFailureReason|SignInCodeFailureReason|MfaVerifyFailureReason|null $reason = null,
         /** Whether protection blocked the attempt. */
         public ?bool $enforced = null,
         /** Delay until another attempt is permitted. */
@@ -37,5 +37,9 @@ final readonly class IdentityEvent
         public ?string $error = null,
         /** Source verifier after successful password migration. */
         public ?string $verifierId = null,
+        /** Successful second factor. */
+        public ?MfaMethod $method = null,
+        /** Unspent recovery codes after a recovery sign-in. */
+        public ?int $remainingRecoveryCodes = null,
     ) {}
 }

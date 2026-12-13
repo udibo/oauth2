@@ -138,9 +138,9 @@ of the runtime used in CI. A milestone closes only after its checks run.
   A dedicated connection reserves each attempt under a row lock. Release
   an attempt when its credential was never checked, and reset on success.
   The bounded memory store keeps active locks beyond the idle lifetime.
-- Rule 26. The identity runner currently exercises the lockout operations
-  under PHPUnit and both live harness modes. The sign-in fault case still
-  needs the password sign-in implementation. The SQLite harness snapshots
+- Rule 26. The identity runner covers password sign-in, lockout, mail, migration,
+  rate limiting and MFA under PHPUnit and both live harness modes. Passkeys
+  and external sources remain pending. The SQLite harness snapshots
   only the test fixture inside its private database. It never accepts a
   serialized fixture from the request body.
 - Rules 14 and 20. The OTP store supports overlapping deliveries. It orders
@@ -355,3 +355,11 @@ and validation. The metadata test evaluates the full condition matrix in
 | Use an ordered list of LegacyPasswordVerifierInterface implementations. Pbkdf2Verifier reads Django, Passlib and PHC records. | Selection is explicit. A failed verification never falls through to another algorithm. Salt and output lengths and the total number of digest blocks bound native work. |
 | Use Secret for both the entered password and the stored encoding (rule 14). | Neither belongs in a trace. A verifier that could not run throws PasswordNotCheckedException, allowing the service to release the reserved attempt. |
 | Replace a legacy credential by comparing both the absent native field and the exact imported encoding. | A concurrent reset wins. On a lost comparison the service verifies the new credential, and a later login always prefers the native credential. |
+
+## Multi-factor authentication
+
+| PHP decision | Reason |
+| --- | --- |
+| Totp::generate returns GeneratedTotpSecret with raw and Base32 Secret fields (rule 14). | Use the raw key for calculations and the encoded form for authenticator setup. Never log the provisioning URI. |
+| MfaService::verify returns MfaVerified or MfaVerifyFailureReason. | Only an explicit instanceof MfaVerified check permits sign-in. A replay carries its own audit reason. Enrollment confirmation and verification use the same budget. |
+| Use a shared limiter and MfaStoreInterface when workers change. | A fresh process must observe both the attempts spent and the latest accepted TOTP time step. The service records a claim before returning success. |

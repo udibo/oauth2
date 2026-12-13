@@ -10,14 +10,18 @@ use Udibo\OAuth2\Secret;
 /** RFC 6238 time-based one-time password generation at an injected instant. */
 final class Totp
 {
+    private static function normalize(#[\SensitiveParameter] string $encoded): string
+    {
+        return strtoupper(str_replace('=', '', \Udibo\OAuth2\Text::withoutWhitespace($encoded)));
+    }
     /** Decode a padded or unpadded Base32 provisioning secret. */
     public static function decode(#[\SensitiveParameter] string $encoded): Secret
     {
-        $encoded = rtrim((string) preg_replace('/\s+/u', '', $encoded), '=');
+        $encoded = self::normalize($encoded);
         $bits = 0;
         $buffer = 0;
         $bytes = '';
-        foreach (str_split(strtoupper($encoded)) as $char) {
+        foreach (str_split($encoded) as $char) {
             $value = strpos('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', $char);
             if ($value === false) {
                 throw new \InvalidArgumentException('Invalid Base32 alphabet');
@@ -46,16 +50,19 @@ final class Totp
     }
 
     /** Return the newest matching step. Atomically advance the stored step before accepting. */
-    public static function verify(#[\SensitiveParameter] Secret $secret, #[\SensitiveParameter] Secret $code, ClockInterface $clock, ?int $lastStep = null, int $digits = 6, int $periodSeconds = 30, string $algorithm = 'SHA-1'): ?int
+    public static function verify(#[\SensitiveParameter] Secret $secret, #[\SensitiveParameter] Secret $code, ClockInterface $clock, ?int $lastStep = null, int $digits = 6, int $periodSeconds = 30, string $algorithm = 'SHA-1', int $windows = 1): ?int
     {
         if ($periodSeconds < 1) {
             throw new \InvalidArgumentException('Invalid TOTP period');
         }
-        $presented = (string) preg_replace('/\s+/u', '', $code->expose());
+        if ($windows < 0) {
+            throw new \InvalidArgumentException('Invalid TOTP window');
+        }
+        $presented = \Udibo\OAuth2\Text::withoutWhitespace($code->expose());
         $current = intdiv($clock->now()->getTimestamp(), $periodSeconds);
         $match = null;
-        foreach ([$current - 1, $current, $current + 1] as $step) {
-            if ($step >= 0 && self::at($secret, $step, $digits, $algorithm)->matches($presented) && $step > ($lastStep ?? -1)) {
+        for ($step = max(0, $current - $windows);$step <= $current + $windows;++$step) {
+            if (self::at($secret, $step, $digits, $algorithm)->matches($presented) && $step > ($lastStep ?? -1)) {
                 $match = $step;
             }
         }
@@ -64,7 +71,7 @@ final class Totp
 
     private static function at(#[\SensitiveParameter] Secret $secret, int $counter, int $digits, string $algorithm): Secret
     {
-        if ($digits < 6 || $digits > 8 || $counter < 0 || $secret->expose() === '') {
+        if ($digits < 1 || $counter < 0 || $secret->expose() === '') {
             throw new \InvalidArgumentException('Invalid TOTP parameters');
         }
         $hash = match ($algorithm) {
@@ -80,5 +87,21 @@ final class Totp
             $value = ($value << 8) | ord($digest[$offset + $i]);
         }
         return new Secret(substr(str_pad((string) $value, $digits, '0', STR_PAD_LEFT), -$digits));
+    }
+    /** Generate an unpadded Base32 seed with 160 bits of entropy. */
+    public static function generate(\Random\CryptoSafeEngine $engine = new \Random\Engine\Secure()): GeneratedTotpSecret
+    {
+        return new GeneratedTotpSecret(new Secret((new \Random\Randomizer($engine))->getBytesFromString('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', 32)));
+    }
+    /** Build a secret URI for scanning into an authenticator. */
+    public static function provisioningUri(#[\SensitiveParameter] Secret $base32, string $issuer, string $accountName, int $digits = 6, int $periodSeconds = 30, string $algorithm = 'SHA-1'): Secret
+    {
+        $normalized = self::normalize($base32->expose());
+        if (preg_match('/^[A-Z2-7]+$/D', $normalized) !== 1 || $digits < 1 || $periodSeconds < 1 || !in_array($algorithm, ['SHA-1','SHA-256','SHA-512'], true)) {
+            throw new \InvalidArgumentException('Invalid authenticator parameters');
+        }
+        $encode = static fn(string $text): string => strtr(rawurlencode($text), ['%21' => '!','%27' => "'",'%28' => '(','%29' => ')','%2A' => '*']);
+        $label = $encode($issuer) . ':' . $encode($accountName);
+        return new Secret('otpauth://totp/' . $label . '?secret=' . $normalized . '&issuer=' . $encode($issuer) . '&algorithm=' . str_replace('-', '', $algorithm) . '&digits=' . $digits . '&period=' . $periodSeconds);
     }
 }
