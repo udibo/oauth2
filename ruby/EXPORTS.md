@@ -467,13 +467,13 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/external` | `DiscordProviderOptions` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
 | `@udibo/oauth2/identity/external` | `appleProvider` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` |
 | `@udibo/oauth2/identity/external` | `AppleProviderOptions` | `Udibo::OAuth2::Identity::ExternalAuthFlow.new` (Provider configuration) |
-| `@udibo/oauth2/identity/external` | `APPLE_AUDIENCE` | Pending |
-| `@udibo/oauth2/identity/external` | `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | Pending |
-| `@udibo/oauth2/identity/external` | `AppleClientSecretFactory` | Pending |
-| `@udibo/oauth2/identity/external` | `AppleClientSecretOptions` | Pending |
-| `@udibo/oauth2/identity/external` | `createAppleClientSecretFactory` | Pending |
-| `@udibo/oauth2/identity/external` | `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | Pending |
-| `@udibo/oauth2/identity/external` | `generateAppleClientSecret` | Pending |
+| `@udibo/oauth2/identity/external` | `APPLE_AUDIENCE` | `Udibo::OAuth2::Identity::AppleClientSecret::AUDIENCE` (Client assertion audience) |
+| `@udibo/oauth2/identity/external` | `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | `Udibo::OAuth2::Identity::AppleClientSecret::MAX_TTL` (Maximum seconds) |
+| `@udibo/oauth2/identity/external` | `AppleClientSecretFactory` | `Udibo::OAuth2::Identity::AppleClientSecret.new` (Callable factory options) |
+| `@udibo/oauth2/identity/external` | `AppleClientSecretOptions` | `Udibo::OAuth2::Identity::AppleClientSecret.new` (Callable factory options) |
+| `@udibo/oauth2/identity/external` | `createAppleClientSecretFactory` | `Udibo::OAuth2::Identity::AppleClientSecret.new` (Callable factory options) |
+| `@udibo/oauth2/identity/external` | `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | `Udibo::OAuth2::Identity::AppleClientSecret::DEFAULT_TTL` (Default seconds) |
+| `@udibo/oauth2/identity/external` | `generateAppleClientSecret` | `Udibo::OAuth2::Identity::AppleClientSecret#generate` (Wrapped assertion) |
 | `@udibo/oauth2/identity/mfa` | `buildOtpauthUri` | `Udibo::OAuth2::Identity::Totp#provision` (Provisioning URI) |
 | `@udibo/oauth2/identity/mfa` | `decodeTotpSecret` | `Udibo::OAuth2::Identity::Totp.decode` |
 | `@udibo/oauth2/identity/mfa` | `GeneratedTotpSecret` | `Udibo::OAuth2::Identity::Totp.generate` (Wrapped secret) |
