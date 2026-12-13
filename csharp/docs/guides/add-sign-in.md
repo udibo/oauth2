@@ -25,3 +25,13 @@ These memory stores suit one development process. For multiple instances
 share the pending store, refresh leases and binding secret. A successful
 refresh can replace the cookie even if the API later refuses access.
 See [Use Udibo](use-udibo.md) for a complete DirectClient round trip.
+
+## Attach tokens to an existing application session
+
+Choose `BffSessionMode.Shared` only if your app manages the session and
+its lifetime. Configure the same cookie name and attributes, and implement
+`UpdateAsync` so a missing or revoked record cannot be recreated. Rotate
+the session ID at login or when attaching credentials. An unchanged ID
+keeps its original cookie attributes. `SharedCookieMaxAge` controls new
+cookies. A cross-site callback can omit a Strict cookie. Without a cookie
+the backend creates a session. Logout destroys the entire shared session.

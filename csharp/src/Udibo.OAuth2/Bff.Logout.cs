@@ -35,10 +35,10 @@ public sealed partial class Bff
             return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
         var destination = new Uri(options.Origin, Destination(Query(url, "return_to")));
         var data = await ReadAsync(cookie, ct).ConfigureAwait(false);
-        if (cookie is not null && data != null)
+        if (cookie is not null && (Shared || data != null))
         {
             await DestroyAsync(cookie, ct).ConfigureAwait(false);
-            if (data.RefreshToken is { } secret)
+            if (data?.RefreshToken is { } secret)
             {
                 try { await keyOwner.RevokeAsync(secret, TokenTypeHint.RefreshToken, ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

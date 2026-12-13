@@ -94,6 +94,15 @@ public sealed class SessionCookieTooLargeException : Exception
     public int Limit { get; }
 }
 
+/// <summary>Ownership of the session behind the browser cookie.</summary>
+public enum BffSessionMode
+{
+    /// <summary>The backend creates a fresh session on each successful sign-in.</summary>
+    Own,
+    /// <summary>The application controls the session lifetime and renews its identifier at login.</summary>
+    Shared
+}
+
 /// <summary>Trusted server configuration for one browser application and issuer.</summary>
 public sealed record BffOptions
 {
@@ -118,6 +127,12 @@ public sealed record BffOptions
     public JsonElement? IdTokenKeys { get; init; }
     /// <summary>Scopes requested at login.</summary>
     public Scope? Scope { get; init; }
+    /// <summary>Defaults to Own. With Shared, use the application's cookie name and store. The application
+    /// must issue a fresh identifier on successful login or rotate it when attaching the tokens.
+    /// A cross-site callback may omit a Strict cookie, in which case a new session is created.</summary>
+    public BffSessionMode SessionMode { get; init; }
+    /// <summary>Lifetime to set when a shared store returns a new cookie. Omit for a browser session cookie.</summary>
+    public TimeSpan? SharedCookieMaxAge { get; init; }
     /// <summary>Session storage dedicated to this application and issuer.</summary>
     public required ISessionStore Sessions { get; init; }
     /// <summary>Refresh lead time for in-process protection without a proxy.</summary>
@@ -181,6 +196,7 @@ public sealed partial class Bff
     private readonly Presence<long> pinnedMaxAge;
     private readonly Secret binding;
     private readonly IDiscoveryCache discovery;
+    private bool Shared => options.SessionMode == BffSessionMode.Shared;
     internal BffCookieOptions LoginCookie { get; }
     private readonly DirectClient keyOwner;
     private readonly Uri callback;
@@ -206,8 +222,11 @@ public sealed partial class Bff
         ArgumentNullException.ThrowIfNull(options.Cookie);
         if (!EndpointHttp.Safe(options.Origin, options.AllowInsecureEndpoints) || options.Origin.PathAndQuery != "/") throw new ArgumentException("Expected an application origin.", nameof(options));
         if ((options.Pending == null) == (options.CookiePending == null)) throw new ArgumentException("Choose one pending request store.", nameof(options));
+        if (!Enum.IsDefined(options.SessionMode) || options.SharedCookieMaxAge is { } sharedAge &&
+            (options.SessionMode != BffSessionMode.Shared || sharedAge < TimeSpan.FromSeconds(1) || sharedAge > TimeSpan.FromDays(400)))
+            throw new ArgumentException("Invalid session mode or cookie lifetime.", nameof(options));
         if (options.SessionMaxAge < TimeSpan.FromSeconds(1) || options.SessionMaxAge > TimeSpan.FromDays(400) ||
-            options.Sessions is IBoundedSessionStore bounded && Math.Ceiling(bounded.MaxAge.TotalSeconds) > Math.Ceiling(options.SessionMaxAge.TotalSeconds)) throw new ArgumentException("Incompatible session lifetime.", nameof(options));
+            options.SessionMode == BffSessionMode.Own && options.Sessions is IBoundedSessionStore bounded && Math.Ceiling(bounded.MaxAge.TotalSeconds) > Math.Ceiling(options.SessionMaxAge.TotalSeconds)) throw new ArgumentException("Incompatible session lifetime.", nameof(options));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(options.MaxReturnToLength);
         if (options.DefaultReturnTo == null || RedirectUris.SafeReturnTo(options.DefaultReturnTo, maxLength: int.MaxValue) != options.DefaultReturnTo) throw new ArgumentException("Expected a local return path.", nameof(options));
         if (options.CsrfHeader is not { Length: > 2 } header || !header.StartsWith("X-", StringComparison.OrdinalIgnoreCase) ||
@@ -365,7 +384,7 @@ public sealed partial class Bff
     {
         if (cookie is null) return null;
         var data = await options.Sessions.ReadAsync(cookie, ct).ConfigureAwait(false);
-        if (data == null) return null;
+        if (Shared || data == null) return data;
         var age = options.Clock.GetUtcNow().ToUnixTimeMilliseconds() - data.CreatedAt.ToUnixTimeMilliseconds();
         if (age >= 0 && age <= options.SessionMaxAge.TotalMilliseconds) return data;
         await DestroyAsync(cookie, ct).ConfigureAwait(false);
@@ -396,7 +415,7 @@ public sealed partial class Bff
                 var data = await ReadAsync(cookie, cancellationToken).ConfigureAwait(false);
                 var state = new BffSessionState(data, Paths.Logout, options.Clock);
                 var result = Json(JsonSerializer.SerializeToNode(state, BffJsonContext.Default.BffSessionState)!.AsObject());
-                if (data == null && cookie is not null) BffCookies.Write(result, cookieName, options.Cookie, null, null);
+                if (!Shared && data == null && cookie is not null) BffCookies.Write(result, cookieName, options.Cookie, null, null);
                 return result;
             }
             if (options.Proxy is { } proxy && (url.AbsolutePath == proxy.Prefix || url.AbsolutePath.StartsWith(proxy.Prefix + "/", StringComparison.Ordinal)))
@@ -413,7 +432,7 @@ public sealed partial class Bff
 
     internal Secret? Recorded(string[] parts, List<string> hashes)
     {
-        if (options.Cookie.SameSite != BffSameSite.Strict || parts.LastOrDefault() is not { Length: > 1 and <= 2100 } last || last[0] != '~') return null;
+        if (Shared || options.Cookie.SameSite != BffSameSite.Strict || parts.LastOrDefault() is not { Length: > 1 and <= 2100 } last || last[0] != '~') return null;
         using var key = ReplacementKey(hashes);
         var bytes = key.Unseal(last[1..]);
         if (bytes == null) return null;
@@ -425,7 +444,7 @@ public sealed partial class Bff
     {
         if (hashes.Count > 3) hashes.RemoveRange(0, hashes.Count - 3);
         string value = string.Join('.', hashes);
-        if (value.Length > 0 && options.Cookie.SameSite == BffSameSite.Strict && options.Sessions is not EncryptedCookieSessionStore &&
+        if (!Shared && value.Length > 0 && options.Cookie.SameSite == BffSameSite.Strict && options.Sessions is not EncryptedCookieSessionStore &&
             session is not null && session.Expose().Length <= 512)
         {
             using var key = ReplacementKey(hashes);
@@ -458,7 +477,7 @@ public sealed partial class Bff
                     ExtraParameters = parameters.Extra,
                     Scope = parameters.Scope,
                     ScopeForwarded = options.ForwardedAuthorizationParameters.Contains("scope", StringComparer.OrdinalIgnoreCase),
-                    ReplacesSession = options.Sessions is not EncryptedCookieSessionStore && previous?.Expose().Length <= 512 ? previous : null,
+                    ReplacesSession = !Shared && options.Sessions is not EncryptedCookieSessionStore && previous?.Expose().Length <= 512 ? previous : null,
                     ReturnTo = Destination(Query(url, "return_to"))
                 }, ct).ConfigureAwait(false);
                 hashes.Add(Hash(login.State));
@@ -470,7 +489,7 @@ public sealed partial class Bff
                 if (Query(url, "state") is not { Length: > 0 } state || !hashes.Remove(Hash(state)))
                     return await CallbackErrorAsync(request, response, new(ErrorCode.InvalidRequest, "State was not started in this browser."), ct).ConfigureAwait(false);
                 AuthorizationCallbackResult result;
-                try { result = await client.HandleAuthorizationCallbackAsync(new UriBuilder(callback) { Query = url.Query }.Uri, ct).ConfigureAwait(false); }
+                try { result = await client.HandleAuthorizationCallbackAsync(new Uri(callback.OriginalString + url.Query, UriKind.Absolute), ct).ConfigureAwait(false); }
                 catch (UpstreamOAuth2Exception e)
                 {
                     string code = e.Code.ToString();
@@ -486,27 +505,47 @@ public sealed partial class Bff
                 try
                 {
                     var data = await SessionAsync(result.Tokens, await refresh.GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
-                    var fresh = await options.Sessions.CreateAsync(data, ct).ConfigureAwait(false);
-                    if (fresh.Expose() is "" or Secret.Placeholder || previous is not null && fresh.Matches(previous) ||
-                        recorded is not null && fresh.Matches(recorded) || result.ReplacesSession is not null && fresh.Matches(result.ReplacesSession)) throw new InvalidOperationException("Expected a fresh session.");
-                    try
+                    if (Shared)
                     {
-                        var size = cookieName.Length + 1 + Uri.EscapeDataString(fresh.Expose()).Length;
-                        if (size > 3900) throw new SessionCookieTooLargeException(size, 3900);
-                        if (previous is not null) await DestroyAsync(previous, ct).ConfigureAwait(false);
-                        if (result.ReplacesSession is { } old && (previous is null || !previous.Matches(old)))
-                            await DestroyAsync(old, ct).ConfigureAwait(false);
-                        if (recorded is not null && (previous is null || !previous.Matches(recorded)) &&
-                            (result.ReplacesSession is null || !result.ReplacesSession.Matches(recorded)))
-                            await DestroyAsync(recorded, ct).ConfigureAwait(false);
-                        recorded = fresh;
+                        var updated = previous is null
+                            ? await options.Sessions.CreateAsync(data, ct).ConfigureAwait(false)
+                            : await options.Sessions.UpdateAsync(previous, data, ct).ConfigureAwait(false);
+                        if (updated.Expose().Length == 0) throw new InvalidOperationException("Expected a session cookie.");
+                        if (previous is null || !updated.Matches(previous))
+                        {
+                            var size = cookieName.Length + 1 + Uri.EscapeDataString(updated.Expose()).Length;
+                            if (size > 3900)
+                            {
+                                await DestroyAsync(updated, CancellationToken.None).ConfigureAwait(false);
+                                throw new SessionCookieTooLargeException(size, 3900);
+                            }
+                            BffCookies.Write(response, cookieName, options.Cookie, updated, options.SharedCookieMaxAge);
+                        }
                     }
-                    catch
+                    else
                     {
-                        await DestroyAsync(fresh, CancellationToken.None).ConfigureAwait(false);
-                        throw;
+                        var fresh = await options.Sessions.CreateAsync(data, ct).ConfigureAwait(false);
+                        if (fresh.Expose() is "" or Secret.Placeholder || previous is not null && fresh.Matches(previous) ||
+                            recorded is not null && fresh.Matches(recorded) || result.ReplacesSession is not null && fresh.Matches(result.ReplacesSession)) throw new InvalidOperationException("Expected a fresh session.");
+                        try
+                        {
+                            var size = cookieName.Length + 1 + Uri.EscapeDataString(fresh.Expose()).Length;
+                            if (size > 3900) throw new SessionCookieTooLargeException(size, 3900);
+                            if (previous is not null) await DestroyAsync(previous, ct).ConfigureAwait(false);
+                            if (result.ReplacesSession is { } old && (previous is null || !previous.Matches(old)))
+                                await DestroyAsync(old, ct).ConfigureAwait(false);
+                            if (recorded is not null && (previous is null || !previous.Matches(recorded)) &&
+                                (result.ReplacesSession is null || !result.ReplacesSession.Matches(recorded)))
+                                await DestroyAsync(recorded, ct).ConfigureAwait(false);
+                            recorded = fresh;
+                        }
+                        catch
+                        {
+                            await DestroyAsync(fresh, CancellationToken.None).ConfigureAwait(false);
+                            throw;
+                        }
+                        BffCookies.Write(response, cookieName, options.Cookie, fresh, options.SessionMaxAge);
                     }
-                    BffCookies.Write(response, cookieName, options.Cookie, fresh, options.SessionMaxAge);
                     location = new(options.Origin, Destination(result.ReturnTo));
                 }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
