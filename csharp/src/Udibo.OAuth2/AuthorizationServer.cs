@@ -86,6 +86,7 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
         ArgumentNullException.ThrowIfNull(Generator);
         if (options.RequireOidc && SigningKeys == null) throw new ArgumentException("OpenID Connect requires signing keys.");
         if (SigningKeys != null && PrepareIdTokenAsync != null) throw new ArgumentException("Specify signing keys or a custom ID token preparer.");
+        if (options.TokenExchange?.ResourceIndicators == true && AcceptResourceAsync == null) throw new ArgumentException("Token exchange resource indicators require a resource policy.");
         if (options.RefreshToken != null && Tokens is not IRefreshTokenStore<TClient, TUser>) throw new ArgumentException("The refresh grant requires an atomic IRefreshTokenStore.");
         if (options.AuthorizationCode != null && (Codes == null || Tokens is not IAuthorizationCodeTokenStore<TClient, TUser>))
             throw new ArgumentException("The authorization code grant requires Codes and an atomic IAuthorizationCodeTokenStore.");
@@ -143,7 +144,7 @@ public sealed class ClientCredentialsGrant
         var saved = committed.Token;
         var refresh = (issued as IssuedToken<TClient, TUser>.WithRefresh)?.Refresh;
         bool Preserved(Token<TClient, TUser>? actual, bool access = true) => actual != null &&
-            actual.Resource == expected.Resource && actual.Confirmation == expected.Confirmation && actual.Actor == expected.Actor &&
+            actual.ExchangedFrom == expected.ExchangedFrom && actual.Resource == expected.Resource && actual.Confirmation == expected.Confirmation && actual.Actor == expected.Actor &&
             actual.Client.Id == expected.Client.Id && actual.User?.Id == expected.User?.Id && actual.Scope == expected.Scope &&
             actual.AuthenticationContext == expected.AuthenticationContext &&
             actual.AccessTokenExpiresAt?.ToUnixTimeMilliseconds() == expected.AccessTokenExpiresAt?.ToUnixTimeMilliseconds() &&
@@ -157,7 +158,7 @@ public sealed class ClientCredentialsGrant
         try
         {
             if (!Preserved(saved) || !SamePair((committed as IssuedToken<TClient, TUser>.WithRefresh)?.Refresh)) throw new OAuth2Exception(ErrorCode.ServerError);
-            if (expected.Confirmation != null || expected.Resource != null || expected.Actor != null)
+            if (expected.Confirmation != null || expected.Resource != null || expected.ExchangedFrom != null || expected.Actor != null)
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5), options.Clock);
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
@@ -184,7 +185,7 @@ public sealed class ClientCredentialsGrant
                 options.Report(CleanupFailed, cleanup);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            if (gone && (expected.Resource != null || expected.Actor != null)) throw new OAuth2Exception(ErrorCode.InvalidGrant, new() { Message = "grant was revoked" });
+            if (gone && (expected.Resource != null || expected.ExchangedFrom != null || expected.Actor != null)) throw new OAuth2Exception(ErrorCode.InvalidGrant, new() { Message = "grant was revoked" });
             throw new OAuth2Exception(ErrorCode.ServerError, new() { Cause = failure });
         }
     }
@@ -205,6 +206,8 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public AuthorizationCodeGrant? AuthorizationCode { get; init; }
     /// <summary>Explicitly enable the legacy password grant. Disabled by default.</summary>
     public PasswordGrant? Password { get; init; }
+    /// <summary>Opt in to RFC 8693 access token delegation.</summary>
+    public TokenExchangeGrant<TClient, TUser>? TokenExchange { get; init; }
     /// <summary>Enable device authorization and polling.</summary>
     public DeviceAuthorizationGrant? DeviceCode { get; init; }
     /// <summary>Enables refresh rotation and reuse detection.</summary>
@@ -353,7 +356,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         return NoStore(response);
     }
 
-    private HttpResponseMessage TokenResponse(IssuedToken<TClient, TUser> issued, Secret? idToken = null)
+    private HttpResponseMessage TokenResponse(IssuedToken<TClient, TUser> issued, Secret? idToken = null, string? issuedType = null)
     {
         var token = issued.Token;
         var body = new JsonObject { ["token_type"] = token.Confirmation == null ? "Bearer" : "DPoP", ["access_token"] = token.AccessToken.Expose() };
@@ -361,6 +364,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         if (token.Scope is { Tokens.Count: > 0 }) body["scope"] = token.Scope.ToString();
         if (issued is IssuedToken<TClient, TUser>.WithRefresh pair) body["refresh_token"] = pair.Refresh.Credential.Expose();
         if (idToken is not null) body["id_token"] = idToken.Expose();
+        if (issuedType != null) body["issued_token_type"] = issuedType;
         var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body.ToJsonString())) };
         response.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json;charset=UTF-8");
         return NoStore(response);
@@ -382,6 +386,8 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             bool codeGrant = type == "authorization_code" && options.AuthorizationCode != null;
             bool device = type == GrantType.DeviceCode.ToString() && options.DeviceCode != null;
             if (device) Single(form, "device_code");
+            bool exchange = type == GrantType.TokenExchange.ToString() && options.TokenExchange != null;
+            if (exchange) foreach (var name in ExchangeParameters) Single(form, name);
             bool password = type == "password" && options.Password != null;
             if (password) { Single(form, "username"); Single(form, "password"); Single(form, "scope"); }
             bool rotation = type == "refresh_token" && options.RefreshToken != null;
@@ -394,10 +400,11 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             }
             var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
             if (type == null) throw Invalid("grant_type parameter required");
-            if (!device && !password && !rotation && !codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
+            if (!exchange && !device && !password && !rotation && !codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
             var credentials = ClientCredentials.Extract(request, form);
-            var caller = await credentials.AuthenticateAsync(services.Clients, !device && !password && !codeGrant && !rotation, cancellationToken).ConfigureAwait(false);
+            var caller = await credentials.AuthenticateAsync(services.Clients, (!exchange || options.TokenExchange!.AllowPublicClientAsync == null) && !device && !password && !codeGrant && !rotation, cancellationToken).ConfigureAwait(false);
             var client = caller.Client;
+            if (exchange && caller.Method == ClientAuthenticationMethod.None && (options.TokenExchange!.AllowPublicClientAsync == null || !await options.TokenExchange.AllowPublicClientAsync(client, cancellationToken).ConfigureAwait(false))) throw new OAuth2Exception(ErrorCode.InvalidClient, new() { Message = "client authentication failed" });
             if (!client.Grants.Contains(GrantType.Parse(type))) throw new OAuth2Exception(ErrorCode.UnauthorizedClient, new() { Message = $"client is not authorized to use the {type} grant type" });
             Scope? scope;
             try { scope = (device ? form.FirstOrDefault(p => p.Key == "scope").Value : Single(form, "scope")) is { Length: > 0 } text ? Scope.Parse(text) : null; }
@@ -412,6 +419,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
                 else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.InvalidDPoPProof, new() { Message = "DPoP proof required" });
             }
             else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.ServerError);
+            if (exchange) return await DelegateAsync(services, client, form, scope, binding, cancellationToken).ConfigureAwait(false);
             if (device) return await PollAsync(services, client, form, binding, cancellationToken).ConfigureAwait(false);
             if (password) return await PasswordAsync(services, client, form, scope, binding, cancellationToken).ConfigureAwait(false);
             if (rotation) return await RotateAsync(services, caller, form, scope, binding, cancellationToken).ConfigureAwait(false);

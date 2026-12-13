@@ -1181,3 +1181,45 @@ Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.SigningKeys.get -> Udibo.O
 Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.SigningKeys.init -> void
 Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.UserClaimsAsync.get -> System.Func<TUser!, Udibo.OAuth2.Scope?, TClient!, Udibo.OAuth2.AuthenticationContext?, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject!>!>?
 Udibo.OAuth2.JwtTokenGeneratorOptions<TClient, TUser>.UserClaimsAsync.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.TokenExchange.get -> Udibo.OAuth2.TokenExchangeGrant<TClient!, TUser!>?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.TokenExchange.init -> void
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Actor.get -> Udibo.OAuth2.ActorClaim!
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Actor.init -> void
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.ActorToken.get -> Udibo.OAuth2.Token<TClient!, TUser!>?
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.ActorToken.init -> void
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Client.init -> void
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Resource.get -> string?
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Resource.init -> void
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Scope.init -> void
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Subject.get -> Udibo.OAuth2.Token<TClient!, TUser!>!
+Udibo.OAuth2.TokenExchangeContext<TClient, TUser>.Subject.init -> void
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.Actor.get -> Udibo.OAuth2.ActorClaim?
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.Error.get -> System.Exception?
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.ExchangedFrom.get -> string?
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.ExpiresAt.get -> System.DateTimeOffset?
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.Issued.get -> bool
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.Resource.get -> string?
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.SubjectClientId.get -> string?
+Udibo.OAuth2.TokenExchangeEvent<TClient, TUser>.User.get -> TUser?
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.AllowPublicClientAsync.get -> System.Func<TClient!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>?
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.AllowPublicClientAsync.init -> void
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.ImpersonationAsync.get -> System.Func<Udibo.OAuth2.TokenExchangeContext<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>?
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.ImpersonationAsync.init -> void
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.MaxActorDepth.get -> int
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.MaxActorDepth.init -> void
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.MayActAsync.get -> System.Func<Udibo.OAuth2.TokenExchangeContext<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>?
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.MayActAsync.init -> void
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.OnExchangeAsync.get -> System.Func<Udibo.OAuth2.TokenExchangeEvent<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.OnExchangeAsync.init -> void
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.TokenExchangeGrant() -> void
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.ResourceIndicators.get -> bool
+Udibo.OAuth2.TokenExchangeGrant<TClient, TUser>.ResourceIndicators.init -> void
+Udibo.OAuth2.TokenExchangeTypes
+const Udibo.OAuth2.TokenExchangeTypes.AccessToken = "urn:ietf:params:oauth:token-type:access_token" -> string!

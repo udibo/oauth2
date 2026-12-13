@@ -165,11 +165,11 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrant` | DeviceAuthorizationGrant |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantOptions` | DeviceAuthorizationGrant |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeGrant` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeContext` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantServices` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeGrant` | TokenExchangeGrant<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeContext` | TokenExchangeContext<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | TokenExchangeEvent<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantOptions` | TokenExchangeGrant<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantServices` | AuthorizationServices<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | AccessTokenExtensions |
 | `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | AccessTokenRequest<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeTokenStore` | IAuthorizationCodeTokenStore<TClient, TUser> |
