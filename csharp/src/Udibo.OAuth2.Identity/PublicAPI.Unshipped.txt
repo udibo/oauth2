@@ -155,3 +155,52 @@ Udibo.OAuth2.Identity.IdentityException.Status.get -> int
 Udibo.OAuth2.Identity.IdentityException.WireCode.get -> string!
 static Udibo.OAuth2.Identity.IdentityException.Name(Udibo.OAuth2.Identity.IdentityErrorCode code) -> string!
 static Udibo.OAuth2.Identity.IdentityException.StatusFor(Udibo.OAuth2.Identity.IdentityErrorCode code) -> int
+Udibo.OAuth2.Identity.IPasswordHasher
+Udibo.OAuth2.Identity.IPasswordHasher.HashAsync(Udibo.OAuth2.Secret! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasswordCredential!>!
+Udibo.OAuth2.Identity.IPasswordHasher.NeedsRehash(Udibo.OAuth2.Identity.PasswordCredential! credential) -> bool
+Udibo.OAuth2.Identity.IPasswordHasher.VerifyAsync(Udibo.OAuth2.Secret! password, Udibo.OAuth2.Identity.PasswordCredential! credential, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.PasswordCredential
+Udibo.OAuth2.Identity.PasswordCredential.Hash.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.PasswordCredential.Hash.init -> void
+Udibo.OAuth2.Identity.PasswordCredential.Parameters.get -> Udibo.OAuth2.Identity.PasswordHashParams?
+Udibo.OAuth2.Identity.PasswordCredential.Parameters.init -> void
+Udibo.OAuth2.Identity.PasswordCredential.PasswordCredential() -> void
+Udibo.OAuth2.Identity.PasswordCredential.Salt.get -> string!
+Udibo.OAuth2.Identity.PasswordCredential.Salt.init -> void
+Udibo.OAuth2.Identity.PasswordHashParams
+Udibo.OAuth2.Identity.PasswordHashParams.<Clone>$() -> Udibo.OAuth2.Identity.PasswordHashParams!
+Udibo.OAuth2.Identity.PasswordHashParams.Algorithm.get -> string!
+Udibo.OAuth2.Identity.PasswordHashParams.Algorithm.init -> void
+Udibo.OAuth2.Identity.PasswordHashParams.Deconstruct(out string! Algorithm, out int Iterations) -> void
+Udibo.OAuth2.Identity.PasswordHashParams.Equals(Udibo.OAuth2.Identity.PasswordHashParams? other) -> bool
+Udibo.OAuth2.Identity.PasswordHashParams.Iterations.get -> int
+Udibo.OAuth2.Identity.PasswordHashParams.Iterations.init -> void
+Udibo.OAuth2.Identity.PasswordHashParams.PasswordHashParams(string! Algorithm, int Iterations) -> void
+Udibo.OAuth2.Identity.PasswordIdentityService
+Udibo.OAuth2.Identity.PasswordIdentityService.HashAsync(Udibo.OAuth2.Secret! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasswordCredential!>!
+Udibo.OAuth2.Identity.PasswordIdentityService.Iterations.get -> int
+Udibo.OAuth2.Identity.PasswordIdentityService.NeedsRehash(Udibo.OAuth2.Identity.PasswordCredential! credential) -> bool
+Udibo.OAuth2.Identity.PasswordIdentityService.PasswordIdentityService(int iterations = 600000) -> void
+Udibo.OAuth2.Identity.PasswordIdentityService.VerifyAsync(Udibo.OAuth2.Secret! password, Udibo.OAuth2.Identity.PasswordCredential! credential, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.PasswordPolicy
+Udibo.OAuth2.Identity.PasswordPolicy.AssertAsync(Udibo.OAuth2.Secret! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.Identity.PasswordPolicy.CheckAsync(Udibo.OAuth2.Secret! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasswordPolicyResult!>!
+Udibo.OAuth2.Identity.PasswordPolicy.MaxLength.get -> int
+Udibo.OAuth2.Identity.PasswordPolicy.MaxLength.init -> void
+Udibo.OAuth2.Identity.PasswordPolicy.MinLength.get -> int
+Udibo.OAuth2.Identity.PasswordPolicy.MinLength.init -> void
+Udibo.OAuth2.Identity.PasswordPolicy.PasswordPolicy() -> void
+Udibo.OAuth2.Identity.PasswordPolicy.Validators.get -> System.Collections.Immutable.ImmutableArray<System.Func<Udibo.OAuth2.Secret!, System.Threading.CancellationToken, System.Threading.Tasks.Task<string?>!>!>
+Udibo.OAuth2.Identity.PasswordPolicy.Validators.init -> void
+Udibo.OAuth2.Identity.PasswordPolicyResult
+Udibo.OAuth2.Identity.PasswordPolicyResult.Issues.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.Identity.PasswordPolicyResult.Ok.get -> bool
+const Udibo.OAuth2.Identity.PasswordIdentityService.Algorithm = "pbkdf2-sha256" -> string!
+override Udibo.OAuth2.Identity.PasswordHashParams.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.PasswordHashParams.GetHashCode() -> int
+override Udibo.OAuth2.Identity.PasswordHashParams.ToString() -> string!
+static Udibo.OAuth2.Identity.PasswordHashParams.operator !=(Udibo.OAuth2.Identity.PasswordHashParams? left, Udibo.OAuth2.Identity.PasswordHashParams? right) -> bool
+static Udibo.OAuth2.Identity.PasswordHashParams.operator ==(Udibo.OAuth2.Identity.PasswordHashParams? left, Udibo.OAuth2.Identity.PasswordHashParams? right) -> bool
+static Udibo.OAuth2.Identity.PasswordIdentityService.GenerateSalt(int length = 16) -> string!
+const Udibo.OAuth2.Identity.PasswordIdentityService.DefaultIterations = 600000 -> int
+const Udibo.OAuth2.Identity.PasswordIdentityService.LegacyIterations = 100000 -> int

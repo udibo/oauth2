@@ -1,3 +1,4 @@
+using Udibo.OAuth2.Identity;
 using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
@@ -50,8 +51,11 @@ public sealed class CryptoVectors
     }
 
     [Fact]
-    public void Passwords()
+    public async Task Passwords()
     {
+        var ct = TestContext.Current.CancellationToken;
+        var service = new PasswordIdentityService();
+        Assert.Equal(ProtocolDefaults.Pbkdf2Iterations, service.Iterations);
         var cases = Load("pbkdf2.json").GetProperty("cases").EnumerateArray();
         Assert.NotEmpty(cases);
         foreach (var row in cases)
@@ -59,7 +63,40 @@ public sealed class CryptoVectors
             var password = new Secret(row.GetProperty("password").GetString()!);
             var hash = PasswordDerivation.Pbkdf2(password, row.GetProperty("salt").GetString()!, row.GetProperty("iterations").GetInt32());
             Assert.Equal(row.GetProperty("hash").GetString(), hash.Expose());
+            int iterations = row.GetProperty("iterations").GetInt32();
+            var credential = new PasswordCredential { Hash = hash, Salt = row.GetProperty("salt").GetString()!, Parameters = new(PasswordIdentityService.Algorithm, iterations) };
+            Assert.Equal(password.Expose().Length > 0, await service.VerifyAsync(password, credential, ct));
+            Assert.Equal(iterations < service.Iterations, service.NeedsRehash(credential));
+            if (iterations == ProtocolDefaults.Pbkdf2LegacyIterations)
+            {
+                var old = new PasswordCredential { Hash = hash, Salt = credential.Salt };
+                Assert.True(service.NeedsRehash(old));
+                Assert.Equal(password.Expose().Length > 0, await service.VerifyAsync(password, old, ct));
+            }
         }
+    }
+
+    [Fact]
+    public async Task PasswordServiceConfiguration()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var service = new PasswordIdentityService(10);
+        var value = new Secret("sample passphrase");
+        var stored = await service.HashAsync(value, ct);
+        Assert.DoesNotContain(stored.Hash.Expose(), JsonSerializer.Serialize(stored), StringComparison.Ordinal);
+        Assert.True(await service.VerifyAsync(value, stored, ct));
+        Assert.Equal(PasswordIdentityService.LegacyIterations, ProtocolDefaults.Pbkdf2LegacyIterations);
+        Assert.False(await service.VerifyAsync(value, new() { Hash = stored.Hash, Salt = "bad\ud800", Parameters = stored.Parameters }, ct));
+        using var stopped = new CancellationTokenSource();
+        await stopped.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.HashAsync(value, stopped.Token));
+        var policy = new PasswordPolicy { MinLength = 20, MaxLength = 24, Validators = [(_, _) => Task.FromResult<string?>("custom")] };
+        Assert.Equal(2, (await policy.CheckAsync(value, ct)).Issues.Length);
+        await Assert.ThrowsAsync<IdentityException>(() => policy.AssertAsync(new(new string('a', 25)), ct));
+        var broken = new PasswordPolicy { Validators = [(_, _) => throw new IOException()] };
+        var failure = await Assert.ThrowsAsync<IdentityException>(() => broken.AssertAsync(value, ct));
+        Assert.Equal(IdentityErrorCode.WeakPassword, failure.Code);
+        Assert.IsType<IOException>(failure.InnerException);
     }
 
     [Fact]
