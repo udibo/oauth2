@@ -1263,3 +1263,138 @@ static Udibo.OAuth2.Identity.PasskeyChallenge.operator !=(Udibo.OAuth2.Identity.
 static Udibo.OAuth2.Identity.PasskeyChallenge.operator ==(Udibo.OAuth2.Identity.PasskeyChallenge? left, Udibo.OAuth2.Identity.PasskeyChallenge? right) -> bool
 static Udibo.OAuth2.Identity.PasskeyUse.operator !=(Udibo.OAuth2.Identity.PasskeyUse? left, Udibo.OAuth2.Identity.PasskeyUse? right) -> bool
 static Udibo.OAuth2.Identity.PasskeyUse.operator ==(Udibo.OAuth2.Identity.PasskeyUse? left, Udibo.OAuth2.Identity.PasskeyUse? right) -> bool
+Udibo.OAuth2.Identity.IdentityEvent.CredentialId.get -> string?
+Udibo.OAuth2.Identity.IdentityEvent.MultiDevice.get -> bool?
+Udibo.OAuth2.Identity.IdentityEvent.UserVerified.get -> bool?
+Udibo.OAuth2.Identity.PasskeyAlgorithm
+Udibo.OAuth2.Identity.PasskeyAlgorithm.ES256 = -7 -> Udibo.OAuth2.Identity.PasskeyAlgorithm
+Udibo.OAuth2.Identity.PasskeyAlgorithm.EdDSA = -8 -> Udibo.OAuth2.Identity.PasskeyAlgorithm
+Udibo.OAuth2.Identity.PasskeyAlgorithm.MLDsa44 = -48 -> Udibo.OAuth2.Identity.PasskeyAlgorithm
+Udibo.OAuth2.Identity.PasskeyAlgorithm.MLDsa65 = -49 -> Udibo.OAuth2.Identity.PasskeyAlgorithm
+Udibo.OAuth2.Identity.PasskeyAlgorithm.MLDsa87 = -50 -> Udibo.OAuth2.Identity.PasskeyAlgorithm
+Udibo.OAuth2.Identity.PasskeyAlgorithm.RS256 = -257 -> Udibo.OAuth2.Identity.PasskeyAlgorithm
+Udibo.OAuth2.Identity.PasskeyCeremony
+Udibo.OAuth2.Identity.PasskeyCeremony.<Clone>$() -> Udibo.OAuth2.Identity.PasskeyCeremony!
+Udibo.OAuth2.Identity.PasskeyCeremony.Equals(Udibo.OAuth2.Identity.PasskeyCeremony? other) -> bool
+Udibo.OAuth2.Identity.PasskeyCeremony.Options.get -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.Identity.PasskeyCeremony.Options.init -> void
+Udibo.OAuth2.Identity.PasskeyRelyingParty
+Udibo.OAuth2.Identity.PasskeyRelyingParty.Id.get -> string!
+Udibo.OAuth2.Identity.PasskeyRelyingParty.Name.get -> string!
+Udibo.OAuth2.Identity.PasskeyRelyingParty.Origins.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.Identity.PasskeyRelyingParty.PasskeyRelyingParty(string! id, string! name, System.Collections.Generic.IEnumerable<string!>! origins, System.Collections.Generic.IEnumerable<string!>? topOrigins = null) -> void
+Udibo.OAuth2.Identity.PasskeyRelyingParty.TopOrigins.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.Identity.PasskeyResult
+Udibo.OAuth2.Identity.PasskeyResult.Accepted
+Udibo.OAuth2.Identity.PasskeyResult.Accepted.Accepted(Udibo.OAuth2.Identity.Passkey! Passkey, bool UserVerified) -> void
+Udibo.OAuth2.Identity.PasskeyResult.Accepted.Deconstruct(out Udibo.OAuth2.Identity.Passkey! Passkey, out bool UserVerified) -> void
+Udibo.OAuth2.Identity.PasskeyResult.Accepted.Equals(Udibo.OAuth2.Identity.PasskeyResult.Accepted? other) -> bool
+Udibo.OAuth2.Identity.PasskeyResult.Accepted.Passkey.get -> Udibo.OAuth2.Identity.Passkey!
+Udibo.OAuth2.Identity.PasskeyResult.Accepted.Passkey.init -> void
+Udibo.OAuth2.Identity.PasskeyResult.Accepted.UserVerified.get -> bool
+Udibo.OAuth2.Identity.PasskeyResult.Accepted.UserVerified.init -> void
+Udibo.OAuth2.Identity.PasskeyResult.PasskeyResult(Udibo.OAuth2.Identity.PasskeyResult! original) -> void
+Udibo.OAuth2.Identity.PasskeyResult.Refused
+Udibo.OAuth2.Identity.PasskeyResult.Refused.Equals(Udibo.OAuth2.Identity.PasskeyResult.Refused? other) -> bool
+Udibo.OAuth2.Identity.PasskeyService
+Udibo.OAuth2.Identity.PasskeyService.ListAsync(string! userId, string? rpId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Identity.Passkey!>>!
+Udibo.OAuth2.Identity.PasskeyService.MaxPasskeysPerUser.get -> int
+Udibo.OAuth2.Identity.PasskeyService.PasskeyService(Udibo.OAuth2.Identity.PasskeyServiceOptions! options) -> void
+Udibo.OAuth2.Identity.PasskeyService.RemoveAsync(string! userId, string! credentialId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.PasskeyService.RenameAsync(string! userId, string! credentialId, string! name, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Identity.PasskeyService.StartAuthenticationAsync(Udibo.OAuth2.Identity.PasskeyRelyingParty! relyingParty, string? userId = null, string? rateLimitKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasskeyCeremony!>!
+Udibo.OAuth2.Identity.PasskeyService.StartRegistrationAsync(Udibo.OAuth2.Identity.PasskeyRelyingParty! relyingParty, Udibo.OAuth2.Identity.PasskeyUser! user, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasskeyCeremony!>!
+Udibo.OAuth2.Identity.PasskeyServiceOptions
+Udibo.OAuth2.Identity.PasskeyServiceOptions.<Clone>$() -> Udibo.OAuth2.Identity.PasskeyServiceOptions!
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Algorithms.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Identity.PasskeyAlgorithm>
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Algorithms.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.ChallengeLifetime.get -> System.TimeSpan
+Udibo.OAuth2.Identity.PasskeyServiceOptions.ChallengeLifetime.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Challenges.get -> Udibo.OAuth2.Identity.IPasskeyChallengeStore!
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Challenges.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Clock.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Equals(Udibo.OAuth2.Identity.PasskeyServiceOptions? other) -> bool
+Udibo.OAuth2.Identity.PasskeyServiceOptions.LogOnly.get -> bool
+Udibo.OAuth2.Identity.PasskeyServiceOptions.LogOnly.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Logger.get -> Microsoft.Extensions.Logging.ILogger?
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Logger.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.MaxPasskeysPerUser.get -> int
+Udibo.OAuth2.Identity.PasskeyServiceOptions.MaxPasskeysPerUser.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.OnEventAsync.get -> System.Func<Udibo.OAuth2.Identity.IdentityEvent!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Identity.PasskeyServiceOptions.OnEventAsync.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.PasskeyServiceOptions() -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.RateLimiter.get -> Udibo.OAuth2.Identity.IRateLimiter?
+Udibo.OAuth2.Identity.PasskeyServiceOptions.RateLimiter.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.RequireUserVerification.get -> bool
+Udibo.OAuth2.Identity.PasskeyServiceOptions.RequireUserVerification.init -> void
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Store.get -> Udibo.OAuth2.Identity.IPasskeyStore!
+Udibo.OAuth2.Identity.PasskeyServiceOptions.Store.init -> void
+Udibo.OAuth2.Identity.PasskeyUser
+Udibo.OAuth2.Identity.PasskeyUser.<Clone>$() -> Udibo.OAuth2.Identity.PasskeyUser!
+Udibo.OAuth2.Identity.PasskeyUser.Deconstruct(out string! Id, out string! Name, out string? DisplayName) -> void
+Udibo.OAuth2.Identity.PasskeyUser.DisplayName.get -> string?
+Udibo.OAuth2.Identity.PasskeyUser.DisplayName.init -> void
+Udibo.OAuth2.Identity.PasskeyUser.Equals(Udibo.OAuth2.Identity.PasskeyUser? other) -> bool
+Udibo.OAuth2.Identity.PasskeyUser.Id.get -> string!
+Udibo.OAuth2.Identity.PasskeyUser.Id.init -> void
+Udibo.OAuth2.Identity.PasskeyUser.Name.get -> string!
+Udibo.OAuth2.Identity.PasskeyUser.Name.init -> void
+Udibo.OAuth2.Identity.PasskeyUser.PasskeyUser(string! Id, string! Name, string? DisplayName = null) -> void
+abstract Udibo.OAuth2.Identity.PasskeyResult.<Clone>$() -> Udibo.OAuth2.Identity.PasskeyResult!
+override Udibo.OAuth2.Identity.PasskeyCeremony.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.PasskeyCeremony.GetHashCode() -> int
+override Udibo.OAuth2.Identity.PasskeyCeremony.ToString() -> string!
+override Udibo.OAuth2.Identity.PasskeyResult.Accepted.<Clone>$() -> Udibo.OAuth2.Identity.PasskeyResult.Accepted!
+override Udibo.OAuth2.Identity.PasskeyResult.Accepted.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.PasskeyResult.Accepted.GetHashCode() -> int
+override Udibo.OAuth2.Identity.PasskeyResult.Accepted.ToString() -> string!
+override Udibo.OAuth2.Identity.PasskeyResult.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.PasskeyResult.GetHashCode() -> int
+override Udibo.OAuth2.Identity.PasskeyResult.Refused.<Clone>$() -> Udibo.OAuth2.Identity.PasskeyResult.Refused!
+override Udibo.OAuth2.Identity.PasskeyResult.Refused.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.PasskeyResult.Refused.GetHashCode() -> int
+override Udibo.OAuth2.Identity.PasskeyResult.Refused.ToString() -> string!
+override Udibo.OAuth2.Identity.PasskeyResult.ToString() -> string!
+override Udibo.OAuth2.Identity.PasskeyServiceOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.PasskeyServiceOptions.GetHashCode() -> int
+override Udibo.OAuth2.Identity.PasskeyServiceOptions.ToString() -> string!
+override Udibo.OAuth2.Identity.PasskeyUser.Equals(object? obj) -> bool
+override Udibo.OAuth2.Identity.PasskeyUser.GetHashCode() -> int
+override Udibo.OAuth2.Identity.PasskeyUser.ToString() -> string!
+override sealed Udibo.OAuth2.Identity.PasskeyResult.Accepted.Equals(Udibo.OAuth2.Identity.PasskeyResult? other) -> bool
+override sealed Udibo.OAuth2.Identity.PasskeyResult.Refused.Equals(Udibo.OAuth2.Identity.PasskeyResult? other) -> bool
+static Udibo.OAuth2.Identity.PasskeyCeremony.operator !=(Udibo.OAuth2.Identity.PasskeyCeremony? left, Udibo.OAuth2.Identity.PasskeyCeremony? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyCeremony.operator ==(Udibo.OAuth2.Identity.PasskeyCeremony? left, Udibo.OAuth2.Identity.PasskeyCeremony? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyResult.Accepted.operator !=(Udibo.OAuth2.Identity.PasskeyResult.Accepted? left, Udibo.OAuth2.Identity.PasskeyResult.Accepted? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyResult.Accepted.operator ==(Udibo.OAuth2.Identity.PasskeyResult.Accepted? left, Udibo.OAuth2.Identity.PasskeyResult.Accepted? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyResult.Refused.operator !=(Udibo.OAuth2.Identity.PasskeyResult.Refused? left, Udibo.OAuth2.Identity.PasskeyResult.Refused? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyResult.Refused.operator ==(Udibo.OAuth2.Identity.PasskeyResult.Refused? left, Udibo.OAuth2.Identity.PasskeyResult.Refused? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyResult.operator !=(Udibo.OAuth2.Identity.PasskeyResult? left, Udibo.OAuth2.Identity.PasskeyResult? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyResult.operator ==(Udibo.OAuth2.Identity.PasskeyResult? left, Udibo.OAuth2.Identity.PasskeyResult? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyServiceOptions.operator !=(Udibo.OAuth2.Identity.PasskeyServiceOptions? left, Udibo.OAuth2.Identity.PasskeyServiceOptions? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyServiceOptions.operator ==(Udibo.OAuth2.Identity.PasskeyServiceOptions? left, Udibo.OAuth2.Identity.PasskeyServiceOptions? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyUser.operator !=(Udibo.OAuth2.Identity.PasskeyUser? left, Udibo.OAuth2.Identity.PasskeyUser? right) -> bool
+static Udibo.OAuth2.Identity.PasskeyUser.operator ==(Udibo.OAuth2.Identity.PasskeyUser? left, Udibo.OAuth2.Identity.PasskeyUser? right) -> bool
+virtual Udibo.OAuth2.Identity.PasskeyResult.EqualityContract.get -> System.Type!
+virtual Udibo.OAuth2.Identity.PasskeyResult.Equals(Udibo.OAuth2.Identity.PasskeyResult? other) -> bool
+virtual Udibo.OAuth2.Identity.PasskeyResult.PrintMembers(System.Text.StringBuilder! builder) -> bool
+Udibo.OAuth2.Identity.PasskeyCeremony.CeremonyId.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Identity.PasskeyCeremony.CeremonyId.init -> void
+Udibo.OAuth2.Identity.PasskeyCeremony.Deconstruct(out Udibo.OAuth2.Secret! CeremonyId, out System.Text.Json.Nodes.JsonObject! Options) -> void
+Udibo.OAuth2.Identity.PasskeyCeremony.PasskeyCeremony(Udibo.OAuth2.Secret! CeremonyId, System.Text.Json.Nodes.JsonObject! Options) -> void
+Udibo.OAuth2.Identity.PasskeyFailure
+Udibo.OAuth2.Identity.PasskeyFailure.Duplicate = 2 -> Udibo.OAuth2.Identity.PasskeyFailure
+Udibo.OAuth2.Identity.PasskeyFailure.ExpiredChallenge = 1 -> Udibo.OAuth2.Identity.PasskeyFailure
+Udibo.OAuth2.Identity.PasskeyFailure.Invalid = 0 -> Udibo.OAuth2.Identity.PasskeyFailure
+Udibo.OAuth2.Identity.PasskeyFailure.LimitReached = 3 -> Udibo.OAuth2.Identity.PasskeyFailure
+Udibo.OAuth2.Identity.PasskeyFailure.Replayed = 6 -> Udibo.OAuth2.Identity.PasskeyFailure
+Udibo.OAuth2.Identity.PasskeyFailure.SignCount = 5 -> Udibo.OAuth2.Identity.PasskeyFailure
+Udibo.OAuth2.Identity.PasskeyFailure.UnknownPasskey = 4 -> Udibo.OAuth2.Identity.PasskeyFailure
+Udibo.OAuth2.Identity.PasskeyResult.Refused.Deconstruct(out Udibo.OAuth2.Identity.PasskeyFailure Reason) -> void
+Udibo.OAuth2.Identity.PasskeyResult.Refused.Reason.get -> Udibo.OAuth2.Identity.PasskeyFailure
+Udibo.OAuth2.Identity.PasskeyResult.Refused.Reason.init -> void
+Udibo.OAuth2.Identity.PasskeyResult.Refused.Refused(Udibo.OAuth2.Identity.PasskeyFailure Reason) -> void
+Udibo.OAuth2.Identity.PasskeyService.FinishAuthenticationAsync(Udibo.OAuth2.Identity.PasskeyRelyingParty! relyingParty, Udibo.OAuth2.Secret! ceremonyId, System.Text.Json.JsonElement response, string? userId = null, string? rateLimitKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasskeyResult!>!
+Udibo.OAuth2.Identity.PasskeyService.FinishRegistrationAsync(Udibo.OAuth2.Identity.PasskeyRelyingParty! relyingParty, Udibo.OAuth2.Secret! ceremonyId, string! userId, System.Text.Json.JsonElement response, string? name = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasskeyResult!>!
+static Udibo.OAuth2.Identity.PasskeyService.AuthenticationMethodReference.get -> string!

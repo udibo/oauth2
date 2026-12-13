@@ -11,7 +11,7 @@
 | `../spec/expiry.yaml` | ProtocolCases.ExpiryRules |
 | `../spec/identity.yaml` | ProtocolCases.IdentityCatalog |
 | `../spec/metadata.yaml` | ProtocolCases.MetadataFields |
-| `../spec/passkeys.yaml` | Pending #691 |
+| `../spec/passkeys.yaml` | ProtocolCases.PasskeyPolicy |
 | `../spec/presence.yaml` | Pending #691 |
 | `../spec/scope.yaml` | Pending #691 |
 | `../spec/text.yaml` | ProtocolCases.TextRules |
@@ -27,7 +27,7 @@
 | `../conformance/vectors/jws.json` | CryptoVectors.Jws |
 | `../conformance/vectors/legacy-password-hashes.json` | MigrationVectors.LegacyHashCases |
 | `../conformance/vectors/passkey-authenticator-data.json` | PasskeyVectors.AuthenticatorBytes |
-| `../conformance/vectors/passkey-ceremonies.json` | Pending #691 |
+| `../conformance/vectors/passkey-ceremonies.json` | PasskeyVectors.Ceremonies |
 | `../conformance/vectors/pbkdf2.json` | CryptoVectors.Passwords |
 | `../conformance/vectors/phc.json` | MigrationVectors.PhcCases |
 | `../conformance/vectors/pkce.json` | Credentials.PkceVectors |

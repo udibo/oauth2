@@ -41,7 +41,7 @@ public sealed class ClientConformance
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
-        string[] args = identity ? ["../../csharp/scripts/identity-scenarios.ts", app.Urls.Single()] : ["src/cli.ts", server ? "--target" : "--client-target", app.Urls.Single(), "--lang", "csharp"];
+        string[] args = ["src/cli.ts", identity ? "--identity-target" : server ? "--target" : "--client-target", app.Urls.Single(), "--lang", "csharp"];
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info)!;
         var output = process.StandardOutput.ReadToEndAsync(ct);

@@ -286,6 +286,17 @@ for (const type of ["PasskeyStore", "PasskeyChallengeStore"]) mapped.set(type, "
 for (const type of ["PasskeyStoreContractOptions", "PasskeyChallengeStoreContractOptions"]) mapped.set(type, "Testing.Contracts.PasskeyFixture<T>");
 members.set("runPasskeyStoreContractTests", "Testing.Contracts.PasskeyContracts.Credentials");
 members.set("runPasskeyChallengeStoreContractTests", "Testing.Contracts.PasskeyContracts.Challenges");
+for (const type of ["PasskeyAlgorithm","PasskeyCeremony","PasskeyRelyingParty","PasskeyService","PasskeyServiceOptions","PasskeyUser"]) mapped.set(type,"Identity."+type);
+for (const type of ["PasskeyRegistration","PasskeyVerification"]) mapped.set(type,"Identity.PasskeyResult");
+for (const type of ["PasskeyVerifyFailureReason","PasskeyRegistrationFailureReason"]) mapped.set(type,"Identity.PasskeyFailure");
+members.set("DEFAULT_PASSKEY_ALGORITHMS","Identity.PasskeyServiceOptions.Algorithms");
+members.set("PASSKEY_AMR","Identity.PasskeyService.AuthenticationMethodReference");
+members.set("PasskeyUserVerification","Identity.PasskeyServiceOptions.RequireUserVerification");
+for (const action of ["Authentication","Registration"]) {
+  members.set("Passkey"+action+"Options","Identity.PasskeyCeremony.Options");
+  members.set("Passkey"+action+"Response","Identity.PasskeyService.Finish"+action+"Async");
+  for (const verb of ["Start","Finish"]) members.set(verb+"Passkey"+action+"Options","Identity.PasskeyService."+verb+action+"Async");
+}
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
