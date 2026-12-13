@@ -579,7 +579,8 @@ and validation. The metadata test evaluates the full condition matrix in
   paths. PHP rejects absolute and network-path overrides to prevent a
   delivery link sending credentials to a different host (rule 26, #687).
 - SessionState::signedOut constructs a fresh snapshot. The PSR handler
-  returns a null expiry hint for signed-in sessions without an expiry.\n  Signed-out responses omit both expiry and logout hints.
+  returns a null expiry hint for signed-in sessions without an expiry.
+  Signed-out responses omit both expiry and logout hints.
 - Rules 8 and 12. DirectClient::introspect requires confidential client
   authentication. Its JSON object preserves extension names. PHP refuses
   a missing or non-boolean active flag as an upstream failure (rule 26,
