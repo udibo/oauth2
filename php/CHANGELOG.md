@@ -10,3 +10,4 @@
 - Add memory and PDO access and refresh token stores with atomic rotation and family revocation.
 - Add single-use pending sign-in records and encrypted, session-scoped PDO storage.
 - Add authorization code services and atomic exchanges with explicit outcomes.
+- Add device authorization decisions, polling and single-use exchange by the presented device code.

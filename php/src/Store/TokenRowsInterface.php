@@ -30,4 +30,10 @@ interface TokenRowsInterface
     public function saveCode(StoredAuthorizationCode $code): void;
 
     public function claimCode(string $hash): bool;
+
+    public function device(string $hash, bool $byUserCode): ?StoredDevice;
+
+    public function saveDevice(StoredDevice $device, bool $update = false): void;
+
+    public function claimDevice(string $hash, bool $byUserCode): bool;
 }

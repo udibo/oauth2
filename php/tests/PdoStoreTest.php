@@ -18,6 +18,7 @@ final class PdoStoreTest extends TestCase
 {
     use DirectoryFixtures;
     use TokenFixtures;
+    use Udibo\OAuth2\Testing\Contract\DurableDeviceCodeExchangeContract;
     use Udibo\OAuth2\Testing\Contract\DurableCodeExchangeContract;
     use Udibo\OAuth2\Testing\Contract\DurableTokenStoreContract;
 
@@ -26,6 +27,16 @@ final class PdoStoreTest extends TestCase
     use RateLimitStoreContract;
 
     use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
+
+    protected function raceDecisions(string $action, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, 'device', 'device-action', $action, null]);
+    }
+
+    protected function raceDeviceExchanges(int $workers): array
+    {
+        return $this->raceDecisions('exchange', $workers);
+    }
 
     protected function raceCodeClaims(#[SensitiveParameter] string $code, int $workers): array
     {
@@ -220,6 +231,8 @@ final class PdoStoreTest extends TestCase
         $connection->exec('DELETE FROM udibo_request_clients');
         $connection->exec(file_get_contents(__DIR__ . '/../schema/codes.sql'));
         $connection->exec('DELETE FROM udibo_codes');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/devices.sql'));
+        $connection->exec('DELETE FROM udibo_devices');
         $schema = file_get_contents(__DIR__ . '/../schema/tokens.sql');
         if ($this->file === null) {
             $schemaName = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_schema()';
@@ -439,5 +452,49 @@ final class PdoStoreTest extends TestCase
         self::assertNull($codes->get('grant'));
         $update->execute(['{}']);
         $this->reject(fn() => $codes->get('grant'), UnexpectedValueException::class);
+    }
+
+    public function testDeviceConfiguration(): void
+    {
+        $store = $this->tokens();
+        $devices = $store->devices(90, 3);
+        self::assertSame(90, $devices->lifetimeSeconds());
+        self::assertSame(3, $devices->intervalSeconds());
+        $this->reject(fn() => $store->devices(PHP_INT_MAX), InvalidArgumentException::class);
+        $this->reject(fn() => $store->devices(0), InvalidArgumentException::class);
+        $this->reject(fn() => Udibo\OAuth2\DeviceAuthorizationKey::device(''), InvalidArgumentException::class);
+        $key = Udibo\OAuth2\DeviceAuthorizationKey::user('user');
+        $this->reject(fn() => $devices->updateLastPolled($key, -1), InvalidArgumentException::class);
+        $client = $this->deviceClient();
+        $this->reject(fn() => new Udibo\OAuth2\DeviceAuthorization(new Secret('a'), new Secret('b'), $this->deviceNow(), $client, 1, authorized: true), InvalidArgumentException::class);
+        $this->reject(fn() => $devices->save(new Udibo\OAuth2\DeviceAuthorization(new Secret('a'), new Secret('b'), $this->deviceNow(), $client, 1, authorized: true, user: new User($client->id, 'alias'))), InvalidArgumentException::class);
+        $grant = $this->beginDevice();
+        $this->reject(fn() => $devices->approve($key, new User($client->id, 'alias')), InvalidArgumentException::class);
+        $this->reject(fn() => $devices->save($devices->getByDeviceCode('device')), InvalidArgumentException::class);
+        self::assertSame(Udibo\OAuth2\Store\Claimed::AlreadyUsed, $store->exchangeDeviceCode(Secret::PLACEHOLDER, $grant, $this->deviceToken()));
+    }
+
+    public function testSuppressedDeviceWrites(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        foreach (['tokens', 'devices'] as $schema) {
+            $db->exec(file_get_contents(__DIR__ . "/../schema/$schema.sql"));
+        }
+        $tokens = new Udibo\OAuth2\Store\PdoTokenStore($db, $this->clients(), $this->users(), $this->clock);
+        $devices = $tokens->devices();
+        $issued = $this->beginDevice();
+        $devices->save($issued);
+        $db->exec('CREATE TRIGGER skip BEFORE UPDATE ON udibo_devices BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $devices->approve($issued->key(), $this->deviceUser()), RuntimeException::class);
+        self::assertFalse($devices->getByDeviceCode('device')->authorized);
+        $db->exec('DROP TRIGGER skip');
+        $db->exec('CREATE TRIGGER skip BEFORE DELETE ON udibo_devices BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $devices->revoke($issued->key()), RuntimeException::class);
+        self::assertNotNull($devices->getByUserCode('user'));
+        $db->exec('DROP TRIGGER skip');
+        $db->exec("UPDATE udibo_devices SET user_hash = 'mismatch'");
+        $this->reject(fn() => $devices->getByDeviceCode('device'), UnexpectedValueException::class);
+        $db->exec("UPDATE udibo_devices SET payload = '{}'");
+        $this->reject(fn() => $devices->getByDeviceCode('device'), UnexpectedValueException::class);
     }
 }

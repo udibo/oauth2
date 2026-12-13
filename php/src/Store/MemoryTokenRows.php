@@ -16,11 +16,11 @@ final class MemoryTokenRows implements TokenRowsInterface
 
     public function atomic(#[\SensitiveParameter] \Closure $operation): mixed
     {
-        $before = [$this->rows, $this->blocked, $this->forgotten, $this->codes];
+        $before = [$this->rows, $this->blocked, $this->forgotten, $this->codes, $this->devices, $this->userCodes];
         try {
             return $operation();
         } catch (\Throwable $e) {
-            [$this->rows, $this->blocked, $this->forgotten, $this->codes] = $before;
+            [$this->rows, $this->blocked, $this->forgotten, $this->codes, $this->devices, $this->userCodes] = $before;
             throw $e;
         }
     }
@@ -94,6 +94,39 @@ final class MemoryTokenRows implements TokenRowsInterface
             return false;
         }
         unset($this->codes[$hash]);
+        return true;
+    }
+
+    /** @var array<string,StoredDevice> */
+    private array $devices = [];
+    /** @var array<string,string> */
+    private array $userCodes = [];
+
+    public function device(string $hash, bool $byUserCode): ?StoredDevice
+    {
+        $record = $this->devices[$byUserCode ? ($this->userCodes[$hash] ?? '') : $hash] ?? null;
+        return $record === null ? null : clone $record;
+    }
+
+    public function saveDevice(StoredDevice $device, bool $update = false): void
+    {
+        if (!$update && (isset($this->devices[$device->deviceHash]) || isset($this->userCodes[$device->userHash]))) {
+            throw new \RuntimeException('Device authorization collision');
+        }
+        if ($update && ($this->userCodes[$device->userHash] ?? null) !== $device->deviceHash) {
+            throw new \RuntimeException('Missing device authorization');
+        }
+        $this->devices[$device->deviceHash] = clone $device;
+        $this->userCodes[$device->userHash] = $device->deviceHash;
+    }
+
+    public function claimDevice(string $hash, bool $byUserCode): bool
+    {
+        $record = $this->device($hash, $byUserCode);
+        if ($record === null) {
+            return false;
+        }
+        unset($this->devices[$record->deviceHash], $this->userCodes[$record->userHash]);
         return true;
     }
 }

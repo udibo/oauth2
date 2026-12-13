@@ -5,16 +5,17 @@ declare(strict_types=1);
 namespace Udibo\OAuth2\Store;
 
 use Psr\Clock\ClockInterface;
-use Udibo\OAuth2\{AuthorizationCode, ClientInterface, Expiry, RefreshToken, Secret, Token, TokenTypeHint, UserInterface};
+use Udibo\OAuth2\{AuthorizationCode, DeviceAuthorization, ClientInterface, Expiry, RefreshToken, Secret, Token, TokenTypeHint, UserInterface};
 
 /**
  * Common atomic operations for the memory and PDO stores.
  * @template TClient of ClientInterface
  * @template TUser of UserInterface
  * @implements RefreshTokenStoreInterface<TClient,TUser>
+ * @implements DeviceCodeTokenStoreInterface<TClient,TUser>
  * @implements AuthorizationCodeTokenStoreInterface<TClient,TUser>
  */
-abstract readonly class ReferenceTokenStore implements RefreshTokenStoreInterface, AuthorizationCodeTokenStoreInterface
+abstract readonly class ReferenceTokenStore implements RefreshTokenStoreInterface, AuthorizationCodeTokenStoreInterface, DeviceCodeTokenStoreInterface
 {
     /**
      * @internal
@@ -279,8 +280,37 @@ abstract readonly class ReferenceTokenStore implements RefreshTokenStoreInterfac
         }
         $hash = hash('sha256', $code);
         $record = StoredToken::snapshot($token, $hash);
-        $issued = $this->rows->atomic(function () use ($hash, $record): bool {
-            if (!$this->rows->claimCode($hash)) {
+        return $this->commitExchange($hash, $record, $token, false);
+    }
+
+    /**
+     * Use the matched device service. Install schema/devices.sql on PDO.
+     * @return DeviceAuthorizationServiceInterface<TClient,TUser>
+     */
+    final public function devices(int $lifetimeSeconds = 1800, int $intervalSeconds = 5, \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure()): DeviceAuthorizationServiceInterface
+    {
+        return new ReferenceDeviceAuthorizationService($this->rows, $this->clients, $this->users, $this->clock, $lifetimeSeconds, $intervalSeconds, $engine);
+    }
+
+    /** Consume both indexes by the presented device code at the token commit. */
+    final public function exchangeDeviceCode(#[\SensitiveParameter] string $deviceCode, #[\SensitiveParameter] DeviceAuthorization $authorization, #[\SensitiveParameter] Token|RefreshToken $token): Exchanged|Claimed
+    {
+        if ($deviceCode === '' || $deviceCode === Secret::PLACEHOLDER) {
+            return Claimed::AlreadyUsed;
+        }
+        return $this->commitExchange(hash('sha256', $deviceCode), StoredToken::snapshot($token), $token, true);
+    }
+
+    /**
+     * @template T of Token<TClient,TUser>|RefreshToken<TClient,TUser>
+     * @param T $token
+     * @return Exchanged<T>|Claimed
+     */
+    private function commitExchange(string $hash, StoredToken $record, #[\SensitiveParameter] Token|RefreshToken $token, bool $device): Exchanged|Claimed
+    {
+        $issued = $this->rows->atomic(function () use ($hash, $record, $device): bool {
+            $won = $device ? $this->rows->claimDevice($hash, false) : $this->rows->claimCode($hash);
+            if (!$won) {
                 return false;
             }
             $family = TokenIndex::Family->key($record);

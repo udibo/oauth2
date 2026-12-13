@@ -120,3 +120,15 @@ of the runtime used in CI. A milestone closes only after its checks run.
   classifies the outer error as specified by spec/exchange.yaml.
   Exchange uses the presented code digest for the claim and replay index.
   Grant-level replay and held-claim cases are still pending under #671.
+- Rules 12, 13 and 14. The paired devices() service uses the defaults in
+  spec/defaults.yaml. Install schema/devices.sql for PDO. The two factories
+  on DeviceAuthorizationKey accept strings and immediately wrap the code.
+  A lookup only recovers the code presented by the caller. The other Secret
+  is empty. Approval with a null scope keeps the requested scope, matching
+  the shared optional-field rule. Pass an empty Scope to grant no scopes.
+  Decisions check expiry under the row lock, including on a database retry.
+  A committed decision stays final if a principal disappears during the
+  subsequent read. The grant checks approval and expiry before exchange.
+- Rule 24. The injected cryptographic engine generates both credentials.
+  User codes sample the reference alphabet uniformly in two groups of four.
+  The device credential is a UUIDv4. Store only SHA-256 digests of both.

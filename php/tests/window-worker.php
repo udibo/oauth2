@@ -26,6 +26,19 @@ if (in_array($expiry, ['revoke', 'rotate', 'compete'], true)) {
         $parent->familyCreatedAt,
     );
 }
+if ($expiry === 'device-action') {
+    $users = new Udibo\OAuth2\Store\PdoUserService($pdo);
+    $clients = new Udibo\OAuth2\Store\PdoClientService($pdo, $users);
+    $tokens = new Udibo\OAuth2\Store\PdoTokenStore($pdo, $clients, $users, $clock);
+    $devices = $tokens->devices();
+    $deviceKey = $index % 2 === 0 ? Udibo\OAuth2\DeviceAuthorizationKey::device('device') : Udibo\OAuth2\DeviceAuthorizationKey::user('user');
+    if ($window === 'exchange') {
+        $record = $devices->getByDeviceCode('device') ?? throw new RuntimeException('Missing device');
+        $candidate = new Udibo\OAuth2\Token(new Udibo\OAuth2\Secret("device-access-$index"), $record->client, $record->user);
+    } elseif ($window !== 'claim' && ($window !== 'mixed' || $index !== 0)) {
+        $owner = $users->get('ut-' . ($index + 1)) ?? throw new RuntimeException('Missing owner');
+    }
+}
 if ($expiry === 'exchange-code' || $expiry === 'claim-code') {
     $users = new Udibo\OAuth2\Store\PdoUserService($pdo);
     $clients = new Udibo\OAuth2\Store\PdoClientService($pdo, $users);
@@ -53,6 +66,18 @@ if ($expiry === 'compete' && $index === 1) {
     $result = $tokens->revoke($key, Udibo\OAuth2\TokenTypeHint::RefreshToken);
 } elseif ($expiry === 'rotate' || $expiry === 'compete') {
     $result = $tokens->rotate($parent, $next) !== null;
+} elseif ($expiry === 'device-action') {
+    if ($window === 'exchange') {
+        $result = $tokens->exchangeDeviceCode('device', $record, $candidate) instanceof Udibo\OAuth2\Store\Exchanged;
+    } elseif ($window === 'claim' || ($window === 'mixed' && $index === 0)) {
+        $result = $devices->revoke($deviceKey);
+    } else {
+        try {
+            $result = $devices->approve($deviceKey, $owner)->authorized;
+        } catch (DomainException) {
+            $result = false;
+        }
+    }
 } elseif ($expiry === 'exchange-code') {
     $result = $tokens->exchangeCode($key, $code, $candidate) instanceof Udibo\OAuth2\Store\Exchanged;
 } elseif ($expiry === 'claim-code') {

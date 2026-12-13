@@ -138,4 +138,29 @@ trait TokenFixtures
         $this->expectException(InvalidArgumentException::class);
         $this->codes()->save($this->makeCode(''));
     }
+
+    protected function deviceNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function devices(): Udibo\OAuth2\Store\DeviceAuthorizationServiceInterface
+    {
+        return $this->tokens()->devices();
+    }
+
+    protected function deviceClient(): ClientRegistration
+    {
+        return $this->tokenClient();
+    }
+
+    protected function deviceUser(int $number = 1): User
+    {
+        return $this->tokenUser($number);
+    }
+
+    protected function deviceTokens(): Udibo\OAuth2\Store\DeviceCodeTokenStoreInterface
+    {
+        return $this->tokens();
+    }
 }

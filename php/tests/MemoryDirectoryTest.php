@@ -13,10 +13,39 @@ final class MemoryDirectoryTest extends TestCase
 {
     use DirectoryFixtures;
     use TokenFixtures;
+    use Udibo\OAuth2\Testing\Contract\DeviceCodeExchangeContract;
     use Udibo\OAuth2\Testing\Contract\CodeExchangeContract;
     use Udibo\OAuth2\Testing\Contract\TokenStoreContract;
 
     use Udibo\OAuth2\Testing\Contract\AuthRequestStorageContract;
+
+    protected function raceDecisions(string $action, int $workers): array
+    {
+        return $this->runFibers($workers, function (int $index) use ($action) {
+            $key = $index % 2 === 0 ? Udibo\OAuth2\DeviceAuthorizationKey::device('device') : Udibo\OAuth2\DeviceAuthorizationKey::user('user');
+            if ($action === 'claim' || ($action === 'mixed' && $index === 0)) {
+                return $this->devices()->revoke($key);
+            }
+            try {
+                return $this->devices()->approve($key, $this->deviceUser($index + 1))->authorized;
+            } catch (DomainException) {
+                return false;
+            }
+        });
+    }
+
+    protected function raceDeviceExchanges(int $workers): array
+    {
+        $record = $this->devices()->getByDeviceCode('device');
+        return $this->runFibers($workers, fn(int $i) => $this->tokens->exchangeDeviceCode('device', $record, $this->deviceToken("device-access-$i")) instanceof Udibo\OAuth2\Store\Exchanged);
+    }
+
+    public function testDuplicateDeviceCode(): void
+    {
+        $this->beginDevice();
+        $this->expectException(RuntimeException::class);
+        $this->beginDevice();
+    }
 
     protected function raceCodeClaims(#[SensitiveParameter] string $code, int $workers): array
     {
