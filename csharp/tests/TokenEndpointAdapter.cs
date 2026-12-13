@@ -30,6 +30,52 @@ public sealed class TokenEndpointAdapter
     }
 
     [Fact]
+    public async Task CustomEndpointResolvesOnceAndHonorsCancellation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var issuer = new MemoryAuthorizationServer<Client, IAccount>(new() { Issuer = new("https://id.example/path") });
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://id.example/path/custom");
+        var services = await issuer.Server.ResolveServicesAsync(request, ct);
+        int calls = 0;
+        var server = new AuthorizationServer<Client, IAccount>(new()
+        {
+            DiscoveryCacheControl = "private, max-age=120",
+            Resolve = (incoming, token) =>
+            {
+                Assert.Same(request, incoming);
+                Assert.Equal(ct, token);
+                calls++;
+                return Task.FromResult(services);
+            }
+        });
+        Assert.Equal("private, max-age=120", server.DiscoveryCacheControl);
+        var missing = new AuthorizationServer<Client, IAccount>(new()
+        {
+            Resolve = (_, _) => Task.FromResult<AuthorizationServices<Client, IAccount>>(null!)
+        });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => missing.ResolveServicesAsync(request, ct));
+        var unsafeServices = new AuthorizationServices<Client, IAccount>
+        {
+            Clients = services.Clients,
+            Tokens = services.Tokens,
+            Policy = services.Policy,
+            Generator = services.Generator,
+            TokenEndpoint = new("http://issuer.example/token")
+        };
+        Assert.Throws<ArgumentException>(() => new AuthorizationServer<Client, IAccount>(new() { Services = unsafeServices }));
+        var resolved = await server.ResolveServicesAsync(request, ct);
+        Assert.Same(services, resolved);
+        Assert.False(resolved.OidcEnabled);
+        var endpoints = resolved.ResolveEndpoints();
+        Assert.Equal(services.Endpoints.Token, endpoints.Token);
+        Assert.Equal("https://id.example/path/jwks", endpoints.Jwks?.OriginalString);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => server.ResolveServicesAsync(request, cancelled.Token));
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task MissingUserServiceFailsAtEachConfigurationBoundary()
     {
         var services = Services(TimeProvider.System);

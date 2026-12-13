@@ -152,7 +152,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             string? Get(string name) => Single(fields, name);
             foreach (var field in SingleAuthorizeFields) Get(field);
             var grant = options.AuthorizationCode ?? throw new OAuth2Exception(ErrorCode.ServerError);
-            var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
+            var services = await ResolveServicesAsync(request, cancellationToken).ConfigureAwait(false);
             var id = Get("client_id");
             if (string.IsNullOrEmpty(id)) throw Invalid("client_id parameter required");
             TClient? client;

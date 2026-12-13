@@ -1864,3 +1864,7 @@ Udibo.OAuth2.ResourceServer<TClient, TUser>.GetTokenAsync(Udibo.OAuth2.Secret! a
 Udibo.OAuth2.ResourceServer<TClient, TUser>.HasScope(Udibo.OAuth2.AuthenticatedContext<TClient!, TUser!>! context, Udibo.OAuth2.Scope! required) -> bool
 Udibo.OAuth2.ResourceServer<TClient, TUser>.Realm.get -> string!
 Udibo.OAuth2.ResourceServer<TClient, TUser>.UseProblemDetails.get -> bool
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.DiscoveryCacheControl.get -> string!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.ResolveServicesAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>!>!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OidcEnabled.get -> bool
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.ResolveEndpoints() -> Udibo.OAuth2.AuthorizationServerEndpoints!

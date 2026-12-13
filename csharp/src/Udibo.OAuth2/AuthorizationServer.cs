@@ -75,6 +75,23 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public Uri? UserInfoEndpoint { get; init; }
     /// <summary>Checks one RFC 8707 target for grants accepting resource indicators. Null disables the extension.</summary>
     public ResourcePolicy<TClient, TUser>? AcceptResourceAsync { get; init; }
+    /// <summary>Whether this resolved service set has an OpenID Connect signing key provider.</summary>
+    public bool OidcEnabled => SigningKeys != null;
+
+    /// <summary>Return explicit addresses or their issuer-relative defaults. A resolved address does not enable a grant.
+    /// Use server metadata for the list of advertised endpoints.</summary>
+    public AuthorizationServerEndpoints ResolveEndpoints() => new()
+    {
+        Authorization = Address(ServerEndpoint.Authorization, Endpoints.Authorization),
+        Token = ProofTokenEndpoint,
+        Revocation = Address(ServerEndpoint.Revocation, Endpoints.Revocation),
+        Introspection = Address(ServerEndpoint.Introspection, Endpoints.Introspection),
+        DeviceAuthorization = Address(ServerEndpoint.DeviceAuthorization, Endpoints.DeviceAuthorization),
+        Jwks = Address(ServerEndpoint.Jwks, Endpoints.Jwks),
+        UserInfo = ProofUserInfoEndpoint,
+        EndSession = Address(ServerEndpoint.EndSession, Endpoints.EndSession)
+    };
+
     internal Uri? Address(ServerEndpoint endpoint, Uri? configured) => configured ?? (Issuer == null ? null : new Uri(Issuer.OriginalString.TrimEnd('/') + endpoint.Path));
     internal Uri? ProofTokenEndpoint => Address(ServerEndpoint.Token, Endpoints.Token ?? TokenEndpoint);
     internal Uri? ProofUserInfoEndpoint => Address(ServerEndpoint.UserInfo, Endpoints.UserInfo ?? UserInfoEndpoint);
@@ -85,6 +102,7 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
         if (options.Password != null && Users == null) throw new ArgumentException("The password grant requires a user service.");
         ArgumentNullException.ThrowIfNull(Endpoints);
         Endpoints.Validate(false);
+        if (TokenEndpoint != null && !EndpointHttp.Safe(TokenEndpoint, false)) throw new ArgumentException("Invalid token endpoint.");
         if (Endpoints.Token != null && TokenEndpoint != null && Endpoints.Token.OriginalString != TokenEndpoint.OriginalString ||
             Endpoints.UserInfo != null && UserInfoEndpoint != null && Endpoints.UserInfo.OriginalString != UserInfoEndpoint.OriginalString)
             throw new ArgumentException("Conflicting public endpoints.");
@@ -307,10 +325,19 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         userInfo = new(ResolveUserInfoAsync, new() { Realm = options.Realm, Clock = options.Clock, ProofVerifier = options.ProofVerifier, ClockSkew = options.ClockSkew, MaxTokenBodyBytes = options.MaxTokenBodyBytes, UseProblemDetails = options.UserInfoProblemDetails });
     }
 
-    private async Task<AuthorizationServices<TClient, TUser>> ResolveAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>Cache-Control value for issuer discovery responses.</summary>
+    public string DiscoveryCacheControl => options.DiscoveryCacheControl;
+
+    /// <summary>Resolve the validated service set for a custom endpoint such as device verification.
+    /// Resolve once and reuse the result for that request. Built-in endpoint handlers resolve their own services.</summary>
+    public async Task<AuthorizationServices<TClient, TUser>> ResolveServicesAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
         if (options.Services != null) return options.Services;
         var services = await options.Resolve!(request, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (services == null) throw new InvalidOperationException("The service resolver returned no services.");
         services.Validate(options);
         return services;
     }
@@ -425,7 +452,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
                 Single(form, "code_verifier");
                 Single(form, "redirect_uri");
             }
-            var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
+            var services = await ResolveServicesAsync(request, cancellationToken).ConfigureAwait(false);
             if (type == null) throw Invalid("grant_type parameter required");
             if (extra == null && !exchange && !device && !password && !rotation && !codeGrant && (type != "client_credentials" || options.ClientCredentials == null)) throw new OAuth2Exception(ErrorCode.UnsupportedGrantType, new() { Message = "invalid grant_type" });
             var input = extra == null ? null : new GrantInput(request, form);

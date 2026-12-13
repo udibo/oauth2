@@ -11,7 +11,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
 
     private async Task<ResourceServices<TClient, TUser>> ResolveUserInfoAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var resolved = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
+        var resolved = await ResolveServicesAsync(request, cancellationToken).ConfigureAwait(false);
         var endpoint = resolved.ProofUserInfoEndpoint;
         return new(resolved.Tokens, endpoint == null ? null : new Uri(endpoint.GetLeftPart(UriPartial.Authority))) { ProofTarget = endpoint };
     }

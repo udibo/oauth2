@@ -51,7 +51,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         if (!endpoint.Methods.Contains(request.Method.Method)) return endpoint.Refusal();
         try
         {
-            var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
+            var services = await ResolveServicesAsync(request, cancellationToken).ConfigureAwait(false);
             var keys = services.SigningKeys ?? throw new OAuth2Exception(ErrorCode.NotFound, new() { Message = "OIDC issuance is not enabled" });
             var entries = new JsonArray();
             foreach (var key in keys.PublicKeys) entries.Add(JsonNode.Parse(key.GetRawText()));

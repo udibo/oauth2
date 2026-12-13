@@ -46,7 +46,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             var form = await ReadFormAsync(request, cancellationToken).ConfigureAwait(false);
             var value = Single(form, "token");
             var hint = Single(form, "token_type_hint");
-            var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
+            var services = await ResolveServicesAsync(request, cancellationToken).ConfigureAwait(false);
             var caller = await ClientCredentials.Extract(request, form).AuthenticateAsync(services.Clients, false, cancellationToken).ConfigureAwait(false);
             if (!revoke && caller.Method == ClientAuthenticationMethod.None)
                 throw new OAuth2Exception(ErrorCode.InvalidClient, new() { Message = "a public client cannot introspect tokens" });
