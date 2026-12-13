@@ -77,9 +77,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `DpopProof` | Pending |
 | `@udibo/oauth2/server` | `DpopProofTarget` | Pending |
 | `@udibo/oauth2/server` | `DpopReplayStore` | `Udibo::OAuth2::DpopReplayStore` |
-| `@udibo/oauth2/server` | `checkRedirectUriPattern` | Pending |
-| `@udibo/oauth2/server` | `isRedirectUriPattern` | Pending |
-| `@udibo/oauth2/server` | `matchRedirectUri` | Pending |
+| `@udibo/oauth2/server` | `checkRedirectUriPattern` | `Udibo::OAuth2::RedirectUri.check_pattern` |
+| `@udibo/oauth2/server` | `isRedirectUriPattern` | `Udibo::OAuth2::RedirectUri.pattern?` |
+| `@udibo/oauth2/server` | `matchRedirectUri` | `Udibo::OAuth2::RedirectUri.match` |
 | `@udibo/oauth2/server` | `IsPublicSuffix` | Pending |
 | `@udibo/oauth2/server` | `RedirectUriPatternRule` | Pending |
 | `@udibo/oauth2/server` | `RedirectUriPatternViolation` | Pending |
@@ -223,9 +223,9 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `parseBasicAuth` | `Udibo::OAuth2::Basic.parse` |
 | `@udibo/oauth2/server/authorization` | `tryParseBasicAuth` | Pending |
 | `@udibo/oauth2/server/authorization` | `BasicAuth` | Pending |
-| `@udibo/oauth2/server/authorization` | `checkRedirectUriPattern` | Pending |
-| `@udibo/oauth2/server/authorization` | `isRedirectUriPattern` | Pending |
-| `@udibo/oauth2/server/authorization` | `matchRedirectUri` | Pending |
+| `@udibo/oauth2/server/authorization` | `checkRedirectUriPattern` | `Udibo::OAuth2::RedirectUri.check_pattern` |
+| `@udibo/oauth2/server/authorization` | `isRedirectUriPattern` | `Udibo::OAuth2::RedirectUri.pattern?` |
+| `@udibo/oauth2/server/authorization` | `matchRedirectUri` | `Udibo::OAuth2::RedirectUri.match` |
 | `@udibo/oauth2/server/authorization` | `IsPublicSuffix` | Pending |
 | `@udibo/oauth2/server/authorization` | `RedirectUriPatternRule` | Pending |
 | `@udibo/oauth2/server/authorization` | `RedirectUriPatternViolation` | Pending |
@@ -244,8 +244,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/resource` | `JwksTokenReader` | Pending |
 | `@udibo/oauth2/server/resource` | `JwksTokenReaderOptions` | Pending |
 | `@udibo/oauth2/server/resource` | `JwtAccessTokenClaims` | Pending |
-| `@udibo/oauth2/server/public-suffix` | `isPublicSuffix` | Pending |
-| `@udibo/oauth2/server/public-suffix` | `publicSuffixListInfo` | Pending |
+| `@udibo/oauth2/server/public-suffix` | `isPublicSuffix` | `Udibo::OAuth2::PublicSuffix.public_suffix?` |
+| `@udibo/oauth2/server/public-suffix` | `publicSuffixListInfo` | `Udibo::OAuth2::PublicSuffix.info` |
 | `@udibo/oauth2/client` | `BaseLoginOptions` | Pending |
 | `@udibo/oauth2/client` | `BaseOptions` | Pending |
 | `@udibo/oauth2/client` | `LoginRedirect` | Pending |

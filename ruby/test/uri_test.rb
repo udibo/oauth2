@@ -29,4 +29,17 @@ class UriTest < Minitest::Test
       end
     end
   end
+
+  def test_redirects
+    JSON.parse(File.read("../conformance/vectors/redirect-uri.json")).fetch("cases").each do |row|
+      suffix = Udibo::OAuth2::PublicSuffix.method(:public_suffix?) if row.fetch("public_suffix_list")
+      actual = Udibo::OAuth2::RedirectUri.match(row.fetch("registered"), row.fetch("redirect_uri"), public_suffix: suffix)
+      expected = row.fetch("match")
+      if expected
+        assert_equal expected, actual, row.fetch("name")
+      else
+        assert_nil actual, row.fetch("name")
+      end
+    end
+  end
 end

@@ -37,3 +37,17 @@ Private JWK JSON and compact tokens use Secret. Public exports select only
 the required key fields and public metadata. RSA size is measured in bits.
 The OpenSSL adapter converts ECDSA integer pairs between DER and JOSE's
 fixed-width encoding.
+
+## URI handling
+
+Ruby's URI parser does not preserve every spelling allowed by RFC 3986.
+Resource indicators therefore use a syntax check and retain the exact input.
+Loopback comparison reads the raw authority and permits only a canonical
+decimal port to differ. Wildcard redirects require an explicit public suffix
+checker. The optional checker uses the TypeScript ICANN and private suffix
+snapshot. Regenerate it with `ruby scripts/public_suffix.rb`.
+
+SimpleIDN supplies Punycode conversion for wildcard hosts. Ruby rejects
+control characters and non-round-tripping A-labels. The wildcard matcher
+currently requires an ASCII URI and compares paths as written. Full WHATWG
+normalization beyond the shared vectors remains pending in #711.

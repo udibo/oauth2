@@ -20,7 +20,7 @@ The file inventory is checked against the repository. Pending files have no pass
 - Replayed `conformance/vectors/pkce.json`
 - Replayed `conformance/vectors/private-address.json`
 - Pending `conformance/vectors/recovery-codes.json`
-- Pending `conformance/vectors/redirect-uri.json`
+- Replayed `conformance/vectors/redirect-uri.json`
 - Replayed `conformance/vectors/resource-indicator.json`
 - Replayed `conformance/vectors/scope.json`
 - Replayed `conformance/vectors/seal.json`
