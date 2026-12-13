@@ -54,6 +54,10 @@ jobs:
       - run: bundle exec ruby scripts/docs.rb
       - name: Build and install using only the interpreter's default gems
         run: bash scripts/consumer.sh
+      - name: Exercise Rails sign-in and logout in Chrome
+        if: matrix.ruby == '3.4'
+        working-directory: typescript
+        run: CHROME_BIN="$(command -v google-chrome)" node --input-type=module < ../ruby/examples/browser.mjs
       - if: matrix.ruby == '3.4'
         run: |
           bundle exec rubocop

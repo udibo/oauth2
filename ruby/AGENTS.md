@@ -56,3 +56,7 @@ Install the TypeScript dependencies with `pnpm install --frozen-lockfile --ignor
 in `../typescript` before running `bundle exec rake`. Run just the hosted
 service test double with `bundle exec ruby test/tenant_test.rb`. Its local
 adapter supplies the fixture to the TypeScript tenant contract.
+
+Run `bundle exec ruby examples/test.rb` for the application examples.
+The consumer check repeats them using the installed gems. See
+`examples/README.md` for the Chrome run.
