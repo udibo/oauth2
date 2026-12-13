@@ -317,3 +317,38 @@ static Udibo.OAuth2.ActorClaim.operator !=(Udibo.OAuth2.ActorClaim? left, Udibo.
 static Udibo.OAuth2.ActorClaim.operator ==(Udibo.OAuth2.ActorClaim? left, Udibo.OAuth2.ActorClaim? right) -> bool
 static Udibo.OAuth2.AuthenticationContext.operator !=(Udibo.OAuth2.AuthenticationContext? left, Udibo.OAuth2.AuthenticationContext? right) -> bool
 static Udibo.OAuth2.AuthenticationContext.operator ==(Udibo.OAuth2.AuthenticationContext? left, Udibo.OAuth2.AuthenticationContext? right) -> bool
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.Authorized.get -> bool
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.Denied.get -> bool
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.Denied.init -> void
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.DeviceAuthorization(Udibo.OAuth2.Secret! deviceCode, Udibo.OAuth2.Secret! userCode, System.DateTimeOffset expiresAt, TClient! client, System.TimeSpan interval) -> void
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.DeviceCode.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.ExpiresAt.get -> System.DateTimeOffset
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.Interval.get -> System.TimeSpan
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.LastPolled.get -> System.DateTimeOffset?
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.LastPolled.init -> void
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.Scope.init -> void
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.User.get -> TUser?
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.User.init -> void
+Udibo.OAuth2.DeviceAuthorization<TClient, TUser>.UserCode.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DeviceAuthorizationKey
+Udibo.OAuth2.DeviceAuthorizationKey.Code.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.DeviceAuthorizationKey.IsUserCode.get -> bool
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.ApproveAsync(Udibo.OAuth2.DeviceAuthorizationKey! key, TUser! user, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.DenyAsync(Udibo.OAuth2.DeviceAuthorizationKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.ExpiresAtAsync(TClient! client, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset>!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.GenerateDeviceCodeAsync(TClient! client, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.GenerateUserCodeAsync(TClient! client, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.GetByDeviceCodeAsync(string! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>?>!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.GetByUserCodeAsync(string! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>?>!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.Interval.get -> System.TimeSpan
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.RevokeAsync(Udibo.OAuth2.DeviceAuthorizationKey! key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.SaveAsync(Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>! authorization, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.UpdateLastPolledAsync(Udibo.OAuth2.DeviceAuthorizationKey! key, System.TimeSpan interval, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>!>!
+static Udibo.OAuth2.DeviceAuthorizationKey.ByDeviceCode(Udibo.OAuth2.Secret! code) -> Udibo.OAuth2.DeviceAuthorizationKey!
+static Udibo.OAuth2.DeviceAuthorizationKey.ByUserCode(Udibo.OAuth2.Secret! code) -> Udibo.OAuth2.DeviceAuthorizationKey!
+static Udibo.OAuth2.DeviceAuthorizationKey.From<TClient, TUser>(Udibo.OAuth2.DeviceAuthorization<TClient!, TUser!>! authorization) -> Udibo.OAuth2.DeviceAuthorizationKey!
+Udibo.OAuth2.IDeviceAuthorizationService<TClient, TUser>.Lifetime.get -> System.TimeSpan
