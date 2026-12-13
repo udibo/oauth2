@@ -1,0 +1,37 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { publicSymbols } from "../../typescript/scripts/_exports.ts";
+
+const api = new Map([
+  ["Scope", "Udibo::OAuth2::Scope"],
+  ["Clock", "Udibo::OAuth2::Clock"],
+  ["ManualClock", "Udibo::OAuth2::Testing::ManualClock"],
+  ["validateCodeVerifier", "Udibo::OAuth2::Crypto.valid_verifier?"],
+  ["toOAuth2Error", "Udibo::OAuth2::Error.at_boundary"],
+  ["OAuth2Error", "Udibo::OAuth2::Error"],
+  ["parseScope", "Udibo::OAuth2::Scope.parse"],
+  ["encodeBasicAuth", "Udibo::OAuth2::Basic.encode"],
+  ["parseBasicAuth", "Udibo::OAuth2::Basic.parse"],
+  ["Secret", "Udibo::OAuth2::Secret"],
+]);
+const symbols = publicSymbols(fileURLToPath(new URL("../../typescript/", import.meta.url)));
+const lines = [
+  "# TypeScript to Ruby exports", "",
+  "Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#711](https://github.com/udibo/oauth2/issues/711).", "",
+  "| Entry | TypeScript | Ruby |", "| --- | --- | --- |",
+];
+for (const name of api.keys()) {
+  if (!symbols.some((s) => s.name === name)) throw Error("Unknown export " + name);
+}
+for (const { name, specifier } of symbols) {
+  const target = api.get(name);
+  const status = target ? "`" + target + "`" : specifier.includes("/react") ? "Browser only" : "Pending";
+  lines.push("| `" + specifier + "` | `" + name + "` | " + status + " |");
+}
+const path = new URL("../EXPORTS.md", import.meta.url);
+const result = lines.join("\n") + "\n";
+if (process.argv.includes("--check")) {
+  if (readFileSync(path, "utf8") !== result) throw Error("Stale Ruby export map");
+} else {
+  writeFileSync(path, result);
+}

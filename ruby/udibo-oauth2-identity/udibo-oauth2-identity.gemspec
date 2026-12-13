@@ -1,0 +1,14 @@
+# frozen_string_literal: true
+
+Gem::Specification.new do |spec|
+  spec.name = "udibo-oauth2-identity"
+  spec.version = File.read(File.join(__dir__, "../VERSION")).strip
+  spec.authors = ["Udibo"]
+  spec.homepage = "https://github.com/udibo/oauth2"
+  spec.summary = "Identity services"
+  spec.license = "MIT"
+  spec.required_ruby_version = ">= 3.4"
+  spec.metadata["rubygems_mfa_required"] = "true"
+  spec.files = Dir["lib/**/*.rb", "sig/**/*.rbs", "LICENSE"]
+  spec.add_dependency "udibo-oauth2", spec.version.to_s
+end

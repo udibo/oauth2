@@ -1,0 +1,21 @@
+# frozen_string_literal: true
+
+source "https://rubygems.org", cooldown: 3
+
+gem "udibo-http_error", git: "https://github.com/udibo/http-error.git", ref: "8a9b5b11c1be9504057e8c52a538bead8872ae08",
+                        glob: "ruby/*.gemspec"
+Dir["udibo-*"].each { |dir| gemspec path: dir }
+gem "actionpack", "~> 8.1"
+gem "bundler-audit"
+gem "minitest"
+gem "puma"
+gem "rack", "~> 3.2"
+gem "railties", "~> 8.1"
+gem "rake"
+gem "rubocop"
+gem "rubocop-minitest"
+gem "rubocop-performance"
+gem "simplecov"
+gem "simplecov_json_formatter"
+gem "steep"
+gem "yard"

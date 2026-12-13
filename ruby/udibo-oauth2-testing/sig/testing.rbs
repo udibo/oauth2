@@ -1,0 +1,17 @@
+module Udibo
+  # OAuth 2.0 and OpenID Connect for Ruby.
+  module OAuth2
+    # Contract tests and fixtures for Udibo OAuth2.
+    module Testing
+      class ManualClock
+        @origin: Time
+        @elapsed: Integer
+        @mutex: Mutex
+        def initialize: (now: Time) -> void
+        def advance: (milliseconds: Integer) -> self
+        def now: () -> Time
+        def monotonic_seconds: () -> Float
+      end
+    end
+  end
+end
