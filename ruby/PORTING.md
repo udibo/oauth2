@@ -235,3 +235,12 @@ simulate consent in a code flow.
 each counter increment to its signature and snapshots expose only public
 credential metadata. ES256 and EdDSA run against the identity gem in tests.
 ML-DSA is opt-in on interpreters whose OpenSSL provider supports the key.
+
+### Parser properties
+
+Ruzzy is in a separate locked development bundle. Its native extension
+requires Clang and changes Ruby integer operations during tracing. Each
+target therefore runs in a fresh interpreter outside the application tests.
+The ten targets cover the Rust format list, cookies and HTTP Problem Details.
+Seeds contain synthetic values only. PR runs use a fixed seed and the nightly
+workflow varies it by run number.
