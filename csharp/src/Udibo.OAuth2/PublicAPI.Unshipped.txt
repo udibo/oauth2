@@ -1543,3 +1543,95 @@ static Udibo.OAuth2.CheckPermissionsOptions.operator !=(Udibo.OAuth2.CheckPermis
 static Udibo.OAuth2.CheckPermissionsOptions.operator ==(Udibo.OAuth2.CheckPermissionsOptions? left, Udibo.OAuth2.CheckPermissionsOptions? right) -> bool
 static Udibo.OAuth2.CheckResource.operator !=(Udibo.OAuth2.CheckResource? left, Udibo.OAuth2.CheckResource? right) -> bool
 static Udibo.OAuth2.CheckResource.operator ==(Udibo.OAuth2.CheckResource? left, Udibo.OAuth2.CheckResource? right) -> bool
+Udibo.OAuth2.Authorization.HasScope(Udibo.OAuth2.Scope! required) -> bool
+Udibo.OAuth2.Authorization.Unmet(Udibo.OAuth2.RequireConditions! conditions) -> Udibo.OAuth2.AuthorizationFailure?
+Udibo.OAuth2.AuthorizationFailure
+Udibo.OAuth2.AuthorizationFailure.AuthorizationFailure(Udibo.OAuth2.AuthorizationFailure! original) -> void
+Udibo.OAuth2.AuthorizationFailure.Organization
+Udibo.OAuth2.AuthorizationFailure.Organization.Equals(Udibo.OAuth2.AuthorizationFailure.Organization? other) -> bool
+Udibo.OAuth2.AuthorizationFailure.Organization.Organization() -> void
+Udibo.OAuth2.AuthorizationFailure.OrganizationId
+Udibo.OAuth2.AuthorizationFailure.OrganizationId.Deconstruct(out string! Id) -> void
+Udibo.OAuth2.AuthorizationFailure.OrganizationId.Equals(Udibo.OAuth2.AuthorizationFailure.OrganizationId? other) -> bool
+Udibo.OAuth2.AuthorizationFailure.OrganizationId.Id.get -> string!
+Udibo.OAuth2.AuthorizationFailure.OrganizationId.Id.init -> void
+Udibo.OAuth2.AuthorizationFailure.OrganizationId.OrganizationId(string! Id) -> void
+Udibo.OAuth2.AuthorizationFailure.OrganizationRole
+Udibo.OAuth2.AuthorizationFailure.OrganizationRole.Deconstruct(out string! Name) -> void
+Udibo.OAuth2.AuthorizationFailure.OrganizationRole.Equals(Udibo.OAuth2.AuthorizationFailure.OrganizationRole? other) -> bool
+Udibo.OAuth2.AuthorizationFailure.OrganizationRole.Name.get -> string!
+Udibo.OAuth2.AuthorizationFailure.OrganizationRole.Name.init -> void
+Udibo.OAuth2.AuthorizationFailure.OrganizationRole.OrganizationRole(string! Name) -> void
+Udibo.OAuth2.AuthorizationFailure.OrganizationSlug
+Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.Deconstruct(out string! Slug) -> void
+Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.Equals(Udibo.OAuth2.AuthorizationFailure.OrganizationSlug? other) -> bool
+Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.OrganizationSlug(string! Slug) -> void
+Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.Slug.get -> string!
+Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.Slug.init -> void
+Udibo.OAuth2.AuthorizationFailure.PermissionRequired
+Udibo.OAuth2.AuthorizationFailure.PermissionRequired.Deconstruct(out string! Name) -> void
+Udibo.OAuth2.AuthorizationFailure.PermissionRequired.Equals(Udibo.OAuth2.AuthorizationFailure.PermissionRequired? other) -> bool
+Udibo.OAuth2.AuthorizationFailure.PermissionRequired.Name.get -> string!
+Udibo.OAuth2.AuthorizationFailure.PermissionRequired.Name.init -> void
+Udibo.OAuth2.AuthorizationFailure.PermissionRequired.PermissionRequired(string! Name) -> void
+Udibo.OAuth2.AuthorizationFailure.Role
+Udibo.OAuth2.AuthorizationFailure.Role.Deconstruct(out string! Name) -> void
+Udibo.OAuth2.AuthorizationFailure.Role.Equals(Udibo.OAuth2.AuthorizationFailure.Role? other) -> bool
+Udibo.OAuth2.AuthorizationFailure.Role.Name.get -> string!
+Udibo.OAuth2.AuthorizationFailure.Role.Name.init -> void
+Udibo.OAuth2.AuthorizationFailure.Role.Role(string! Name) -> void
+abstract Udibo.OAuth2.AuthorizationFailure.<Clone>$() -> Udibo.OAuth2.AuthorizationFailure!
+override Udibo.OAuth2.AuthorizationFailure.Equals(object? obj) -> bool
+override Udibo.OAuth2.AuthorizationFailure.GetHashCode() -> int
+override Udibo.OAuth2.AuthorizationFailure.Organization.<Clone>$() -> Udibo.OAuth2.AuthorizationFailure.Organization!
+override Udibo.OAuth2.AuthorizationFailure.Organization.Equals(object? obj) -> bool
+override Udibo.OAuth2.AuthorizationFailure.Organization.GetHashCode() -> int
+override Udibo.OAuth2.AuthorizationFailure.Organization.ToString() -> string!
+override Udibo.OAuth2.AuthorizationFailure.OrganizationId.<Clone>$() -> Udibo.OAuth2.AuthorizationFailure.OrganizationId!
+override Udibo.OAuth2.AuthorizationFailure.OrganizationId.Equals(object? obj) -> bool
+override Udibo.OAuth2.AuthorizationFailure.OrganizationId.GetHashCode() -> int
+override Udibo.OAuth2.AuthorizationFailure.OrganizationId.ToString() -> string!
+override Udibo.OAuth2.AuthorizationFailure.OrganizationRole.<Clone>$() -> Udibo.OAuth2.AuthorizationFailure.OrganizationRole!
+override Udibo.OAuth2.AuthorizationFailure.OrganizationRole.Equals(object? obj) -> bool
+override Udibo.OAuth2.AuthorizationFailure.OrganizationRole.GetHashCode() -> int
+override Udibo.OAuth2.AuthorizationFailure.OrganizationRole.ToString() -> string!
+override Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.<Clone>$() -> Udibo.OAuth2.AuthorizationFailure.OrganizationSlug!
+override Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.Equals(object? obj) -> bool
+override Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.GetHashCode() -> int
+override Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.ToString() -> string!
+override Udibo.OAuth2.AuthorizationFailure.PermissionRequired.<Clone>$() -> Udibo.OAuth2.AuthorizationFailure.PermissionRequired!
+override Udibo.OAuth2.AuthorizationFailure.PermissionRequired.Equals(object? obj) -> bool
+override Udibo.OAuth2.AuthorizationFailure.PermissionRequired.GetHashCode() -> int
+override Udibo.OAuth2.AuthorizationFailure.PermissionRequired.ToString() -> string!
+override Udibo.OAuth2.AuthorizationFailure.Role.<Clone>$() -> Udibo.OAuth2.AuthorizationFailure.Role!
+override Udibo.OAuth2.AuthorizationFailure.Role.Equals(object? obj) -> bool
+override Udibo.OAuth2.AuthorizationFailure.Role.GetHashCode() -> int
+override Udibo.OAuth2.AuthorizationFailure.Role.ToString() -> string!
+override Udibo.OAuth2.AuthorizationFailure.ToString() -> string!
+override sealed Udibo.OAuth2.AuthorizationFailure.Organization.Equals(Udibo.OAuth2.AuthorizationFailure? other) -> bool
+override sealed Udibo.OAuth2.AuthorizationFailure.OrganizationId.Equals(Udibo.OAuth2.AuthorizationFailure? other) -> bool
+override sealed Udibo.OAuth2.AuthorizationFailure.OrganizationRole.Equals(Udibo.OAuth2.AuthorizationFailure? other) -> bool
+override sealed Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.Equals(Udibo.OAuth2.AuthorizationFailure? other) -> bool
+override sealed Udibo.OAuth2.AuthorizationFailure.PermissionRequired.Equals(Udibo.OAuth2.AuthorizationFailure? other) -> bool
+override sealed Udibo.OAuth2.AuthorizationFailure.Role.Equals(Udibo.OAuth2.AuthorizationFailure? other) -> bool
+static Udibo.OAuth2.AuthorizationFailure.Organization.operator !=(Udibo.OAuth2.AuthorizationFailure.Organization? left, Udibo.OAuth2.AuthorizationFailure.Organization? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.Organization.operator ==(Udibo.OAuth2.AuthorizationFailure.Organization? left, Udibo.OAuth2.AuthorizationFailure.Organization? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.OrganizationId.operator !=(Udibo.OAuth2.AuthorizationFailure.OrganizationId? left, Udibo.OAuth2.AuthorizationFailure.OrganizationId? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.OrganizationId.operator ==(Udibo.OAuth2.AuthorizationFailure.OrganizationId? left, Udibo.OAuth2.AuthorizationFailure.OrganizationId? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.OrganizationRole.operator !=(Udibo.OAuth2.AuthorizationFailure.OrganizationRole? left, Udibo.OAuth2.AuthorizationFailure.OrganizationRole? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.OrganizationRole.operator ==(Udibo.OAuth2.AuthorizationFailure.OrganizationRole? left, Udibo.OAuth2.AuthorizationFailure.OrganizationRole? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.operator !=(Udibo.OAuth2.AuthorizationFailure.OrganizationSlug? left, Udibo.OAuth2.AuthorizationFailure.OrganizationSlug? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.OrganizationSlug.operator ==(Udibo.OAuth2.AuthorizationFailure.OrganizationSlug? left, Udibo.OAuth2.AuthorizationFailure.OrganizationSlug? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.PermissionRequired.operator !=(Udibo.OAuth2.AuthorizationFailure.PermissionRequired? left, Udibo.OAuth2.AuthorizationFailure.PermissionRequired? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.PermissionRequired.operator ==(Udibo.OAuth2.AuthorizationFailure.PermissionRequired? left, Udibo.OAuth2.AuthorizationFailure.PermissionRequired? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.Role.operator !=(Udibo.OAuth2.AuthorizationFailure.Role? left, Udibo.OAuth2.AuthorizationFailure.Role? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.Role.operator ==(Udibo.OAuth2.AuthorizationFailure.Role? left, Udibo.OAuth2.AuthorizationFailure.Role? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.operator !=(Udibo.OAuth2.AuthorizationFailure? left, Udibo.OAuth2.AuthorizationFailure? right) -> bool
+static Udibo.OAuth2.AuthorizationFailure.operator ==(Udibo.OAuth2.AuthorizationFailure? left, Udibo.OAuth2.AuthorizationFailure? right) -> bool
+virtual Udibo.OAuth2.AuthorizationFailure.EqualityContract.get -> System.Type!
+virtual Udibo.OAuth2.AuthorizationFailure.Equals(Udibo.OAuth2.AuthorizationFailure? other) -> bool
+virtual Udibo.OAuth2.AuthorizationFailure.PrintMembers(System.Text.StringBuilder! builder) -> bool
+Udibo.OAuth2.Authorization.InOrganization() -> bool
+Udibo.OAuth2.Authorization.InOrganization(string! id) -> bool
+Udibo.OAuth2.Authorization.InOrganizationBySlug(string! slug) -> bool
+static Udibo.OAuth2.Authorization.FromValues(Udibo.OAuth2.Scope? scope = null, System.Collections.Generic.IEnumerable<string!>? roles = null, System.Collections.Generic.IEnumerable<string!>? permissions = null, string? organizationId = null, string? organizationSlug = null, System.Collections.Generic.IEnumerable<string!>? organizationRoles = null) -> Udibo.OAuth2.Authorization!
