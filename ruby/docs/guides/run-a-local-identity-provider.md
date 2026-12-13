@@ -1,0 +1,28 @@
+# Run a local identity provider
+
+Use the development provider to connect an application before its real
+issuer is available. Install the matching testing gem and Puma. From
+the source bundle start it with
+`bundle exec ruby udibo-oauth2/exe/udibo-oauth2 idp dev --port 9000`.
+The listener binds to loopback. Keep it there. The example data is public
+and consent is automatic.
+
+Configure the development client to match the default registration. HTTP
+and private addresses each require an explicit development setting.
+
+```ruby
+require "udibo/oauth2"
+
+client = Udibo::OAuth2::DirectClient.new(
+  issuer: "http://127.0.0.1:9000", client_id: "app",
+  redirect_uri: "http://127.0.0.1:3000/callback",
+  allow_insecure_endpoints: true, allow_private_network: true
+)
+raise unless client.is_a?(Udibo::OAuth2::DirectClient)
+```
+
+Start the application on port 3000 and sign in as `alice@example.com`
+using the disposable password `password`. The callback must use the exact
+registered loopback address. Stop the process to discard its state.
+For the complete self-contained flow see the [Rails example](../../examples/app-with-own-auth/README.md).
+Keep both development settings out of deployed configuration.
