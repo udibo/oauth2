@@ -265,8 +265,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/client` | `DeviceAuthorizationOptions` | DeviceAuthorizationGrant |
 | `@udibo/oauth2/client` | `DirectClient` | DirectClient |
 | `@udibo/oauth2/client` | `DirectClientOptions` | DirectClientOptions |
-| `@udibo/oauth2/client` | `ExchangeOptions` | DirectClient.HandleAuthorizationCallbackAsync |
-| `@udibo/oauth2/client` | `RefreshExchangeOptions` | DirectClient.RefreshAsync |
+| `@udibo/oauth2/client` | `ExchangeOptions` | DirectClient.ExchangeAuthorizationCodeAsync |
+| `@udibo/oauth2/client` | `RefreshExchangeOptions` | DirectClient.ExchangeRefreshTokenAsync |
 | `@udibo/oauth2/client` | `ExchangeResult` | AuthorizationCallbackResult |
 | `@udibo/oauth2/client` | `IntrospectionResult` | DirectClient.IntrospectAsync |
 | `@udibo/oauth2/client` | `LoginOptions` | LoginOptions |
@@ -851,3 +851,39 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/url` | `safeReturnTo` | RedirectUris.SafeReturnTo |
 | `@udibo/oauth2/url` | `LoginContinuationOptions` | RedirectUris.LoginContinuation |
 | `@udibo/oauth2/url` | `loginContinuation` | RedirectUris.LoginContinuation |
+
+## DirectClient members
+
+| TypeScript | C# |
+| --- | --- |
+| `verifyIdToken` | `VerifyIdTokenAsync` |
+| `verifyLogoutToken` | `VerifyLogoutTokenAsync` |
+| `subscribe` | `SessionChanged` |
+| `isConfidential` | `IsConfidential` |
+| `usesDpop` | `UsesDpop` |
+| `discover` | `DiscoverAsync` |
+| `metadata` | `Metadata` |
+| `authorizationEndpoint` | `AuthorizationEndpoint` |
+| `endSessionEndpoint` | `EndSessionEndpoint` |
+| `clientId` | `ClientId` |
+| `redirectUri` | `RedirectUri` |
+| `login` | `LoginAsync` |
+| `handleAuthorizationCallback` | `HandleAuthorizationCallbackAsync` |
+| `verifyAuthorizationResponseIssuer` | `VerifyAuthorizationResponseIssuerAsync` |
+| `exchangeAuthorizationCode` | `ExchangeAuthorizationCodeAsync` |
+| `exchangeRefreshToken` | `ExchangeRefreshTokenAsync` |
+| `getClientCredentialsToken` | `GetClientCredentialsTokenAsync` |
+| `refresh` | `RefreshAsync` |
+| `startDeviceAuthorization` | `StartDeviceAuthorizationAsync` |
+| `pollDeviceToken` | `PollDeviceTokenAsync` |
+| `introspect` | `IntrospectAsync` |
+| `revoke` | `RevokeAsync` |
+| `getUserInfo` | `GetUserInfoAsync` |
+| `decodeIdToken` | `DecodeUnverifiedIdToken` |
+| `fetch` | `SendAsync` |
+| `logout` | `LogoutAsync` |
+| `getUser` | `GetUserAsync` |
+| `getSession` | `GetSessionAsync` |
+| `renewSession` | `RenewSessionAsync` |
+| `getAccessToken` | `GetAccessTokenAsync` |
+| `getAuthorizationHeaders` | `GetAuthorizationHeadersAsync` |

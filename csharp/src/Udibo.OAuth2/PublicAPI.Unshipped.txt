@@ -1844,3 +1844,11 @@ Udibo.OAuth2.BffOptions.SharedCookieMaxAge.init -> void
 Udibo.OAuth2.BffSessionMode
 Udibo.OAuth2.BffSessionMode.Own = 0 -> Udibo.OAuth2.BffSessionMode
 Udibo.OAuth2.BffSessionMode.Shared = 1 -> Udibo.OAuth2.BffSessionMode
+Udibo.OAuth2.DirectClient.AuthorizationEndpoint.get -> System.Uri?
+Udibo.OAuth2.DirectClient.ClientId.get -> string!
+Udibo.OAuth2.DirectClient.DiscoverAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement>!
+Udibo.OAuth2.DirectClient.EndSessionEndpoint.get -> System.Uri?
+Udibo.OAuth2.DirectClient.Metadata.get -> System.Text.Json.JsonElement?
+Udibo.OAuth2.DirectClient.RedirectUri.get -> System.Uri?
+Udibo.OAuth2.DirectClient.UsesDpop.get -> bool
+static Udibo.OAuth2.DirectClient.DecodeUnverifiedIdToken(Udibo.OAuth2.Secret! idToken) -> System.Text.Json.JsonElement

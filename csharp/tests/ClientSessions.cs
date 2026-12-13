@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Udibo.OAuth2.Testing;
 using Xunit;
 
@@ -5,6 +6,92 @@ namespace Udibo.OAuth2.Tests;
 
 public sealed class ClientSessions
 {
+    private sealed class PausedCache : IDiscoveryCache
+    {
+        internal int Calls { get; private set; }
+        internal TaskCompletionSource<DiscoveryCacheEntry> Next { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<DiscoveryCacheEntry> ResolveAsync(string issuer, Func<CancellationToken, Task<JsonElement>> loadAsync,
+            CancellationToken cancellationToken = default)
+        {
+            ++Calls;
+            return Next.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task ClientSharesCustomCacheLoadsAndRetainsLastGoodSnapshot()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var cache = new PausedCache();
+        var issuer = new Uri("https://issuer.example");
+        var client = new DirectClient(new() { Issuer = issuer, ClientId = "app", Clock = clock, DiscoveryCache = cache });
+        using var cancel = new CancellationTokenSource();
+        var first = client.DiscoverAsync(cancel.Token);
+        var second = client.DiscoverAsync(ct);
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+        cache.Next.SetResult(new(JsonElement.Parse("""{"issuer":"https://issuer.example","authorization_endpoint":"https://issuer.example/start"}"""),
+            clock.GetUtcNow().AddSeconds(1)));
+        var document = await second.ConfigureAwait(true);
+        Assert.Equal(document, await client.DiscoverAsync(ct));
+        Assert.Equal(1, cache.Calls);
+        clock.Advance(TimeSpan.FromSeconds(1));
+        cache.Next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var left = client.DiscoverAsync(ct);
+        var right = client.DiscoverAsync(ct);
+        var failure = new IOException();
+        cache.Next.SetException(failure);
+        Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => left));
+        Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => right));
+        Assert.Equal(2, cache.Calls);
+        Assert.Equal(document, client.Metadata);
+        cache.Next = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        cache.Next.SetCanceled(ct);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.DiscoverAsync(ct));
+        var explicitClient = new DirectClient(new() { Issuer = issuer, ClientId = "app", Endpoints = new() { Token = new(issuer, "/token") } });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => explicitClient.DiscoverAsync(ct));
+        Assert.Throws<FormatException>(() => DirectClient.DecodeUnverifiedIdToken(new("invalid")));
+        Assert.Throws<FormatException>(() => DirectClient.DecodeUnverifiedIdToken(new("e30.W10.c2ln")));
+        Assert.Throws<FormatException>(() => DirectClient.DecodeUnverifiedIdToken(new("e30.eA.c2ln")));
+    }
+
+    [Fact]
+    public async Task DiscoverySnapshotRetainsMetadataAcrossCancellation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var tenant = new FakeTenant();
+        using var http = tenant.CreateHttpClient();
+        var callback = new Uri("https://app.example/callback");
+        var app = tenant.AddClient(callback, confidential: false);
+        tenant.SignInAs(tenant.AddUser([]));
+        var client = new DirectClient(new()
+        {
+            Issuer = tenant.Issuer,
+            ClientId = app.Id,
+            RedirectUri = callback,
+            Scope = Scope.Parse("openid"),
+            TrustedHttpClient = http
+        });
+        Assert.Equal(app.Id, client.ClientId);
+        Assert.Equal(callback, client.RedirectUri);
+        Assert.False(client.UsesDpop);
+        Assert.Null(client.Metadata);
+        Assert.Null(client.AuthorizationEndpoint);
+        Assert.Null(client.EndSessionEndpoint);
+        var document = await client.DiscoverAsync(ct);
+        Assert.Equal(document.GetProperty("authorization_endpoint").GetString(), client.AuthorizationEndpoint?.OriginalString);
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.DiscoverAsync(cancelled.Token));
+        Assert.Equal(document, client.Metadata);
+        var login = await client.LoginAsync(cancellationToken: ct);
+        using var browser = await http.GetAsync(login.Url, ct);
+        var result = await client.HandleAuthorizationCallbackAsync(browser.Headers.Location!, ct);
+        var id = Assert.IsType<Secret>(result.Tokens.IdToken);
+        Assert.Equal(app.Id, DirectClient.DecodeUnverifiedIdToken(id).GetProperty("aud").GetString());
+    }
+
     [Fact]
     public async Task SessionDisplayAndHeaderLifetimes()
     {
