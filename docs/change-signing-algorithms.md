@@ -124,6 +124,26 @@ udibo-oauth2 oidc keygen --alg ML-DSA-44
 }
 ```
 
+The PHP example uses a fresh ES256 key for a rehearsal. In production load
+the existing key and stop the rollout if the linked OpenSSL lacks ML-DSA.
+
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Crypto\SigningKey;
+use Udibo\OAuth2\Server\SigningKeys;
+use Udibo\OAuth2\SigningAlgorithm;
+
+// Generate once during provisioning and persist the private keys securely.
+$existing = SigningKey::generate(SigningAlgorithm::ES256);
+if (PHP_VERSION_ID >= 80400 && OPENSSL_VERSION_NUMBER >= 0x30500000) {
+    $next = SigningKey::generate(SigningAlgorithm::MlDsa44);
+    $keys = new SigningKeys([$existing, $next]);
+    assert(count($keys->publicKeys()) === 2);
+}
+```
+
 Nothing changes for clients yet: ES256 stays the default. The JWKS now
 publishes both public keys, and discovery lists both algorithms in
 `id_token_signing_alg_values_supported`.

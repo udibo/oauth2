@@ -269,6 +269,31 @@ abstract class Users<U extends IdentityUser> implements IdentityUserStore<U> {
 }
 ```
 
+The PHP store owns the transaction. Install the identity-users and
+identity-sessions schemas on the same database. Call this operation only
+after verifying the reset proof.
+
+In PHP:
+
+```php
+<?php
+use Psr\Clock\ClockInterface;
+use Udibo\OAuth2\Identity\PasswordCredential;
+use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\Store\PdoIdentityUserStore;
+
+$commitReset = static function (
+    PDO $connection,
+    ClockInterface $clock,
+    #[SensitiveParameter] Secret $storageKey,
+    string $userId,
+    #[SensitiveParameter] PasswordCredential $replacement,
+): int {
+    $users = new PdoIdentityUserStore($connection, $clock, $storageKey);
+    return $users->resetCredential($userId, $replacement);
+};
+```
+
 Session state that lives outside that database, such as a cache of accepted
 session ids, is outside the transaction. If you also configure a `sessions`
 service, `resetPassword` calls its `revokeAllByUser` after the transaction

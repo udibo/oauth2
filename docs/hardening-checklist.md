@@ -145,6 +145,23 @@ sections apply only when you host those flows.
 - [ ] Apple callbacks accept form POSTs and use the required Secure,
       SameSite=None transient cookie.
 
+Check that the next attempt is refused after exhausting a test budget.
+Repeat the check across workers with a shared PdoWindowStore before rollout.
+
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Identity\DefaultRateLimiter;
+use Udibo\OAuth2\Store\MemoryRateLimitStore;
+
+$budget = new DefaultRateLimiter(new MemoryRateLimitStore(), limit: 10);
+for ($i = 0; $i < 10; ++$i) {
+    assert($budget->check('test-account')->allowed);
+}
+assert(!$budget->check('test-account')->allowed);
+```
+
 ## Verification and maintenance
 
 - [ ] Contract suites pass against the actual persistent adapters.
