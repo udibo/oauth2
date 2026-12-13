@@ -58,13 +58,16 @@ final class BffAdapterTest extends TestCase
             }
         }
     }
-    public function testSodiumKeyRotationAndByteLimits(): void
+    public function testCookieKeyRotationAndByteLimits(): void
     {
         $time = $this->clock->now();
-        $data = new SessionData(new TokenBundle(new Secret('token'), 'Bearer'), $time, $time);
+        $data = new SessionData(new TokenBundle(new Secret('token'), 'Bearer'), $time, $time, issuer: 'https://op.test');
         $old = new EncryptedCookieSessionStore($this->key, 'app', $this->clock);
         $cookie = $old->create($data)->expose();
         $current = new EncryptedCookieSessionStore([new Secret(random_bytes(32)),$this->key], 'app', $this->clock);
+        $reader = new Udibo\OAuth2\SealKey($this->key, 'udibo:oauth2:bff:session-cookie:v1:context:app');
+        self::assertSame($data->issuer, $reader->unsealJson($cookie)->data->iss);
+        self::assertSame($data->issuer, $current->read($cookie)->issuer);
         $next = $current->update($cookie, $data);
         self::assertNull($old->read($next->expose()));
         self::assertNull($old->read(str_repeat('%', 100)));

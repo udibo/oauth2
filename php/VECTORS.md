@@ -14,6 +14,10 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `resource-indicator.json`
 - `scope.json`
 - `text.json`
+- `bff-auth-request-cookie.json`
+- `bff-cookie-header.json`
+- `bff-proxy-url.json`
+- `bff-session-cookie.json`
 - `seal.json`
 - `jws.json`
 - `jwk-thumbprint.json`
@@ -40,7 +44,3 @@ Regenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.
 - `identity.yaml`
 - `presence.yaml`
 - `text.yaml`
-- `bff-auth-request-cookie.json`
-- `bff-cookie-header.json`
-- `bff-proxy-url.json`
-- `bff-session-cookie.json`

@@ -426,7 +426,7 @@ and validation. The metadata test evaluates the full condition matrix in
 | --- | --- |
 | Bff is a PSR-15 handler with PSR-17 factories and a configured public origin (rules 8, 20 and 24). | Redirects and provenance checks must remain independent of Host. Fixed callback outcomes prevent upstream descriptions and URIs from reaching the browser. Supply a PSR-3 logger for sanitized operational warnings. |
 | Use EncryptedCookieAuthRequestStorage for both the browser binding and optional stateless storage. | With a server adapter only state hashes and timestamps ride in the cookie. Use PdoAuthRequestStorage to consume requests atomically across workers. Without it, retain up to three pending requests and rely on the issuer to consume each code once. |
-| Cookie encryption uses XChaCha20-Poly1305 and HKDF-SHA256 with a separate purpose and application context. Pass keys newest first (rule 14). | Previous keys open existing cookies while every write uses the first key. A stateless session cannot revoke a retained copy or coordinate concurrent refreshes. Use PdoSessionStore for those guarantees and for back-channel logout. |
+| Cookie encryption uses AES-256-GCM and HKDF-SHA256 with a separate purpose and application context. Pass keys newest first (rule 14). | Previous keys open existing cookies while every write uses the first key. A stateless session cannot revoke a retained copy or coordinate concurrent refreshes. Use PdoSessionStore for those guarantees and for back-channel logout. |
 | Enabling back-channel logout requires shared replay protection. The built-in verifier uses issuer metadata. Applications can supply a verifier returning VerifiedLogout. | The receiver spends the signed token identifier before removing sessions, and matches the provider subject independently of any local display profile. |
 | The BFF preserves an updated cookie even after a subsequent PSR-18 transport failure. | Once the issuer rotates a refresh credential, discarding a replacement cookie would silently sign out the user. |
 
@@ -543,3 +543,23 @@ and validation. The metadata test evaluates the full condition matrix in
   equivalent of an unbounded budget on the required 64-bit runtime.
   Actual issuance enforces the configured budgets independently. An
   oversized optional ID token on refresh is omitted with a PSR-3 warning.
+
+## Browser cookie interoperability
+
+- Use the shared AES-256-GCM envelopes and HKDF labels for pending
+  requests and sessions. Their timestamps use epoch milliseconds.
+  The encrypted session lifetime starts when the cookie is issued.
+  A server-side binding has its own label and contains only state
+  digests and times. Keep contexts unique and valid UTF-8.
+- The first valid pair wins within a Cookie field. The PSR adapter
+  rejects conflicting credentials across separate Cookie fields
+  (rule 26, [#688](https://github.com/udibo/oauth2/issues/688)).
+- The proxy retains repeated query parameters in order. If the fixed
+  upstream URL supplies a name, its values replace all incoming values
+  of that name. Validate the raw path before any normalization.
+- PHP caps encrypted cookie values at 3800 bytes on both read and write
+  (rule 26, [#688](https://github.com/udibo/oauth2/issues/688)).
+  This leaves space for browser attributes. Keep large profiles in a
+  server-side store. The BFF also enforces the original session lifetime
+  across refreshes. Cookies from the earlier unreleased XChaCha prototype
+  are invalid and require a new sign-in.

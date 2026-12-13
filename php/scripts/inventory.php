@@ -7,7 +7,7 @@ use Symfony\Component\Yaml\Yaml;
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../tests/VectorsTest.php';
 
-$active = array_map(static fn($v) => "$v.json", [...VectorsTest::FILES, 'seal', 'jws', 'jwk-thumbprint', 'pbkdf2', 'phc', 'totp', 'recovery-codes', 'passkey-authenticator-data', 'passkey-ceremonies','legacy-password-hashes']);
+$active = array_map(static fn($v) => "$v.json", [...VectorsTest::FILES, 'bff-auth-request-cookie', 'bff-cookie-header', 'bff-proxy-url', 'bff-session-cookie', 'seal', 'jws', 'jwk-thumbprint', 'pbkdf2', 'phc', 'totp', 'recovery-codes', 'passkey-authenticator-data', 'passkey-ceremonies','legacy-password-hashes']);
 $pending = [];
 foreach (['../spec/*.yaml', '../conformance/vectors/*.json'] as $pattern) {
     foreach (glob($pattern) as $path) {

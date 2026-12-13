@@ -24,7 +24,7 @@ final readonly class EncryptedCookieSessionStore implements BoundedSessionStoreI
         }
         $this->cipher = new CookieCipher($keys, 'session', $keyContext, $engine);
     }
-    /** Maximum lifetime measured from the original sign-in. */
+    /** Maximum lifetime of each authenticated cookie from issuance. */
     public function maxAgeSeconds(): int
     {
         return $this->maxAgeSeconds;
@@ -32,11 +32,28 @@ final readonly class EncryptedCookieSessionStore implements BoundedSessionStoreI
     /** Seal the session, omitting a large logout hint only if necessary. */
     public function create(#[\SensitiveParameter] SessionData $session): Secret
     {
-        $value = $this->cipher->seal(StoredSessionData::fromSession($session)->document());
+        $tokens = $session->tokens;
+        $data = [
+            'tokens' => array_filter([
+                'accessToken' => $tokens->accessToken->expose(),
+                'tokenType' => $tokens->tokenType,
+                'accessTokenExpiresAt' => $tokens->accessTokenExpiresAt === null ? null : Database::ms($tokens->accessTokenExpiresAt),
+                'scope' => $tokens->scope,
+                'idToken' => $tokens->idToken?->expose(),
+            ], static fn(mixed $v): bool => $v !== null),
+            'createdAt' => Database::ms($session->createdAt),
+            'updatedAt' => Database::ms($session->updatedAt),
+            'refreshToken' => $tokens->refreshToken?->expose(),
+            'sid' => $tokens->providerSession?->expose(),
+            'sub' => $tokens->subject,
+            'user' => $session->user,
+            'iss' => $session->issuer,
+        ];
+        $envelope = ['issuedAt' => Database::ms($this->clock->now()), 'data' => array_filter($data, static fn(mixed $v): bool => $v !== null)];
+        $value = $this->cipher->seal(new Secret(json_encode($envelope, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)));
         if (strlen($value->expose()) <= 3800) {
             return $value;
         }
-        $tokens = $session->tokens;
         if ($tokens->idToken === null) {
             throw new SessionCookieTooLarge();
         }
@@ -47,12 +64,50 @@ final readonly class EncryptedCookieSessionStore implements BoundedSessionStoreI
     public function read(#[\SensitiveParameter] string $cookie): ?SessionData
     {
         $document = $this->cipher->open($cookie);
-        if ($document === null) {
+        $data = $document->data ?? null;
+        $issued = $document->issuedAt ?? null;
+        if (!$data instanceof \stdClass || !is_int($issued) || Database::ms($this->clock->now()) - $issued > $this->maxAgeSeconds * 1000) {
             return null;
         }
-        $session = (new StoredSessionData($document))->restore();
-        return Database::ms($this->clock->now()) - Database::ms($session->createdAt) < 1000 * $this->maxAgeSeconds ? $session : null;
+        $tokens = $data->tokens ?? null;
+        if (!$tokens instanceof \stdClass) {
+            return null;
+        }
+        $user = $data->user ?? null;
+        $expires = $tokens->accessTokenExpiresAt ?? null;
+        if (!is_int($data->createdAt ?? null) || !is_int($data->updatedAt ?? null)
+            || !is_string($tokens->accessToken ?? null) || $tokens->accessToken === '' || !is_string($tokens->tokenType ?? null)
+            || ($expires !== null && !is_int($expires)) || ($user !== null && !$user instanceof \stdClass)) {
+            return null;
+        }
+        try {
+            $bundle = new TokenBundle(
+                new Secret($tokens->accessToken),
+                $tokens->tokenType,
+                $expires === null ? null : Database::instant($expires),
+                self::text($tokens->scope ?? null),
+                self::secret($data->refreshToken ?? null),
+                self::secret($tokens->idToken ?? null),
+                self::text($data->sub ?? null),
+                self::secret($data->sid ?? null),
+            );
+            return new SessionData($bundle, Database::instant($data->createdAt), Database::instant($data->updatedAt), $user, self::text($data->iss ?? null));
+        } catch (\InvalidArgumentException|\UnexpectedValueException) {
+            return null;
+        }
     }
+
+    private static function text(#[\SensitiveParameter] mixed $value): ?string
+    {
+        return $value === null || is_string($value) ? $value : throw new \UnexpectedValueException('Invalid cookie field');
+    }
+
+    private static function secret(#[\SensitiveParameter] mixed $value): ?Secret
+    {
+        $text = self::text($value);
+        return $text === null ? null : new Secret($text);
+    }
+
     /** Re-seal an active session with the current key. */
     public function update(#[\SensitiveParameter] string $cookie, #[\SensitiveParameter] SessionData $session): Secret
     {

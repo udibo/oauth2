@@ -108,14 +108,12 @@ final readonly class Bff implements RequestHandlerInterface
     {
         $cookie = null;
         foreach ($request->getHeader('Cookie') as $header) {
-            foreach (explode(';', $header) as $item) {
-                [$key,$value] = explode('=', trim($item), 2) + [1 => ''];
-                if ($key === $name) {
-                    if ($cookie !== null) {
-                        throw new OAuth2Error(ErrorCode::InvalidRequest);
-                    }
-                    $cookie = $value;
+            $value = CookieHeader::read($header, $name);
+            if ($value !== null) {
+                if ($cookie !== null) {
+                    throw new OAuth2Error(ErrorCode::InvalidRequest);
                 }
+                $cookie = $value;
             }
         }
         return $cookie ?? '';
@@ -191,7 +189,7 @@ final readonly class Bff implements RequestHandlerInterface
             $login = $client->login($this->scope);
             $state = $login->state->expose();
             $saved = $pending->get($state) ?? throw new \RuntimeException('Missing pending request');
-            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore || $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : new Secret($cookie)));
+            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, maxAge: null, scopeForwarded: false, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore || $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : new Secret($cookie)));
             return $this->set($this->redirect($login->url->expose()), $this->loginName, $pending->cookie(), 600);
         }
         if ($method === 'GET' && $path === $routes->callback) {
