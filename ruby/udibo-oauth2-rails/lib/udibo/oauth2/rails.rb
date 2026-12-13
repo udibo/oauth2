@@ -122,9 +122,16 @@ module Udibo
           #     include Udibo::OAuth2::Rails::Controller
           #     require_oauth2 api, origin: "https://api.example", scope: "read", only: :show
           #   end
-          def require_oauth2(server, origin:, scope: nil, roles: [], permissions: [], claims: nil, **)
+          def require_oauth2(server, origin:, scope: nil, roles: [], org_roles: [], permissions: [],
+                             organization: nil, claims: nil, **filters)
+            unless (filters.keys - %i[only except if unless prepend]).empty?
+              raise ArgumentError, "unknown authorization option"
+            end
+            raise ArgumentError, "expected a scope or string" unless scope.nil? || scope.is_a?(String) || scope.is_a?(Scope)
+
             required = scope && Scope.parse(scope.to_s)
-            rules = { "roles" => roles, "permissions" => permissions }.transform_values do |values|
+            # @type var rules: Hash[Symbol, untyped]
+            rules = { roles: roles, org_roles: org_roles, permissions: permissions }.transform_values do |values|
               unless values.is_a?(Array) && values.all? { |v| v.is_a?(String) && !v.empty? }
                 raise ArgumentError, "invalid claim requirements"
               end
@@ -132,10 +139,20 @@ module Udibo
               values.map { |v| v.dup.freeze }.freeze
             end
             rules.reject! { |_, values| values.empty? }
+            unless organization.nil?
+              if organization == :any
+                rules[:organization] = :any
+              elsif organization.is_a?(Hash) && [%i[id], %i[slug]].include?(organization.keys) &&
+                    organization.values.first.is_a?(String)
+                rules[:organization] = organization.transform_values { |v| v.dup.freeze }.freeze
+              else
+                raise ArgumentError, "expected :any, {id: ...} or {slug: ...}"
+              end
+            end
             raise ArgumentError, "supply a claims resolver" unless claims || rules.empty?
 
             public_origin = origin.dup.freeze
-            before_action(**) do
+            before_action(**filters) do
               # @type self: Udibo::OAuth2::Rails::Controller
               check_oauth2(server, public_origin, required, rules, claims)
             end
@@ -158,12 +175,9 @@ module Udibo
             input&.rewind
           end
           result = server.protect(message, required_scope: scope) do |token|
-            data = claims.call(token) unless rules.empty?
-            rules.each do |name, required|
-              values = data[name] if data.is_a?(Hash)
-              unless values.is_a?(Array) && values.all?(String) && (required - values).empty?
-                raise Error.new(code: "insufficient_scope")
-              end
+            unless rules.empty?
+              authorization = Authorization.from_claims(claims.call(token), scope: token.scope)
+              authorization.require!(**rules)
             end
             @oauth_token = token
             Response.new(status: 204)

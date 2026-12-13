@@ -24,14 +24,14 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `Secret` | `Udibo::OAuth2::Secret` |
 | `@udibo/oauth2/server` | `SECRET_PLACEHOLDER` | `Udibo::OAuth2::Secret.new` (Constructor refuses the reserved redaction string) |
 | `@udibo/oauth2/server` | `SecretInput` | `Udibo::OAuth2::Secret.new` (Explicit string wrapping) |
-| `@udibo/oauth2/server` | `Authorization` | Pending |
-| `@udibo/oauth2/server` | `authorizationFromClaims` | Pending |
-| `@udibo/oauth2/server` | `AuthorizationFailure` | Pending |
-| `@udibo/oauth2/server` | `AuthorizationInit` | Pending |
-| `@udibo/oauth2/server` | `OrganizationContext` | Pending |
-| `@udibo/oauth2/server` | `OrganizationMatch` | Pending |
-| `@udibo/oauth2/server` | `OrganizationRequirement` | Pending |
-| `@udibo/oauth2/server` | `RequireConditions` | Pending |
+| `@udibo/oauth2/server` | `Authorization` | `Udibo::OAuth2::Authorization` (Immutable authorization snapshot) |
+| `@udibo/oauth2/server` | `authorizationFromClaims` | `Udibo::OAuth2::Authorization.from_claims` (String-keyed verified claims) |
+| `@udibo/oauth2/server` | `AuthorizationFailure` | `Udibo::OAuth2::Authorization#unmet` (First missing grant) |
+| `@udibo/oauth2/server` | `AuthorizationInit` | `Udibo::OAuth2::Authorization.new` (Grant keywords and active organization) |
+| `@udibo/oauth2/server` | `OrganizationContext` | `Udibo::OAuth2::Authorization.new` (Grant keywords and active organization) |
+| `@udibo/oauth2/server` | `OrganizationMatch` | `Udibo::OAuth2::Authorization#in_organization?` (Select by ID or slug) |
+| `@udibo/oauth2/server` | `OrganizationRequirement` | `Udibo::OAuth2::Authorization#require!` (Non-scope conditions after scope checks) |
+| `@udibo/oauth2/server` | `RequireConditions` | `Udibo::OAuth2::Authorization#require!` (Non-scope conditions after scope checks) |
 | `@udibo/oauth2/server` | `AccessDeniedError` | `Udibo::OAuth2::Error.new` (code: "access_denied") |
 | `@udibo/oauth2/server` | `AccountSelectionRequiredError` | `Udibo::OAuth2::Error.new` (code: "account_selection_required") |
 | `@udibo/oauth2/server` | `AuthorizationPendingError` | `Udibo::OAuth2::Error.new` (code: "authorization_pending") |
@@ -313,11 +313,11 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `CheckPermissionsOptions` | `Udibo::OAuth2.check_permissions` (Keywords and answer) |
 | `@udibo/oauth2/client` | `CheckPermissionsResult` | `Udibo::OAuth2.check_permissions` (Keywords and answer) |
 | `@udibo/oauth2/client` | `CheckResource` | `Udibo::OAuth2.check_permissions` (Keywords and answer) |
-| `@udibo/oauth2/client` | `Authorization` | Pending |
-| `@udibo/oauth2/client` | `authorizationFromClaims` | Pending |
-| `@udibo/oauth2/client` | `OrganizationContext` | Pending |
-| `@udibo/oauth2/client` | `OrganizationMatch` | Pending |
-| `@udibo/oauth2/client` | `OrganizationRequirement` | Pending |
+| `@udibo/oauth2/client` | `Authorization` | `Udibo::OAuth2::Authorization` (Immutable authorization snapshot) |
+| `@udibo/oauth2/client` | `authorizationFromClaims` | `Udibo::OAuth2::Authorization.from_claims` (String-keyed verified claims) |
+| `@udibo/oauth2/client` | `OrganizationContext` | `Udibo::OAuth2::Authorization.new` (Grant keywords and active organization) |
+| `@udibo/oauth2/client` | `OrganizationMatch` | `Udibo::OAuth2::Authorization#in_organization?` (Select by ID or slug) |
+| `@udibo/oauth2/client` | `OrganizationRequirement` | `Udibo::OAuth2::Authorization#require!` (Non-scope conditions after scope checks) |
 | `@udibo/oauth2/client` | `isLocalOAuth2Error` | `Udibo::OAuth2::Error#upstream?` (False for local errors) |
 | `@udibo/oauth2/client` | `isOAuth2Error` | `Udibo::OAuth2::Error` (Ruby exception class and is_a?) |
 | `@udibo/oauth2/client` | `isUpstreamOAuth2Error` | `Udibo::OAuth2::Error#upstream?` (False for local errors) |
