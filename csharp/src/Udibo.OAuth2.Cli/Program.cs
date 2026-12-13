@@ -158,16 +158,8 @@ internal static partial class Program
             if (before != null)
             {
                 var after = await StatAsync(temporary, ct).ConfigureAwait(false);
-                if (before != after)
-                {
-                    var original = before.Split(' ');
-                    var changed = after.Split(' ');
-                    var warnings = new List<string>();
-                    if (original[1] != changed[1]) warnings.Add("owner " + original[1]);
-                    if (original[2] != changed[2]) warnings.Add("group " + original[2]);
-                    if (original[0] != changed[0]) warnings.Add("mode " + Convert.ToString(Convert.ToInt32(original[0], OperatingSystem.IsMacOS() ? 8 : 16) & 4095, 8));
-                    await error.WriteLineAsync("Warning: --out will replace " + string.Join(", ", warnings) + ". The new file has mode 600. Restore access for the service if needed.").ConfigureAwait(false);
-                }
+                if (ReplacementWarning(before, after, OperatingSystem.IsMacOS()) is { } warning)
+                    await error.WriteLineAsync(warning).ConfigureAwait(false);
             }
             ct.ThrowIfCancellationRequested();
             File.Move(temporary, path, exists);
@@ -180,14 +172,37 @@ internal static partial class Program
     private static async Task<string> StatAsync(string path, CancellationToken ct)
     {
         var mac = OperatingSystem.IsMacOS();
+        var info = StatCommand(path, mac);
+        using var process = Process.Start(info)!;
+        var value = await process.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        return RegularFileStat(process.ExitCode, value, mac);
+    }
+
+    internal static ProcessStartInfo StatCommand(string path, bool mac)
+    {
         var info = new ProcessStartInfo("/usr/bin/stat") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         info.ArgumentList.Add(mac ? "-f" : "-c");
         info.ArgumentList.Add(mac ? "%p %u %g" : "%f %u %g");
         info.ArgumentList.Add(path);
-        using var process = Process.Start(info)!;
-        var value = await process.StandardOutput.ReadToEndAsync(ct).ConfigureAwait(false);
-        await process.WaitForExitAsync(ct).ConfigureAwait(false);
-        if (process.ExitCode != 0 || (Convert.ToInt32(value.Split(' ')[0], mac ? 8 : 16) & 0xf000) != 0x8000) throw new CommandError("--out must be a regular file or a new path.");
+        return info;
+    }
+
+    internal static string? ReplacementWarning(string before, string after, bool mac)
+    {
+        if (before == after) return null;
+        var original = before.Split(' ');
+        var changed = after.Split(' ');
+        var warnings = new List<string>();
+        if (original[1] != changed[1]) warnings.Add("owner " + original[1]);
+        if (original[2] != changed[2]) warnings.Add("group " + original[2]);
+        if (original[0] != changed[0]) warnings.Add("mode " + Convert.ToString(Convert.ToInt32(original[0], mac ? 8 : 16) & 4095, 8));
+        return "Warning: --out will replace " + string.Join(", ", warnings) + ". The new file has mode 600. Restore access for the service if needed.";
+    }
+
+    internal static string RegularFileStat(int exitCode, string value, bool mac)
+    {
+        if (exitCode != 0 || (Convert.ToInt32(value.Split(' ')[0], mac ? 8 : 16) & 0xf000) != 0x8000) throw new CommandError("--out must be a regular file or a new path.");
         return value.Trim();
     }
 }

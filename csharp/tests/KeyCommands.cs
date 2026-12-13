@@ -16,6 +16,23 @@ public sealed class KeyCommands
         return (code, output.ToString(), error.ToString());
     }
 
+    [Theory]
+    [InlineData(true, "100640", "100600", "10640")]
+    [InlineData(false, "81a0", "8180", "11a0")]
+    public void UnixFileMetadataUsesPlatformRadix(bool mac, string mode, string replacement, string fifo)
+    {
+        var command = Cli.Program.StatCommand("/tmp/file name", mac);
+        Assert.False(command.UseShellExecute);
+        Assert.Equal(new[] { mac ? "-f" : "-c", mac ? "%p %u %g" : "%f %u %g", "/tmp/file name" }, command.ArgumentList);
+        var before = Cli.Program.RegularFileStat(0, mode + " 42 17\n", mac);
+        Assert.Equal(mode + " 42 17", before);
+        Assert.Null(Cli.Program.ReplacementWarning(before, before, mac));
+        var warning = Cli.Program.ReplacementWarning(before, replacement + " 1 2", mac);
+        Assert.Contains("owner 42, group 17, mode 640", warning, StringComparison.Ordinal);
+        Assert.ThrowsAny<Exception>(() => Cli.Program.RegularFileStat(0, fifo + " 1 2", mac));
+        Assert.ThrowsAny<Exception>(() => Cli.Program.RegularFileStat(1, before, mac));
+    }
+
     [Fact]
     public async Task HelpAndInvalidArgumentsNeverEchoInput()
     {
