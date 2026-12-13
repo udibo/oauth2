@@ -92,7 +92,7 @@ internal static partial class Program
                     "/introspect" => await server.HandleIntrospectionRequestAsync(request, ct).ConfigureAwait(false),
                     "/userinfo" => await server.HandleUserInfoRequestAsync(request, ct).ConfigureAwait(false),
                     "/authorize" => await server.HandleAuthorizeRequestAsync(request, ct).ConfigureAwait(false),
-                    "/logout" or "/end_session" => await server.HandleEndSessionRequestAsync(request, ct).ConfigureAwait(false),
+                    "/logout" or "/end_session" => await LogoutAsync(request, ct).ConfigureAwait(false),
                     "/login" or "/consent" => await FormAsync(request, ct).ConfigureAwait(false),
                     "/__admin/tokens" or "/__admin/session" or "/__admin/state" => await AdminAsync(request, ct).ConfigureAwait(false),
                     "/" => Html("<h1>Development identity provider</h1><a href='/login'>Sign in</a><p>Users: " + WebUtility.HtmlEncode(string.Join(", ", config.Users.Keys)) + "</p><p>Clients: " + WebUtility.HtmlEncode(string.Join(", ", config.Clients.Keys)) + "</p>"),

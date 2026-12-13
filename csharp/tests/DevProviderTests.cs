@@ -91,7 +91,9 @@ public sealed class DevProviderTests
             var consent = await Send(next).ConfigureAwait(true);
             var resume = await Send("/consent", 303, Form(consent, "decision", "approve")).ConfigureAwait(true);
             Assert.Contains("code=", await Send(resume, 302).ConfigureAwait(true), StringComparison.Ordinal);
-            await Send("/logout", 302).ConfigureAwait(true);
+            await Send("/logout").ConfigureAwait(true);
+            await Send("/end_session?post_logout_redirect_uri=https://other.example", 400).ConfigureAwait(true);
+            await Send("/end_session", 303, new FormUrlEncodedContent(new Dictionary<string, string> { ["client_id"] = "dev-client", ["post_logout_redirect_uri"] = "http://localhost:3000/callback" })).ConfigureAwait(true);
             http.DefaultRequestHeaders.Add("x-admin-token", Admin);
             await Send("/__admin/state", 403, origin: "https://app.example").ConfigureAwait(true);
             await Send("/__admin/reset", 415, new FormUrlEncodedContent([])).ConfigureAwait(true);

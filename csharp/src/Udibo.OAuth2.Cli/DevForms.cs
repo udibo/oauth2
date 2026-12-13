@@ -37,7 +37,28 @@ internal static partial class Program
         private EndSessionResult End(HttpRequestMessage request)
         {
             if (SessionId(request) is { } key) lock (gate) { sessions.Remove(key); decisions.Remove(key); }
-            return new() { Fallback = new Uri(issuer, "/"), Headers = [new("Set-Cookie", CookieHeader(""))] };
+            return new() { Headers = [new("Set-Cookie", CookieHeader(""))] };
+        }
+
+        private async Task<HttpResponseMessage> LogoutAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.Method == HttpMethod.Post && request.Content != null)
+                await request.Content.LoadIntoBufferAsync(65536, ct).ConfigureAwait(false);
+            var response = await server.HandleEndSessionRequestAsync(request, ct).ConfigureAwait(false);
+            if (response.StatusCode == HttpStatusCode.Found) response.StatusCode = HttpStatusCode.SeeOther;
+            if (response.StatusCode != HttpStatusCode.NoContent) return response;
+            using (response)
+            {
+                var data = request.Method == HttpMethod.Post && request.Content != null
+                    ? await request.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false)
+                    : Encoding.UTF8.GetBytes(request.RequestUri!.Query.TrimStart('?'));
+                var invalid = ProtocolText.DecodeForm(data).Any(pair => pair.Key == "post_logout_redirect_uri" && pair.Value.Length > 0);
+                var page = invalid
+                    ? Html("<h1>Invalid logout request</h1><p>The session ended. Use a registered logout redirect URI.</p>", HttpStatusCode.BadRequest)
+                    : Html("<h1>Signed out</h1><p>The session ended.</p>");
+                foreach (var header in response.Headers) page.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                return page;
+            }
         }
 
         private static HttpResponseMessage Html(string body, HttpStatusCode status = HttpStatusCode.OK) => new(status) { Content = new StringContent("<!doctype html><html lang=en><meta charset=utf-8><title>Development sign-in</title><main>" + body + "</main></html>", Encoding.UTF8, "text/html") };
