@@ -5,6 +5,9 @@ namespace Udibo.OAuth2;
 // An ID token here still requires signature and claims verification before session mutation.
 internal sealed record PendingTokens(Secret Access, TokenScheme Scheme, Secret? Refresh, Secret? Identity, Scope? Scope, DateTimeOffset? Expiry)
 {
+    internal Secret? Raw { get; init; }
+    internal TokenBundle Bundle() => new(Access, Scheme) { IdToken = Identity, Scope = Scope, AccessTokenExpiresAt = Expiry };
+
     internal static PendingTokens Parse(JsonElement body, DateTimeOffset now)
     {
         if (EndpointHttp.ReportedError(body) is { } error) throw error;
@@ -38,7 +41,7 @@ internal sealed record PendingTokens(Secret Access, TokenScheme Scheme, Secret? 
         Scope? scope;
         try { scope = Field("scope") is { } text ? Scope.Parse(text) : null; }
         catch (FormatException) { throw EndpointHttp.Invalid("Invalid token scope."); }
-        return new(access, scheme, Credential("refresh_token"), Credential("id_token"), scope, expiry);
+        return new(access, scheme, Credential("refresh_token"), Credential("id_token"), scope, expiry) { Raw = new Secret(body.GetRawText()) };
     }
 }
 

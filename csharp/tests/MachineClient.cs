@@ -40,4 +40,47 @@ public sealed class MachineClient
         var browser = new DirectClient(new() { Issuer = tenant.Issuer, ClientId = "public", TrustedHttpClient = http });
         await Assert.ThrowsAsync<InvalidOperationException>(() => browser.GetClientCredentialsTokenAsync(cancellationToken: ct));
     }
+
+    [Fact]
+    public async Task CallerOwnedTransactionsDoNotNotifyOrPersist()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var tenant = new FakeTenant();
+        using var http = tenant.CreateHttpClient();
+        var callback = new Uri("https://app.example/cb");
+        var app = tenant.AddClient(callback);
+        tenant.SignInAs(tenant.AddUser([]));
+        var storage = new MemoryTokenStorage();
+        var refresh = new MemoryRefreshTokenStorage();
+        var client = new DirectClient(new()
+        {
+            Issuer = tenant.Issuer,
+            ClientId = app.Id,
+            ClientSecret = app.Secret,
+            TrustedHttpClient = http,
+            RedirectUri = callback,
+            Scope = Scope.Parse("openid offline_access"),
+            TokenStorage = storage,
+            RefreshTokenStorage = refresh
+        });
+        var events = new List<ClientEventArgs>();
+        client.SessionChanged += (_, evt) => events.Add(evt);
+        var login = await client.LoginAsync(new() { ReturnTo = "/posts" }, ct);
+        using var approval = await http.GetAsync(login.Url, ct);
+        var redirect = approval.Headers.Location!;
+        await client.VerifyAuthorizationResponseIssuerAsync(redirect, ct);
+        var code = new Secret(Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(redirect.Query)["code"].Single()!);
+        var result = await client.ExchangeAuthorizationCodeAsync(code, login.State, ct);
+        Assert.Equal("/posts", result.ReturnTo);
+        Assert.Equal(Secret.Placeholder, result.Raw.ToString());
+        Assert.NotNull(result.RefreshToken);
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.ExchangeAuthorizationCodeAsync(code, login.State, ct));
+        var next = await client.ExchangeRefreshTokenAsync(result.RefreshToken, result.Tokens.IdToken, ct);
+        Assert.False(next.Tokens.AccessToken.Matches(result.Tokens.AccessToken));
+        Assert.Null(await storage.GetAsync(ct));
+        Assert.Null(await refresh.GetAsync(ct));
+        Assert.Empty(events);
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.ExchangeRefreshTokenAsync(new(""), cancellationToken: ct));
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.ExchangeAuthorizationCodeAsync(new(""), login.State, ct));
+    }
 }
