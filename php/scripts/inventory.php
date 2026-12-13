@@ -54,8 +54,10 @@ foreach ([...glob('src/Testing/Contract/*.php'), 'tests/MemoryContractConditions
 if (count(array_unique($tagged)) !== count($tagged)) {
     throw new LogicException('Contract IDs must have unique tests');
 }
-$untested = array_unique([...$untested, ...$tagged]);
-sort($untested);
-if ($contracts !== $untested) {
+if ($untested !== []) {
+    throw new LogicException('Expected zero pending PHP contract IDs');
+}
+sort($tagged);
+if ($contracts !== $tagged) {
     throw new LogicException('Check PHP contract inventory against the pending ledger');
 }

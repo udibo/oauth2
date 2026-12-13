@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Nyholm\Psr7\Response;
+use Udibo\HttpError\HttpError;
 use Udibo\OAuth2\{BasicAuth, Scope, RedirectUri, Text, ResourceIndicator, NetworkAddress};
 use Udibo\OAuth2\Crypto\{Password, VerificationKey, Jwk};
 use Udibo\OAuth2\Identity\{AuthenticatorData,CborReader};
@@ -24,6 +26,23 @@ $proofHeader = Jwk::encode(json_encode(['alg' => 'ES256', 'typ' => 'dpop+jwt', '
 $header = Jwk::encode('{"alg":"ES256"}');
 do {
     $input = $random->getBytes($random->getInt(1, 512));
+    // Exercise both arbitrary JSON bytes and well-formed documents with varied member types.
+    $bytes = Jwk::encode($input);
+    $field = $random->getInt(0, 4);
+    $member = [$bytes, $random->getInt(0, 65535), [], new stdClass(), null][$field];
+    $problem = json_encode(['type' => 'about:blank','status' => 400,'detail' => $member,'info' => (object) ['0' => $member]], JSON_THROW_ON_ERROR);
+    foreach ([$input,$problem] as $body) {
+        $error = HttpError::fromResponse(new Response(400, ['Content-Type' => 'application/problem+json'], $body));
+        json_encode($error, JSON_THROW_ON_ERROR);
+    }
+    $variable = clone $jwk;
+    $name = ['x','y','alg','use','key_ops','kty','crv'][$random->getInt(0, 6)];
+    $variable->$name = $member;
+    try {
+        new VerificationKey($variable, 'ES256');
+    } catch (InvalidArgumentException) {
+        // Invalid public key material is a documented construction error.
+    }
     foreach ([$input, Jwk::encode($input) . '.e30.AA', $proofHeader . '.' . Jwk::encode($input) . '.' . Jwk::encode($input)] as $proof) {
         if ($proof === Secret::PLACEHOLDER) {
             continue;

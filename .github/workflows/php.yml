@@ -2,7 +2,7 @@ name: PHP CI
 on:
   push:
     branches: [main]
-    paths: &paths ['php/**', 'conformance/**', 'spec/**', 'typescript/**', 'codecov.yml', '.github/workflows/php*.yml']
+    paths: &paths ['php/**', 'docs/**', 'conformance/**', 'spec/**', 'typescript/**', 'codecov.yml', '.github/workflows/php*.yml']
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -146,4 +146,5 @@ jobs:
             php -r 'new PDO(getenv("WINDOW_TEST_DSN"), getenv("WINDOW_DB_USER"), getenv("WINDOW_DB_PASSWORD"));' 2>/dev/null && break
             sleep 1
           done
-          vendor/bin/phpunit tests/PdoStoreTest.php tests/GrantConcurrencyTest.php
+          vendor/bin/phpunit --log-junit /tmp/database.xml tests/PdoStoreTest.php tests/GrantConcurrencyTest.php
+          php scripts/contract-results.php /tmp/database.xml --database
