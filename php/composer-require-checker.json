@@ -13,6 +13,12 @@
         "Symfony\\Component\\HttpFoundation\\Request",
         "Symfony\\Component\\HttpFoundation\\Response",
         "Symfony\\Component\\HttpFoundation\\ResponseHeaderBag",
-        "Symfony\\Component\\HttpFoundation\\Cookie"
+        "Symfony\\Component\\HttpFoundation\\Cookie",
+        "Nyholm\\Psr7\\Factory\\Psr17Factory",
+        "React\\Http\\HttpServer",
+        "React\\Http\\Middleware\\LimitConcurrentRequestsMiddleware",
+        "React\\Http\\Middleware\\RequestBodyBufferMiddleware",
+        "React\\Http\\Middleware\\StreamingRequestMiddleware",
+        "React\\Socket\\SocketServer"
     ]
 }

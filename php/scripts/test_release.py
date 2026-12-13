@@ -1,10 +1,20 @@
 import unittest
-from release import Commit, shipped, plan, with_entry
+from release import Commit, finalize_prepared, shipped, plan, with_entry
 from datetime import UTC, datetime
 
 
 class Planner(unittest.TestCase):
+    def test_initial_heading(self):
+        body = "# Changes\n\n## 0.1.0 (unreleased)\n\n- Initial version.\n"
+        initial = plan((0, 0, 0), (0, 1, 0), [], body)
+        when = datetime(2026, 12, 13, tzinfo=UTC)
+        dated = finalize_prepared(body, initial, when)
+        self.assertEqual(dated, body.replace("unreleased", "2026-12-13"))
+        self.assertEqual(finalize_prepared(dated, initial, when), dated)
+
     def test_adapter(self):
+        self.assertTrue(shipped("php/examples/resource.php"))
+        self.assertTrue(shipped("php/docs/quickstart.md"))
         self.assertTrue(shipped("php/resources/public-suffix.json"))
         for path in ("examples/routes.php", "src/ResourceMiddleware.php", "composer.json", "README.md", "LICENSE"):
             self.assertTrue(shipped("php/laravel/" + path))

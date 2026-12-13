@@ -62,9 +62,10 @@ def shipped(path: str) -> bool:
         return relative.startswith(("src/", "examples/")) or relative in {
             "composer.json", "README.md", "LICENSE"
         }
-    return path.startswith(("php/src/", "php/schema/", "php/resources/", "php/bin/")) or path in {
+    return path.startswith(("php/src/", "php/schema/", "php/resources/", "php/bin/", "php/examples/", "php/docs/", "php/skills/")) or path in {
         "php/composer.json",
         "php/README.md",
+        "php/llms.txt",
         "php/LICENSE",
     }
 
@@ -210,6 +211,13 @@ def _tag_version(tag: str) -> Version | None:
     return None if match is None else (int(match[1]), int(match[2]), int(match[3]))
 
 
+def finalize_prepared(changelog: str, release: Plan, date: datetime) -> str:
+    """Date an unreleased heading without overwriting hand-written release notes."""
+    heading = f"## {text(release.version)}"
+    return re.sub(rf"^{re.escape(heading)} \(unreleased\)$", f"{heading} ({date.date()})",
+                  changelog, count=1, flags=re.MULTILINE)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Print the plan and, unless ``--dry-run``, write the bumped files."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -232,6 +240,8 @@ def main(argv: list[str] | None = None) -> int:
     release = plan(last, current, commits, changelog)
     if release is None:
         return 0
+    if not arguments.dry_run and release.prepared:
+        changelog_path.write_text(finalize_prepared(changelog, release, datetime.now(UTC)))
     if not arguments.dry_run and not release.prepared:
         old, new = text(current), text(release.version)
         manifest.write_text(contents.replace(f'"release-version": "{old}"', f'"release-version": "{new}"'))

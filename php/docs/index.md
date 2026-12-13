@@ -1,7 +1,7 @@
 # OAuth 2.0 for PHP
 
 Protect an API, connect a client or issue tokens for your application.
-The PHP packages are unreleased. The examples run in a source checkout.
+The examples run in a source checkout.
 
 - [Start with OAuth 2.0 in PHP](quickstart.md)
 - [Protect an API](guides/protect-an-api.md)
