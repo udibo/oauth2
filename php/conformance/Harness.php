@@ -8,6 +8,7 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/BffHarness.php';
 require_once __DIR__ . '/IdentityHarness.php';
 require_once __DIR__ . '/ClientHarness.php';
 require_once __DIR__ . '/ResourceHarness.php';
@@ -19,7 +20,7 @@ final class Harness implements RequestHandlerInterface
     private ?IdentityHarness $identity = null;
     private ?stdClass $state = null;
 
-    public function __construct(private readonly ?PDO $store = null, private readonly ?ServerHarness $server = null)
+    public function __construct(private readonly ?PDO $store = null, private readonly ?ServerHarness $server = null, private readonly ?BffHarness $browser = null)
     {
         $store?->exec('CREATE TABLE IF NOT EXISTS harness (id INTEGER PRIMARY KEY, state TEXT NOT NULL)');
     }
@@ -48,6 +49,9 @@ final class Harness implements RequestHandlerInterface
     private function dispatch(ServerRequestInterface $request): ResponseInterface
     {
         $path = $request->getUri()->getPath();
+        if ($this->browser !== null && isset($this->state->bff) && !str_starts_with($path, '/__conformance/')) {
+            return $this->browser->build($this->state)->handle($request);
+        }
         if ($this->server !== null && isset($this->state->seed) && (!str_starts_with($path, '/__conformance/') || $path === '/__conformance/device')) {
             return $this->server->handle($request, $this->state);
         }
@@ -81,6 +85,17 @@ final class Harness implements RequestHandlerInterface
             $input = json_decode((string) $request->getBody(), flags: JSON_THROW_ON_ERROR);
             if ($request->getMethod() !== 'POST' || !$input instanceof stdClass) {
                 throw new InvalidArgumentException('Expected a JSON object via POST');
+            }
+            if ($this->browser !== null && $path === '/__conformance/bff/reset') {
+                $this->browser->reset();
+                $this->state = (object) ['now' => 1767225600,'key' => bin2hex(random_bytes(32))];
+                return self::json(204);
+            }
+            if ($this->browser !== null && $path === '/__conformance/bff/configure' && isset($this->state->key)) {
+                $this->state->bff = $input;
+                $this->state->origin = 'http://' . $request->getHeaderLine('Host');
+                $this->browser->build($this->state);
+                return self::json(204);
             }
             if (str_starts_with($path, '/__conformance/client/')) {
                 if ($path === '/__conformance/client/reset') {
