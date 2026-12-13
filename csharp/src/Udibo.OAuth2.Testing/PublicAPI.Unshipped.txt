@@ -757,3 +757,47 @@ Udibo.OAuth2.Testing.BffTestSessions.CreateAsync(Udibo.OAuth2.SessionData? sessi
 Udibo.OAuth2.Testing.BffTestSessions.CreateAuthenticatedAsync<TClient, TUser>(Udibo.OAuth2.ITokenStore<TClient!, TUser!>! store, TClient! client, TUser? user = null, Udibo.OAuth2.Scope? scope = null, System.TimeSpan? lifetime = null, System.Text.Json.Nodes.JsonObject? claims = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
 Udibo.OAuth2.Testing.BffTestSessions.ForceTokenExpiryAsync(Udibo.OAuth2.Secret! cookie, System.DateTimeOffset? expiredAt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
 Udibo.OAuth2.Testing.BffTestSessions.ReadAsync(Udibo.OAuth2.Secret! cookie, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.SessionData?>!
+Udibo.OAuth2.Testing.FakeTenant
+Udibo.OAuth2.Testing.FakeTenant.Client.get -> Udibo.OAuth2.Testing.FakeTenantClient!
+Udibo.OAuth2.Testing.FakeTenant.CreateHttpClient() -> System.Net.Http.HttpClient!
+Udibo.OAuth2.Testing.FakeTenant.DeregisterPermission(string! key) -> void
+Udibo.OAuth2.Testing.FakeTenant.Dispose() -> void
+Udibo.OAuth2.Testing.FakeTenant.FakeTenant(System.Uri? issuer = null, System.TimeProvider? clock = null) -> void
+Udibo.OAuth2.Testing.FakeTenant.GrantResource(Udibo.OAuth2.CheckResource! resource, string! subjectId, System.Collections.Generic.IEnumerable<string!>! permissions, bool organization = false) -> void
+Udibo.OAuth2.Testing.FakeTenant.Issuer.get -> System.Uri!
+Udibo.OAuth2.Testing.FakeTenant.RemoveMember(string! organizationId, string! userId) -> void
+Udibo.OAuth2.Testing.FakeTenant.SignInAsync(string! userId, string? organizationId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Testing.FakeTenantTokens!>!
+Udibo.OAuth2.Testing.FakeTenantClient
+Udibo.OAuth2.Testing.FakeTenantClient.<Clone>$() -> Udibo.OAuth2.Testing.FakeTenantClient!
+Udibo.OAuth2.Testing.FakeTenantClient.Deconstruct(out string! Id, out Udibo.OAuth2.Secret? Secret) -> void
+Udibo.OAuth2.Testing.FakeTenantClient.Equals(Udibo.OAuth2.Testing.FakeTenantClient? other) -> bool
+Udibo.OAuth2.Testing.FakeTenantClient.FakeTenantClient(string! Id, Udibo.OAuth2.Secret? Secret) -> void
+Udibo.OAuth2.Testing.FakeTenantClient.Id.get -> string!
+Udibo.OAuth2.Testing.FakeTenantClient.Id.init -> void
+Udibo.OAuth2.Testing.FakeTenantClient.Secret.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.Testing.FakeTenantClient.Secret.init -> void
+Udibo.OAuth2.Testing.FakeTenantTokens
+Udibo.OAuth2.Testing.FakeTenantTokens.<Clone>$() -> Udibo.OAuth2.Testing.FakeTenantTokens!
+Udibo.OAuth2.Testing.FakeTenantTokens.AccessToken.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Testing.FakeTenantTokens.AccessToken.init -> void
+Udibo.OAuth2.Testing.FakeTenantTokens.Deconstruct(out Udibo.OAuth2.Secret! AccessToken, out Udibo.OAuth2.Secret! RefreshToken) -> void
+Udibo.OAuth2.Testing.FakeTenantTokens.Equals(Udibo.OAuth2.Testing.FakeTenantTokens? other) -> bool
+Udibo.OAuth2.Testing.FakeTenantTokens.FakeTenantTokens(Udibo.OAuth2.Secret! AccessToken, Udibo.OAuth2.Secret! RefreshToken) -> void
+Udibo.OAuth2.Testing.FakeTenantTokens.RefreshToken.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.Testing.FakeTenantTokens.RefreshToken.init -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.CanIntrospectAsync.get -> System.Func<TClient!, Udibo.OAuth2.IssuedToken<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task<bool>!>?
+Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.CanIntrospectAsync.init -> void
+override Udibo.OAuth2.Testing.FakeTenantClient.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.FakeTenantClient.GetHashCode() -> int
+override Udibo.OAuth2.Testing.FakeTenantClient.ToString() -> string!
+override Udibo.OAuth2.Testing.FakeTenantTokens.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.FakeTenantTokens.GetHashCode() -> int
+override Udibo.OAuth2.Testing.FakeTenantTokens.ToString() -> string!
+static Udibo.OAuth2.Testing.FakeTenantClient.operator !=(Udibo.OAuth2.Testing.FakeTenantClient? left, Udibo.OAuth2.Testing.FakeTenantClient? right) -> bool
+static Udibo.OAuth2.Testing.FakeTenantClient.operator ==(Udibo.OAuth2.Testing.FakeTenantClient? left, Udibo.OAuth2.Testing.FakeTenantClient? right) -> bool
+static Udibo.OAuth2.Testing.FakeTenantTokens.operator !=(Udibo.OAuth2.Testing.FakeTenantTokens? left, Udibo.OAuth2.Testing.FakeTenantTokens? right) -> bool
+static Udibo.OAuth2.Testing.FakeTenantTokens.operator ==(Udibo.OAuth2.Testing.FakeTenantTokens? left, Udibo.OAuth2.Testing.FakeTenantTokens? right) -> bool
+Udibo.OAuth2.Testing.FakeTenant.AddMember(string! organizationId, string! userId, System.Collections.Generic.IEnumerable<string!>! permissions, System.Collections.Generic.IEnumerable<string!>? roles = null) -> void
+Udibo.OAuth2.Testing.FakeTenant.AddOrganization(string? slug = null, string? name = null) -> string!
+Udibo.OAuth2.Testing.FakeTenant.AddUser(System.Collections.Generic.IEnumerable<string!>! permissions, string? username = null) -> string!
+Udibo.OAuth2.Testing.FakeTenant.RegisterResourceType(string! type) -> void

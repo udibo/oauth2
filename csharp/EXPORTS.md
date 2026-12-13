@@ -737,9 +737,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerGrants` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerHarness` | Testing.MemoryAuthorizationServer<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryAuthorizationServerUserSeed` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
-| `@udibo/oauth2/testing` | `createFakeTenant` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenant` | Pending |
-| `@udibo/oauth2/testing` | `FakeTenantClient` | Pending |
+| `@udibo/oauth2/testing` | `createFakeTenant` | Testing.FakeTenant |
+| `@udibo/oauth2/testing` | `FakeTenant` | Testing.FakeTenant |
+| `@udibo/oauth2/testing` | `FakeTenantClient` | Testing.FakeTenantClient |
 | `@udibo/oauth2/testing` | `FakeTenantGrant` | Pending |
 | `@udibo/oauth2/testing` | `FakeTenantLinkedAccount` | Pending |
 | `@udibo/oauth2/testing` | `FakeTenantMachinePermission` | Pending |

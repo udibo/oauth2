@@ -47,6 +47,8 @@ jobs:
           node-version: 26
       - run: pnpm install --frozen-lockfile
         working-directory: conformance/runner
+      - run: pnpm install --frozen-lockfile
+        working-directory: typescript
       # NuGet resolves the lowest applicable version without a lock file.
       - run: dotnet restore --force-evaluate
       - run: python3 scripts/release-age.py && python3 scripts/licenses.py
@@ -81,6 +83,8 @@ jobs:
           node-version: 26
       - run: pnpm install --frozen-lockfile
         working-directory: conformance/runner
+      - run: pnpm install --frozen-lockfile
+        working-directory: typescript
       - run: dotnet restore --locked-mode
       - run: dotnet format --no-restore --verify-no-changes
       - run: dotnet build -c Release --no-restore
