@@ -54,6 +54,9 @@ if ($expiry === 'lockout') {
     require_once __DIR__ . '/LockoutWorkers.php';
     $lockouts = new Udibo\OAuth2\Store\PdoLockoutStore($pdo);
 }
+if ($expiry === 'otp') {
+    $otps = new Udibo\OAuth2\Store\PdoOtpStore($pdo);
+}
 echo "ready\n";
 if (fgets(STDIN) !== "go\n") {
     throw new RuntimeException('Barrier closed');
@@ -88,6 +91,8 @@ if ($expiry === 'compete' && $index === 1) {
     $result = $codes->revoke($key);
 } elseif ($expiry === 'lockout') {
     $result = lockoutWorker($lockouts, $window, $index, Udibo\OAuth2\Store\Database::instant($now));
+} elseif ($expiry === 'otp') {
+    $result = $window === 'consume' ? $otps->consume($key) : $otps->recordAttempt($key);
 } elseif ($expiry === 'request') {
     $request = $requests->take($key[$index]);
     $result = $request === null ? null : Udibo\OAuth2\Store\StoredAuthRequestRecord::fromRecord($request)->document()->expose();
