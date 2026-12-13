@@ -42,8 +42,7 @@ module Udibo
 
         def assertion(response, challenge, stored)
           inner, raw = client(response, challenge, "get")
-          handle = inner["userHandle"]
-          raise ArgumentError unless !inner.key?("userHandle") || handle == "" || field(handle) == stored.fetch(:user_id).b
+          check_handle(inner, stored.fetch(:user_id))
 
           data = field(inner["authenticatorData"])
           result = parse(data)
@@ -87,6 +86,11 @@ module Udibo
         end
 
         private
+
+        def check_handle(inner, user_id)
+          handle = inner.fetch("userHandle", ABSENT)
+          raise ArgumentError unless handle.equal?(ABSENT) || handle == "" || field(handle) == user_id.b
+        end
 
         def field(value)
           raise ArgumentError unless value.is_a?(String) && value.bytesize.between?(1, 65_536)

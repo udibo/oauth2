@@ -156,3 +156,14 @@ External providers remain pending.
 
 The identity runner now checks all 44 operations without an area filter.
 The test HTTP adapter forwards only to the runner's configured loopback fakes.
+
+### Authorization request storage
+
+DirectClient owns a bounded MemoryAuthRequestStorage by default. Supply
+`auth_request_storage:` for persistence and isolate its keys per client and
+browser session. A callback always uses atomic `take`. Snapshot records use
+symbol keys at this Ruby boundary, a wrapped `:code_verifier`, UTC `:created_at`
+and a three-state `:max_age`. Only a missing key consults the callback fallback.
+The contract opener receives a fixture and a block so connection-backed
+adapters can release handles in ensure. The bundled tests use separate
+delegators over one memory backend and make no cross-process durability claim.

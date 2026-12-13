@@ -36,6 +36,6 @@ The file inventory is checked against the repository. Pending files have no pass
 - Replayed `spec/identity.yaml`
 - Replayed `spec/metadata.yaml`
 - Replayed `spec/passkeys.yaml`
-- Pending `spec/presence.yaml`
+- Replayed `spec/presence.yaml`
 - Replayed `spec/scope.yaml`
 - Replayed `spec/text.yaml`

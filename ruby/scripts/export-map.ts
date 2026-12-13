@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
+  ["MemoryAuthRequestStorage", "Udibo::OAuth2::MemoryAuthRequestStorage"],
+  ["runAuthRequestStorageContractTests", "Udibo::OAuth2::Testing::Contracts.auth_request_storage"],
   ["ExternalAuthError", "Udibo::OAuth2::Identity::ExternalError"],
   ["ExternalAuthFlow", "Udibo::OAuth2::Identity::ExternalAuthFlow"],
   ["oidcProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],

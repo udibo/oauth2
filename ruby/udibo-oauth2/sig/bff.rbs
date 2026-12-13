@@ -31,7 +31,7 @@ module Udibo::OAuth2
     def logout_claims: (String) -> parameters?
     private
     def milliseconds: () -> Integer
-    def verify_id: (String, String?) -> String
+    def verify_id: (String, String?, untyped) -> String
   end
   class Bff
     CONFIG: parameters

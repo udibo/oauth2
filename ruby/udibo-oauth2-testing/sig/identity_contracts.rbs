@@ -1,4 +1,5 @@
 module Udibo::OAuth2::Testing::Contracts
+  def self.auth_request_storage: (?open_handle: untyped, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> untyped } -> cases
   def self.passkey_store: () { () -> untyped } -> cases
   def self.passkey_challenge_store: () { () -> untyped } -> cases
   def self.rate_limit_store: () { () -> untyped } -> cases
