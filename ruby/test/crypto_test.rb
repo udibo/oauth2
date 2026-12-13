@@ -7,7 +7,7 @@ class CryptoTest < Minitest::Test
   Secret = Udibo::OAuth2::Secret
 
   def test_pkce
-    data = JSON.parse(File.read("../conformance/vectors/pkce.json"))
+    data = SharedInputs.vector("pkce")
     data.fetch("challenges").each do |row|
       assert_equal "S256", row.fetch("method")
       assert_equal row.fetch("challenge"), Crypto.challenge(Secret.new(row.fetch("verifier")))
@@ -18,7 +18,7 @@ class CryptoTest < Minitest::Test
   end
 
   def test_thumbprints
-    JSON.parse(File.read("../conformance/vectors/jwk-thumbprint.json")).fetch("cases").each do |row|
+    SharedInputs.vector("jwk-thumbprint").fetch("cases").each do |row|
       if row.key?("error")
         assert_raises(ArgumentError) { Crypto.thumbprint(row.fetch("jwk")) }
       else
@@ -28,7 +28,7 @@ class CryptoTest < Minitest::Test
   end
 
   def test_seal
-    data = JSON.parse(File.read("../conformance/vectors/seal.json"))
+    data = SharedInputs.vector("seal")
     key = Secret.new(data.fetch("secret"))
     sealer = Udibo::OAuth2::Sealer.new(secret: key, info: data.fetch("info"))
     data.fetch("open").each do |row|

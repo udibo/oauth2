@@ -1,0 +1,42 @@
+module Udibo::OAuth2::Testing
+  class MemoryTokenStore
+    include ::Udibo::OAuth2::_TokenStore
+    include ::Udibo::OAuth2::_RefreshTokenStore
+    include ::Udibo::OAuth2::_AuthorizationCodeTokenStore
+    include ::Udibo::OAuth2::_DeviceCodeTokenStore
+    StoredToken: untyped
+    @clients: ::Udibo::OAuth2::_ClientService
+    @users: ::Udibo::OAuth2::_UserService
+    @clock: ::Udibo::OAuth2::Jwt::_Clock
+    @codes: MemoryAuthorizationCodeService?
+    @devices: MemoryDeviceAuthorizationService?
+    @lock: Mutex
+    @claims: Hash[Array[Symbol | String], ConditionVariable]
+    @claim_hook: (^(Symbol, Symbol) -> void)?
+    @access: Hash[String, untyped]
+    @refresh: Hash[String, untyped]
+    @revoked: Hash[String, untyped]
+    @families: Hash[String, bool]
+    @issued: Hash[String, Array[untyped]]
+    def initialize: (clients: ::Udibo::OAuth2::_ClientService, users: ::Udibo::OAuth2::_UserService, ?clock: ::Udibo::OAuth2::Jwt::_Clock, ?codes: MemoryAuthorizationCodeService?, ?devices: MemoryDeviceAuthorizationService?, ?claim_hook: (^(Symbol, Symbol) -> void)?) -> void
+    private
+    def transaction: [T] () { () -> T } -> T
+    def digest: (String) -> String
+    def verifier_matches?: (String?, String) -> bool?
+    def prepare: (::Udibo::OAuth2::Token, ?presented: String?) -> untyped
+    def hydrate: (untyped, String, String?) -> untyped
+    def claim: [T] (Symbol, String) { () -> T } -> T
+    def exchange: (Symbol, String, untyped, ::Udibo::OAuth2::Token) { () -> bool } -> ::Udibo::OAuth2::CodeExchange
+    def validate_insert: (untyped) -> void
+    def insert: (untyped) -> void
+    def publish: (untyped) -> void
+    def remove_live?: (untyped, ?rotated_at: Time?) -> bool
+    def end_family: (String) -> bool
+  end
+end
+
+# The default RBS signature omits the block accepted by MRI.
+class Thread
+  def self.handle_interrupt: [T] (Hash[singleton(Exception), Symbol]) { () -> T } -> T
+                           | ...
+end

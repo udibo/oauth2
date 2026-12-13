@@ -1,0 +1,5 @@
+module Udibo::OAuth2
+  class UniqueMembers < Hash[String, untyped]
+    def []=: (String, untyped) -> untyped
+  end
+end

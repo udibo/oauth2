@@ -34,6 +34,38 @@ mapped.set("DeviceCodeTokenStore", "IDeviceCodeTokenStore<TClient, TUser>");
 mapped.set("RefreshTokenStore", "IRefreshTokenStore<TClient, TUser>");
 mapped.set("MemoryTokenStore", "Testing.MemoryTokenStore<TClient, TUser>");
 mapped.set("MemoryTokenStoreOptions", "Testing.MemoryTokenStore<TClient, TUser>");
+for (const name of ["TokenBundle","StoredTokenBundle","MemoryTokenStorage","MemoryRefreshTokenStorage"]) mapped.set(name,name);
+mapped.set("RefreshTokenStorage","IRefreshTokenStorage");
+mapped.set("TokenStorage","ITokenStorage");
+members.set("storedTokenBundle","TokenBundle.ToStored");
+members.set("restoreTokenBundle","StoredTokenBundle.Restore");
+for (const name of ["AuthorizationCallbackResult","DirectClient","DirectClientOptions","LoginOptions","AuthorizationRedirect"]) mapped.set(name,name);
+mapped.set("DeviceAuthorizationResponse","DeviceAuthorizationResponse");
+for (const name of ["CombinedTokenReader","JwksTokenReader","IntrospectionTokenReader"]) mapped.set(name,name+"<TClient, TUser>");
+mapped.set("JwksTokenReaderOptions","JwksTokenReaderOptions");
+mapped.set("IntrospectionTokenReaderOptions","IntrospectionTokenReaderOptions");
+for (const name of ["AuthenticatedContext","ResourceServer"]) mapped.set(name,name+"<TClient, TUser>");
+for (const name of ["Authorization","RequireConditions","ResourceServerOptions"]) mapped.set(name,name);
+mapped.set("DpopKey","DpopKey");
+mapped.set("DpopProof","DpopProof");
+mapped.set("DpopProofTarget","DpopTarget");
+mapped.set("DpopProofClaims","DpopTarget");
+mapped.set("DpopOptions","DpopVerifier");
+mapped.set("DpopReplayStore","IDpopReplayStore");
+mapped.set("MemoryDpopReplayStore","MemoryDpopReplayStore");
+mapped.set("DpopNonceOptions","IDpopNoncePolicy");
+members.set("generateDpopKey","DpopKey.Generate");
+members.set("createDpopProof","DpopKey.CreateProof");
+members.set("verifyDpopProof","DpopVerifier.VerifyAsync");
+mapped.set("AuthorizationServerEndpoints","AuthorizationServerEndpoints");
+mapped.set("MemoryDiscoveryCacheOptions","MemoryDiscoveryCache");
+mapped.set("AuthRequestRecord","AuthRequestRecord");
+mapped.set("StoredAuthRequestRecord","StoredAuthRequestRecord");
+mapped.set("AuthRequestStorage","IAuthRequestStorage");
+mapped.set("MemoryAuthRequestStorage","MemoryAuthRequestStorage");
+mapped.set("MemoryAuthRequestStorageOptions","MemoryAuthRequestStorage");
+members.set("storedAuthRequestRecord","AuthRequestRecord.ToStored");
+members.set("restoreAuthRequestRecord","StoredAuthRequestRecord.Restore");
 mapped.set("TokenPolicy", "ITokenPolicy<TClient, TUser>");
 mapped.set("TokenGenerator", "ITokenGenerator<TClient, TUser>");
 mapped.set("defaultTokenPolicy", "DefaultTokenPolicy<TClient, TUser>");
@@ -51,6 +83,16 @@ mapped.set("MemoryDeviceAuthorizationService", "Testing.MemoryDeviceAuthorizatio
 members.set("deviceAuthorizationKey", "DeviceAuthorizationKey.From");
 mapped.set("TokenExchangeContractOptions","Testing.Contracts.BindingFixture<TClient, TUser>");
 mapped.set("DpopTokenStorageContractOptions","Testing.Contracts.BindingFixture<TClient, TUser>");
+members.set("runCodeExchangeContractTests","Testing.Contracts.ExchangeContracts.Codes");
+members.set("runDeviceCodeExchangeContractTests","Testing.Contracts.ExchangeContracts.Devices");
+for (const prefix of ["CodeExchange","DeviceCodeExchange"]) {
+  mapped.set(prefix+"ContractOptions","Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>");
+  mapped.set(prefix+"ContractServices","Testing.Contracts.ExchangeHandle<TService, TStore>");
+}
+members.set("runAuthRequestStorageContractTests","Testing.Contracts.AuthRequestContracts.Cases");
+mapped.set("AuthRequestStorageContractOptions","Testing.Contracts.AuthRequestFixture");
+members.set("runDpopReplayStoreContractTests","Testing.Contracts.DpopReplayContracts.Cases");
+mapped.set("DpopReplayStoreContractOptions","Testing.Contracts.DpopReplayFixture");
 members.set("runTokenRotationContractTests","Testing.Contracts.RotationContracts.Cases");
 mapped.set("TokenRotationContractOptions","Testing.Contracts.RotationFixture<TClient, TUser>");
 mapped.set("TokenRotationContractServices","Testing.Contracts.RotationHandle<TClient, TUser>");
@@ -71,6 +113,18 @@ mapped.set("MemoryAuthorizationCodeService", "Testing.MemoryAuthorizationCodeSer
 members.set("runAuthorizationCodeServiceContractTests", "Testing.Contracts.AuthorizationCodeContracts.Cases");
 mapped.set("ClientAuthenticationMethod", "ClientAuthenticationMethod");
 mapped.set("AuthenticatedClient", "AuthenticatedClient<TClient>");
+for (const name of ["AuthorizationServer", "AuthorizationServerOptions"]) mapped.set(name,name+"<TClient, TUser>");
+mapped.set("AuthorizationServerServices","AuthorizationServices<TClient, TUser>");
+for(const name of ["AuthorizeAuthenticationRequest","AuthenticationRequest"]) mapped.set(name,"AuthorizeAuthenticationRequest<TClient>");
+members.set("satisfiesAuthenticationRequest","AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy");
+members.set("AuthenticateUserFn","AuthorizationServices<TClient, TUser>.AuthenticateUserAsync");
+members.set("HandleConsentFn","AuthorizationServices<TClient, TUser>.HandleConsentAsync");
+mapped.set("RotatedOutRevocationEvent","RotatedOutRevocationEvent<TClient, TUser>");
+mapped.set("ClientCredentialsGrant","ClientCredentialsGrant");
+mapped.set("AuthorizationCodeGrant","AuthorizationCodeGrant");
+mapped.set("ResourcePolicy","ResourcePolicy<TClient, TUser>");
+mapped.set("ClientCredentials","ClientCredentials");
+members.set("authenticateRequestClient","ClientCredentials.AuthenticateAsync");
 mapped.set("ClientService", "IClientService<TClient, TUser>");
 mapped.set("UserService", "IUserService<TUser>");
 mapped.set("MemoryUserService", "Testing.MemoryUserService<TUser>");
@@ -99,7 +153,7 @@ for (const [name, target] of mapped) {
     throw Error("Stale export mapping for " + name);
 }
 for (const [name, target] of members) {
-  if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "(")) || s.includes("Udibo.OAuth2." + target + "<")))
+  if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "(")) || s.includes("Udibo.OAuth2." + target + "<") || s.includes("Udibo.OAuth2." + target + ".get -> ")))
     throw Error("Stale member mapping for " + name);
 }
 const lines = ["# TypeScript to C# export map", "",

@@ -2288,3 +2288,94 @@ jobs:
           name: conformance-php-cross-${{ matrix.mode }}
           path: ${{ runner.temp }}/php-cross/*.xml
           if-no-files-found: error
+
+  ruby:
+    name: Ruby server, client, BFF, identity and TypeScript cross pairings
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Install Ruby and the bundled gems
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: ruby
+          ruby-version: '3.4'
+          bundler-cache: true
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            typescript/pnpm-lock.yaml
+            conformance/runner/pnpm-lock.yaml
+      - name: Install the package's dependencies
+        working-directory: typescript
+        run: pnpm install --frozen-lockfile
+      - name: Install the runner's dependencies
+        working-directory: conformance/runner
+        run: pnpm install --frozen-lockfile
+      - name: Run the shared server and client scenarios
+        working-directory: ruby
+        run: |
+          bundle exec ruby -Itest test/server_suite_test.rb
+          bundle exec ruby -Itest test/bff_suite_test.rb
+          bundle exec ruby -Itest test/rails_suite_test.rb
+          bundle exec ruby -Itest test/identity_suite_test.rb
+          bundle exec ruby -Itest test/client_suite_test.rb
+      - name: Run both cross-language pairings
+        working-directory: ruby
+        run: |
+          bash scripts/client-cross.sh
+          bash scripts/server-cross.sh
+
+  csharp-client:
+    name: Run the C# client against the scripted issuer and TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: |
+            typescript/pnpm-lock.yaml
+            conformance/runner/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: typescript
+      - run: pnpm install --frozen-lockfile
+        working-directory: conformance/runner
+      - name: Build and run both client suites
+        working-directory: csharp
+        run: |
+          bash scripts/http-error.sh
+          dotnet restore conformance --locked-mode
+          dotnet build conformance --no-restore -c Release
+          bash scripts/client-interop.sh "$RUNNER_TEMP/csharp-client"
+      - name: Summarize client results
+        if: always()
+        working-directory: conformance/runner
+        run: |
+          for suite in client cross; do
+            report="$RUNNER_TEMP/csharp-client/$suite.xml"
+            if test -f "$report"; then
+              node src/summary.ts "$report" "csharp-$suite" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: csharp-client-results
+          path: ${{ runner.temp }}/csharp-client
