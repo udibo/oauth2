@@ -1276,3 +1276,31 @@ Udibo.OAuth2.AuthorizationCodeGrant.ChallengeMethods.get -> System.Collections.G
 Udibo.OAuth2.AuthorizationCodeGrant.ChallengeMethods.init -> void
 Udibo.OAuth2.AuthorizationCodeGrant.RequireClientAuthentication.get -> bool
 Udibo.OAuth2.AuthorizationCodeGrant.RequireClientAuthentication.init -> void
+Udibo.OAuth2.BffCookieOptions
+Udibo.OAuth2.BffCookieOptions.<Clone>$() -> Udibo.OAuth2.BffCookieOptions!
+Udibo.OAuth2.BffCookieOptions.BffCookieOptions() -> void
+Udibo.OAuth2.BffCookieOptions.Domain.get -> string?
+Udibo.OAuth2.BffCookieOptions.Domain.init -> void
+Udibo.OAuth2.BffCookieOptions.Equals(Udibo.OAuth2.BffCookieOptions? other) -> bool
+Udibo.OAuth2.BffCookieOptions.Name.get -> string?
+Udibo.OAuth2.BffCookieOptions.Name.init -> void
+Udibo.OAuth2.BffCookieOptions.Path.get -> string!
+Udibo.OAuth2.BffCookieOptions.Path.init -> void
+Udibo.OAuth2.BffCookieOptions.SameSite.get -> Udibo.OAuth2.BffSameSite
+Udibo.OAuth2.BffCookieOptions.SameSite.init -> void
+Udibo.OAuth2.BffCookieOptions.Secure.get -> bool
+Udibo.OAuth2.BffCookieOptions.Secure.init -> void
+Udibo.OAuth2.BffSameSite
+Udibo.OAuth2.BffSameSite.Lax = 0 -> Udibo.OAuth2.BffSameSite
+Udibo.OAuth2.BffSameSite.None = 2 -> Udibo.OAuth2.BffSameSite
+Udibo.OAuth2.BffSameSite.Strict = 1 -> Udibo.OAuth2.BffSameSite
+Udibo.OAuth2.EncryptedCookieAuthRequestStorage
+Udibo.OAuth2.EncryptedCookieAuthRequestStorage.CookieName.get -> string!
+Udibo.OAuth2.EncryptedCookieAuthRequestStorage.Dispose() -> void
+Udibo.OAuth2.EncryptedCookieAuthRequestStorage.EncryptedCookieAuthRequestStorage(Udibo.OAuth2.Secret! secret, string? keyContext = null, Udibo.OAuth2.BffCookieOptions? cookie = null, System.TimeProvider? clock = null, System.TimeSpan? lifetime = null, int maxPending = 3) -> void
+Udibo.OAuth2.EncryptedCookieAuthRequestStorage.ForRequest(System.Net.Http.HttpRequestMessage! request, System.Net.Http.HttpResponseMessage! response) -> Udibo.OAuth2.IAuthRequestStorage!
+override Udibo.OAuth2.BffCookieOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.BffCookieOptions.GetHashCode() -> int
+override Udibo.OAuth2.BffCookieOptions.ToString() -> string!
+static Udibo.OAuth2.BffCookieOptions.operator !=(Udibo.OAuth2.BffCookieOptions? left, Udibo.OAuth2.BffCookieOptions? right) -> bool
+static Udibo.OAuth2.BffCookieOptions.operator ==(Udibo.OAuth2.BffCookieOptions? left, Udibo.OAuth2.BffCookieOptions? right) -> bool
