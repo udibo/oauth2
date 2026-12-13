@@ -326,21 +326,21 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `IndexedDBRefreshTokenStorageOptions` | Browser JavaScript |
 | `@udibo/oauth2/client` | `SessionStorageAuthRequestStorage` | Browser JavaScript |
 | `@udibo/oauth2/client` | `SessionStorageAuthRequestStorageOptions` | Browser JavaScript |
-| `@udibo/oauth2/identity` | `DEFAULT_PBKDF2_ITERATIONS` | Pending |
-| `@udibo/oauth2/identity` | `generateSalt` | Pending |
+| `@udibo/oauth2/identity` | `DEFAULT_PBKDF2_ITERATIONS` | `Udibo::OAuth2::Identity::DEFAULT_PBKDF2_ITERATIONS` (Identity constant) |
+| `@udibo/oauth2/identity` | `generateSalt` | `Udibo::OAuth2::Identity.generate_salt` (Hexadecimal salt) |
 | `@udibo/oauth2/identity` | `hashPassword` | `Udibo::OAuth2::Identity::PasswordHasher#create` |
-| `@udibo/oauth2/identity` | `LEGACY_PBKDF2_ITERATIONS` | Pending |
+| `@udibo/oauth2/identity` | `LEGACY_PBKDF2_ITERATIONS` | `Udibo::OAuth2::Identity::LEGACY_PBKDF2_ITERATIONS` (Identity constant) |
 | `@udibo/oauth2/identity` | `PasswordCredential` | `Udibo::OAuth2::Identity::PasswordCredential` |
 | `@udibo/oauth2/identity` | `PasswordHasher` | `Udibo::OAuth2::Identity::PasswordHasher` |
 | `@udibo/oauth2/identity` | `PasswordHashParams` | `Udibo::OAuth2::Identity::PasswordHasher.new` (Iteration count) |
 | `@udibo/oauth2/identity` | `PasswordIdentityService` | `Udibo::OAuth2::Identity::Service` (Password sign-in and migration) |
 | `@udibo/oauth2/identity` | `PasswordIdentityServiceOptions` | `Udibo::OAuth2::Identity::Service.new` (Application services and event callback) |
-| `@udibo/oauth2/identity` | `PBKDF2_SHA256` | Pending |
+| `@udibo/oauth2/identity` | `PBKDF2_SHA256` | `Udibo::OAuth2::Identity::PBKDF2_SHA256` (Identity constant) |
 | `@udibo/oauth2/identity` | `verifyPassword` | `Udibo::OAuth2::Identity::PasswordHasher#verify?` |
-| `@udibo/oauth2/identity` | `classifyIdentifier` | Pending |
-| `@udibo/oauth2/identity` | `createIdentifierResolver` | Pending |
-| `@udibo/oauth2/identity` | `IdentifierKind` | Pending |
-| `@udibo/oauth2/identity` | `IdentifierLookups` | Pending |
+| `@udibo/oauth2/identity` | `classifyIdentifier` | `Udibo::OAuth2::Text.identifier` (Trimmed identifier and kind) |
+| `@udibo/oauth2/identity` | `createIdentifierResolver` | `Udibo::OAuth2::Identity.identifier_resolver` (Lookup callbacks) |
+| `@udibo/oauth2/identity` | `IdentifierKind` | `Udibo::OAuth2::Text.identifier` (Trimmed identifier and kind) |
+| `@udibo/oauth2/identity` | `IdentifierLookups` | `Udibo::OAuth2::Identity.identifier_resolver` (Lookup callbacks) |
 | `@udibo/oauth2/identity` | `CreatedToken` | Pending |
 | `@udibo/oauth2/identity` | `CreateTokenOptions` | Pending |
 | `@udibo/oauth2/identity` | `MemoryTokenFlowStore` | `Udibo::OAuth2::Identity::MemoryTokenFlowStore` |
@@ -351,25 +351,25 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity` | `TokenFlowStore` | `Udibo::OAuth2::Identity::MemoryTokenFlowStore#save` (Store protocol and record) |
 | `@udibo/oauth2/identity` | `TokenPurpose` | `Udibo::OAuth2::Identity::MemoryTokenFlowStore#save` (Store protocol and record) |
 | `@udibo/oauth2/identity` | `TokenStatus` | Pending |
-| `@udibo/oauth2/identity` | `buildResetUrl` | Pending |
-| `@udibo/oauth2/identity` | `buildSignInUrl` | Pending |
-| `@udibo/oauth2/identity` | `buildTokenUrl` | Pending |
-| `@udibo/oauth2/identity` | `buildUnlockUrl` | Pending |
-| `@udibo/oauth2/identity` | `buildVerificationUrl` | Pending |
+| `@udibo/oauth2/identity` | `buildResetUrl` | `Udibo::OAuth2::Identity.reset_url` (Wrapped delivery URL) |
+| `@udibo/oauth2/identity` | `buildSignInUrl` | `Udibo::OAuth2::Identity.sign_in_url` (Wrapped delivery URL) |
+| `@udibo/oauth2/identity` | `buildTokenUrl` | `Udibo::OAuth2::Identity.token_url` (Wrapped delivery URL) |
+| `@udibo/oauth2/identity` | `buildUnlockUrl` | `Udibo::OAuth2::Identity.unlock_url` (Wrapped delivery URL) |
+| `@udibo/oauth2/identity` | `buildVerificationUrl` | `Udibo::OAuth2::Identity.verification_url` (Wrapped delivery URL) |
 | `@udibo/oauth2/identity` | `CodeDeliveryHook` | `Udibo::OAuth2::Identity::MailService.new` (Keywords and delivery callback) |
 | `@udibo/oauth2/identity` | `CodeDeliveryMessage` | `Udibo::OAuth2::Identity::MailService.new` (Keywords and delivery callback) |
 | `@udibo/oauth2/identity` | `DeliveryHook` | `Udibo::OAuth2::Identity::MailService.new` (Keywords and delivery callback) |
 | `@udibo/oauth2/identity` | `DeliveryHooks` | `Udibo::OAuth2::Identity::MailService.new` (Keywords and delivery callback) |
 | `@udibo/oauth2/identity` | `DeliveryMessage` | `Udibo::OAuth2::Identity::MailService.new` (Keywords and delivery callback) |
-| `@udibo/oauth2/identity` | `createSignInLinkBinding` | Pending |
-| `@udibo/oauth2/identity` | `SIGN_IN_LINK_BINDING_PARAM` | Pending |
-| `@udibo/oauth2/identity` | `SignInLinkBinding` | Pending |
-| `@udibo/oauth2/identity` | `verifySignInLinkBinding` | Pending |
-| `@udibo/oauth2/identity` | `isRecentlyAuthenticated` | Pending |
+| `@udibo/oauth2/identity` | `createSignInLinkBinding` | `Udibo::OAuth2::Identity.create_sign_in_link_binding` (Wrapped nonce and public binding) |
+| `@udibo/oauth2/identity` | `SIGN_IN_LINK_BINDING_PARAM` | `Udibo::OAuth2::Identity::SIGN_IN_LINK_BINDING_PARAM` (Identity constant) |
+| `@udibo/oauth2/identity` | `SignInLinkBinding` | `Udibo::OAuth2::Identity.create_sign_in_link_binding` (Wrapped nonce and public binding) |
+| `@udibo/oauth2/identity` | `verifySignInLinkBinding` | `Udibo::OAuth2::Identity.verify_sign_in_link_binding?` (Browser nonce check) |
+| `@udibo/oauth2/identity` | `isRecentlyAuthenticated` | `Udibo::OAuth2::Identity.recently_authenticated?` (Time values and seconds) |
 | `@udibo/oauth2/identity` | `ListableSessionService` | Pending |
 | `@udibo/oauth2/identity` | `RevocableSessionService` | Pending |
 | `@udibo/oauth2/identity` | `SessionSummary` | Pending |
-| `@udibo/oauth2/identity` | `supportsSessionListing` | Pending |
+| `@udibo/oauth2/identity` | `supportsSessionListing` | `Udibo::OAuth2::Identity.supports_session_listing?` (Optional capability) |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | `Udibo::OAuth2::Identity::MailService#consume_sign_in_link` (Keywords and result) |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkResult` | `Udibo::OAuth2::Identity::MailService#consume_sign_in_link` (Keywords and result) |
 | `@udibo/oauth2/identity` | `IdentityRateLimiters` | `Udibo::OAuth2::Identity::MailService.new` (Keywords and delivery callback) |
@@ -490,7 +490,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/mfa` | `GenerateRecoveryCodesOptions` | `Udibo::OAuth2::Identity::RecoveryCodes.generate` (Count and generated codes) |
 | `@udibo/oauth2/identity/mfa` | `hashRecoveryCode` | `Udibo::OAuth2::Identity::RecoveryCodes.digest` |
 | `@udibo/oauth2/identity/mfa` | `normalizeRecoveryCode` | `Udibo::OAuth2::Identity::RecoveryCodes.normalize` |
-| `@udibo/oauth2/identity/mfa` | `RECOVERY_CODE_LENGTH` | Pending |
+| `@udibo/oauth2/identity/mfa` | `RECOVERY_CODE_LENGTH` | `Udibo::OAuth2::Identity::RECOVERY_CODE_LENGTH` (Identity constant) |
 | `@udibo/oauth2/identity/mfa` | `RecoveryCodeVerification` | `Udibo::OAuth2::Identity::RecoveryCodes.verify` (Arguments and verification result) |
 | `@udibo/oauth2/identity/mfa` | `verifyRecoveryCode` | `Udibo::OAuth2::Identity::RecoveryCodes.verify` |
 | `@udibo/oauth2/identity/mfa` | `VerifyRecoveryCodeOptions` | `Udibo::OAuth2::Identity::RecoveryCodes.verify` (Arguments and verification result) |
@@ -507,13 +507,13 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/mfa` | `MfaVerifyFailureReason` | `Udibo::OAuth2::Identity::MfaService#verify` (Arguments and verification result) |
 | `@udibo/oauth2/identity/mfa` | `MfaVerifyOptions` | `Udibo::OAuth2::Identity::MfaService#verify` (Arguments and verification result) |
 | `@udibo/oauth2/identity/mfa` | `StartEnrollmentOptions` | `Udibo::OAuth2::Identity::MfaService#start_enrollment` (Keywords and result) |
-| `@udibo/oauth2/identity/passkeys` | `DEFAULT_PASSKEY_ALGORITHMS` | Pending |
+| `@udibo/oauth2/identity/passkeys` | `DEFAULT_PASSKEY_ALGORITHMS` | `Udibo::OAuth2::Identity::DEFAULT_PASSKEY_ALGORITHMS` (Identity constant) |
 | `@udibo/oauth2/identity/passkeys` | `FinishPasskeyAuthenticationOptions` | `Udibo::OAuth2::Identity::PasskeyService#finish_authentication` (Browser response and result) |
 | `@udibo/oauth2/identity/passkeys` | `FinishPasskeyRegistrationOptions` | `Udibo::OAuth2::Identity::PasskeyService#finish_registration` (Browser response and result) |
 | `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyChallengeStore` | `Udibo::OAuth2::Identity::MemoryPasskeyChallengeStore` |
 | `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyStore` | `Udibo::OAuth2::Identity::MemoryPasskeyStore` |
 | `@udibo/oauth2/identity/passkeys` | `Passkey` | `Udibo::OAuth2::Identity::MemoryPasskeyStore#add` (Store protocol and credential record) |
-| `@udibo/oauth2/identity/passkeys` | `PASSKEY_AMR` | Pending |
+| `@udibo/oauth2/identity/passkeys` | `PASSKEY_AMR` | `Udibo::OAuth2::Identity::PASSKEY_AMR` (Identity constant) |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyAddResult` | `Udibo::OAuth2::Identity::MemoryPasskeyStore#add` (Store protocol and credential record) |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyAlgorithm` | `Udibo::OAuth2::Identity::PasskeyService.new` (Relying party configuration) |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyAuthenticationOptions` | `Udibo::OAuth2::Identity::PasskeyService#start_authentication` (Keywords and browser options) |

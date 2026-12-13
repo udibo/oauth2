@@ -131,7 +131,7 @@ module Udibo
         def consume_sign_in_link(token, nonce:, require_binding: false)
           result = spend("signin_link", token) do |row|
             binding = row[:binding]
-            matches = binding ? nonce && Secret.new(binding).matches?(digest(nonce)) : !require_binding
+            matches = binding ? Identity.verify_sign_in_link_binding?(nonce: nonce, binding: binding) : !require_binding
             unless matches
               emit("signin_link.failed", reason: "other_browser")
               return { status: "other-browser" }.freeze
