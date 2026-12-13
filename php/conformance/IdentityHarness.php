@@ -602,8 +602,8 @@ final class IdentityHarness implements LockoutStoreInterface
         $this->links = new ScenarioLinks($this);
         $this->external = null;
         if (isset($input->external)) {
-            self::options($input->external, ['provider','issuer','client_id','client_secret','scopes','max_transient_age_ms','upstream','authorization_endpoint','token_endpoint','userinfo_endpoint','require_iss','uses_pkce','scope_separator','authorization_params']);
-            if (!in_array($input->external->provider, ['oauth2','github','discord'], true)) {
+            self::options($input->external, ['provider','issuer','client_id','client_secret','scopes','max_transient_age_ms','upstream','authorization_endpoint','token_endpoint','userinfo_endpoint','azp','require_iss','uses_pkce','scope_separator','authorization_params']);
+            if (!in_array($input->external->provider, ['oauth2','github','discord','oidc','google'], true)) {
                 throw new InvalidArgumentException('Unsupported provider');
             }
             $this->external = new ExternalFixture($input->external, $this->clock);
@@ -865,7 +865,7 @@ final class IdentityHarness implements LockoutStoreInterface
     public static function restore(string $snapshot): self
     {
         $value = unserialize(base64_decode($snapshot, true), ['allowed_classes' => [
-            ExternalFixture::class,ScenarioPasskeys::class,MemoryPasskeyStore::class,MemoryPasskeyChallengeStore::class,Passkey::class,PasskeyChallenge::class,PasskeyCeremonyKind::class,ScenarioMfa::class,ScenarioCodes::class,ScenarioLinks::class,ScenarioUsers::class,IdentityUser::class,PasswordHashParams::class,MemoryRateLimitStore::class,RateLimitWindow::class,self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
+            FixtureKeyCache::class,\Udibo\OAuth2\Client\MemoryDiscoveryCache::class,\Udibo\OAuth2\Client\DiscoveryCacheEntry::class,\Udibo\OAuth2\Client\DiscoveryPolicy::class,ExternalFixture::class,ScenarioPasskeys::class,MemoryPasskeyStore::class,MemoryPasskeyChallengeStore::class,Passkey::class,PasskeyChallenge::class,PasskeyCeremonyKind::class,ScenarioMfa::class,ScenarioCodes::class,ScenarioLinks::class,ScenarioUsers::class,IdentityUser::class,PasswordHashParams::class,MemoryRateLimitStore::class,RateLimitWindow::class,self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
             DefaultAccountLockout::class, MemoryLockoutStore::class, LockoutRecord::class,
         ]]);
         return $value instanceof self ? $value : throw new UnexpectedValueException('Invalid test snapshot');

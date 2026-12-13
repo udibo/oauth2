@@ -41,10 +41,13 @@ final readonly class ExternalHttp
         return new Secret($base . '?' . http_build_query($params, '', '&'));
     }
     /** @param array<string,string>|null $form */
-    public function json(string $endpoint, #[\SensitiveParameter] ?array $form = null, #[\SensitiveParameter] ?Secret $bearer = null, string $accept = 'application/json', int $limit = 65536, bool $optional = false): mixed
+    public function json(string $endpoint, #[\SensitiveParameter] ?array $form = null, #[\SensitiveParameter] ?Secret $bearer = null, string $accept = 'application/json', int $limit = 65536, bool $optional = false, #[\SensitiveParameter] ?Secret $basic = null): mixed
     {
         try {
             $request = $this->http->request($form === null ? 'GET' : 'POST', $endpoint, $form === null ? null : http_build_query($form, '', '&'))->withHeader('Accept', $accept);
+            if ($basic !== null) {
+                $request = $request->withHeader("Authorization", $basic->expose());
+            }
             if ($bearer !== null) {
                 if (preg_match('/[\x00-\x1f\x7f]/D', $bearer->expose()) !== 0) {
                     throw new \InvalidArgumentException('Invalid access token');
