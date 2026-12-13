@@ -764,8 +764,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `ContractTokenStore` | Pending |
 | `@udibo/oauth2/testing/contract` | `runTokenStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenStoreContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runTokenGeneratorContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `runTokenPolicyContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTokenGeneratorContractTests` | Testing.Contracts.IssuanceContracts.Generators |
+| `@udibo/oauth2/testing/contract` | `runTokenPolicyContractTests` | Testing.Contracts.IssuanceContracts.Policies |
 | `@udibo/oauth2/testing/contract` | `TokenGeneratorContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenPolicyContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runTokenExchangeContractTests` | Pending |

@@ -1,4 +1,23 @@
 #nullable enable
+override Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.IssuanceContracts.Generators<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IssuanceFixture<Udibo.OAuth2.ITokenGenerator<TClient!, TUser!>!, TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.IssuanceContracts.Policies<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.IssuanceFixture<Udibo.OAuth2.ITokenPolicy<TClient!, TUser!>!, TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+Udibo.OAuth2.Testing.Contracts.IssuanceContracts
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Client.init -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Deconstruct(out TService! Service, out TClient! Client, out TUser! User, out Udibo.OAuth2.Scope! Scope, out System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.IssuanceFixture(TService! Service, TClient! Client, TUser! User, Udibo.OAuth2.Scope! Scope, System.TimeProvider! Clock) -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Scope.get -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Scope.init -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Service.get -> TService!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Service.init -> void
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.User.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.User.init -> void
 Udibo.OAuth2.Testing.ManualClock
 Udibo.OAuth2.Testing.ManualClock.Advance(System.TimeSpan amount) -> void
 Udibo.OAuth2.Testing.ManualClock.ManualClock() -> void
@@ -57,8 +76,12 @@ override Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.GetHashCode() -> int
 override Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.ToString() -> string!
 static Udibo.OAuth2.Testing.Contracts.AccountContracts.Clients<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 static Udibo.OAuth2.Testing.Contracts.AccountContracts.Users<TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.UserFixture<TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+~static Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? right) -> bool
 ~Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>!
 ~Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.Equals(Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>? other) -> bool
+~Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>!
+~Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>.Equals(Udibo.OAuth2.Testing.Contracts.IssuanceFixture<TService, TClient, TUser>? other) -> bool
 ~Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>!
 ~Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>.Equals(Udibo.OAuth2.Testing.Contracts.UserFixture<TUser>? other) -> bool
 ~static Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.ClientFixture<TClient, TUser>? right) -> bool
