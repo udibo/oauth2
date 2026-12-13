@@ -215,3 +215,16 @@ of the runtime used in CI. A milestone closes only after its checks run.
   global loop. An interrupted wait leaves the owner and other waiters alone.
   Use IndependentDiscoveryCacheContract or CoalescingDiscoveryCacheContract
   to test the appropriate mode. Both include DiscoveryCacheContract.
+- Rules 13, 14 and 20. TokenFlowRecord accepts a token digest and snapshots
+  the complete optional data object. A lookup includes expired and spent
+  links. The service checks purpose and expiry before a conditional claim.
+  Use a fresh digest for each issued link. Saving the same hash replaces
+  the whole record, as in the TypeScript store.
+- Install schema/token-flows.sql for PDO. The shared 32-byte key seals
+  each record including its subject, purpose, digest, expiry and binding.
+  A pair lock serializes invalidation and replacement. Set a retention
+  window long enough to report expired and consumed links. After that
+  window prune udibo_flow_tokens by expires_ms using an application-clock
+  cutoff. That column is a cleanup hint. Enforcement uses the sealed expiry.
+  During offline maintenance remove udibo_flow_pairs rows with no remaining
+  records. Keep those locks in place while writers are active.
