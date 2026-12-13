@@ -39,6 +39,9 @@ public static class RotationContracts
             finally { if (f.Cleanup != null) await f.Cleanup().ConfigureAwait(false); }
         });
         return Array.AsReadOnly<ContractCase>([
+            new ContractCase("[contract:token-rotation/independent-handles-not-covered]",
+                "Not run across independent handles: a refresh token's survival and single rotation across workers is not covered (no openHandle)",
+                "The C# kit opens independent handles and verifies the committed state after disposal."),
             Case("[contract:token-rotation/refuses-rotate-member-family-revoked]",
                 "Refuses to rotate a member of a family revoked before it began",
                 s=>s.RevokeAsync(End.Before)),
