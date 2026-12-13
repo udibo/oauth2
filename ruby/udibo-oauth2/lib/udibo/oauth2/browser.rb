@@ -209,6 +209,16 @@ module Udibo
         value
       end
 
+      # Reseal a replacement under the current key. Prior cookies remain valid until expiry.
+      # @example
+      #   cookies = Udibo::OAuth2::BrowserCookies.new(secret: Udibo::OAuth2::Crypto.random_token)
+      #   tokens = { "access_token" => Udibo::OAuth2::Secret.new("example"), "token_type" => "Bearer" }
+      #   row = {tokens: tokens, created_at: Time.at(0)}
+      #   cookies.update(cookies.create(row), row)
+      def update(_id, row)
+        create(row)
+      end
+
       # Restore a live session with wrapped credentials or return nil.
       # @example
       #   Udibo::OAuth2::BrowserCookies.new(secret: Udibo::OAuth2::Crypto.random_token).read(Udibo::OAuth2::Secret.new("bad"))

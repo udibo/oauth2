@@ -31,3 +31,19 @@ module Udibo::OAuth2::Testing
     def cbor: (untyped) -> String
   end
 end
+
+module Udibo::OAuth2::Testing
+  class BrowserSession
+    @store: Udibo::OAuth2::BrowserCookies | Udibo::OAuth2::_SessionStore
+    @clock: Udibo::OAuth2::Jwt::_Clock
+    @name: String
+    def initialize: (Udibo::OAuth2::Bff) -> void
+    def create: (?tokens: Udibo::OAuth2::parameters, ?user: Udibo::OAuth2::parameters?, ?expires_at: Time?, ?created_at: Time?, ?updated_at: Time?) -> Udibo::OAuth2::Secret
+    def authenticate: (token_store: Udibo::OAuth2::_TokenStore, client: Udibo::OAuth2::_Client, ?user: Udibo::OAuth2::_User?, ?scope: Udibo::OAuth2::Scope?, ?lifetime: Integer, ?claims: Udibo::OAuth2::parameters?) -> Udibo::OAuth2::Secret
+    def read: (Udibo::OAuth2::Secret) -> Udibo::OAuth2::session_row?
+    def expire: (Udibo::OAuth2::Secret, ?at: Time?) -> Udibo::OAuth2::Secret
+    private
+    def key: (Udibo::OAuth2::Secret) -> Udibo::OAuth2::Secret
+    def header: (Udibo::OAuth2::Secret) -> Udibo::OAuth2::Secret
+  end
+end
