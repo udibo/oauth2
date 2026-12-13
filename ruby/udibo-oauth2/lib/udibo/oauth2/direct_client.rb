@@ -13,7 +13,8 @@ module Udibo
       #                                  redirect_uri: "https://app.example/cb")
       def initialize(issuer:, client_id:, redirect_uri: nil, client_secret: nil, token_endpoint_auth_method: nil,
                      endpoints: nil, clock: Clock.new, transport: nil, discovery_cache: nil,
-                     auth_request_storage: nil, timeout: 10,
+                     auth_request_storage: nil, token_storage: MemoryTokenStorage.new, refresh_token_storage: nil,
+                     timeout: 10,
                      allow_private_network: false, allow_insecure_endpoints: false, dpop: false)
         raise ArgumentError, "invalid client id" unless client_id.is_a?(String) && !client_id.empty?
         if client_secret && (!client_secret.is_a?(Secret) || client_secret.expose.empty?)
@@ -41,12 +42,15 @@ module Udibo
         @clock = clock
         @timeout = timeout
         @lock = Mutex.new
-        @pending = auth_request_storage || MemoryAuthRequestStorage.new
+        @pending = auth_request_storage
+        @token_storage = token_storage
+        @refresh_storage = refresh_token_storage
         @tokens = nil
         @expires_at = nil
         @subject = nil
         @proof_key = dpop ? SigningKey.generate : nil
         @nonces = {}
+        restore_session
       end
 
       # Keep all session state out of logs.
@@ -59,9 +63,13 @@ module Udibo
       # Build the browser destination, keeping a single-use state and PKCE verifier.
       # @example
       #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+      #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #     redirect_uri: "https://app.example/cb", endpoints: { "authorization" => "https://issuer.example/authorize" })
       #   client.authorize(scope: "openid read")
       def authorize(scope: nil, extra: {})
+        pending_storage
+        refresh_storage
         redirect = @redirect || raise(ArgumentError, "redirect URI required")
         target = endpoint(url_for("authorization"))
         state = Secret.new(SecureRandom.urlsafe_base64(32))
@@ -84,14 +92,16 @@ module Udibo
         age = extra["max_age"]
         raise ArgumentError, "invalid max_age" if age && !/\A[0-9]{1,16}\z/.match?(age)
 
-        @pending.set(state, { code_verifier: verifier, created_at: @clock.now, nonce: extra["nonce"],
-                              scope: parameters["scope"], max_age: age&.to_i })
+        pending_storage.set(state, { code_verifier: verifier, created_at: @clock.now, nonce: extra["nonce"],
+                                     scope: parameters["scope"], max_age: age&.to_i })
         target.to_s
       end
 
       # Finish the browser callback and return an immutable token set with wrapped credentials.
       # @example
       #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+      #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #                                           redirect_uri: "https://app.example/cb")
       #   begin
       #     client.callback("https://app.example/cb?state=unknown")
@@ -99,6 +109,7 @@ module Udibo
       #     # This session never issued that state.
       #   end
       def callback(url, max_age: nil)
+        refresh_storage
         target = URI.parse(url)
         redirect = @redirect || raise(ArgumentError, "redirect URI required")
         raise ArgumentError, "unexpected redirect" unless url.partition("?").first == redirect.partition("?").first &&
@@ -117,7 +128,7 @@ module Udibo
 
         state = params.fetch("state") { raise ArgumentError, "missing state" }
         @lock.synchronize do
-          pending = @pending.take(Secret.new(state))
+          pending = pending_storage.take(Secret.new(state))
           raise ArgumentError, "invalid authorization state" unless pending && @clock.now < pending.fetch(:created_at) + 600
 
           requires_issuer = metadata["authorization_response_iss_parameter_supported"] == true
@@ -142,6 +153,8 @@ module Udibo
       #   endpoints = { "token" => "https://issuer.example/token", "revocation" => "https://issuer.example/revoke",
       #                 "device_authorization" => "https://issuer.example/device" }
       #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+      #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #                                            endpoints: endpoints, transport: transport)
       #   client.device_poll(device_code: Udibo::OAuth2::Secret.new("example"))
       #   client.refresh
@@ -158,6 +171,8 @@ module Udibo
       #   endpoints = { "token" => "https://issuer.example/token", "revocation" => "https://issuer.example/revoke",
       #                 "device_authorization" => "https://issuer.example/device" }
       #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+      #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #                                            endpoints: endpoints, transport: transport)
       #   client.device_poll(device_code: Udibo::OAuth2::Secret.new("example"))
       #   client.revoke
@@ -180,12 +195,15 @@ module Udibo
       #   endpoints = { "token" => "https://issuer.example/token", "revocation" => "https://issuer.example/revoke",
       #                 "device_authorization" => "https://issuer.example/device" }
       #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+      #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #                                            endpoints: endpoints, transport: transport)
       #   client.device_poll(device_code: Udibo::OAuth2::Secret.new("example"))
       #   client.request(method: "GET", url: "https://api.example/")
       def request(method:, url:, headers: [], body: "")
         endpoint(url)
         @lock.synchronize do
+          refresh_locked(nil) if @tokens && !tokens.key?("access_token")
           deadline = @expires_at
           refresh_locked(nil) if deadline && @clock.now >= deadline
           response = resource(method, url, headers, body)
@@ -209,10 +227,13 @@ module Udibo
       #   endpoints = { "token" => "https://issuer.example/token", "revocation" => "https://issuer.example/revoke",
       #                 "device_authorization" => "https://issuer.example/device" }
       #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+      #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #                                            endpoints: endpoints, transport: transport)
       #   client.device_poll(device_code: Udibo::OAuth2::Secret.new("example"))
       #   client.device_authorize(scope: "read")
       def device_authorize(scope: nil)
+        refresh_storage
         form = { "client_id" => @id }
         form["scope"] = Scope.parse(scope.to_s).to_s if scope
         @lock.synchronize do
@@ -230,10 +251,13 @@ module Udibo
       #   endpoints = { "token" => "https://issuer.example/token", "revocation" => "https://issuer.example/revoke",
       #                 "device_authorization" => "https://issuer.example/device" }
       #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+      #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #                                            endpoints: endpoints, transport: transport)
       #   client.device_poll(device_code: Udibo::OAuth2::Secret.new("example"))
       #   client.device_poll(device_code: Udibo::OAuth2::Secret.new("example"))
       def device_poll(device_code:)
+        refresh_storage
         raise ArgumentError, "device code required" unless device_code.is_a?(Secret) && !device_code.expose.empty?
 
         @lock.synchronize do
@@ -248,9 +272,12 @@ module Udibo
       #   transport = ->(*, **) { Udibo::OAuth2::Response.new(status: 200,
       #     body: '{"access_token":"a","token_type":"Bearer"}') }
       #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+      #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #     endpoints: { "token" => "https://issuer.example/token" }, transport: transport)
       #   client.poll_device_token(device_code: Udibo::OAuth2::Secret.new("example"))
       def poll_device_token(device_code:, interval: 5, expires_at: @clock.now + 1800)
+        refresh_storage
         raise ArgumentError, "invalid deadline" unless expires_at.is_a?(Time)
         raise ArgumentError, "invalid interval" unless interval.is_a?(Integer)
         raise ArgumentError, "device code required" unless device_code.is_a?(Secret) && !device_code.expose.empty?
@@ -281,6 +308,8 @@ module Udibo
       # @example
       #   transport = ->(*, **) { Udibo::OAuth2::Response.new(status: 200, body: '{"active":false}') }
       #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+      #     refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
       #     client_secret: Udibo::OAuth2::Secret.new("example"), transport: transport,
       #     endpoints: { "introspection" => "https://issuer.example/introspect" })
       #   client.introspect(Udibo::OAuth2::Secret.new("token")).fetch("active")
@@ -298,6 +327,47 @@ module Udibo
       end
 
       private
+
+      def pending_storage
+        @pending || raise(ArgumentError, "configure auth_request_storage for browser sign-in")
+      end
+
+      def refresh_storage
+        @refresh_storage || raise(ArgumentError, "configure refresh_token_storage for sign-in")
+      end
+
+      def restore_session
+        bundle = @token_storage.get
+        refresh = @refresh_storage&.get
+        return unless bundle || refresh
+
+        raise ArgumentError, "invalid stored refresh token" if refresh && !(refresh.is_a?(Secret) && !refresh.expose.empty?)
+        if @proof_key || (bundle && bundle.token_type != "Bearer")
+          raise ArgumentError, "cannot restore a session without its original proof key"
+        end
+
+        @expires_at = bundle&.expires_at
+        @subject = bundle&.subject
+        @tokens = { "access_token" => bundle&.access_token, "token_type" => bundle&.token_type,
+                    "scope" => bundle&.scope, "id_token" => bundle&.id_token, "expires_at" => @expires_at&.to_i,
+                    "refresh_token" => refresh }.compact.freeze
+      end
+
+      def persist_session(bundle, refresh)
+        storage = refresh_storage
+        begin
+          refresh ? storage.set(refresh) : storage.clear
+          @token_storage.set(bundle)
+        rescue StandardError
+          @tokens = @subject = @expires_at = nil
+          begin
+            storage.clear
+          ensure
+            @token_storage.clear
+          end
+          raise
+        end
+      end
 
       def tokens
         @tokens || raise(ArgumentError, "no active tokens")
@@ -425,7 +495,12 @@ module Udibo
 
           subject = verified
         end
-        @expires_at = data["expires_in"] && (@clock.now + data["expires_in"])
+        expiry = data["expires_in"] && (@clock.now + data["expires_in"])
+        bundle = TokenBundle.new(access_token: wrapped.fetch("access_token"), token_type: type,
+                                 scope: wrapped["scope"], id_token: wrapped["id_token"], subject: subject,
+                                 expires_at: expiry)
+        persist_session(bundle, wrapped["refresh_token"])
+        @expires_at = bundle.expires_at
         @subject = subject
         result = wrapped.slice("access_token", "token_type", "refresh_token", "id_token", "expires_in", "scope")
         result["expires_at"] = @expires_at.to_i if @expires_at

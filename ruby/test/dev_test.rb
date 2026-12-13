@@ -35,7 +35,9 @@ class DevTest < Minitest::Test
       assert_match(%r{\Ahttp://127\.0\.0\.1:\d+\z}, issuer)
       assert_equal "Development only. Listening on #{issuer}\n", output.string
       sender = OAuth::NetHttpTransport.new(allow_private_network: true)
-      client = OAuth::DirectClient.new(issuer: issuer, client_id: "app", redirect_uri: "http://127.0.0.1:3000/callback",
+      client = OAuth::DirectClient.new(auth_request_storage: OAuth::MemoryAuthRequestStorage.new,
+                                       refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new,
+                                       issuer: issuer, client_id: "app", redirect_uri: "http://127.0.0.1:3000/callback",
                                        transport: sender, allow_insecure_endpoints: true)
       url = client.authorize(scope: "openid profile")
       login = sender.call(OAuth::Request.new(method: "GET", url: url))

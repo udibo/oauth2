@@ -7,15 +7,15 @@ module Udibo
       def begin_login(scope, return_to)
         url = authorize(scope: scope)
         state = URI.decode_www_form(URI.parse(url).query.to_s).to_h.fetch("state")
-        pending = @pending.take(Secret.new(state)) || raise(ArgumentError, "missing login state")
+        pending = pending_storage.take(Secret.new(state)) || raise(ArgumentError, "missing login state")
         [url, state, { "codeVerifier" => pending.fetch(:code_verifier).expose, "createdAt" => milliseconds,
                        "maxAge" => nil, "returnTo" => return_to }]
       end
 
       def complete(url, state, record)
         created = Time.at(Rational(record.fetch("createdAt"), 1000))
-        @pending.set(Secret.new(state), { code_verifier: Secret.new(record.fetch("codeVerifier")),
-                                          created_at: created, max_age: record["maxAge"] })
+        pending_storage.set(Secret.new(state), { code_verifier: Secret.new(record.fetch("codeVerifier")),
+                                                 created_at: created, max_age: record["maxAge"] })
         callback(url)
         @verified || {}
       end

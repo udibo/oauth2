@@ -67,7 +67,12 @@ request or poll_device_token for automatic scheduling. The optional Ruby
 block receives the wait in seconds outside the session mutex so a scheduler
 can advance a manual clock or cancel. A pending poll checks the original
 token snapshot under the mutex before each retry to avoid overwriting a
-newer login. Pluggable token storage remains pending.
+newer login. Provide auth_request_storage and refresh_token_storage explicitly
+for sign-in, as in Rust. Keep one live DirectClient per session. The access
+and refresh stores are loaded at construction and updated under its mutex.
+Separate stores cannot commit atomically across processes. The client clears
+both on a failed write. DPoP sessions cannot resume with a newly generated
+proof key.
 
 ## Resource and authorization servers
 

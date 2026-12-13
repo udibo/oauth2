@@ -6,6 +6,7 @@ target :library do
   library "udibo-http_error"
   library "json"
   library "uri"
+  library "time"
   library "ipaddr"
   library "socket"
   library "net-http"

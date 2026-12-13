@@ -120,7 +120,9 @@ module Udibo
       private
 
       def new_client
-        BrowserClient.new(issuer: @issuer, client_id: @client_id, **@settings)
+        BrowserClient.new(auth_request_storage: MemoryAuthRequestStorage.new,
+                          refresh_token_storage: MemoryRefreshTokenStorage.new,
+                          issuer: @issuer, client_id: @client_id, **@settings)
       end
 
       def invalid
