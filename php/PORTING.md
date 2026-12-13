@@ -83,3 +83,17 @@ of the runtime used in CI. A milestone closes only after its checks run.
   Custom user directories must keep their subjects disjoint from client IDs.
   Store high-entropy client secrets as SHA-256 digests and user passwords
   as Argon2id hashes. A public client has no issued credential.
+- Rules 5, 13, 14 and 20. RefreshToken composes a Token so access-only
+  callers never receive a refresh credential. A refresh lookup cannot
+  reconstruct the original access secret from its digest. Its empty Secret
+  cannot authenticate. Both stores persist StoredToken snapshots with
+  SHA-256 credential digests, then resolve current principals on reads.
+  Replay grace accepts fractional seconds and compares milliseconds.
+- Rule 26. Install schema/tokens.sql once. Give each PDO token store a
+  dedicated exception-mode connection. The family lock, parent claim and
+  successor insert share a transaction. SQLite serializes writers. Other
+  engines can abort a transaction on conflicting lock orders, so the
+  adapter retries serialization conflicts up to three times. A spent
+  parent retains its family for later code replay, including when the
+  successor introduced the family. Use DurableTokenStoreContract with
+  independent handles and an insert fault fixture for persistent stores.

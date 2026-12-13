@@ -6,16 +6,43 @@ use Udibo\OAuth2\Store\PdoWindowStore;
 use Udibo\OAuth2\Testing\ManualClock;
 
 require __DIR__ . '/../vendor/autoload.php';
+ini_set('display_errors', 'stderr');
 
-[$dsn, $key, $expiry, $window, $now] = json_decode(fgets(STDIN), flags: JSON_THROW_ON_ERROR);
+[$dsn, $key, $expiry, $window, $now, $index] = json_decode(fgets(STDIN), flags: JSON_THROW_ON_ERROR);
 $pdo = new PDO($dsn, getenv('WINDOW_DB_USER') ?: null, getenv('WINDOW_DB_PASSWORD') ?: null);
 $clock = new ManualClock(new DateTimeImmutable('@123'));
 $store = $expiry === 'challenge' ? new Udibo\OAuth2\Store\PdoPasskeyChallengeStore($pdo, $clock) : new PdoWindowStore($pdo, $clock);
+if (in_array($expiry, ['revoke', 'rotate', 'compete'], true)) {
+    $users = new Udibo\OAuth2\Store\PdoUserService($pdo);
+    $clients = new Udibo\OAuth2\Store\PdoClientService($pdo, $users);
+    $tokens = new Udibo\OAuth2\Store\PdoTokenStore($pdo, $clients, $users, $clock);
+    $parent = $tokens->getRefreshToken($key) ?? throw new RuntimeException('Missing parent');
+    $name = $expiry === 'compete' ? 'successor' : "next-$index";
+    $next = new Udibo\OAuth2\RefreshToken(
+        new Udibo\OAuth2\Token(new Udibo\OAuth2\Secret($name), $parent->token->client, $parent->token->user),
+        new Udibo\OAuth2\Secret('r-' . $name),
+        $parent->refreshTokenExpiresAt,
+        $parent->familyId,
+        $parent->familyCreatedAt,
+    );
+}
 echo "ready\n";
 if (fgets(STDIN) !== "go\n") {
     throw new RuntimeException('Barrier closed');
 }
-if ($expiry === 'challenge') {
+if ($expiry === 'compete' && $index === 1) {
+    $result = match ($window) {
+        'family' => $tokens->revokeFamily('family'),
+        'user' => $tokens->revokeByUser('ut-1'),
+        'code' => $tokens->revokeCode('code'),
+        'revoke' => $tokens->revoke($key, Udibo\OAuth2\TokenTypeHint::RefreshToken)
+            || ($tokens->getRevokedRefreshToken($key)?->rotatedAt !== null && $tokens->revokeFamily('family')),
+    };
+} elseif ($expiry === 'revoke') {
+    $result = $tokens->revoke($key, Udibo\OAuth2\TokenTypeHint::RefreshToken);
+} elseif ($expiry === 'rotate' || $expiry === 'compete') {
+    $result = $tokens->rotate($parent, $next) !== null;
+} elseif ($expiry === 'challenge') {
     $row = $store->take($key);
     $result = $row === null ? null : ['expiresAt' => $row->expiresAt->format(DATE_ATOM)] + (array) $row;
 } else {

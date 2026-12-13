@@ -12,14 +12,100 @@ use Udibo\OAuth2\Testing\Contract\{DpopReplayStoreContract, RateLimitStoreContra
 use Udibo\OAuth2\Testing\ManualClock;
 
 require_once __DIR__ . '/DirectoryFixtures.php';
+require_once __DIR__ . '/TokenFixtures.php';
 
 final class PdoStoreTest extends TestCase
 {
     use DirectoryFixtures;
+    use TokenFixtures;
+    use Udibo\OAuth2\Testing\Contract\DurableTokenStoreContract;
 
     use PasskeyChallengeStoreContract;
     use DpopReplayStoreContract;
     use RateLimitStoreContract;
+
+    protected function rejectSuccessorInsert(): void
+    {
+        // The successor has the same owner as the spent parent. This constraint
+        // fails the insert after the claim, without requiring trigger privileges.
+        $this->connection()->exec('CREATE UNIQUE INDEX reject_next ON udibo_tokens (user_key)');
+    }
+
+    protected function tokens(): Udibo\OAuth2\Store\PdoTokenStore
+    {
+        return new Udibo\OAuth2\Store\PdoTokenStore($this->connection(), $this->clients(), $this->users(), $this->clock);
+    }
+
+    protected function raceRevocations(#[SensitiveParameter] string $value, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $value, 'revoke', null, null]);
+    }
+
+    protected function raceRotations(#[SensitiveParameter] string $value, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $value, 'rotate', null, null]);
+    }
+
+    protected function raceRevocationWithRotation(string $operation): void
+    {
+        $this->race(2, [$this->dsn, 'r-a', 'compete', $operation, null]);
+    }
+
+    public function testRejectedTransactionTrace(): void
+    {
+        $db = $this->connection();
+        $store = new Udibo\OAuth2\Store\PdoTokenStore($db, $this->clients(), $this->users(), $this->clock);
+        $db->beginTransaction();
+        $old = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $store->revoke('private-test-value', Udibo\OAuth2\TokenTypeHint::AccessToken);
+        } catch (LogicException $exception) {
+            self::assertStringNotContainsString('private-test-value', print_r($exception->getTrace(), true));
+            return;
+        } finally {
+            ini_set('zend.exception_ignore_args', $old);
+            $db->rollBack();
+        }
+        self::fail('Expected transaction guard');
+    }
+
+    public function testInconsistentTokenRows(): void
+    {
+        $db = $this->connection();
+        $parent = $this->startFamily('code');
+        $original = json_decode($db->query('SELECT payload FROM udibo_tokens')->fetchColumn(), flags: JSON_THROW_ON_ERROR);
+        $write = $db->prepare('UPDATE udibo_tokens SET payload = ?');
+        foreach (['accessHash' => hash('sha256', 'unrelated'), 'clientId' => null, 'userId' => 3, 'accessExpiry' => 'bad', 'familyId' => 'foreign', 'codeHash' => null, 'context' => (object) ['amr' => [false]]] as $key => $value) {
+            $data = clone $original;
+            $data->$key = $value;
+            $write->execute([json_encode($data, JSON_THROW_ON_ERROR)]);
+            $this->reject(fn() => $this->tokens()->rotate($parent, $this->pairFixture('b')), UnexpectedValueException::class);
+        }
+        unset($original->confirmation);
+        $write->execute([json_encode($original, JSON_THROW_ON_ERROR)]);
+        $this->reject(fn() => $this->tokens()->getToken('a'), UnexpectedValueException::class);
+        $write->execute(['[]']);
+        $this->reject(fn() => $this->tokens()->getToken('a'), UnexpectedValueException::class);
+    }
+
+    public function testSqliteTokenRollback(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/tokens.sql'));
+        $store = new Udibo\OAuth2\Store\PdoTokenStore($db, $this->clients(), $this->users(), $this->clock);
+        $parent = $store->saveRefreshToken($this->pairFixture());
+        $db->exec('CREATE TRIGGER fail BEFORE INSERT ON udibo_tokens BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->rotate($parent, $this->pairFixture('b')), RuntimeException::class);
+        self::assertNotNull($store->getRefreshToken('r-a'));
+        self::assertNull($store->getRevokedRefreshToken('r-a'));
+        self::assertNull($store->getRefreshToken('r-b'));
+        $db->exec('DROP TRIGGER fail');
+        $db->exec('CREATE TRIGGER fail BEFORE UPDATE ON udibo_tokens BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->revoke('a', Udibo\OAuth2\TokenTypeHint::AccessToken), RuntimeException::class);
+        $db->exec('DROP TRIGGER fail');
+        $db->exec('CREATE TRIGGER fail BEFORE UPDATE ON udibo_families BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->revokeFamily('family'), RuntimeException::class);
+    }
 
     protected function users(): Udibo\OAuth2\Store\PdoUserService
     {
@@ -116,6 +202,25 @@ final class PdoStoreTest extends TestCase
             $name = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_database()';
             self::assertSame('udibo_php_contract_test', $connection->query("SELECT $name")->fetchColumn());
         }
+        $schema = file_get_contents(__DIR__ . '/../schema/tokens.sql');
+        if ($this->file === null) {
+            $schemaName = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_schema()';
+            $exists = $connection->query("SELECT 1 FROM information_schema.tables WHERE table_schema = $schemaName AND table_name = 'udibo_tokens'")->fetchColumn();
+            if ($exists === false) {
+                $connection->exec($schema);
+            }
+            if ($connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                if ($connection->query("SHOW INDEX FROM udibo_tokens WHERE Key_name = 'reject_next'")->fetchColumn() !== false) {
+                    $connection->exec('DROP INDEX reject_next ON udibo_tokens');
+                }
+            } else {
+                $connection->exec('DROP INDEX IF EXISTS reject_next');
+            }
+            $connection->exec('DELETE FROM udibo_tokens');
+            $connection->exec('DELETE FROM udibo_families');
+        } else {
+            $connection->exec($schema);
+        }
         $connection->exec(file_get_contents(__DIR__ . '/../schema/principals.sql'));
         $connection->exec(file_get_contents(__DIR__ . '/../schema/windows.sql'));
         $connection->exec(file_get_contents(__DIR__ . '/../schema/challenges.sql'));
@@ -174,7 +279,7 @@ final class PdoStoreTest extends TestCase
                 self::assertIsResource($child);
                 $children[] = [$child, ...$pipes];
                 stream_set_timeout($pipes[1], 30);
-                fwrite($pipes[0], json_encode($input, JSON_THROW_ON_ERROR) . "\n");
+                fwrite($pipes[0], json_encode([...$input, $i], JSON_THROW_ON_ERROR) . "\n");
             }
             foreach ($children as [, , $output]) {
                 self::assertSame("ready\n", fgets($output));

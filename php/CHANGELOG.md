@@ -7,3 +7,4 @@
 - Add memory and PDO replay, rate-limit and passkey challenge stores with PHPUnit contract traits.
 - Add client registration, token requests, token policy and opaque credential generation.
 - Add client and user service contracts and reference memory and PDO directories.
+- Add memory and PDO access and refresh token stores with atomic rotation and family revocation.
