@@ -1808,3 +1808,15 @@ Udibo.OAuth2.ExchangeResult.ReplacesSession.get -> Udibo.OAuth2.Secret?
 Udibo.OAuth2.ExchangeResult.ReturnTo.get -> string?
 Udibo.OAuth2.ExchangeResult.ScopeForwarded.get -> bool?
 Udibo.OAuth2.ExchangeResult.Tokens.get -> Udibo.OAuth2.TokenBundle!
+Udibo.OAuth2.ClientAuthorizationHeaders
+Udibo.OAuth2.ClientAuthorizationHeaders.Authorization.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.ClientAuthorizationHeaders.DPoP.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.ClientSessionState
+Udibo.OAuth2.ClientSessionState.IsAuthenticated.get -> bool
+Udibo.OAuth2.ClientSessionState.SessionExpiresIn.get -> long?
+Udibo.OAuth2.ClientSessionState.User.get -> System.Text.Json.JsonElement?
+Udibo.OAuth2.DirectClient.GetAccessTokenAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.DirectClient.GetAuthorizationHeadersAsync(System.Net.Http.HttpMethod! method, System.Uri! uri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.ClientAuthorizationHeaders!>!
+Udibo.OAuth2.DirectClient.GetSessionAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.ClientSessionState!>!
+Udibo.OAuth2.DirectClient.GetUserAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Text.Json.JsonElement?>!
+Udibo.OAuth2.DirectClient.RenewSessionAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.ClientSessionState!>!

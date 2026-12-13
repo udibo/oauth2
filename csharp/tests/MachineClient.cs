@@ -65,6 +65,10 @@ public sealed class MachineClient
         });
         var events = new List<ClientEventArgs>();
         client.SessionChanged += (_, evt) => events.Add(evt);
+        var previous = new TokenBundle(new("prior"), TokenScheme.Bearer);
+        await storage.SetAsync(previous, ct);
+        var held = new Secret("prior-refresh");
+        await refresh.SetAsync(held, ct);
         var login = await client.LoginAsync(new() { ReturnTo = "/posts" }, ct);
         using var approval = await http.GetAsync(login.Url, ct);
         var redirect = approval.Headers.Location!;
@@ -77,8 +81,8 @@ public sealed class MachineClient
         await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.ExchangeAuthorizationCodeAsync(code, login.State, ct));
         var next = await client.ExchangeRefreshTokenAsync(result.RefreshToken, result.Tokens.IdToken, ct);
         Assert.False(next.Tokens.AccessToken.Matches(result.Tokens.AccessToken));
-        Assert.Null(await storage.GetAsync(ct));
-        Assert.Null(await refresh.GetAsync(ct));
+        Assert.Same(previous, await storage.GetAsync(ct));
+        Assert.Same(held, await refresh.GetAsync(ct));
         Assert.Empty(events);
         await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.ExchangeRefreshTokenAsync(new(""), cancellationToken: ct));
         await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.ExchangeAuthorizationCodeAsync(new(""), login.State, ct));
