@@ -184,7 +184,7 @@ final readonly class DirectClient
             throw new \LogicException('Browser login requires a redirect URI and pending request storage');
         }
         self::validateExtras($extra);
-        $maxAge = isset($extra['max_age']) ? Text::nonNegativeInteger($extra['max_age']) ?? throw new \InvalidArgumentException('Invalid max_age') : null;
+        $age = $extra['max_age'] ?? null;
         $url = $this->endpoint('authorization_endpoint');
         [$base,$query] = explode('?', $url, 2) + [1 => ''];
         $state = Pkce::generateVerifier($this->random);
@@ -192,9 +192,16 @@ final readonly class DirectClient
         $pairs = [];
         foreach (Text::form($query) as [$key,$value]) {
             if (!in_array(strtolower($key), self::OWNED, true) && !array_key_exists($key, $extra)) {
+                if ($key === 'max_age') {
+                    if ($age !== null) {
+                        throw new \InvalidArgumentException('Repeated max_age');
+                    }
+                    $age = $value;
+                }
                 $pairs[] = urlencode($key) . '=' . urlencode($value);
             }
         }
+        $maxAge = $age === null || $age === '' ? null : Text::nonNegativeInteger($age) ?? throw new \InvalidArgumentException('Invalid max_age');
         $params = ['response_type' => 'code','client_id' => $this->clientId,'redirect_uri' => $this->redirectUri,
             'state' => $state->expose(),'code_challenge' => Pkce::challenge($verifier),'code_challenge_method' => 'S256'];
         $text = $scope === null ? null : (string) $scope;
@@ -216,7 +223,7 @@ final readonly class DirectClient
                 $claims = json_decode(\Udibo\OAuth2\Crypto\Jwk::decode(explode('.', $tokens->idToken->expose())[1]), flags: JSON_THROW_ON_ERROR);
                 $problem = IdTokenVerifier::ageError($claims instanceof \stdClass ? $claims->auth_time ?? null : null, $exchange->maxAge, $this->clock->now()->getTimestamp());
                 if ($problem !== null) {
-                    throw new OAuth2Error(ErrorCode::LoginRequired, $problem);
+                    throw OAuth2Error::upstream(ErrorCode::LoginRequired, $problem);
                 }
             }
         } catch (\Throwable $error) {

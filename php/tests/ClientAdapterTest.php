@@ -381,6 +381,12 @@ final class ClientAdapterTest extends TestCase
             $this->refused(fn() => new DirectClient($this->http, $this->clock, null, $issuer, 'rp', null, idTokenAlgorithms: $invalid));
         }
         $this->refused(fn() => $client->login(extra: ['max_age' => '-1']));
+        $configured = fn(string $query) => new DirectClient($this->http, $this->clock, $storage, $issuer, 'rp', 'https://rp.test/login', endpoints: ['authorization' => 'https://as.test/auth?' . $query]);
+        $this->refused(fn() => $configured('max_age=1&max_age=2')->login());
+        foreach ([[[],60], [['max_age' => ''],null], [['max_age' => '0'],0]] as [$extra,$expected]) {
+            $start = $configured('max_age=60')->login(extra: $extra);
+            self::assertSame($expected, $storage->get($start->state->expose())->maxAge);
+        }
         $key = SigningKey::generate();
         $claims = (object) ['iss' => $issuer,'aud' => 'rp','iat' => 980,'exp' => 1500,'sub' => 'user','auth_time' => 800];
         $this->transport->method('sendRequest')->willReturnCallback(static function ($request) use ($key, $claims) {
@@ -398,6 +404,8 @@ final class ClientAdapterTest extends TestCase
             } catch (OAuth2Error $e) {
                 self::assertSame(60, $age);
                 self::assertSame('login_required', $e->error->value);
+                self::assertTrue($e->upstream);
+                self::assertSame('server_error', OAuth2Error::atBoundary($e)->error->value);
             }
         }
     }
