@@ -13,3 +13,5 @@
 - Add device authorization decisions, polling and single-use exchange by the presented device code.
 - Add atomic account lockout stores, the reservation policy and the identity lockout harness.
 - Add email code storage with atomic attempt counters and retirement of earlier deliveries.
+- Add MFA stores with encrypted PDO records and atomic enrollment, replay and recovery claims.
+- Add memory and PDO passkey stores with global credential uniqueness and atomic counter updates.
