@@ -20,6 +20,8 @@ public sealed partial class DirectClient
     private readonly Lock gate = new();
     private readonly Dictionary<string, TaskCompletionSource<AuthorizationCallbackResult>> callbacks = new(StringComparer.Ordinal);
     private long version;
+    private long started;
+    private long committed;
     private Task lastWrite = Task.CompletedTask;
     private (Uri Address, IssuerKeyCache Cache)? keys;
     private (Uri Address, TokenEndpointClient Client)? tokenEndpoint;
@@ -60,7 +62,7 @@ public sealed partial class DirectClient
             if (callbacks.Count >= 128) throw new UpstreamOAuth2Exception(ErrorCode.TemporarilyUnavailable, "Too many concurrent callbacks.", null, null);
             completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             callbacks.Add(fingerprint, completion);
-            current = Interlocked.Increment(ref version);
+            current = Interlocked.Increment(ref started);
         }
         _ = CompleteAsync(fields, fingerprint, completion, current);
         return completion.Task.WaitAsync(cancellationToken);
@@ -82,7 +84,7 @@ public sealed partial class DirectClient
                 fields.GetValueOrDefault("state") is not { Length: > 0 } state) throw InvalidResponse();
             var request = await pending.TakeAsync(RequestKey(state), CancellationToken.None).ConfigureAwait(false);
             if (request == null || !request.IsLive(options.Clock) || !Pkce.IsValidVerifier(request.CodeVerifier.Expose()) ||
-                current != Volatile.Read(ref version)) throw InvalidSession();
+                current <= Volatile.Read(ref committed)) throw InvalidSession();
             if (error != null)
             {
                 try { throw new UpstreamOAuth2Exception(ErrorCode.Parse(error), "The authorization request was refused.", null, null); }
@@ -148,7 +150,9 @@ public sealed partial class DirectClient
             if (keys?.Address.OriginalString != address.OriginalString) keys = (address, new(transport, address, options.Clock));
             cache = keys.Value.Cache;
         }
-        var set = await cache.GetAsync(header, cancellationToken).ConfigureAwait(false);
+        JsonElement set;
+        try { set = await cache.GetAsync(header, cancellationToken).ConfigureAwait(false); }
+        catch (UpstreamOAuth2Exception) { throw EndpointHttp.Invalid("ID token verification keys are unavailable."); }
         var validation = new IdTokenValidation(metadata?.GetProperty("issuer").GetString() ?? options.Issuer.OriginalString, options.ClientId, options.Clock);
         var claims = validation.Verify(identity, set, allowed, original: original);
         if (maxAge.HasValue)
@@ -160,9 +164,36 @@ public sealed partial class DirectClient
         return result;
     }
 
-    private async Task<TokenBundle> SaveAsync(long current, PendingTokens result, bool preserveRefresh, CancellationToken cancellationToken)
+    private Task<TokenBundle> SaveAsync(long current, PendingTokens result, bool preserveRefresh, CancellationToken cancellationToken)
     {
         var bundle = new TokenBundle(result.Access, result.Scheme) { IdToken = result.Identity, Scope = result.Scope, AccessTokenExpiresAt = result.Expiry };
+        return SerializeAsync(async () =>
+        {
+            if (preserveRefresh ? current != Volatile.Read(ref version) : current <= Volatile.Read(ref committed)) throw InvalidSession();
+            try
+            {
+                if (!preserveRefresh) await refresh.ClearAsync(CancellationToken.None).ConfigureAwait(false);
+                await tokens.SetAsync(bundle, CancellationToken.None).ConfigureAwait(false);
+                if (result.Refresh is { } next) await refresh.SetAsync(next, CancellationToken.None).ConfigureAwait(false);
+                if (!preserveRefresh)
+                {
+                    Volatile.Write(ref committed, current);
+                    Interlocked.Increment(ref version);
+                }
+                return bundle;
+            }
+            catch
+            {
+                Interlocked.Increment(ref version);
+                try { await tokens.ClearAsync(CancellationToken.None).ConfigureAwait(false); }
+                finally { await refresh.ClearAsync(CancellationToken.None).ConfigureAwait(false); }
+                throw;
+            }
+        }, cancellationToken);
+    }
+
+    private async Task<T> SerializeAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken)
+    {
         Task previous;
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (gate) { previous = lastWrite; lastWrite = done.Task; }
@@ -170,21 +201,7 @@ public sealed partial class DirectClient
         {
             await previous.ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
-            if (current != Volatile.Read(ref version)) throw InvalidSession();
-            try
-            {
-                if (!preserveRefresh) await refresh.ClearAsync(CancellationToken.None).ConfigureAwait(false);
-                await tokens.SetAsync(bundle, CancellationToken.None).ConfigureAwait(false);
-                if (result.Refresh is { } next) await refresh.SetAsync(next, CancellationToken.None).ConfigureAwait(false);
-                if (current != Volatile.Read(ref version)) throw InvalidSession();
-                return bundle;
-            }
-            catch
-            {
-                try { await tokens.ClearAsync(CancellationToken.None).ConfigureAwait(false); }
-                finally { await refresh.ClearAsync(CancellationToken.None).ConfigureAwait(false); }
-                throw;
-            }
+            return await operation().ConfigureAwait(false);
         }
         finally { done.SetResult(); }
     }

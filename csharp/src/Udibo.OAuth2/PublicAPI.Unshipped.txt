@@ -758,3 +758,4 @@ Udibo.OAuth2.AuthorizationCallbackResult
 Udibo.OAuth2.AuthorizationCallbackResult.ReturnTo.get -> string?
 Udibo.OAuth2.AuthorizationCallbackResult.Tokens.get -> Udibo.OAuth2.TokenBundle!
 Udibo.OAuth2.DirectClient.HandleAuthorizationCallbackAsync(System.Uri! callback, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationCallbackResult!>!
+Udibo.OAuth2.DirectClient.RefreshAsync(Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenBundle!>!
