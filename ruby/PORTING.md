@@ -385,3 +385,10 @@ the user ID. Only the literal true counts as reauthentication. The
 conformance fixture supplies its default sign-in time using its manual
 clock, as the TypeScript harness does. Production requires a recorded
 time whenever the client requests max_age.
+
+### Consent
+
+An application can supply a separate consent callable or include the
+approval in its login record. Explicit consent sees the scope after token
+policy and can only narrow it. Both callbacks may return a Response to
+pause for interaction. The same callbacks serve Rack and Rails.

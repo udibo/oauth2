@@ -178,8 +178,13 @@ class ServerHarness
       authorization_code: grants.include?("authorization_code"), refresh_token: grants.include?("refresh_token"),
       require_pkce: options.fetch("require_pkce", true),
       login: lambda { |_client, _params|
-        @login.merge("auth_time" => @login["auth_time"] || @clock.now.to_i,
-                     "approve" => @login["approve"] || "requested")
+        @login.merge("auth_time" => @login["auth_time"] || @clock.now.to_i)
+      },
+      consent: lambda { |**|
+        approval = @login.fetch("approve", "requested")
+        next OAuth::Scope.new(approval) if approval.is_a?(Array)
+
+        approval == "requested" ? :approve : :deny
       },
       logout: -> { @login = {} }, claims: method(:claims),
       can_introspect: lambda { |_client, _token|

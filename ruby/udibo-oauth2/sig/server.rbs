@@ -62,7 +62,7 @@ module Udibo::OAuth2
     private
     def redirect: (String, parameters) -> Response
     def authorize: (parameters) -> Response
-    def authorize_user: (_RegisteredClient, parameters) -> AuthorizationCode
+    def authorize_user: (_RegisteredClient, parameters) -> (AuthorizationCode | Response)
     def validate_actor: (untyped) -> void
     def verify_code: (_RegisteredClient, parameters) -> AuthorizationCode
     def replay_code: (_RegisteredClient, String, String?) -> void
@@ -83,6 +83,9 @@ module Udibo::OAuth2
   end
 
   class AuthorizationServer
+    type consent = ^(client: _RegisteredClient, scope: Scope?, user: _User, authentication: AuthenticationRequest, resource: String?, actor: parameters?) -> (:approve | :deny | Scope | Response)
+    @consent: consent?
+    def accept_scope: (client: _Client, scope: Scope?, ?user: _User?) -> Scope?
     @base_path: String
     @issuer: String
     @clock: Jwt::_Clock
@@ -98,7 +101,7 @@ module Udibo::OAuth2
     @access_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?
     @dpop: DpopVerifier?
     @pkce: bool
-    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?login: (^(_RegisteredClient, parameters) -> parameters?)?, ?logout: (^() -> void)?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: (_TokenGenerator | JwtTokenGenerator)?, ?access_token_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?, ?signing_keys: Array[SigningKey] | _SigningKeyProvider, ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: (^(_RegisteredClient, Token) -> bool)?, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?claims: (^(_User, Scope) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
+    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?consent: consent?, ?login: (^(_RegisteredClient, parameters) -> (parameters | Response | nil))?, ?logout: (^() -> void)?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: (_TokenGenerator | JwtTokenGenerator)?, ?access_token_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?, ?signing_keys: Array[SigningKey] | _SigningKeyProvider, ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: (^(_RegisteredClient, Token) -> bool)?, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?claims: (^(_User, Scope) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
     def call: (Request) -> Response
     private
     def reject!: (String, ?StandardError?) -> bot
