@@ -768,17 +768,17 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `runTokenPolicyContractTests` | Testing.Contracts.IssuanceContracts.Policies |
 | `@udibo/oauth2/testing/contract` | `TokenGeneratorContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenPolicyContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runTokenExchangeContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenExchangeContractOptions` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTokenExchangeContractTests` | Testing.Contracts.TokenContracts.Exchanges |
+| `@udibo/oauth2/testing/contract` | `TokenExchangeContractOptions` | Testing.Contracts.BindingFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `DpopReplayStoreContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `DpopTokenStorageContractOptions` | Pending |
+| `@udibo/oauth2/testing/contract` | `DpopTokenStorageContractOptions` | Testing.Contracts.BindingFixture<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `runDpopReplayStoreContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | Testing.Contracts.TokenContracts.SenderBindings |
 | `@udibo/oauth2/testing/contract` | `RotationTokenStore` | Pending |
-| `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | Testing.Contracts.RotationContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `TokenRotationBarriers` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | Pending |
+| `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | Testing.Contracts.RotationFixture<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | Testing.Contracts.RotationHandle<TClient, TUser> |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeBarriers` | Pending |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | Pending |
