@@ -32,12 +32,17 @@ public sealed class BasicAuth
     }
 
     /// <summary>Reads a Basic header or returns null when its syntax is invalid.</summary>
-    public static BasicAuth? ParseOrNull(string? authorization)
+    public static BasicAuth? ParseOrNull(string? authorization) => ParseOrNull(authorization, out _);
+
+    internal static BasicAuth? ParseOrNull(string? authorization, out string failure)
     {
+        failure = "unsupported authorization header";
         var header = authorization?.Trim(' ');
         if (header is null || !header.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)) return null;
         var text = header[6..].TrimStart(' ');
-        if (text.Any(char.IsWhiteSpace)) return null;
+        var unpadded = text.TrimEnd('=');
+        if (unpadded.Length == 0 || unpadded.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-' or '.' or '~' or '+' or '/'))) return null;
+        failure = "authorization header is not correctly encoded";
         if (!text.EndsWith('=') && text.Length % 4 is 2 or 3) text += new string('=', 4 - text.Length % 4);
         // Basic alone uses forgiving base64. .NET 11 rejects nonzero unused bits.
         if (text.EndsWith('='))
@@ -54,9 +59,11 @@ public sealed class BasicAuth
         string decoded;
         try { decoded = Encoding.Latin1.GetString(Convert.FromBase64String(text)); }
         catch (FormatException) { return null; }
+        failure = "authorization header is malformed";
         int colon = decoded.IndexOf(':', StringComparison.Ordinal);
         if (colon <= 0 || decoded.AsSpan(colon + 1).ContainsAny('\r', '\n')) return null;
         string password = Decode(decoded[(colon + 1)..]);
+        failure = "client authentication failed";
         if (password == Secret.Placeholder) return null;
         return new(Decode(decoded[..colon]), new Secret(password));
     }
