@@ -384,9 +384,9 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `VerifySignInCodeResult` | Pending |
 | `@udibo/oauth2/identity` | `EmailOtpService` | Pending |
 | `@udibo/oauth2/identity` | `EmailOtpServiceOptions` | Pending |
-| `@udibo/oauth2/identity` | `MemoryOtpStore` | Pending |
-| `@udibo/oauth2/identity` | `OtpRecord` | Pending |
-| `@udibo/oauth2/identity` | `OtpStore` | Pending |
+| `@udibo/oauth2/identity` | `MemoryOtpStore` | `Store\MemoryOtpStore` |
+| `@udibo/oauth2/identity` | `OtpRecord` | `Store\OtpRecord` |
+| `@udibo/oauth2/identity` | `OtpStore` | `Store\OtpStoreInterface` |
 | `@udibo/oauth2/identity` | `RequestedOtp` | Pending |
 | `@udibo/oauth2/identity` | `RequestOtpOptions` | Pending |
 | `@udibo/oauth2/identity` | `VerifyOtpOptions` | Pending |
@@ -803,7 +803,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing/contract` | `runTokenFlowStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `TokenFlowStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `OtpStoreContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runOtpStoreContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runOtpStoreContractTests` | `Testing\Contract\OtpStoreContract` |
 | `@udibo/oauth2/testing/contract` | `RateLimitStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runRateLimitStoreContractTests` | `Testing\Contract\RateLimitStoreContract` |
 | `@udibo/oauth2/testing/contract` | `LockoutStoreContractOptions` | Pending |

@@ -143,3 +143,11 @@ of the runtime used in CI. A milestone closes only after its checks run.
   needs the password sign-in implementation. The SQLite harness snapshots
   only the test fixture inside its private database. It never accepts a
   serialized fixture from the request body.
+- Rules 14 and 20. The OTP store supports overlapping deliveries. It orders
+  records by creation time and then insertion order. A successful claim
+  retires active codes for the pair through that creation time. Use
+  schema/otp.sql for the PDO store. Code hashes are wrapped in Secret
+  because the input space of a numeric code is small. A record ID must
+  be unique. Both stores reject accidental reuse and keep inactive records
+  for overlapping attempt counters. Applications should remove old records
+  after no verification request can still refer to them.

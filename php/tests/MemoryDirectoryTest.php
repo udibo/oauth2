@@ -22,6 +22,8 @@ final class MemoryDirectoryTest extends TestCase
 
     use Udibo\OAuth2\Testing\Contract\LockoutStoreContract;
 
+    use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
+
     protected function raceDecisions(string $action, int $workers): array
     {
         return $this->runFibers($workers, function (int $index) use ($action) {
@@ -213,5 +215,33 @@ final class MemoryDirectoryTest extends TestCase
     protected function raceLockouts(string $action, DateTimeImmutable $now): array
     {
         return $this->runFibers(8, fn(int $index) => lockoutWorker($this->lockouts(), $action, $index, $now));
+    }
+
+    private Udibo\OAuth2\Store\MemoryOtpStore $otpStore;
+
+    protected function otps(): Udibo\OAuth2\Store\OtpStoreInterface
+    {
+        return $this->otpStore ??= new Udibo\OAuth2\Store\MemoryOtpStore();
+    }
+
+    protected function raceOtps(string $id, string $operation): array
+    {
+        return $this->runFibers(8, fn() => $operation === 'consume' ? $this->otps()->consume($id) : $this->otps()->recordAttempt($id));
+    }
+
+    public function testOtpDigestRedaction(): void
+    {
+        $record = $this->delivery('private');
+        foreach ([json_encode($record), print_r($record, true), serialize($record)] as $output) {
+            self::assertStringNotContainsString('digest-private', $output);
+        }
+        $this->expectException(RuntimeException::class);
+        $this->delivery('private');
+    }
+
+    public function testInvalidOtpRecord(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->delivery('');
     }
 }
