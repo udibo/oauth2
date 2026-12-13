@@ -287,3 +287,13 @@ scenarios:
           headers: { dpop: "${dpop}" }
           form: { grant_type: refresh_token, client_id: spa, refresh_token: "${refresh}" }
         expect: { status: 200, json: { token_type: { $regex: "^(?i:dpop)$" } } }
+
+  - id: dpop.token.unsupported-scope-first
+    title: An unsupported scope is rejected before parsing a malformed proof
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: malformed }
+          form: { grant_type: client_credentials, scope: not-granted }
+        expect: { status: 400, json: { error: invalid_scope } }
