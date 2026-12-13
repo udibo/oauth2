@@ -20,6 +20,7 @@ public sealed class DiscoveryCases
             }, shared)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + (shared ? " shared" : " private"));
         }
         foreach (var single in new[] { false, true }) foreach (var test in OtpContracts.Cases(_ => Task.FromResult(new OtpFixture(new Identity.MemoryOtpStore(single), new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1)))), single)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + (single ? " single" : " multiple"));
+        foreach (var test in MfaContracts.Cases(_ => Task.FromResult(new MfaFixture(new Identity.MemoryMfaStore())))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in TokenFlowContracts.Cases(_ => Task.FromResult(new TokenFlowFixture(new Identity.MemoryTokenFlowStore(), new ManualClock(DateTimeOffset.UnixEpoch.AddDays(1)))))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in IdentitySessionContracts.Revocation(AccountSessions.CreateAsync).Concat(IdentitySessionContracts.Listing(AccountSessions.CreateAsync))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in IdentityControl.AccountCases()) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);

@@ -56,6 +56,8 @@ mapped.set("MfaStore","Identity.IMfaStore");
 mapped.set("MfaServiceOptions","Identity.MfaOptions");
 mapped.set("MfaTotpOptions","Identity.MfaOptions");
 mapped.set("MfaVerifyOptions","Identity.MfaMethod");
+mapped.set("MfaStoreContractOptions","Testing.Contracts.MfaFixture");
+members.set("runMfaStoreContractTests","Testing.Contracts.MfaContracts.Cases");
 mapped.set("OtpStoreContractOptions","Testing.Contracts.OtpFixture");
 members.set("runOtpStoreContractTests","Testing.Contracts.OtpContracts.Cases");
 mapped.set("TokenFlowStoreContractOptions","Testing.Contracts.TokenFlowFixture");
