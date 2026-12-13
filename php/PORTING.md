@@ -269,3 +269,12 @@ of the runtime used in CI. A milestone closes only after its checks run.
   deadline. Token bodies need a seekable PSR stream for form authentication
   so downstream code sees the original cursor. Use an Authorization header
   with streaming uploads. An invalid header never falls back to a body token.
+
+## Cross-language reports
+
+Run `python3 scripts/cross.py --reports /tmp/php-worker` from php/ and
+repeat with `--sqlite --reports /tmp/php-sqlite` after installing the
+TypeScript and runner dependencies. Both directions use the server
+language's expected-failures ledger. This keeps PHP server issues from
+masking regressions in the PHP client against the TypeScript server.
+Each mode produces a JUnit file named for each server.
