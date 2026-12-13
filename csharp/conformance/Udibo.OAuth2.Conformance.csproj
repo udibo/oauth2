@@ -1,6 +1,7 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup><IsPackable>false</IsPackable></PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../src/Udibo.OAuth2.Testing/Udibo.OAuth2.Testing.csproj"/>
     <ProjectReference Include="../src/Udibo.OAuth2/Udibo.OAuth2.csproj"/>
   </ItemGroup>
 </Project>
