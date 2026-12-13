@@ -96,15 +96,15 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest.new` (String-keyed authorization parameters) |
 | `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `HandleConsentFn` | `Udibo::OAuth2::AuthorizationServer::consent` (Keyword callable shared across adapters) |
-| `@udibo/oauth2/server/authorization` | `ResolvedEndpoints` | Pending |
-| `@udibo/oauth2/server/authorization` | `EndpointKey` | Pending |
-| `@udibo/oauth2/server/authorization` | `BUILT_IN_GRANT_TYPES` | Pending |
-| `@udibo/oauth2/server/authorization` | `isGrantType` | Pending |
-| `@udibo/oauth2/server/authorization` | `ENDPOINT_PATHS` | Pending |
-| `@udibo/oauth2/server/authorization` | `ENDPOINT_METHODS` | Pending |
+| `@udibo/oauth2/server/authorization` | `ResolvedEndpoints` | `Udibo::OAuth2::AuthorizationServer#endpoints` (Frozen absolute URLs) |
+| `@udibo/oauth2/server/authorization` | `EndpointKey` | `Udibo::OAuth2::ENDPOINTS` (Endpoint names, paths and HTTP methods) |
+| `@udibo/oauth2/server/authorization` | `BUILT_IN_GRANT_TYPES` | `Udibo::OAuth2::AuthorizationServer::BUILT_IN_GRANT_TYPES` (Discovery order) |
+| `@udibo/oauth2/server/authorization` | `isGrantType` | `Udibo::OAuth2::GrantType.valid?` (Visible ASCII) |
+| `@udibo/oauth2/server/authorization` | `ENDPOINT_PATHS` | `Udibo::OAuth2::ENDPOINTS` (Endpoint names, paths and HTTP methods) |
+| `@udibo/oauth2/server/authorization` | `ENDPOINT_METHODS` | `Udibo::OAuth2::ENDPOINTS` (Endpoint names, paths and HTTP methods) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServer` | `Udibo::OAuth2::AuthorizationServer` |
-| `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | Pending |
+| `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | `Udibo::OAuth2::AuthorizationServer#local_transport` (Issuer-restricted in-process transport) |
 | `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | `Udibo::OAuth2::AuthorizationServer::authenticated_client` (Registered client and effective method) |
 | `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | `Udibo::OAuth2::AuthorizationServer#authenticate_client` (Read and authenticate an OAuth form request) |
 | `@udibo/oauth2/server/authorization` | `ClientAuthenticationMethod` | `Udibo::OAuth2::DirectClient.new` (Keywords) |
@@ -229,8 +229,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `IsPublicSuffix` | `Udibo::OAuth2::PublicSuffix.public_suffix?` (Predicate) |
 | `@udibo/oauth2/server/authorization` | `RedirectUriPatternRule` | `Udibo::OAuth2::RedirectUri.check_pattern` (Validation result) |
 | `@udibo/oauth2/server/authorization` | `RedirectUriPatternViolation` | `Udibo::OAuth2::RedirectUri.check_pattern` (Validation result) |
-| `@udibo/oauth2/server/resource` | `BEARER_TOKEN` | Pending |
-| `@udibo/oauth2/server/resource` | `DPOP_TOKEN` | Pending |
+| `@udibo/oauth2/server/resource` | `BEARER_TOKEN` | `Udibo::OAuth2::ResourceServer::BEARER_TOKEN` (Authorization field pattern) |
+| `@udibo/oauth2/server/resource` | `DPOP_TOKEN` | `Udibo::OAuth2::ResourceServer::DPOP_TOKEN` (Authorization field pattern) |
 | `@udibo/oauth2/server/resource` | `ResourceServerServices` | `Udibo::OAuth2::ResourceServer.new` (Keywords) |
 | `@udibo/oauth2/server/resource` | `ResourceServerContext` | `Udibo::OAuth2::ResourceServer#authenticate` (Request value) |
 | `@udibo/oauth2/server/resource` | `ResourceServerOptions` | `Udibo::OAuth2::ResourceServer.new` (Keywords) |

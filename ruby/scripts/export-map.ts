@@ -203,6 +203,13 @@ describe("AuthenticationContext AuthenticationOutcome satisfiesAuthenticationReq
 describe("ClientCredentials", "AuthorizationServer::client_credentials", "Client ID, wrapped secret and method");
 describe("AuthenticatedClient", "AuthorizationServer::authenticated_client", "Registered client and effective method");
 describe("authenticateRequestClient", "AuthorizationServer#authenticate_client", "Read and authenticate an OAuth form request");
+describe("ResolvedEndpoints", "AuthorizationServer#endpoints", "Frozen absolute URLs");
+describe("EndpointKey ENDPOINT_PATHS ENDPOINT_METHODS", "ENDPOINTS", "Endpoint names, paths and HTTP methods");
+describe("localAuthServerFetch", "AuthorizationServer#local_transport", "Issuer-restricted in-process transport");
+describe("BUILT_IN_GRANT_TYPES", "AuthorizationServer::BUILT_IN_GRANT_TYPES", "Discovery order");
+describe("isGrantType", "GrantType.valid?", "Visible ASCII");
+describe("BEARER_TOKEN", "ResourceServer::BEARER_TOKEN", "Authorization field pattern");
+describe("DPOP_TOKEN", "ResourceServer::DPOP_TOKEN", "Authorization field pattern");
 describe("acceptScope", "AuthorizationServer#accept_scope", "Policy-filtered scope");
 describe("ScopeDecision", "scope_decision", "RBS policy result");
 describe("HandleConsentFn HonoHandleConsentFn ExpressHandleConsentFn", "AuthorizationServer::consent", "Keyword callable shared across adapters");

@@ -135,3 +135,22 @@ module Udibo::OAuth2
     def values: (untyped) -> Array[String]
   end
 end
+
+module Udibo::OAuth2
+  class AuthorizationServer
+    BUILT_IN_GRANT_TYPES: Array[String]
+    attr_reader endpoints: Hash[String,String]
+    def local_transport: () -> _Transport
+
+    class LocalTransport
+      include _Transport
+      @server: AuthorizationServer
+      @targets: Hash[String,String]
+      def initialize: (AuthorizationServer) -> void
+    end
+  end
+  class ResourceServer
+    BEARER_TOKEN: Regexp
+    DPOP_TOKEN: Regexp
+  end
+end

@@ -94,6 +94,22 @@ class ServerSpecTest < Minitest::Test
     assert_instance_of IOError, error.cause
   end
 
+  def test_local_adapter_refuses_other_origins_and_navigations
+    adapter = @server.local_transport
+    targets = @server.endpoints
+
+    assert_predicate targets, :frozen?
+    assert_predicate targets.fetch("token"), :frozen?
+    [targets.fetch("authorization"), targets.fetch("endSession"), "#{ISSUER}/unknown", "#{ISSUER}/token",
+     "#{ISSUER}.other.example/jwks", "#{ISSUER}/jwks#fragment"].each do |url|
+      assert_raises(OAuth::TransportError) { adapter.call(OAuth::Request.new(method: "GET", url: url)) }
+    end
+    request = OAuth::Request.new(method: "GET", url: targets.fetch("metadata"))
+    assert_raises(ArgumentError) { adapter.call(request, timeout: 0) }
+    assert_raises(OAuth::ResponseTooLarge) { adapter.call(request, max_bytes: 1) }
+    assert_equal @server.call(request).body, adapter.call(request).body
+  end
+
   def test_grant_configuration
     assert_raises(ArgumentError) do
       OAuth::AuthorizationServer.new(**@base, extra_grants: { "authorization_code" => ->(*) {} })
@@ -180,6 +196,8 @@ class ServerSpecTest < Minitest::Test
       assert_equal row.fetch("methods"), response.header("allow").split(", ")
     end
     metadata = SharedInputs.spec("metadata")
+
+    assert_equal metadata.fetch("grant_type_order"), OAuth::AuthorizationServer::BUILT_IN_GRANT_TYPES
     request = OAuth::Request.new(method: "GET", url: "#{ISSUER}/.well-known/oauth-authorization-server")
     actual = JSON.parse(@server.call(request).body)
     enabled = %w[authorization_code_grant challenge_methods device_authorization]
