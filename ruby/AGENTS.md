@@ -60,3 +60,8 @@ adapter supplies the fixture to the TypeScript tenant contract.
 Run `bundle exec ruby examples/test.rb` for the application examples.
 The consumer check repeats them using the installed gems. See
 `examples/README.md` for the Chrome run.
+
+For the format properties install Clang with its compiler runtime and
+libFuzzer, then run `(cd fuzz && MAKEFLAGS="CC=clang CXX=clang++" bundle install)`.
+Run `bash scripts/parser-checks.sh` for the PR budget. To reproduce a nightly
+run set `SEED` to the workflow run number and `RUNS=100000`.
