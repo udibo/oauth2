@@ -6,6 +6,15 @@ using System.Text.Json.Nodes;
 
 namespace Udibo.OAuth2;
 
+/// <summary>Checks an RFC 8707 target after scope acceptance. Return false to refuse issuance.</summary>
+/// <param name="client">Authenticated registration.</param>
+/// <param name="user">Resource owner or null for machine credentials.</param>
+/// <param name="resource">One absolute URI in its original spelling, or null when omitted.</param>
+/// <param name="scope">Accepted scope or null when absent.</param>
+/// <param name="grantType">Grant requesting access.</param>
+/// <param name="cancellationToken">Request cancellation.</param>
+public delegate Task<bool> ResourcePolicy<TClient, TUser>(TClient client, TUser? user, string? resource, Scope? scope, GrantType grantType, CancellationToken cancellationToken = default) where TClient : class, IClient where TUser : class, IUser;
+
 /// <summary>Services for one authorization context. Reuse service instances across requests.</summary>
 public sealed class AuthorizationServices<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
 {
@@ -20,19 +29,24 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     /// <summary>Scope vocabulary for this context. Null inherits the server setting.</summary>
     public Scope? ScopesSupported { get; init; }
 
-    internal void Validate()
+    /// <summary>Trusted absolute public token endpoint for DPoP. Never derive this address from untrusted request headers.</summary>
+    public Uri? TokenEndpoint { get; init; }
+    /// <summary>Checks one RFC 8707 target for grants accepting resource indicators. Null disables the extension.</summary>
+    public ResourcePolicy<TClient, TUser>? AcceptResourceAsync { get; init; }
+    internal void Validate(bool proof)
     {
         ArgumentNullException.ThrowIfNull(Clients);
         ArgumentNullException.ThrowIfNull(Tokens);
         ArgumentNullException.ThrowIfNull(Policy);
         ArgumentNullException.ThrowIfNull(Generator);
+        if (proof && (TokenEndpoint == null || !EndpointHttp.Safe(TokenEndpoint, false))) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
     }
 }
 
 /// <summary>Confidential machine clients exchanging credentials for access tokens. Never issues refresh tokens.</summary>
 public sealed class ClientCredentialsGrant
 {
-    internal static async Task<IssuedToken<TClient, TUser>> IssueAsync<TClient, TUser>(AuthorizationServices<TClient, TUser> services, TClient client, Scope? requested, int limit, CancellationToken cancellationToken)
+    internal static async Task<IssuedToken<TClient, TUser>> IssueAsync<TClient, TUser>(AuthorizationServices<TClient, TUser> services, TClient client, Scope? requested, IReadOnlyList<KeyValuePair<string, string>> form, TokenConfirmation? binding, AuthorizationServerOptions<TClient, TUser> options, CancellationToken cancellationToken)
         where TClient : class, IClient where TUser : class, IUser
     {
         var user = await services.Clients.GetUserAsync(client, cancellationToken).ConfigureAwait(false);
@@ -43,17 +57,66 @@ public sealed class ClientCredentialsGrant
             ScopeDecision.Grant grant => grant.Scope,
             _ => throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = requested == null ? "scope required" : "invalid scope" })
         };
+        string? resource = null;
+        if (services.AcceptResourceAsync != null)
+        {
+            foreach (var pair in form)
+            {
+                if (pair.Key != "resource") continue;
+                if (resource != null) throw new OAuth2Exception(ErrorCode.InvalidTarget, new() { Message = "invalid resource" });
+                resource = ResourceIndicator.Parse(pair.Value);
+            }
+            if (!await services.AcceptResourceAsync(client, user, resource, scope, GrantType.ClientCredentials, cancellationToken).ConfigureAwait(false))
+                throw new OAuth2Exception(ErrorCode.InvalidTarget, new() { Message = "invalid resource" });
+        }
         var expires = await services.Policy.AccessTokenExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
-        var credential = await services.Generator.GenerateAccessTokenAsync(new(client, user) { Scope = scope, ExpiresAt = expires }, cancellationToken).ConfigureAwait(false);
+        var credential = await services.Generator.GenerateAccessTokenAsync(new(client, user) { Scope = scope, ExpiresAt = expires, Resource = resource, Extensions = new(Confirmation: binding) }, cancellationToken).ConfigureAwait(false);
         var length = Encoding.UTF8.GetByteCount(credential.Expose());
-        if (length == 0 || length > limit)
+        if (length == 0 || length > options.MaxAccessTokenBytes)
             throw new OAuth2Exception(ErrorCode.ServerError);
-        var token = new Token<TClient, TUser>(credential, client, user) { Scope = scope, AccessTokenExpiresAt = expires };
+        var token = new Token<TClient, TUser>(credential, client, user) { Scope = scope, AccessTokenExpiresAt = expires, Resource = resource, Confirmation = binding };
         cancellationToken.ThrowIfCancellationRequested();
         var saved = await services.Tokens.SaveAsync(token, cancellationToken).ConfigureAwait(false);
-        if (saved.Client.Id != client.Id || saved.User?.Id != user?.Id || saved.Scope != scope || saved.AccessTokenExpiresAt?.ToUnixTimeMilliseconds() != expires?.ToUnixTimeMilliseconds() || saved.Confirmation != null || !credential.Matches(saved.AccessToken))
-            throw new OAuth2Exception(ErrorCode.ServerError);
+        await VerifySavedAsync(services.Tokens, token, saved, options, cancellationToken).ConfigureAwait(false);
         return new IssuedToken<TClient, TUser>.Access(saved);
+    }
+
+    private static readonly Action<ILogger, string, Exception?> CleanupFailed = LoggerMessage.Define<string>(LogLevel.Error, new EventId(2, "CleanupFailure"), "Token cleanup failed with {ErrorType}");
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Cleanup cannot replace the original failure.")]
+    internal static async Task VerifySavedAsync<TClient, TUser>(ITokenStore<TClient, TUser> store, Token<TClient, TUser> expected, Token<TClient, TUser> saved, AuthorizationServerOptions<TClient, TUser> options, CancellationToken cancellationToken)
+        where TClient : class, IClient where TUser : class, IUser
+    {
+        bool Preserved(Token<TClient, TUser>? actual) => actual != null && actual.Resource == expected.Resource && actual.Confirmation == expected.Confirmation &&
+            actual.Client.Id == expected.Client.Id && actual.User?.Id == expected.User?.Id && actual.Scope == expected.Scope &&
+            actual.AccessTokenExpiresAt?.ToUnixTimeMilliseconds() == expected.AccessTokenExpiresAt?.ToUnixTimeMilliseconds() &&
+            expected.AccessToken.Matches(actual.AccessToken);
+        var value = expected.AccessToken.Expose();
+        try
+        {
+            if (!Preserved(saved)) throw new OAuth2Exception(ErrorCode.ServerError);
+            if (expected.Confirmation != null || expected.Resource != null)
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5), options.Clock);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, cancellationToken);
+                var stored = await store.GetTokenAsync(value, linked.Token).WaitAsync(linked.Token).ConfigureAwait(false);
+                if (!Preserved(stored)) throw new OAuth2Exception(ErrorCode.ServerError);
+            }
+        }
+        catch (Exception failure)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5), options.Clock);
+                await store.RevokeAsync(value, TokenTypeHint.AccessToken, timeout.Token).WaitAsync(timeout.Token).ConfigureAwait(false);
+            }
+            catch (Exception cleanup)
+            {
+                if (options.Logger != null) CleanupFailed(options.Logger, cleanup.GetType().Name, null);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new OAuth2Exception(ErrorCode.ServerError, new() { Cause = failure });
+        }
     }
 }
 
@@ -68,6 +131,8 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public ClientCredentialsGrant? ClientCredentials { get; init; }
     /// <summary>Issuer vocabulary. Null leaves scope checks to the policy. DefaultTokenPolicy grants every requested scope.</summary>
     public Scope? ScopesSupported { get; init; }
+    /// <summary>Proof, replay and nonce checks for the public token endpoint.</summary>
+    public DpopVerifier? ProofVerifier { get; init; }
     /// <summary>Receives server failure categories. Exception messages and request values are excluded to protect secrets.</summary>
     public ILogger? Logger { get; init; }
     /// <summary>Clock for computing response lifetimes.</summary>
@@ -96,7 +161,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         ArgumentNullException.ThrowIfNull(options.Clock);
         if (options.MaxBodyBytes < 1 || options.MaxAccessTokenBytes < 1 || options.Realm == null || options.Realm.Any(c => c is < ' ' or > '~'))
             throw new ArgumentException("Invalid endpoint limits or realm.", nameof(options));
-        options.Services?.Validate();
+        options.Services?.Validate(options.ProofVerifier != null);
         realm = options.Realm.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
         this.options = options;
     }
@@ -105,7 +170,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
     {
         if (options.Services != null) return options.Services;
         var services = await options.Resolve!(request, cancellationToken).ConfigureAwait(false);
-        services.Validate();
+        services.Validate(options.ProofVerifier != null);
         return services;
     }
 
@@ -202,8 +267,15 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             catch (FormatException) { throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "invalid scope" }); }
             if (scope != null && (services.ScopesSupported ?? options.ScopesSupported) is { } vocabulary && !vocabulary.Contains(scope))
                 throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "unsupported scope: " + scope.Tokens.First(name => !vocabulary.Tokens.Contains(name)) });
-            if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.ServerError);
-            var issued = await ClientCredentialsGrant.IssueAsync(services, client, scope, options.MaxAccessTokenBytes, cancellationToken).ConfigureAwait(false);
+            TokenConfirmation? binding = null;
+            if (options.ProofVerifier != null)
+            {
+                var proof = await options.ProofVerifier.VerifyAsync(request, new(HttpMethod.Post, services.TokenEndpoint!), client, cancellationToken).ConfigureAwait(false);
+                if (proof != null) binding = new(proof.Thumbprint);
+                else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.InvalidDPoPProof, new() { Message = "DPoP proof required" });
+            }
+            else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.ServerError);
+            var issued = await ClientCredentialsGrant.IssueAsync(services, client, scope, form, binding, options, cancellationToken).ConfigureAwait(false);
             return TokenResponse(issued);
         }
         catch (Exception error) { return AuthenticationError(request, error, cancellationToken); }

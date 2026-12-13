@@ -949,3 +949,11 @@ Udibo.OAuth2.ClientCredentialsGrant
 Udibo.OAuth2.ClientCredentialsGrant.ClientCredentialsGrant() -> void
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Logger.get -> Microsoft.Extensions.Logging.ILogger?
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.Logger.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ProofVerifier.get -> Udibo.OAuth2.DpopVerifier?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ProofVerifier.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AcceptResourceAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.TokenEndpoint.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.TokenEndpoint.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.AcceptResourceAsync.get -> Udibo.OAuth2.ResourcePolicy<TClient!, TUser!>?
+Udibo.OAuth2.ResourcePolicy<TClient, TUser>
+virtual Udibo.OAuth2.ResourcePolicy<TClient, TUser>.Invoke(TClient! client, TUser? user, string? resource, Udibo.OAuth2.Scope? scope, Udibo.OAuth2.GrantType grantType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
