@@ -42,3 +42,4 @@
 - Run a local development issuer with React HTTP, scoped claims, browser login, consent, logout and authenticated test controls.
 - Exercise sign-in in process, seed test sessions and check application policies with PHPUnit.
 - Refuse unsupported OpenID request objects before checking outer state, and identify a rejected redirect URI on the authorization error page.
+- Honor the configured automatic or interactive consent policy for the development issuer.

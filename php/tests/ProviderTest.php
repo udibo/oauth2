@@ -115,6 +115,10 @@ final class ProviderTest extends TestCase
         self::assertStringContainsString('code=', $this->call($q, 302)->getHeaderLine('Location'));
         $this->form($q . '&max_age=0');
         $consent = $q . '&prompt=consent';
+        self::assertStringContainsString('code=', $this->call($consent, 302)->getHeaderLine('Location'));
+        $this->boot(new ProviderConfig(new Secret('{"consent":"prompt"}')));
+        $this->cookies = [];
+        $this->call('/login', 303, $user + ['form_token' => $this->form($q)]);
         foreach (['deny' => 'error=access_denied','approve' => 'code='] as $choice => $answer) {
             $this->call('/consent', 303, ['decision' => $choice,'form_token' => $this->form($consent)]);
             self::assertStringContainsString($answer, $this->call($consent, 302)->getHeaderLine('Location'));

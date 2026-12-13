@@ -8,7 +8,7 @@ use Psr\Http\Message\{ResponseInterface as Response,ServerRequestInterface as Re
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Clock\ClockInterface;
 use Udibo\OAuth2\{AuthenticationContext,ClientInterface,DefaultTokenPolicy,ErrorCode,OAuth2Error,Pkce,Scope,Secret,UserInterface};
-use Udibo\OAuth2\Server\{AuthenticationOutcome,AuthenticationRequest,AuthorizationServer,AuthorizationCodeGrant,RefreshTokenGrant,ServerServices,Parameters};
+use Udibo\OAuth2\Server\{AuthenticationOutcome,AuthorizationServer,AuthorizationCodeGrant,RefreshTokenGrant,ServerServices,Parameters};
 use Udibo\OAuth2\Store\{MemoryUserService,MemoryClientService,MemoryTokenStore};
 
 /** @internal Single-worker test issuer. Never mount these routes in production. */
@@ -66,8 +66,7 @@ final class Provider implements RequestHandlerInterface
         }, static function (Request $request) use ($config): bool {
             $facts = self::facts($request);
             $facts->form = null;
-            $input = $request->getAttribute(AuthenticationRequest::class);
-            if ($facts->approved === null && ($config->consent || ($input instanceof AuthenticationRequest && in_array('consent', $input->prompt, true)))) {
+            if ($facts->approved === null && $config->consent) {
                 $facts->form = 'consent';
                 throw new OAuth2Error(ErrorCode::ConsentRequired);
             }
