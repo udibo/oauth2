@@ -846,8 +846,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/clock` | `Clock` | System.TimeProvider |
 | `@udibo/oauth2/clock` | `systemClock` | System.TimeProvider.System |
 | `@udibo/oauth2/clock` | `epochSeconds` | System.DateTimeOffset.ToUnixTimeSeconds() |
-| `@udibo/oauth2/url` | `DEFAULT_MAX_RETURN_TO_LENGTH` | Pending |
-| `@udibo/oauth2/url` | `SafeReturnToOptions` | Pending |
-| `@udibo/oauth2/url` | `safeReturnTo` | Pending |
-| `@udibo/oauth2/url` | `LoginContinuationOptions` | Pending |
-| `@udibo/oauth2/url` | `loginContinuation` | Pending |
+| `@udibo/oauth2/url` | `DEFAULT_MAX_RETURN_TO_LENGTH` | RedirectUris.DefaultMaxReturnToLength |
+| `@udibo/oauth2/url` | `SafeReturnToOptions` | RedirectUris.SafeReturnTo |
+| `@udibo/oauth2/url` | `safeReturnTo` | RedirectUris.SafeReturnTo |
+| `@udibo/oauth2/url` | `LoginContinuationOptions` | RedirectUris.LoginContinuation |
+| `@udibo/oauth2/url` | `loginContinuation` | RedirectUris.LoginContinuation |

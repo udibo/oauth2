@@ -1635,3 +1635,11 @@ Udibo.OAuth2.Authorization.InOrganization() -> bool
 Udibo.OAuth2.Authorization.InOrganization(string! id) -> bool
 Udibo.OAuth2.Authorization.InOrganizationBySlug(string! slug) -> bool
 static Udibo.OAuth2.Authorization.FromValues(Udibo.OAuth2.Scope? scope = null, System.Collections.Generic.IEnumerable<string!>? roles = null, System.Collections.Generic.IEnumerable<string!>? permissions = null, string? organizationId = null, string? organizationSlug = null, System.Collections.Generic.IEnumerable<string!>? organizationRoles = null) -> Udibo.OAuth2.Authorization!
+const Udibo.OAuth2.RedirectUris.DefaultMaxReturnToLength = 2048 -> int
+static Udibo.OAuth2.RedirectUris.LoginContinuation(string? returnTo, System.Uri? authorizeEndpoint = null, string! loginPath = "/auth/login", string! fallback = "/", int maxLength = 2048) -> string!
+static Udibo.OAuth2.RedirectUris.SafeReturnTo(string? path, string! fallback = "/", int maxLength = 2048) -> string!
+Udibo.OAuth2.Bff.LoginContinuation(string? returnTo) -> string!
+Udibo.OAuth2.BffOptions.MaxReturnToLength.get -> int
+Udibo.OAuth2.BffOptions.MaxReturnToLength.init -> void
+Udibo.OAuth2.BffOptions.ForwardedAuthorizationParameters.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Udibo.OAuth2.BffOptions.ForwardedAuthorizationParameters.init -> void

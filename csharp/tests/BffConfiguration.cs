@@ -14,6 +14,38 @@ public sealed class BffConfiguration
     };
 
     [Fact]
+    public void ParameterOptionsAreValidatedAndSnapshotted()
+    {
+        foreach (var name in new[] { "State", "login.hint", "scope ", "response_Mode", "request_uri", "MAX_age", "ACR_VALUES" })
+            Assert.Throws<ArgumentException>(() => new Bff(Valid with { ForwardedAuthorizationParameters = [name] }));
+        Assert.Throws<ArgumentException>(() => new Bff(Valid with
+        {
+            Scope = Scope.Parse("openid"),
+            AuthorizationParameters = new Dictionary<string, string> { ["Scope"] = "email" }
+        }));
+        Assert.Throws<ArgumentException>(() => new Bff(Valid with
+        {
+            AuthorizationParameters = new Dictionary<string, string> { ["prompt"] = "login" },
+            ForwardedAuthorizationParameters = ["PROMPT"]
+        }));
+        Assert.Throws<ArgumentException>(() => new Bff(Valid with
+        {
+            AuthorizationParameters = new Dictionary<string, string> { ["max_age"] = "-1" }
+        }));
+        var names = new List<string> { "Prompt", "scope", "custom", "ignored" };
+        var pinned = new Dictionary<string, string> { ["MAX_Age"] = "0" };
+        var bff = new Bff(Valid with { AuthorizationParameters = pinned, ForwardedAuthorizationParameters = names });
+        names.Clear();
+        pinned.Clear();
+        var fields = bff.LoginParameters(new Uri(Valid.Origin, "/auth/login?Prompt=login&scope=openid&custom=y&ignored=a&ignored=b&other=x"));
+        Assert.Equal(Scope.Parse("openid"), fields.Scope);
+        Assert.Equal(3, fields.Extra.Count);
+        Assert.Equal("0", fields.Extra["max_age"]);
+        Assert.Equal("login", fields.Extra["prompt"]);
+        Assert.Equal("y", fields.Extra["custom"]);
+    }
+
+    [Fact]
     public async Task RejectsIncompatibleOptionsAsync()
     {
         Assert.Throws<ArgumentException>(() => new Bff(Valid with { Pending = null }));
@@ -27,6 +59,9 @@ public sealed class BffConfiguration
         Assert.Throws<ArgumentException>(() => new Bff(Valid with { Sessions = bounded, SessionMaxAge = TimeSpan.FromSeconds(1) }));
         _ = new Bff(Valid with { Sessions = bounded, SessionMaxAge = TimeSpan.FromMilliseconds(1001) });
         _ = new Bff(Valid with { Sessions = bounded, SessionMaxAge = TimeSpan.FromSeconds(3) });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Bff(Valid with { MaxReturnToLength = 0 }));
+        var limited = new Bff(Valid with { MaxReturnToLength = 4, DefaultReturnTo = "/home", Paths = new() { Login = "/start" } });
+        Assert.Equal("/start?return_to=%2Fhome", limited.LoginContinuation("/long"));
         var bff = new Bff(Valid);
         using var request = new HttpRequestMessage(HttpMethod.Get, Valid.Origin);
         Assert.Null(await bff.ReadSessionAsync(request, TestContext.Current.CancellationToken));

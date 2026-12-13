@@ -25,6 +25,40 @@ public sealed record RedirectUriPatternViolation(RedirectUriPatternRule Rule, st
 /// <summary>Redirect URI matching for a client's registered callbacks.</summary>
 public static class RedirectUris
 {
+    private static readonly Uri ResolutionOrigin = new("https://app.invalid/");
+
+    /// <summary>Maximum return path length in UTF-16 code units unless the caller specifies a different limit.</summary>
+    public const int DefaultMaxReturnToLength = 2048;
+
+    /// <summary>Returns a same-origin path, or the trusted application fallback when the path is unsafe or too long.
+    /// Never take the fallback from request data.</summary>
+    public static string SafeReturnTo(string? path, string fallback = "/", int maxLength = DefaultMaxReturnToLength)
+    {
+        ArgumentNullException.ThrowIfNull(fallback);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
+        if (path == null || path.Length > maxLength || !path.StartsWith('/') || path.StartsWith("//", StringComparison.Ordinal) ||
+            path.Any(c => char.IsControl(c) || c == '\\') || !Uri.TryCreate(ResolutionOrigin, path, out var url) ||
+            url.Scheme != ResolutionOrigin.Scheme || url.Authority != ResolutionOrigin.Authority || url.AbsolutePath.StartsWith("//", StringComparison.Ordinal))
+            return fallback;
+        return path;
+    }
+
+    /// <summary>Resumes a local authorization request or starts sign-in with an encoded return path.
+    /// The endpoint, login path and fallback must be trusted application configuration.</summary>
+    public static string LoginContinuation(string? returnTo, Uri? authorizeEndpoint = null,
+        string loginPath = "/auth/login", string fallback = "/", int maxLength = DefaultMaxReturnToLength)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(loginPath);
+        var safe = SafeReturnTo(returnTo, fallback, maxLength);
+        if (authorizeEndpoint != null && Uri.TryCreate(ResolutionOrigin, authorizeEndpoint, out var endpoint) &&
+            Uri.TryCreate(ResolutionOrigin, safe, out var target) && target.AbsolutePath == endpoint.AbsolutePath)
+            return safe;
+        var escaped = Uri.EscapeDataString(safe).Replace("%21", "!", StringComparison.Ordinal)
+            .Replace("%27", "'", StringComparison.Ordinal).Replace("%28", "(", StringComparison.Ordinal)
+            .Replace("%29", ")", StringComparison.Ordinal).Replace("%2A", "*", StringComparison.Ordinal);
+        return loginPath + "?return_to=" + escaped;
+    }
+
     /// <summary>Whether a value contains a wildcard. This does not establish validity.</summary>
     public static bool IsPattern(string value)
     {
