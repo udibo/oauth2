@@ -1,0 +1,60 @@
+module Udibo::OAuth2
+  type headers = Array[[String, String]]
+  module Message
+    attr_reader body: String
+    attr_reader headers: headers
+    def values: (String) -> Array[String]
+    def header: (String) -> String?
+    def inspect: () -> String
+    alias to_s inspect
+    private
+    def initialize_message: (headers, String) -> void
+  end
+  class Request
+    include Message
+    attr_reader method: String
+    attr_reader url: String
+    attr_reader extensions: Hash[String,untyped]
+    def initialize: (method: String, url: String, ?headers: headers, ?body: String, ?extensions: Hash[String,untyped]) -> void
+  end
+  class Response
+    include Message
+    attr_reader status: Integer
+    def initialize: (status: Integer, ?headers: headers, ?body: String) -> void
+  end
+  module Rack
+    def self.request: (Hash[String,untyped], origin: String, ?max_bytes: Integer) -> Request
+    def self.response: (Response) -> [Integer, Hash[String,String | Array[String]], Array[String]]
+  end
+  class BodyTooLarge < StandardError
+  end
+end
+
+module Udibo::OAuth2
+  class TransportError < StandardError
+  end
+  class TransportTimeout < TransportError
+  end
+  class ResponseTooLarge < TransportError
+  end
+  interface _Transport
+    def call: (Request, ?timeout: Integer | Float, ?max_bytes: Integer) -> Response
+  end
+  class NetHttpTransport
+    include _Transport
+    FRAMING: Array[String]
+    @allow_private: bool
+    @slots: Thread::SizedQueue[bool]
+    def initialize: (?allow_private_network: bool, ?max_concurrency: Integer) -> void
+    private
+    def resolve: (String) -> String
+    def exchange: (Request, Integer | Float, Integer) -> Response
+    def read_response: (Net::HTTPResponse, Integer) -> Response
+  end
+end
+
+# Net::HTTP accepts generic requests, including extension methods.
+class Net::HTTP
+  def request: (Net::HTTPGenericRequest, ?String?) ?{ (Net::HTTPResponse) -> void } -> Net::HTTPResponse
+             | ...
+end

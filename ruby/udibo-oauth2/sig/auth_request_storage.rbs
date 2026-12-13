@@ -1,0 +1,24 @@
+module Udibo::OAuth2
+  module AuthRequestRecord
+    FIELDS: Array[Symbol]
+    def self.stored: (Hash[Symbol, untyped]) -> Hash[String, untyped]
+    def self.restore: (Hash[String, untyped]) -> Hash[Symbol, untyped]
+    def self.credential: (untyped) -> Secret
+  end
+  interface _AuthRequestStorage
+    def set: (Secret, Hash[Symbol, untyped]) -> void
+    def get: (Secret) -> Hash[Symbol, untyped]?
+    def take: (Secret) -> Hash[Symbol, untyped]?
+    def delete: (Secret) -> void
+    def clear: (?before: Time?) -> void
+  end
+  class MemoryAuthRequestStorage
+    include _AuthRequestStorage
+    @records: Hash[String, Hash[Symbol, untyped]]
+    @limit: Integer
+    @lock: Mutex
+    def initialize: (?limit: Integer) -> void
+    private
+    def digest: (Secret) -> String
+  end
+end

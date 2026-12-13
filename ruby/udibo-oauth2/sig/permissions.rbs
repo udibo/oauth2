@@ -1,0 +1,4 @@
+module Udibo::OAuth2
+  def self.check_permissions: (endpoint: String, access_token: Secret, permissions: String | Array[String], ?resource: Hash[String, String]?, ?transport: _Transport) -> Hash[String, untyped]
+  def self.permission_answer: (Response, Array[String], Hash[String, String]?) -> Hash[String, untyped]
+end

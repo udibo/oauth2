@@ -35,6 +35,34 @@ public sealed class AccountCases
             var f = Create();
             return Task.FromResult(new BindingFixture<TestClient, TestUser>(f.Store, f.Client, f.User, f.OtherClient));
         }
+        foreach (var test in ExchangeContracts.Devices<TestClient, TestUser>(_ =>
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            var users = new MemoryUserService<TestUser>();
+            var clients = new MemoryClientService<TestClient, TestUser>(users);
+            var client = new TestClient("app");
+            var user = new TestUser("u", "pat");
+            clients.Register(client);
+            users.Register(user, user.Username, new("password"));
+            var service = new MemoryDeviceAuthorizationService<TestClient, TestUser>(clients, users, clock);
+            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, devices: service);
+            ExchangeHandle<IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), store.OpenHandle());
+            return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
+        })) yield return test;
+        foreach (var test in ExchangeContracts.Codes<TestClient, TestUser>(_ =>
+        {
+            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+            var users = new MemoryUserService<TestUser>();
+            var clients = new MemoryClientService<TestClient, TestUser>(users);
+            var client = new TestClient("app");
+            var user = new TestUser("u", "pat");
+            clients.Register(client);
+            users.Register(user, user.Username, new("password"));
+            var service = new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock);
+            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, codes: service);
+            ExchangeHandle<IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), store.OpenHandle());
+            return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
+        })) yield return test;
         foreach (var test in RotationContracts.Cases<TestClient, TestUser>(_ =>
         {
             var f = Create();

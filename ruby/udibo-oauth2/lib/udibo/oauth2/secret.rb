@@ -46,6 +46,13 @@ module Udibo
       end
       alias inspect to_s
 
+      # Give Active Support a scalar instead of a reflection of the object.
+      # @example
+      #   Udibo::OAuth2::Secret.new("example").as_json
+      def as_json(*)
+        REDACTED
+      end
+
       # Emit only the placeholder in generic JSON.
       # @example
       #   Udibo::OAuth2::Secret.new("example").to_json

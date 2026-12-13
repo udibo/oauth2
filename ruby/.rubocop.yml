@@ -1,7 +1,9 @@
 plugins:
   - rubocop-performance
   - rubocop-minitest
-require: ./scripts/safety.rb
+require:
+  - ./scripts/safety.rb
+  - ./scripts/secret_output.rb
 AllCops:
   TargetRubyVersion: 3.4
   NewCops: enable
@@ -16,3 +18,6 @@ Minitest/MultipleAssertions:
   Enabled: false
 Style/Documentation:
   Exclude: [test/**/*.rb]
+Udibo/SecretOutput:
+  Include:
+    - "udibo-*/lib/**/*.rb"
