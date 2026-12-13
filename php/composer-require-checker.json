@@ -1,6 +1,7 @@
 {
     "symbol-whitelist": [
         "FFI",
+        "PHPUnit\\Framework\\Attributes\\After",
         "PDO",
         "PDOException",
         "PDOStatement",

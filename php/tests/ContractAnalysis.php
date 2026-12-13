@@ -60,4 +60,5 @@ abstract class SingleCodeAnalysis extends TestCase
 abstract class GrantRaceAnalysis extends TestCase
 {
     use Udibo\OAuth2\Testing\Contract\GrantConcurrencyContract;
+    use Udibo\OAuth2\Testing\Contract\TenantContract;
 }

@@ -6,6 +6,15 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  runTenantContractTests: "Testing\\Contract\\TenantContract",
+  TenantContractClient: "Testing\\Contract\\TenantContractClient",
+  TenantContractFixture: "Testing\\Contract\\TenantContractFixtureInterface",
+  TenantContractMachineClientOptions: "Testing\\Contract\\TenantContractFixtureInterface::addMachineClient",
+  TenantContractMachinePermission: "Testing\\Contract\\TenantContractFixtureInterface::addMachineClient",
+  TenantContractOptions: "Testing\\Contract\\TenantContract",
+  TenantContractProfile: "Testing\\Contract\\TenantContractFixtureInterface::addUser",
+  TenantContractSignInOptions: "Testing\\Contract\\TenantContractFixtureInterface::signIn",
+  TenantContractTokens: "Client\\TokenBundle",
   createFakeTenant: "Testing\\FakeTenant::__construct",
   FakeTenant: "Testing\\FakeTenant",
   FakeTenantClient: "Testing\\FakeTenant::addClient",

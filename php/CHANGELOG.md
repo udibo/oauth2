@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- Publish 92 independent PHPUnit cases for testing a disposable Udibo application fixture.
 - Test hosted Udibo sign-in, checks, organization membership and account sessions without network access using FakeTenant.
 - Check permissions with the hosted Udibo service through a PSR-18 transport.
 - Add grant concurrency contracts for code exchange, device redemption and refresh rotation.

@@ -71,3 +71,16 @@ Use \`addApplication\` to register your callback, \`addUser\` to seed a profile,
 and \`signInAs\` to choose who signs in. Send the browser request to the
 fixture and pass its Location header to \`DirectClient::callback\`. For API
 tests, \`issueAccessToken\` supplies a credential without a browser session.
+
+### Run the tenant contract in PHPUnit
+
+Install PHPUnit 12 or 13. Mix \`Udibo\OAuth2\Testing\Contract\TenantContract\`
+into a test class and implement \`protected function tenantFixture():
+TenantContractFixtureInterface\`. Return a fresh fixture for each case.
+These tests create and delete accounts, sessions, grants, and organizations.
+Use a disposable test application. Implement \`cleanup()\` to remove its data
+after each test. Use \`PermissionDeregistrationFixtureInterface\` when your
+fixture can withdraw a permission key.
+
+The supplied [fixture](../../tests/TenantContractTest.php) uses
+\`FakeTenant\` and \`DirectClient\` and needs no running service.
