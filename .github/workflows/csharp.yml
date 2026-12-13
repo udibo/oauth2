@@ -67,7 +67,7 @@ jobs:
           path: csharp/.feed
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: 24
+          node-version: 26
       - run: dotnet restore --locked-mode
       - run: dotnet format --no-restore --verify-no-changes
       - run: dotnet build -c Release --no-restore
@@ -84,6 +84,7 @@ jobs:
         run: |
           node scripts/export-map.ts --check
           node scripts/check-seal.ts
+          node scripts/unicode.ts --check
           python3 scripts/inventory.py
           python3 scripts/licenses.py
           python3 scripts/release-age.py
