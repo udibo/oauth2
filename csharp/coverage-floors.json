@@ -1,0 +1,9 @@
+{
+  "file": 90,
+  "total": 95,
+  "packages": {
+    "Udibo.OAuth2": 95,
+    "Udibo.OAuth2.Identity": 95,
+    "Udibo.OAuth2.Testing": 95
+  }
+}

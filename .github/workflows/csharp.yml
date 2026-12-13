@@ -1,0 +1,102 @@
+name: C# CI
+on:
+  pull_request:
+    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', '.github/workflows/csharp*.yml']
+  push:
+    branches: [main]
+    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', '.github/workflows/csharp*.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: csharp
+    shell: bash
+jobs:
+  dependency:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+      - run: bash scripts/http-error.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: http-error
+          path: csharp/.feed/*.nupkg
+          include-hidden-files: true
+          if-no-files-found: error
+  lowest:
+    needs: dependency
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: http-error
+          path: csharp/.feed
+      # NuGet resolves the lowest applicable version without a lock file.
+      - run: dotnet restore --force-evaluate
+      - run: python3 scripts/release-age.py && python3 scripts/licenses.py
+      - run: dotnet test -c Release --no-restore
+  test:
+    needs: dependency
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        runtime: ['10']
+        include:
+          - os: ubuntu-latest
+            runtime: '11'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+          dotnet-version: ${{ matrix.runtime }}.0.x
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: http-error
+          path: csharp/.feed
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+      - run: dotnet restore --locked-mode
+      - run: dotnet format --no-restore --verify-no-changes
+      - run: dotnet build -c Release --no-restore
+      - name: Run tests and shared replays
+        run: |
+          if [[ "${{ matrix.runtime }}" == 11 ]]; then
+            dotnet --roll-forward LatestMajor tests/bin/Release/net10.0/Tests.dll --report-ctrf --report-ctrf-filename contracts.json
+          else
+            dotnet test --no-build -c Release --coverage --coverage-output-format cobertura --report-ctrf --report-ctrf-filename contracts.json
+          fi
+          python3 scripts/contract-coverage.py --language csharp tests/bin/Release/net10.0/TestResults/contracts.json
+      - if: matrix.runtime == '10'
+        run: python3 scripts/coverage-floor.py tests/bin/Release/net10.0/TestResults/*.cobertura.xml
+      - if: runner.os == 'Linux' && matrix.runtime == '10'
+        run: |
+          node scripts/export-map.ts --check
+          node scripts/check-seal.ts
+          node scripts/unicode.ts --check
+          node scripts/public-suffix.ts --check
+          python3 scripts/inventory.py
+          python3 scripts/licenses.py
+          python3 scripts/release-age.py
+          python3 scripts/release-test.py
+          bash scripts/check-secret-flow.sh
+          bash scripts/fuzz.sh 5
+          bash scripts/check-consumer.sh
+      - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
+        if: runner.os == 'Linux' && matrix.runtime == '10'
+        with:
+          flags: csharp
+          directory: csharp/tests/bin/Release/net10.0/TestResults
+          token: ${{ secrets.CODECOV_TOKEN }}

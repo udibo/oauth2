@@ -1,0 +1,105 @@
+import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { publicSymbols } from "../../typescript/scripts/_exports.ts";
+
+const symbols = publicSymbols(fileURLToPath(new URL("../../typescript/", import.meta.url)));
+const mapped = new Map([["Scope", "Scope"], ["ManualClock", "Testing.ManualClock"]]);
+const members = new Map([
+  ["SECRET_PLACEHOLDER", "Secret.Placeholder"], ["encodeBasicAuth", "BasicAuth.Encode"],
+  ["tryParseBasicAuth", "BasicAuth.ParseOrNull"], ["generateCodeChallenge", "Pkce.Challenge"],
+  ["generateCodeVerifier", "Pkce.GenerateVerifier"], ["verifyCodeChallenge", "Pkce.Verify"],
+  ["validateCodeVerifier", "Pkce.IsValidVerifier"],
+]);
+mapped.set("Secret", "Secret");
+mapped.set("OAuth2Error", "OAuth2Exception");
+mapped.set("OAuth2ErrorCode", "ErrorCode");
+mapped.set("OAuth2ErrorOptions", "OAuth2ErrorOptions");
+mapped.set("TokenTypeHint", "TokenTypeHint");
+members.set("toOAuth2Error", "OAuth2Exception.FromException");
+members.set("deriveSealKey", "SealKey.Derive");
+members.set("seal", "SealKey.Seal");
+members.set("unseal", "SealKey.Unseal");
+members.set("signJwt", "JwsKey.Sign");
+members.set("verifyJwt", "JwsKey.Verify");
+members.set("importSigningKeyJwk", "JwsKey.ImportPrivate");
+mapped.set("BasicAuth", "BasicAuth");
+mapped.set("IdentifierKind", "Identity.IdentifierKind");
+mapped.set("Client", "IClient");
+mapped.set("Token", "Token<TClient, TUser>");
+mapped.set("RefreshToken", "RefreshToken<TClient, TUser>");
+mapped.set("TokenReader", "ITokenReader<TClient, TUser>");
+mapped.set("TokenStore", "ITokenStore<TClient, TUser>");
+mapped.set("AuthorizationCodeTokenStore", "IAuthorizationCodeTokenStore<TClient, TUser>");
+mapped.set("DeviceCodeTokenStore", "IDeviceCodeTokenStore<TClient, TUser>");
+mapped.set("RefreshTokenStore", "IRefreshTokenStore<TClient, TUser>");
+mapped.set("MemoryTokenStore", "Testing.MemoryTokenStore<TClient, TUser>");
+mapped.set("MemoryTokenStoreOptions", "Testing.MemoryTokenStore<TClient, TUser>");
+mapped.set("TokenPolicy", "ITokenPolicy<TClient, TUser>");
+mapped.set("TokenGenerator", "ITokenGenerator<TClient, TUser>");
+mapped.set("defaultTokenPolicy", "DefaultTokenPolicy<TClient, TUser>");
+mapped.set("DefaultTokenPolicyOptions", "DefaultTokenPolicy<TClient, TUser>");
+mapped.set("opaqueTokenGenerator", "OpaqueTokenGenerator<TClient, TUser>");
+mapped.set("ScopeDecision", "ScopeDecision");
+mapped.set("TokenConfirmation", "TokenConfirmation");
+mapped.set("AccessTokenExtensions", "AccessTokenExtensions");
+mapped.set("AccessTokenRequest", "AccessTokenRequest<TClient, TUser>");
+mapped.set("RefreshTokenRequest", "RefreshTokenRequest<TClient, TUser>");
+mapped.set("DeviceAuthorization", "DeviceAuthorization<TClient, TUser>");
+mapped.set("DeviceAuthorizationKey", "DeviceAuthorizationKey");
+mapped.set("DeviceAuthorizationService", "IDeviceAuthorizationService<TClient, TUser>");
+mapped.set("MemoryDeviceAuthorizationService", "Testing.MemoryDeviceAuthorizationService<TClient, TUser>");
+members.set("deviceAuthorizationKey", "DeviceAuthorizationKey.From");
+members.set("runTokenPolicyContractTests","Testing.Contracts.IssuanceContracts.Policies");
+members.set("runTokenGeneratorContractTests","Testing.Contracts.IssuanceContracts.Generators");
+members.set("runDeviceAuthorizationServiceContractTests","Testing.Contracts.DeviceContracts.Cases");
+mapped.set("AuthorizationCode", "AuthorizationCode<TClient, TUser>");
+mapped.set("ActorClaim", "ActorClaim");
+mapped.set("AuthenticationContext", "AuthenticationContext");
+mapped.set("AuthorizationCodeService", "IAuthorizationCodeService<TClient, TUser>");
+mapped.set("MemoryAuthorizationCodeService", "Testing.MemoryAuthorizationCodeService<TClient, TUser>");
+members.set("runAuthorizationCodeServiceContractTests", "Testing.Contracts.AuthorizationCodeContracts.Cases");
+mapped.set("ClientAuthenticationMethod", "ClientAuthenticationMethod");
+mapped.set("AuthenticatedClient", "AuthenticatedClient<TClient>");
+mapped.set("ClientService", "IClientService<TClient, TUser>");
+mapped.set("UserService", "IUserService<TUser>");
+mapped.set("MemoryUserService", "Testing.MemoryUserService<TUser>");
+mapped.set("MemoryClientService", "Testing.MemoryClientService<TClient, TUser>");
+members.set("runClientServiceContractTests", "Testing.Contracts.AccountContracts.Clients");
+members.set("runUserServiceContractTests", "Testing.Contracts.AccountContracts.Users");
+mapped.set("DiscoveryCache", "IDiscoveryCache");
+mapped.set("DiscoveryCacheEntry", "DiscoveryCacheEntry");
+mapped.set("MemoryDiscoveryCache", "MemoryDiscoveryCache");
+members.set("runDiscoveryCacheContractTests", "Testing.Contracts.DiscoveryCacheContracts.Cases");
+mapped.set("User", "IUser");
+mapped.set("AccessTokenFormat", "AccessTokenFormat");
+mapped.set("SigningAlgorithm", "SigningAlgorithm");
+members.set("classifyIdentifier", "Identity.Identifiers.Classify");
+members.set("isRedirectUriPattern", "RedirectUris.IsPattern");
+members.set("matchRedirectUri", "RedirectUris.Match");
+members.set("checkRedirectUriPattern", "RedirectUris.CheckPattern");
+members.set("isPublicSuffix", "PublicSuffixList.IsPublicSuffix");
+mapped.set("RedirectUriPatternRule", "RedirectUriPatternRule");
+mapped.set("RedirectUriPatternViolation", "RedirectUriPatternViolation");
+const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
+  ["Shipped", "Unshipped"].flatMap(state =>
+    readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));
+for (const [name, target] of mapped) {
+  if (!symbols.some(s => s.name === name) || !api.includes("Udibo.OAuth2." + target))
+    throw Error("Stale export mapping for " + name);
+}
+for (const [name, target] of members) {
+  if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "(")) || s.includes("Udibo.OAuth2." + target + "<")))
+    throw Error("Stale member mapping for " + name);
+}
+const lines = ["# TypeScript to C# export map", "",
+  "Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tracked in [#691](https://github.com/udibo/oauth2/issues/691).", "",
+  "| Import | TypeScript | C# |", "| --- | --- | --- |"];
+for (const {specifier, name} of symbols) {
+  const target = mapped.get(name) ?? members.get(name) ?? (name === "ScopeSyntaxError" ? "System.FormatException" :
+    specifier.includes("/react") ? "React UI stays in TypeScript" : "Pending");
+  lines.push("| `" + specifier + "` | `" + name + "` | " + target + " |");
+}
+const output = lines.join("\n") + "\n";
+if (process.argv.includes("--check")) {
+  if (readFileSync("EXPORTS.md", "utf8") !== output) throw Error("Regenerate EXPORTS.md");
+} else writeFileSync("EXPORTS.md", output);
