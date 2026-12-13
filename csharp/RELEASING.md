@@ -23,7 +23,7 @@ The five packages share a version. Only Kyle decides when to move to 1.0.
 4. XML documentation ships with the libraries. Use the NuGet Package
    Explorer web app at https://nuget.info/packages/Udibo.OAuth2 for
    package inspection. For the API reference, configure GitHub Pages with
-   a DocFX build from the four library projects on C# release tags. Serve
+   the DocFX build described below. Serve
    the generated site under `https://udibo.github.io/oauth2/csharp/`.
    Verify the published URL before entering it in the languages manifest.
 5. Kyle sets the repository variable `CSHARP_RELEASE_ENABLED` to `true`.
@@ -45,3 +45,25 @@ Trusted Publishing and attaches the CycloneDX inventory to the GitHub
 release. If publication is interrupted, check the registry and rerun the
 failed publish job for that revision. Never push a release tag or publish
 by hand.
+
+
+## API reference
+
+From a clean checkout of the release revision, install the .NET SDK in
+`global.json`, switch to `csharp/` and run `dotnet restore --locked-mode`
+followed by `bash scripts/api-reference.sh`. Before the dependency switch,
+run `bash scripts/http-error.sh` first. The script checks the age of the
+pinned DocFX tool, builds the four libraries using `docfx.json` and verifies
+the landing page and seven main types. Linux CI uploads the generated HTML
+as the `csharp-api-reference` artifact for inspection.
+
+For hosting, select GitHub Actions as the Pages source. Configure the
+repository's Pages build to run those commands for the exact release SHA
+and copy the contents of `csharp/artifacts/reference/` into `csharp/` under
+the Pages staging root. Preserve any other languages in that root. Use the
+`github-pages` environment for deployment and grant Pages write and OIDC
+only to the deployment job. Trigger from the successful C# release workflow
+when it created a release. The version job pushes the tag with DEPLOY_KEY.
+A tag pushed with GITHUB_TOKEN does not trigger a separate push workflow.
+Confirm that the landing page and ResourceServer links work before setting
+the manifest entry to parity.
