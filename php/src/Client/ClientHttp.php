@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Udibo\OAuth2\Client;
+
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\{RequestFactoryInterface, RequestInterface, ResponseInterface, StreamFactoryInterface};
+use Udibo\OAuth2\{ErrorCode, NetworkAddress, OAuth2Error};
+
+/** Request construction, endpoint checks and bounded JSON responses for a direct client. */
+final readonly class ClientHttp
+{
+    /** @var \Closure(): int */
+    private \Closure $ticks;
+
+    /**
+     * @param (\Closure(): int)|null $monotonicNanoseconds
+     * Use a PSR-18 client with redirects disabled and a transport timeout at most timeoutMs.
+     * For public-only DNS destinations use a NetworkGuardInterface transport.
+     */
+    public function __construct(
+        private ClientInterface $client,
+        private RequestFactoryInterface $requests,
+        private StreamFactoryInterface $streams,
+        private int $timeoutMs = 10000,
+        private bool $allowPrivateNetwork = true,
+        ?\Closure $monotonicNanoseconds = null,
+    ) {
+        $this->ticks = $monotonicNanoseconds ?? static fn(): int => (int) hrtime(true);
+        if ($timeoutMs <= 0) {
+            throw new \InvalidArgumentException('Expected a positive request timeout');
+        }
+    }
+
+    /** @internal */
+    public static function endpoint(string $url): string
+    {
+        $parts = parse_url($url);
+        if (!is_array($parts) || !isset($parts['host'], $parts['scheme']) || isset($parts['user']) || isset($parts['fragment'])
+            || preg_match('/[\x00-\x20\x7f\\\\]/D', $url) !== 0 || str_contains($parts['host'], '%')) {
+            throw new \InvalidArgumentException('Expected an absolute endpoint without user information or fragment');
+        }
+        $host = strtolower($parts['host']);
+        if ($parts['scheme'] !== 'https' && !($parts['scheme'] === 'http' && in_array($host, ['127.0.0.1','[::1]','localhost'], true))) {
+            throw new \InvalidArgumentException('Endpoints require HTTPS except on loopback');
+        }
+        return $url;
+    }
+
+    /** @internal */
+    public function request(string $method, string $url, #[\SensitiveParameter] ?string $form = null): RequestInterface
+    {
+        $request = $this->requests->createRequest($method, self::endpoint($url));
+        if ($form !== null) {
+            $request = $request->withHeader('Content-Type', 'application/x-www-form-urlencoded')->withBody($this->streams->createStream($form));
+        }
+        return $request;
+    }
+
+    /** @internal */
+    public function send(#[\SensitiveParameter] RequestInterface $request, ?int $limit = null): ResponseInterface
+    {
+        self::endpoint((string) $request->getUri());
+        $start = ($this->ticks)();
+        if (!$this->allowPrivateNetwork) {
+            $ip = NetworkAddress::normalize($request->getUri()->getHost());
+            if ($ip !== null && !NetworkAddress::isPublic($ip)) {
+                throw new \RuntimeException('Private network destination refused');
+            }
+            if (!$this->client instanceof NetworkGuardInterface) {
+                throw new \RuntimeException('Use a transport enforcing public network destinations');
+            }
+        }
+        try {
+            $response = $this->client instanceof NetworkGuardInterface
+                ? $this->client->sendBounded($request, $this->timeoutMs, $this->allowPrivateNetwork)
+                : $this->client->sendRequest($request);
+        } catch (\Psr\Http\Client\ClientExceptionInterface) {
+            throw new \RuntimeException('OAuth HTTP request failed');
+        }
+        $this->checkTime($start);
+        if ($limit === null) {
+            return $response;
+        }
+        $stream = $response->getBody();
+        $body = '';
+        while (true) {
+            $chunk = $stream->read(8192);
+            $this->checkTime($start);
+            if ($chunk === '' && $stream->eof()) {
+                break;
+            }
+            if ($chunk === '' || strlen($body) + strlen($chunk) > $limit) {
+                throw new \UnexpectedValueException('Invalid or oversized upstream response');
+            }
+            $body .= $chunk;
+        }
+        return $response->withBody($this->streams->createStream($body));
+    }
+
+    private function checkTime(int $start): void
+    {
+        if (($this->ticks)() - $start >= $this->timeoutMs * 1000000) {
+            throw new \RuntimeException('OAuth HTTP deadline exceeded');
+        }
+    }
+
+    /** @internal Fetch bounded discovery metadata or signing keys. */
+    public function json(#[\SensitiveParameter] RequestInterface $request): \stdClass
+    {
+        return self::decode($this->send($request->withHeader('Accept', 'application/json'), 262144));
+    }
+
+    /** @internal Decode a buffered protocol response. */
+    public static function decode(#[\SensitiveParameter] ResponseInterface $response): \stdClass
+    {
+        $body = (string) $response->getBody();
+        if (str_starts_with($body, "\xef\xbb\xbf")) {
+            $body = substr($body, 3);
+        }
+        $data = json_decode($body, depth: 64, flags: JSON_THROW_ON_ERROR);
+        if (!$data instanceof \stdClass) {
+            throw new \UnexpectedValueException('Expected a JSON object');
+        }
+        if ($response->getStatusCode() !== 200 || property_exists($data, 'error')) {
+            $code = is_string($data->error ?? null) ? ErrorCode::tryFrom($data->error) : null;
+            throw OAuth2Error::upstream($code ?? ErrorCode::ServerError);
+        }
+        return $data;
+    }
+}
