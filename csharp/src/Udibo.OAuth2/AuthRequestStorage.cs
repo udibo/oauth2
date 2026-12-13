@@ -105,7 +105,7 @@ public interface IAuthRequestStorage
     Task<AuthRequestRecord?> GetAsync(string state, CancellationToken cancellationToken = default);
     /// <summary>Stores or replaces the request for this state.</summary>
     Task SetAsync(string state, AuthRequestRecord value, CancellationToken cancellationToken = default);
-    /// <summary>Atomically reads and removes the record. Only one callback can receive it.</summary>
+    /// <summary>Atomically reads and removes the record. Only one callback sharing this storage can receive it. Independent browser cookie snapshots cannot coordinate. Use server-side storage for cross-request exclusion.</summary>
     Task<AuthRequestRecord?> TakeAsync(string state, CancellationToken cancellationToken = default);
     /// <summary>Removes a single pending request, if present.</summary>
     Task DeleteAsync(string state, CancellationToken cancellationToken = default);

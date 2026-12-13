@@ -16,8 +16,8 @@
 | `../spec/scope.yaml` | Pending #691 |
 | `../spec/text.yaml` | ProtocolCases.TextRules |
 | `../conformance/vectors/basic-auth.json` | Credentials.BasicVectors |
-| `../conformance/vectors/bff-auth-request-cookie.json` | Pending #691 |
-| `../conformance/vectors/bff-cookie-header.json` | Pending #691 |
+| `../conformance/vectors/bff-auth-request-cookie.json` | BffCookiesTests.Pending |
+| `../conformance/vectors/bff-cookie-header.json` | BffCookiesTests.Headers |
 | `../conformance/vectors/bff-proxy-url.json` | Pending #691 |
 | `../conformance/vectors/bff-session-cookie.json` | Pending #691 |
 | `../conformance/vectors/check-answer.json` | Pending #691 |
