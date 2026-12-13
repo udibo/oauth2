@@ -63,4 +63,6 @@ enum IdentityEventType: string
     case SignInCodeFailed = 'signin_code.failed';
     /** Sign-in code verified. */
     case SignInCodeVerified = 'signin_code.verified';
+    /** Native password replaced the imported credential. */
+    case PasswordUpgraded = 'password.upgraded';
 }

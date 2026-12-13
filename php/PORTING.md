@@ -347,3 +347,11 @@ and validation. The metadata test evaluates the full condition matrix in
 | Bind the link with SignInLinkBinding. Store the Secret nonce in the browser and send only its digest with the link. | An absent or mismatched proof leaves a bound link unspent. Returning SignInLinkRefusal preserves the distinction from an expired or unknown link. |
 | IdentityOtpOptions supplies a store, clock and optional settings. EmailOtpService accepts its own limiter for standalone use. | IdentityService charges one shared budget for code requests and verification. Injecting a separately throttled service would double-count requests. The otpStore argument remains available for reset-only applications. |
 | Use a Secret for digits, even for numeric-looking codes, and sample the clock after retiring the previous delivery. | Rule 14 protects the digits in diagnostics. Keeping a string preserves leading zeros. The full lifetime starts at issuance. |
+
+## Imported passwords
+
+| PHP decision | Reason |
+| --- | --- |
+| Use an ordered list of LegacyPasswordVerifierInterface implementations. Pbkdf2Verifier reads Django, Passlib and PHC records. | Selection is explicit. A failed verification never falls through to another algorithm. Salt and output lengths and the total number of digest blocks bound native work. |
+| Use Secret for both the entered password and the stored encoding (rule 14). | Neither belongs in a trace. A verifier that could not run throws PasswordNotCheckedException, allowing the service to release the reserved attempt. |
+| Replace a legacy credential by comparing both the absent native field and the exact imported encoding. | A concurrent reset wins. On a lost comparison the service verifies the new credential, and a later login always prefers the native credential. |
