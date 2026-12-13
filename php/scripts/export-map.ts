@@ -22,6 +22,8 @@ const mapping = new Map(Object.entries({
   RateLimitStore: "Store\\RateLimitStoreInterface", MemoryRateLimitStore: "Store\\MemoryRateLimitStore",
   runDpopReplayStoreContractTests: "Testing\\Contract\\DpopReplayStoreContract",
   runRateLimitStoreContractTests: "Testing\\Contract\\RateLimitStoreContract",
+  TokenFlowStore: "Store\\TokenFlowStoreInterface", TokenFlowRecord: "Store\\TokenFlowRecord",
+  MemoryTokenFlowStore: "Store\\MemoryTokenFlowStore", runTokenFlowStoreContractTests: "Testing\\Contract\\TokenFlowStoreContract",
   IdentityUser: "Identity\\IdentityUserInterface", IdentityUserStore: "Store\\IdentityUserStoreInterface",
   PasswordCredential: "Identity\\PasswordCredential", PasswordHashParams: "Identity\\PasswordHashParams",
   IdentityError: "Identity\\IdentityError", IdentityErrorCode: "Identity\\IdentityErrorCode",

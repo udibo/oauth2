@@ -37,6 +37,7 @@ final class PdoStoreTest extends TestCase
     use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
     use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
     use Udibo\OAuth2\Testing\Contract\ListableSessionServiceContract;
+    use Udibo\OAuth2\Testing\Contract\TokenFlowStoreContract;
     use IdentityFixture;
 
     protected function raceDecisions(string $action, int $workers): array
@@ -253,6 +254,9 @@ final class PdoStoreTest extends TestCase
         $connection->exec(file_get_contents(__DIR__ . '/../schema/identity-users.sql'));
         $connection->exec('DELETE FROM udibo_identity_keys');
         $connection->exec('DELETE FROM udibo_identity_users');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/token-flows.sql'));
+        $connection->exec('DELETE FROM udibo_flow_tokens');
+        $connection->exec('DELETE FROM udibo_flow_pairs');
         $connection->exec('DELETE FROM udibo_identity_sessions');
         $connection->exec('DELETE FROM udibo_passkeys');
         $connection->exec('DELETE FROM udibo_passkey_owners');
@@ -759,5 +763,33 @@ final class PdoStoreTest extends TestCase
         $db->exec("UPDATE udibo_identity_users SET profile = '[]', native_data = 'x'");
         $this->reject(fn() => $store->getCredential($id), UnexpectedValueException::class);
         $this->reject(fn() => $store->findByIdentifier('account1'), UnexpectedValueException::class);
+    }
+
+    protected function tokenFlows(): Udibo\OAuth2\Store\PdoTokenFlowStore
+    {
+        return new Udibo\OAuth2\Store\PdoTokenFlowStore($this->connection(), new Udibo\OAuth2\Secret(str_repeat('f', 32)));
+    }
+
+    protected function raceTokenFlows(string $operation, array $hashes): array
+    {
+        return $this->race(count($hashes), [$this->dsn,$hashes,'flow',$operation,null]);
+    }
+
+    public function testTokenFlowSqlFaults(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/token-flows.sql'));
+        $this->reject(fn() => new Udibo\OAuth2\Store\PdoTokenFlowStore($db, new Udibo\OAuth2\Secret('short')), InvalidArgumentException::class);
+        $store = new Udibo\OAuth2\Store\PdoTokenFlowStore($db, new Udibo\OAuth2\Secret(random_bytes(32)));
+        $store->save($this->linkFixture('old'));
+        foreach (['INSERT','DELETE'] as $op) {
+            $db->exec("CREATE TRIGGER skip BEFORE $op ON udibo_flow_tokens BEGIN SELECT RAISE(IGNORE); END");
+            $this->reject(fn() => $store->replacePending($this->linkFixture('new')), RuntimeException::class);
+            self::assertNotNull($store->get('old'));
+            self::assertNull($store->get('new'));
+            $db->exec('DROP TRIGGER skip');
+        }
+        $db->exec("UPDATE udibo_flow_tokens SET payload = 'broken'");
+        $this->reject(fn() => $store->get('old'), UnexpectedValueException::class);
     }
 }

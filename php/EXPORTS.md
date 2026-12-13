@@ -343,12 +343,12 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/identity` | `IdentifierLookups` | Pending |
 | `@udibo/oauth2/identity` | `CreatedToken` | Pending |
 | `@udibo/oauth2/identity` | `CreateTokenOptions` | Pending |
-| `@udibo/oauth2/identity` | `MemoryTokenFlowStore` | Pending |
+| `@udibo/oauth2/identity` | `MemoryTokenFlowStore` | `Store\MemoryTokenFlowStore` |
 | `@udibo/oauth2/identity` | `ResolvedToken` | Pending |
-| `@udibo/oauth2/identity` | `TokenFlowRecord` | Pending |
+| `@udibo/oauth2/identity` | `TokenFlowRecord` | `Store\TokenFlowRecord` |
 | `@udibo/oauth2/identity` | `TokenFlowService` | Pending |
 | `@udibo/oauth2/identity` | `TokenFlowServiceOptions` | Pending |
-| `@udibo/oauth2/identity` | `TokenFlowStore` | Pending |
+| `@udibo/oauth2/identity` | `TokenFlowStore` | `Store\TokenFlowStoreInterface` |
 | `@udibo/oauth2/identity` | `TokenPurpose` | Pending |
 | `@udibo/oauth2/identity` | `TokenStatus` | Pending |
 | `@udibo/oauth2/identity` | `buildResetUrl` | Pending |
@@ -800,7 +800,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/testing/contract` | `PasskeyStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runPasskeyChallengeStoreContractTests` | `Testing\Contract\PasskeyChallengeStoreContract` |
 | `@udibo/oauth2/testing/contract` | `runPasskeyStoreContractTests` | `Testing\Contract\PasskeyStoreContract` |
-| `@udibo/oauth2/testing/contract` | `runTokenFlowStoreContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runTokenFlowStoreContractTests` | `Testing\Contract\TokenFlowStoreContract` |
 | `@udibo/oauth2/testing/contract` | `TokenFlowStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `OtpStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runOtpStoreContractTests` | `Testing\Contract\OtpStoreContract` |

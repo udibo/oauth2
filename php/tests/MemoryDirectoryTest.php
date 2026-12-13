@@ -28,6 +28,7 @@ final class MemoryDirectoryTest extends TestCase
     use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
     use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
     use Udibo\OAuth2\Testing\Contract\ListableSessionServiceContract;
+    use Udibo\OAuth2\Testing\Contract\TokenFlowStoreContract;
     use IdentityFixture;
 
     protected function raceDecisions(string $action, int $workers): array
@@ -365,5 +366,24 @@ final class MemoryDirectoryTest extends TestCase
     protected function raceIdentityUpgrade(string $userId, ?Udibo\OAuth2\Identity\PasswordCredential $expected, array $candidates): array
     {
         return $this->runFibers(count($candidates), fn(int $i) => $this->identityUsers()->replaceCredential($userId, $expected, $candidates[$i]));
+    }
+
+    private Udibo\OAuth2\Store\MemoryTokenFlowStore $flowStore;
+
+    protected function tokenFlows(): Udibo\OAuth2\Store\MemoryTokenFlowStore
+    {
+        return $this->flowStore ??= new Udibo\OAuth2\Store\MemoryTokenFlowStore();
+    }
+
+    protected function raceTokenFlows(string $operation, array $hashes): array
+    {
+        require_once __DIR__ . '/flow-worker.php';
+        return $this->runFibers(count($hashes), fn(int $index) => flowWorker($this->tokenFlows(), $operation, $hashes[$index], $index));
+    }
+
+    public function testTokenFlowBadBinding(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->linkFixture('');
     }
 }

@@ -23,6 +23,7 @@ abstract class ContractAnalysis extends TestCase
     use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
     use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
     use Udibo\OAuth2\Testing\Contract\ListableSessionServiceContract;
+    use Udibo\OAuth2\Testing\Contract\TokenFlowStoreContract;
     /** @use Udibo\OAuth2\Testing\Contract\IdentityUserStoreContract<Udibo\OAuth2\Identity\IdentityUser> */
     use Udibo\OAuth2\Testing\Contract\IdentityUserStoreContract;
     /** @use TokenReaderContract<C,U> */

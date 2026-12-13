@@ -18,3 +18,4 @@
 - Add identity session listing, counted revocation and reusable PHPUnit contracts.
 - Add identity accounts, typed failures, imported password upgrades and resets atomic with session revocation.
 - Add memory and PSR-16 discovery caches with optional in-flight sharing for Revolt workers.
+- Add encrypted single-use link storage and serialize replacement by purpose and subject.
