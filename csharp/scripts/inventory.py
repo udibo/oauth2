@@ -18,8 +18,6 @@ files = sorted(Path("../spec").glob("*.yaml")) + sorted(Path("../conformance/vec
 if [path for path, _ in entries] != [file.as_posix() for file in files]:
     raise ValueError("Reconcile VECTORS.md with spec and conformance/vectors")
 for path, test in entries:
-    if test == "Pending #691":
-        continue
     cls, name = test.split(".")
     if not re.search(rf"(?:void|Task) {name}\(", Path(f"tests/{cls}.cs").read_text(encoding="utf-8")):
         raise ValueError(f"{path} lists a missing replay")
@@ -31,5 +29,4 @@ for path, test in entries:
     relative = "/".join(path.split("/")[-2:])
     if f"{expected}\t{relative}\t{digest}" not in loads:
         raise ValueError(f"{test} did not load the current {path}")
-pending = sum(test == "Pending #691" for _, test in entries)
-print(f"Verified {len(entries)-pending} shared input replays, {pending} pending")
+print(f"Verified {len(entries)} shared input replays, 0 pending")

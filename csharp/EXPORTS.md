@@ -309,10 +309,10 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `Secret` | Secret |
 | `@udibo/oauth2/client` | `SECRET_PLACEHOLDER` | Secret.Placeholder |
 | `@udibo/oauth2/client` | `SecretInput` | Pending |
-| `@udibo/oauth2/client` | `checkPermissions` | Pending |
-| `@udibo/oauth2/client` | `CheckPermissionsOptions` | Pending |
-| `@udibo/oauth2/client` | `CheckPermissionsResult` | Pending |
-| `@udibo/oauth2/client` | `CheckResource` | Pending |
+| `@udibo/oauth2/client` | `checkPermissions` | PermissionChecker.CheckPermissionsAsync |
+| `@udibo/oauth2/client` | `CheckPermissionsOptions` | CheckPermissionsOptions |
+| `@udibo/oauth2/client` | `CheckPermissionsResult` | CheckPermissionsResult |
+| `@udibo/oauth2/client` | `CheckResource` | CheckResource |
 | `@udibo/oauth2/client` | `Authorization` | Authorization |
 | `@udibo/oauth2/client` | `authorizationFromClaims` | Pending |
 | `@udibo/oauth2/client` | `OrganizationContext` | Pending |

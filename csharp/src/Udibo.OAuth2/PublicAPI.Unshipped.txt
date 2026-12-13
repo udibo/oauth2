@@ -1505,3 +1505,41 @@ override Udibo.OAuth2.BffPaths.GetHashCode() -> int
 override Udibo.OAuth2.BffPaths.ToString() -> string!
 static Udibo.OAuth2.BffPaths.operator !=(Udibo.OAuth2.BffPaths? left, Udibo.OAuth2.BffPaths? right) -> bool
 static Udibo.OAuth2.BffPaths.operator ==(Udibo.OAuth2.BffPaths? left, Udibo.OAuth2.BffPaths? right) -> bool
+Udibo.OAuth2.CheckPermissionsOptions
+Udibo.OAuth2.CheckPermissionsOptions.<Clone>$() -> Udibo.OAuth2.CheckPermissionsOptions!
+Udibo.OAuth2.CheckPermissionsOptions.AllowLoopbackHttp.get -> bool
+Udibo.OAuth2.CheckPermissionsOptions.AllowLoopbackHttp.init -> void
+Udibo.OAuth2.CheckPermissionsOptions.CheckPermissionsOptions() -> void
+Udibo.OAuth2.CheckPermissionsOptions.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.CheckPermissionsOptions.Clock.init -> void
+Udibo.OAuth2.CheckPermissionsOptions.Endpoint.get -> System.Uri!
+Udibo.OAuth2.CheckPermissionsOptions.Endpoint.init -> void
+Udibo.OAuth2.CheckPermissionsOptions.Equals(Udibo.OAuth2.CheckPermissionsOptions? other) -> bool
+Udibo.OAuth2.CheckPermissionsOptions.Timeout.get -> System.TimeSpan
+Udibo.OAuth2.CheckPermissionsOptions.Timeout.init -> void
+Udibo.OAuth2.CheckPermissionsOptions.TrustedHttpClient.get -> System.Net.Http.HttpClient?
+Udibo.OAuth2.CheckPermissionsOptions.TrustedHttpClient.init -> void
+Udibo.OAuth2.CheckPermissionsResult
+Udibo.OAuth2.CheckPermissionsResult.Allowed(string! permission) -> bool
+Udibo.OAuth2.CheckPermissionsResult.Resource.get -> Udibo.OAuth2.CheckResource?
+Udibo.OAuth2.CheckPermissionsResult.Results.get -> System.Collections.Generic.IReadOnlyDictionary<string!, bool>!
+Udibo.OAuth2.CheckPermissionsResult.Subject.get -> string!
+Udibo.OAuth2.CheckResource
+Udibo.OAuth2.CheckResource.<Clone>$() -> Udibo.OAuth2.CheckResource!
+Udibo.OAuth2.CheckResource.CheckResource(string! type, string! id) -> void
+Udibo.OAuth2.CheckResource.Equals(Udibo.OAuth2.CheckResource? other) -> bool
+Udibo.OAuth2.CheckResource.Id.get -> string!
+Udibo.OAuth2.CheckResource.Type.get -> string!
+Udibo.OAuth2.PermissionChecker
+Udibo.OAuth2.PermissionChecker.CheckPermissionsAsync(Udibo.OAuth2.Secret! accessToken, System.Collections.Generic.IEnumerable<string!>! permissions, Udibo.OAuth2.CheckResource? resource = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.CheckPermissionsResult!>!
+Udibo.OAuth2.PermissionChecker.PermissionChecker(Udibo.OAuth2.CheckPermissionsOptions! options) -> void
+override Udibo.OAuth2.CheckPermissionsOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.CheckPermissionsOptions.GetHashCode() -> int
+override Udibo.OAuth2.CheckPermissionsOptions.ToString() -> string!
+override Udibo.OAuth2.CheckResource.Equals(object? obj) -> bool
+override Udibo.OAuth2.CheckResource.GetHashCode() -> int
+override Udibo.OAuth2.CheckResource.ToString() -> string!
+static Udibo.OAuth2.CheckPermissionsOptions.operator !=(Udibo.OAuth2.CheckPermissionsOptions? left, Udibo.OAuth2.CheckPermissionsOptions? right) -> bool
+static Udibo.OAuth2.CheckPermissionsOptions.operator ==(Udibo.OAuth2.CheckPermissionsOptions? left, Udibo.OAuth2.CheckPermissionsOptions? right) -> bool
+static Udibo.OAuth2.CheckResource.operator !=(Udibo.OAuth2.CheckResource? left, Udibo.OAuth2.CheckResource? right) -> bool
+static Udibo.OAuth2.CheckResource.operator ==(Udibo.OAuth2.CheckResource? left, Udibo.OAuth2.CheckResource? right) -> bool
