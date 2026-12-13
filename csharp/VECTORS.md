@@ -6,9 +6,9 @@
 | `../spec/check.yaml` | Pending #691 |
 | `../spec/defaults.yaml` | Pending #691 |
 | `../spec/endpoints.yaml` | Pending #691 |
-| `../spec/errors.yaml` | Pending #691 |
+| `../spec/errors.yaml` | ProtocolCases.ErrorCatalog |
 | `../spec/exchange.yaml` | Pending #691 |
-| `../spec/expiry.yaml` | Pending #691 |
+| `../spec/expiry.yaml` | ProtocolCases.ExpiryRules |
 | `../spec/identity.yaml` | Pending #691 |
 | `../spec/metadata.yaml` | Pending #691 |
 | `../spec/passkeys.yaml` | Pending #691 |
@@ -21,8 +21,8 @@
 | `../conformance/vectors/bff-proxy-url.json` | Pending #691 |
 | `../conformance/vectors/bff-session-cookie.json` | Pending #691 |
 | `../conformance/vectors/check-answer.json` | Pending #691 |
-| `../conformance/vectors/error-responses.json` | Pending #691 |
-| `../conformance/vectors/grant-type.json` | Pending #691 |
+| `../conformance/vectors/error-responses.json` | ProtocolCases.ErrorResponses |
+| `../conformance/vectors/grant-type.json` | ProtocolCases.GrantTypes |
 | `../conformance/vectors/jwk-thumbprint.json` | Pending #691 |
 | `../conformance/vectors/jws.json` | Pending #691 |
 | `../conformance/vectors/legacy-password-hashes.json` | Pending #691 |
