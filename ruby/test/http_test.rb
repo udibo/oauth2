@@ -7,6 +7,16 @@ class HttpTest < Minitest::Test
   OAuth = Udibo::OAuth2
   Adapter = OAuth::Rack
 
+  def test_uri_decoder_accepts_literal_utf8_and_existing_escapes
+    parser = OAuth.const_get(:HttpBoundary)
+    mixed = "resource=caf\u00e9&resource=%E2%82%AC&name=a+b%2Bc"
+    values = parser.parameters(mixed.b)
+
+    assert_equal ["caf\u00e9", "\u20ac"], values.fetch("resource")
+    assert_equal "a b+c", values.fetch("name")
+    assert_raises(OAuth::Error) { parser.parameters("name=\xff".b) }
+  end
+
   def test_request
     env = Rack::MockRequest.env_for("/path?secret=123", method: "POST", input: "123", "HTTP_AUTHORIZATION" => "hidden")
     request = Adapter.request(env, origin: "https://issuer.example", max_bytes: 3)
