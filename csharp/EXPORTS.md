@@ -12,9 +12,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `AuthenticationRequest` | Pending |
 | `@udibo/oauth2/server` | `ActorClaim` | ActorClaim |
 | `@udibo/oauth2/server` | `IntrospectionResponse` | Pending |
-| `@udibo/oauth2/server` | `RefreshToken` | Pending |
-| `@udibo/oauth2/server` | `Token` | Pending |
-| `@udibo/oauth2/server` | `TokenConfirmation` | Pending |
+| `@udibo/oauth2/server` | `RefreshToken` | RefreshToken<TClient, TUser> |
+| `@udibo/oauth2/server` | `Token` | Token<TClient, TUser> |
+| `@udibo/oauth2/server` | `TokenConfirmation` | TokenConfirmation |
 | `@udibo/oauth2/server` | `TokenResponse` | Pending |
 | `@udibo/oauth2/server` | `User` | IUser |
 | `@udibo/oauth2/server` | `OAuth2Types` | Pending |
@@ -68,7 +68,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server` | `OAuth2ProblemDetailsExtensions` | Pending |
 | `@udibo/oauth2/server` | `AuthenticationOutcome` | Pending |
 | `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | Pending |
-| `@udibo/oauth2/server` | `TokenReader` | Pending |
+| `@udibo/oauth2/server` | `TokenReader` | ITokenReader<TClient, TUser> |
 | `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | Pending |
 | `@udibo/oauth2/server` | `MemoryDpopReplayStore` | Pending |
 | `@udibo/oauth2/server` | `verifyDpopProof` | Pending |
@@ -170,22 +170,22 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrantOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `TokenExchangeGrantServices` | Pending |
-| `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | Pending |
-| `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | Pending |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeTokenStore` | Pending |
+| `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | AccessTokenExtensions |
+| `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | AccessTokenRequest<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeTokenStore` | IAuthorizationCodeTokenStore<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `CodeExchange` | Pending |
-| `@udibo/oauth2/server/authorization` | `defaultTokenPolicy` | Pending |
-| `@udibo/oauth2/server/authorization` | `DefaultTokenPolicyOptions` | Pending |
-| `@udibo/oauth2/server/authorization` | `DeviceCodeTokenStore` | Pending |
-| `@udibo/oauth2/server/authorization` | `opaqueTokenGenerator` | Pending |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | Pending |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | Pending |
+| `@udibo/oauth2/server/authorization` | `defaultTokenPolicy` | DefaultTokenPolicy<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `DefaultTokenPolicyOptions` | DefaultTokenPolicy<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `DeviceCodeTokenStore` | IDeviceCodeTokenStore<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `opaqueTokenGenerator` | OpaqueTokenGenerator<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | RefreshTokenRequest<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | IRefreshTokenStore<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `ResourcePolicy` | Pending |
 | `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | Pending |
-| `@udibo/oauth2/server/authorization` | `ScopeDecision` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenGenerator` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenPolicy` | Pending |
-| `@udibo/oauth2/server/authorization` | `TokenStore` | Pending |
+| `@udibo/oauth2/server/authorization` | `ScopeDecision` | ScopeDecision |
+| `@udibo/oauth2/server/authorization` | `TokenGenerator` | ITokenGenerator<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenPolicy` | ITokenPolicy<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenStore` | ITokenStore<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `TokenTypeHint` | TokenTypeHint |
 | `@udibo/oauth2/server/authorization` | `ClientService` | IClientService<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaults` | Pending |
