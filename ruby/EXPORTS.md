@@ -294,17 +294,17 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `AuthRequestStorage` | `Udibo::OAuth2::MemoryAuthRequestStorage#set` (Storage protocol and pending record) |
 | `@udibo/oauth2/client` | `MemoryAuthRequestStorage` | `Udibo::OAuth2::MemoryAuthRequestStorage` |
 | `@udibo/oauth2/client` | `MemoryAuthRequestStorageOptions` | `Udibo::OAuth2::MemoryAuthRequestStorage.new` (Keywords) |
-| `@udibo/oauth2/client` | `MemoryRefreshTokenStorage` | Pending |
-| `@udibo/oauth2/client` | `MemoryTokenStorage` | Pending |
-| `@udibo/oauth2/client` | `RefreshTokenStorage` | Pending |
+| `@udibo/oauth2/client` | `MemoryRefreshTokenStorage` | `Udibo::OAuth2::MemoryRefreshTokenStorage` (Separate refresh storage protocol) |
+| `@udibo/oauth2/client` | `MemoryTokenStorage` | `Udibo::OAuth2::MemoryTokenStorage` (Single-session storage protocol) |
+| `@udibo/oauth2/client` | `RefreshTokenStorage` | `Udibo::OAuth2::MemoryRefreshTokenStorage` (Separate refresh storage protocol) |
 | `@udibo/oauth2/client` | `restoreAuthRequestRecord` | Pending |
-| `@udibo/oauth2/client` | `restoreTokenBundle` | Pending |
+| `@udibo/oauth2/client` | `restoreTokenBundle` | `Udibo::OAuth2::TokenBundle.restore` (Restore wrapped credentials) |
 | `@udibo/oauth2/client` | `StoredAuthRequestRecord` | Pending |
 | `@udibo/oauth2/client` | `storedAuthRequestRecord` | Pending |
-| `@udibo/oauth2/client` | `StoredTokenBundle` | Pending |
-| `@udibo/oauth2/client` | `storedTokenBundle` | Pending |
-| `@udibo/oauth2/client` | `TokenBundle` | Pending |
-| `@udibo/oauth2/client` | `TokenStorage` | Pending |
+| `@udibo/oauth2/client` | `StoredTokenBundle` | `Udibo::OAuth2::TokenBundle#stored` (Explicit persistence boundary) |
+| `@udibo/oauth2/client` | `storedTokenBundle` | `Udibo::OAuth2::TokenBundle#stored` (Explicit persistence boundary) |
+| `@udibo/oauth2/client` | `TokenBundle` | `Udibo::OAuth2::TokenBundle` (Immutable client credentials) |
+| `@udibo/oauth2/client` | `TokenStorage` | `Udibo::OAuth2::MemoryTokenStorage` (Single-session storage protocol) |
 | `@udibo/oauth2/client` | `isSecretPlaceholder` | `Udibo::OAuth2::Secret.new` (Constructor refuses the reserved redaction string) |
 | `@udibo/oauth2/client` | `Secret` | `Udibo::OAuth2::Secret` |
 | `@udibo/oauth2/client` | `SECRET_PLACEHOLDER` | `Udibo::OAuth2::Secret.new` (Constructor refuses the reserved redaction string) |

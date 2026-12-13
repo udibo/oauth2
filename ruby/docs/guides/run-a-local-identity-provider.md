@@ -14,6 +14,8 @@ and private addresses each require an explicit development setting.
 require "udibo/oauth2"
 
 client = Udibo::OAuth2::DirectClient.new(
+  auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+  refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
   issuer: "http://127.0.0.1:9000", client_id: "app",
   redirect_uri: "http://127.0.0.1:3000/callback",
   allow_insecure_endpoints: true, allow_private_network: true

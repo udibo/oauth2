@@ -11,6 +11,8 @@ require "udibo/oauth2"
 cache = Udibo::OAuth2::MemoryDiscoveryCache.new
 build_client = lambda do
   Udibo::OAuth2::DirectClient.new(
+    auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+    refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
     issuer: "https://accounts.example.org", client_id: "web",
     redirect_uri: "https://app.example.org/auth/callback", discovery_cache: cache
   )

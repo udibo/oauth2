@@ -19,7 +19,9 @@ class ClientTest < Minitest::Test
     assert_raises(ArgumentError) { Client.new(**OPTIONS, client_secret: OAuth::Secret.new("")) }
     assert_raises(ArgumentError) { Client.new(**OPTIONS, token_endpoint_auth_method: "client_secret_post") }
     assert_raises(ArgumentError) { Client.new(**OPTIONS, allow_insecure_endpoints: "true") }
-    client = Client.new(**OPTIONS)
+    assert_raises(ArgumentError) { Client.new(**OPTIONS).authorize }
+    client = Client.new(**OPTIONS, auth_request_storage: OAuth::MemoryAuthRequestStorage.new,
+                                   refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new)
     assert_raises(ArgumentError) { client.authorize(extra: { state: "value" }) }
     assert_raises(ArgumentError) { client.authorize(extra: { "client_secret" => "value" }) }
     assert_raises(ArgumentError) { client.callback("https://app.example/cb?version=2&state=missing") }
@@ -31,7 +33,8 @@ class ClientTest < Minitest::Test
       calls << request.method
       OAuth::Response.new(status: 200, body: '{"access_token":"example","token_type":"Bearer"}')
     end
-    client = Client.new(**OPTIONS, transport: transport)
+    client = Client.new(**OPTIONS, transport: transport, auth_request_storage: OAuth::MemoryAuthRequestStorage.new,
+                                   refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new)
     url = client.authorize(extra: { "prompt" => "login" })
     state = URI.decode_www_form(URI.parse(url).query).to_h.fetch("state")
     callback = "#{OPTIONS.fetch(:redirect_uri)}&state=#{state}&code=example"
@@ -61,7 +64,8 @@ class ClientTest < Minitest::Test
         OAuth::Response.new(status: 200, body: '{"access_token":"example","token_type":"Bearer"}')
       end
     end
-    client = Client.new(**OPTIONS, clock: clock, transport: transport)
+    client = Client.new(**OPTIONS, clock: clock, transport: transport,
+                                   refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new)
     delays = []
     error = assert_raises(OAuth::Error) do
       client.poll_device_token(device_code: code, interval: 1) do |seconds|
@@ -79,7 +83,8 @@ class ClientTest < Minitest::Test
     clock = OAuth::Testing::ManualClock.new(now: Time.at(0))
     code = OAuth::Secret.new("device")
     transport = ->(*, **) { OAuth::Response.new(status: 400, body: '{"error":"authorization_pending"}') }
-    client = Client.new(**OPTIONS, clock: clock, transport: transport)
+    client = Client.new(**OPTIONS, clock: clock, transport: transport,
+                                   refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new)
     assert_raises(ArgumentError) { client.poll_device_token(device_code: code, interval: "1") }
     assert_raises(ArgumentError) { client.poll_device_token(device_code: code, expires_at: nil) }
     assert_raises(ArgumentError) { client.poll_device_token(device_code: "") }

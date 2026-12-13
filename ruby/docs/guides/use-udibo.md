@@ -17,6 +17,8 @@ require "udibo/oauth2"
 
 def sign_in_client(issuer:, client_id:, client_secret:, transport: nil)
   Udibo::OAuth2::DirectClient.new(
+    auth_request_storage: Udibo::OAuth2::MemoryAuthRequestStorage.new,
+    refresh_token_storage: Udibo::OAuth2::MemoryRefreshTokenStorage.new,
     issuer: issuer, client_id: client_id, client_secret: client_secret,
     redirect_uri: "https://app.example/callback", transport: transport
   )

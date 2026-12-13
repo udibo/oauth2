@@ -14,13 +14,15 @@ module Udibo::OAuth2
     @redirect: String?
     @fixed: Hash[String,String]?
     @lock: Mutex
-    @pending: _AuthRequestStorage
+    @pending: _AuthRequestStorage?
+    @token_storage: _TokenStorage
+    @refresh_storage: _RefreshTokenStorage?
     @tokens: document?
     @expires_at: Time?
     @subject: String?
     @proof_key: SigningKey?
     @nonces: Hash[String,String]
-    def initialize: (issuer: String, client_id: String, ?redirect_uri: String?, ?client_secret: Secret?, ?token_endpoint_auth_method: String?, ?endpoints: Hash[String,String]?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?discovery_cache: _DiscoveryCache?, ?auth_request_storage: _AuthRequestStorage?, ?timeout: Integer | Float, ?allow_private_network: bool, ?allow_insecure_endpoints: bool, ?dpop: bool) -> void
+    def initialize: (issuer: String, client_id: String, ?redirect_uri: String?, ?client_secret: Secret?, ?token_endpoint_auth_method: String?, ?endpoints: Hash[String,String]?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?discovery_cache: _DiscoveryCache?, ?auth_request_storage: _AuthRequestStorage?, ?token_storage: _TokenStorage, ?refresh_token_storage: _RefreshTokenStorage?, ?timeout: Integer | Float, ?allow_private_network: bool, ?allow_insecure_endpoints: bool, ?dpop: bool) -> void
     def inspect: () -> String
     def authorize: (?scope: scope, ?extra: Hash[String,String]) -> String
     def callback: (String, ?max_age: Integer?) -> document
@@ -32,6 +34,10 @@ module Udibo::OAuth2
     def poll_device_token: (device_code: Secret, ?interval: Integer, ?expires_at: Time) ?{ (Integer | Float) -> void } -> document
     def introspect: (Secret, ?token_type_hint: String?) -> document
     private
+    def pending_storage: () -> _AuthRequestStorage
+    def refresh_storage: () -> _RefreshTokenStorage
+    def restore_session: () -> void
+    def persist_session: (TokenBundle, Secret?) -> void
     def tokens: () -> document
     def refresh_locked: (scope) -> document
     def endpoint: (String) -> URI::HTTP
