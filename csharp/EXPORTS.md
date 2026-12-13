@@ -254,7 +254,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `OAuth2Client` | DirectClient |
 | `@udibo/oauth2/client` | `SessionState` | BffSessionState |
 | `@udibo/oauth2/client` | `SIGNED_OUT` | BffSessionState.IsAuthenticated |
-| `@udibo/oauth2/client` | `UserInfoClaims` | Pending |
+| `@udibo/oauth2/client` | `UserInfoClaims` | DirectClient.GetUserInfoAsync |
 | `@udibo/oauth2/client` | `BffClient` | Browser-side BFF client for JavaScript applications. |
 | `@udibo/oauth2/client` | `BffClientOptions` | Browser-side BFF client for JavaScript applications. |
 | `@udibo/oauth2/client` | `BffEndpoints` | BffPaths |
@@ -268,7 +268,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `ExchangeOptions` | DirectClient.HandleAuthorizationCallbackAsync |
 | `@udibo/oauth2/client` | `RefreshExchangeOptions` | DirectClient.RefreshAsync |
 | `@udibo/oauth2/client` | `ExchangeResult` | AuthorizationCallbackResult |
-| `@udibo/oauth2/client` | `IntrospectionResult` | Pending |
+| `@udibo/oauth2/client` | `IntrospectionResult` | DirectClient.IntrospectAsync |
 | `@udibo/oauth2/client` | `LoginOptions` | LoginOptions |
 | `@udibo/oauth2/client` | `LogoutTokenSubject` | LogoutTokenSubject |
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | DirectClient.PollDeviceTokenAsync |
