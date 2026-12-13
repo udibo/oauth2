@@ -4,6 +4,13 @@ using Xunit;
 
 namespace Udibo.OAuth2.Tests;
 
+// The tenant bridge serves a child Vitest process on Kestrel. Give its callbacks
+// the thread pool while the shared suite runs with its normal time limits.
+[CollectionDefinition("Tenant bridge", DisableParallelization = true)]
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Maintainability", "CA1515", Justification = "xUnit1027 requires a public collection definition.")]
+public sealed class TenantBridge;
+
+[Collection("Tenant bridge")]
 public sealed class TenantCases
 {
     [Fact]
@@ -112,17 +119,23 @@ public sealed class TenantCases
         tenant.SignInAs(null);
     }
 
-    [Fact]
-    public void TenantDiagnosticsOnlyReportPositionsAndCounts()
+    [Theory]
+    [InlineData("AssertionError", "assertion")]
+    [InlineData("Test timed out", "timeout")]
+    [InlineData("fetch failed", "transport")]
+    [InlineData("Fixture command failed", "fixture")]
+    [InlineData("unexpected", "other")]
+    public void TenantDiagnosticsOnlyReportPositionsCountsAndCategories(string message, string category)
     {
         const string report = """
             {"testResults":[{"assertionResults":[
               {"ancestorTitles":["Udibo Identity tenant contract"],"fullName":"first","status":"passed"},
-              {"ancestorTitles":["Udibo Identity tenant contract"],"fullName":"sensitive","status":"failed","failureMessages":["sensitive"]}
+              {"ancestorTitles":["Udibo Identity tenant contract"],"fullName":"sensitive","status":"failed","failureMessages":["AssertionError: sensitive"]}
             ]}]}
             """;
-        var failure = Assert.Throws<InvalidDataException>(() => TenantContract.CheckReport(1, report));
+        var failure = Assert.Throws<InvalidDataException>(() => TenantContract.CheckReport(1, report.Replace("AssertionError", message, StringComparison.Ordinal)));
         Assert.Contains("[2]", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(category, failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("sensitive", failure.ToString(), StringComparison.Ordinal);
         var malformed = Assert.Throws<InvalidDataException>(() => TenantContract.CheckReport(1, "sensitive"));
         Assert.DoesNotContain("sensitive", malformed.ToString(), StringComparison.Ordinal);

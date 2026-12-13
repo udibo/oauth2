@@ -110,10 +110,21 @@ internal static class TenantContract
                 var failed = Enumerable.Range(1, cases.Length).Where(i => (string?)cases[i - 1]!["status"] != "passed").ToArray();
                 var distinct = cases.Select(row => (string?)row!["fullName"]).Where(name => !string.IsNullOrWhiteSpace(name)).Distinct(StringComparer.Ordinal).Count();
                 if (exitCode == 0 && failed.Length == 0 && distinct >= 92) return;
-                throw new InvalidDataException($"Tenant suite exited {exitCode} with {distinct} distinct cases. Non-passing positions (one-based) [{string.Join(", ", failed)}].");
+                var categories = failed.Select(i => FailureCategory(cases[i - 1]!));
+                throw new InvalidDataException($"Tenant suite exited {exitCode} with {distinct} distinct cases. Non-passing positions (one-based) [{string.Join(", ", failed)}] ({string.Join(", ", categories)}).");
             }
         }
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or FormatException or ArgumentException) { }
         throw new InvalidDataException($"Tenant suite exited {exitCode} without a readable test report.");
+    }
+
+    private static string FailureCategory(JsonNode row)
+    {
+        var messages = row["failureMessages"]?.ToString() ?? "";
+        if (messages.Contains("timed out", StringComparison.OrdinalIgnoreCase)) return "timeout";
+        if (messages.Contains("AssertionError", StringComparison.Ordinal)) return "assertion";
+        if (messages.Contains("fetch failed", StringComparison.Ordinal)) return "transport";
+        if (messages.Contains("Fixture command failed", StringComparison.Ordinal)) return "fixture";
+        return "other";
     }
 }
