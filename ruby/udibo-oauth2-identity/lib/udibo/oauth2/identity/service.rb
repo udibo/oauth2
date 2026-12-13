@@ -44,7 +44,8 @@ module Udibo
         # Supply a per-identifier limiter and an optional account lockout.
         # @example
         #   Udibo::OAuth2::Identity::Service.new(users: Object.new)
-        def initialize(users:, passwords: PasswordHasher.new, lockout: nil, rate_limiter: nil, log_only: false,
+        def initialize(users:, passwords: PasswordHasher.new, password_policy: PasswordPolicy.new,
+                       lockout: nil, rate_limiter: nil, log_only: false,
                        resolver: nil, legacy_verifiers: {}, events: nil, failed_sign_in_floor_ms: 250,
                        elapsed_clock: Clock.new, sleeper: Kernel.method(:sleep))
           raise ArgumentError unless failed_sign_in_floor_ms.is_a?(Integer) && failed_sign_in_floor_ms >= 0
@@ -52,6 +53,7 @@ module Udibo
 
           @users = users
           @passwords = passwords
+          @password_policy = password_policy
           @lockout = lockout
           @limiter = rate_limiter
           @log_only = log_only
@@ -117,8 +119,7 @@ module Udibo
         end
 
         def check_password(password)
-          length = password.expose.encode(Encoding::UTF_16LE).bytesize / 2
-          raise Error, "weak_password" unless (8..256).cover?(length)
+          @password_policy.check!(password)
         end
 
         def window(name)

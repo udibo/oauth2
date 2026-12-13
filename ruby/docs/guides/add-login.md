@@ -35,3 +35,28 @@ uniqueness in the database and share lockout and rate-limit state across
 workers. Return the same public refusal for unknown users and incorrect
 passwords. Rotate the application session after all required factors
 succeed. See [Add MFA](add-mfa.md) and [Migrate passwords](migrate-passwords.md).
+
+## Validate new passwords
+
+Supply a password policy when creating the service. The policy applies
+at sign-up and password reset. Keep validators independent of sign-in
+so a later policy change cannot lock out an existing account.
+
+```ruby
+require "udibo/oauth2/identity"
+
+policy = Udibo::OAuth2::Identity::PasswordPolicy.new(min_length: 12)
+result = policy.check(Udibo::OAuth2::Secret.new("example"))
+raise if result.fetch(:ok)
+```
+
+An optional `BreachedPasswordValidator` sends a five-character digest
+prefix to the configured HTTPS range service. Check the provider's privacy
+terms before enabling it. Pass the validator in `validators: [validator]`.
+Set `fail_open: false` to refuse the change if the provider is unavailable.
+Never include a password in a validation message or event.
+
+A CAPTCHA provider implements `verify(token, context)` and returns a hash
+with a boolean `:success` and optional numeric `:score`. Pass the wrapped
+response to `Udibo::OAuth2::Identity.verify_captcha` and check the returned
+`:decision` before starting the account operation.

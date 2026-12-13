@@ -26,6 +26,7 @@ module Udibo::OAuth2::Identity
     include Protection
     @users: _Accounts
     @passwords: PasswordHasher
+    @password_policy: PasswordPolicy
     @lockout: untyped
     @limiter: _Limiter?
     @resolver: untyped
@@ -33,7 +34,7 @@ module Udibo::OAuth2::Identity
     @floor: Integer
     @elapsed_clock: untyped
     @sleeper: untyped
-    def initialize: (users: _Accounts, ?passwords: PasswordHasher, ?lockout: untyped, ?rate_limiter: _Limiter?,
+    def initialize: (users: _Accounts, ?passwords: PasswordHasher, ?password_policy: PasswordPolicy, ?lockout: untyped, ?rate_limiter: _Limiter?,
                      ?log_only: bool, ?resolver: untyped, ?legacy_verifiers: Hash[String, LegacyVerifier],
                      ?events: untyped, ?failed_sign_in_floor_ms: Integer, ?elapsed_clock: untyped, ?sleeper: untyped) -> void
     def sign_up: (profile: untyped, password: secret) -> _Account
