@@ -180,7 +180,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `opaqueTokenGenerator` | OpaqueTokenGenerator<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | RefreshTokenRequest<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | IRefreshTokenStore<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `ResourcePolicy` | Pending |
+| `@udibo/oauth2/server/authorization` | `ResourcePolicy` | ResourcePolicy<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | Pending |
 | `@udibo/oauth2/server/authorization` | `ScopeDecision` | ScopeDecision |
 | `@udibo/oauth2/server/authorization` | `TokenGenerator` | ITokenGenerator<TClient, TUser> |

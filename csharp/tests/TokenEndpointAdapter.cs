@@ -106,4 +106,60 @@ public sealed class TokenEndpointAdapter
         using var response = await server.HandleTokenRequestAsync(request, ct);
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
     }
+
+    private sealed class BrokenStore(bool readThrows, bool revokeThrows) : ITokenStore<Client, IAccount>
+    {
+        private Token<Client, IAccount>? saved;
+        internal bool Cleanup;
+        public Task<Token<Client, IAccount>> SaveAsync(Token<Client, IAccount> token, CancellationToken cancellationToken = default)
+        {
+            saved = token;
+            return Task.FromResult(token);
+        }
+        public Task<Token<Client, IAccount>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default)
+        {
+            Assert.True(cancellationToken.CanBeCanceled);
+            if (readThrows) throw new IOException("read failure");
+            return Task.FromResult<Token<Client, IAccount>?>(new(saved!.AccessToken, saved.Client) { Scope = saved.Scope, AccessTokenExpiresAt = saved.AccessTokenExpiresAt, Confirmation = saved.Confirmation });
+        }
+        public Task<bool> RevokeAsync(string value, TokenTypeHint tokenType, CancellationToken cancellationToken = default)
+        {
+            Cleanup = cancellationToken.CanBeCanceled && saved!.AccessToken.MatchesPresented(value);
+            return revokeThrows ? throw new OAuth2Exception(ErrorCode.InvalidClient) : Task.FromResult(true);
+        }
+        public Task<RefreshToken<Client, IAccount>?> GetRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<RefreshToken<Client, IAccount>?> GetRevokedRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<RefreshToken<Client, IAccount>> SaveRefreshTokenAsync(RefreshToken<Client, IAccount> token, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RevokeFamilyAsync(string familyId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<bool> RevokeByUserAsync(string userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task BrokenDriverCleanupIsBoundedAsync(bool readThrows, bool revokeThrows)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var original = Services(clock);
+        var store = new BrokenStore(readThrows, revokeThrows);
+        var server = new AuthorizationServer<Client, IAccount>(new()
+        {
+            Services = new()
+            {
+                Clients = original.Clients,
+                Policy = original.Policy,
+                Tokens = store,
+                Generator = original.Generator,
+                AcceptResourceAsync = (_, _, resource, _, _, _) => Task.FromResult(resource == "https://api.example")
+            },
+            Clock = clock,
+            ClientCredentials = new(),
+            Logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance
+        });
+        using var request = Post(Grant + "&resource=https://api.example");
+        using var response = await server.HandleTokenRequestAsync(request, ct);
+        Assert.True(store.Cleanup);
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+    }
 }

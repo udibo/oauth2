@@ -6,23 +6,32 @@ using Udibo.OAuth2.Testing;
 
 internal sealed class ServerControl
 {
+    private sealed class Nonces : IDpopNoncePolicy
+    {
+        private readonly string value = Guid.NewGuid().ToString("N");
+        public Task<string> IssueAsync(CancellationToken cancellationToken = default) => Task.FromResult(value);
+        public Task<bool> CheckAsync(string nonce, CancellationToken cancellationToken = default) => Task.FromResult(value == nonce);
+        public Task<bool> RequiredAsync(IClient? client, CancellationToken cancellationToken = default) => Task.FromResult(true);
+    }
+    private Uri? origin;
     private sealed record Client(string Id, IReadOnlySet<GrantType> Grants) : IClient
     {
+        public bool DPoPBoundAccessTokens { get; init; }
         public AccessTokenFormat AccessTokenFormat => AccessTokenFormat.Opaque;
     }
     private sealed record User(string Id) : IUser;
-    private sealed record State(ManualClock Clock, AuthorizationServer<Client, User> Server, ResourceServer<Client, User> Resource);
+    private sealed record State(ManualClock Clock, AuthorizationServer<Client, User> Server, ResourceServer<Client, User> Resource, ResourceServer<Client, User> Bearer);
     private volatile State? current;
     private static void Check(JsonObject value, params ReadOnlySpan<string> names)
     {
         foreach (var field in value)
             if (!names.Contains(field.Key)) throw new FormatException("Unsupported seed field " + field.Key);
     }
-    private static State Build(JsonObject seed)
+    private static State Build(JsonObject seed, Uri origin)
     {
         Check(seed, "$comment", "clock", "issuer", "scopes", "signing_keys", "clients", "users", "login", "options");
         var options = seed["options"]?.AsObject() ?? new();
-        Check(options, "access_token_lifetime", "refresh_token_lifetime");
+        Check(options, "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce");
         var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds((long?)seed["clock"] ?? 1767225600));
         var users = new MemoryUserService<User>();
         foreach (var node in seed["users"]?.AsArray() ?? [])
@@ -36,28 +45,33 @@ internal sealed class ServerControl
         foreach (var node in seed["clients"]!.AsArray())
         {
             var row = node!.AsObject();
-            Check(row, "id", "secret", "grant_types", "redirect_uris", "post_logout_redirect_uris", "token_endpoint_auth_method", "access_token_format", "owner_user_id");
+            Check(row, "id", "secret", "grant_types", "redirect_uris", "post_logout_redirect_uris", "token_endpoint_auth_method", "access_token_format", "owner_user_id", "dpop_bound_access_tokens");
             if ((string?)row["access_token_format"] is not (null or "opaque")) throw new FormatException("Unsupported access_token_format");
             if ((string?)row["token_endpoint_auth_method"] is not (null or "none" or "client_secret_basic" or "client_secret_post")) throw new FormatException("Unsupported client authentication method");
             var grants = row["grant_types"]!.AsArray().Select(x => GrantType.Parse((string)x!)).ToHashSet();
             if (grants.Any(g => !g.IsKnown)) throw new FormatException("Unknown grant");
             machines |= grants.Contains(GrantType.ClientCredentials);
-            clients.Register(new((string)row["id"]!, grants), row["secret"] is { } secret ? new((string)secret!) : null);
+            clients.Register(new((string)row["id"]!, grants) { DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false }, row["secret"] is { } secret ? new((string)secret!) : null);
         }
         var store = new MemoryTokenStore<Client, User>(clients, users, clock);
         var policy = new DefaultTokenPolicy<Client, User>(clock, options["access_token_lifetime"] is { } access ? TimeSpan.FromSeconds((long)access) : null, options["refresh_token_lifetime"] is { } refresh ? TimeSpan.FromSeconds((long)refresh) : null);
+        var resources = options["resource_indicators"]?.AsArray().Select(x => (string)x!).ToHashSet(StringComparer.Ordinal);
+        var verifier = (bool?)options["dpop"] == true ? new DpopVerifier(new MemoryDpopReplayStore(clock), clock, (bool?)options["dpop_nonce"] == true ? new Nonces() : null) : null;
         var server = new AuthorizationServer<Client, User>(new()
         {
             Clock = clock,
+            ProofVerifier = verifier,
             ClientCredentials = machines ? new() : null,
             ScopesSupported = seed["scopes"] is JsonArray scopes ? Scope.Parse(string.Join(' ', scopes.Select(n => (string)n!))) : null,
-            Services = new() { Clients = clients, Tokens = store, Policy = policy, Generator = new OpaqueTokenGenerator<Client, User>() }
+            Services = new() { TokenEndpoint = new(origin, "/token"), AcceptResourceAsync = resources == null ? null : (_, _, resource, _, _, _) => Task.FromResult(resource == null || resources.Contains(resource)), Clients = clients, Tokens = store, Policy = policy, Generator = new OpaqueTokenGenerator<Client, User>() }
         });
-        return new(clock, server, new(store, new() { Clock = clock }));
+        return new(clock, server, new(store, new() { Clock = clock, PublicOrigin = origin, ProofVerifier = verifier }), new(store, new() { Clock = clock }));
     }
 
     internal void Map(WebApplication app)
     {
+        app.Lifetime.ApplicationStarted.Register(() => origin = new Uri(app.Urls.Single()));
+        app.MapGet("/__resource/bearer-only", EndpointAsync);
         app.MapPost("/__conformance/reset", ControlAsync);
         app.MapPost("/__conformance/clock", ControlAsync);
         app.MapPost("/token", EndpointAsync);
@@ -74,7 +88,7 @@ internal sealed class ServerControl
             if (context.Request.Path == "/__conformance/reset")
             {
                 current = null;
-                current = Build(body);
+                current = Build(body, origin!);
                 context.Response.StatusCode = 204;
                 return;
             }
@@ -96,7 +110,7 @@ internal sealed class ServerControl
         if (current is not { } state) { context.Response.StatusCode = 503; return; }
         var ct = context.RequestAborted;
         var request = context.Request;
-        using var message = new HttpRequestMessage(HttpMethod.Parse(request.Method), new Uri("http://127.0.0.1" + request.Path.Value));
+        using var message = new HttpRequestMessage(HttpMethod.Parse(request.Method), new Uri(origin!, request.Path.Value));
         foreach (var pair in request.Headers) message.Headers.TryAddWithoutValidation(pair.Key, pair.Value.ToArray());
         if (request.ContentType != null)
         {
@@ -107,14 +121,15 @@ internal sealed class ServerControl
         if (request.Path == "/token") response = await state.Server.HandleTokenRequestAsync(message, ct).ConfigureAwait(false);
         else
         {
+            var resource = request.Path == "/__resource" ? state.Resource : state.Bearer;
             try
             {
-                var auth = await state.Resource.AuthenticateAsync(message, cancellationToken: ct).ConfigureAwait(false);
+                var auth = await resource.AuthenticateAsync(message, cancellationToken: ct).ConfigureAwait(false);
                 context.Response.ContentType = "application/json";
                 await context.Response.WriteAsync(new JsonObject { ["client_id"] = auth.Client.Id, ["sub"] = auth.User?.Id, ["scope"] = auth.Scope?.ToString() }.ToJsonString(), ct).ConfigureAwait(false);
                 return;
             }
-            catch (OAuth2Exception e) { response = state.Resource.CreateErrorResponse(e, ct); }
+            catch (OAuth2Exception e) { response = resource.CreateErrorResponse(e, ct); }
         }
         using (response)
         {
