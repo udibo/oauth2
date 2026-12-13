@@ -26,7 +26,7 @@
 | `../conformance/vectors/jwk-thumbprint.json` | CryptoVectors.Thumbprints |
 | `../conformance/vectors/jws.json` | CryptoVectors.Jws |
 | `../conformance/vectors/legacy-password-hashes.json` | MigrationVectors.LegacyHashCases |
-| `../conformance/vectors/passkey-authenticator-data.json` | Pending #691 |
+| `../conformance/vectors/passkey-authenticator-data.json` | PasskeyVectors.AuthenticatorBytes |
 | `../conformance/vectors/passkey-ceremonies.json` | Pending #691 |
 | `../conformance/vectors/pbkdf2.json` | CryptoVectors.Passwords |
 | `../conformance/vectors/phc.json` | MigrationVectors.PhcCases |
