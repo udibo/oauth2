@@ -3,10 +3,10 @@
 The file inventory is checked against the repository. Pending files have no passing claim.
 
 - Replayed `conformance/vectors/basic-auth.json`
-- Pending `conformance/vectors/bff-auth-request-cookie.json`
-- Pending `conformance/vectors/bff-cookie-header.json`
-- Pending `conformance/vectors/bff-proxy-url.json`
-- Pending `conformance/vectors/bff-session-cookie.json`
+- Replayed `conformance/vectors/bff-auth-request-cookie.json`
+- Replayed `conformance/vectors/bff-cookie-header.json`
+- Replayed `conformance/vectors/bff-proxy-url.json`
+- Replayed `conformance/vectors/bff-session-cookie.json`
 - Pending `conformance/vectors/check-answer.json`
 - Replayed `conformance/vectors/error-responses.json`
 - Replayed `conformance/vectors/grant-type.json`
@@ -26,7 +26,7 @@ The file inventory is checked against the repository. Pending files have no pass
 - Replayed `conformance/vectors/seal.json`
 - Replayed `conformance/vectors/text.json`
 - Pending `conformance/vectors/totp.json`
-- Pending `spec/bff.yaml`
+- Replayed `spec/bff.yaml`
 - Pending `spec/check.yaml`
 - Replayed `spec/defaults.yaml`
 - Replayed `spec/endpoints.yaml`

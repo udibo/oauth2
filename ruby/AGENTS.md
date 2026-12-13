@@ -28,3 +28,8 @@ server cases and `bash scripts/server-cross.sh` for the TypeScript client
 against Ruby. Run `bundle exec ruby scripts/protocol.rb --check` after
 changes to defaults, metadata, errors or endpoints. Start the standalone
 server harness with `bundle exec ruby conformance/server.rb --port 0`.
+
+Run `bundle exec ruby -Itest test/bff_suite_test.rb` to replay the browser
+scenarios and `bundle exec ruby -Itest test/browser_test.rb` to check cookie
+interoperability and path handling. The browser harness binds to loopback
+and allows only the configured runner origins.

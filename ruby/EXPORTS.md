@@ -556,7 +556,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | Pending |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutSubject` | Pending |
 | `@udibo/oauth2/hono/bff` | `BffCallbackError` | Pending |
-| `@udibo/oauth2/hono/bff` | `HonoBff` | Pending |
+| `@udibo/oauth2/hono/bff` | `HonoBff` | `Udibo::OAuth2::Bff` |
 | `@udibo/oauth2/hono/bff` | `HonoBffBackchannelOptions` | Pending |
 | `@udibo/oauth2/hono/bff` | `HonoBffCookieOptions` | Pending |
 | `@udibo/oauth2/hono/bff` | `HonoBffCsrfOptions` | Pending |

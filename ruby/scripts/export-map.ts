@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { publicSymbols } from "../../typescript/scripts/_exports.ts";
 
 const api = new Map([
+  ["HonoBff", "Udibo::OAuth2::Bff"],
   ["AuthorizationServer", "Udibo::OAuth2::AuthorizationServer"],
   ["ResourceServer", "Udibo::OAuth2::ResourceServer"],
   ["verifyDpopProof", "Udibo::OAuth2::DpopVerifier"],

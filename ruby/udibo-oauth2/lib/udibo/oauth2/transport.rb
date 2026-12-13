@@ -103,6 +103,7 @@ module Udibo
         has_body = !request.body.empty? || %w[POST PUT PATCH].include?(request.method)
         wire = Net::HTTPGenericRequest.new(request.method, has_body, request.method != "HEAD", uri.request_uri,
                                            { "Accept-Encoding" => "identity" })
+        %w[accept user-agent].each { |name| wire.delete(name) if request.header(name) }
         request.headers.each { |name, value| wire.add_field(name, value) unless FRAMING.include?(name) }
         wire.body = request.body if has_body
         http.start do |connection|
