@@ -51,6 +51,8 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public Func<IssuedToken<TClient, TUser>, CancellationToken, Task<JsonObject>>? IntrospectionClaimsAsync { get; init; }
     /// <summary>Trusted absolute public token endpoint for DPoP. Never derive this address from untrusted request headers.</summary>
     public Uri? TokenEndpoint { get; init; }
+    /// <summary>External URL for UserInfo proofs. Defaults to the issuer followed by /userinfo. Configure one of these when serving UserInfo with DPoP.</summary>
+    public Uri? UserInfoEndpoint { get; init; }
     /// <summary>Checks one RFC 8707 target for grants accepting resource indicators. Null disables the extension.</summary>
     public ResourcePolicy<TClient, TUser>? AcceptResourceAsync { get; init; }
     internal void Validate(bool proof, bool code, bool refresh)
@@ -62,6 +64,7 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
         if (refresh && Tokens is not IRefreshTokenStore<TClient, TUser>) throw new ArgumentException("The refresh grant requires an atomic IRefreshTokenStore.");
         if (code && (Codes == null || Tokens is not IAuthorizationCodeTokenStore<TClient, TUser>))
             throw new ArgumentException("The authorization code grant requires Codes and an atomic IAuthorizationCodeTokenStore.");
+        if (UserInfoEndpoint != null && (!EndpointHttp.Safe(UserInfoEndpoint, false) || UserInfoEndpoint.Query.Length != 0)) throw new ArgumentException("Invalid UserInfo endpoint.");
         if (Issuer != null && (!EndpointHttp.Safe(Issuer, false) || Issuer.Query.Length != 0)) throw new ArgumentException("Invalid issuer address.");
         if (proof && (TokenEndpoint == null || !EndpointHttp.Safe(TokenEndpoint, false))) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
     }
@@ -193,6 +196,14 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     }
     /// <summary>Clock for computing response lifetimes.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
+    /// <summary>Clock tolerance for UserInfo token expiry.</summary>
+    public TimeSpan ClockSkew { get; init; } = TimeSpan.FromSeconds(ProtocolDefaults.ResourceServerClockSkew);
+    /// <summary>Maximum UserInfo form body size.</summary>
+    public int MaxTokenBodyBytes { get; init; } = ProtocolDefaults.MaxTokenBodyBytes;
+    /// <summary>Use Problem Details for UserInfo authentication failures.</summary>
+    public bool UserInfoProblemDetails { get; init; }
+    /// <summary>Returns only profile claims authorized by the granted scopes. The server supplies sub and act.</summary>
+    public Func<TUser, Scope?, AuthenticationContext?, CancellationToken, Task<JsonObject>>? UserClaimsAsync { get; init; }
     /// <summary>Printable ASCII realm for Basic challenges.</summary>
     public string Realm { get; init; } = ProtocolDefaults.Realm;
     /// <summary>Maximum form body length in bytes.</summary>
@@ -222,6 +233,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         if (options.PromptValuesSupported.IsDefaultOrEmpty || options.PromptValuesSupported.Any(value => string.IsNullOrEmpty(value) || value.Any(char.IsWhiteSpace)))
             throw new ArgumentException("Invalid supported prompt value.", nameof(options));
         this.options = options;
+        userInfo = new(ResolveUserInfoAsync, new() { Realm = options.Realm, Clock = options.Clock, ProofVerifier = options.ProofVerifier, ClockSkew = options.ClockSkew, MaxTokenBodyBytes = options.MaxTokenBodyBytes, UseProblemDetails = options.UserInfoProblemDetails });
     }
 
     private async Task<AuthorizationServices<TClient, TUser>> ResolveAsync(HttpRequestMessage request, CancellationToken cancellationToken)

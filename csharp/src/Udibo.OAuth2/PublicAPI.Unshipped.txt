@@ -1053,3 +1053,14 @@ override Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.ToString() -> string!
 ~static Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.operator ==(Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? left, Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? right) -> bool
 Udibo.OAuth2.RefreshTokenGrant.ResourceIndicators.get -> bool
 Udibo.OAuth2.RefreshTokenGrant.ResourceIndicators.init -> void
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleUserInfoRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserClaimsAsync.get -> System.Func<TUser!, Udibo.OAuth2.Scope?, Udibo.OAuth2.AuthenticationContext?, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject!>!>?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserClaimsAsync.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.UserInfoEndpoint.get -> System.Uri?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.UserInfoEndpoint.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClockSkew.get -> System.TimeSpan
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClockSkew.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxTokenBodyBytes.get -> int
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.MaxTokenBodyBytes.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserInfoProblemDetails.get -> bool
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.UserInfoProblemDetails.init -> void

@@ -111,7 +111,7 @@ public sealed class Authorization
 }
 
 /// <summary>Trusted reader and public origin selected for one request.</summary>
-public sealed record ResourceServices<TClient, TUser>(ITokenReader<TClient, TUser> Reader, Uri? PublicOrigin = null) where TClient : class, IClient where TUser : class, IUser;
+public sealed record ResourceServices<TClient, TUser>(ITokenReader<TClient, TUser> Reader, Uri? PublicOrigin = null) where TClient : class, IClient where TUser : class, IUser { internal Uri? ProofTarget { get; init; } }
 
 /// <summary>Authenticates Bearer and proof-bound tokens using the application's reader.</summary>
 public sealed class ResourceServer<TClient, TUser> where TClient : class, IClient where TUser : class, IUser
@@ -207,7 +207,7 @@ public sealed class ResourceServer<TClient, TUser> where TClient : class, IClien
         {
             if (token.Confirmation == null) throw Refuse(ErrorCode.InvalidToken, "token is not DPoP-bound");
             if (request.RequestUri is not { IsAbsoluteUri: true } uri) throw new InvalidOperationException("Missing absolute resource URI.");
-            var target = new Uri(services.PublicOrigin!.GetLeftPart(UriPartial.Authority) + uri.AbsolutePath);
+            var target = services.ProofTarget ?? new Uri(services.PublicOrigin!.GetLeftPart(UriPartial.Authority) + uri.AbsolutePath);
             try
             {
                 await settings.ProofVerifier!.VerifyAsync(request, new(request.Method, target) { Binding = token.Confirmation, AccessToken = new(presented.Token) }, cancellationToken: cancellationToken).ConfigureAwait(false);

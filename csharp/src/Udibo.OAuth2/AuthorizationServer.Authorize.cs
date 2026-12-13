@@ -225,6 +225,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             }
             if (services.AcceptResourceAsync != null && !await services.AcceptResourceAsync(client, user, resource, scope, GrantType.AuthorizationCode, cancellationToken).ConfigureAwait(false))
                 throw new OAuth2Exception(ErrorCode.InvalidTarget, new() { Message = "invalid resource" });
+            if (login.Actor != null && scope != null) scope = scope.Except(Scope.Parse("offline_access"));
             var codes = services.Codes!;
             var value = await codes.GenerateCodeAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
             var expiry = await codes.ExpiresAtAsync(client, user, scope, cancellationToken).ConfigureAwait(false);
