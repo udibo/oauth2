@@ -1,0 +1,1307 @@
+[
+  {
+    "id": "authorization-code.pkce.happy-path",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.single-use.reused-code-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.pkce.wrong-verifier-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.redirect-uri.unregistered-not-redirected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.client.unknown-client-not-redirected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.pkce.missing-challenge-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.pkce-optional.code-without-challenge-exchanges",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.pkce-optional.verifier-for-code-without-challenge-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.pkce-optional.method-without-challenge-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.pkce-optional.challenge-still-verified",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.pkce.plain-method-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.parameters.duplicate-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.resource.ignored-without-resource-indicators",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.token.redirect-uri-mismatch-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.token.other-client-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.consent.denied-redirects-access-denied",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.public-client.no-secret-needed",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.scope.unknown-scope-redirected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.client.grant-not-registered-not-redirected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "authorization-code.token.missing-code-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.basic.user-less-token",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.dpop-jkt-ignored-at-token-endpoint",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.basic.form-encoded-credentials",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.post.secret-in-body",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.auth.wrong-secret-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.auth.public-client-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.grant.unregistered-grant-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.scope.unknown-scope-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.auth.two-methods-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "client-credentials.resource.ignored-without-resource-indicators",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "code-actor.tokens.act-everywhere",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "code-actor.tokens.no-act-without-actor",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "code-actor.refresh.none-even-with-offline-access",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "code-actor.actor.nested",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "code-actor.actor.malformed-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "code-actor.store.code-drops-actor",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "code-actor.store.token-drops-actor",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.authorization.response",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.authorization.resource-ignored-without-resource-indicators",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.poll.resource-ignored-without-resource-indicators",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.poll.missing-device-code",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.discovery.endpoint",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.poll.pending",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.poll.slow-down",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.poll.approved",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.poll.approved-subset",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.poll.denied",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.poll.expired",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.poll.other-client",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.authorization.unregistered-client",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "device.authorization.unknown-scope-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "discovery.oauth-metadata.issuer-and-endpoints",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "discovery.oidc-metadata.signing-and-claims",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "discovery.jwks.public-keys-only",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.token.bound-access-token",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.resource.proof-required",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.resource.bound-token-refused-as-bearer-without-dpop",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.resource.other-key-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.resource.missing-ath",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.proof.jti-replay",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.proof.wrong-htu",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.proof.wrong-htm",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.proof.stale-iat",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.proof.wrong-typ",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.proof.malformed",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.client.bound-requires-proof",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.nonce.challenge-and-retry",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.nonce.wrong-nonce",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "dpop.refresh.bound-to-key",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "errors.token.unsupported-grant-type",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "errors.token.missing-grant-type",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "errors.token.json-body-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "errors.token.duplicate-parameter-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "errors.headers.application-error-filtered",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "errors.method.not-allowed-names-allowed-methods",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.token.client-lookup-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.token.client-lookup-fails",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.token.client-lookup-unavailable",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.introspect.token-lookup-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.introspect.token-lookup-fails",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.introspect.policy-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.introspect.claims-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.introspect.claims-fail",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.revoke.token-lookup-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.revoke.token-lookup-fails",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "fixed-answers.authorize.client-lookup-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "id-token-failures.code.claims-fail-before-save",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "id-token-failures.refresh.claims-fail-before-rotation",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "id-token-failures.device.claims-fail-before-save",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "id-token-failures.code.claims-refused-as-itself",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "introspection.active.reports-token-fields",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "introspection.active.other-confidential-client-by-default",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "introspection.active.user-token-reports-username",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "introspection.inactive.unknown-token",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "introspection.auth.unauthenticated-caller-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "introspection.auth.public-client-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.claims-and-type",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.user-subject",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.rs256-per-client",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "jwt-access-token.opaque.default",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "jwt-access-token.rfc9068.tampered-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.id-token.claims-and-signature",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.id-token.no-nonce-without-request",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.id-token.rs256-per-client",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.id-token.acr-and-amr-from-login",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.id-token.absent-without-openid",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.prompt.none-with-session",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.prompt.none-without-session",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.prompt.none-combined-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.login.no-session",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.max-age.old-authentication",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.max-age.recent-authentication",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.max-age.invalid",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.authorize.post",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.request-object.rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.request-uri.rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.userinfo.scoped-claims",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.userinfo.post",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.userinfo.no-token",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.id-token.scoped-user-claims",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.userinfo.without-openid",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.logout.registered-redirect",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "oidc.logout.client-id-mismatch",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "password.legacy.issues-tokens",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "password.legacy.resource-ignored-without-resource-indicators",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "password.legacy.wrong-password",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "password.legacy.unknown-user",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "password.legacy.client-not-registered",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "refresh.rotation.new-token-each-use",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "refresh.rotation.replay-revokes-family",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "refresh.scope.narrowing-allowed-widening-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "refresh.client-binding.other-client-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "resource-indicators.client-credentials.audience",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "resource-indicators.client-credentials.unknown-resource",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "resource-indicators.client-credentials.relative-uri",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "resource-indicators.client-credentials.fragment",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "resource-indicators.authorization-code.bound",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "resource-indicators.authorization-code.token-mismatch",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "resource-indicators.authorization-code.unknown-resource",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "resource-indicators.refresh.other-resource-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "resource.bearer.user-token-carries-subject",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "revocation.access-token.revoked-token-stops-working",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "revocation.unknown-token.answers-200",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "revocation.auth.unauthenticated-client-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "revocation.refresh-token.revokes-family",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.delegation.client-as-actor",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.delegation.actor-token",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.delegation.nested-act",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.scope.narrowed",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.scope.widening-rejected",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.subject.machine-token-refused",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.subject.unknown-token",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.subject.unsupported-type",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.revocation.follows-subject",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.client.not-registered",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "token-exchange.target.audience-without-policy",
+    "reason": "Authorization server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/676"
+  },
+  {
+    "id": "cross.code-flow.sign-in-and-call",
+    "reason": "Cross-language client and server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/675"
+  },
+  {
+    "id": "cross.code-flow.refresh-and-revoke",
+    "reason": "Cross-language client and server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/675"
+  },
+  {
+    "id": "cross.code-flow.tampered-state",
+    "reason": "Cross-language client and server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/675"
+  },
+  {
+    "id": "cross.dpop.bound-call",
+    "reason": "Cross-language client and server implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/675"
+  },
+  {
+    "id": "bff.backchannel.off-by-default",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.sid-ends-session",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.sid-before-sub",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.sub-ends-every-session",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.op-subject-not-resolved-user",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.resolved-user-is-not-the-op-subject",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.session-without-sid-matches-sub",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.replayed-jti-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.other-subject-untouched",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.subject-required",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.unverified-token-ends-nothing",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.nonce-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.wrong-audience-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.missing-token",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.form-only",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.body-cap",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.backchannel.body-under-cap",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.exchanges-code",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.session-cookie",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.insecure-cookie-unprefixed",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.return-to-request-carries-session",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.same-site-strict-configured",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.login-state-crosses-sites",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.foreign-state-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.replay-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.iss-mismatch-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.error-response",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.error-text-fixed",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.error-code-unregistered",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.token-error",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.callback.fixation",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.cookie-store.round-trip",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.cookie-store.oldest-pending-sign-in-evicted",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.cookie-store.tampered-signed-out",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.cookie-store.refresh-rewrites-cookie",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.cookie-store.large-id-token-fits",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.cookie-store.logout-keeps-id-token-hint",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.cookie-store.logout-without-id-token-hint",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.cookie-store.refresh-another-subject",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.cookie-store.retry-refresh-another-subject",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.hardening.pkce-per-login",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.hardening.return-to-backslash",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.hardening.return-to-protocol-relative-any-host",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.hardening.return-to-control-characters",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.hardening.return-to-path-kept",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.hardening.session-max-age",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.hardening.proxy-drops-hop-and-forwarding-headers",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.hardening.proxy-response-headers",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.hardening.proxy-encoded-traversal",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.id-token.wrong-audience",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.id-token.wrong-issuer",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.id-token.expired",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.id-token.foreign-signature",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.id-token.unsigned",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.id-token.refresh-another-subject",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.id-token.retry-refresh-another-subject",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.post-ends-session",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.cleared-cookie-matches",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.end-session-redirect",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.return-to-stays-on-origin",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.end-session-off-by-default",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.without-session",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.post-answers-303",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.same-origin-get",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.cross-site-get-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.cross-site-origin-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.cross-site-referer-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.null-origin-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.logout.no-provenance-refused",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.origin.configured-redirect-uri",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.origin.return-to-stays-on-origin",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.forwards-bearer",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.inbound-authorization-replaced",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.signed-out",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.refreshes-near-expiry",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.no-refresh-outside-skew",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.rotated-refresh-token-used",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.refresh-keeps-unrotated-token",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.single-refresh",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.refresh-failure-retried",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.refresh-invalid-grant",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.csrf-on-unsafe-method",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.csrf-on-safe-method",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.forwards-body",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.upstream-error-passes-through",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.upstream-redirect-passes-through",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.upstream-vary-gains-cookie",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.proxy.upstream-vary-cookie-kept",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.session.signed-out",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.session.signed-in",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.session.no-tokens-exposed",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.session.expires-in-counts-down",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.session.csrf-header-required",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.session.csrf-signed-out",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.session.empty-cookie",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.session.unknown-cookie",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.sign-in.redirects-to-authorize",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.sign-in.login-state-cookie",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.sign-in.each-login-fresh",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.sign-in.discovery-failure",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  },
+  {
+    "id": "bff.sign-in.discovery-error-not-relayed",
+    "reason": "BFF implementation pending in PHP.",
+    "issue": "https://github.com/udibo/oauth2/issues/682"
+  }
+]

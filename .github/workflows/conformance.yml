@@ -2246,6 +2246,49 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  php:
+    name: PHP harness (${{ matrix.mode }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [worker, sqlite]
+    defaults:
+      run:
+        working-directory: php
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.4'
+          tools: composer:2.11
+          extensions: curl, mbstring, pdo_sqlite, sodium, zip
+          coverage: none
+      - run: bash scripts/http-error.sh && composer install --no-interaction
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+        working-directory: conformance/runner
+      - run: python3 scripts/conformance.py ${{ matrix.mode == 'sqlite' && '--sqlite' || '' }}
+      - run: pnpm install --frozen-lockfile
+        working-directory: typescript
+      - name: Run PHP and TypeScript in both directions
+        run: python3 scripts/cross.py ${{ matrix.mode == 'sqlite' && '--sqlite' || '' }} --reports "$RUNNER_TEMP/php-cross"
+      - name: Archive the PHP pairing reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conformance-php-cross-${{ matrix.mode }}
+          path: ${{ runner.temp }}/php-cross/*.xml
+          if-no-files-found: error
+
   ruby:
     name: Ruby server, client, BFF, identity and TypeScript cross pairings
     runs-on: ubuntu-latest
@@ -2289,3 +2332,49 @@ jobs:
         run: |
           bash scripts/client-cross.sh
           bash scripts/server-cross.sh
+
+  csharp-client:
+    name: Run the C# client against the scripted issuer and TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: |
+            typescript/pnpm-lock.yaml
+            conformance/runner/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: typescript
+      - run: pnpm install --frozen-lockfile
+        working-directory: conformance/runner
+      - name: Build and run both client suites
+        working-directory: csharp
+        run: |
+          bash scripts/http-error.sh
+          dotnet restore conformance --locked-mode
+          dotnet build conformance --no-restore -c Release
+          bash scripts/client-interop.sh "$RUNNER_TEMP/csharp-client"
+      - name: Summarize client results
+        if: always()
+        working-directory: conformance/runner
+        run: |
+          for suite in client cross; do
+            report="$RUNNER_TEMP/csharp-client/$suite.xml"
+            if test -f "$report"; then
+              node src/summary.ts "$report" "csharp-$suite" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: csharp-client-results
+          path: ${{ runner.temp }}/csharp-client
