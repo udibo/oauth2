@@ -9,7 +9,7 @@ namespace Udibo.OAuth2.Testing;
 public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizationCodeService<TClient, TUser>
     where TClient : class, IClient where TUser : class, IUser
 {
-    private sealed record StoredAuthorizationCode(string ClientId, string UserId, DateTimeOffset ExpiresAt, Scope? Scope,
+    private sealed record StoredAuthorizationCode(object Generation, string ClientId, string UserId, DateTimeOffset ExpiresAt, Scope? Scope,
         string? Redirect, string? Challenge, string? Method, string? Nonce, AuthenticationContext? Context, string? Resource, ActorClaim? Actor);
     private readonly ConcurrentDictionary<string, StoredAuthorizationCode> codes = new(StringComparer.Ordinal);
     private readonly IClientService<TClient, TUser> clients;
@@ -62,7 +62,7 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
     {
         ArgumentNullException.ThrowIfNull(code);
         cancellationToken.ThrowIfCancellationRequested();
-        var stored = new StoredAuthorizationCode(code.Client.Id, code.User.Id, code.ExpiresAt, code.Scope, code.RedirectUri,
+        var stored = new StoredAuthorizationCode(new object(), code.Client.Id, code.User.Id, code.ExpiresAt, code.Scope, code.RedirectUri,
             code.Challenge, code.ChallengeMethod, code.Nonce, code.AuthenticationContext, code.Resource, code.Actor);
         if (!codes.TryAdd(Key(code.Code.Expose()), stored)) throw new InvalidOperationException("Code already registered.");
         return Task.FromResult(code);
@@ -87,6 +87,15 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
             Resource = stored.Resource,
             Actor = stored.Actor
         };
+    }
+
+    internal bool Claim(string code, Action prepare, CancellationToken cancellationToken)
+    {
+        var key = Key(code);
+        if (!codes.TryGetValue(key, out var entry)) return false;
+        prepare();
+        cancellationToken.ThrowIfCancellationRequested();
+        return codes.TryRemove(new KeyValuePair<string, StoredAuthorizationCode>(key, entry));
     }
 
     /// <inheritdoc/>

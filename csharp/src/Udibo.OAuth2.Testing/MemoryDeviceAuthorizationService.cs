@@ -193,19 +193,27 @@ public sealed class MemoryDeviceAuthorizationService<TClient, TUser> : IDeviceAu
         }
     }
 
+    internal bool Claim(string deviceCode, Action prepare, CancellationToken cancellationToken) => Remove(Digest(deviceCode), false, cancellationToken, prepare);
+
     /// <inheritdoc/>
     public Task<bool> RevokeAsync(DeviceAuthorizationKey key, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(key);
-        string hash = Digest(key.Code.Expose());
+        return Task.FromResult(Remove(Digest(key.Code.Expose()), key.IsUserCode, cancellationToken));
+    }
+
+    private bool Remove(string hash, bool user, CancellationToken cancellationToken, Action? prepare = null)
+    {
         lock (state.Gate)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var entry = state.Find(hash, key.IsUserCode);
-            if (entry == null) return Task.FromResult(false);
+            var entry = state.Find(hash, user);
+            if (entry == null) return false;
+            prepare?.Invoke();
+            cancellationToken.ThrowIfCancellationRequested();
             state.Devices.Remove(entry.DeviceHash);
             state.Users.Remove(entry.UserHash);
-            return Task.FromResult(true);
+            return true;
         }
     }
 }

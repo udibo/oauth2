@@ -32,6 +32,8 @@ mapped.set("TokenStore", "ITokenStore<TClient, TUser>");
 mapped.set("AuthorizationCodeTokenStore", "IAuthorizationCodeTokenStore<TClient, TUser>");
 mapped.set("DeviceCodeTokenStore", "IDeviceCodeTokenStore<TClient, TUser>");
 mapped.set("RefreshTokenStore", "IRefreshTokenStore<TClient, TUser>");
+mapped.set("MemoryTokenStore", "Testing.MemoryTokenStore<TClient, TUser>");
+mapped.set("MemoryTokenStoreOptions", "Testing.MemoryTokenStore<TClient, TUser>");
 mapped.set("TokenPolicy", "ITokenPolicy<TClient, TUser>");
 mapped.set("TokenGenerator", "ITokenGenerator<TClient, TUser>");
 mapped.set("defaultTokenPolicy", "DefaultTokenPolicy<TClient, TUser>");
