@@ -15,6 +15,18 @@ const HARNESS_SOURCES: Record<string, string[]> = {
   rust: ["rust/crates/udibo-oauth2-conformance/src/identity.rs", "rust/crates/udibo-oauth2-conformance/src/identity/external.rs", "rust/crates/udibo-oauth2-conformance/src/identity/passkeys.rs"],
   go: ["go/internal/identityharness/harness.go", "go/internal/identityharness/ops.go", "go/internal/identityharness/stores.go", "go/internal/identityharness/external.go", "go/internal/identityharness/passkeys.go"],
   python: ["python/conformance/identity_harness.py"],
+  csharp: [
+    "csharp/conformance/IdentityControl.Codes.cs",
+    "csharp/conformance/IdentityControl.Contracts.cs",
+    "csharp/conformance/IdentityControl.External.cs",
+    "csharp/conformance/IdentityControl.Mail.cs",
+    "csharp/conformance/IdentityControl.Mfa.cs",
+    "csharp/conformance/IdentityControl.Passkeys.cs",
+    "csharp/conformance/IdentityControl.Users.cs",
+    "csharp/conformance/IdentityControl.cs",
+  ],
+  ruby: ["ruby/conformance/identity.rb"],
+  php: ["php/conformance/IdentityHarness.php", "php/conformance/ExternalFixture.php"],
   java: ["java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarness.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessOps.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessExternal.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessPasskeys.java"],
 };
 
@@ -77,19 +89,20 @@ describe("the identity scenarios", () => {
 });
 
 // Exports read as properties rather than called; a getter cannot be told from a Map's own field by text.
-const GETTERS = new Set(["size"]);
+const GETTERS = new Set(["size", "Count"]);
 
 describe("each harness calls the exports identity-ops.yaml lists", () => {
   const ops = loadOps();
   for (const [language, paths] of Object.entries(HARNESS_SOURCES)) {
     it(language, () => {
       const source = paths.map((path) => readFileSync(join(REPO, path), "utf8")).join("\n");
+      const access = language === "php" ? "(?:->|::)" : "(?:\\.|::)";
       const missing = Object.entries(ops.ops)
         .filter(([, spec]) => spec.pending?.[language] === undefined)
         .flatMap(([op, spec]) =>
         (spec.exports[language] ?? [`(no ${language} export)`])
           .map((name) => name.split(/[.:]+/).at(-1)!)
-          .filter((member) => !new RegExp(`(?:\\.|::)${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
+          .filter((member) => !new RegExp(`${access}${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
           .map((member) => `${op}: ${member}`),
       );
       expect(missing).toEqual([]);
@@ -111,7 +124,7 @@ describe("ops pending in a language", () => {
   });
   it("are never in a complete language", () => {
     const complete = new Set(ops.complete_languages ?? []);
-    expect([...complete].sort()).toEqual(["go", "java", "python", "rust", "typescript"]);
+    expect([...complete].sort()).toEqual(["csharp", "go", "java", "php", "python", "ruby", "rust", "typescript"]);
     const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
       Object.keys(spec.pending ?? {})
         .filter((language) => complete.has(language))

@@ -1,7 +1,7 @@
 # C# implementation
 
 Read the repository instructions, ../PORTING.md and PORTING.md. Run from csharp/
-with .NET SDK 10.0.405 and Node 24. Run `bash scripts/http-error.sh` before
+with .NET SDK 10.0.405 and Node 26. Run `(cd ../conformance/runner && pnpm install --frozen-lockfile)` for the client suite. Run `bash scripts/http-error.sh` before
 `dotnet restore --locked-mode` to prepare the temporary pinned feed.
 Run `dotnet format --verify-no-changes --no-restore`,
 `dotnet test --no-restore -c Release --coverage --coverage-output-format cobertura`,
@@ -17,5 +17,13 @@ selection in that script and to fuzz/Program.cs.
 Run the test project with --report-ctrf --report-ctrf-filename contracts.json
 and run python3 scripts/contract-coverage.py --language csharp
 tests/bin/Release/net10.0/TestResults/contracts.json. The inventory test
-compares IDs and rules with the shared YAML and pending ledger. Every
-contract profile exercised in CI must pass.
+compares IDs and rules with the shared YAML and pending ledger.
+Each named skip requires a matching reason and passing counterparts in
+the same fixture. Every
+other case must pass.
+
+Set UDIBO_REPLAY_REPORT to a fresh absolute file path before running tests.
+Load vectors and specs through Replay.Load. Run
+`python3 scripts/inventory.py --evidence "$UDIBO_REPLAY_REPORT" --report tests/bin/Release/net10.0/TestResults/contracts.json`
+to check each replay against the successful test run and the SHA-256 digest of
+the corresponding shared file.
