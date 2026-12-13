@@ -83,9 +83,9 @@ public sealed class ProtocolCases
             ["logout_path"] = bff.Paths.Logout,
             ["backchannel_path"] = bff.Paths.Backchannel,
             ["session_cookie"] = options.Cookie.Resolve("oauth2_session"),
-            ["login_state_cookie"] = options.Cookie.Resolve("oauth2_login_state"),
+            ["login_state_cookie"] = bff.LoginCookie.Resolve("oauth2_login_state"),
             ["session_cookie_same_site"] = options.Cookie.SameSite.ToString(),
-            ["login_state_cookie_same_site"] = options.Cookie.SameSite.ToString(),
+            ["login_state_cookie_same_site"] = bff.LoginCookie.SameSite.ToString(),
             ["csrf_enabled"] = options.CsrfEnabled ? "true" : "false",
             ["csrf_header"] = options.CsrfHeader,
             ["rp_initiated_logout"] = options.RpInitiatedLogout ? "true" : "false",
@@ -148,6 +148,12 @@ public sealed class ProtocolCases
             Assert.Equal(row["value"].ToString(), value);
         }
         Assert.Empty(defaults);
+        foreach (var failure in Enum.GetValues<ExternalAuthErrorCode>())
+        {
+            var message = new ExternalAuthException("example", failure).Message;
+            Assert.Equal(message, new ExternalAuthException(new string('x', IdentityDefaults.ProviderTextMaxChars + 1), failure).Message);
+            Assert.True(message.Length <= IdentityDefaults.ProviderTextMaxChars);
+        }
         var codes = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name);
         foreach (var row in Rows("identity.yaml", "errors").Children)
         {

@@ -214,7 +214,7 @@ internal sealed class ProviderKeys(string id, string clientId, EndpointHttp tran
             IssuerKeyCache current;
             lock (gate)
             {
-                if (cache == null || endpoint != uri) { cache = new(transport, uri, clock); endpoint = uri; }
+                if (cache == null || endpoint != uri) { cache = new(transport, uri, clock, IdentityDefaults.ExternalJwksTtlMs, IdentityDefaults.ExternalJwksRefetchIntervalMs); endpoint = uri; }
                 current = cache;
             }
             var keys = await current.GetAsync(header, ct).ConfigureAwait(false);

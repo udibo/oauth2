@@ -171,7 +171,7 @@ public sealed partial class Bff
     private readonly Presence<long> pinnedMaxAge;
     private readonly Secret binding;
     private readonly IDiscoveryCache discovery;
-    private readonly BffCookieOptions loginCookie;
+    internal BffCookieOptions LoginCookie { get; }
     private readonly DirectClient keyOwner;
     private readonly Uri callback;
     private Uri? authorizationEndpoint;
@@ -217,8 +217,8 @@ public sealed partial class Bff
             throw new ArgumentException("Invalid session refresh limits.", nameof(options));
         if (options.Proxy != null) ConfigureProxy(options.Proxy);
         cookieName = options.Cookie.Resolve("oauth2_session");
-        loginCookie = options.Cookie with { Name = null, SameSite = BffSameSite.Lax };
-        loginName = loginCookie.Resolve("oauth2_login_state");
+        LoginCookie = options.Cookie with { Name = null, SameSite = BffSameSite.Lax };
+        loginName = LoginCookie.Resolve("oauth2_login_state");
         if (cookieName == loginName || options.CookiePending?.CookieName is { } n && (n == cookieName || n == loginName)) throw new ArgumentException("Cookie names must be distinct.", nameof(options));
         callback = new(options.Origin, Paths.Callback);
         binding = options.SessionBinding ?? Pkce.GenerateVerifier();
@@ -414,7 +414,7 @@ public sealed partial class Bff
             try { value += ".~" + key.Seal(bytes).Expose(); }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
-        BffCookies.Write(response, loginName, loginCookie, value.Length == 0 ? null : new Secret(value), AuthRequestRecord.Lifetime);
+        BffCookies.Write(response, loginName, LoginCookie, value.Length == 0 ? null : new Secret(value), AuthRequestRecord.Lifetime);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "The callback boundary maps session and hook failures to fixed local errors after checking cancellation.")]
