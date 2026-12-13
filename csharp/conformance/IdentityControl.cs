@@ -25,7 +25,7 @@ internal sealed partial class IdentityControl
         ["rate_store.increment"] = ["key", "window_ms", "at_ms"],
         ["rate_store.size"] = []
     };
-    private static readonly string[] Points = ["users.get_legacy_credential", "users.clear_legacy_credential", "users.create", "users.get_credential", "users.find_by_identifier", "users.replace_credential", "lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
+    private static readonly string[] Points = ["users.find_by_email", "users.email_of", "users.mark_email_verified", "users.set_credential", "users.reset_credential", "users.get_legacy_credential", "users.clear_legacy_credential", "users.create", "users.get_credential", "users.find_by_identifier", "users.replace_credential", "lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
     private static readonly Dictionary<string, IdentityErrorCode> Errors = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name, StringComparer.Ordinal);
     private State? state;
     private static void Check(JsonObject obj, params string[] allowed)
