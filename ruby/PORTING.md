@@ -409,3 +409,12 @@ in-process issuer without a loopback socket. It checks the configured
 absolute endpoint and method, excludes browser interactions and limits
 response bytes. In-process service callbacks own their deadlines. The
 transport never contacts another origin or interrupts a running callback.
+
+### Refresh revocation
+
+Revoke the live credential atomically. If rotation won the race, look up
+the predecessor and revoke its family only when the client matches and
+the predecessor carries a rotation timestamp. The three notification
+callables receive frozen hashes after revocation. Their failures do not
+change the fixed response. Optional replay grace checks both clocks and
+requires a live successor.

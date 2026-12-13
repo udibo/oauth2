@@ -59,6 +59,7 @@ module Udibo
       #   Udibo::OAuth2::AuthorizationServer.new(issuer: "https://issuer.example", clients: clients,
       #     tokens: tokens, client_credentials: true)
       def initialize(issuer:, clients:, tokens:, scopes: nil, users: nil, codes: nil, login: nil, logout: nil,
+                     on_token_reuse: nil, on_rotated_out_revocation: nil, on_code_reuse: nil, replay_grace_seconds: 0,
                      consent: nil, clock: Clock.new, policy: nil, generator: nil, signing_keys: [],
                      access_token_claims: nil,
                      device_code: false, devices: nil, verification_uri: nil, token_exchange: nil,
@@ -85,6 +86,18 @@ module Udibo
         raise ArgumentError, "consent must be callable" unless consent.nil? || consent.respond_to?(:call)
 
         @consent = consent
+        unless [on_token_reuse, on_rotated_out_revocation, on_code_reuse].compact.all? { |hook| hook.respond_to?(:call) }
+          raise ArgumentError, "expected callable revocation observers"
+        end
+        unless (replay_grace_seconds.is_a?(Integer) || replay_grace_seconds.is_a?(Float)) &&
+               replay_grace_seconds.finite? && replay_grace_seconds >= 0
+          raise ArgumentError, "invalid replay grace"
+        end
+
+        @on_token_reuse = on_token_reuse
+        @on_rotated_out_revocation = on_rotated_out_revocation
+        @on_code_reuse = on_code_reuse
+        @replay_grace = replay_grace_seconds
         @login = login
         @logout = logout
         @clock = clock
@@ -124,6 +137,10 @@ module Udibo
         if refresh_token
           %i[rotate get_refresh_token get_revoked_refresh_token revoke_family save_refresh_token].each do |name|
             @tokens.public_method(name)
+          end
+          if @replay_grace.positive?
+            @tokens.public_method(:within_replay_grace?)
+            @tokens.public_method(:live_refresh_token?)
           end
           @grants << "refresh_token"
         end
@@ -402,14 +419,43 @@ module Udibo
         value
       end
 
+      def within_replay_grace?(token, family)
+        rotated = token.rotated_at
+        return false if @replay_grace.zero? || !rotated
+
+        elapsed = @clock.now - rotated
+        elapsed.between?(-300, @replay_grace + 300) &&
+          @tokens.within_replay_grace?(token, grace_seconds: @replay_grace) &&
+          @tokens.live_refresh_token?(family)
+      end
+
+      def revoke_predecessor(client, value, reuse:)
+        previous = fixed_answer(nil) { @tokens.get_revoked_refresh_token(value) }
+        return unless previous && previous.client.id == client.id
+
+        family = previous.family_id
+        return if !family || family.empty?
+        return if reuse ? within_replay_grace?(previous, family) : !previous.rotated_at
+
+        revoked = @tokens.revoke_family(family)
+        observer = reuse ? @on_token_reuse : @on_rotated_out_revocation
+        notify(observer, family_id: family, client: previous.client, user: previous.user, family_revoked: revoked)
+      end
+
+      def notify(observer, **event)
+        observer&.call(event.freeze)
+      rescue StandardError
+        # An observation cannot change the result of a completed revocation.
+        nil
+      end
+
       def lookup_refresh(client, params)
         value = params["refresh_token"]
         reject!("invalid_request") if value.to_s.empty?
         reject!("invalid_grant") if Secret.placeholder?(value)
         token = fixed_answer(nil) { @tokens.get_refresh_token(value) }
         unless token
-          revoked = fixed_answer(nil) { @tokens.get_revoked_refresh_token(value) }
-          @tokens.revoke_family(revoked.family_id) if revoked && revoked.client.id == client.id && revoked.family_id
+          revoke_predecessor(client, value, reuse: true)
           reject!("invalid_grant")
         end
         reject!("invalid_grant") if token.client.id != client.id
@@ -506,16 +552,16 @@ module Udibo
           token = @tokens.get_token(value)
           refresh = !token && @grants.include?("refresh_token")
           token = @tokens.get_refresh_token(value) if refresh
-          return inactive unless token
+          unless token
+            revoke_predecessor(client, value, reuse: false) if revoke && refresh
+            return inactive
+          end
 
           if revoke
             return inactive unless token.client.id == client.id
 
-            if refresh && token.family_id
-              @tokens.revoke_family(token.family_id)
-            else
-              @tokens.revoke(value, token_type: refresh ? :refresh_token : :access_token)
-            end
+            revoked = @tokens.revoke(value, token_type: refresh ? :refresh_token : :access_token)
+            revoke_predecessor(client, value, reuse: false) if refresh && !revoked
             return inactive
           end
           expires = refresh ? token.refresh_token_expires_at : token.access_token_expires_at

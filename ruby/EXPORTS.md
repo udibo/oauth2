@@ -92,7 +92,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerServices` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | `Udibo::OAuth2::AuthorizationServer#call` (Request value) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
-| `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | Pending |
+| `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | `Udibo::OAuth2::AuthorizationServer::family_event` (Frozen refresh family result) |
 | `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest.new` (String-keyed authorization parameters) |
 | `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
 | `@udibo/oauth2/server/authorization` | `HandleConsentFn` | `Udibo::OAuth2::AuthorizationServer::consent` (Keyword callable shared across adapters) |
@@ -127,7 +127,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | `Udibo::OAuth2::AuthorizationServer.new` (authorization_code slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (authorization_code slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | Pending |
+| `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | `Udibo::OAuth2::AuthorizationServer::code_event` (Client and digest only) |
 | `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | `Udibo::OAuth2::AuthorizationServer.new` (client_credentials slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
@@ -158,7 +158,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrant` | `Udibo::OAuth2::AuthorizationServer.new` (refresh_token slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (refresh_token slot and server-level services) |
-| `@udibo/oauth2/server/authorization` | `TokenReuseEvent` | Pending |
+| `@udibo/oauth2/server/authorization` | `TokenReuseEvent` | `Udibo::OAuth2::AuthorizationServer::family_event` (Frozen refresh family result) |
 | `@udibo/oauth2/server/authorization` | `PasswordGrant` | `Udibo::OAuth2::AuthorizationServer.new` (password slot and server-level services) |
 | `@udibo/oauth2/server/authorization` | `PasswordGrantOptions` | `Udibo::OAuth2::AuthorizationServer.new` (Server-level grant switches and service keywords) |
 | `@udibo/oauth2/server/authorization` | `PasswordGrantServices` | `Udibo::OAuth2::AuthorizationServer.new` (password slot and server-level services) |

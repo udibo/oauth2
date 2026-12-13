@@ -83,6 +83,12 @@ module Udibo::OAuth2
   end
 
   class AuthorizationServer
+    type family_event = { family_id: String, client: _Client, user: _User?, family_revoked: bool }
+    type code_event = { code_hash: String, client: _Client }
+    @on_token_reuse: (^(family_event) -> void)?
+    @on_rotated_out_revocation: (^(family_event) -> void)?
+    @on_code_reuse: (^(code_event) -> void)?
+    @replay_grace: Integer | Float
     type consent = ^(client: _RegisteredClient, scope: Scope?, user: _User, authentication: AuthenticationRequest, resource: String?, actor: parameters?) -> (:approve | :deny | Scope | Response)
     @consent: consent?
     type client_credentials = [String, Secret?, String]
@@ -104,7 +110,7 @@ module Udibo::OAuth2
     @access_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?
     @dpop: DpopVerifier?
     @pkce: bool
-    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?consent: consent?, ?login: (^(_RegisteredClient, parameters) -> (parameters | Response | nil))?, ?logout: (^() -> void)?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: (_TokenGenerator | JwtTokenGenerator)?, ?access_token_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?, ?signing_keys: Array[SigningKey] | _SigningKeyProvider, ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: (^(_RegisteredClient, Token) -> bool)?, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?claims: (^(_User, Scope) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
+    def initialize: (issuer: String, clients: _ClientService, tokens: _TokenStore, ?scopes: Scope?, ?users: _UserService?, ?codes: _AuthorizationCodeService?, ?consent: consent?, ?on_token_reuse: (^(family_event) -> void)?, ?on_rotated_out_revocation: (^(family_event) -> void)?, ?on_code_reuse: (^(code_event) -> void)?, ?replay_grace_seconds: Integer | Float, ?login: (^(_RegisteredClient, parameters) -> (parameters | Response | nil))?, ?logout: (^() -> void)?, ?clock: Jwt::_Clock, ?policy: _TokenPolicy?, ?generator: (_TokenGenerator | JwtTokenGenerator)?, ?access_token_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?, ?signing_keys: Array[SigningKey] | _SigningKeyProvider, ?device_code: bool, ?devices: _DeviceAuthorizationService?, ?verification_uri: String?, ?token_exchange: (^(_RegisteredClient, Token) -> bool)?, ?extra_grants: Hash[String, ^(_RegisteredClient, String, parameters) -> _User?], ?claims_supported: Array[String]?, ?acr_values: Array[String]?, ?client_credentials: bool, ?password: bool, ?authorization_code: bool, ?refresh_token: bool, ?require_pkce: bool, ?realm: String, ?claims: (^(_User, Scope) -> parameters)?, ?dpop: DpopVerifier?, ?resource_indicators: Array[String]?, ?can_introspect: (^(_RegisteredClient, Token) -> bool)?, ?introspection_claims: (^(Token) -> parameters)?, ?allow_insecure_issuer: bool) -> void
     def call: (Request) -> Response
     private
     def reject!: (String, ?StandardError?) -> bot
@@ -115,6 +121,9 @@ module Udibo::OAuth2
     def parse_scope: (String?) -> Scope?
     def issue: (Request, _RegisteredClient, String, parameters) -> Response
     def read_resource: (parameters) -> String?
+    def notify: (untyped, **untyped) -> void
+    def within_replay_grace?: (RefreshToken, String) -> bool
+    def revoke_predecessor: (_RegisteredClient, String, reuse: bool) -> void
     def lookup_refresh: (_RegisteredClient, parameters) -> RefreshToken
     def build_token: (Hash[Symbol, untyped], (Token | AuthorizationCode)?, String, String?, String?, parameters?) -> Token
     def token_response: (Token, String?) -> Response

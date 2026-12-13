@@ -147,11 +147,12 @@ module Udibo
       end
 
       def replay_code(client, value, hash)
-        if client.token_endpoint_auth_method != "none"
-          @tokens.revoke_code(value, client: client)
-        elsif hash
-          @tokens.revoke_code(value, client: client, code_verifier_hash: hash)
-        end
+        revoked = if client.token_endpoint_auth_method != "none"
+                    @tokens.revoke_code(value, client: client)
+                  elsif hash
+                    @tokens.revoke_code(value, client: client, code_verifier_hash: hash)
+                  end
+        notify(@on_code_reuse, client: client, code_hash: Crypto.sha256(value)) if revoked
       end
 
       def consume_code(client, value, hash)
