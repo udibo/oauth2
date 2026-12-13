@@ -28,3 +28,58 @@ target API. See [the package status](README.md) for availability.
 No behavior has been certified. Rule 26 requires an issue and ledger entry for
 each observable gap. Unsupported algorithm cases must record the capabilities
 of the runtime used in CI. A milestone closes only after its checks run.
+
+## Implementation notes
+
+- Rule 14. Secret captures a SensitiveParameterValue inside a fresh closure.
+  PHP object equality then cannot compare the stored strings. Generic encoders
+  see the redacted value. Only matches() compares presented bytes.
+- Rule 15. The IDNA check uses symfony/polyfill-intl-idn for UTS 46 when
+  ext-intl is absent. PHP's URL parser alone accepts malformed ACE labels.
+  The standard filter extension validates IPv6 literals. PSR dependencies
+  enter the runtime manifest with the components that first consume them.
+- Rules 17 and 24. React HTTP and Nyholm PSR-7 are development dependencies.
+  The SQLite harness uses a temporary database and a new handler per request.
+  The PHP built-in server receives only the database location from its parent.
+- Rule 26. Open work is tracked by the [scenario ledger](../conformance/expected-failures/php.json),
+  [store inventory](../conformance/contracts/untested/php.yaml) and [vector inventory](VECTORS.md).
+  The no-redirect assertion for unregistered logout URLs holds even before the
+  logout endpoint is implemented. Full logout behavior remains under #678.
+- Rules 14 and 23. Signing keys use OpenSSL handles. Import validates RSA
+  private integer relationships with brick/math because OpenSSL can silently
+  fall back to a full exponentiation when CRT parameters are inconsistent.
+  Arbitrary precision arithmetic is confined to key import. PSS verification
+  checks RFC 8017 encoding and an exact digest-length salt after OpenSSL's
+  public operation. Issuance supports ES256, RS256 and RFC 9964 ML-DSA.
+- Rules 13 and 23. TOTP verification reads the clock once and returns the
+  newest matching step. The caller must commit the step or consume a matched
+  recovery code atomically. A match alone cannot authorize a session.
+- Rule 26, [#670](https://github.com/udibo/oauth2/issues/670). ML-DSA keys
+  require PHP 8.4 and OpenSSL 3.5 or newer for digest-free signing. Older
+  runtimes reject them at construction. Argon2id uses sodium. Legacy Argon2i support depends on the PHP
+  password provider. Argon2d and PHC scrypt records fail closed pending
+  suitable backends. The legacy vector file remains partial.
+- Rules 13 and 20. The replay store takes DateTimeImmutable wall-clock
+  expiries. Rate windows are elapsed milliseconds on a monotonic timeline.
+  Every worker must use the same origin for counter reads and pruning.
+  Wall-clock cleanup cannot expire a live rate window.
+- Rule 20. Reusable PHPUnit traits live under Testing\Contract. Fibers
+  exercise synchronous single-worker stores. Each database contender opens
+  its own connection in a child process before waiting for the parent's
+  start signal. Schema installation is explicit. The MySQL adapter verifies
+  InnoDB because a nontransactional table cannot enforce exclusive claims.
+- Rules 5, 6 and 10. ClientInterface exposes one immutable registration so an
+  application can use ClientRegistration directly or provide its own client.
+  Snapshot PHP array elements individually to sever references to the caller.
+  Policies return ScopeDecision::Accept, ScopeDecision::Reject or a concrete
+  Scope. A concrete empty scope remains distinct from accepting an absent one.
+- Rules 14 and 24. OpaqueTokenGenerator takes an instance of CryptoSafeEngine.
+  Application code can replace TokenGeneratorInterface without making a
+  predictable random engine a valid production setting.
+- Rules 5 and 14. The client and user services accept application-defined
+  model types. Reference PDO adapters use ClientRegistration and User, with
+  distinct client modes and one unique subject key across both directories.
+  Paired memory services reserve client subjects in the user directory.
+  Custom user directories must keep their subjects disjoint from client IDs.
+  Store high-entropy client secrets as SHA-256 digests and user passwords
+  as Argon2id hashes. A public client has no issued credential.
