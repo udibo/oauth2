@@ -751,3 +751,9 @@ Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.HandleCons
 Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.HandleConsentAsync.init -> void
 Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Realm.get -> string!
 Udibo.OAuth2.Testing.MemoryAuthorizationServerOptions<TClient, TUser>.Realm.init -> void
+Udibo.OAuth2.Testing.BffTestSessions
+Udibo.OAuth2.Testing.BffTestSessions.BffTestSessions(Udibo.OAuth2.BffOptions! options) -> void
+Udibo.OAuth2.Testing.BffTestSessions.CreateAsync(Udibo.OAuth2.SessionData? session = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.BffTestSessions.CreateAuthenticatedAsync<TClient, TUser>(Udibo.OAuth2.ITokenStore<TClient!, TUser!>! store, TClient! client, TUser? user = null, Udibo.OAuth2.Scope? scope = null, System.TimeSpan? lifetime = null, System.Text.Json.Nodes.JsonObject? claims = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.BffTestSessions.ForceTokenExpiryAsync(Udibo.OAuth2.Secret! cookie, System.DateTimeOffset? expiredAt = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.BffTestSessions.ReadAsync(Udibo.OAuth2.Secret! cookie, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.SessionData?>!

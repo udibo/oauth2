@@ -122,7 +122,7 @@ public sealed partial class Bff
         if (!EndpointHttp.Safe(options.Origin, options.AllowInsecureEndpoints) || options.Origin.PathAndQuery != "/") throw new ArgumentException("Expected an application origin.", nameof(options));
         if ((options.Pending == null) == (options.CookiePending == null)) throw new ArgumentException("Choose one pending request store.", nameof(options));
         if (options.SessionMaxAge < TimeSpan.FromSeconds(1) || options.SessionMaxAge > TimeSpan.FromDays(400) ||
-            options.Sessions is IBoundedSessionStore bounded && bounded.MaxAge < options.SessionMaxAge) throw new ArgumentException("Incompatible session lifetime.", nameof(options));
+            options.Sessions is IBoundedSessionStore bounded && Math.Ceiling(bounded.MaxAge.TotalSeconds) > Math.Ceiling(options.SessionMaxAge.TotalSeconds)) throw new ArgumentException("Incompatible session lifetime.", nameof(options));
         if (!Safe(options.DefaultReturnTo)) throw new ArgumentException("Expected a local return path.", nameof(options));
         if (options.CsrfHeader is not { Length: > 2 } header || !header.StartsWith("X-", StringComparison.OrdinalIgnoreCase) ||
             !header.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||

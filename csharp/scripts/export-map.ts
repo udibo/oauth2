@@ -13,6 +13,12 @@ const members = new Map([
 mapped.set("localAuthServerFetch", "Testing.LocalHttpMessageHandler");
 for (const name of ["createMemoryAuthorizationServer", "MemoryAuthorizationServerHarness"]) mapped.set(name, "Testing.MemoryAuthorizationServer<TClient, TUser>");
 for (const name of ["CreateMemoryAuthorizationServerOptions", "MemoryAuthorizationServerClientSeed", "MemoryAuthorizationServerUserSeed", "MemoryAuthorizationServerGrants"]) mapped.set(name, "Testing.MemoryAuthorizationServerOptions<TClient, TUser>");
+mapped.set("CreateTestSessionOptions", "SessionData");
+mapped.set("CreateAuthenticatedTestSessionOptions", "Testing.BffTestSessions");
+members.set("createTestSession", "Testing.BffTestSessions.CreateAsync");
+members.set("createAuthenticatedTestSession", "Testing.BffTestSessions.CreateAuthenticatedAsync");
+members.set("forceTokenExpiry", "Testing.BffTestSessions.ForceTokenExpiryAsync");
+members.set("readTestSession", "Testing.BffTestSessions.ReadAsync");
 mapped.set("Secret", "Secret");
 mapped.set("OAuth2Error", "OAuth2Exception");
 mapped.set("OAuth2ErrorCode", "ErrorCode");
