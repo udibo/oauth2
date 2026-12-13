@@ -13,7 +13,9 @@ scenarios:
           path: /revoke
           basic: { username: service, password: service-secret }
           form: { token: "${token}", token_type_hint: access_token }
-        expect: { status: 200 }
+        expect:
+          status: 200
+          headers: { cache-control: { $absent: true }, pragma: { $absent: true } }
       - request: { path: /__resource, bearer: "${token}" }
         expect: { status: 401, headers: { www-authenticate: { $regex: "^Bearer" } } }
 
