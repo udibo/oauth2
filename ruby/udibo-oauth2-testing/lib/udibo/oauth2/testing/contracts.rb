@@ -151,11 +151,11 @@ module Udibo
         def self.race(count: 8, &)
           ready = Queue.new
           start = Queue.new
-          workers = Array.new(count) do
+          workers = Array.new(count) do |caller_id|
             Thread.new do
               ready << true
               start.pop
-              yield
+              yield caller_id
             end
           end
           workers.size.times { ready.pop }
