@@ -1,0 +1,9 @@
+{
+    "symbol-whitelist": [
+        "FFI",
+        "PDO",
+        "PDOException",
+        "Revolt\\EventLoop\\Driver",
+        "Revolt\\EventLoop\\Suspension"
+    ]
+}
