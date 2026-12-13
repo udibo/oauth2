@@ -8,6 +8,17 @@ namespace Udibo.OAuth2.Tests;
 
 public sealed class SignInHooks
 {
+    [Fact]
+    public void SessionTimeProviderUsesInstantsAcrossOffsets()
+    {
+        var now = DateTimeOffset.UnixEpoch.AddDays(1);
+        var clock = new ManualClock(now);
+        var row = new SessionSummary("opaque-row", now, now.ToOffset(TimeSpan.FromHours(5))) { UserAgent = "browser", Location = "region" };
+        Assert.True(IdentitySessions.IsRecentlyAuthenticated(row.LastSeenAt, TimeSpan.Zero, clock));
+        clock.Advance(TimeSpan.FromTicks(1));
+        Assert.False(IdentitySessions.IsRecentlyAuthenticated(row.CreatedAt, TimeSpan.Zero, clock));
+        Assert.Equal(("opaque-row", "browser", "region"), (row.Id, row.UserAgent, row.Location));
+    }
     private sealed record User(string Id) : IUser;
     private sealed class Dependencies : IIdentityUserStore<User>, ILegacyCredentialStore, IAccountLockout, IRateLimiter, ILogger
     {

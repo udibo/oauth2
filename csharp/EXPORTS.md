@@ -365,11 +365,11 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/identity` | `SIGN_IN_LINK_BINDING_PARAM` | Pending |
 | `@udibo/oauth2/identity` | `SignInLinkBinding` | Pending |
 | `@udibo/oauth2/identity` | `verifySignInLinkBinding` | Pending |
-| `@udibo/oauth2/identity` | `isRecentlyAuthenticated` | Pending |
-| `@udibo/oauth2/identity` | `ListableSessionService` | Pending |
-| `@udibo/oauth2/identity` | `RevocableSessionService` | Pending |
-| `@udibo/oauth2/identity` | `SessionSummary` | Pending |
-| `@udibo/oauth2/identity` | `supportsSessionListing` | Pending |
+| `@udibo/oauth2/identity` | `isRecentlyAuthenticated` | Identity.IdentitySessions.IsRecentlyAuthenticated |
+| `@udibo/oauth2/identity` | `ListableSessionService` | Identity.IListableSessionService |
+| `@udibo/oauth2/identity` | `RevocableSessionService` | Identity.IRevocableSessionService |
+| `@udibo/oauth2/identity` | `SessionSummary` | Identity.SessionSummary |
+| `@udibo/oauth2/identity` | `supportsSessionListing` | Identity.IListableSessionService |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | Pending |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkResult` | Pending |
 | `@udibo/oauth2/identity` | `IdentityRateLimiters` | Pending |
