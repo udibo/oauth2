@@ -74,6 +74,9 @@ module Udibo
 
         # Pin the provider before sending a browser to it. Generic OAuth requires
         # a mapper returning string-keyed profile members including subject.
+        # The mapper receives profile: and tokens: with standard credentials wrapped.
+        # A custom provider implements _ExternalProvider. It must verify the provider
+        # response, including any ID token signature, issuer, audience, expiry and nonce.
         # @example
         #   Udibo::OAuth2::Identity::ExternalAuthFlow.new(provider: "oidc", issuer: "https://id.example.org",
         #                                                 client_id: "app")
@@ -84,6 +87,14 @@ module Udibo
                        apple_client_secret: nil, apple_expires_in: AppleClientSecret::DEFAULT_TTL,
                        team_id: nil, key_id: nil, private_key: nil, azp: "conditional", profile_mapper: nil,
                        clock: Clock.new, transport: NetHttpTransport.new)
+          case provider
+          when String
+            @adapter = nil
+          else
+            @adapter = provider
+            provider = provider.id
+            raise ExternalError, "configuration" if SCOPES.key?(provider) || !text?(provider)
+          end
           @provider = provider.dup.freeze
           @client = client_id.dup.freeze
           @secret = client_secret
@@ -94,11 +105,31 @@ module Udibo
           @separator = scope_separator.dup.freeze
           @azp = azp.dup.freeze
           @authorization = authorization_params.to_h { |k, v| [k.dup.freeze, v.dup.freeze] }.freeze
-          raise ExternalError, "configuration" unless SCOPES.key?(provider) && text?(@client) && text?(@separator)
+          unless (@adapter || SCOPES.key?(provider)) && text?(@client) && text?(@separator)
+            raise ExternalError,
+                  "configuration"
+          end
           raise ExternalError, "configuration" unless @max_age.is_a?(Integer) && @max_age.positive?
           raise ExternalError, "configuration" unless %w[conditional ignore].include?(@azp)
           raise ExternalError, "configuration" unless @authorization.all? { |k, v| text?(k) && v.is_a?(String) }
           raise ExternalError, "configuration" if @secret && (!@secret.is_a?(Secret) || @secret.expose.empty?)
+
+          adapter = @adapter
+          if adapter
+            @issuer = endpoint(issuer) if issuer
+            raise ExternalError, "configuration" if require_iss && !@issuer
+
+            @scopes = scope_list(scopes || adapter.default_scopes)
+            @pkce = adapter.uses_pkce?
+            @oidc = adapter.uses_nonce?
+            raise ExternalError, "configuration" unless [@pkce, @oidc].all? { |v| [true, false].include?(v) }
+
+            url = endpoint(adapter.authorization_endpoint)
+            validate_query(url)
+            @fixed = { "authorization_endpoint" => url,
+                       "authorization_response_iss_parameter_supported" => require_iss }.freeze
+            return
+          end
 
           @scopes = scope_list(scopes || SCOPES.fetch(provider))
           @pkce = %w[oidc github google].include?(provider) || (provider == "oauth2" && uses_pkce)
@@ -193,6 +224,15 @@ module Udibo
           config = metadata
           if values.key?("iss") ? values["iss"] != @issuer : config["authorization_response_iss_parameter_supported"] == true
             raise ExternalError, "invalid_callback"
+          end
+
+          adapter = @adapter
+          if adapter
+            fields = adapter.fetch_profile(client_id: @client, redirect_uri: record.fetch("redirectUri"),
+                                           code: Secret.new(values["code"]), issuer: values["iss"],
+                                           code_verifier: @pkce ? Secret.new(record.fetch("codeVerifier")) : nil,
+                                           nonce: @oidc ? Secret.new(record.fetch("nonce")) : nil)
+            return profile(fields.fetch("subject"), fields, {})
           end
 
           tokens = exchange(config, record, values["code"])

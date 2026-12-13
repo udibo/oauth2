@@ -461,3 +461,13 @@ stays a zero-argument diagnostic method. The public `EmailOtpService#request`
 uses a delivery block and revokes only its own record if the block raises.
 The higher-level mail service throttles before account lookup, so it uses one
 limiter there and skips the inner request throttle.
+
+### External providers
+
+A provider object supplies an authorization endpoint, default scopes and
+PKCE and nonce settings. Ruby constructs the authorization URL so the
+provider never receives the code verifier before the callback. The adapter
+owns the exchange and verification of the resulting identity. Use the
+built-in OpenID Connect provider for signature and claims verification.
+A generic OAuth profile mapper gets keyword arguments `profile:` and
+`tokens:`. The latter keeps standard credentials wrapped as Secret values.
