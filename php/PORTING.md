@@ -28,3 +28,34 @@ target API. See [the package status](README.md) for availability.
 No behavior has been certified. Rule 26 requires an issue and ledger entry for
 each observable gap. Unsupported algorithm cases must record the capabilities
 of the runtime used in CI. A milestone closes only after its checks run.
+
+## Implementation notes
+
+- Rule 14. Secret captures a SensitiveParameterValue inside a fresh closure.
+  PHP object equality then cannot compare the stored strings. Generic encoders
+  see the redacted value. Only matches() compares presented bytes.
+- Rule 15. The IDNA check uses symfony/polyfill-intl-idn for UTS 46 when
+  ext-intl is absent. PHP's URL parser alone accepts malformed ACE labels.
+  The standard filter extension validates IPv6 literals. PSR dependencies
+  enter the runtime manifest with the components that first consume them.
+- Rules 17 and 24. React HTTP and Nyholm PSR-7 are development dependencies.
+  The SQLite harness uses a temporary database and a new handler per request.
+  The PHP built-in server receives only the database location from its parent.
+- Rule 26. Open work is tracked by the [scenario ledger](../conformance/expected-failures/php.json),
+  [store inventory](../conformance/contracts/untested/php.yaml) and [vector inventory](VECTORS.md).
+  The no-redirect assertion for unregistered logout URLs holds even before the
+  logout endpoint is implemented. Full logout behavior remains under #678.
+- Rules 14 and 23. Signing keys use OpenSSL handles. Import validates RSA
+  private integer relationships with brick/math because OpenSSL can silently
+  fall back to a full exponentiation when CRT parameters are inconsistent.
+  Arbitrary precision arithmetic is confined to key import. PSS verification
+  checks RFC 8017 encoding and an exact digest-length salt after OpenSSL's
+  public operation. Issuance supports ES256, RS256 and RFC 9964 ML-DSA.
+- Rules 13 and 23. TOTP verification reads the clock once and returns the
+  newest matching step. The caller must commit the step or consume a matched
+  recovery code atomically. A match alone cannot authorize a session.
+- Rule 26, [#670](https://github.com/udibo/oauth2/issues/670). ML-DSA keys
+  require PHP 8.4 and OpenSSL 3.5 or newer for digest-free signing. Older
+  runtimes reject them at construction. Argon2id uses sodium. Legacy Argon2i support depends on the PHP
+  password provider. Argon2d and PHC scrypt records fail closed pending
+  suitable backends. The legacy vector file remains partial.

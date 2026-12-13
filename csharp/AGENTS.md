@@ -17,5 +17,7 @@ selection in that script and to fuzz/Program.cs.
 Run the test project with --report-ctrf --report-ctrf-filename contracts.json
 and run python3 scripts/contract-coverage.py --language csharp
 tests/bin/Release/net10.0/TestResults/contracts.json. The inventory test
-compares IDs and rules with the shared YAML and pending ledger. Every
-contract profile exercised in CI must pass.
+compares IDs and rules with the shared YAML and pending ledger.
+Each named skip requires a matching reason and passing counterparts in
+the same fixture. Every
+other case must pass.
