@@ -229,3 +229,25 @@ Udibo.OAuth2.Testing.Contracts.TokenReaderFixture<TClient, TUser>.Deconstruct(ou
 Udibo.OAuth2.Testing.Contracts.TokenReaderFixture<TClient, TUser>.ExpiresAt.get -> System.DateTimeOffset?
 Udibo.OAuth2.Testing.Contracts.TokenReaderFixture<TClient, TUser>.ExpiresAt.init -> void
 Udibo.OAuth2.Testing.Contracts.TokenReaderFixture<TClient, TUser>.TokenReaderFixture(Udibo.OAuth2.ITokenReader<TClient!, TUser!>! Reader, Udibo.OAuth2.Secret! Valid, string! ClientId, string? UserId, Udibo.OAuth2.Scope? Scope, System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.Secret!> Invalid, System.DateTimeOffset? ExpiresAt, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.BindingFixture(Udibo.OAuth2.ITokenStore<TClient!, TUser!>! Store, TClient! Client, TUser! User, TClient? OtherClient = null, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.Client.init -> void
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.Deconstruct(out Udibo.OAuth2.ITokenStore<TClient!, TUser!>! Store, out TClient! Client, out TUser! User, out TClient? OtherClient, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.OtherClient.get -> TClient?
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.OtherClient.init -> void
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.Store.get -> Udibo.OAuth2.ITokenStore<TClient!, TUser!>!
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.Store.init -> void
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.User.get -> TUser!
+Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.User.init -> void
+override Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.TokenContracts.Exchanges<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.TokenContracts.SenderBindings<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+~Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>!
+~Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.Equals(Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>? other) -> bool
+~static Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>.operator ==(Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.BindingFixture<TClient, TUser>? right) -> bool
