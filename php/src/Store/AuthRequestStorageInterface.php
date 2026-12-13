@@ -21,6 +21,6 @@ interface AuthRequestStorageInterface
     /** Discard a pending request. */
     public function delete(#[\SensitiveParameter] string $state): void;
 
-    /** Discard all requests owned by this client. */
+    /** Discard this client's requests. Shared stores may instead prune only expired requests. */
     public function clear(): void;
 }

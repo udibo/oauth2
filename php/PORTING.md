@@ -452,3 +452,10 @@ and validation. The metadata test evaluates the full condition matrix in
 | MemoryAuthorizationServer takes a combined PSR-17 factory, a PSR-20 clock, typed seed tuples and named grant switches. | A fixture uses the application types through PHPStan templates. Each test controls its clock and credentials. |
 | InProcessIssuer implements PSR-18 and dispatches to exact PSR-15 endpoint URLs. | DirectClient works unchanged. A browser authorization request requires an explicit call to authorize, where a test chooses its user, sign-in outcome and consent. |
 | BffSessionFixture tracks the current cookie as a Secret (rule 14). | Expiring an access token in a sealed session may replace the cookie. Tests can read the new value without sending it to a logger. |
+
+## Store policies in the test kit
+
+| Decision | Reason |
+| --- | --- |
+| Publish separate PHPUnit traits for scoped clearing and single-code replacement (rule 20). | Each policy has its own cases and fixture. Applications select the trait that matches their store. The PHP memory and PDO defaults retain overlapping deliveries and clear all pending sign-ins for a private client. |
+| Suspend two PHP Fibers at the OTP create boundary. | Both sends have invalidated previous codes before either insert. This reproduces overlapping sends without sleeping or changing production code. |

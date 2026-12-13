@@ -27,3 +27,14 @@ TokenPolicyContract trait. Run it with `vendor/bin/phpunit examples/PolicyTest.p
 Replace the policy constructor with your implementation. For persistent
 storage, use the durable contracts and open a separate connection for each
 worker. Start every test with an empty store.
+
+For a private client, use AuthRequestStorageContract. If clear only prunes
+expired entries, use ScopedAuthRequestStorageContract and provide the
+lifetime in seconds. Both contracts require an atomic take. For PDO, use
+DurableAuthRequestStorageContract to check independent handles too.
+
+Use OtpStoreContract for overlapping deliveries, as in the memory and PDO
+stores. Choose SingleCodeOtpStoreContract when a resend immediately replaces
+the active code for that email address and purpose. If delivery then fails,
+the user needs to request a new code. Both contracts overlap two requests
+and verify that claiming the latest code leaves no earlier one usable.

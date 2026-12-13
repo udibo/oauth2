@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Udibo\OAuth2\Store;
 
-/** Keep overlapping deliveries distinct until the submitted code is claimed. */
+/** Keep deliveries distinct, or replace the active code on resend. With replacement a failed resend leaves no valid code. */
 interface OtpStoreInterface
 {
     /** Store a new active record. */
