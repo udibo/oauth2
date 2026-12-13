@@ -39,6 +39,18 @@ public sealed class BasicAuth
         var text = header[6..].TrimStart(' ');
         if (text.Any(char.IsWhiteSpace)) return null;
         if (!text.EndsWith('=') && text.Length % 4 is 2 or 3) text += new string('=', 4 - text.Length % 4);
+        // Basic alone uses forgiving base64. .NET 11 rejects nonzero unused bits.
+        if (text.EndsWith('='))
+        {
+            const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            int padding = text.EndsWith("==", StringComparison.Ordinal) ? 2 : 1;
+            int last = text.Length - padding - 1;
+            if (last < 0) return null;
+            int index = Alphabet.IndexOf(text[last], StringComparison.Ordinal);
+            if (index < 0) return null;
+            int mask = padding == 2 ? 0x30 : 0x3c;
+            text = string.Concat(text.AsSpan(0, last), Alphabet[index & mask].ToString(), text.AsSpan(last + 1));
+        }
         string decoded;
         try { decoded = Encoding.Latin1.GetString(Convert.FromBase64String(text)); }
         catch (FormatException) { return null; }

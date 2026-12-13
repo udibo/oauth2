@@ -28,7 +28,7 @@ public sealed class Credentials
             if (expected.ValueKind == JsonValueKind.Null) Assert.Null(auth);
             else
             {
-                Assert.NotNull(auth);
+                Assert.True(auth is not null, row.GetProperty("name").GetString());
                 Assert.Equal(expected.GetProperty("name").GetString(), auth.Name);
                 Assert.Equal(expected.GetProperty("pass").GetString(), auth.Password.Expose());
             }
