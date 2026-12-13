@@ -29,4 +29,5 @@ for test in tests:
     ran.add(match[1])
 if set(tags) != ran:
     raise SystemExit(f"Tagged but not passed: {set(tags)-ran}. Passed but not tagged: {ran-set(tags)}")
-print(f"Executed {len(ran)} distinct C# store contracts successfully")
+diagnostics = {key for key in ran if key.startswith("token-store/revokecode/revokecode-ignores-")}
+print(f"Passed {len(ran - diagnostics)} distinct C# behavior contracts and verified {len(diagnostics)} strict-store diagnostics")
