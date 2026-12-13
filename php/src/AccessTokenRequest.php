@@ -7,7 +7,7 @@ namespace Udibo\OAuth2;
 /**
  * Inputs to access token generation after authorization.
  * @template-covariant TClient of ClientInterface
- * @template-covariant TUser of UserInterface
+ * @template-covariant TUser of UserInterface = never
  */
 final readonly class AccessTokenRequest
 {
