@@ -25,6 +25,17 @@ members.set("importSigningKeyJwk", "JwsKey.ImportPrivate");
 mapped.set("BasicAuth", "BasicAuth");
 mapped.set("IdentifierKind", "Identity.IdentifierKind");
 mapped.set("Client", "IClient");
+mapped.set("AuthorizationCode", "AuthorizationCode<TClient, TUser>");
+mapped.set("ActorClaim", "ActorClaim");
+mapped.set("AuthenticationContext", "AuthenticationContext");
+mapped.set("AuthorizationCodeService", "IAuthorizationCodeService<TClient, TUser>");
+mapped.set("MemoryAuthorizationCodeService", "Testing.MemoryAuthorizationCodeService<TClient, TUser>");
+mapped.set("ClientAuthenticationMethod", "ClientAuthenticationMethod");
+mapped.set("AuthenticatedClient", "AuthenticatedClient<TClient>");
+mapped.set("ClientService", "IClientService<TClient, TUser>");
+mapped.set("UserService", "IUserService<TUser>");
+mapped.set("MemoryUserService", "Testing.MemoryUserService<TUser>");
+mapped.set("MemoryClientService", "Testing.MemoryClientService<TClient, TUser>");
 mapped.set("DiscoveryCache", "IDiscoveryCache");
 mapped.set("DiscoveryCacheEntry", "DiscoveryCacheEntry");
 mapped.set("MemoryDiscoveryCache", "MemoryDiscoveryCache");
@@ -47,7 +58,7 @@ for (const [name, target] of mapped) {
     throw Error("Stale export mapping for " + name);
 }
 for (const [name, target] of members) {
-  if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "("))))
+  if (!symbols.some(s => s.name === name) || !api.some(s => s.includes("Udibo.OAuth2." + target + (target.endsWith("Placeholder") ? " =" : "(")) || s.includes("Udibo.OAuth2." + target + "<")))
     throw Error("Stale member mapping for " + name);
 }
 const lines = ["# TypeScript to C# export map", "",

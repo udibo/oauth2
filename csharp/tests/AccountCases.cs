@@ -1,0 +1,97 @@
+using System.Text;
+using System.Text.Json;
+using Udibo.OAuth2.Testing;
+using Xunit;
+
+namespace Udibo.OAuth2.Tests;
+
+public sealed class AccountCases
+{
+    private sealed record TestClient(string Id) : IClient;
+    private sealed record TestUser(string Id, string Username) : IUser;
+
+    [Fact]
+    public void AuthenticationMethods()
+    {
+        var client = new TestClient("client");
+        Assert.Throws<ArgumentException>(() => new AuthenticatedClient<TestClient>(client, default));
+        Assert.Throws<FormatException>(() => ClientAuthenticationMethod.Parse(""));
+        foreach (var method in new[] { ClientAuthenticationMethod.None, ClientAuthenticationMethod.ClientSecretBasic, ClientAuthenticationMethod.ClientSecretPost })
+        {
+            var result = new AuthenticatedClient<TestClient>(client, method);
+            Assert.Same(client, result.Client);
+            Assert.True(result.Method.IsKnown);
+            Assert.Equal(method, JsonSerializer.Deserialize<ClientAuthenticationMethod>(JsonSerializer.Serialize(method)));
+        }
+        Assert.False(ClientAuthenticationMethod.Parse("private_key_jwt").IsKnown);
+    }
+
+    [Fact]
+    public async Task RegistrationAsync()
+    {
+        var users = new MemoryUserService<TestUser>();
+        var clients = new MemoryClientService<TestClient, TestUser>(users);
+        var user = new TestUser("u", "old");
+        var client = new TestClient("client");
+        var key = new Secret("test");
+        users.Register(user, "old", key);
+        Assert.Throws<ArgumentException>(() => users.Register(user, "new", new("")));
+        Assert.Throws<ArgumentException>(() => users.Register(new TestUser("someone", "old"), "old", key));
+        users.Register(user with { Username = "new" }, "new", key);
+        var token = TestContext.Current.CancellationToken;
+        Assert.Null(await users.GetAuthenticatedAsync("old", "test", token));
+        Assert.Null(await users.GetAuthenticatedAsync("new", "\ud800", token));
+        Assert.Null(await users.GetAuthenticatedAsync("new", "", token));
+        Assert.Null(await users.GetAuthenticatedAsync("new", Secret.Placeholder, token));
+        Assert.Null(await clients.GetAuthenticatedAsync("client", "test", token));
+        Assert.Throws<ArgumentException>(() => clients.Register(client, new("")));
+        Assert.Throws<ArgumentException>(() => clients.Register(client, key, client.Id));
+        clients.Register(client, key);
+        Assert.Null(await clients.GetAuthenticatedAsync("client", "", token));
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => users.GetAsync("u", cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => clients.GetAuthenticatedAsync("client", "test", cancelled.Token));
+    }
+
+    [Fact]
+    public async Task AuthorizationCodeConfigurationAsync()
+    {
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var users = new MemoryUserService<TestUser>();
+        var clients = new MemoryClientService<TestClient, TestUser>(users);
+        users.Register(new("u", "pat"), "pat", new("test"));
+        clients.Register(new("client"));
+        var service = new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock);
+        var token = TestContext.Current.CancellationToken;
+        var client = new TestClient("client");
+        var user = new TestUser("u", "pat");
+        var expiry = await service.ExpiresAtAsync(client, user, cancellationToken: token);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock, TimeSpan.Zero));
+        Assert.Throws<ArgumentException>(() => new AuthorizationCode<TestClient, TestUser>(new(""), expiry, client, user));
+        var context = new AuthenticationContext { AuthTime = clock.GetUtcNow(), Acr = "mfa", Amr = ["otp"] };
+        var copy = context with { Amr = ["otp"] };
+        Assert.Equal(context, copy);
+        Assert.Equal(context.GetHashCode(), copy.GetHashCode());
+        Assert.Throws<ArgumentException>(() => new AuthenticationContext { Amr = default });
+        var record = new AuthorizationCode<TestClient, TestUser>(new("one"), expiry, client, user) { Scope = Scope.Parse("read"), AuthenticationContext = context };
+        await service.SaveAsync(record, token);
+        var result = await service.OpenHandle().GetAsync("one", token);
+        Assert.NotNull(result);
+        Assert.Equal("read", result.Scope?.ToString());
+        Assert.Equal(clock.GetUtcNow(), result.AuthenticationContext?.AuthTime);
+        Assert.Equal("mfa", result.AuthenticationContext?.Acr);
+        Assert.Equal("otp", Assert.Single(context.Amr));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveAsync(record, token));
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GenerateCodeAsync(client, user, cancellationToken: cancelled.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.RevokeAsync("one", cancelled.Token));
+        Assert.True(await service.RevokeAsync("one", token));
+        var actor = new ActorClaim("subject", "app");
+        for (int i = 1; i < ActorClaim.MaxDepth; i++) actor = new ActorClaim("subject", "app", actor);
+        Assert.Equal("subject", actor.Sub);
+        Assert.Equal("app", actor.ClientId);
+        Assert.Throws<ArgumentException>(() => new ActorClaim("s", "c", actor));
+    }
+}

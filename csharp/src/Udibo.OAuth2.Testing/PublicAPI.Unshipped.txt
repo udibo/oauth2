@@ -15,3 +15,22 @@ Udibo.OAuth2.Testing.Contracts.ContractCase.RunAsync(System.Threading.Cancellati
 Udibo.OAuth2.Testing.Contracts.DiscoveryCacheContracts
 override Udibo.OAuth2.Testing.Contracts.ContractCase.ToString() -> string!
 static Udibo.OAuth2.Testing.Contracts.DiscoveryCacheContracts.Cases(System.Func<Udibo.OAuth2.IDiscoveryCache!>! create, bool coalescesLoads = true) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.GetAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TClient?>!
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.GetAuthenticatedAsync(string! id, string? secret, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TClient?>!
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.GetUserAsync(TClient! client, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.MemoryClientService(Udibo.OAuth2.IUserService<TUser!>! users) -> void
+Udibo.OAuth2.Testing.MemoryClientService<TClient, TUser>.Register(TClient! client, Udibo.OAuth2.Secret? secret = null, string? userId = null) -> void
+Udibo.OAuth2.Testing.MemoryUserService<TUser>
+Udibo.OAuth2.Testing.MemoryUserService<TUser>.GetAsync(string! id, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
+Udibo.OAuth2.Testing.MemoryUserService<TUser>.GetAuthenticatedAsync(string! username, string! password, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
+Udibo.OAuth2.Testing.MemoryUserService<TUser>.MemoryUserService() -> void
+Udibo.OAuth2.Testing.MemoryUserService<TUser>.Register(TUser! user, string! username, Udibo.OAuth2.Secret! password) -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.ExpiresAtAsync(TClient! client, TUser! user, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.DateTimeOffset>!
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.GenerateCodeAsync(TClient! client, TUser! user, Udibo.OAuth2.Scope? scope = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.GetAsync(string! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationCode<TClient!, TUser!>?>!
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.RevokeAsync(string! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.SaveAsync(Udibo.OAuth2.AuthorizationCode<TClient!, TUser!>! code, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.AuthorizationCode<TClient!, TUser!>!>!
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.MemoryAuthorizationCodeService(Udibo.OAuth2.IClientService<TClient!, TUser!>! clients, Udibo.OAuth2.IUserService<TUser!>! users, System.TimeProvider? clock = null, System.TimeSpan? lifetime = null) -> void
+Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient, TUser>.OpenHandle() -> Udibo.OAuth2.Testing.MemoryAuthorizationCodeService<TClient!, TUser!>!
