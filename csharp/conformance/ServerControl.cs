@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using Udibo.OAuth2;
 using Udibo.OAuth2.Testing;
 
-internal sealed class ServerControl
+internal sealed partial class ServerControl
 {
     private sealed class Nonces : IDpopNoncePolicy
     {
@@ -31,7 +31,11 @@ internal sealed class ServerControl
     {
         Check(seed, "$comment", "clock", "issuer", "scopes", "signing_keys", "clients", "users", "login", "options");
         var options = seed["options"]?.AsObject() ?? new();
-        Check(options, "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce");
+        Check(options, "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce", "faults");
+        var faults = options["faults"]?.AsObject() ?? new();
+        Check(faults, "can_introspect", "introspection_claims", "client_lookup", "token_lookup");
+        var policyFailure = Fault(faults["can_introspect"]);
+        var claimFailure = Fault(faults["introspection_claims"]);
         var clock = new ManualClock(DateTimeOffset.FromUnixTimeSeconds((long?)seed["clock"] ?? 1767225600));
         var users = new MemoryUserService<User>();
         foreach (var node in seed["users"]?.AsArray() ?? [])
@@ -53,7 +57,8 @@ internal sealed class ServerControl
             machines |= grants.Contains(GrantType.ClientCredentials);
             clients.Register(new((string)row["id"]!, grants) { DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false }, row["secret"] is { } secret ? new((string)secret!) : null);
         }
-        var store = new MemoryTokenStore<Client, User>(clients, users, clock);
+        var clientService = new FaultClients(clients, Fault(faults["client_lookup"]));
+        var store = new FaultTokens(new MemoryTokenStore<Client, User>(clientService, users, clock), Fault(faults["token_lookup"]));
         var policy = new DefaultTokenPolicy<Client, User>(clock, options["access_token_lifetime"] is { } access ? TimeSpan.FromSeconds((long)access) : null, options["refresh_token_lifetime"] is { } refresh ? TimeSpan.FromSeconds((long)refresh) : null);
         var resources = options["resource_indicators"]?.AsArray().Select(x => (string)x!).ToHashSet(StringComparer.Ordinal);
         var verifier = (bool?)options["dpop"] == true ? new DpopVerifier(new MemoryDpopReplayStore(clock), clock, (bool?)options["dpop_nonce"] == true ? new Nonces() : null) : null;
@@ -63,7 +68,18 @@ internal sealed class ServerControl
             ProofVerifier = verifier,
             ClientCredentials = machines ? new() : null,
             ScopesSupported = seed["scopes"] is JsonArray scopes ? Scope.Parse(string.Join(' ', scopes.Select(n => (string)n!))) : null,
-            Services = new() { TokenEndpoint = new(origin, "/token"), AcceptResourceAsync = resources == null ? null : (_, _, resource, _, _, _) => Task.FromResult(resource == null || resources.Contains(resource)), Clients = clients, Tokens = store, Policy = policy, Generator = new OpaqueTokenGenerator<Client, User>() }
+            Services = new()
+            {
+                Issuer = seed["issuer"] is { } issuer ? new Uri((string)issuer!) : origin,
+                TokenEndpoint = new(origin, "/token"),
+                AcceptResourceAsync = resources == null ? null : (_, _, resource, _, _, _) => Task.FromResult(resource == null || resources.Contains(resource)),
+                CanIntrospectAsync = (_, _, _) => { policyFailure(); return Task.FromResult(true); },
+                IntrospectionClaimsAsync = (_, _) => { claimFailure(); return Task.FromResult(new JsonObject()); },
+                Clients = clientService,
+                Tokens = store,
+                Policy = policy,
+                Generator = new OpaqueTokenGenerator<Client, User>()
+            }
         });
         return new(clock, server, new(store, new() { Clock = clock, PublicOrigin = origin, ProofVerifier = verifier }), new(store, new() { Clock = clock }));
     }
@@ -74,6 +90,8 @@ internal sealed class ServerControl
         app.MapGet("/__resource/bearer-only", EndpointAsync);
         app.MapPost("/__conformance/reset", ControlAsync);
         app.MapPost("/__conformance/clock", ControlAsync);
+        app.MapPost("/revoke", EndpointAsync);
+        app.MapPost("/introspect", EndpointAsync);
         app.MapPost("/token", EndpointAsync);
         app.MapGet("/__resource", EndpointAsync);
     }
@@ -118,7 +136,9 @@ internal sealed class ServerControl
             message.Content.Headers.TryAddWithoutValidation("Content-Type", request.ContentType);
         }
         HttpResponseMessage response;
-        if (request.Path == "/token") response = await state.Server.HandleTokenRequestAsync(message, ct).ConfigureAwait(false);
+        if (request.Path == "/introspect") response = await state.Server.HandleIntrospectionRequestAsync(message, ct).ConfigureAwait(false);
+        else if (request.Path == "/revoke") response = await state.Server.HandleRevocationRequestAsync(message, ct).ConfigureAwait(false);
+        else if (request.Path == "/token") response = await state.Server.HandleTokenRequestAsync(message, ct).ConfigureAwait(false);
         else
         {
             var resource = request.Path == "/__resource" ? state.Resource : state.Bearer;

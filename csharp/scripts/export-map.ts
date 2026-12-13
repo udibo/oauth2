@@ -115,6 +115,7 @@ mapped.set("ClientAuthenticationMethod", "ClientAuthenticationMethod");
 mapped.set("AuthenticatedClient", "AuthenticatedClient<TClient>");
 for (const name of ["AuthorizationServer", "AuthorizationServerOptions"]) mapped.set(name,name+"<TClient, TUser>");
 mapped.set("AuthorizationServerServices","AuthorizationServices<TClient, TUser>");
+mapped.set("RotatedOutRevocationEvent","RotatedOutRevocationEvent<TClient, TUser>");
 mapped.set("ClientCredentialsGrant","ClientCredentialsGrant");
 mapped.set("ResourcePolicy","ResourcePolicy<TClient, TUser>");
 mapped.set("ClientCredentials","ClientCredentials");
