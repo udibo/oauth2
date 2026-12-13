@@ -39,3 +39,4 @@
 - Add BFF session stores for memory and PDO with conditional refresh leases, provider logout and a PHPUnit contract trait.
 - Add a PSR-15 browser backend, rotating sealed cookies, a resource proxy and OpenID Connect back-channel logout.
 - Generate and rotate OIDC signing keys with the Composer binary. Accept generated key objects directly in the server key ring.
+- Run a local development issuer with React HTTP, scoped claims, browser login, consent, logout and authenticated test controls.
