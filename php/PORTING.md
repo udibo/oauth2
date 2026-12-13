@@ -444,3 +444,22 @@ and validation. The metadata test evaluates the full condition matrix in
 | Keep React HTTP and Nyholm PSR-7 optional for applications. Install both in the development project for the CLI. | The CLI supplies PSR-17 factories to the same synchronous PSR-15 handler. The core has no dependency on a concrete HTTP implementation. |
 | Only display the bound URL and issuer (rules 14 and 26). Provide IDP_ADMIN_TOKEN explicitly to use admin routes. | A generated admin token stays private even when a CI system captures stdout. |
 | Store browser interactions in one worker with single-use form tokens and HttpOnly cookies. | Returning to the original authorization request never requires trusting a redirect supplied on form submission. |
+
+## Application fixtures
+
+| Decision | Reason |
+| --- | --- |
+| MemoryAuthorizationServer takes a combined PSR-17 factory, a PSR-20 clock, typed seed tuples and named grant switches. | A fixture uses the application types through PHPStan templates. Each test controls its clock and credentials. |
+| InProcessIssuer implements PSR-18 and dispatches to exact PSR-15 endpoint URLs. | DirectClient works unchanged. A browser authorization request requires an explicit call to authorize, where a test chooses its user, sign-in outcome and consent. |
+| BffSessionFixture tracks the current cookie as a Secret (rule 14). | Expiring an access token in a sealed session may replace the cookie. Tests can read the new value without sending it to a logger. |
+
+## Store policies in the test kit
+
+| Decision | Reason |
+| --- | --- |
+| Publish separate PHPUnit traits for scoped clearing and single-code replacement (rule 20). | Each policy has its own cases and fixture. Applications select the trait that matches their store. The PHP memory and PDO defaults retain overlapping deliveries and clear all pending sign-ins for a private client. |
+| Suspend two PHP Fibers at the OTP create boundary. | Both sends have invalidated previous codes before either insert. This reproduces overlapping sends without sleeping or changing production code. |
+| Use a PHPUnit scheduling hook for grant concurrency (rule 20). | Fibers coordinate HTTP requests and a second PHP process contends for the same database row. Independent transactions distinguish a lost claim from an issuer-wide lock. Record both workers' generated credentials so that losing candidates can be checked against the store. |
+| Combine the durable request cases with one clearing policy (rule 20). | Independent connections do not determine whether clear removes all requests or just expired ones. |
+| Use issuer-relative metadata in the in-process server and normalize both sides of the authorization endpoint comparison with PSR-17 (rules 17 and 24). | The fixture exercises DirectClient discovery under a path and accepts equivalent host case and default port representations. Explicit endpoint overrides still take precedence. |
+| Inject CryptoSafeEngine for generated BFF fixture credentials (rule 24). | Each test can supply its own source and production defaults use the system generator. |

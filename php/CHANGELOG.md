@@ -2,6 +2,9 @@
 
 ## 0.1.0 (unreleased)
 
+- Combine DurableAuthRequestStorageContract with either AuthRequestStorageContract
+  or ScopedAuthRequestStorageContract to test the application's clearing policy.
+- Add grant concurrency contracts for code exchange, device redemption and refresh rotation.
 - Add PHP protocol values, PSR-15 client endpoint error handling and the conformance harness.
 - Add OpenSSL JOSE signing and verification, JWT expiry checks, password hashing, TOTP and recovery codes.
 - Add memory and PDO replay, rate-limit and passkey challenge stores with PHPUnit contract traits.
@@ -40,3 +43,7 @@
 - Add a PSR-15 browser backend, rotating sealed cookies, a resource proxy and OpenID Connect back-channel logout.
 - Generate and rotate OIDC signing keys with the Composer binary. Accept generated key objects directly in the server key ring.
 - Run a local development issuer with React HTTP, scoped claims, browser login, consent, logout and authenticated test controls.
+- Exercise sign-in in process, seed test sessions and check application policies with PHPUnit.
+- Refuse unsupported OpenID request objects before checking outer state, and identify a rejected redirect URI on the authorization error page.
+- Honor the configured automatic or interactive consent policy for the development issuer.
+- Check scoped pending-login cleanup and single-code replacement policies with separate PHPUnit traits.

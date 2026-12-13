@@ -257,19 +257,19 @@ final readonly class Exchange
         }
         $redirect = $fields['redirect_uri'] ?? (count($registration->redirectUris) === 1 ? $registration->redirectUris[0] : '');
         if ($redirect === '' || RedirectUri::match($registration->redirectUris, $redirect) === null) {
-            throw new OAuth2Error(ErrorCode::UnauthorizedClient);
+            throw new OAuth2Error(ErrorCode::UnauthorizedClient, 'redirect_uri not authorized');
         }
         $reply = ['iss' => $s->issuer];
         if (isset($fields['state'])) {
             $reply['state'] = $fields['state'];
         }
         try {
+            if (isset($fields['request']) || isset($fields['request_uri'])) {
+                throw new OAuth2Error(isset($fields['request']) ? ErrorCode::RequestNotSupported : ErrorCode::RequestUriNotSupported);
+            }
             Parameters::required($fields, 'state');
             if (Parameters::required($fields, 'response_type') !== 'code') {
                 throw new OAuth2Error(ErrorCode::UnsupportedResponseType);
-            }
-            if (isset($fields['request']) || isset($fields['request_uri'])) {
-                throw new OAuth2Error(isset($fields['request']) ? ErrorCode::RequestNotSupported : ErrorCode::RequestUriNotSupported);
             }
             $requested = $this->scope($fields['scope'] ?? null);
             $challenge = $fields['code_challenge'] ?? null;
