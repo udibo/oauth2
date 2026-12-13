@@ -20,3 +20,4 @@
 - Add memory and PSR-16 discovery caches with optional in-flight sharing for Revolt workers.
 - Add encrypted single-use link storage and serialize replacement by purpose and subject.
 - Add a PSR-18 direct client with PKCE, signed ID tokens, device polling, DPoP and protected requests.
+- Add PSR-15 resource authentication with signed and introspected tokens, DPoP, scope, roles and permissions.

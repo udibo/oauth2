@@ -250,3 +250,22 @@ of the runtime used in CI. A milestone closes only after its checks run.
   Client instances contain no process-wide session or token singleton.
 - In the conformance suite, a separate peer process serves cross pairings
   so a synchronous client never waits on its own blocked event loop.
+
+## Resource server
+
+- Rules 5 and 16. A ResourceServer accepts a typed token reader or a
+  request resolver returning ResourceContext. A fixed origin and a resolver
+  cannot be supplied together. Use the application callbacks on TokenProjection
+  when the issuer maps its subjects differently from the standard projection,
+  which treats a subject equal to the client identifier as a machine.
+- Rules 7, 8 and 25. PSR-15 middleware attaches AuthenticatedContext under its
+  class name. It catches authentication failures only. The default response
+  uses OAuth JSON. Select problemDetails for RFC 9457. The PSR-3 logger gets
+  the exception class without request data or traces. DPoP challenge failures
+  at the resource use 401. The token endpoint retains the registered 400.
+- Rules 13, 14 and 24. Configure a five-second transport timeout for key
+  retrieval. Readers keep public keys per instance. The refresh interval
+  limits unknown-key requests, and failed fetches never reset the stale
+  deadline. Token bodies need a seekable PSR stream for form authentication
+  so downstream code sees the original cursor. Use an Authorization header
+  with streaming uploads. An invalid header never falls back to a body token.

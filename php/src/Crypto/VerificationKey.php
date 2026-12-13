@@ -79,11 +79,14 @@ final readonly class VerificationKey
         return $this->verified($jwt, $clock->now()->getTimestamp())[1] ?? null;
     }
 
-    /** Verify an RFC 9068 access token for the specified issuer and audience with zero clock skew. */
-    public function accessToken(#[\SensitiveParameter] Secret $jwt, ClockInterface $clock, string $issuer, string $audience): ?\stdClass
+    /** Verify an RFC 9068 access token for the specified issuer and audience using the supplied exp and nbf tolerance. */
+    public function accessToken(#[\SensitiveParameter] Secret $jwt, ClockInterface $clock, string $issuer, string $audience, int $clockSkewSeconds = 0): ?\stdClass
     {
         $now = $clock->now()->getTimestamp();
-        $result = $this->verified($jwt, $now);
+        if ($clockSkewSeconds < 0) {
+            throw new \InvalidArgumentException('Negative JWT clock skew');
+        }
+        $result = $this->verified($jwt, $now - $clockSkewSeconds);
         if ($result === null || $issuer === '' || $audience === '') {
             return null;
         }
@@ -95,7 +98,7 @@ final readonly class VerificationKey
             || (!is_int($iat) && !is_float($iat)) || !is_finite($iat) || ($claims->iss ?? null) !== $issuer
             || ($aud !== $audience && (!is_array($aud) || !in_array($audience, $aud, true)))
             || !isset($claims->exp)
-            || (property_exists($claims, 'nbf') && ((!is_int($nbf) && !is_float($nbf)) || !is_finite($nbf) || $nbf > $now))
+            || (property_exists($claims, 'nbf') && ((!is_int($nbf) && !is_float($nbf)) || !is_finite($nbf) || $nbf > $now + $clockSkewSeconds))
             || array_intersect(['nonce', 'at_hash', 'c_hash', 's_hash'], array_keys((array) $claims)) !== []) {
             return null;
         }

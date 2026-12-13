@@ -19,6 +19,7 @@ final class OAuth2Error extends HttpError
 
     /**
      * Create a local error. Use upstream() for client failures.
+     * @param bool $resourceChallenge Use RFC 9449 status 401 for a resource DPoP challenge.
      * @param array<string,string|list<string>> $headers
      * @param array<array-key,mixed>|\stdClass $extensions
      */
@@ -30,6 +31,7 @@ final class OAuth2Error extends HttpError
         array|\stdClass $extensions = [],
         ?\Throwable $previous = null,
         bool $upstream = false,
+        bool $resourceChallenge = false,
     ) {
         if (!mb_check_encoding([$message ?? '', $errorUri ?? ''], 'UTF-8')) {
             throw new \InvalidArgumentException('Invalid OAuth error text');
@@ -45,7 +47,7 @@ final class OAuth2Error extends HttpError
         unset($members['error_uri'], $members['error_description']);
         $allowed = array_flip([...$meta['headers'], 'cache-control', 'pragma', 'www-authenticate']);
         parent::__construct(
-            status: $meta['status'],
+            status: $resourceChallenge && in_array($error, [ErrorCode::InvalidDpopProof,ErrorCode::UseDpopNonce], true) ? 401 : $meta['status'],
             message: $message,
             title: $meta['title'],
             type: $errorUri,

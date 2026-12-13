@@ -18,7 +18,8 @@ if (native === "1") {
 for (const jwk of keys) {
   const key = await importSigningKeyJwk(jwk);
   const token = await signJwt(key, claims);
-  const input = JSON.stringify({now, token, private:jwk, public:key.publicJwk, claims});
+  const access = await signJwt(key, claims, { typ: "at+jwt" });
+  const input = JSON.stringify({now, token, access, private:jwk, public:key.publicJwk, claims});
   const signed = execFileSync("php", ["scripts/jws-interop.php"], {input, encoding:"utf8"});
   deepStrictEqual(await verifyJwt(signed, key.publicJwk, {clock}), claims);
   console.log(key.kid, "verified in both directions");

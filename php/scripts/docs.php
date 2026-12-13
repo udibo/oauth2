@@ -29,3 +29,4 @@ foreach ($samples[1] as $sample) {
         unlink($file);
     }
 }
+require __DIR__ . '/../examples/resource.php';

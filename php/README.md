@@ -6,6 +6,14 @@ for implementation and conformance status. The planned Composer package is
 
 See the [documentation index](docs/index.md) and [PHP decisions](PORTING.md).
 
+## Protecting an API
+
+See the [runnable resource server](examples/resource.php) for a verified
+request using a local token store. Pass a JwksTokenReader for signed access
+tokens, an IntrospectionTokenReader for opaque tokens, or a CombinedTokenReader
+for both. Register ResourceServer as PSR-15 middleware and read the verified
+context from the request attribute named by AuthenticatedContext::class.
+
 ## Checking a resource scope
 
 Use exact set containment for the default policy. A missing scope grants no
