@@ -110,6 +110,12 @@ public sealed record BffOptions
     public required string ClientId { get; init; }
     /// <summary>Optional confidential client secret.</summary>
     public Secret? ClientSecret { get; init; }
+    /// <summary>Token endpoint authentication. Defaults to Basic with a secret and none without one.</summary>
+    public ClientAuthenticationMethod? AuthenticationMethod { get; init; }
+    /// <summary>Trusted ID and logout token algorithms, further restricted by discovery.</summary>
+    public IReadOnlyCollection<SigningAlgorithm> IdTokenAlgorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
+    /// <summary>Optional pinned public JWKS for ID and logout tokens.</summary>
+    public JsonElement? IdTokenKeys { get; init; }
     /// <summary>Scopes requested at login.</summary>
     public Scope? Scope { get; init; }
     /// <summary>Session storage dedicated to this application and issuer.</summary>
@@ -211,8 +217,11 @@ public sealed partial class Bff
         if (options.BackchannelLogout is { } receiver && (options.Sessions is not IBackchannelLogoutStore || receiver.MaxBodyBytes <= 0 || receiver.ReplayStore == null))
             throw new ArgumentException("Back-channel logout requires a searchable store, a replay store and a positive body limit.", nameof(options));
         ArgumentNullException.ThrowIfNull(options.ForwardedAuthorizationParameters);
+        ArgumentNullException.ThrowIfNull(options.IdTokenAlgorithms);
         this.options = options with
         {
+            IdTokenAlgorithms = options.IdTokenAlgorithms.ToArray(),
+            IdTokenKeys = options.IdTokenKeys?.Clone(),
             AuthorizationParameters = options.AuthorizationParameters?.ToDictionary(StringComparer.Ordinal),
             ForwardedAuthorizationParameters = options.ForwardedAuthorizationParameters.ToArray()
         };
@@ -239,6 +248,9 @@ public sealed partial class Bff
         Issuer = options.Issuer,
         ClientId = options.ClientId,
         ClientSecret = options.ClientSecret,
+        AuthenticationMethod = options.AuthenticationMethod,
+        IdTokenAlgorithms = options.IdTokenAlgorithms,
+        IdTokenKeys = options.IdTokenKeys,
         Scope = options.Scope,
         RedirectUri = callback,
         SessionBinding = binding,

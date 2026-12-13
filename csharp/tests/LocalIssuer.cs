@@ -16,9 +16,10 @@ public sealed class LocalIssuer
     public async Task InProcessClientAndBrowserAreSeparate()
     {
         var ct = TestContext.Current.CancellationToken;
+        var signing = new SigningKeys([SigningKey.Generate()]);
         var issuer = new MemoryAuthorizationServer<Client, User>(new()
         {
-            SigningKeys = new([SigningKey.Generate()]),
+            SigningKeys = signing,
             Endpoints = new() { Jwks = new("http://localhost/keys"), UserInfo = new("http://localhost/userinfo") },
             Clients = [(new("app"), null, null)],
             Users = [(new("u"), "user", new("pw"))]
@@ -47,6 +48,16 @@ public sealed class LocalIssuer
         Assert.Same(result.Tokens, await tokens.GetAsync(ct));
         var verified = await client.VerifyIdTokenAsync(Assert.IsType<Secret>(result.Tokens.IdToken), ct);
         Assert.Equal(verified.GetProperty("sub").GetString(), (await client.GetUserAsync(ct))?.GetProperty("sub").GetString());
+        DirectClient Pinned(SigningKeys keys)
+        {
+            using var document = System.Text.Json.JsonDocument.Parse("{\"keys\":[" + keys.PublicKeys.Single().GetRawText() + "]}");
+            return new(new() { Issuer = issuer.Issuer, ClientId = "app", IdTokenKeys = document.RootElement, TrustedHttpClient = http });
+        }
+        var trusted = Pinned(signing);
+        var otherKeys = Pinned(new([SigningKey.Generate()]));
+        var identity = Assert.IsType<Secret>(result.Tokens.IdToken);
+        Assert.Equal("u", (await trusted.VerifyIdTokenAsync(identity, ct)).GetProperty("sub").GetString());
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => otherKeys.VerifyIdTokenAsync(identity, ct));
         var userInfo = await client.GetUserInfoAsync(ct);
         Assert.Equal(verified.GetProperty("sub").GetString(), userInfo.GetProperty("sub").GetString());
         await client.RefreshAsync(cancellationToken: ct);

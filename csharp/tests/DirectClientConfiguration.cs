@@ -84,4 +84,23 @@ public sealed class DirectClientConfiguration
         Assert.Equal("openid profile", fields["scope"]);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.LoginAsync(cancellationToken: new(true)));
     }
+
+    [Fact]
+    public async Task FixedParametersAreSnapshottedAndOverridable()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var fixedFields = new Dictionary<string, string> { ["lang"] = "en", ["theme"] = "dark" };
+        var endpoints = new AuthorizationServerEndpoints { Authorization = new(Issuer, "login"), Jwks = new(Issuer, "keys") };
+        var client = new DirectClient(new() { Issuer = Issuer, ClientId = "rp", Endpoints = endpoints, AuthorizationParameters = fixedFields });
+        fixedFields.Clear();
+        var login = await client.LoginAsync(new() { ExtraParameters = new Dictionary<string, string> { ["lang"] = "fr" } }, ct);
+        var fields = ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(login.Url.Query[1..])).ToDictionary(StringComparer.Ordinal);
+        Assert.Equal("dark", fields["theme"]);
+        Assert.Equal("fr", fields["lang"]);
+        fixedFields["state"] = "invalid";
+        Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", AuthorizationParameters = fixedFields }));
+        var empty = System.Text.Json.JsonElement.Parse("""{"keys":[]}""");
+        Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", IdTokenKeys = empty }));
+        Assert.Throws<ArgumentException>(() => new DirectClient(new() { Issuer = Issuer, ClientId = "rp", IdTokenKeys = empty, Endpoints = endpoints }));
+    }
 }
