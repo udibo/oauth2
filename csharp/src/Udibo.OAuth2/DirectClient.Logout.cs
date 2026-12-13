@@ -34,7 +34,7 @@ public sealed partial class DirectClient
     {
         ArgumentNullException.ThrowIfNull(logoutToken);
         var (endpoints, metadata) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
-        var claims = await VerifyIdentityAsync(logoutToken, endpoints, metadata, null, true, cancellationToken).ConfigureAwait(false);
+        var claims = await VerifyIdentityAsync(logoutToken, endpoints, metadata, null, true, false, cancellationToken).ConfigureAwait(false);
         static UpstreamOAuth2Exception Invalid() => EndpointHttp.Invalid("The logout token did not verify.");
         string? Field(string name) => !claims.TryGetProperty(name, out var field) ? null :
             field.ValueKind == JsonValueKind.String && field.GetString() is { Length: > 0 } value ? value : throw Invalid();

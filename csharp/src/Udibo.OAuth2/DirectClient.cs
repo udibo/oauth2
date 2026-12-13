@@ -16,6 +16,10 @@ public sealed class DirectClientOptions
     public IReadOnlyCollection<SigningAlgorithm> IdTokenAlgorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
     /// <summary>Issuer used for discovery and exact ID token verification.</summary>
     public required Uri Issuer { get; init; }
+    /// <summary>Optional trusted browser origin for the authorization and callback URLs. Also accepts
+    /// the issuer at this origin with its original path. Discovery, keys and token endpoints stay pinned.
+    /// Use a separate client and session per deployment. Never copy a request Host header here.</summary>
+    public Uri? AuthorizationOrigin { get; init; }
     /// <summary>Explicit addresses disable discovery. The expected issuer remains required.</summary>
     public AuthorizationServerEndpoints? Endpoints { get; init; }
     /// <summary>Registered OAuth client identifier.</summary>
@@ -83,12 +87,25 @@ public sealed partial class DirectClient
         !string.IsNullOrEmpty(name) && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_') && !Owned.Contains(name);
 
     private readonly Secret binding;
+    private readonly Uri? callbackUri;
+    private readonly string? alternateIssuer;
+
+    private static string Retarget(Uri endpoint, string origin, bool issuer = false)
+    {
+        var text = endpoint.OriginalString;
+        int path = text.IndexOfAny(['/', '?'], endpoint.Scheme.Length + 3);
+        var suffix = path < 0 ? "" : text[path..];
+        return origin + (issuer || suffix.StartsWith('/') ? suffix : "/" + suffix);
+    }
+
     internal string RequestKey(string state)
     {
         var key = Encoding.UTF8.GetBytes(binding.Expose());
         try
         {
-            var bytes = Encoding.UTF8.GetBytes(string.Join('\0', options.Issuer.OriginalString, options.ClientId, options.RedirectUri?.OriginalString, options.Endpoints?.Token?.OriginalString, options.Endpoints?.Authorization?.OriginalString, state));
+            var fields = string.Join('\0', options.Issuer.OriginalString, options.ClientId, options.RedirectUri?.OriginalString,
+                options.Endpoints?.Token?.OriginalString, options.Endpoints?.Authorization?.OriginalString, state);
+            var bytes = Encoding.UTF8.GetBytes(alternateIssuer == null ? fields : "origin\0" + alternateIssuer + "\0" + fields);
             return Base64Url.EncodeToString(HMACSHA256.HashData(key, bytes));
         }
         finally { CryptographicOperations.ZeroMemory(key); }
@@ -124,6 +141,17 @@ public sealed partial class DirectClient
             throw new ArgumentException("Client authentication method and credentials disagree.", nameof(options));
         options.Endpoints?.Validate(options.AllowInsecureEndpoints);
         discovery = new(options.Issuer, options.TrustedHttpClient, options.DiscoveryCache, options.Clock, options.Timeout, options.AllowInsecureEndpoints);
+        callbackUri = options.RedirectUri;
+        if (options.AuthorizationOrigin is { } origin)
+        {
+            if (!EndpointHttp.Safe(origin, options.AllowInsecureEndpoints) || origin.Query.Length != 0 ||
+                origin.AbsolutePath != "/" || origin.OriginalString != origin.GetLeftPart(UriPartial.Authority) && origin.OriginalString != origin.GetLeftPart(UriPartial.Authority) + "/" ||
+                callbackUri is { Scheme: not ("http" or "https") })
+                throw new ArgumentException("Expected a trusted canonical HTTP origin and a web callback.", nameof(options));
+            var authority = origin.GetLeftPart(UriPartial.Authority);
+            alternateIssuer = Retarget(options.Issuer, authority, issuer: true);
+            if (callbackUri != null) callbackUri = new(Retarget(callbackUri, authority));
+        }
         transport = new(options.TrustedHttpClient ?? EndpointHttp.PublicClient, options.Clock, options.Timeout);
         pending = options.AuthRequestStorage ?? new MemoryAuthRequestStorage(options.Clock);
         tokens = options.TokenStorage ?? new MemoryTokenStorage();
@@ -153,6 +181,7 @@ public sealed partial class DirectClient
             }
         var (endpoints, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
         var endpoint = endpoints.Authorization ?? throw EndpointHttp.Invalid("Missing authorization endpoint.");
+        if (options.AuthorizationOrigin is { } origin) endpoint = new(Retarget(endpoint, origin.GetLeftPart(UriPartial.Authority)));
         var state = Pkce.GenerateState();
         var verifier = Pkce.GenerateVerifier();
         var scope = login?.Scope ?? options.Scope;
@@ -165,7 +194,7 @@ public sealed partial class DirectClient
         fields.Add(new("state", state));
         fields.Add(new("code_challenge", Pkce.Challenge(verifier)));
         fields.Add(new("code_challenge_method", "S256"));
-        if (options.RedirectUri is { } redirect) fields.Add(new("redirect_uri", redirect.OriginalString));
+        if (callbackUri is { } redirect) fields.Add(new("redirect_uri", redirect.OriginalString));
         if (scope is { Tokens.Count: > 0 }) fields.Add(new("scope", scope.ToString()));
         fields.AddRange(extra);
         var ages = fields.Where(x => x.Key == "max_age").Select(x => x.Value).ToArray();
