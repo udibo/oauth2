@@ -65,4 +65,16 @@ enum IdentityEventType: string
     case SignInCodeVerified = 'signin_code.verified';
     /** Native password replaced the imported credential. */
     case PasswordUpgraded = 'password.upgraded';
+    /** MFA enrollment confirmed. */
+    case MfaEnrollmentConfirmed = 'mfa.enrollment.confirmed';
+    /** MFA verify succeeded. */
+    case MfaVerifySucceeded = 'mfa.verify.succeeded';
+    /** MFA verify failed. */
+    case MfaVerifyFailed = 'mfa.verify.failed';
+    /** MFA verify rate limited. */
+    case MfaVerifyRateLimited = 'mfa.verify.rate_limited';
+    /** MFA recovery codes regenerated. */
+    case MfaRecoveryCodesRegenerated = 'mfa.recovery_codes.regenerated';
+    /** MFA disabled. */
+    case MfaDisabled = 'mfa.disabled';
 }

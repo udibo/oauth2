@@ -9,13 +9,15 @@ use Udibo\OAuth2\Secret;
 /** MFA recovery code generation and lookup. */
 final class RecoveryCode
 {
+    /** Number of normalized characters in one code. */
+    public const int LENGTH = 16;
     /** The 32 unambiguous characters used in generated codes. */
     public const string ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
     /** Generate 80 random bits in two groups. */
-    public static function generate(): Secret
+    public static function generate(\Random\CryptoSafeEngine $engine = new \Random\Engine\Secure()): Secret
     {
-        $code = (new \Random\Randomizer())->getBytesFromString(self::ALPHABET, 16);
+        $code = (new \Random\Randomizer($engine))->getBytesFromString(self::ALPHABET, self::LENGTH);
         return new Secret(substr($code, 0, 8) . '-' . substr($code, 8));
     }
 
@@ -43,6 +45,6 @@ final class RecoveryCode
                 $match = $index;
             }
         }
-        return strlen(self::normalize($code)->expose()) !== 16 ? null : $match;
+        return strlen(self::normalize($code)->expose()) !== self::LENGTH ? null : $match;
     }
 }
