@@ -249,8 +249,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `BaseLoginOptions` | Pending |
 | `@udibo/oauth2/client` | `BaseOptions` | Pending |
 | `@udibo/oauth2/client` | `LoginRedirect` | `Client\LoginRedirect` |
-| `@udibo/oauth2/client` | `LogoutOptions` | Pending |
-| `@udibo/oauth2/client` | `LogoutRedirect` | Pending |
+| `@udibo/oauth2/client` | `LogoutOptions` | `Client\DirectClient::logout` |
+| `@udibo/oauth2/client` | `LogoutRedirect` | `Client\LogoutRedirect` |
 | `@udibo/oauth2/client` | `OAuth2Client` | Pending |
 | `@udibo/oauth2/client` | `SessionState` | Pending |
 | `@udibo/oauth2/client` | `SIGNED_OUT` | Pending |
@@ -270,7 +270,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `ExchangeResult` | Pending |
 | `@udibo/oauth2/client` | `IntrospectionResult` | Pending |
 | `@udibo/oauth2/client` | `LoginOptions` | `Client\DirectClient::login` |
-| `@udibo/oauth2/client` | `LogoutTokenSubject` | Pending |
+| `@udibo/oauth2/client` | `LogoutTokenSubject` | `Client\LogoutTokenSubject` |
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | `Client\DirectClient::pollDeviceToken` |
 | `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | Pending |
 | `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
@@ -284,12 +284,12 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `DiscoveryCacheEntry` | `Client\DiscoveryCacheEntry` |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCache` | `Client\MemoryDiscoveryCache` |
 | `@udibo/oauth2/client` | `MemoryDiscoveryCacheOptions` | `Client\MemoryDiscoveryCache::__construct` |
-| `@udibo/oauth2/client` | `AuthenticatedEvent` | Pending |
-| `@udibo/oauth2/client` | `ErrorEvent` | Pending |
-| `@udibo/oauth2/client` | `LoggedOutEvent` | Pending |
-| `@udibo/oauth2/client` | `OAuth2ClientEvent` | Pending |
+| `@udibo/oauth2/client` | `AuthenticatedEvent` | `Client\SessionEvent::Authenticated` |
+| `@udibo/oauth2/client` | `ErrorEvent` | `Client\SessionEvent::Error` |
+| `@udibo/oauth2/client` | `LoggedOutEvent` | `Client\SessionEvent::LoggedOut` |
+| `@udibo/oauth2/client` | `OAuth2ClientEvent` | `Client\SessionEvent` |
 | `@udibo/oauth2/client` | `OAuth2ClientEventListener` | Pending |
-| `@udibo/oauth2/client` | `TokenRefreshedEvent` | Pending |
+| `@udibo/oauth2/client` | `TokenRefreshedEvent` | `Client\SessionEvent::TokenRefreshed` |
 | `@udibo/oauth2/client` | `AuthRequestRecord` | `AuthRequestRecord` |
 | `@udibo/oauth2/client` | `AuthRequestStorage` | `Store\AuthRequestStorageInterface` |
 | `@udibo/oauth2/client` | `MemoryAuthRequestStorage` | `Store\MemoryAuthRequestStorage` |
@@ -577,7 +577,7 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/hono/bff` | `DEFAULT_SESSION_MAX_AGE_MS` | Pending |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStore` | Pending |
 | `@udibo/oauth2/hono/bff` | `EncryptedCookieSessionStoreOptions` | Pending |
-| `@udibo/oauth2/hono/bff` | `matchesLogout` | Pending |
+| `@udibo/oauth2/hono/bff` | `matchesLogout` | `Client\LogoutTokenSubject::matches` |
 | `@udibo/oauth2/hono/bff` | `MemorySessionStore` | Pending |
 | `@udibo/oauth2/hono/bff` | `MemorySessionStoreOptions` | Pending |
 | `@udibo/oauth2/hono/bff` | `RefreshLease` | Pending |

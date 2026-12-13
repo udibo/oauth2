@@ -159,4 +159,127 @@ final class ClientAdapterTest extends TestCase
         $this->clock->advance(1);
         $this->refused($check);
     }
+    public function testBackchannelVerificationThroughPsrAdapters(): void
+    {
+        $keys = json_decode(file_get_contents('../conformance/vectors/jws.json'))->keys;
+        $key = new SigningKey($keys->{'es256-a'});
+        $other = new SigningKey($keys->{'es256-b'});
+        unset($keys->{'es256-a'}->d);
+        $this->transport->method('sendRequest')->willReturnCallback(static fn() => new Response(200, [], json_encode(['keys' => [$keys->{'es256-a'}]])));
+        $client = new DirectClient($this->http, $this->clock, new MemoryAuthRequestStorage($this->clock), 'https://as.test', 'bff', 'https://rp.test/login', endpoints: self::FIXED);
+        $suite = Symfony\Component\Yaml\Yaml::parseFile('../conformance/bff-scenarios/backchannel.yaml', Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        $checked = 0;
+        foreach ($suite->scenarios as $scenario) {
+            $replay = new Udibo\OAuth2\Store\MemoryDpopReplayStore($this->clock);
+            foreach ($scenario->steps as $step) {
+                $signed = $step->form->logout_token->{'$signed'} ?? null;
+                $status = $step->expect->status ?? null;
+                if ($signed === null || !is_int($status) || $scenario->id === 'bff.backchannel.body-cap') {
+                    continue;
+                }
+                ++$checked;
+                $claims = $signed->claims;
+                $claims->iss = 'https://as.test';
+                $claims->iat = 1000;
+                $claims->exp = 4600;
+                $jwt = (isset($signed->key) ? $other : $key)->sign($claims, 'logout+jwt');
+                try {
+                    $subject = $client->verifyLogoutToken($jwt, $replay);
+                    self::assertSame(200, $status, $scenario->id);
+                    self::assertTrue($subject->matches($claims->sub ?? null, isset($claims->sid) ? new Secret($claims->sid) : null));
+                    if ($subject->sid !== null) {
+                        self::assertFalse($subject->matches($claims->sub ?? null, new Secret('different')));
+                        self::assertStringNotContainsString($claims->sid, json_encode($subject));
+                    }
+                } catch (OAuth2Error $failure) {
+                    self::assertTrue($failure->upstream);
+                    self::assertSame(400, $status, $scenario->id);
+                }
+            }
+        }
+        self::assertGreaterThanOrEqual(12, $checked);
+    }
+
+    public function testSessionObserverAndProviderSessionRetention(): void
+    {
+        $key = json_decode(file_get_contents('../conformance/vectors/jws.json'))->keys->{'es256-a'};
+        $signer = new SigningKey($key);
+        unset($key->d);
+        $claims = (object) ['iss' => 'https://as.test','aud' => 'rp','iat' => 980,'exp' => 1500,'sub' => 'user','sid' => 'provider-id'];
+        $jwt = $signer->sign($claims);
+        $this->transport->method('sendRequest')->willReturnCallback(static function ($request) use ($jwt, $key) {
+            return new Response(200, [], json_encode(match ($request->getUri()->getPath()) {
+                '/keys' => ['keys' => [$key]],
+                '/token' => ['access_token' => 'access','refresh_token' => 'refresh','token_type' => 'Bearer','id_token' => $jwt->expose()],
+            }));
+        });
+        $events = [];
+        $logger = $this->createMock(Psr\Log\LoggerInterface::class);
+        $logger->expects(self::atLeastOnce())->method('warning')->willThrowException(new RuntimeException());
+        $observe = static function ($event) use (&$events) {
+            $events[] = $event->value;
+            throw new RuntimeException('observer');
+        };
+        $client = new DirectClient(
+            $this->http,
+            $this->clock,
+            new MemoryAuthRequestStorage($this->clock),
+            'https://as.test',
+            'rp',
+            'https://rp.test/login',
+            endpoints: self::FIXED + ['end_session' => 'https://as.test/end?app=1'],
+            onEvent: $observe,
+            logger: $logger,
+        );
+        $tokens = $client->pollDeviceToken(new Secret('device'));
+        self::assertTrue($tokens->providerSession->matches('provider-id'));
+        $refreshed = $client->refresh($tokens);
+        self::assertSame($tokens->providerSession, $refreshed->providerSession);
+        $cleared = false;
+        $result = $client->logout($refreshed, static function () use (&$cleared) {
+            $cleared = true;
+        }, 'https://rp.test/logout');
+        self::assertTrue($cleared);
+        self::assertSame(['authenticated','token_refreshed','logged_out'], $events);
+        self::assertStringContainsString('app=1&id_token_hint=', $result->url->expose());
+        self::assertStringNotContainsString($jwt->expose(), json_encode($result));
+        self::assertStringContainsString('client_id=rp', $client->endSession($jwt, includeClientId: true)->url->expose());
+        self::assertSame('https://as.test/end?app=1', $client->endSession(null)->url->expose());
+        self::assertNull($this->client()->endSession(null)->url);
+        self::assertNull($this->client(self::FIXED + ['end_session' => 'https://as.test/end?client_id=duplicate'])->endSession(null)->url);
+    }
+
+    public function testClearFailureStillRunsApplicationCleanupAndRevocation(): void
+    {
+        $pending = $this->createMock(Udibo\OAuth2\Store\AuthRequestStorageInterface::class);
+        $pending->expects(self::once())->method('clear')->willThrowException(new RuntimeException('storage'));
+        $transport = $this->createMock(ClientInterface::class);
+        $transport->expects(self::once())->method('sendRequest')->willReturn(new Response(200));
+        $http = new ClientHttp($transport, $this->factory, $this->factory);
+        $events = [];
+        $observer = static function ($event) use (&$events) {
+            $events[] = $event;
+        };
+        $client = new DirectClient(
+            $http,
+            $this->clock,
+            $pending,
+            'https://as.test',
+            'rp',
+            'https://rp.test/login',
+            endpoints: self::FIXED + ['revocation' => 'https://as.test/revoke'],
+            onEvent: $observer,
+        );
+        $cleared = false;
+        try {
+            $client->logout(new TokenBundle(new Secret('access'), 'Bearer', refreshToken: new Secret('refresh')), static function () use (&$cleared) {
+                $cleared = true;
+            });
+            self::fail('Expected pending storage failure');
+        } catch (RuntimeException $error) {
+            self::assertSame('storage', $error->getMessage());
+        }
+        self::assertTrue($cleared);
+        self::assertSame([], $events);
+    }
 }

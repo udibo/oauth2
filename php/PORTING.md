@@ -302,3 +302,22 @@ and context preferences from the attribute avoids reparsing the form and
 keeps the original request immutable. The same prompt list controls discovery
 and validation. The metadata test evaluates the full condition matrix in
 `spec/metadata.yaml`, with S256 available whenever the code grant is enabled.
+
+### Direct-client sessions and logout
+
+- Applications persist TokenBundle explicitly. DirectClient reports the
+  SessionEvent enum, replacement bundle and optional error code through a
+  constructor callback. An invalid refresh grant reports Error. Clear the
+  application's obsolete bundle on that failure. LoggedOut is emitted only
+  after local sign-out succeeded. The callback cannot change an exchange
+  result, and its exceptions never reach the logger (rule 8).
+- Pass the application clear operation to logout. It runs even if pending
+  request cleanup fails. A refresh-token revocation is attempted in either
+  case. The URL returned by endSession is secret because it may include
+  id_token_hint (rule 14). Enable includeClientId for BFF redirects.
+- Bind back-channel sign-out to the verified provider subject and the
+  original provider session identifier. A local user alias has no role in
+  that match. The standalone verifier can validate without consuming.
+  Receivers pass a shared ReplayStoreInterface, such as PdoWindowStore.
+  They must wait for the atomic claim before ending a session. Claims include
+  issuer and client in their digest and live through expiry plus clock skew.
