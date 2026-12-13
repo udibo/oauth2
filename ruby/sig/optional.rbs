@@ -47,3 +47,7 @@ module Puma
     def stop: (bool) -> void
   end
 end
+
+module OpenSSL::PKey
+  def self.generate_key: (String) -> OpenSSL::PKey::PKey
+end
