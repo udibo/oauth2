@@ -2,6 +2,7 @@
   <PropertyGroup><Description>ASP.NET Core authentication and authorization for Udibo.OAuth2.</Description></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Udibo.OAuth2/Udibo.OAuth2.csproj"/>
+    <ProjectReference Include="../Udibo.OAuth2.Identity/Udibo.OAuth2.Identity.csproj"/>
     <FrameworkReference Include="Microsoft.AspNetCore.App"/>
   </ItemGroup>
 </Project>

@@ -598,9 +598,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/hono/bff/testing` | `SessionStoreContractOptions` | Pending |
 | `@udibo/oauth2/hono/bff/testing` | `runSessionStoreContractTests` | Pending |
 | `@udibo/oauth2/hono/identity` | `HonoIdentityPaths` | Pending |
-| `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | Pending |
-| `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | Pending |
-| `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | Pending |
+| `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | Identity.IdentityRouteOptions<TUser> |
+| `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | Identity.IdentityRouteOptions<TUser> |
+| `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | AspNetCore.IdentityRouting.MapUdiboOAuth2Identity |
 | `@udibo/oauth2/hono/log` | `redactedRequestTarget` | Pending |
 | `@udibo/oauth2/hono/log` | `requestLogger` | Pending |
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServerConstructor` | Pending |
