@@ -1882,3 +1882,14 @@ Udibo.OAuth2.AuthorizeParameters.ResponseType.get -> string?
 Udibo.OAuth2.AuthorizeParameters.Scope.get -> string?
 Udibo.OAuth2.AuthorizeParameters.State.get -> string?
 static Udibo.OAuth2.AuthorizeParameters.Parse(System.Net.Http.HttpRequestMessage! request) -> Udibo.OAuth2.AuthorizeParameters!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.BearerToken(Udibo.OAuth2.IssuedToken<TClient!, TUser!>! issued) -> Udibo.OAuth2.TokenResponse!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.CreateTokenResponseAsync(Udibo.OAuth2.IssuedToken<TClient!, TUser!>! issued, Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>! services, Udibo.OAuth2.GrantType grantType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.TokenResponse!>!
+Udibo.OAuth2.TokenResponse
+Udibo.OAuth2.TokenResponse.AccessToken.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.TokenResponse.ExpiresIn.get -> long?
+Udibo.OAuth2.TokenResponse.IdToken.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.TokenResponse.IssuedTokenType.get -> string?
+Udibo.OAuth2.TokenResponse.RefreshToken.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.TokenResponse.Scope.get -> Udibo.OAuth2.Scope?
+Udibo.OAuth2.TokenResponse.ToHttpResponseMessage() -> System.Net.Http.HttpResponseMessage!
+Udibo.OAuth2.TokenResponse.TokenType.get -> Udibo.OAuth2.TokenScheme

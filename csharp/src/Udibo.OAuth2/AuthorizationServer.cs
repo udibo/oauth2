@@ -408,19 +408,46 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
         return NoStore(response);
     }
 
-    private HttpResponseMessage TokenResponse(IssuedToken<TClient, TUser> issued, Secret? idToken = null, string? issuedType = null)
+    /// <summary>Describes an already issued access or refresh pair without signing an ID token or saving anything.</summary>
+    public TokenResponse BearerToken(IssuedToken<TClient, TUser> issued) => Describe(issued, null, null);
+
+    private TokenResponse Describe(IssuedToken<TClient, TUser> issued, Secret? idToken, string? issuedType)
     {
+        ArgumentNullException.ThrowIfNull(issued);
         var token = issued.Token;
-        var body = new JsonObject { ["token_type"] = token.Confirmation == null ? "Bearer" : "DPoP", ["access_token"] = token.AccessToken.Expose() };
-        if (token.AccessTokenExpiresAt is { } expiry) body["expires_in"] = (long)Math.Floor((expiry.ToUnixTimeMilliseconds() - options.Clock.GetUtcNow().ToUnixTimeMilliseconds()) / 1000d + 0.5);
-        if (token.Scope is { Tokens.Count: > 0 }) body["scope"] = token.Scope.ToString();
-        if (issued is IssuedToken<TClient, TUser>.WithRefresh pair) body["refresh_token"] = pair.Refresh.Credential.Expose();
-        if (idToken is not null) body["id_token"] = idToken.Expose();
-        if (issuedType != null) body["issued_token_type"] = issuedType;
-        var response = new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body.ToJsonString())) };
-        response.Content.Headers.TryAddWithoutValidation("Content-Type", "application/json;charset=UTF-8");
-        return NoStore(response);
+        if (token.AccessToken.Expose().Length == 0 || Encoding.UTF8.GetByteCount(token.AccessToken.Expose()) > options.MaxAccessTokenBytes)
+            throw new OAuth2Exception(ErrorCode.ServerError);
+        return new(token.AccessToken, token.Confirmation == null ? TokenScheme.Bearer : TokenScheme.DPoP)
+        {
+            ExpiresIn = token.AccessTokenExpiresAt is { } expiry ? (long)Math.Floor((expiry.ToUnixTimeMilliseconds() - options.Clock.GetUtcNow().ToUnixTimeMilliseconds()) / 1000d + 0.5) : null,
+            Scope = token.Scope is { Tokens.Count: > 0 } ? token.Scope : null,
+            RefreshToken = issued is IssuedToken<TClient, TUser>.WithRefresh pair && pair.Refresh.Credential.Expose().Length != 0 ? pair.Refresh.Credential : null,
+            IdToken = idToken,
+            IssuedTokenType = issuedType
+        };
     }
+
+    /// <summary>Prepares a trusted grant response using the same resolved services as issuance. This helper neither validates the grant nor stores credentials.</summary>
+    /// <remarks>Prepare before committing. Send only after a successful commit preserving the token and its claims. If the store changes the record, verify it and rebuild the response from the saved record.</remarks>
+    public async Task<TokenResponse> CreateTokenResponseAsync(IssuedToken<TClient, TUser> issued, AuthorizationServices<TClient, TUser> services, GrantType grantType, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(issued);
+        ArgumentNullException.ThrowIfNull(services);
+        cancellationToken.ThrowIfCancellationRequested();
+        services.Validate(options);
+        if (grantType == default || !grantType.IsKnown && !extensions.ContainsKey(grantType.ToString()))
+            throw new ArgumentException("Unknown grant type.", nameof(grantType));
+        extensions.TryGetValue(grantType.ToString(), out var extra);
+        var exchange = grantType == GrantType.TokenExchange;
+        var identity = extra?.IssuesIdToken ?? (!exchange && grantType != GrantType.ClientCredentials);
+        var refresh = grantType == GrantType.RefreshToken;
+        var token = issued.Token;
+        var id = identity ? await PrepareAsync(services, token, refresh ? null : token.Nonce, refresh, cancellationToken).ConfigureAwait(false) : null;
+        return Describe(issued, id, exchange ? AccessType : extra?.IssuedTokenType);
+    }
+
+    private HttpResponseMessage TokenResponse(IssuedToken<TClient, TUser> issued, Secret? idToken = null, string? issuedType = null) =>
+        Describe(issued, idToken, issuedType).ToHttpResponseMessage();
 
     /// <summary>Handles a token POST, including service resolution, authentication, authorization, issuance and error conversion.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "HTTP boundary propagates request cancellation and maps all endpoint failures.")]

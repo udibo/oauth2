@@ -30,6 +30,35 @@ public sealed class TokenEndpointAdapter
     }
 
     [Fact]
+    public async Task ResponseSnapshotKeepsSecretsWrappedUntilSerialization()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var services = Services(clock);
+        var server = new AuthorizationServer<Client, IAccount>(new() { Clock = clock, Services = services });
+        var token = new Token<Client, IAccount>(new("test-access"), new("app"), new Person("u", "alice"))
+        {
+            AccessTokenExpiresAt = clock.GetUtcNow().AddSeconds(10)
+        };
+        var pair = new IssuedToken<Client, IAccount>.WithRefresh(new(token, new("test-refresh")));
+        var snapshot = server.BearerToken(pair);
+        Assert.Same(token.AccessToken, snapshot.AccessToken);
+        Assert.Same(pair.Refresh.Credential, snapshot.RefreshToken);
+        Assert.DoesNotContain("test-refresh", snapshot.ToString(), StringComparison.Ordinal);
+        clock.Advance(TimeSpan.FromSeconds(2));
+        Assert.Equal(10, snapshot.ExpiresIn);
+        var prepared = await server.CreateTokenResponseAsync(pair, services, GrantType.RefreshToken, ct);
+        Assert.Equal(8, prepared.ExpiresIn);
+        using var response = prepared.ToHttpResponseMessage();
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Contains("test-refresh", await response.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        var access = new IssuedToken<Client, IAccount>.Access(token);
+        var exchange = await server.CreateTokenResponseAsync(access, services, GrantType.TokenExchange, ct);
+        Assert.Equal(TokenExchangeTypes.AccessToken, exchange.IssuedTokenType);
+        await Assert.ThrowsAsync<ArgumentException>(() => server.CreateTokenResponseAsync(pair, services, default, ct));
+    }
+
+    [Fact]
     public async Task ConvertedFormOwnsOnlyTheNewRequest()
     {
         var ct = TestContext.Current.CancellationToken;
