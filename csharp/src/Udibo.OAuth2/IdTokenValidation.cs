@@ -10,7 +10,7 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
 
     private static UpstreamOAuth2Exception Refused() => EndpointHttp.Invalid("The ID token did not verify.");
 
-    internal static JsonElement Header(Secret token, IReadOnlySet<string> allowed)
+    internal static JsonElement Header(Secret token, IReadOnlySet<string> allowed, bool accessToken = false)
     {
         var parts = token.Expose().Split('.', 4);
         if (parts.Length != 3 || !CryptoProvider.TryDecode(parts[0], out var bytes) ||
@@ -24,7 +24,8 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
             if (header.ValueKind != JsonValueKind.Object || Text(header, "alg") is not { } alg || !allowed.Contains(alg) ||
                 header.TryGetProperty("kid", out _) && Text(header, "kid") is null ||
                 header.TryGetProperty("crit", out _) || header.TryGetProperty("b64", out _) ||
-                header.TryGetProperty("typ", out _) && Text(header, "typ")?.ToUpperInvariant() is not ("JWT" or "APPLICATION/JWT"))
+                (accessToken ? Text(header, "typ")?.ToUpperInvariant() is not ("AT+JWT" or "APPLICATION/AT+JWT") :
+                header.TryGetProperty("typ", out _) && Text(header, "typ")?.ToUpperInvariant() is not ("JWT" or "APPLICATION/JWT")))
                 throw Refused();
             return header;
         }
@@ -49,7 +50,7 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
         };
     }
 
-    private static JwsKey? TryImport(JsonElement jwk)
+    internal static JwsKey? TryImport(JsonElement jwk)
     {
         try { return JwsKey.ImportPublic(jwk); }
         catch (Exception e) when (e is CryptographicException or ArgumentException or FormatException or NotSupportedException) { return null; }

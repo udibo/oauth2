@@ -76,6 +76,11 @@ internal sealed class EndpointHttp
 
     internal static UpstreamOAuth2Exception Invalid(string message) => new(ErrorCode.ServerError, message, null, null);
 
+    internal static void CheckResourceStatus(HttpResponseMessage response)
+    {
+        if (!response.IsSuccessStatusCode) throw new UpstreamOAuth2Exception((int)response.StatusCode >= 500 ? ErrorCode.TemporarilyUnavailable : ErrorCode.ServerError, "Issuer endpoint unavailable.", null, null);
+    }
+
     private static bool SameOrigin(Uri origin, Uri next) => origin.Scheme == next.Scheme &&
         string.Equals(origin.IdnHost, next.IdnHost, StringComparison.OrdinalIgnoreCase) && origin.Port == next.Port;
 
