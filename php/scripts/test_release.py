@@ -19,6 +19,8 @@ class Planner(unittest.TestCase):
             self.assertEqual(result.version, version)
             entry = with_entry("", result, datetime.now(UTC))
             self.assertEqual(plan(last, version, [], entry).notes, result.notes)
+        schema = Commit("abc", "fix(php): table", ("php/schema/windows.sql",))
+        self.assertEqual(plan(last, last, [schema], "").version, (0, 1, 1))
         test = Commit("abc", "feat: unrelated", ("php/tests/Test.php",))
         self.assertIsNone(plan(last, last, [test], ""))
         self.assertTrue(plan((0, 0, 0), last, [], "## 0.1.0 (initial)\nFirst").prepared)
