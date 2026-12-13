@@ -726,8 +726,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing` | `MemoryClientServiceOptions` | Pending |
 | `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationService` | Testing.MemoryDeviceAuthorizationService<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationServiceOptions` | Pending |
-| `@udibo/oauth2/testing` | `MemoryTokenStore` | Pending |
-| `@udibo/oauth2/testing` | `MemoryTokenStoreOptions` | Pending |
+| `@udibo/oauth2/testing` | `MemoryTokenStore` | Testing.MemoryTokenStore<TClient, TUser> |
+| `@udibo/oauth2/testing` | `MemoryTokenStoreOptions` | Testing.MemoryTokenStore<TClient, TUser> |
 | `@udibo/oauth2/testing` | `MemoryUserService` | Testing.MemoryUserService<TUser> |
 | `@udibo/oauth2/testing` | `MemoryUserServiceOptions` | Pending |
 | `@udibo/oauth2/testing` | `MemoryUserShape` | Pending |
