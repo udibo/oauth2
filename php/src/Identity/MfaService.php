@@ -10,7 +10,10 @@ use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Crypto\{Totp,RecoveryCode};
 use Udibo\OAuth2\Store\{MfaStoreInterface,MemoryRateLimitStore};
 
-/** Enroll and check second factors for an authenticated account. */
+/**
+ * Enroll and check second factors for an authenticated account.
+ * @example examples/mfa.php
+ */
 final readonly class MfaService
 {
     /**

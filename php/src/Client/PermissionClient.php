@@ -6,7 +6,10 @@ namespace Udibo\OAuth2\Client;
 
 use Udibo\OAuth2\{ErrorCode, OAuth2Error, PermissionAnswer, Secret};
 
-/** Ask the hosted Udibo service which permissions an access token grants. */
+/**
+ * Ask the hosted Udibo service which permissions an access token grants.
+ * @example examples/app-with-external-auth/index.php
+ */
 final readonly class PermissionClient
 {
     /** Use the trusted check endpoint and a PSR-18 transport with redirects disabled. */

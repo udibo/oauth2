@@ -1,6 +1,21 @@
-# Udibo OAuth2 for PHP
+# OAuth 2.0 for PHP
 
-The PHP port is unreleased. Check [current status and examples](README.md)
-and the [documentation index](docs/index.md).
+Protect an API, connect a client or issue tokens for your application.
+The PHP packages are unreleased. The examples run in a source checkout.
 
-- [Testing](docs/guides/testing.md)
+- [Start with OAuth 2.0 in PHP](docs/quickstart.md)
+- [Protect an API](docs/guides/protect-an-api.md)
+- [Add sign-in to a PHP application](docs/guides/add-sign-in.md)
+- [Host an authorization server for your application](docs/guides/host-an-authorization-server.md)
+- [Sign in with Udibo](docs/guides/use-udibo.md)
+- [Add password sign-in](docs/guides/add-login.md)
+- [Add a second factor](docs/guides/add-mfa.md)
+- [Add passkeys](docs/guides/add-passkeys.md)
+- [Email links and codes](docs/guides/passwordless.md)
+- [Add external sign-in](docs/guides/social-sign-in.md)
+- [Keep your existing provider](docs/guides/adopt-with-your-current-provider.md)
+- [Upgrade existing passwords](docs/guides/migrate-passwords.md)
+- [Run a local identity provider](docs/guides/run-a-local-identity-provider.md)
+- [Test an application](docs/guides/testing.md)
+- [Extension points](docs/extension-points.md)
+- [Stability and upgrades](docs/stability.md)

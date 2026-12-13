@@ -14,6 +14,7 @@ use Udibo\OAuth2\Store\TokenReaderInterface;
  * PSR-15 middleware. Retrieve the result with $request->getAttribute(AuthenticatedContext::class).
  * @template TClient of ClientInterface
  * @template TUser of UserInterface
+ * @example examples/resource.php
  */
 final readonly class ResourceServer implements MiddlewareInterface
 {

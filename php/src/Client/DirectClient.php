@@ -9,7 +9,10 @@ use Psr\Http\Message\{RequestInterface,ResponseInterface};
 use Udibo\OAuth2\{AuthRequestRecord,BasicAuth,ErrorCode,OAuth2Error,Pkce,Scope,Secret,Text,TokenTypeHint};
 use Udibo\OAuth2\Store\{AuthRequestStorageInterface,Database};
 
-/** Synchronous OAuth client. Keep pending state scoped to one client and browser session. */
+/**
+ * Synchronous OAuth client. Keep pending state scoped to one client and browser session.
+ * @example examples/testing.php
+ */
 final readonly class DirectClient
 {
     private DiscoveryCacheInterface $cache;

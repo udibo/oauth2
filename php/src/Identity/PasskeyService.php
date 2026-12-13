@@ -10,7 +10,10 @@ use Udibo\OAuth2\{Secret,Text};
 use Udibo\OAuth2\Crypto\Jwk;
 use Udibo\OAuth2\Store\{Passkey,PasskeyUse,PasskeyChallenge,PasskeyChallengeStoreInterface,PasskeyStoreInterface,PasskeyAddResult,PasskeyCeremonyKind};
 
-/** Register, verify and manage discoverable credentials for an application. */
+/**
+ * Register, verify and manage discoverable credentials for an application.
+ * @example examples/passkeys.php
+ */
 final readonly class PasskeyService
 {
     /** Authentication method reference for proof of possession. */
