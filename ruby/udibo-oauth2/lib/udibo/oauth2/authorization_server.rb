@@ -315,7 +315,7 @@ module Udibo
         if grant == EXCHANGE
           reject!("server_error") unless source.is_a?(Token)
           expiry = [expiry, source.access_token_expires_at].compact.min
-          parent = OpenSSL::Digest::SHA256.hexdigest(source.access_token.expose)
+          parent = Crypto.sha256(source.access_token.expose)
         end
         context = source&.authentication_context
         if client.access_token_format == "jwt"

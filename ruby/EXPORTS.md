@@ -206,19 +206,19 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | `Udibo::OAuth2::AuthorizationServer#call` (JSON response body) |
 | `@udibo/oauth2/server/authorization` | `ErrorResponse` | `Udibo::OAuth2::AuthorizationServer#call` (JSON response body) |
 | `@udibo/oauth2/server/authorization` | `OAuth2ErrorCode` | `Udibo::OAuth2::Error#code` (OAuth code on the exception) |
-| `@udibo/oauth2/server/authorization` | `challengeMethods` | Pending |
-| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MAX_LENGTH` | Pending |
-| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MIN_LENGTH` | Pending |
-| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_PATTERN` | Pending |
+| `@udibo/oauth2/server/authorization` | `challengeMethods` | `Udibo::OAuth2::Crypto.challenge_method` (String-keyed callable lookup) |
+| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MAX_LENGTH` | `Udibo::OAuth2::Crypto::CODE_VERIFIER_MAX_LENGTH` (PKCE syntax) |
+| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_MIN_LENGTH` | `Udibo::OAuth2::Crypto::CODE_VERIFIER_MIN_LENGTH` (PKCE syntax) |
+| `@udibo/oauth2/server/authorization` | `CODE_VERIFIER_PATTERN` | `Udibo::OAuth2::Crypto::CODE_VERIFIER_PATTERN` (PKCE syntax) |
 | `@udibo/oauth2/server/authorization` | `generateCodeChallenge` | `Udibo::OAuth2::Crypto.challenge` (S256) |
-| `@udibo/oauth2/server/authorization` | `generateCodeVerifier` | Pending |
-| `@udibo/oauth2/server/authorization` | `generateState` | Pending |
-| `@udibo/oauth2/server/authorization` | `getChallengeMethod` | Pending |
-| `@udibo/oauth2/server/authorization` | `validateCodeChallenge` | Pending |
+| `@udibo/oauth2/server/authorization` | `generateCodeVerifier` | `Udibo::OAuth2::Crypto.generate_code_verifier` (Wrapped verifier) |
+| `@udibo/oauth2/server/authorization` | `generateState` | `Udibo::OAuth2::Crypto.generate_state` (Random UUID) |
+| `@udibo/oauth2/server/authorization` | `getChallengeMethod` | `Udibo::OAuth2::Crypto.challenge_method` (String-keyed callable lookup) |
+| `@udibo/oauth2/server/authorization` | `validateCodeChallenge` | `Udibo::OAuth2::Crypto.valid_challenge?` (Syntax check) |
 | `@udibo/oauth2/server/authorization` | `validateCodeVerifier` | `Udibo::OAuth2::Crypto.valid_verifier?` |
-| `@udibo/oauth2/server/authorization` | `verifyCodeChallenge` | Pending |
-| `@udibo/oauth2/server/authorization` | `ChallengeMethod` | Pending |
-| `@udibo/oauth2/server/authorization` | `ChallengeMethods` | Pending |
+| `@udibo/oauth2/server/authorization` | `verifyCodeChallenge` | `Udibo::OAuth2::Crypto.verify_challenge?` (S256) |
+| `@udibo/oauth2/server/authorization` | `ChallengeMethod` | `Udibo::OAuth2::Crypto.challenge_method` (String-keyed callable lookup) |
+| `@udibo/oauth2/server/authorization` | `ChallengeMethods` | `Udibo::OAuth2::Crypto.challenge_method` (String-keyed callable lookup) |
 | `@udibo/oauth2/server/authorization` | `encodeBasicAuth` | `Udibo::OAuth2::Basic.encode` |
 | `@udibo/oauth2/server/authorization` | `parseBasicAuth` | `Udibo::OAuth2::Basic.parse` |
 | `@udibo/oauth2/server/authorization` | `tryParseBasicAuth` | `Udibo::OAuth2::Basic.parse` (Pair or nil) |
@@ -832,16 +832,16 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `RevocableSessionServiceContractOptions` | `Udibo::OAuth2::Testing::Contracts.revocable_session_service` (Contract kit fixture arguments) |
 | `@udibo/oauth2/testing/contract` | `runListableSessionServiceContractTests` | `Udibo::OAuth2::Testing::Contracts.listable_session_service` |
 | `@udibo/oauth2/testing/contract` | `runRevocableSessionServiceContractTests` | `Udibo::OAuth2::Testing::Contracts.revocable_session_service` |
-| `@udibo/oauth2/crypto` | `timingSafeEqualString` | Pending |
+| `@udibo/oauth2/crypto` | `timingSafeEqualString` | `Udibo::OAuth2::Crypto.secure_equal?` (Digest comparison) |
 | `@udibo/oauth2/crypto` | `base64urlEncode` | `Udibo::OAuth2::Crypto.base64url` (Binary string input) |
 | `@udibo/oauth2/crypto` | `base64urlDecode` | `Udibo::OAuth2::Crypto.decode` (Binary string output) |
-| `@udibo/oauth2/crypto` | `randomToken` | Pending |
-| `@udibo/oauth2/crypto` | `deriveSealKey` | Pending |
-| `@udibo/oauth2/crypto` | `seal` | Pending |
-| `@udibo/oauth2/crypto` | `unseal` | Pending |
-| `@udibo/oauth2/crypto` | `sealJson` | Pending |
-| `@udibo/oauth2/crypto` | `unsealJson` | Pending |
-| `@udibo/oauth2/crypto` | `sha256Hash` | Pending |
+| `@udibo/oauth2/crypto` | `randomToken` | `Udibo::OAuth2::Crypto.random_token` (Wrapped credential) |
+| `@udibo/oauth2/crypto` | `deriveSealKey` | `Udibo::OAuth2::Sealer.new` (Purpose-specific key) |
+| `@udibo/oauth2/crypto` | `seal` | `Udibo::OAuth2::Sealer#seal` (Authenticated bytes) |
+| `@udibo/oauth2/crypto` | `unseal` | `Udibo::OAuth2::Sealer#open` (Authenticated bytes) |
+| `@udibo/oauth2/crypto` | `sealJson` | `Udibo::OAuth2::Sealer#seal_json` (Authenticated JSON) |
+| `@udibo/oauth2/crypto` | `unsealJson` | `Udibo::OAuth2::Sealer#open_json` (Authenticated JSON) |
+| `@udibo/oauth2/crypto` | `sha256Hash` | `Udibo::OAuth2::Crypto.sha256` (Hex digest) |
 | `@udibo/oauth2/crypto` | `toArrayBuffer` | Ruby uses binary strings |
 | `@udibo/oauth2/clock` | `Clock` | `Udibo::OAuth2::Clock` |
 | `@udibo/oauth2/clock` | `systemClock` | `Udibo::OAuth2::Clock.new` (Default clock) |

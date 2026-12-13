@@ -40,8 +40,7 @@ module Udibo
       def matches?(presented)
         return false if expose.empty? || presented.empty? || presented == REDACTED
 
-        OpenSSL.fixed_length_secure_compare(OpenSSL::Digest::SHA256.digest(expose),
-                                            OpenSSL::Digest::SHA256.digest(presented))
+        Crypto.secure_equal?(expose, presented)
       end
 
       # Redact interpolation and formatted output.
