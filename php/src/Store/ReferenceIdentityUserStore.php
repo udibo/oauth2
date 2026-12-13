@@ -29,7 +29,7 @@ abstract class ReferenceIdentityUserStore implements IdentityUserStoreInterface
 
     /**
      * @internal
-     * @param array<string,mixed> $profile
+     * @param array<array-key,mixed> $profile
      */
     protected function newAccount(array $profile): IdentityUser
     {
@@ -38,7 +38,7 @@ abstract class ReferenceIdentityUserStore implements IdentityUserStoreInterface
 
     /**
      * Create an unverified account with a native credential. Use login (then username, then identifier) and email. Other fields are ignored.
-     * @param array<string,mixed> $profile
+     * @param array<array-key,mixed> $profile
      */
     final public function create(array $profile, #[\SensitiveParameter] PasswordCredential $credential): IdentityUser
     {
@@ -49,7 +49,7 @@ abstract class ReferenceIdentityUserStore implements IdentityUserStoreInterface
 
     /**
      * Import an account with a foreign password hash and no native credential.
-     * @param array<string,mixed> $profile
+     * @param array<array-key,mixed> $profile
      */
     final public function import(array $profile, #[\SensitiveParameter] Secret $legacyCredential): IdentityUser
     {

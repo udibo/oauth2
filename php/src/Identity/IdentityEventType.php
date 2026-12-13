@@ -77,4 +77,6 @@ enum IdentityEventType: string
     case MfaRecoveryCodesRegenerated = 'mfa.recovery_codes.regenerated';
     /** MFA disabled. */
     case MfaDisabled = 'mfa.disabled';
+    /** A remote password policy check was unavailable. */
+    case PasswordPolicyCheckUnavailable = "password_policy.check_unavailable";
 }

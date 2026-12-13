@@ -29,3 +29,4 @@
 - Add browser-bound sign-in links and single-use email codes with a shared attempt budget.
 - Add opt-in imported password verifiers and conditional upgrade on sign-in.
 - Add TOTP enrollment, MFA verification, recovery-code rotation and replay reporting.
+- Add PSR-15 identity routes, CAPTCHA verification and a breached-password validator.

@@ -41,5 +41,9 @@ final readonly class IdentityEvent
         public ?MfaMethod $method = null,
         /** Unspent recovery codes after a recovery sign-in. */
         public ?int $remainingRecoveryCodes = null,
+        /** Name of a policy check that could not run. */
+        public ?string $validator = null,
+        /** Whether the policy allowed an unavailable check. */
+        public ?bool $failedOpen = null,
     ) {}
 }

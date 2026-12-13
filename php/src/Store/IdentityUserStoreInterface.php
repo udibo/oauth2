@@ -15,7 +15,7 @@ interface IdentityUserStoreInterface
 {
     /**
      * Register a unique account. Refuse ambiguous identifiers with identifier_taken.
-     * @param array<string,mixed> $profile
+     * @param array<array-key,mixed> $profile
      * @return TUser
      */
     public function create(array $profile, #[\SensitiveParameter] PasswordCredential $credential): IdentityUserInterface;
