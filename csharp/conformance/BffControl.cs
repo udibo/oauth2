@@ -37,7 +37,7 @@ internal sealed class BffControl
     }
     private void Configure(JsonObject body, string address)
     {
-        Check(body, "origin", "issuer", "client_id", "client_secret", "scope", "default_return_to", "api_upstream", "api_prefix", "refresh_skew_seconds", "cookie", "csrf", "session_store", "resolve_user");
+        Check(body, "origin", "issuer", "client_id", "client_secret", "scope", "default_return_to", "api_upstream", "api_prefix", "refresh_skew_seconds", "cookie", "csrf", "session_store", "resolve_user", "rp_initiated_logout", "backchannel_logout");
         var issuer = new Uri((string)body["issuer"]!, UriKind.Absolute);
         var upstream = body["api_upstream"] != null ? new Uri((string)body["api_upstream"]!, UriKind.Absolute) : null;
         if (!issuer.IsLoopback || upstream is { IsLoopback: false }) throw new FormatException();
@@ -45,6 +45,15 @@ internal sealed class BffControl
         Check(cookie, "same_site", "secure");
         var csrf = body["csrf"]?.AsObject() ?? new();
         Check(csrf, "enabled");
+        var receiver = body["backchannel_logout"]?.AsObject();
+        BffBackchannelOptions? backchannel = null;
+        if (receiver != null)
+        {
+            Check(receiver, "replay", "max_body_bytes");
+            if ((bool?)receiver["replay"] == false) throw new FormatException();
+            backchannel = new() { ReplayStore = new MemoryDpopReplayStore(clock) };
+            if ((int?)receiver["max_body_bytes"] is int limit) backchannel = backchannel with { MaxBodyBytes = limit };
+        }
         var resolver = body["resolve_user"]?.AsObject();
         if (resolver != null) { Check(resolver, "sub"); ArgumentException.ThrowIfNullOrEmpty((string?)resolver["sub"]); }
         var storage = (string?)body["session_store"] ?? "memory";
@@ -70,6 +79,8 @@ internal sealed class BffControl
             AllowInsecureEndpoints = true,
             Clock = clock,
             Cookie = attributes,
+            RpInitiatedLogout = (bool?)body["rp_initiated_logout"] ?? false,
+            BackchannelLogout = backchannel,
             CsrfEnabled = (bool?)csrf["enabled"] ?? true,
             DefaultReturnTo = (string?)body["default_return_to"] ?? "/",
             Sessions = (ISessionStore?)sessions ?? new MemorySessionStore(clock),

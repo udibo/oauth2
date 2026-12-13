@@ -8,12 +8,12 @@ fakes.issuer.serveJwks(await fakeJwks());
 let count=0;
 try {
   for(const file of loadBffScenarioFiles()) for(const s of file.scenarios) {
-    if(!/^bff\.((sign-in|session|callback|origin)\.|hardening\.(pkce|return-to|session-max)|id-token\.(wrong|expired|foreign|unsigned)|cookie-store\.(round-trip|oldest|tampered|large))/.test(s.id))continue;
+    if(!/^bff\.((sign-in|session|callback|origin|logout|backchannel)\.|hardening\.(pkce|return-to|session-max)|id-token\.(wrong|expired|foreign|unsigned)|cookie-store\.(round-trip|oldest|tampered|large|logout))/.test(s.id))continue;
     console.log(s.id);
     await runBffScenario(process.argv[2],fakes,s);
     count++;
   }
-  if(count<27)throw Error("Missing BFF coverage");
+  if(count<76)throw Error("Missing BFF coverage");
 } finally {
   await fakes.issuer.close();
   await fakes.upstream.close();

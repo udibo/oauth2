@@ -31,6 +31,10 @@ public sealed record BffOptions
     public Secret? SessionBinding { get; init; }
     /// <summary>Session cookie policy. The login-state cookie always permits safe cross-site navigation.</summary>
     public BffCookieOptions Cookie { get; init; } = new();
+    /// <summary>Redirect through the provider end-session endpoint after local logout.</summary>
+    public bool RpInitiatedLogout { get; init; }
+    /// <summary>Enable verified back-channel logout with replay protection.</summary>
+    public BffBackchannelOptions? BackchannelLogout { get; init; }
     /// <summary>Absolute session lifetime, at most 400 days.</summary>
     public TimeSpan SessionMaxAge { get; init; } = TimeSpan.FromDays(14);
     /// <summary>Safe local destination after sign-in.</summary>
@@ -88,6 +92,10 @@ public sealed partial class Bff
             !header.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
             header.Equals("X-Real-IP", StringComparison.OrdinalIgnoreCase) || options.CsrfValue is { } expected && string.IsNullOrWhiteSpace(expected))
             throw new ArgumentException("Expected a custom CSRF header.", nameof(options));
+        if (options.AuthorizationParameters?.Keys.Any(n => n.Equals("response_mode", StringComparison.OrdinalIgnoreCase)) == true)
+            throw new ArgumentException("The browser callback requires query response mode.", nameof(options));
+        if (options.BackchannelLogout is { } receiver && (options.Sessions is not IBackchannelLogoutStore || receiver.MaxBodyBytes <= 0 || receiver.ReplayStore == null))
+            throw new ArgumentException("Back-channel logout requires a searchable store, a replay store and a positive body limit.", nameof(options));
         this.options = options with { AuthorizationParameters = options.AuthorizationParameters?.ToDictionary(StringComparer.Ordinal) };
         cookieName = options.Cookie.Resolve("oauth2_session");
         loginCookie = options.Cookie with { Name = null, SameSite = BffSameSite.Lax };
@@ -173,6 +181,10 @@ public sealed partial class Bff
         if (request.RequestUri is not { IsAbsoluteUri: true } url) throw new ArgumentException("Expected an absolute request target.", nameof(request));
         try
         {
+            if (url.AbsolutePath == "/auth/logout" && (request.Method == HttpMethod.Get || request.Method == HttpMethod.Post))
+                return await LogoutAsync(request, url, cancellationToken).ConfigureAwait(false);
+            if (url.AbsolutePath == "/auth/backchannel" && request.Method == HttpMethod.Post && options.BackchannelLogout is { } receiver)
+                return await BackchannelAsync(request, receiver, cancellationToken).ConfigureAwait(false);
             if (request.Method == HttpMethod.Get && url.AbsolutePath is LoginPath or CallbackPath)
                 return await SignInAsync(request, url, cancellationToken).ConfigureAwait(false);
             if (request.Method == HttpMethod.Get && url.AbsolutePath == SessionPath)
@@ -198,7 +210,7 @@ public sealed partial class Bff
 
     internal Secret? Recorded(string[] parts, List<string> hashes)
     {
-        if (options.Cookie.SameSite != BffSameSite.Strict || parts.LastOrDefault() is not { Length: > 1 and <= 1500 } last || last[0] != '~') return null;
+        if (options.Cookie.SameSite != BffSameSite.Strict || parts.LastOrDefault() is not { Length: > 1 and <= 2100 } last || last[0] != '~') return null;
         using var key = ReplacementKey(hashes);
         var bytes = key.Unseal(last[1..]);
         if (bytes == null) return null;
@@ -211,7 +223,7 @@ public sealed partial class Bff
         if (hashes.Count > 3) hashes.RemoveRange(0, hashes.Count - 3);
         string value = string.Join('.', hashes);
         if (value.Length > 0 && options.Cookie.SameSite == BffSameSite.Strict && options.Sessions is not EncryptedCookieSessionStore &&
-            session is not null && Encoding.UTF8.GetByteCount(session.Expose()) <= 1024)
+            session is not null && session.Expose().Length <= 512)
         {
             using var key = ReplacementKey(hashes);
             var bytes = Encoding.UTF8.GetBytes(session.Expose());
@@ -239,7 +251,7 @@ public sealed partial class Bff
                 var login = await client.LoginAsync(new()
                 {
                     ExtraParameters = options.AuthorizationParameters,
-                    ReplacesSession = options.Sessions is not EncryptedCookieSessionStore && previous?.Expose().Length <= 1024 ? previous : null,
+                    ReplacesSession = options.Sessions is not EncryptedCookieSessionStore && previous?.Expose().Length <= 512 ? previous : null,
                     ReturnTo = Destination(Query(url, "return_to"))
                 }, ct).ConfigureAwait(false);
                 hashes.Add(Hash(login.State));

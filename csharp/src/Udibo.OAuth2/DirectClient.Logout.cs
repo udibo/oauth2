@@ -6,8 +6,11 @@ namespace Udibo.OAuth2;
 /// <summary>Verified provider subject or session and the replay key for a back-channel logout.</summary>
 public sealed class LogoutTokenSubject
 {
-    internal LogoutTokenSubject(string? sub, string? sid, string jti, DateTimeOffset expiresAt)
+    /// <summary>Supply verified identifiers and the replay deadline including any accepted clock tolerance.</summary>
+    public LogoutTokenSubject(string? sub, string? sid, string jti, DateTimeOffset expiresAt)
     {
+        ArgumentException.ThrowIfNullOrEmpty(jti);
+        if (sub == null && sid == null || sub is "" || sid is "") throw new ArgumentException("Expected a provider session or subject.");
         Subject = sub;
         SessionId = sid == null ? null : new(sid);
         TokenId = jti;
@@ -83,6 +86,12 @@ public sealed partial class DirectClient
             }
         }
         cancellationToken.ThrowIfCancellationRequested();
+        return await EndSessionAsync(identity, returnTo, false, cancellationToken).ConfigureAwait(false);
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Provider logout discovery is optional after successful local logout.")]
+    internal async Task<Secret?> EndSessionAsync(Secret? identity, Uri? returnTo, bool includeClient, CancellationToken cancellationToken)
+    {
         Uri? endpoint;
         try { endpoint = (await ResolveAsync(cancellationToken).ConfigureAwait(false)).Endpoints.EndSession; }
         catch (Exception error) when (error is not OperationCanceledException canceled || !cancellationToken.IsCancellationRequested || canceled.CancellationToken != cancellationToken) { return null; }
@@ -90,7 +99,8 @@ public sealed partial class DirectClient
         var fields = new List<KeyValuePair<string, string>>();
         if (endpoint.Query.Length > 1)
             foreach (var pair in ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(endpoint.Query[1..])))
-                if (pair.Key is not ("id_token_hint" or "post_logout_redirect_uri")) fields.Add(pair);
+                if (pair.Key is not ("id_token_hint" or "post_logout_redirect_uri") && (!includeClient || pair.Key != "client_id")) fields.Add(pair);
+        if (includeClient) fields.Add(new("client_id", options.ClientId));
         if (identity is not null) fields.Add(new("id_token_hint", identity.Expose()));
         if (returnTo != null) fields.Add(new("post_logout_redirect_uri", returnTo.OriginalString));
         using var form = new FormUrlEncodedContent(fields);
