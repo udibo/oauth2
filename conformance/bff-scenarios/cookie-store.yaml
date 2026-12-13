@@ -1,12 +1,13 @@
 area: bff.cookie-store
+# Tilde is valid in a Bearer token but absent from base64url ciphertext.
 sign-in: &sign-in
   - fake:
       "POST /token":
         json:
-          access_token: at-1
+          access_token: at~cookie-round-trip
           token_type: Bearer
           expires_in: 3600
-          refresh_token: rt-1
+          refresh_token: rt~cookie-round-trip
           id_token: { $signed: { claims: { iss: "${issuer}", aud: bff, sub: user-1, iat: "${now}", exp: "${now_plus_hour}" } } }
   - browser: GET /auth/login
     capture: { state: location.query.state }
@@ -23,7 +24,7 @@ scenarios:
         headers: { x-csrf: "1" }
         expect:
           json: { isAuthenticated: true, user: { sub: user-1 } }
-          sent_cookies: { __Host-oauth2_session: { $not: { $regex: "at-1|rt-1" } } }
+          sent_cookies: { __Host-oauth2_session: { $not: { $regex: "at~cookie-round-trip|rt~cookie-round-trip" } } }
 
   - id: bff.cookie-store.oldest-pending-sign-in-evicted
     title: With encrypted-cookie sign-in storage, a fourth pending sign-in evicts the oldest; the newest still completes
