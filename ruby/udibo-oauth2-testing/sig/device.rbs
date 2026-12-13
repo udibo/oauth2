@@ -1,0 +1,44 @@
+module Udibo::OAuth2::Testing
+  class MemoryDeviceAuthorizationService
+    include ::Udibo::OAuth2::_DeviceAuthorizationService
+    StoredDevice: untyped
+    ALPHABET: String
+    @clock: ::Udibo::OAuth2::Jwt::_Clock
+    @clients: ::Udibo::OAuth2::_ClientService
+    @users: ::Udibo::OAuth2::_UserService
+    @devices: Hash[String,untyped]
+    @codes: Hash[String,untyped]
+    @lock: Mutex
+    attr_reader lifetime: Integer
+    attr_reader interval: Integer
+    def initialize: (clients: ::Udibo::OAuth2::_ClientService, users: ::Udibo::OAuth2::_UserService, ?clock: ::Udibo::OAuth2::Jwt::_Clock, ?lifetime: Integer, ?interval: Integer) -> void
+    private
+    def digest: (String) -> String
+    def lookup: (String?, String?) -> [Hash[String,untyped], String]
+    def hydrate: (untyped, String?, String?) -> ::Udibo::OAuth2::DeviceAuthorization?
+    def change: (String?, String?, ?decide: bool) { (untyped) -> untyped } -> ::Udibo::OAuth2::DeviceAuthorization
+  end
+end
+module Udibo::OAuth2::Testing::Contracts
+  def self.device_authorization_service: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, other: Udibo::OAuth2::_User, ?clock: Udibo::OAuth2::Jwt::_Clock) { () -> Udibo::OAuth2::_DeviceAuthorizationService } -> cases
+  class Devices
+    SCENARIOS: Hash[String,Symbol]
+    @store: Udibo::OAuth2::_DeviceAuthorizationService
+    @client: Udibo::OAuth2::_Client
+    @user: Udibo::OAuth2::_User
+    @other: Udibo::OAuth2::_User
+    @clock: Udibo::OAuth2::Jwt::_Clock
+    @device: String
+    @code: String
+    def initialize: (Udibo::OAuth2::_DeviceAuthorizationService, Udibo::OAuth2::_Client, Udibo::OAuth2::_User, Udibo::OAuth2::_User, Udibo::OAuth2::Jwt::_Clock) -> void
+    def run: (Symbol) -> bool
+    private
+    def save: (?expired: bool) -> void
+    def by_device: () -> Udibo::OAuth2::DeviceAuthorization
+    def by_user: () -> Udibo::OAuth2::DeviceAuthorization
+    def gone?: () -> bool
+    def refuses?: () { () -> untyped } -> bool
+    def compete: (Symbol) -> bool
+    def mixed: () -> bool
+  end
+end
