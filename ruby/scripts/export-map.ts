@@ -238,6 +238,15 @@ describe("Client User ActorClaim TokenConfirmation", "Token.new", "Application r
 describe("JwtAccessTokenClaims", "Token#claims", "String-keyed claims");
 describe("DirectClientOptions AuthorizationServerEndpoints ClientAuthenticationMethod", "DirectClient.new", "Keywords");
 describe("LoginOptions AuthorizationRedirect", "DirectClient#authorize", "Keywords and redirect URL");
+describe("Grant GrantOptions GrantSettings grantSettings GrantServices", "Grant.new", "Clock, refresh eligibility and issuance services");
+describe("GrantServiceRequirements grantServiceRequirements", "Grant.service_requirements", "Construction-time method requirements");
+describe("GenerateTokenRequest generateToken", "Grant#generate_token", "Issue credentials before a store commit");
+describe("bindingExtensions TokenRequestBinding", "Grant.binding_extensions", "Verified request binding");
+describe("capAtFamilyExpiry", "Grant.cap_at_family_expiry", "Cap expiry before signing");
+describe("saveIssuedToken", "Grant.save_issued_token", "Initial storage only");
+describe("GenerateAuthorizationCodeOptions", "AuthorizationCodeService#generate_code", "Client, user and scope keywords");
+describe("authorizationCodeServiceDefaults AuthorizationCodeServiceDefaultsOptions", "AuthorizationCodeService.new", "Clock and lifetime defaults");
+describe("DeviceAuthorizationKey deviceAuthorizationKey", "DeviceAuthorization#key", "Wrapped decision key");
 describe("ResourcePolicy ResourcePolicyContext", "AuthorizationServer.new", "resource_policy keyword callback after scope approval");
 describe("TokenExchangeContext TokenExchangeEvent", "AuthorizationServer.new", "token_exchange decision and on_exchange observer");
 describe("OAuth2Client", "DirectClient", "Shared _OAuth2Client duck type");
