@@ -23,12 +23,12 @@
 | `../conformance/vectors/check-answer.json` | Pending #691 |
 | `../conformance/vectors/error-responses.json` | ProtocolCases.ErrorResponses |
 | `../conformance/vectors/grant-type.json` | ProtocolCases.GrantTypes |
-| `../conformance/vectors/jwk-thumbprint.json` | Pending #691 |
-| `../conformance/vectors/jws.json` | Pending #691 |
+| `../conformance/vectors/jwk-thumbprint.json` | CryptoVectors.Thumbprints |
+| `../conformance/vectors/jws.json` | CryptoVectors.Jws |
 | `../conformance/vectors/legacy-password-hashes.json` | Pending #691 |
 | `../conformance/vectors/passkey-authenticator-data.json` | Pending #691 |
 | `../conformance/vectors/passkey-ceremonies.json` | Pending #691 |
-| `../conformance/vectors/pbkdf2.json` | Pending #691 |
+| `../conformance/vectors/pbkdf2.json` | CryptoVectors.Passwords |
 | `../conformance/vectors/phc.json` | Pending #691 |
 | `../conformance/vectors/pkce.json` | Credentials.PkceVectors |
 | `../conformance/vectors/private-address.json` | Pending #691 |
@@ -36,6 +36,6 @@
 | `../conformance/vectors/redirect-uri.json` | Pending #691 |
 | `../conformance/vectors/resource-indicator.json` | Pending #691 |
 | `../conformance/vectors/scope.json` | Values.ScopeVectors |
-| `../conformance/vectors/seal.json` | Pending #691 |
+| `../conformance/vectors/seal.json` | CryptoVectors.SealedValues |
 | `../conformance/vectors/text.json` | Pending #691 |
 | `../conformance/vectors/totp.json` | Pending #691 |

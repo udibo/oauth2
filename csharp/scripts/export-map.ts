@@ -16,6 +16,12 @@ mapped.set("OAuth2ErrorCode", "ErrorCode");
 mapped.set("OAuth2ErrorOptions", "OAuth2ErrorOptions");
 mapped.set("TokenTypeHint", "TokenTypeHint");
 members.set("toOAuth2Error", "OAuth2Exception.FromException");
+members.set("deriveSealKey", "SealKey.Derive");
+members.set("seal", "SealKey.Seal");
+members.set("unseal", "SealKey.Unseal");
+members.set("signJwt", "JwsKey.Sign");
+members.set("verifyJwt", "JwsKey.Verify");
+members.set("importSigningKeyJwk", "JwsKey.ImportPrivate");
 mapped.set("BasicAuth", "BasicAuth");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>

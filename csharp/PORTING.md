@@ -21,3 +21,6 @@ govern this port. No behavior divergences are recorded.
 | Readonly record structs for protocol values | Equality compares exact wire text. The default struct is never a recognized value. |
 | Presence of T | The zero value means absent. A separate null value supports fields that distinguish omitted members from JSON null. |
 | Expiry receives TimeProvider and TimeSpan | Stored instants compare in epoch milliseconds. JWT expiry compares whole current seconds with an unrounded NumericDate. |
+| Disposable JwsKey and SealKey | Native providers own key material and may lack thread safety. Locks serialize use and disposal. Separate imports enforce signing and verification key operations. |
+| Strict compact JWT validation | Canonical base64url, eager string validation and duplicate checks keep parsing independent of platform decoder defaults. A missing optional expiry differs from a malformed one. |
+| ML-DSA through the platform provider | Import fails immediately when the host lacks support. No algorithm fallback is permitted. |

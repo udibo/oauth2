@@ -149,3 +149,21 @@ static Udibo.OAuth2.Presence<T>.operator ==(Udibo.OAuth2.Presence<T> left, Udibo
 Udibo.OAuth2.PresenceJson
 static Udibo.OAuth2.PresenceJson.Read<T>(System.Text.Json.Nodes.JsonObject! parent, string! name, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo) -> Udibo.OAuth2.Presence<T>
 static Udibo.OAuth2.PresenceJson.Write<T>(System.Text.Json.Nodes.JsonObject! parent, string! name, Udibo.OAuth2.Presence<T> field, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T>! typeInfo) -> void
+Udibo.OAuth2.Jwk
+Udibo.OAuth2.PasswordDerivation
+Udibo.OAuth2.SealKey
+Udibo.OAuth2.SealKey.Dispose() -> void
+Udibo.OAuth2.SealKey.Seal(System.ReadOnlySpan<byte> plaintext) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.SealKey.Unseal(string! text) -> byte[]?
+static Udibo.OAuth2.Jwk.Thumbprint(System.Text.Json.JsonElement key) -> string!
+static Udibo.OAuth2.PasswordDerivation.Pbkdf2(Udibo.OAuth2.Secret! password, string! salt, int iterations) -> Udibo.OAuth2.Secret!
+static Udibo.OAuth2.SealKey.Derive(Udibo.OAuth2.Secret! secret, string! info) -> Udibo.OAuth2.SealKey!
+Udibo.OAuth2.JwsKey
+Udibo.OAuth2.JwsKey.Algorithm.get -> string!
+Udibo.OAuth2.JwsKey.Dispose() -> void
+Udibo.OAuth2.JwsKey.Sign(System.Text.Json.JsonElement header, System.Text.Json.JsonElement payload) -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.JwsKey.Verify(Udibo.OAuth2.Secret! token, System.TimeProvider! clock, System.TimeSpan skew = default(System.TimeSpan)) -> System.Text.Json.JsonElement?
+Udibo.OAuth2.JwsKey.VerifyAccessToken(Udibo.OAuth2.Secret! token, string! issuer, string! audience, System.TimeProvider! clock, System.TimeSpan skew = default(System.TimeSpan)) -> System.Text.Json.JsonElement?
+static Udibo.OAuth2.JwsKey.ImportPrivate(Udibo.OAuth2.Secret! jwk) -> Udibo.OAuth2.JwsKey!
+static Udibo.OAuth2.JwsKey.ImportPublic(System.Text.Json.JsonElement jwk) -> Udibo.OAuth2.JwsKey!
+static Udibo.OAuth2.SealKey.Derive(System.ReadOnlySpan<byte> material, string! info) -> Udibo.OAuth2.SealKey!
