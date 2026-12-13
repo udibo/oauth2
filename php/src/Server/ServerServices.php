@@ -1,0 +1,172 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Udibo\OAuth2\Server;
+
+use Psr\Clock\ClockInterface;
+use Udibo\OAuth2\{ClientInterface,DefaultTokenPolicy,GrantType,OpaqueTokenGenerator,Scope,Token,TokenGeneratorInterface,TokenPolicyInterface,UserInterface};
+use Udibo\OAuth2\Client\ClientHttp;
+use Udibo\OAuth2\Resource\DpopVerifier;
+use Udibo\OAuth2\Store\{DeviceAuthorizationServiceInterface,DeviceCodeTokenStoreInterface,UserServiceInterface,AuthorizationCodeTokenStoreInterface,ClientServiceInterface,RefreshTokenStoreInterface,TokenStoreInterface};
+
+/**
+ * Services and grant slots validated together before handling a request.
+ * @template TClient of ClientInterface
+ * @template TUser of UserInterface
+ */
+final readonly class ServerServices
+{
+    /** @var array<string,string> Public endpoint URLs indexed by Endpoint value. */
+    public array $endpoints;
+    /** Advertise a local device grant or a supplied device endpoint. */
+    public bool $advertiseDeviceAuthorization;
+    /** @var list<string>|null Exact permitted resources, or null to ignore indicators. */
+    public ?array $resources;
+    /** @var TokenPolicyInterface<TClient,TUser> Scope and lifetime policy. */
+    public TokenPolicyInterface $policy;
+    /** @var array<string,ExtensionGrantInterface<TClient,TUser>> Extension grants by exact wire name. */
+    public array $extensions;
+
+    /**
+     * Enable only the grant slots the application serves.
+     * @param ClientServiceInterface<TClient,TUser> $clients
+     * @param TokenStoreInterface<TClient,TUser> $tokens
+     * @param AuthorizationCodeGrant<TClient,TUser>|null $authorizationCode
+     * @param RefreshTokenGrant<TClient,TUser>|null $refreshToken
+     * @param DeviceAuthorizationServiceInterface<TClient,TUser>|null $devices
+     * @param TokenExchangeGrant<TClient,TUser>|null $tokenExchange
+     * @param UserServiceInterface<TUser>|null $legacyPassword
+     * @param TokenGeneratorInterface<TClient,TUser> $generator
+     * @param TokenPolicyInterface<TClient,TUser>|null $policy
+     * @param (\Closure(TUser,Scope):\stdClass)|null $claims Scope-filtered profile claims.
+     * @param (\Closure(\Psr\Http\Message\ServerRequestInterface,?string):void)|null $endSession Close the authenticated session.
+     * @param array<string,string> $endpoints Public URL overrides indexed by Endpoint value.
+     * @param list<string>|null $resources RFC 8707 audience allowlist.
+     * @param list<ExtensionGrantInterface<TClient,TUser>> $extensions
+     * @param (\Closure(TClient,Token<TClient,TUser>):bool)|null $canIntrospect
+     * @param (\Closure(Token<TClient,TUser>):\stdClass)|null $introspectionClaims
+     */
+    public function __construct(
+        /** Canonical issuer URL. */
+        public string $issuer,
+        /** Application client directory. */
+        public ClientServiceInterface $clients,
+        /** Atomic credential storage. */
+        public TokenStoreInterface $tokens,
+        /** Application wall clock. */
+        public ClockInterface $clock,
+        /** Enable service-to-service credentials. */
+        public bool $clientCredentials = false,
+        /** Enable interactive code authorization. */
+        public ?AuthorizationCodeGrant $authorizationCode = null,
+        /** Enable single-use refresh rotation. */
+        public ?RefreshTokenGrant $refreshToken = null,
+        /** Token generation strategy. */
+        public TokenGeneratorInterface $generator = new OpaqueTokenGenerator(),
+        ?TokenPolicyInterface $policy = null,
+        /** Advertised and permitted scope values. */
+        public ?Scope $scopes = null,
+        /** OpenID signing and verification keys. */
+        public ?SigningKeys $keys = null,
+        /** Proof validation with shared replay protection. */
+        public ?DpopVerifier $dpop = null,
+        array $extensions = [],
+        /** Restrict which confidential clients can inspect a token. */
+        public ?\Closure $canIntrospect = null,
+        /** Additional non-reserved introspection claims. */
+        public ?\Closure $introspectionClaims = null,
+        /** Profile claims for OpenID tokens and UserInfo. */
+        public ?\Closure $claims = null,
+        /** End the local session after validating any logout hint. */
+        public ?\Closure $endSession = null,
+        /** Require a server nonce on token endpoint proofs. */
+        public ?DpopNonceInterface $nonce = null,
+        ?array $resources = null,
+        /** Enable device authorization with this pending request store. */
+        public ?DeviceAuthorizationServiceInterface $devices = null,
+        /** Public device verification page, defaulting to /device under the issuer. */
+        public ?string $verificationUri = null,
+        /** Enable the legacy password grant only for existing trusted applications. */
+        public ?UserServiceInterface $legacyPassword = null,
+        /** Enable delegation between authenticated clients. */
+        public ?TokenExchangeGrant $tokenExchange = null,
+        array $endpoints = [],
+    ) {
+        ClientHttp::endpoint($issuer);
+        if ($verificationUri !== null) {
+            ClientHttp::endpoint($verificationUri);
+        }
+        if (($devices !== null && !$tokens instanceof DeviceCodeTokenStoreInterface) || ($nonce !== null && $dpop === null) || str_contains($issuer, '?') || ($authorizationCode !== null && !$tokens instanceof AuthorizationCodeTokenStoreInterface)
+            || ($refreshToken !== null && !$tokens instanceof RefreshTokenStoreInterface)) {
+            throw new \InvalidArgumentException('Invalid issuer or missing atomic grant storage');
+        }
+        $urls = [];
+        $paths = [];
+        $prefix = parse_url($issuer, PHP_URL_PATH);
+        $base = rtrim($issuer, '/');
+        $pathPrefix = is_string($prefix) ? rtrim($prefix, '/') : '';
+        $origin = substr($base, 0, strlen($base) - strlen($pathPrefix));
+        foreach (Endpoint::cases() as $endpoint) {
+            $suffix = $endpoint->value;
+            $url = $endpoints[$suffix] ?? ($endpoint === Endpoint::Metadata
+                ? $origin . $suffix . $pathPrefix
+                : $base . $suffix);
+            ClientHttp::endpoint($url);
+            $path = parse_url($url, PHP_URL_PATH);
+            if (!is_string($path) || isset($paths[$path]) || str_contains($url, '?')) {
+                throw new \InvalidArgumentException('Each endpoint needs a distinct path without a query');
+            }
+            $urls[$suffix] = $url;
+            $paths[$path] = true;
+        }
+        if (array_diff_key($endpoints, $urls) !== []) {
+            throw new \InvalidArgumentException('Unknown endpoint override');
+        }
+        $this->endpoints = $urls;
+        $this->advertiseDeviceAuthorization = $devices !== null || isset($endpoints[Endpoint::DeviceAuthorization->value]);
+        $accepted = [];
+        foreach ($resources ?? [] as $resource) {
+            if (!\Udibo\OAuth2\ResourceIndicator::valid($resource)) {
+                throw new \InvalidArgumentException('Invalid resource indicator');
+            }
+            $accepted[] = $resource;
+        }
+        $this->resources = $resources === null ? null : $accepted;
+        $this->policy = $policy ?? new DefaultTokenPolicy($clock);
+        $map = [];
+        foreach ($extensions as $grant) {
+            $name = $grant->type()->value;
+            if (isset($map[$name])) {
+                throw new \InvalidArgumentException('Duplicate extension grant');
+            }
+            $map[$name] = $grant;
+        }
+        $this->extensions = $map;
+    }
+
+    /** @return list<string> Registered grants in discovery order. */
+    public function grants(): array
+    {
+        $grants = [];
+        if ($this->authorizationCode !== null) {
+            $grants[] = GrantType::AuthorizationCode->value;
+        }
+        if ($this->devices !== null) {
+            $grants[] = GrantType::DeviceCode->value;
+        }
+        if ($this->refreshToken !== null) {
+            $grants[] = GrantType::RefreshToken->value;
+        }
+        if ($this->clientCredentials) {
+            $grants[] = GrantType::ClientCredentials->value;
+        }
+        if ($this->legacyPassword !== null) {
+            $grants[] = GrantType::Password->value;
+        }
+        if ($this->tokenExchange !== null) {
+            $grants[] = GrantType::TokenExchange->value;
+        }
+        return [...$grants,...array_map('strval', array_keys($this->extensions))];
+    }
+}
