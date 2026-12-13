@@ -471,3 +471,16 @@ and validation. The metadata test evaluates the full condition matrix in
 | Bind named Symfony handlers at container compilation. Use a stateless firewall and a principal with a user or client prefix. | Rules 14 and 17. The principal distinguishes client credentials from users without copying the access token into the security token or session. |
 | Restore the raw query and the Content-Type header after conversion. | The framework query bag loses dotted and repeated fields. Suppressing eager JSON parsing preserves a seekable body and lets each endpoint enforce its own size cap. |
 | Keep the PSR response cache directives and SameSite spelling. | HttpFoundation normally adds private to no-store and lowercases SameSite. Cookies use the framework's name, domain and path key. A later cookie with the same key replaces an earlier one. |
+
+## Resource authorization
+
+- Rules 1, 8 and 17. AuthenticatedContext has a readonly Authorization
+  snapshot. ResourceServer::assertAuthorized checks scope under the
+  configured policy before the account and organization conditions.
+  A policy must return true. Authorization::hasScope checks literal
+  containment, while ResourceServer::hasScope includes the policy.
+- OrganizationRequirement::any(), byId() and bySlug() model the
+  discriminated organization conditions. Passing a missing selector to
+  a named match must never widen access to all active organizations.
+  Role and permission lists detach references, including PHP array
+  elements passed by reference.

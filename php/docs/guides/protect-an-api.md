@@ -25,3 +25,28 @@ workers. Leave the default refusal of proof-bound tokens as Bearer in place.
 
 The [Laravel](../../laravel/README.md) and [Symfony](../../symfony/README.md)
 adapters bridge native requests to the same verifier.
+
+## Require an organization and permissions
+
+After authentication, pass the context and conditions to
+ResourceServer::assertAuthorized. It checks scope first, then organization,
+account roles, organization roles and permissions. Route any OAuth2Error
+to the same server's refuse method. Run the protected operation only
+after all conditions pass.
+
+```php
+<?php
+use Udibo\OAuth2\{OrganizationRequirement,RequireConditions,Scope};
+
+$conditions = new RequireConditions(
+    scope: new Scope('reports:read'),
+    organization: OrganizationRequirement::byId('org-42'),
+    organizationRoles: ['auditor'],
+    permissions: ['reports:export'],
+);
+```
+
+Use bySlug for a slug and any for an active organization without a
+specific ID. For conditional display use ResourceServer::hasScope to
+apply the server's scope policy. Authorization::hasScope on the snapshot
+performs a literal scope check.

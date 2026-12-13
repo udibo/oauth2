@@ -58,7 +58,7 @@ final readonly class Scope implements \Stringable, \JsonSerializable
     public function satisfiedBy(?self $granted, ?callable $policy = null): bool
     {
         return $this->tokens === [] || ($granted !== null && $granted->tokens !== []
-            && ($policy === null ? $granted->contains($this) : $policy($granted, $this)));
+            && ($policy === null ? $granted->contains($this) : $policy($granted, $this) === true));
     }
 
     /** Format the canonical scope string. */

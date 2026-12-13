@@ -6,6 +6,11 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  Authorization: "Authorization", AuthorizationInit: "Authorization::__construct",
+  authorizationFromClaims: "Authorization::fromClaims", AuthorizationFailure: "AuthorizationFailure",
+  OrganizationContext: "OrganizationContext", OrganizationRequirement: "OrganizationRequirement",
+  OrganizationMatch: "OrganizationRequirement::byId or OrganizationRequirement::bySlug",
+  RequireConditions: "RequireConditions",
   runTenantContractTests: "Testing\\Contract\\TenantContract",
   TenantContractClient: "Testing\\Contract\\TenantContractClient",
   TenantContractFixture: "Testing\\Contract\\TenantContractFixtureInterface",

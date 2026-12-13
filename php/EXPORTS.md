@@ -24,14 +24,14 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/server` | `Secret` | `Secret` |
 | `@udibo/oauth2/server` | `SECRET_PLACEHOLDER` | `Secret::PLACEHOLDER` |
 | `@udibo/oauth2/server` | `SecretInput` | Pending |
-| `@udibo/oauth2/server` | `Authorization` | Pending |
-| `@udibo/oauth2/server` | `authorizationFromClaims` | Pending |
-| `@udibo/oauth2/server` | `AuthorizationFailure` | Pending |
-| `@udibo/oauth2/server` | `AuthorizationInit` | Pending |
-| `@udibo/oauth2/server` | `OrganizationContext` | Pending |
-| `@udibo/oauth2/server` | `OrganizationMatch` | Pending |
-| `@udibo/oauth2/server` | `OrganizationRequirement` | Pending |
-| `@udibo/oauth2/server` | `RequireConditions` | Pending |
+| `@udibo/oauth2/server` | `Authorization` | `Authorization` |
+| `@udibo/oauth2/server` | `authorizationFromClaims` | `Authorization::fromClaims` |
+| `@udibo/oauth2/server` | `AuthorizationFailure` | `AuthorizationFailure` |
+| `@udibo/oauth2/server` | `AuthorizationInit` | `Authorization::__construct` |
+| `@udibo/oauth2/server` | `OrganizationContext` | `OrganizationContext` |
+| `@udibo/oauth2/server` | `OrganizationMatch` | `OrganizationRequirement::byId or OrganizationRequirement::bySlug` |
+| `@udibo/oauth2/server` | `OrganizationRequirement` | `OrganizationRequirement` |
+| `@udibo/oauth2/server` | `RequireConditions` | `RequireConditions` |
 | `@udibo/oauth2/server` | `AccessDeniedError` | Pending |
 | `@udibo/oauth2/server` | `AccountSelectionRequiredError` | Pending |
 | `@udibo/oauth2/server` | `AuthorizationPendingError` | Pending |
@@ -313,11 +313,11 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `CheckPermissionsOptions` | `Client\PermissionClient::checkPermissions` |
 | `@udibo/oauth2/client` | `CheckPermissionsResult` | `Client\CheckPermissionsResult` |
 | `@udibo/oauth2/client` | `CheckResource` | `Client\CheckResource` |
-| `@udibo/oauth2/client` | `Authorization` | Pending |
-| `@udibo/oauth2/client` | `authorizationFromClaims` | Pending |
-| `@udibo/oauth2/client` | `OrganizationContext` | Pending |
-| `@udibo/oauth2/client` | `OrganizationMatch` | Pending |
-| `@udibo/oauth2/client` | `OrganizationRequirement` | Pending |
+| `@udibo/oauth2/client` | `Authorization` | `Authorization` |
+| `@udibo/oauth2/client` | `authorizationFromClaims` | `Authorization::fromClaims` |
+| `@udibo/oauth2/client` | `OrganizationContext` | `OrganizationContext` |
+| `@udibo/oauth2/client` | `OrganizationMatch` | `OrganizationRequirement::byId or OrganizationRequirement::bySlug` |
+| `@udibo/oauth2/client` | `OrganizationRequirement` | `OrganizationRequirement` |
 | `@udibo/oauth2/client` | `isLocalOAuth2Error` | Pending |
 | `@udibo/oauth2/client` | `isOAuth2Error` | Pending |
 | `@udibo/oauth2/client` | `isUpstreamOAuth2Error` | Pending |
