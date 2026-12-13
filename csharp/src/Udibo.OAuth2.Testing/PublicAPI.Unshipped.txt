@@ -661,3 +661,19 @@ virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.<Clone>$() -> Udibo.OAut
 virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.EqualityContract.get -> System.Type!
 virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.Equals(Udibo.OAuth2.Testing.TestPasskeyResponseOptions? other) -> bool
 virtual Udibo.OAuth2.Testing.TestPasskeyResponseOptions.PrintMembers(System.Text.StringBuilder! builder) -> bool
+Udibo.OAuth2.Testing.Contracts.SessionStoreContracts
+Udibo.OAuth2.Testing.Contracts.SessionStoreFixture
+Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.SessionStoreFixture!
+Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.Deconstruct(out Udibo.OAuth2.ISessionStore! Store, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.Equals(Udibo.OAuth2.Testing.Contracts.SessionStoreFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.SessionStoreFixture(Udibo.OAuth2.ISessionStore! Store, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.Store.get -> Udibo.OAuth2.ISessionStore!
+Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.Store.init -> void
+override Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.SessionStoreContracts.Cases(System.Func<Udibo.OAuth2.Testing.ManualClock!, System.TimeSpan?, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.SessionStoreFixture!>!>! create, bool locking = false, bool stateless = false, bool bounded = false) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.operator !=(Udibo.OAuth2.Testing.Contracts.SessionStoreFixture? left, Udibo.OAuth2.Testing.Contracts.SessionStoreFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.SessionStoreFixture.operator ==(Udibo.OAuth2.Testing.Contracts.SessionStoreFixture? left, Udibo.OAuth2.Testing.Contracts.SessionStoreFixture? right) -> bool
