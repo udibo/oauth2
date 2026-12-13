@@ -36,5 +36,5 @@ serveExample('127.0.0.1', 8081, static function (#[SensitiveParameter] ServerReq
     if ($path === '/api/public') {
         return new Response(200, ['Content-Type' => 'application/json'], '{"public":true}');
     }
-    return isset($routes[$path]) ? $routes[$path]->process($request,$handler) : new Response(404);
+    return isset($routes[$path]) ? $routes[$path]->process($request, $handler) : new Response(404);
 });

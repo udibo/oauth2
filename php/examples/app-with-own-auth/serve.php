@@ -43,5 +43,5 @@ serveExample('127.0.0.1', 8080, static function (#[SensitiveParameter] ServerReq
     if (str_starts_with($uri->getPath(), '/oauth2/') || str_starts_with($uri->getPath(), '/.well-known/')) {
         return $fixture->server->handle($request);
     }
-    return browserPage($request,$backend,'This development fixture automatically approves Alice.');
+    return browserPage($request, $backend, 'This development fixture automatically approves Alice.');
 });
