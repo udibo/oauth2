@@ -29,6 +29,8 @@ module Udibo
         fields = { "state" => params["state"], "iss" => @issuer }
         begin
           record = authorize_user(client, params)
+          return record if record.is_a?(Response)
+
           @codes.save(record)
           if record.actor && @codes.get(record.code.expose)&.actor != record.actor
             @codes.revoke(record.code.expose)
@@ -59,18 +61,36 @@ module Udibo
         authentication = AuthenticationRequest.new(params)
         resource = read_resource(params)
         login = @login.call(client, params.freeze)
+        if login.is_a?(Response)
+          reject!("login_required") if authentication.prompt.include?("none")
+          return login
+        end
         user = @users.get(login["user"]) if login && login["user"]
         reject!("login_required") unless user
         reject!("login_required") unless authentication.satisfied_by?(login, clock: @clock)
         context = login.slice("acr", "amr", "auth_time")
-        approval = login["approve"]
-        if approval.is_a?(Array)
-          scope = Scope.new(approval) & (scope || Scope.new)
-        elsif approval != "requested"
-          reject!("access_denied")
-        end
         actor = login["actor"]
         validate_actor(actor) if login.key?("actor")
+        scope = accept_scope(client: client, user: user, scope: scope)
+        consent = @consent
+        approval = if consent
+                     consent.call(client: client, scope: scope, user: user, authentication: authentication,
+                                  resource: resource, actor: actor)
+                   else
+                     login["approve"]
+                   end
+        case approval
+        when Response
+          reject!("consent_required") if authentication.prompt.include?("none")
+          return approval
+        when Array, Scope
+          scope = (approval.is_a?(Scope) ? approval : Scope.new(approval)) & (scope || Scope.new)
+        when "requested", :approve
+          # The application approved the complete policy-filtered request.
+        else
+          reject!("consent_required") if approval.nil? && authentication.prompt.include?("consent")
+          reject!("access_denied")
+        end
         scope -= Scope.new(["offline_access"]) if scope && actor
         data = { client: client, user: user, scope: scope }
         AuthorizationCode.new(client: client, user: user, scope: scope,

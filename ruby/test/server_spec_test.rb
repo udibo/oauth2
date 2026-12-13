@@ -82,6 +82,40 @@ class ServerSpecTest < Minitest::Test
     assert_raises(ArgumentError) { OAuth::DpopVerifier.new(replay: nil) }
   end
 
+  def test_interaction_blocks_receive_policy_filtered_scope
+    @clients.add(@client.with(id: "web", redirect_uris: ["https://app.example/cb"]))
+    policy = OAuth::TokenPolicy.new(clock: @clock).dup
+    def policy.accepted_scope(**)
+      Udibo::OAuth2::Scope.parse("read")
+    end
+    page = OAuth::Response.new(status: 200, body: "approval")
+    action = page
+    login = { "user" => "user" }
+    consent = lambda do |client:, user:, scope:, authentication:, **|
+      assert_equal "web", client.id
+      assert_same @user, user
+      assert_equal "read", scope.to_s
+      assert_equal ["mfa"], authentication.acr_values
+      action
+    end
+    server = OAuth::AuthorizationServer.new(**@base, authorization_code: true, codes: @codes, policy: policy,
+                                                     require_pkce: false, login: ->(*) { login }, consent: consent)
+    query = URI.encode_www_form(client_id: "web", response_type: "code", state: "example", acr_values: "mfa",
+                                redirect_uri: "https://app.example/cb", scope: "read write")
+    request = OAuth::Request.new(method: "GET", url: "#{ISSUER}/authorize?#{query}")
+
+    assert_same page, server.call(request)
+    action = OAuth::Scope.parse("read write")
+    response = server.call(request)
+    code = URI.decode_www_form(URI.parse(response.header("location")).query).to_h.fetch("code")
+
+    assert_equal "read", @codes.get(code).scope.to_s
+    login = page
+
+    assert_same page, server.call(request)
+    assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, consent: true) }
+  end
+
   def test_ruby_grant_and_policy_callbacks
     name = "urn:example:application-grant"
     @clients.add(@client.with(id: "custom", grant_types: [name], token_endpoint_auth_method: "client_secret_post"),

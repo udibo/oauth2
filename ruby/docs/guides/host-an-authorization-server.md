@@ -104,3 +104,16 @@ in `login["auth_time"]` as Unix seconds. An authorization request with
 after fresh authentication for this request. Both `prompt=login` and
 `max_age=0` require that explicit result. The server checks the result
 again before issuing a code.
+
+## Present consent
+
+Pass a callable as `consent:` to separate the approval screen from login.
+It receives the registered client, signed-in user, policy-filtered scope,
+authentication request, resource and actor as keywords. Approve with
+`:approve`, deny with `:deny`, or return a Scope to grant fewer permissions.
+The server intersects the selection with the scope shown to the user.
+
+Both login and consent can return a core Response to show a page. When
+`prompt=none` forbids interaction, the server redirects with the appropriate
+OAuth error instead. Bind approval to the current session and protect the
+submission against CSRF before resuming the authorization request.

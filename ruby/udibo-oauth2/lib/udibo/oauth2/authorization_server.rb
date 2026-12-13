@@ -13,7 +13,7 @@ module Udibo
       #   Udibo::OAuth2::AuthorizationServer.new(issuer: "https://issuer.example", clients: clients,
       #     tokens: tokens, client_credentials: true)
       def initialize(issuer:, clients:, tokens:, scopes: nil, users: nil, codes: nil, login: nil, logout: nil,
-                     clock: Clock.new, policy: nil, generator: nil, signing_keys: [],
+                     consent: nil, clock: Clock.new, policy: nil, generator: nil, signing_keys: [],
                      access_token_claims: nil,
                      device_code: false, devices: nil, verification_uri: nil, token_exchange: nil,
                      extra_grants: {}, claims_supported: nil, acr_values: nil,
@@ -33,6 +33,9 @@ module Udibo
         @tokens = tokens
         @users = users
         @codes = codes
+        raise ArgumentError, "consent must be callable" unless consent.nil? || consent.respond_to?(:call)
+
+        @consent = consent
         @login = login
         @logout = logout
         @clock = clock
@@ -148,6 +151,24 @@ module Udibo
                                     cache: %w[token introspection revocation deviceAuthorization].include?(name))
       end
 
+      # Apply the configured token policy before presenting a consent screen.
+      # A replacement scope must be a subset of the original request.
+      # @example
+      #   kit = Udibo::OAuth2::Testing
+      #   users = kit::MemoryUserService.new
+      #   clients = kit::MemoryClientService.new
+      #   tokens = kit::MemoryTokenStore.new(users: users, clients: clients)
+      #   server = Udibo::OAuth2::AuthorizationServer.new(issuer: "https://issuer.example",
+      #     clients: clients, tokens: tokens, client_credentials: true)
+      #   server.accept_scope(client: Data.define(:id).new("app"), scope: Udibo::OAuth2::Scope.parse("read"))
+      def accept_scope(client:, scope:, user: nil)
+        decision = @policy.accepted_scope(client: client, user: user, scope: scope)
+        return scope if decision == :accept
+        return decision if decision.is_a?(Scope) && Scope.satisfied?(granted: scope, required: decision)
+
+        reject!("invalid_scope")
+      end
+
       private
 
       def reject!(code, cause = nil)
@@ -258,13 +279,7 @@ module Udibo
           reject!("invalid_grant") unless user
           scope = requested_scope
         end
-        data = { client: client, user: user, scope: scope }
-        decision = @policy.accepted_scope(client: client, user: user, scope: scope)
-        reject!("invalid_scope") unless decision == :accept || decision.is_a?(Scope)
-        if decision.is_a?(Scope)
-          reject!("invalid_scope") unless Scope.satisfied?(granted: scope, required: decision)
-          data[:scope] = decision
-        end
+        data = { client: client, user: user, scope: accept_scope(client: client, user: user, scope: scope) }
         source = code || current || subject
         reject!("invalid_grant") if current&.confirmation && current.confirmation&.fetch("jkt") != jkt
         resource = read_resource(params) unless ["password", DEVICE, EXCHANGE].include?(grant)

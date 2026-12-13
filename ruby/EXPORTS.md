@@ -95,7 +95,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | Pending |
 | `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | `Udibo::OAuth2::AuthenticationRequest.new` (String-keyed authorization parameters) |
 | `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | `Udibo::OAuth2::AuthorizationServer.new` (Keyword configuration and callable services) |
-| `@udibo/oauth2/server/authorization` | `HandleConsentFn` | Pending |
+| `@udibo/oauth2/server/authorization` | `HandleConsentFn` | `Udibo::OAuth2::AuthorizationServer::consent` (Keyword callable shared across adapters) |
 | `@udibo/oauth2/server/authorization` | `ResolvedEndpoints` | Pending |
 | `@udibo/oauth2/server/authorization` | `EndpointKey` | Pending |
 | `@udibo/oauth2/server/authorization` | `BUILT_IN_GRANT_TYPES` | Pending |
@@ -108,7 +108,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | Pending |
 | `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | Pending |
 | `@udibo/oauth2/server/authorization` | `ClientAuthenticationMethod` | `Udibo::OAuth2::DirectClient.new` (Keywords) |
-| `@udibo/oauth2/server/authorization` | `acceptScope` | Pending |
+| `@udibo/oauth2/server/authorization` | `acceptScope` | `Udibo::OAuth2::AuthorizationServer#accept_scope` (Policy-filtered scope) |
 | `@udibo/oauth2/server/authorization` | `bindingExtensions` | Pending |
 | `@udibo/oauth2/server/authorization` | `capAtFamilyExpiry` | Pending |
 | `@udibo/oauth2/server/authorization` | `generateToken` | Pending |
@@ -182,7 +182,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | `Udibo::OAuth2::RefreshTokenStore` |
 | `@udibo/oauth2/server/authorization` | `ResourcePolicy` | Pending |
 | `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | Pending |
-| `@udibo/oauth2/server/authorization` | `ScopeDecision` | Pending |
+| `@udibo/oauth2/server/authorization` | `ScopeDecision` | `Udibo::OAuth2::scope_decision` (RBS policy result) |
 | `@udibo/oauth2/server/authorization` | `TokenGenerator` | `Udibo::OAuth2::TokenGenerator` |
 | `@udibo/oauth2/server/authorization` | `TokenPolicy` | `Udibo::OAuth2::TokenPolicy` |
 | `@udibo/oauth2/server/authorization` | `TokenStore` | `Udibo::OAuth2::TokenStore` |
@@ -549,7 +549,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/hono/resource-server` | `HonoResourceServerVariables` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/hono/resource-server` | `OAUTH2_CONTEXT_KEY` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthenticateUserFn` | `Udibo::OAuth2::AuthorizationServer.new` (Login callable) |
-| `@udibo/oauth2/hono/authorization-server` | `HonoHandleConsentFn` | Pending |
+| `@udibo/oauth2/hono/authorization-server` | `HonoHandleConsentFn` | `Udibo::OAuth2::AuthorizationServer::consent` (Keyword callable shared across adapters) |
 | `@udibo/oauth2/hono/authorization-server` | `HonoRoutesOptions` | `Udibo::OAuth2::Rails::Routes#mount_oauth2` (Mount keywords) |
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizeHandlerOptions` | Pending |
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
@@ -611,7 +611,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/express/resource-server` | `ExpressResponseLike` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/resource-server` | `OAUTH2_CONTEXT_KEY` | Framework-specific JS request plumbing |
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthenticateUserFn` | `Udibo::OAuth2::AuthorizationServer.new` (Login callable) |
-| `@udibo/oauth2/express/authorization-server` | `ExpressHandleConsentFn` | Pending |
+| `@udibo/oauth2/express/authorization-server` | `ExpressHandleConsentFn` | `Udibo::OAuth2::AuthorizationServer::consent` (Keyword callable shared across adapters) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressRoutesOptions` | `Udibo::OAuth2::Rails::Routes#mount_oauth2` (Mount keywords) |
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizeHandlerOptions` | Pending |
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServerConstructor` | `Udibo::OAuth2::Rails::Endpoint.new` (Mount the same server on Rack or Rails) |
