@@ -23,6 +23,20 @@ internal sealed partial class ServerControl
             throw new OAuth2Exception(code, new() { Message = "harness fault", Headers = headers });
         };
     }
+    private sealed class FaultPolicy(ITokenPolicy<Client, User> inner, Action fault) : ITokenPolicy<Client, User>
+    {
+        public Task<ScopeDecision> AcceptedScopeAsync(Client client, User? user, Scope? scope, CancellationToken cancellationToken = default)
+        {
+            fault();
+            return inner.AcceptedScopeAsync(client, user, scope, cancellationToken);
+        }
+        public Task<DateTimeOffset?> AccessTokenExpiresAtAsync(Client client, User? user, Scope? scope, CancellationToken cancellationToken = default) =>
+            inner.AccessTokenExpiresAtAsync(client, user, scope, cancellationToken);
+        public Task<DateTimeOffset?> RefreshTokenExpiresAtAsync(Client client, User user, Scope? scope, CancellationToken cancellationToken = default) =>
+            inner.RefreshTokenExpiresAtAsync(client, user, scope, cancellationToken);
+        public Task<DateTimeOffset?> RefreshTokenFamilyExpiresAtAsync(Client client, User? user, DateTimeOffset familyCreatedAt, Scope? scope, CancellationToken cancellationToken = default) =>
+            inner.RefreshTokenFamilyExpiresAtAsync(client, user, familyCreatedAt, scope, cancellationToken);
+    }
     private sealed class FaultClients(MemoryClientService<Client, User> inner, Action fault) : IClientService<Client, User>
     {
         public Task<Client?> GetAsync(string id, CancellationToken cancellationToken = default)
