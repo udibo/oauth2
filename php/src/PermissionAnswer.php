@@ -10,6 +10,7 @@ final class PermissionAnswer
     /**
      * Return only requested decisions. Refuse incomplete answers or a resource mismatch.
      * @param list<string> $permissions
+     * @return \stdClass&object{subject:string,resource:?\stdClass,results:\stdClass}
      */
     public static function validate(mixed $answer, array $permissions, ?\stdClass $resource): \stdClass
     {

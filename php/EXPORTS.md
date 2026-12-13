@@ -309,10 +309,10 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/client` | `Secret` | `Secret` |
 | `@udibo/oauth2/client` | `SECRET_PLACEHOLDER` | `Secret::PLACEHOLDER` |
 | `@udibo/oauth2/client` | `SecretInput` | Pending |
-| `@udibo/oauth2/client` | `checkPermissions` | Pending |
-| `@udibo/oauth2/client` | `CheckPermissionsOptions` | Pending |
-| `@udibo/oauth2/client` | `CheckPermissionsResult` | Pending |
-| `@udibo/oauth2/client` | `CheckResource` | Pending |
+| `@udibo/oauth2/client` | `checkPermissions` | `Client\PermissionClient::checkPermissions` |
+| `@udibo/oauth2/client` | `CheckPermissionsOptions` | `Client\PermissionClient::checkPermissions` |
+| `@udibo/oauth2/client` | `CheckPermissionsResult` | `Client\CheckPermissionsResult` |
+| `@udibo/oauth2/client` | `CheckResource` | `Client\CheckResource` |
 | `@udibo/oauth2/client` | `Authorization` | Pending |
 | `@udibo/oauth2/client` | `authorizationFromClaims` | Pending |
 | `@udibo/oauth2/client` | `OrganizationContext` | Pending |

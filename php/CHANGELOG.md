@@ -2,6 +2,7 @@
 
 ## 0.1.0 (unreleased)
 
+- Check permissions with the hosted Udibo service through a PSR-18 transport.
 - Add grant concurrency contracts for code exchange, device redemption and refresh rotation.
 - Add PHP protocol values, PSR-15 client endpoint error handling and the conformance harness.
 - Add OpenSSL JOSE signing and verification, JWT expiry checks, password hashing, TOTP and recovery codes.

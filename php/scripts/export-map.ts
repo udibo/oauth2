@@ -6,6 +6,10 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  checkPermissions: "Client\\PermissionClient::checkPermissions",
+  CheckPermissionsOptions: "Client\\PermissionClient::checkPermissions",
+  CheckPermissionsResult: "Client\\CheckPermissionsResult",
+  CheckResource: "Client\\CheckResource",
   localAuthServerFetch: "Testing\\InProcessIssuer",
   CreateTestSessionOptions: "Testing\\BffSessionFixture::__construct",
   createTestSession: "Testing\\BffSessionFixture::__construct",
