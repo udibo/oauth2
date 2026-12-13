@@ -570,7 +570,11 @@ module Udibo
         key = @proof_key
         2.times do |attempt|
           fields = headers.dup
-          fields << ["dpop", proof(key, method, url, @nonces[origin], access)] if key
+          if key
+            fields << ["dpop",
+                       Dpop.proof(key: key, method: method, url: url, nonce: @nonces[origin], access_token: access,
+                                  clock: @clock).expose]
+          end
           request = Request.new(method: method, url: url, headers: fields, body: body)
           reply = @transport.call(request, timeout: @timeout)
           nonce = reply.header("dpop-nonce")
@@ -592,20 +596,6 @@ module Udibo
         data.is_a?(Hash) && data["error"] == "use_dpop_nonce"
       rescue JSON::ParserError
         false
-      end
-
-      def digest(value)
-        Crypto.base64url(OpenSSL::Digest::SHA256.digest(value))
-      end
-
-      def proof(key, method, url, nonce, access)
-        header = { "typ" => "dpop+jwt", "alg" => "ES256", "jwk" => key.public_jwk }
-        claims = { "htm" => method, "htu" => url.partition("?").first, "jti" => SecureRandom.uuid, "iat" => @clock.now.to_i }
-        claims["nonce"] = nonce if nonce
-        claims["ath"] = digest(access.expose) if access
-        input = [header, claims].map { |part| Crypto.base64url(JSON.generate(part)) }.join(".")
-        signer = JwsKey.new(JSON.parse(key.private_jwk.expose), "ES256", signing: true)
-        "#{input}.#{Crypto.base64url(signer.sign(input))}"
       end
 
       def challenge?(field, scheme, error)

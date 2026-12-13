@@ -69,13 +69,13 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/server` | `AuthenticationOutcome` | Pending |
 | `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | Pending |
 | `@udibo/oauth2/server` | `TokenReader` | `Udibo::OAuth2::TokenReader` |
-| `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | Pending |
+| `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | `Udibo::OAuth2::Dpop::SIGNING_ALGORITHMS` (Proof algorithms) |
 | `@udibo/oauth2/server` | `MemoryDpopReplayStore` | `Udibo::OAuth2::MemoryDpopReplayStore` |
 | `@udibo/oauth2/server` | `verifyDpopProof` | `Udibo::OAuth2::DpopVerifier` |
 | `@udibo/oauth2/server` | `DpopNonceOptions` | `Udibo::OAuth2::DpopVerifier.new` (Nonce key and replay store) |
 | `@udibo/oauth2/server` | `DpopOptions` | `Udibo::OAuth2::DpopVerifier.new` (Nonce key and replay store) |
-| `@udibo/oauth2/server` | `DpopProof` | Pending |
-| `@udibo/oauth2/server` | `DpopProofTarget` | `Udibo::OAuth2::DpopVerifier#verify` (Request method and URI) |
+| `@udibo/oauth2/server` | `DpopProof` | `Udibo::OAuth2::Dpop.proof` (Proof keywords and wrapped compact JWT) |
+| `@udibo/oauth2/server` | `DpopProofTarget` | `Udibo::OAuth2::Dpop.target` (HTTP proof URI) |
 | `@udibo/oauth2/server` | `DpopReplayStore` | `Udibo::OAuth2::DpopReplayStore` |
 | `@udibo/oauth2/server` | `checkRedirectUriPattern` | `Udibo::OAuth2::RedirectUri.check_pattern` |
 | `@udibo/oauth2/server` | `isRedirectUriPattern` | `Udibo::OAuth2::RedirectUri.pattern?` |
@@ -274,10 +274,10 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | `Udibo::OAuth2::DirectClient#poll_device_token` (Interval, deadline and delay block) |
 | `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | Pending |
 | `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
-| `@udibo/oauth2/client` | `createDpopProof` | Pending |
-| `@udibo/oauth2/client` | `DpopKey` | Pending |
-| `@udibo/oauth2/client` | `DpopProofClaims` | Pending |
-| `@udibo/oauth2/client` | `generateDpopKey` | Pending |
+| `@udibo/oauth2/client` | `createDpopProof` | `Udibo::OAuth2::Dpop.proof` (Proof keywords and wrapped compact JWT) |
+| `@udibo/oauth2/client` | `DpopKey` | `Udibo::OAuth2::SigningKey` (Dedicated ES256 key) |
+| `@udibo/oauth2/client` | `DpopProofClaims` | `Udibo::OAuth2::Dpop.proof` (Proof keywords and wrapped compact JWT) |
+| `@udibo/oauth2/client` | `generateDpopKey` | `Udibo::OAuth2::SigningKey.generate` (Dedicated ES256 key) |
 | `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Pending |
 | `@udibo/oauth2/client` | `DEFAULT_DISCOVERY_TTL_MS` | Pending |
 | `@udibo/oauth2/client` | `DiscoveryCache` | `Udibo::OAuth2::DiscoveryCache` |

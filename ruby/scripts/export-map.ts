@@ -360,7 +360,11 @@ describe("HonoRoutesOptions ExpressRoutesOptions", "Rails::Routes#mount_oauth2",
 describe("HonoAuthenticateUserFn ExpressAuthenticateUserFn", "AuthorizationServer.new", "Login callable");
 describe("HonoBffBackchannelOptions HonoBffCsrfOptions", "Bff.new", "Back-channel logout and CSRF keywords");
 describe("DpopNonceOptions DpopOptions", "DpopVerifier.new", "Nonce key and replay store");
-describe("DpopProofTarget", "DpopVerifier#verify", "Request method and URI");
+describe("DpopProofTarget", "Dpop.target", "HTTP proof URI");
+describe("createDpopProof DpopProofClaims DpopProof", "Dpop.proof", "Proof keywords and wrapped compact JWT");
+describe("generateDpopKey", "SigningKey.generate", "Dedicated ES256 key");
+describe("DpopKey", "SigningKey", "Dedicated ES256 key");
+describe("DPOP_SIGNING_ALGORITHMS", "Dpop::SIGNING_ALGORITHMS", "Proof algorithms");
 describe("AuthorizationCodeGrantOptions ClientCredentialsGrantOptions RefreshTokenGrantOptions PasswordGrantOptions DeviceAuthorizationGrantOptions TokenExchangeGrantOptions", "AuthorizationServer.new", "Server-level grant switches and service keywords");
 describe("TokenTypeHint", "DirectClient#introspect", "Token type hint keyword");
 describe("BaseLoginOptions LoginRedirect", "DirectClient#authorize", "Authorization keywords and URL");
