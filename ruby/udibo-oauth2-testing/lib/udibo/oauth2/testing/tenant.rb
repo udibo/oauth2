@@ -169,6 +169,27 @@ module Udibo
           end
         end
 
+        # Issue a wrapped access token directly for a registered test account.
+        # No refresh token is created. A sole membership selects its organization.
+        # @example
+        #   tenant = Udibo::OAuth2::Testing::FakeTenant.new
+        #   tenant.add_client(id: "app", redirect_uris: ["https://app.example/cb"])
+        #   tenant.issue_access_token(client_id: "app", user_id: tenant.add_user)
+        def issue_access_token(client_id:, user_id:, organization_id: nil, scope: "openid")
+          @lock.synchronize do
+            client = @clients.get(client_id) || raise(ArgumentError, "unknown client")
+            user = @users.get(user_id) || raise(ArgumentError, "unknown user")
+            groups = memberships(user_id)
+            organization_id ||= groups.first if groups.one?
+            token = Grant.new(clock: @clock).generate_token(client: client, user: user, scope: Scope.parse(scope))
+            @tokens.save(token)
+            sid = SecureRandom.uuid
+            @sessions[sid] = { user: user_id, created: timestamp }
+            @bindings[digest(token.access_token.expose)] = { sid: sid, org: organization_id }
+            token.access_token
+          end
+        end
+
         # Select the person for the next authorization in a fresh browser.
         # @example
         #   tenant = Udibo::OAuth2::Testing::FakeTenant.new

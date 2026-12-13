@@ -416,6 +416,15 @@ describe("IdentityUserStoreContractFixture IdentityUserContractProfile", "Testin
 describe("ListableSessionServiceContractFixture", "Testing::Contracts.listable_session_service", "Service factory block");
 describe("RevocableSessionServiceContractFixture", "Testing::Contracts.revocable_session_service", "Service factory block");
 describe("MemoryUserShape", "_User", "RBS protocol");
+describe("runTenantContractTests TenantContractFixture TenantContractOptions", "Testing::Contracts.tenant", "One shared suite with an issuer factory");
+describe("TenantContractClient", "Testing::FakeTenant#add_client", "Registered by the contract fixture");
+describe("TenantContractProfile", "Testing::FakeTenant#add_user", "Profile keyword arguments");
+describe("TenantContractMachineClientOptions TenantContractMachinePermission", "Testing::FakeTenant#add_machine_client", "Fixture scopes and permissions");
+describe("TenantContractSignInOptions", "Testing::FakeTenant#sign_in_as", "The shared runner tracks continued browsers");
+describe("TenantContractTokens", "Testing::Contracts.tenant", "Wire JSON consumed by the shared runner");
+describe("TokenRotationBarriers CodeExchangeBarriers DeviceCodeExchangeBarriers", "Testing::Contracts.transactions", "Before and claimed hook with operation symbol");
+describe("IdentitySessionContractState", "Testing::Contracts.listable_session_service", "Session state symbols passed to the seed callable");
+describe("FakeTenantTokenRequest", "Testing::FakeTenant#issue_access_token", "Registered client, account, organization and scope keywords");
 describe("FakeTenantClient", "Testing::FakeTenant#add_client", "Client keywords");
 describe("FakeTenantGrant FakeTenantSubject", "Testing::FakeTenant#grant", "Grant and subject keywords");
 describe("FakeTenantLinkedAccount", "Testing::FakeTenant#link_account", "Account arguments");
