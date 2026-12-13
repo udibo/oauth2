@@ -1,5 +1,6 @@
 module Udibo::OAuth2
   class JwsKey
+    def self.verified_parts: (String, Hash[String,untyped], String) -> [Hash[String,untyped], Hash[String,untyped]]?
     CURVES: Hash[String, [String, String, Integer]]
     ML: Hash[String, Integer]
     def self.ml_identifier: (String) -> OpenSSL::ASN1::Sequence

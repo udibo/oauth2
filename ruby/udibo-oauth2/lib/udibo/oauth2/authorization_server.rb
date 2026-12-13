@@ -59,6 +59,7 @@ module Udibo
       #   Udibo::OAuth2::AuthorizationServer.new(issuer: "https://issuer.example", clients: clients,
       #     tokens: tokens, client_credentials: true)
       def initialize(issuer:, clients:, tokens:, scopes: nil, users: nil, codes: nil, login: nil, logout: nil,
+                     end_session: nil,
                      on_token_reuse: nil, on_rotated_out_revocation: nil, on_code_reuse: nil, replay_grace_seconds: 0,
                      consent: nil, clock: Clock.new, policy: nil, generator: nil, signing_keys: [],
                      access_token_claims: nil,
@@ -99,6 +100,10 @@ module Udibo
         @on_code_reuse = on_code_reuse
         @replay_grace = replay_grace_seconds
         @login = login
+        raise ArgumentError, "choose one logout callback" if end_session && logout
+        raise ArgumentError, "expected end-session callable" unless end_session.nil? || end_session.respond_to?(:call)
+
+        @end_session = end_session
         @logout = logout
         @clock = clock
         @scopes = scopes
@@ -199,7 +204,7 @@ module Udibo
                    else
                      HttpBoundary.form(request, DEFAULTS.fetch("max_request_body_bytes"))
                    end
-          return end_session(params) if name == "endSession"
+          return end_session(request, params) if name == "endSession"
           return authorize(params) if name == "authorization"
           return Response.new(status: 404) unless %w[token introspection revocation deviceAuthorization].include?(name)
 
@@ -265,7 +270,7 @@ module Udibo
         code = @grants.include?("authorization_code")
         flags = { "claims_supported" => @claims_supported, "acr_values" => @acr_values&.any?,
                   "device_authorization" => @devices, "dpop" => @dpop, "scopes_supported" => @scopes,
-                  "signing_keys" => @keys, "end_session" => @logout,
+                  "signing_keys" => @keys, "end_session" => @end_session || @logout,
                   "authorization_code_grant" => code, "challenge_methods" => code }
         # @type var responses: Array[String]
         responses = []

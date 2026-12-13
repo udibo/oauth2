@@ -232,12 +232,16 @@ module Udibo
                   "auth_time" => row.fetch(:created_at).to_i, "amr" => ["pwd"] }
               end
             end
-            logout = lambda do
+            # @type var logout: Udibo::OAuth2::AuthorizationServer::end_session_handler
+            logout = lambda do |context|
+              subject = context[:subject]
+              next { refused: true } if subject && row && subject != row.fetch(:sub)
+
               @sessions.destroy(key) if key
-              fields << cookie("udibo_dev", "", 0)
+              { headers: [cookie("udibo_dev", "", 0)] }
             end
             answer = AuthorizationServer.new(issuer: @issuer, clients: @clients, tokens: @tokens,
-                                             **@settings, login: login, logout: logout).call(request)
+                                             **@settings, login: login, end_session: logout).call(request)
             return authorization_error(answer) if uri.path == "/authorize" && answer.status == 400
 
             location = answer.header("location")

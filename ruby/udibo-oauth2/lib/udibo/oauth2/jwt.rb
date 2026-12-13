@@ -68,23 +68,13 @@ module Udibo
       end
 
       def self.checked(token, key, algorithm, now, skew, required)
-        return unless token.ascii_only?
+        parts = JwsKey.verified_parts(token, key, algorithm)
+        return unless parts
 
-        parts = token.split(".", -1)
-        return unless parts.size == 3 && parts.none?(&:empty?)
-
-        decoded = parts.map { |part| Crypto.decode(part) }
-        header = UniqueMembers.object(decoded.fetch(0))
-        return unless header["alg"] == algorithm && !header.key?("crit") && !header.key?("b64")
-        return if key.key?("kid") && header.key?("kid") && key["kid"] != header["kid"]
-        return unless JwsKey.new(key, algorithm).verify(parts.take(2).join("."), decoded.fetch(2))
-
-        claims = UniqueMembers.object(decoded.fetch(1))
+        header, claims = parts
         return if Expiry.jwt?(now: now, exp: claims.fetch("exp", ABSENT), required: required, skew_seconds: skew)
 
         [header, claims]
-      rescue ArgumentError, JSON::ParserError, OpenSSL::OpenSSLError
-        nil
       end
 
       private_class_method :checked

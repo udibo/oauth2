@@ -5,6 +5,25 @@ module Udibo
     # Internal OpenSSL adapter. Algorithms come from trusted configuration.
     # @api private
     class JwsKey
+      # Signature only. The caller enforces the token profile and expiry.
+      def self.verified_parts(token, key, algorithm)
+        return unless token.ascii_only?
+
+        parts = token.split(".", -1)
+        return unless parts.size == 3 && parts.none?(&:empty?)
+
+        decoded = parts.map { |part| Crypto.decode(part) }
+        header = UniqueMembers.object(decoded.fetch(0))
+        return unless header["alg"] == algorithm && !header.key?("crit") && !header.key?("b64")
+        return if key.key?("kid") && header.key?("kid") && key["kid"] != header["kid"]
+        return unless JwsKey.new(key, algorithm).verify(parts.take(2).join("."), decoded.fetch(2))
+
+        claims = UniqueMembers.object(decoded.fetch(1))
+        [header, claims]
+      rescue ArgumentError, JSON::ParserError, OpenSSL::OpenSSLError
+        nil
+      end
+
       CURVES = { "ES256" => ["P-256", "prime256v1", 32], "ES384" => ["P-384", "secp384r1", 48],
                  "ES512" => ["P-521", "secp521r1", 66] }.freeze
       ML = { "ML-DSA-44" => 17, "ML-DSA-65" => 18, "ML-DSA-87" => 19 }.freeze
