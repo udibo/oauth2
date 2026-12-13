@@ -510,8 +510,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/passkeys` | `DEFAULT_PASSKEY_ALGORITHMS` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `FinishPasskeyAuthenticationOptions` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `FinishPasskeyRegistrationOptions` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyChallengeStore` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyStore` | Pending |
+| `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyChallengeStore` | `Udibo::OAuth2::Identity::MemoryPasskeyChallengeStore` |
+| `@udibo/oauth2/identity/passkeys` | `MemoryPasskeyStore` | `Udibo::OAuth2::Identity::MemoryPasskeyStore` |
 | `@udibo/oauth2/identity/passkeys` | `Passkey` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PASSKEY_AMR` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyAddResult` | Pending |
@@ -526,7 +526,7 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/identity/passkeys` | `PasskeyRegistrationOptions` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyRegistrationResponse` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyRelyingParty` | Pending |
-| `@udibo/oauth2/identity/passkeys` | `PasskeyService` | Pending |
+| `@udibo/oauth2/identity/passkeys` | `PasskeyService` | `Udibo::OAuth2::Identity::PasskeyService` |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyServiceOptions` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyStore` | Pending |
 | `@udibo/oauth2/identity/passkeys` | `PasskeyUse` | Pending |
@@ -798,8 +798,8 @@ Regenerate with `node scripts/export-map.ts`. Pending exports are tracked in [#7
 | `@udibo/oauth2/testing/contract` | `runMfaStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.mfa_store` |
 | `@udibo/oauth2/testing/contract` | `PasskeyChallengeStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `PasskeyStoreContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runPasskeyChallengeStoreContractTests` | Pending |
-| `@udibo/oauth2/testing/contract` | `runPasskeyStoreContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runPasskeyChallengeStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.passkey_challenge_store` |
+| `@udibo/oauth2/testing/contract` | `runPasskeyStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.passkey_store` |
 | `@udibo/oauth2/testing/contract` | `runTokenFlowStoreContractTests` | `Udibo::OAuth2::Testing::Contracts.token_flow_store` |
 | `@udibo/oauth2/testing/contract` | `TokenFlowStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `OtpStoreContractOptions` | Pending |

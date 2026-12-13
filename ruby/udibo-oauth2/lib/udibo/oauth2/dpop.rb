@@ -27,7 +27,8 @@ module Udibo
       def verify(request, access_token: nil, thumbprint: nil)
         proof = request.header("dpop")
         invalid! unless proof && request.values("dpop").length == 1 && proof.bytesize <= 16_384
-        header = JSON.parse(Crypto.decode(proof.partition(".").first), allow_duplicate_key: false)
+        header = JSON.parse(Crypto.decode(proof.partition(".").first), object_class: UniqueMembers,
+                                                                       allow_duplicate_key: false)
         invalid! unless header.is_a?(Hash) && header["typ"].to_s.downcase == "dpop+jwt"
         key = header["jwk"]
         invalid! unless key.is_a?(Hash) && key["kty"] == "EC" && key["crv"] == "P-256" && !key.key?("d")

@@ -1,0 +1,100 @@
+module Udibo::OAuth2::Identity
+  class Cbor
+    @data: String
+    @offset: Integer
+    @minimal: bool
+    def initialize: (String, ?minimal: bool) -> void
+    def take: (Integer) -> String
+    def encoded_item: () -> String
+    def finish: () -> void
+    def item: (?Integer) -> untyped
+    private
+    def argument: (Integer) -> Integer
+    def simple: (Integer) -> untyped
+  end
+  class WebAuthn
+    COSE: Hash[String, Integer]
+    ML_LENGTH: Hash[Integer, Integer]
+    @rp_hash: String
+    @origins: Array[String]
+    @top: Array[String]
+    @required: bool
+    @algorithms: Array[String]
+    def initialize: (String, Array[String], Array[String], String, Array[String]) -> void
+    def registration: (untyped, String) -> result?
+    def assertion: (untyped, String, result) -> result?
+    def parse: (String) -> result
+    private
+    def field: (untyped) -> String
+    def binary: (untyped, ?Integer?) -> String
+    def truthy?: (untyped) -> bool
+    def client: (untyped, String, String) -> [Hash[String, untyped], String]
+    def key: (String) -> [String, untyped]
+    def der: (String) -> String
+  end
+  interface _Challenges
+    def put: (secret, result) -> nil
+    def take: (secret) -> result?
+  end
+  class MemoryPasskeyChallengeStore
+    include _Challenges
+    @max: Integer
+    @mutex: Mutex
+    @rows: Hash[String, result]
+    def initialize: (?max_entries: Integer) -> void
+    private
+    def digest: (secret) -> String
+  end
+  interface _Passkeys
+    def list: (String, ?rp_id: String?) -> Array[result]
+    def find: (String) -> result?
+    def add: (result, limit: Integer) -> (:added | :duplicate | :limit_reached)
+    def record_use: (String, previous: Integer, sign_count: Integer, backed_up: bool, used_at_ms: Integer, ?expected_key: String?) -> bool
+    def rename: (String, String, String) -> bool
+    def remove: (String, String) -> bool
+  end
+  class MemoryPasskeyStore
+    include _Passkeys
+    @mutex: Mutex
+    @records: Hash[String, result]
+    def initialize: () -> void
+  end
+  class PasskeyService
+    include Protection
+    @rp: String
+    @name: String
+    @verification: String
+    @limit: Integer
+    @ttl: Integer
+    @algorithms: Array[String]
+    @verifier: WebAuthn
+    @store: _Passkeys
+    @challenges: _Challenges
+    @clock: untyped
+    @limiter: _Limiter
+    def initialize: (rp_id: String, rp_name: String, origins: Array[String], ?top_origins: Array[String],
+                     ?user_verification: String, ?max_passkeys_per_user: Integer, ?challenge_ttl_ms: Integer,
+                     ?algorithms: Array[String], ?store: _Passkeys, ?challenges: _Challenges, ?clock: untyped,
+                     ?rate_limiter: _Limiter?, ?log_only: bool, ?events: untyped) -> void
+    def start_registration: (user_id: String, name: String, ?display_name: String?) -> result
+    def finish_registration: (ceremony_id: secret, user_id: String, response: Hash[String, untyped], ?name: String?) -> result
+    def start_authentication: (?user_id: String?, ?rate_limit_key: String?) -> result
+    def finish_authentication: (ceremony_id: secret, response: Hash[String, untyped], ?user_id: String?, ?rate_limit_key: String?) -> result
+    def list: (String) -> Array[result]
+    def rename: (String, String, String) -> bool
+    def remove: (String, String) -> bool
+    private
+    def now_ms: () -> Integer
+    def host?: (String) -> bool
+    def origin: (String, bool) -> String
+    def bucket: (String?, String?) -> String
+    def limit_start: (String, String?, ?String?) -> void
+    def reset_limit: (String) -> void
+    def issue: (String, String?, Hash[String, untyped]) -> result
+    def take: (secret) -> result?
+    def label: (String?) -> String
+    def descriptors: (Array[result]) -> Array[Hash[String, untyped]]
+    def credential_id: (untyped) -> String?
+    def refused: (String, String, String?, ?String?) -> result
+  end
+end

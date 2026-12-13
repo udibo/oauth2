@@ -10,6 +10,12 @@ class IdentityHarness < ServerHarness
   Id = OAuth::Identity
   class BadSeed < StandardError; end
   OPS = {
+    "passkeys.start_registration" => %w[user_id name display_name],
+    "passkeys.finish_registration" => %w[ceremony_id user_id response name],
+    "passkeys.start_authentication" => %w[user_id],
+    "passkeys.finish_authentication" => %w[ceremony_id response user_id],
+    "passkeys.list" => %w[user_id], "passkeys.rename" => %w[user_id credential_id name],
+    "passkeys.remove" => %w[user_id credential_id],
     "request_password_reset" => %w[email], "reset_password" => %w[token password],
     "request_email_verification" => %w[user email], "verify_email" => %w[token session_user],
     "request_account_unlock" => %w[user email], "unlock_account" => %w[token],
@@ -114,7 +120,7 @@ class IdentityHarness < ServerHarness
 
   def configure(data)
     raise ArgumentError unless (data.keys - %w[password lockout rate_limit faults rate_limits log_only
-                                               failed_sign_in_floor_ms resolver legacy mfa mail]).empty?
+                                               failed_sign_in_floor_ms resolver legacy mfa mail passkeys]).empty?
 
     @points = {}
     lock = data.fetch("lockout", {})
@@ -128,7 +134,44 @@ class IdentityHarness < ServerHarness
     @rate = Id::RateLimiter.new(clock: @clock, store: @rates, **options(data.fetch("rate_limit", {}), %w[limit window_ms]))
     accounts(data)
     factors(data.fetch("mfa", {}))
+    @passkeys = data["passkeys"] && passkeys(data["passkeys"])
     arm(data.fetch("faults", {}))
+  end
+
+  def passkeys(data)
+    store = Id::MemoryPasskeyStore.new
+    challenges = Id::MemoryPasskeyChallengeStore.new
+    wrap(store, "passkey_store", %i[list find add record_use rename remove])
+    wrap(challenges, "challenge_store", %i[put take])
+    fields = %w[rp_id rp_name origins top_origins user_verification max_passkeys_per_user challenge_ttl_ms algorithms
+                log_only]
+    config = options(data.except("rate_limit"), fields)
+    config[:rate_limiter] = limiter(data["rate_limit"]) if data["rate_limit"]
+    Id::PasskeyService.new(**config, store: store, challenges: challenges, clock: @clock, events: method(:capture_event))
+  end
+
+  def passkey_call(operation, args)
+    settings = args.transform_keys(&:to_sym)
+    settings[:ceremony_id] = OAuth::Secret.new(args["ceremony_id"]) if args["ceremony_id"]
+    case operation
+    when "passkeys.start_registration", "passkeys.start_authentication"
+      result = if operation == "passkeys.start_registration"
+                 @passkeys.start_registration(**settings)
+               else
+                 @passkeys.start_authentication(**settings)
+               end
+      result.merge(ceremony_id: result[:ceremony_id].expose)
+    when "passkeys.finish_registration", "passkeys.finish_authentication"
+      result = if operation == "passkeys.finish_registration"
+                 @passkeys.finish_registration(**settings)
+               else
+                 @passkeys.finish_authentication(**settings)
+               end
+      result[:passkey] ? result.merge(passkey: result[:passkey].except(:public_key)) : result
+    when "passkeys.list" then { passkeys: @passkeys.list(args["user_id"]).map { |item| item.except(:public_key) } }
+    when "passkeys.rename" then { renamed: @passkeys.rename(args["user_id"], args["credential_id"], args["name"]) }
+    when "passkeys.remove" then { removed: @passkeys.remove(args["user_id"], args["credential_id"]) }
+    end
   end
 
   def factors(data)
@@ -306,6 +349,11 @@ class IdentityHarness < ServerHarness
     args.each do |name, value|
       next if %w[binding nonce session_user].include?(name) && value.nil?
 
+      next if name == "response" && value.is_a?(Hash)
+      next if name == "user_id" && value.nil? && operation.end_with?("_authentication")
+      next if name == "display_name" && value.nil?
+      next if name == "name" && value.nil? && operation == "passkeys.finish_registration"
+
       if name == "require_binding"
         raise ArgumentError unless [true, false].include?(value)
       elsif name == "method"
@@ -340,6 +388,8 @@ class IdentityHarness < ServerHarness
 
   def dispatch(operation, args)
     user, key, at = args.values_at("user", "key", "at_ms")
+    return passkey_call(operation, args) if operation.start_with?("passkeys.")
+
     case operation
     when "request_password_reset"
       @service.request_password_reset(args["email"])

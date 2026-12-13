@@ -42,7 +42,7 @@ module Udibo
       #   original = Udibo::OAuth2::SigningKey.generate
       #   Udibo::OAuth2::SigningKey.new(original.private_jwk)
       def initialize(private_jwk)
-        jwk = JSON.parse(private_jwk.expose, allow_duplicate_key: false, freeze: true)
+        jwk = JSON.parse(private_jwk.expose, object_class: UniqueMembers, allow_duplicate_key: false, freeze: true)
         raise ArgumentError, "expected JWK" unless jwk.is_a?(Hash)
 
         algorithm = jwk.fetch("alg") { jwk["kty"] == "RSA" ? "RS256" : "ES256" }

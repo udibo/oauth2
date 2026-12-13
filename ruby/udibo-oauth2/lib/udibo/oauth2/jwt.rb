@@ -86,7 +86,7 @@ module Udibo
         text = bytes.dup.force_encoding(Encoding::UTF_8)
         raise ArgumentError, "invalid UTF-8" unless text.valid_encoding?
 
-        value = JSON.parse(text, allow_duplicate_key: false, freeze: true, max_nesting: 64)
+        value = JSON.parse(text, object_class: UniqueMembers, allow_duplicate_key: false, freeze: true, max_nesting: 64)
         raise ArgumentError, "expected JSON object" unless value.is_a?(Hash)
 
         value

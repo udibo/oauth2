@@ -129,3 +129,16 @@ The identity test runs the shared sign-in, defaults, canonicalization, migration
 floor, lockout, rate-limit, MFA, mail, sign-in link and sign-in code areas.
 External providers and passkeys are pending. The identity spec remains pending
 in VECTORS.md until all its rules run.
+
+### Passkeys
+
+| Decision | Reason |
+| --- | --- |
+| Decode bounded CBOR locally, retaining the original encoded COSE key | Authenticator data requires minimal encodings. The separate attestation envelope allows long-form lengths. As in Rust and Python, a malformed Firefox 117 map is refused. |
+| Keep browser-facing keys as exact strings and store ceremony IDs as Secret values | The browser needs the options. The initiating session retains the single-use handle. |
+| Use OpenSSL for Ed25519 verification and the core key importer for EC, RSA and opt-in ML-DSA | Trusted algorithms are set before registration. Strict DER round trips reject padded or otherwise ambiguous signatures. |
+| Compare the previous signature counter and public key in the same critical section as the update | A stale assertion cannot advance a credential removed and replaced during verification. |
+| Use the default JSON parser's object writer alongside its duplicate-key option | Ruby 3.4 ships JSON 2.9, which ignores the option. The object writer sees repeated names after escape decoding. This also protects discovery, token, proof and cookie parsing on that runtime. |
+
+Run the identity harness for passkeys as well as the account areas above.
+External providers remain pending.
