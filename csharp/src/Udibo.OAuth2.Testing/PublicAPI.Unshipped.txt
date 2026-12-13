@@ -766,7 +766,6 @@ Udibo.OAuth2.Testing.FakeTenant.FakeTenant(System.Uri? issuer = null, System.Tim
 Udibo.OAuth2.Testing.FakeTenant.GrantResource(Udibo.OAuth2.CheckResource! resource, string! subjectId, System.Collections.Generic.IEnumerable<string!>! permissions, bool organization = false) -> void
 Udibo.OAuth2.Testing.FakeTenant.Issuer.get -> System.Uri!
 Udibo.OAuth2.Testing.FakeTenant.RemoveMember(string! organizationId, string! userId) -> void
-Udibo.OAuth2.Testing.FakeTenant.SignInAsync(string! userId, string? organizationId = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Testing.FakeTenantTokens!>!
 Udibo.OAuth2.Testing.FakeTenantClient
 Udibo.OAuth2.Testing.FakeTenantClient.<Clone>$() -> Udibo.OAuth2.Testing.FakeTenantClient!
 Udibo.OAuth2.Testing.FakeTenantClient.Deconstruct(out string! Id, out Udibo.OAuth2.Secret? Secret) -> void
@@ -799,5 +798,8 @@ static Udibo.OAuth2.Testing.FakeTenantTokens.operator !=(Udibo.OAuth2.Testing.Fa
 static Udibo.OAuth2.Testing.FakeTenantTokens.operator ==(Udibo.OAuth2.Testing.FakeTenantTokens? left, Udibo.OAuth2.Testing.FakeTenantTokens? right) -> bool
 Udibo.OAuth2.Testing.FakeTenant.AddMember(string! organizationId, string! userId, System.Collections.Generic.IEnumerable<string!>! permissions, System.Collections.Generic.IEnumerable<string!>? roles = null) -> void
 Udibo.OAuth2.Testing.FakeTenant.AddOrganization(string? slug = null, string? name = null) -> string!
-Udibo.OAuth2.Testing.FakeTenant.AddUser(System.Collections.Generic.IEnumerable<string!>! permissions, string? username = null) -> string!
 Udibo.OAuth2.Testing.FakeTenant.RegisterResourceType(string! type) -> void
+Udibo.OAuth2.Testing.FakeTenant.AddMachineClient(System.Collections.Generic.IEnumerable<string!>! scopes, System.Collections.Generic.IEnumerable<string!>! permissions, bool confidential = true) -> Udibo.OAuth2.Testing.FakeTenantClient!
+Udibo.OAuth2.Testing.FakeTenant.LinkAccount(string! userId, string! provider, string? email = null, string? displayName = null) -> string!
+Udibo.OAuth2.Testing.FakeTenant.SignInAsync(string! userId, string? organizationId = null, bool sameBrowser = false, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Testing.FakeTenantTokens!>!
+Udibo.OAuth2.Testing.FakeTenant.AddUser(System.Collections.Generic.IEnumerable<string!>! permissions, string? username = null, string? email = null, bool emailVerified = true, bool password = true, System.Text.Json.Nodes.JsonObject? userMetadata = null) -> string!
