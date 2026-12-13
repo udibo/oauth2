@@ -133,7 +133,10 @@ final readonly class PdoTokenRows implements TokenRowsInterface
 
     public function code(string $hash): ?string
     {
-        $query = $this->db->prepare('SELECT payload FROM udibo_codes WHERE code_hash = ?');
+        // A plain InnoDB read may still see the row another worker deleted
+        // after our transaction acquired its repeatable-read snapshot.
+        $lock = $this->db->inTransaction() && $this->driver !== 'sqlite' ? ' FOR UPDATE' : '';
+        $query = $this->db->prepare("SELECT payload FROM udibo_codes WHERE code_hash = ?$lock");
         $query->execute([$hash]);
         $row = $query->fetchColumn();
         if ($row === false) {
