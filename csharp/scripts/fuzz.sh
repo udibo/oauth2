@@ -6,13 +6,14 @@ dotnet "$work/Fuzz.dll" --instrument "$work/Udibo.OAuth2.dll"
 curl -fsSL https://github.com/Metalnem/libfuzzer-dotnet/releases/download/v2025.05.02.0904/libfuzzer-dotnet-debian -o "$work/runner"
 echo "efd77b0e4af48cdc75b8acc0c2ce8b8c6bee51521cd5566b4839a7c32832eb4f  $work/runner" | sha256sum -c -
 chmod +x "$work/runner"
-for target in scope basic-auth; do
+for target in scope basic-auth jws; do
   mkdir "$work/$target"
   python3 - "$target" "$work/$target" <<'PY'
 import json, pathlib, sys
 name, dest = sys.argv[1:]
 vectors = json.loads(pathlib.Path("../conformance/vectors", name + ".json").read_text())
 group, key = ("parse", "header") if name == "basic-auth" else ("cases", "input")
+if name == "jws": group, key = "verify", "token"
 for i, row in enumerate(vectors[group]):
     pathlib.Path(dest, str(i)).write_bytes(row[key].encode())
 PY

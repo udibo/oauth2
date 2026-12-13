@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text;
 using SharpFuzz;
 using Udibo.OAuth2;
@@ -9,11 +10,16 @@ if (args is ["--instrument", var path])
 }
 
 string target = Environment.GetEnvironmentVariable("UDIBO_FUZZ_TARGET") ?? throw new InvalidOperationException();
+using var key = new ThreadLocal<JwsKey>(() => JwsKey.ImportPublic(JsonElement.Parse(File.ReadAllBytes("../conformance/vectors/jws.json"))
+    .GetProperty("keys").GetProperty("es256-a")));
 Fuzzer.LibFuzzer.Run(bytes =>
 {
     string input = Encoding.UTF8.GetString(bytes);
     switch (target)
     {
+        case "jws":
+            if (input != Secret.Placeholder) _ = key.Value!.Verify(new(input), TimeProvider.System);
+            break;
         case "scope":
             Scope scope;
             try { scope = Scope.Parse(input); }

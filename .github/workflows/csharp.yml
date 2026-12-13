@@ -83,6 +83,7 @@ jobs:
       - if: runner.os == 'Linux' && matrix.runtime == '10'
         run: |
           node scripts/export-map.ts --check
+          node scripts/check-seal.ts
           python3 scripts/inventory.py
           python3 scripts/licenses.py
           python3 scripts/release-age.py

@@ -16,9 +16,14 @@ public static class Expiry
     public static bool IsJwtExpired(TimeProvider clock, JsonElement exp, bool required = true, TimeSpan skew = default)
     {
         ArgumentNullException.ThrowIfNull(clock);
+        return IsJwtExpired(clock.GetUtcNow().ToUnixTimeSeconds(), exp, required, skew);
+    }
+
+    internal static bool IsJwtExpired(long now, JsonElement exp, bool required, TimeSpan skew)
+    {
         if (exp.ValueKind == JsonValueKind.Undefined) return required;
         if (exp.ValueKind != JsonValueKind.Number || !exp.TryGetDouble(out double seconds)) return true;
         double deadline = seconds + skew.TotalSeconds;
-        return !double.IsFinite(deadline) || clock.GetUtcNow().ToUnixTimeSeconds() >= deadline;
+        return !double.IsFinite(deadline) || now >= deadline;
     }
 }
