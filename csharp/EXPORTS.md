@@ -135,8 +135,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | Pending |
 | `@udibo/oauth2/server/authorization` | `CheckClientTokenSizesOptions` | Pending |
 | `@udibo/oauth2/server/authorization` | `ClientTokenSizes` | Pending |
-| `@udibo/oauth2/server/authorization` | `jwtTokenGenerator` | Pending |
-| `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | Pending |
+| `@udibo/oauth2/server/authorization` | `jwtTokenGenerator` | JwtTokenGenerator<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | JwtTokenGeneratorOptions<TClient, TUser> |
 | `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | Pending |
 | `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | Pending |
 | `@udibo/oauth2/server/authorization` | `exportSigningKeyJwk` | SigningKey.ExportPrivate |

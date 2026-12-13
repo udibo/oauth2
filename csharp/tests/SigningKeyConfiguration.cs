@@ -11,6 +11,20 @@ public sealed class SigningKeyConfiguration
     private sealed record App(string Id) : IClient;
     private sealed record Person(string Id) : IUser;
     [Fact]
+    public async Task InvalidUtf16AndTokenBudget()
+    {
+        var keys = new SigningKeys([SigningKey.Generate()]);
+        var issuer = new Uri("https://issuer.example");
+        Assert.Throws<System.Text.EncoderFallbackException>(() => new JwtTokenGenerator<App, Person>(new() { SigningKeys = keys, Issuer = issuer, Audience = "bad\ud800" }));
+        var generator = new JwtTokenGenerator<App, Person>(new() { SigningKeys = keys, Issuer = issuer, MaxTokenBytes = 1 });
+        var ct = TestContext.Current.CancellationToken;
+        var app = new App("app");
+        await Assert.ThrowsAsync<ArgumentException>(() => generator.GenerateAccessTokenAsync(new(app, null) { Resource = "https://example.org/\ud800" }, ct));
+        var error = await Assert.ThrowsAsync<OAuth2Exception>(() => generator.GenerateAccessTokenAsync(new(app, null), ct));
+        Assert.Contains("ES256", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PlatformAndRotation()
     {
         var key = SigningKey.Generate();

@@ -21,7 +21,8 @@ internal sealed partial class ServerControl
         public IReadOnlyList<string> PostLogoutRedirectUris { get; init; } = [];
         public SigningAlgorithm? IdTokenSignedResponseAlgorithm { get; init; }
         public bool DPoPBoundAccessTokens { get; init; }
-        public AccessTokenFormat AccessTokenFormat => AccessTokenFormat.Opaque;
+        public AccessTokenFormat AccessTokenFormat { get; init; }
+        public SigningAlgorithm? AccessTokenSignedResponseAlgorithm { get; init; }
     }
     private sealed record User(string Id, string Username, JsonObject Claims) : IUser;
     private sealed record State(Func<JsonObject, CancellationToken, Task> Decide, Action<JsonObject> Login, ManualClock Clock, AuthorizationServer<Client, User> Server, ResourceServer<Client, User> Resource, ResourceServer<Client, User> Bearer);
@@ -54,8 +55,8 @@ internal sealed partial class ServerControl
         foreach (var node in seed["clients"]!.AsArray())
         {
             var row = node!.AsObject();
-            Check(row, "id", "secret", "id_token_signed_response_alg", "grant_types", "redirect_uris", "post_logout_redirect_uris", "token_endpoint_auth_method", "access_token_format", "owner_user_id", "dpop_bound_access_tokens");
-            if ((string?)row["access_token_format"] is not (null or "opaque")) throw new FormatException("Unsupported access_token_format");
+            Check(row, "id", "secret", "access_token_signed_response_alg", "id_token_signed_response_alg", "grant_types", "redirect_uris", "post_logout_redirect_uris", "token_endpoint_auth_method", "access_token_format", "owner_user_id", "dpop_bound_access_tokens");
+            if ((string?)row["access_token_format"] is not (null or "opaque" or "jwt")) throw new FormatException("Unsupported access_token_format");
             if ((string?)row["token_endpoint_auth_method"] is not (null or "none" or "client_secret_basic" or "client_secret_post")) throw new FormatException("Unsupported client authentication method");
             var grants = row["grant_types"]!.AsArray().Select(x => GrantType.Parse((string)x!)).ToHashSet();
             if (grants.Any(g => !g.IsKnown)) throw new FormatException("Unknown grant");
@@ -64,7 +65,15 @@ internal sealed partial class ServerControl
             deviceEnabled |= grants.Contains(GrantType.DeviceCode);
             machines |= grants.Contains(GrantType.ClientCredentials);
             passwords |= grants.Contains(GrantType.Password);
-            clients.Register(new((string)row["id"]!, grants) { PostLogoutRedirectUris = row["post_logout_redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], IdTokenSignedResponseAlgorithm = (string?)row["id_token_signed_response_alg"] switch { null => null, "ES256" => SigningAlgorithm.ES256, "RS256" => SigningAlgorithm.RS256, _ => throw new FormatException("Unknown ID token algorithm") }, RedirectUris = row["redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false }, row["secret"] is { } secret ? new((string)secret!) : null);
+            clients.Register(new((string)row["id"]!, grants)
+            {
+                AccessTokenFormat = (string?)row["access_token_format"] == "jwt" ? AccessTokenFormat.Jwt : AccessTokenFormat.Opaque,
+                AccessTokenSignedResponseAlgorithm = (string?)row["access_token_signed_response_alg"] switch { null => null, "ES256" => SigningAlgorithm.ES256, "RS256" => SigningAlgorithm.RS256, _ => throw new FormatException("Unknown access token algorithm") },
+                PostLogoutRedirectUris = row["post_logout_redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [],
+                IdTokenSignedResponseAlgorithm = (string?)row["id_token_signed_response_alg"] switch { null => null, "ES256" => SigningAlgorithm.ES256, "RS256" => SigningAlgorithm.RS256, _ => throw new FormatException("Unknown ID token algorithm") },
+                RedirectUris = row["redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [],
+                DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false
+            }, row["secret"] is { } secret ? new((string)secret!) : null);
         }
         var clientService = new FaultClients(clients, Fault(faults["client_lookup"]));
         var codes = new MemoryAuthorizationCodeService<Client, User>(clientService, users, clock);
@@ -105,6 +114,7 @@ internal sealed partial class ServerControl
         var policy = new DefaultTokenPolicy<Client, User>(clock, options["access_token_lifetime"] is { } access ? TimeSpan.FromSeconds((long)access) : null, options["refresh_token_lifetime"] is { } refresh ? TimeSpan.FromSeconds((long)refresh) : null);
         var resources = options["resource_indicators"]?.AsArray().Select(x => (string)x!).ToHashSet(StringComparer.Ordinal);
         var verifier = (bool?)options["dpop"] == true ? new DpopVerifier(new MemoryDpopReplayStore(clock), clock, (bool?)options["dpop_nonce"] == true ? new Nonces() : null) : null;
+        var signers = seed["signing_keys"] is JsonArray { Count: > 0 } keys ? new SigningKeys(keys.Select(k => SigningKey.Import(new(k!.ToJsonString())))) : null;
         var server = new AuthorizationServer<Client, User>(new()
         {
             Clock = clock,
@@ -121,7 +131,7 @@ internal sealed partial class ServerControl
             {
                 Issuer = issuer,
                 Codes = drop == "code" ? new DroppingCodes(codes) : codes,
-                SigningKeys = seed["signing_keys"] is JsonArray { Count: > 0 } keys ? new(keys.Select(k => SigningKey.Import(new(k!.ToJsonString())))) : null,
+                SigningKeys = signers,
                 AuthenticateUserAsync = async (_, details, ct) =>
                 {
                     var config = Volatile.Read(ref login);
@@ -155,7 +165,13 @@ internal sealed partial class ServerControl
                 Clients = clientService,
                 Tokens = store,
                 Policy = policy,
-                Generator = new OpaqueTokenGenerator<Client, User>()
+                Generator = signers == null ? new OpaqueTokenGenerator<Client, User>() : new JwtTokenGenerator<Client, User>(new()
+                {
+                    SigningKeys = signers,
+                    Issuer = issuer,
+                    Clock = clock,
+                    UserClaimsAsync = (user, scope, _, _, _) => Task.FromResult(Profile(user, scope, null))
+                })
             }
         });
         return new(DecideAsync, Login, clock, server, new(store, new() { Clock = clock, PublicOrigin = origin, ProofVerifier = verifier }), new(store, new() { Clock = clock }));
