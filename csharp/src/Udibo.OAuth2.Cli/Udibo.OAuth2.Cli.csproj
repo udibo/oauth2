@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><PackAsTool>true</PackAsTool><ToolCommandName>udibo-oauth2</ToolCommandName></PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <ProjectReference Include="../Udibo.OAuth2.AspNetCore/Udibo.OAuth2.AspNetCore.csproj"/>
+    <ProjectReference Include="../Udibo.OAuth2.Testing/Udibo.OAuth2.Testing.csproj"/>
     <InternalsVisibleTo Include="Tests"/>
     <ProjectReference Include="../Udibo.OAuth2/Udibo.OAuth2.csproj"/>
   </ItemGroup>
