@@ -20,7 +20,9 @@ has its own guides.
 | Python     | `pip install udibo-oauth2`                 | [Python](../python/README.md)          | [Read the Docs](https://udibo-oauth2.readthedocs.io/)           |
 | Java       | `com.udibo:udibo-oauth2` (Maven Central)   | [Java](../java/README.md)              | [javadoc.io](https://javadoc.io/doc/com.udibo/udibo-oauth2)     |
 
-More languages are being built; each appears here once it is released.
+The [C# port](https://github.com/udibo/oauth2/issues/691) is in development.
+Its NuGet package will be called `Udibo.OAuth2`. The table lists released
+packages only.
 
 ## Start with what your application needs
 
