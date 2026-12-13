@@ -747,7 +747,7 @@ final class IdentityHarness implements LockoutStoreInterface
                 'rate.check' => $this->limiter($this->config->rate_limit)->check($args->key),
                 'rate.reset' => $this->limiter($this->config->rate_limit)->reset($args->key),
 
-                'lockout_store.size' => ['size' => count($this->store)],
+                'lockout_store.size' => ['size' => $this->store->count()],
                 'lockout_store.increment' => $this->increment($user, Database::instant($args->at_ms)),
                 'lockout_store.get' => $this->get($user, Database::instant($args->at_ms)),
                 'lockout.reserve' => $this->lockout->reserveAttempt($user),

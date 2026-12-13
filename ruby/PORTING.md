@@ -347,3 +347,15 @@ AppleClientSecret is a callable factory for one Services ID. A Mutex
 serializes renewal. Signing uses the injected clock, and the cache drops
 an assertion if the clock moves behind its issue time. The external flow
 also accepts an application-owned factory returning a Secret.
+
+### Caller-managed token exchanges
+
+DirectClient uses its configured issuer and redirect URI for every
+exchange. Use callback to process browser input, including issuer and
+redirect checks. Use exchange_authorization_code only after the application
+has performed those checks. It consumes the pending record and shares
+token verification with callback. Neither exchange method persists the
+result. The frozen result keeps the recognized response fields under
+:raw with credentials wrapped, and distinguishes an omitted refresh
+token from a newly issued one. Pass the previous verified bundle on a
+refresh to enforce subject continuity.

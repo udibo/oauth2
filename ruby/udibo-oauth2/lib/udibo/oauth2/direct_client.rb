@@ -128,9 +128,7 @@ module Udibo
 
         state = params.fetch("state") { raise ArgumentError, "missing state" }
         @lock.synchronize do
-          pending = pending_storage.take(Secret.new(state))
-          raise ArgumentError, "invalid authorization state" unless pending && @clock.now < pending.fetch(:created_at) + 600
-
+          pending = take_pending(pending_storage, Secret.new(state))
           requires_issuer = metadata["authorization_response_iss_parameter_supported"] == true
           raise ArgumentError, "unexpected issuer" if (params.key?("iss") || requires_issuer) && params["iss"] != @issuer
           raise Error.upstream(code: params.fetch("error")) if params.key?("error")
@@ -138,9 +136,7 @@ module Udibo
           code = params.fetch("code", "")
           raise ArgumentError, "missing authorization code" if code.empty? || Secret.placeholder?(code)
 
-          grant({ "grant_type" => "authorization_code", "code" => code,
-                  "code_verifier" => pending.fetch(:code_verifier).expose,
-                  "redirect_uri" => redirect }, nonce: pending[:nonce], max_age: pending.fetch(:max_age, max_age))
+          commit_exchange(exchange_code(Secret.new(code), pending, redirect, max_age))
         end
       end
 
@@ -326,6 +322,50 @@ module Udibo
         data
       end
 
+      # Exchange a code without writing the client's token stores. Validate the
+      # callback URI and issuer first, or use callback for a complete sign-in.
+      # The pending record is consumed once, even when token validation fails.
+      # @example
+      #   pending = Udibo::OAuth2::MemoryAuthRequestStorage.new
+      #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     redirect_uri: "https://app.example/callback", auth_request_storage: pending)
+      #   begin
+      #     client.exchange_authorization_code(code: Udibo::OAuth2::Secret.new("code"),
+      #       state: Udibo::OAuth2::Secret.new("unknown"))
+      #   rescue ArgumentError
+      #     # No such pending authorization in this browser.
+      #   end
+      def exchange_authorization_code(code:, state:, auth_request_storage: pending_storage)
+        check_credential(code)
+        check_credential(state)
+        redirect = @redirect || raise(ArgumentError, "redirect URI required")
+        @lock.synchronize do
+          pending = take_pending(auth_request_storage, state)
+          result = exchange_code(code, pending, redirect, nil)
+          pending.slice(:return_to, :max_age, :scope_forwarded, :replaces_session).merge(result).freeze
+        end
+      end
+
+      # Return a verified token bundle and any rotated refresh token without
+      # changing the active session. Pass the previous bundle to bind the subject.
+      # When no new refresh token arrives the caller retains the original.
+      # @example
+      #   transport = lambda do |*, **|
+      #     Udibo::OAuth2::Response.new(status: 200, body: '{"access_token":"demo","token_type":"Bearer"}')
+      #   end
+      #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     transport: transport, endpoints: { "token" => "https://issuer.example/token" })
+      #   client.exchange_refresh_token(Udibo::OAuth2::Secret.new("refresh")).fetch(:tokens)
+      def exchange_refresh_token(refresh_token, previous: nil)
+        check_credential(refresh_token)
+        raise ArgumentError, "invalid previous bundle" unless previous.nil? || previous.is_a?(TokenBundle)
+
+        @lock.synchronize do
+          exchange_tokens({ "grant_type" => "refresh_token", "refresh_token" => refresh_token.expose },
+                          subject: previous&.subject)
+        end
+      end
+
       private
 
       def pending_storage
@@ -470,7 +510,44 @@ module Udibo
         end.freeze
       end
 
-      def grant(params, refreshing: false, nonce: nil, max_age: nil)
+      def check_credential(value)
+        raise ArgumentError, "expected a nonempty secret" unless value.is_a?(Secret) && !value.expose.empty?
+      end
+
+      def take_pending(storage, state)
+        check_credential(state)
+        pending = storage.take(state)
+        raise ArgumentError, "invalid authorization state" unless pending && @clock.now < pending.fetch(:created_at) + 600
+
+        pending
+      end
+
+      def exchange_code(code, pending, redirect, max_age)
+        verifier = pending.fetch(:code_verifier)
+        check_credential(verifier)
+        exchange_tokens({ "grant_type" => "authorization_code", "code" => code.expose,
+                          "code_verifier" => verifier.expose, "redirect_uri" => redirect },
+                        nonce: pending[:nonce], max_age: pending.fetch(:max_age, max_age))
+      end
+
+      def grant(params, refreshing: false)
+        commit_exchange(exchange_tokens(params, subject: refreshing ? @subject : nil), refreshing: refreshing)
+      end
+
+      def commit_exchange(exchange, refreshing: false)
+        bundle = exchange.fetch(:tokens)
+        refresh = exchange[:refresh_token]
+        refresh ||= tokens.fetch("refresh_token") if refreshing
+        persist_session(bundle, refresh)
+        @expires_at = bundle.expires_at
+        @subject = bundle.subject
+        result = exchange.fetch(:raw).dup
+        result["refresh_token"] = refresh if refresh
+        result["expires_at"] = @expires_at.to_i if @expires_at
+        @tokens = result.freeze
+      end
+
+      def exchange_tokens(params, subject: nil, nonce: nil, max_age: nil)
         data = post("token", params)
         type = data["token_type"]
         unless data.key?("access_token") && type.is_a?(String) && type.casecmp?(@proof_key ? "DPoP" : "Bearer")
@@ -483,10 +560,6 @@ module Udibo
 
         Scope.parse(data["scope"]) if data["scope"] && !data["scope"].empty?
         wrapped = wrap(data, %w[access_token refresh_token id_token])
-        if refreshing && !data.key?("refresh_token")
-          wrapped = wrapped.merge("refresh_token" => tokens.fetch("refresh_token")).freeze
-        end
-        subject = refreshing ? @subject : nil
         raise Error.upstream(code: "login_required") if !max_age.nil? && !data.key?("id_token")
 
         if data.key?("id_token")
@@ -499,12 +572,10 @@ module Udibo
         bundle = TokenBundle.new(access_token: wrapped.fetch("access_token"), token_type: type,
                                  scope: wrapped["scope"], id_token: wrapped["id_token"], subject: subject,
                                  expires_at: expiry)
-        persist_session(bundle, wrapped["refresh_token"])
-        @expires_at = bundle.expires_at
-        @subject = subject
-        result = wrapped.slice("access_token", "token_type", "refresh_token", "id_token", "expires_in", "scope")
-        result["expires_at"] = @expires_at.to_i if @expires_at
-        @tokens = result.freeze
+        raw = wrapped.slice("access_token", "token_type", "refresh_token", "id_token", "expires_in", "scope").freeze
+        # @type var result: exchange_result
+        result = { tokens: bundle, refresh_token: wrapped["refresh_token"], raw: raw }
+        result.freeze
       end
 
       def verify_id(token, nonce, max_age)
@@ -570,7 +641,11 @@ module Udibo
         key = @proof_key
         2.times do |attempt|
           fields = headers.dup
-          fields << ["dpop", proof(key, method, url, @nonces[origin], access)] if key
+          if key
+            fields << ["dpop",
+                       Dpop.proof(key: key, method: method, url: url, nonce: @nonces[origin], access_token: access,
+                                  clock: @clock).expose]
+          end
           request = Request.new(method: method, url: url, headers: fields, body: body)
           reply = @transport.call(request, timeout: @timeout)
           nonce = reply.header("dpop-nonce")
@@ -592,20 +667,6 @@ module Udibo
         data.is_a?(Hash) && data["error"] == "use_dpop_nonce"
       rescue JSON::ParserError
         false
-      end
-
-      def digest(value)
-        Crypto.base64url(OpenSSL::Digest::SHA256.digest(value))
-      end
-
-      def proof(key, method, url, nonce, access)
-        header = { "typ" => "dpop+jwt", "alg" => "ES256", "jwk" => key.public_jwk }
-        claims = { "htm" => method, "htu" => url.partition("?").first, "jti" => SecureRandom.uuid, "iat" => @clock.now.to_i }
-        claims["nonce"] = nonce if nonce
-        claims["ath"] = digest(access.expose) if access
-        input = [header, claims].map { |part| Crypto.base64url(JSON.generate(part)) }.join(".")
-        signer = JwsKey.new(JSON.parse(key.private_jwk.expose), "ES256", signing: true)
-        "#{input}.#{Crypto.base64url(signer.sign(input))}"
       end
 
       def challenge?(field, scheme, error)
