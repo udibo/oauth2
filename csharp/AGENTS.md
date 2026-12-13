@@ -21,3 +21,9 @@ compares IDs and rules with the shared YAML and pending ledger.
 Each named skip requires a matching reason and passing counterparts in
 the same fixture. Every
 other case must pass.
+
+Set UDIBO_REPLAY_REPORT to a fresh absolute file path before running tests.
+Load vectors and specs through Replay.Load. Run
+`python3 scripts/inventory.py --evidence "$UDIBO_REPLAY_REPORT" --report tests/bin/Release/net10.0/TestResults/contracts.json`
+to check each replay against the successful test run and the SHA-256 digest of
+the corresponding shared file.
