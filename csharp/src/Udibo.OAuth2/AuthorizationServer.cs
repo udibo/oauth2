@@ -38,8 +38,12 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public Func<Token<TClient, TUser>, CancellationToken, Task<Secret?>>? PrepareIdTokenAsync { get; init; }
     /// <summary>Reports a successful replay revocation using a SHA-256 code digest and the authenticated registration.</summary>
     public Func<string, TClient, CancellationToken, Task>? OnCodeReuseAsync { get; init; }
+    /// <summary>Public endpoints advertised in metadata. Omitted URLs use the issuer and standard paths.</summary>
+    public AuthorizationServerEndpoints Endpoints { get; init; } = new();
     /// <summary>Scope vocabulary for this context. Null inherits the server setting.</summary>
     public Scope? ScopesSupported { get; init; }
+    /// <summary>Claim names supported by the deployment.</summary>
+    public System.Collections.Immutable.ImmutableArray<string>? ClaimsSupported { get; init; }
 
     /// <summary>Exact issuer identifier advertised to resource servers.</summary>
     public Uri? Issuer { get; init; }
@@ -57,8 +61,17 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
     public Uri? UserInfoEndpoint { get; init; }
     /// <summary>Checks one RFC 8707 target for grants accepting resource indicators. Null disables the extension.</summary>
     public ResourcePolicy<TClient, TUser>? AcceptResourceAsync { get; init; }
+    internal Uri? Address(ServerEndpoint endpoint, Uri? configured) => configured ?? (Issuer == null ? null : new Uri(Issuer.OriginalString.TrimEnd('/') + endpoint.Path));
+    internal Uri? ProofTokenEndpoint => Address(ServerEndpoint.Token, Endpoints.Token ?? TokenEndpoint);
+    internal Uri? ProofUserInfoEndpoint => Address(ServerEndpoint.UserInfo, Endpoints.UserInfo ?? UserInfoEndpoint);
     internal void Validate(bool proof, bool code, bool refresh, bool requireOidc)
     {
+        ArgumentNullException.ThrowIfNull(Endpoints);
+        Endpoints.Validate(false);
+        if (Endpoints.Token != null && TokenEndpoint != null && Endpoints.Token.OriginalString != TokenEndpoint.OriginalString ||
+            Endpoints.UserInfo != null && UserInfoEndpoint != null && Endpoints.UserInfo.OriginalString != UserInfoEndpoint.OriginalString)
+            throw new ArgumentException("Conflicting public endpoints.");
+        if (ClaimsSupported is { } claims && (claims.IsDefault || claims.Any(string.IsNullOrEmpty))) throw new ArgumentException("Invalid claim names.");
         ArgumentNullException.ThrowIfNull(Clients);
         ArgumentNullException.ThrowIfNull(Tokens);
         ArgumentNullException.ThrowIfNull(Policy);
@@ -70,7 +83,7 @@ public sealed class AuthorizationServices<TClient, TUser> where TClient : class,
             throw new ArgumentException("The authorization code grant requires Codes and an atomic IAuthorizationCodeTokenStore.");
         if (UserInfoEndpoint != null && (!EndpointHttp.Safe(UserInfoEndpoint, false) || UserInfoEndpoint.Query.Length != 0)) throw new ArgumentException("Invalid UserInfo endpoint.");
         if (Issuer != null && (!EndpointHttp.Safe(Issuer, false) || Issuer.Query.Length != 0)) throw new ArgumentException("Invalid issuer address.");
-        if (proof && (TokenEndpoint == null || !EndpointHttp.Safe(TokenEndpoint, false))) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
+        if (proof && (ProofTokenEndpoint == null || !EndpointHttp.Safe(ProofTokenEndpoint, false) || ProofTokenEndpoint.Query.Length != 0)) throw new ArgumentException("Proof verification requires a trusted token endpoint.");
     }
 }
 
@@ -188,6 +201,12 @@ public sealed class AuthorizationServerOptions<TClient, TUser> where TClient : c
     public ClientCredentialsGrant? ClientCredentials { get; init; }
     /// <summary>Issuer vocabulary. Null leaves scope checks to the policy. DefaultTokenPolicy grants every requested scope.</summary>
     public Scope? ScopesSupported { get; init; }
+    /// <summary>Claim names supported by the deployment.</summary>
+    public System.Collections.Immutable.ImmutableArray<string>? ClaimsSupported { get; init; }
+    /// <summary>Cache-Control for both discovery documents. Defaults to no-store.</summary>
+    public string DiscoveryCacheControl { get; init; } = ProtocolDefaults.DiscoveryCacheControl;
+    /// <summary>Supported authentication classes advertised in OpenID metadata.</summary>
+    public System.Collections.Immutable.ImmutableArray<string> AcrValuesSupported { get; init; } = [];
     /// <summary>Proof, replay and nonce checks for the public token endpoint.</summary>
     public DpopVerifier? ProofVerifier { get; init; }
     /// <summary>Receives server failure categories. Exception messages and request values are excluded to protect secrets.</summary>
@@ -240,8 +259,10 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             throw new ArgumentException("Invalid endpoint limits or realm.", nameof(options));
         options.Services?.Validate(options.ProofVerifier != null, options.AuthorizationCode != null, options.RefreshToken != null, options.RequireOidc);
         realm = options.Realm.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
-        if (options.PromptValuesSupported.IsDefaultOrEmpty || options.PromptValuesSupported.Any(value => string.IsNullOrEmpty(value) || value.Any(char.IsWhiteSpace)))
+        if (options.PromptValuesSupported.IsDefault || options.AcrValuesSupported.IsDefault || options.PromptValuesSupported.Concat(options.AcrValuesSupported).Any(value => string.IsNullOrEmpty(value) || value.Any(c => c is < '!' or > '~')))
             throw new ArgumentException("Invalid supported prompt value.", nameof(options));
+        if (options.ClaimsSupported is { } claims && (claims.IsDefault || claims.Any(string.IsNullOrEmpty))) throw new ArgumentException("Invalid claim names.", nameof(options));
+        if (!System.Net.Http.Headers.CacheControlHeaderValue.TryParse(options.DiscoveryCacheControl, out _)) throw new ArgumentException("Invalid metadata cache control.", nameof(options));
         this.options = options;
         userInfo = new(ResolveUserInfoAsync, new() { Realm = options.Realm, Clock = options.Clock, ProofVerifier = options.ProofVerifier, ClockSkew = options.ClockSkew, MaxTokenBodyBytes = options.MaxTokenBodyBytes, UseProblemDetails = options.UserInfoProblemDetails });
     }
@@ -339,6 +360,8 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
+        var endpoint = ServerEndpoint.Token;
+        if (!endpoint.Methods.Contains(request.Method.Method)) return endpoint.Refusal();
         try
         {
             var form = await ReadFormAsync(request, cancellationToken).ConfigureAwait(false);
@@ -368,7 +391,7 @@ public sealed partial class AuthorizationServer<TClient, TUser> where TClient : 
             TokenConfirmation? binding = null;
             if (options.ProofVerifier != null)
             {
-                var proof = await options.ProofVerifier.VerifyAsync(request, new(HttpMethod.Post, services.TokenEndpoint!), client, cancellationToken).ConfigureAwait(false);
+                var proof = await options.ProofVerifier.VerifyAsync(request, new(HttpMethod.Post, services.ProofTokenEndpoint!), client, cancellationToken).ConfigureAwait(false);
                 if (proof != null) binding = new(proof.Thumbprint);
                 else if (client.DPoPBoundAccessTokens) throw new OAuth2Exception(ErrorCode.InvalidDPoPProof, new() { Message = "DPoP proof required" });
             }

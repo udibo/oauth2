@@ -1113,3 +1113,32 @@ override Udibo.OAuth2.EndSessionContext<TClient>.ToString() -> string!
 ~Udibo.OAuth2.EndSessionContext<TClient>.Equals(Udibo.OAuth2.EndSessionContext<TClient>? other) -> bool
 ~static Udibo.OAuth2.EndSessionContext<TClient>.operator !=(Udibo.OAuth2.EndSessionContext<TClient>? left, Udibo.OAuth2.EndSessionContext<TClient>? right) -> bool
 ~static Udibo.OAuth2.EndSessionContext<TClient>.operator ==(Udibo.OAuth2.EndSessionContext<TClient>? left, Udibo.OAuth2.EndSessionContext<TClient>? right) -> bool
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleMetadataRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.HandleOidcMetadataRequestAsync(System.Net.Http.HttpRequestMessage! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage!>!
+Udibo.OAuth2.AuthorizationServer<TClient, TUser>.Metadata(Udibo.OAuth2.AuthorizationServices<TClient!, TUser!>! services) -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.AcrValuesSupported.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.AcrValuesSupported.init -> void
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClaimsSupported.get -> System.Collections.Immutable.ImmutableArray<string!>?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.ClaimsSupported.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.ClaimsSupported.get -> System.Collections.Immutable.ImmutableArray<string!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.ClaimsSupported.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Endpoints.get -> Udibo.OAuth2.AuthorizationServerEndpoints!
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.Endpoints.init -> void
+Udibo.OAuth2.ServerEndpoint
+Udibo.OAuth2.ServerEndpoint.MetadataField.get -> string?
+Udibo.OAuth2.ServerEndpoint.Methods.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.ServerEndpoint.Name.get -> string!
+Udibo.OAuth2.ServerEndpoint.Path.get -> string!
+static Udibo.OAuth2.ServerEndpoint.All.get -> System.Collections.Immutable.ImmutableArray<Udibo.OAuth2.ServerEndpoint!>
+static Udibo.OAuth2.ServerEndpoint.Authorization.get -> Udibo.OAuth2.ServerEndpoint!
+static Udibo.OAuth2.ServerEndpoint.DeviceAuthorization.get -> Udibo.OAuth2.ServerEndpoint!
+static Udibo.OAuth2.ServerEndpoint.EndSession.get -> Udibo.OAuth2.ServerEndpoint!
+static Udibo.OAuth2.ServerEndpoint.Introspection.get -> Udibo.OAuth2.ServerEndpoint!
+static Udibo.OAuth2.ServerEndpoint.Jwks.get -> Udibo.OAuth2.ServerEndpoint!
+static Udibo.OAuth2.ServerEndpoint.Metadata.get -> Udibo.OAuth2.ServerEndpoint!
+static Udibo.OAuth2.ServerEndpoint.OidcMetadata.get -> Udibo.OAuth2.ServerEndpoint!
+static Udibo.OAuth2.ServerEndpoint.Revocation.get -> Udibo.OAuth2.ServerEndpoint!
+static Udibo.OAuth2.ServerEndpoint.Token.get -> Udibo.OAuth2.ServerEndpoint!
+static Udibo.OAuth2.ServerEndpoint.UserInfo.get -> Udibo.OAuth2.ServerEndpoint!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.DiscoveryCacheControl.get -> string!
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.DiscoveryCacheControl.init -> void

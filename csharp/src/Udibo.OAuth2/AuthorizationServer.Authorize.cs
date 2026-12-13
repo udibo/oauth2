@@ -121,6 +121,8 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
+        var endpoint = ServerEndpoint.Authorization;
+        if (!endpoint.Methods.Contains(request.Method.Method)) return endpoint.Refusal();
         Uri? target = null, issuer = null;
         string? state = null;
         try

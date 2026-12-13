@@ -7,7 +7,6 @@ for (const area of ["client-credentials","dpop","introspection","revocation","fi
     for (const scenario of file.scenarios) {
       if (area === "id-token-failures" && scenario.id.includes(".device.")) continue;
       if (area === "code-actor" && scenario.id.endsWith("act-everywhere")) continue;
-      if (area === "discovery" && !scenario.id.includes(".jwks."))continue;
       console.log(scenario.id);
       await runScenario(target, file, scenario);
       count++;

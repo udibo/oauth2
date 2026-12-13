@@ -84,6 +84,91 @@ public sealed class ProtocolCases
         await source.CancelAsync();
         Assert.Throws<OperationCanceledException>(() => EndpointFailure.Respond(FixedAnswer.Revocation, new OperationCanceledException(source.Token), request, cancellationToken: source.Token));
     }
+    [Fact]
+    public void EndpointDefinitions()
+    {
+        var table = ServerEndpoint.All.ToDictionary(e => e.Name, StringComparer.Ordinal);
+        foreach (YamlMappingNode row in Rows("endpoints.yaml", "endpoints").Children)
+        {
+            Assert.True(table.Remove(row["key"].ToString(), out var endpoint));
+            Assert.Equal(row["path"].ToString(), endpoint.Path);
+            Assert.Equal(((YamlSequenceNode)row["methods"]).Children.Select(x => x.ToString()), endpoint.Methods);
+            Assert.Equal(row.Children.TryGetValue("metadata_field", out var field) ? field.ToString() : null, endpoint.MetadataField);
+            using var refused = endpoint.Refusal();
+            Assert.Equal(System.Net.HttpStatusCode.MethodNotAllowed, refused.StatusCode);
+            Assert.Equal(endpoint.Methods, refused.Content.Headers.Allow);
+        }
+        Assert.Empty(table);
+    }
+
+    [Fact]
+    public async Task MetadataFields()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var spec = Document("metadata.yaml");
+        var conditions = ((YamlSequenceNode)spec["conditions"]).Children.Select(x => x["name"].ToString()).ToArray();
+        var keys = new SigningKeys([SigningKey.Generate()]);
+        var users = new MemoryUserService<AppUser>();
+        var clients = new MemoryClientService<AppClient, AppUser>(users);
+        var codes = new MemoryAuthorizationCodeService<AppClient, AppUser>(clients, users);
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var proof = new DpopVerifier(new MemoryDpopReplayStore(clock), clock);
+        var issuer = new Uri("https://issuer.example/path");
+        var token = new Uri("https://token.example/exchange");
+        foreach (var disabled in conditions.Append("all").Append("none"))
+        {
+            bool Enabled(string name) => disabled != "all" && disabled != name;
+            bool code = Enabled("authorization_code_grant") && Enabled("challenge_methods");
+            var services = new AuthorizationServices<AppClient, AppUser>
+            {
+                Clients = clients,
+                Codes = codes,
+                Tokens = new MemoryTokenStore<AppClient, AppUser>(clients, users, clock, codes),
+                Generator = new OpaqueTokenGenerator<AppClient, AppUser>(),
+                Policy = new DefaultTokenPolicy<AppClient, AppUser>(clock),
+                Issuer = issuer,
+                SigningKeys = Enabled("signing_keys") ? keys : null,
+                ClaimsSupported = Enabled("claims_supported") ? ["sub"] : null,
+                Endpoints = new() { Token = token, DeviceAuthorization = Enabled("device_authorization") ? new Uri("https://device.example/code") : null }
+            };
+            var server = new AuthorizationServer<AppClient, AppUser>(new()
+            {
+                Services = services,
+                AuthorizationCode = code ? new() : null,
+                RefreshToken = new(),
+                ClientCredentials = new(),
+                Clock = clock,
+                ScopesSupported = Enabled("scopes_supported") ? Scope.Parse("openid read") : null,
+                AcrValuesSupported = Enabled("acr_values") ? ["verified"] : [],
+                EndSessionAsync = Enabled("end_session") ? (_, _) => Task.FromResult(new EndSessionResult()) : null,
+                ProofVerifier = Enabled("dpop") ? proof : null
+            });
+            using var request = new HttpRequestMessage(HttpMethod.Get, issuer);
+            using var response = await server.HandleOidcMetadataRequestAsync(request, ct);
+            Assert.Equal(services.SigningKeys == null ? System.Net.HttpStatusCode.NotFound : System.Net.HttpStatusCode.OK, response.StatusCode);
+            var metadata = server.Metadata(services);
+            Assert.Equal(token.OriginalString, (string?)metadata["token_endpoint"]);
+            Assert.Equal(issuer.OriginalString + ServerEndpoint.Authorization.Path, (string?)metadata["authorization_endpoint"]);
+            var installed = new HashSet<string> { "refresh_token", "client_credentials" };
+            if (code) installed.Add("authorization_code");
+            Assert.Equal(((YamlSequenceNode)spec["grant_type_order"]).Children.Select(n => n.ToString()).Where(installed.Contains),
+                metadata["grant_types_supported"]!.AsArray().Select(n => (string)n!));
+            foreach (YamlMappingNode field in ((YamlSequenceNode)spec["fields"]).Children)
+            {
+                string name = field["name"].ToString();
+                var required = ((YamlSequenceNode)field["when"]).Children.All(n => n.ToString() is "authorization_code_grant" or "challenge_methods" ? code : Enabled(n.ToString()));
+                Assert.Equal(required, metadata.ContainsKey(name));
+                if (required && field.Children.TryGetValue("value", out var expected))
+                {
+                    if (expected is YamlSequenceNode values) Assert.Equal(values.Children.Select(v => v.ToString()), metadata[name]!.AsArray().Select(n => (string)n!));
+                    else Assert.Equal(expected.ToString(), metadata[name]!.ToJsonString());
+                }
+                metadata.Remove(name);
+            }
+            Assert.Empty(metadata);
+        }
+    }
+
     private static YamlNode Document(string spec)
     {
         var data = new YamlStream();

@@ -47,12 +47,8 @@ public sealed partial class AuthorizationServer<TClient, TUser>
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        if (request.Method != HttpMethod.Get)
-        {
-            var refused = new HttpResponseMessage(HttpStatusCode.MethodNotAllowed);
-            refused.Content.Headers.Allow.Add("GET");
-            return refused;
-        }
+        var endpoint = ServerEndpoint.Jwks;
+        if (!endpoint.Methods.Contains(request.Method.Method)) return endpoint.Refusal();
         try
         {
             var services = await ResolveAsync(request, cancellationToken).ConfigureAwait(false);
