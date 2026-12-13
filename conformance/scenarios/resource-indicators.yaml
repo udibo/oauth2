@@ -125,3 +125,15 @@ scenarios:
           basic: { username: web-app, password: web-app-secret }
           form: { grant_type: refresh_token, refresh_token: "${refresh}", resource: "https://other.example/" }
         expect: { status: 400, json: { error: invalid_target } }
+
+  - id: resource-indicators.authorization-code.repeated-resource
+    title: A repeated resource at the authorization endpoint answers invalid_target at the redirect URI
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, resource: ["https://api.example/", "https://other.example/"], code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { error: invalid_target, state: s, code: { $absent: true } }
