@@ -395,7 +395,7 @@ final readonly class DirectClient
         if ($this->dpop !== null) {
             $request = $request->withHeader('DPoP', $this->dpop->sign('POST', $url, $this->clock)->expose());
         }
-        $response = $this->http->send($request, 65536);
+        $response = $this->http->send($request, ClientHttp::MAX_RESPONSE_BYTES);
         $nonce = $response->getHeaderLine('DPoP-Nonce');
         if ($this->dpop !== null && $nonce !== '') {
             $this->dpop->remember($url, $nonce);

@@ -44,7 +44,7 @@ final readonly class PermissionClient
             $request = $this->http->request('POST', $this->endpoint, $json)
                 ->withHeader('Content-Type', 'application/json')
                 ->withHeader('Authorization', 'Bearer ' . $accessToken->expose());
-            $response = $this->http->send($request, 65536, successOnly: true);
+            $response = $this->http->send($request, ClientHttp::MAX_RESPONSE_BYTES, successOnly: true);
         } catch (\UnexpectedValueException) {
             throw OAuth2Error::upstream(ErrorCode::ServerError);
         } catch (\Throwable) {

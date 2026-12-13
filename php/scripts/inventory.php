@@ -8,7 +8,9 @@ require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../tests/VectorsTest.php';
 
 $active = array_map(static fn($v) => "$v.json", [...VectorsTest::FILES, 'bff-auth-request-cookie', 'bff-cookie-header', 'bff-proxy-url', 'bff-session-cookie', 'seal', 'jws', 'jwk-thumbprint', 'pbkdf2', 'phc', 'totp', 'recovery-codes', 'passkey-authenticator-data', 'passkey-ceremonies','legacy-password-hashes']);
-$pending = [];
+$specs = ['bff.yaml', 'check.yaml', 'defaults.yaml', 'endpoints.yaml', 'errors.yaml', 'exchange.yaml', 'expiry.yaml', 'identity.yaml', 'metadata.yaml', 'passkeys.yaml', 'presence.yaml', 'scope.yaml', 'text.yaml'];
+$files = [...$active, ...$specs];
+$found = [];
 foreach (['../spec/*.yaml', '../conformance/vectors/*.json'] as $pattern) {
     foreach (glob($pattern) as $path) {
         $file = basename($path);
@@ -17,17 +19,17 @@ foreach (['../spec/*.yaml', '../conformance/vectors/*.json'] as $pattern) {
         } else {
             json_decode(file_get_contents($path), flags: JSON_THROW_ON_ERROR);
         }
-        if (!in_array($file, $active, true) && !in_array($file, ['scope.yaml', 'expiry.yaml', 'endpoints.yaml', 'exchange.yaml', 'metadata.yaml', 'passkeys.yaml'], true)) {
-            $pending[] = $file;
-        }
+        $found[] = $file;
     }
 }
-$document = "# Vector and specification coverage\n\nRegenerate with `php scripts/inventory.php --write`. Every file is parsed in CI.\n\n## Replayed\n\n";
-foreach ([...$active, 'scope.yaml', 'expiry.yaml', 'endpoints.yaml', 'exchange.yaml', 'metadata.yaml', 'passkeys.yaml'] as $file) {
-    $document .= "- `$file`\n";
+sort($files);
+sort($found);
+if ($files !== $found) {
+    throw new LogicException('Update the replay tests for ' . implode(', ', [...array_diff($files, $found), ...array_diff($found, $files)]));
 }
-$document .= "\n## Pending or partially covered under [#688](https://github.com/udibo/oauth2/issues/688)\n\n";
-foreach ($pending as $file) {
+$document = "# Vector and specification coverage\n\nRegenerate with `php scripts/inventory.php --write`. CI rejects missing or unclassified files.\n\n";
+$document .= "PHPUnit replays the shared vectors. SpecTest checks defaults, response headers, field presence and links to executable cases. The BFF and identity harnesses run the linked scenarios. Passkey parser differences follow the Rust expectations listed in PORTING.md.\n\n## Replayed\n\n";
+foreach ($files as $file) {
     $document .= "- `$file`\n";
 }
 if (in_array('--write', $argv, true)) {

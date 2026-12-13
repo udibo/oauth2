@@ -11,6 +11,11 @@ use Udibo\OAuth2\{ErrorCode, NetworkAddress, OAuth2Error};
 /** Request construction, endpoint checks and bounded JSON responses for a direct client. */
 final readonly class ClientHttp
 {
+    /** @internal Bound key sets and discovery metadata. */
+    public const MAX_KEY_SET_BYTES = 262144;
+    /** @internal Bound protocol responses. */
+    public const MAX_RESPONSE_BYTES = 65536;
+
     /** @var \Closure(): int */
     private \Closure $ticks;
 
@@ -125,7 +130,7 @@ final readonly class ClientHttp
     /** @internal Fetch bounded discovery metadata or signing keys. */
     public function json(#[\SensitiveParameter] RequestInterface $request): \stdClass
     {
-        return self::decode($this->send($request->withHeader('Accept', 'application/json'), 262144));
+        return self::decode($this->send($request->withHeader('Accept', 'application/json'), self::MAX_KEY_SET_BYTES));
     }
 
     /** @internal Decode a buffered protocol response. */

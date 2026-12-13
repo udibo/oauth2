@@ -19,6 +19,8 @@ use Udibo\OAuth2\Store\{Database,ReplayStoreInterface};
  */
 final readonly class Bff implements RequestHandlerInterface
 {
+    private const SESSION_COOKIE = 'oauth2_session';
+    private const LOGIN_COOKIE = 'oauth2_login_state';
     private DiscoveryCacheInterface $discovery;
     private string $sessionName;
     private string $loginName;
@@ -76,8 +78,8 @@ final readonly class Bff implements RequestHandlerInterface
         }
         $this->discovery = $discovery ?? new MemoryDiscoveryCache($clock);
         $prefix = $secure ? '__Host-' : '';
-        $this->sessionName = $prefix . 'oauth2_session';
-        $this->loginName = $prefix . 'oauth2_login_state';
+        $this->sessionName = $prefix . self::SESSION_COOKIE;
+        $this->loginName = $prefix . self::LOGIN_COOKIE;
     }
     private function client(BrowserRequestsInterface $pending): DirectClient
     {
