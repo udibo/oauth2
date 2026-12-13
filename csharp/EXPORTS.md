@@ -793,7 +793,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/testing/contract` | `AuthorizationCodeServiceContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | Testing.Contracts.AuthorizationCodeContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `DeviceAuthorizationServiceContractOptions` | Pending |
-| `@udibo/oauth2/testing/contract` | `runDeviceAuthorizationServiceContractTests` | Pending |
+| `@udibo/oauth2/testing/contract` | `runDeviceAuthorizationServiceContractTests` | Testing.Contracts.DeviceContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `MfaStoreContractOptions` | Pending |
 | `@udibo/oauth2/testing/contract` | `runMfaStoreContractTests` | Pending |
 | `@udibo/oauth2/testing/contract` | `PasskeyChallengeStoreContractOptions` | Pending |

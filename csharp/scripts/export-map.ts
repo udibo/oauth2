@@ -30,6 +30,7 @@ mapped.set("DeviceAuthorizationKey", "DeviceAuthorizationKey");
 mapped.set("DeviceAuthorizationService", "IDeviceAuthorizationService<TClient, TUser>");
 mapped.set("MemoryDeviceAuthorizationService", "Testing.MemoryDeviceAuthorizationService<TClient, TUser>");
 members.set("deviceAuthorizationKey", "DeviceAuthorizationKey.From");
+members.set("runDeviceAuthorizationServiceContractTests","Testing.Contracts.DeviceContracts.Cases");
 mapped.set("AuthorizationCode", "AuthorizationCode<TClient, TUser>");
 mapped.set("ActorClaim", "ActorClaim");
 mapped.set("AuthenticationContext", "AuthenticationContext");
