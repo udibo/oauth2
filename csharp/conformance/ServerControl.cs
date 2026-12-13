@@ -24,7 +24,7 @@ internal sealed partial class ServerControl
         public AccessTokenFormat AccessTokenFormat => AccessTokenFormat.Opaque;
     }
     private sealed record User(string Id, string Username, JsonObject Claims) : IUser;
-    private sealed record State(Action<JsonObject> Login, ManualClock Clock, AuthorizationServer<Client, User> Server, ResourceServer<Client, User> Resource, ResourceServer<Client, User> Bearer);
+    private sealed record State(Func<JsonObject, CancellationToken, Task> Decide, Action<JsonObject> Login, ManualClock Clock, AuthorizationServer<Client, User> Server, ResourceServer<Client, User> Resource, ResourceServer<Client, User> Bearer);
     private volatile State? current;
     private static void Check(JsonObject value, params ReadOnlySpan<string> names)
     {
@@ -35,7 +35,7 @@ internal sealed partial class ServerControl
     {
         Check(seed, "$comment", "clock", "issuer", "scopes", "signing_keys", "clients", "users", "login", "options");
         var options = seed["options"]?.AsObject() ?? new();
-        Check(options, "drop_actor", "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce", "faults", "require_pkce");
+        Check(options, "device_code_lifetime", "drop_actor", "access_token_lifetime", "refresh_token_lifetime", "resource_indicators", "dpop", "dpop_nonce", "faults", "require_pkce");
         var faults = options["faults"]?.AsObject() ?? new();
         Check(faults, "user_claims", "can_introspect", "introspection_claims", "client_lookup", "token_lookup");
         var policyFailure = Fault(faults["can_introspect"]);
@@ -50,7 +50,7 @@ internal sealed partial class ServerControl
             users.Register(new((string)row["id"]!, (string)row["username"]!, row["claims"]?.AsObject() ?? new()), (string)row["username"]!, new((string)row["password"]!));
         }
         var clients = new MemoryClientService<Client, User>(users);
-        bool passwords = false, machines = false, codesEnabled = false, refreshEnabled = false;
+        bool deviceEnabled = false, passwords = false, machines = false, codesEnabled = false, refreshEnabled = false;
         foreach (var node in seed["clients"]!.AsArray())
         {
             var row = node!.AsObject();
@@ -61,12 +61,14 @@ internal sealed partial class ServerControl
             if (grants.Any(g => !g.IsKnown)) throw new FormatException("Unknown grant");
             codesEnabled |= grants.Contains(GrantType.AuthorizationCode);
             refreshEnabled |= grants.Contains(GrantType.RefreshToken);
+            deviceEnabled |= grants.Contains(GrantType.DeviceCode);
             machines |= grants.Contains(GrantType.ClientCredentials);
             passwords |= grants.Contains(GrantType.Password);
             clients.Register(new((string)row["id"]!, grants) { PostLogoutRedirectUris = row["post_logout_redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], IdTokenSignedResponseAlgorithm = (string?)row["id_token_signed_response_alg"] switch { null => null, "ES256" => SigningAlgorithm.ES256, "RS256" => SigningAlgorithm.RS256, _ => throw new FormatException("Unknown ID token algorithm") }, RedirectUris = row["redirect_uris"]?.AsArray().Select(x => (string)x!).ToArray() ?? [], DPoPBoundAccessTokens = (bool?)row["dpop_bound_access_tokens"] ?? false }, row["secret"] is { } secret ? new((string)secret!) : null);
         }
         var clientService = new FaultClients(clients, Fault(faults["client_lookup"]));
         var codes = new MemoryAuthorizationCodeService<Client, User>(clientService, users, clock);
+        var devices = new MemoryDeviceAuthorizationService<Client, User>(clientService, users, clock, options["device_code_lifetime"] is { } dl ? TimeSpan.FromSeconds((long)dl) : null);
         var login = seed["login"]?.AsObject() ?? new();
         var decisions = new System.Runtime.CompilerServices.ConditionalWeakTable<AuthorizeAuthenticationRequest<Client>, JsonObject>();
         void Login(JsonObject settings)
@@ -75,10 +77,31 @@ internal sealed partial class ServerControl
             Volatile.Write(ref login, settings);
         }
         Login(login);
+        async Task DecideAsync(JsonObject body, CancellationToken ct)
+        {
+            Check(body, "user_code", "approve", "user");
+            var auth = await devices.GetByUserCodeAsync((string)body["user_code"]!, ct).ConfigureAwait(false) ?? throw new FormatException("Unknown user_code");
+            var key = DeviceAuthorizationKey.From(auth);
+            if (body["approve"] is JsonValue choice && (string?)choice == "deny")
+            {
+                await devices.DenyAsync(key, ct).ConfigureAwait(false);
+                return;
+            }
+            var id = (string?)body["user"] ?? (string?)Volatile.Read(ref login)["user"] ?? throw new FormatException("Missing approval user");
+            var user = await users.GetAsync(id, ct).ConfigureAwait(false) ?? throw new FormatException("Unknown user");
+            var scope = body["approve"] switch
+            {
+                null => null,
+                JsonValue requested when (string?)requested == "requested" => null,
+                JsonArray subset => Scope.Parse(string.Join(' ', subset.Select(x => (string)x!))),
+                _ => throw new FormatException("Invalid approval")
+            };
+            await devices.ApproveAsync(key, user, scope, ct).ConfigureAwait(false);
+        }
         var issuer = seed["issuer"] is { } address ? new Uri((string)address!) : origin;
         var drop = (string?)options["drop_actor"];
         if (drop is not (null or "code" or "token")) throw new FormatException("Invalid drop_actor");
-        var store = new FaultTokens(new MemoryTokenStore<Client, User>(clientService, users, clock, codes), Fault(faults["token_lookup"]), drop == "token");
+        var store = new FaultTokens(new MemoryTokenStore<Client, User>(clientService, users, clock, codes, devices), Fault(faults["token_lookup"]), drop == "token");
         var policy = new DefaultTokenPolicy<Client, User>(clock, options["access_token_lifetime"] is { } access ? TimeSpan.FromSeconds((long)access) : null, options["refresh_token_lifetime"] is { } refresh ? TimeSpan.FromSeconds((long)refresh) : null);
         var resources = options["resource_indicators"]?.AsArray().Select(x => (string)x!).ToHashSet(StringComparer.Ordinal);
         var verifier = (bool?)options["dpop"] == true ? new DpopVerifier(new MemoryDpopReplayStore(clock), clock, (bool?)options["dpop_nonce"] == true ? new Nonces() : null) : null;
@@ -90,6 +113,7 @@ internal sealed partial class ServerControl
             UserClaimsAsync = (user, scope, auth, _) => { profileFailure(); return Task.FromResult(Profile(user, scope, auth)); },
             AuthorizationCode = codesEnabled ? new() { RequirePkce = (bool?)options["require_pkce"] ?? true, AllowRefreshToken = refreshEnabled } : null,
             RefreshToken = refreshEnabled ? new() { ResourceIndicators = resources != null } : null,
+            DeviceCode = deviceEnabled ? new() { AllowRefreshToken = refreshEnabled } : null,
             Password = passwords ? new() { AllowRefreshToken = refreshEnabled } : null,
             ClientCredentials = machines ? new() : null,
             ScopesSupported = seed["scopes"] is JsonArray scopes ? Scope.Parse(string.Join(' ', scopes.Select(n => (string)n!))) : null,
@@ -125,6 +149,8 @@ internal sealed partial class ServerControl
                 AcceptResourceAsync = resources == null ? null : (_, _, resource, _, _, _) => Task.FromResult(resource == null || resources.Contains(resource)),
                 CanIntrospectAsync = (_, _, _) => { policyFailure(); return Task.FromResult(true); },
                 IntrospectionClaimsAsync = (_, _) => { claimFailure(); return Task.FromResult(new JsonObject()); },
+                Devices = devices,
+                VerificationUri = new Uri(issuer.OriginalString.TrimEnd('/') + "/device"),
                 Users = users,
                 Clients = clientService,
                 Tokens = store,
@@ -132,7 +158,7 @@ internal sealed partial class ServerControl
                 Generator = new OpaqueTokenGenerator<Client, User>()
             }
         });
-        return new(Login, clock, server, new(store, new() { Clock = clock, PublicOrigin = origin, ProofVerifier = verifier }), new(store, new() { Clock = clock }));
+        return new(DecideAsync, Login, clock, server, new(store, new() { Clock = clock, PublicOrigin = origin, ProofVerifier = verifier }), new(store, new() { Clock = clock }));
     }
 
     private static ActorClaim? ReadActor(JsonNode? node) => node == null ? null : new((string)node["sub"]!, (string?)node["client_id"] ?? throw new OAuth2Exception(ErrorCode.ServerError), ReadActor(node["act"]));
@@ -164,6 +190,7 @@ internal sealed partial class ServerControl
     {
         app.Lifetime.ApplicationStarted.Register(() => origin = new Uri(app.Urls.Single()));
         app.MapGet("/__resource/bearer-only", EndpointAsync);
+        app.MapPost("/__conformance/device", ControlAsync);
         app.MapPost("/__conformance/login", ControlAsync);
         app.MapPost("/__conformance/reset", ControlAsync);
         app.MapPost("/__conformance/clock", ControlAsync);
@@ -188,6 +215,7 @@ internal sealed partial class ServerControl
             app.MapGet("/jwks", EndpointAsync);
             app.MapMethods("/userinfo", ["GET", "POST"], EndpointAsync);
             app.MapMethods("/authorize", ["GET", "POST"], EndpointAsync);
+            app.MapPost("/device_authorization", EndpointAsync);
             app.MapPost("/revoke", EndpointAsync);
             app.MapPost("/introspect", EndpointAsync);
             app.Map("/token", EndpointAsync);
@@ -208,6 +236,11 @@ internal sealed partial class ServerControl
                 current = Build(body, origin!);
                 context.Response.StatusCode = 204;
                 return;
+            }
+            if (context.Request.Path == "/__conformance/device")
+            {
+                await (current ?? throw new FormatException("Reset first")).Decide(body, ct).ConfigureAwait(false);
+                context.Response.StatusCode = 204; return;
             }
             if (context.Request.Path == "/__conformance/login")
             {
@@ -241,6 +274,7 @@ internal sealed partial class ServerControl
         }
         HttpResponseMessage response;
         if (request.Path == "/authorize") response = await state.Server.HandleAuthorizeRequestAsync(message, ct).ConfigureAwait(false);
+        else if (request.Path == "/device_authorization") response = await state.Server.HandleDeviceAuthorizationRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/end_session") response = await state.Server.HandleEndSessionRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/.well-known/oauth-authorization-server") response = await state.Server.HandleMetadataRequestAsync(message, ct).ConfigureAwait(false);
         else if (request.Path == "/.well-known/openid-configuration") response = await state.Server.HandleOidcMetadataRequestAsync(message, ct).ConfigureAwait(false);

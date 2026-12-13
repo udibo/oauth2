@@ -125,6 +125,9 @@ mapped.set("AuthorizationServerServices","AuthorizationServices<TClient, TUser>"
 mapped.set("EndSessionContext","EndSessionContext<TClient>");
 mapped.set("EndSessionResult","EndSessionResult");
 members.set("EndSessionFn","AuthorizationServerOptions<TClient, TUser>.EndSessionAsync");
+mapped.set("DeviceAuthorizationGrant","DeviceAuthorizationGrant");
+mapped.set("DeviceAuthorizationGrantOptions","DeviceAuthorizationGrant");
+mapped.set("DeviceAuthorizationGrantServices","AuthorizationServices<TClient, TUser>");
 mapped.set("PasswordGrant","PasswordGrant");
 mapped.set("PasswordGrantOptions","PasswordGrant");
 mapped.set("PasswordGrantServices","AuthorizationServices<TClient, TUser>");

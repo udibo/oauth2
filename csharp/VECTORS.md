@@ -7,7 +7,7 @@
 | `../spec/defaults.yaml` | ProtocolCases.DefaultValues |
 | `../spec/endpoints.yaml` | ProtocolCases.EndpointDefinitions |
 | `../spec/errors.yaml` | ProtocolCases.ErrorCatalog |
-| `../spec/exchange.yaml` | Pending #691 |
+| `../spec/exchange.yaml` | ExchangeMatrix.CodeOutcomesAsync |
 | `../spec/expiry.yaml` | ProtocolCases.ExpiryRules |
 | `../spec/identity.yaml` | Pending #691 |
 | `../spec/metadata.yaml` | ProtocolCases.MetadataFields |

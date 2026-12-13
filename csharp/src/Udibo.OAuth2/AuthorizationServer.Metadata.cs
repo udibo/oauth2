@@ -65,11 +65,12 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         Add(ServerEndpoint.Token, urls.Token ?? services.TokenEndpoint);
         Add(ServerEndpoint.Revocation, urls.Revocation);
         Add(ServerEndpoint.Introspection, urls.Introspection);
-        if (urls.DeviceAuthorization != null) Add(ServerEndpoint.DeviceAuthorization, urls.DeviceAuthorization);
+        if (options.DeviceCode != null || urls.DeviceAuthorization != null) Add(ServerEndpoint.DeviceAuthorization, urls.DeviceAuthorization);
         static JsonArray Values(IEnumerable<string> values) => new(values.Select(v => (JsonNode?)v).ToArray());
         var grants = new List<string>();
         bool code = options.AuthorizationCode != null;
         if (code) grants.Add(GrantType.AuthorizationCode.ToString());
+        if (options.DeviceCode != null) grants.Add(GrantType.DeviceCode.ToString());
         if (options.RefreshToken != null) grants.Add(GrantType.RefreshToken.ToString());
         if (options.ClientCredentials != null) grants.Add(GrantType.ClientCredentials.ToString());
         if (options.Password != null) grants.Add(GrantType.Password.ToString());
