@@ -9,16 +9,19 @@ namespace Udibo.OAuth2.Tests;
 public sealed class SignInHooks
 {
     private sealed record User(string Id) : IUser;
-    private sealed class Dependencies : IIdentityUserStore<User>, IAccountLockout, IRateLimiter, ILogger
+    private sealed class Dependencies : IIdentityUserStore<User>, ILegacyCredentialStore, IAccountLockout, IRateLimiter, ILogger
     {
         internal PasswordCredential? Stored;
+        public Task<Secret?> GetLegacyCredentialAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult<Secret?>(new Secret("import"));
+        public Task<bool> UpgradeCredentialAsync(string userId, Secret expected, PasswordCredential replacement, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task ClearLegacyCredentialAsync(string userId, CancellationToken cancellationToken = default) => throw new InvalidOperationException();
         internal LockoutStatus? Reservation = new(1, null);
         internal bool FailWrite, MissWrite, Released;
         internal int Logs;
         public Task<User> CreateAsync(JsonObject profile, PasswordCredential credential, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<User?> FindByIdentifierAsync(string identifier, CancellationToken cancellationToken = default) => Task.FromResult<User?>(new User("abc"));
         public Task<PasswordCredential?> GetCredentialAsync(string userId, CancellationToken cancellationToken = default) => Task.FromResult(Stored);
-        public Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential expected, PasswordCredential replacement, CancellationToken cancellationToken = default)
+        public Task<bool> ReplaceCredentialAsync(string userId, PasswordCredential? expected, PasswordCredential replacement, CancellationToken cancellationToken = default)
         {
             if (FailWrite) throw new IOException();
             Stored = MissWrite ? null : replacement;
@@ -78,5 +81,48 @@ public sealed class SignInHooks
         hooks.MissWrite = true;
         Assert.Null(await service.SignInAsync("abc", password, ct));
         Assert.True(hooks.Logs > 0);
+    }
+
+    private sealed class PausedVerifier : ILegacyPasswordVerifier
+    {
+        public string Id => "paused";
+        internal TaskCompletionSource<bool> Decision { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool CanVerify(Secret encoded) => true;
+        public Task<bool> VerifyAsync(Secret password, Secret encoded, CancellationToken cancellationToken = default)
+        {
+            Started.TrySetResult();
+            return Decision.Task.WaitAsync(cancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task ResetDuringImportAndExhaustedVerifier()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var hooks = new Dependencies();
+        var hasher = new PasswordIdentityService(10);
+        var verifier = new PausedVerifier();
+        IdentityService<User> Create() => new(new()
+        {
+            Users = hooks,
+            Lockout = hooks,
+            Passwords = hasher,
+            LegacyVerifiers = [verifier],
+            FailedSignInFloor = TimeSpan.Zero
+        });
+        var old = new Secret("old password");
+        var attempt = Create().SignInAsync("abc", old, ct);
+        await verifier.Started.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        hooks.Stored = await hasher.HashAsync(new Secret("new password"), ct);
+        verifier.Decision.SetResult(true);
+        Assert.Null(await attempt.ConfigureAwait(true));
+        hooks.Stored = null;
+        hooks.Reservation = new(10, DateTimeOffset.UnixEpoch.AddHours(1), true);
+        verifier = new PausedVerifier();
+        verifier.Decision.SetException(new PasswordNotCheckedException("capacity"));
+        Assert.Null(await Create().SignInAsync("abc", old, ct));
+        Assert.True(hooks.Released);
+        await Assert.ThrowsAsync<PasswordNotCheckedException>(() => LegacyPasswordVerifier.VerifyLegacyPasswordAsync([verifier], old, new Secret("hash"), ct));
     }
 }
