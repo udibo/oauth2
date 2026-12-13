@@ -306,6 +306,11 @@ for(const type of ["SessionData","StoredSessionData","EncryptedCookieSessionStor
 for(const type of ["SessionStore","BoundedSessionStore"]) mapped.set(type,"I"+type);
 members.set("storedSessionData","SessionData.ToStored");
 members.set("restoreSessionData","StoredSessionData.Restore");
+mapped.set("MemorySessionStore","MemorySessionStore");
+for(const type of ["RefreshLease","RefreshLockStore","BackchannelLogoutStore"]) mapped.set(type,"I"+type);
+members.set("matchesLogout","LogoutCriteria.Matches");
+mapped.set("SessionStoreContractOptions","Testing.Contracts.SessionStoreFixture");
+members.set("runSessionStoreContractTests","Testing.Contracts.SessionStoreContracts.Cases");
 const api = readdirSync("src").filter(name => name.startsWith("Udibo.")).flatMap(pkg =>
   ["Shipped", "Unshipped"].flatMap(state =>
     readFileSync("src/" + pkg + "/PublicAPI." + state + ".txt", "utf8").split(/\r?\n/)));

@@ -48,6 +48,12 @@ independent = {
 expected = {(key, None) for key in tags if key != "discovery-cache/loads-not-coalesced-overlapping-callers"}
 expected.update((key, " independent") for key in independent)
 for key in tags:
+    if key.startswith("session-store/"):
+        expected.remove((key, None))
+        if not key.endswith(("/reports-max-age-was-built", "/stops-reading-session-older-than")):
+            expected.add((key, " memory"))
+        if not key.startswith("session-store/withrefreshlock") and not key.endswith("/destroy-removes-session"):
+            expected.add((key, " cookie"))
     if key.startswith("otp-store/"):
         expected.remove((key, None))
         if not key.endswith(("/store-keeping-code-per-pair", "/replaces-pairs-active-code")):

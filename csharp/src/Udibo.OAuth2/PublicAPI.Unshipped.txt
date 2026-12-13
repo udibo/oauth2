@@ -1349,3 +1349,30 @@ override Udibo.OAuth2.SessionData.ToString() -> string!
 static Udibo.OAuth2.SessionData.operator !=(Udibo.OAuth2.SessionData? left, Udibo.OAuth2.SessionData? right) -> bool
 static Udibo.OAuth2.SessionData.operator ==(Udibo.OAuth2.SessionData? left, Udibo.OAuth2.SessionData? right) -> bool
 static Udibo.OAuth2.StoredSessionData.FromJson(System.Text.Json.Nodes.JsonObject! value) -> Udibo.OAuth2.StoredSessionData!
+Udibo.OAuth2.IBackchannelLogoutStore
+Udibo.OAuth2.IBackchannelLogoutStore.DestroyByLogoutAsync(Udibo.OAuth2.LogoutCriteria! criteria, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Udibo.OAuth2.IRefreshLease
+Udibo.OAuth2.IRefreshLease.DestroyAsync(Udibo.OAuth2.Secret! refreshToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>!
+Udibo.OAuth2.IRefreshLease.UpdateAsync(Udibo.OAuth2.SessionData! data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.IRefreshLockStore
+Udibo.OAuth2.IRefreshLockStore.WithRefreshLockAsync<T>(Udibo.OAuth2.Secret! cookieValue, System.Func<Udibo.OAuth2.IRefreshLease!, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! refresh, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
+Udibo.OAuth2.LogoutCriteria
+Udibo.OAuth2.LogoutCriteria.<Clone>$() -> Udibo.OAuth2.LogoutCriteria!
+Udibo.OAuth2.LogoutCriteria.Equals(Udibo.OAuth2.LogoutCriteria? other) -> bool
+Udibo.OAuth2.LogoutCriteria.LogoutCriteria(string? subject = null, string? sid = null) -> void
+Udibo.OAuth2.LogoutCriteria.Matches(Udibo.OAuth2.SessionData! data) -> bool
+Udibo.OAuth2.LogoutCriteria.Sid.get -> string?
+Udibo.OAuth2.LogoutCriteria.Subject.get -> string?
+Udibo.OAuth2.MemorySessionStore
+Udibo.OAuth2.MemorySessionStore.CreateAsync(Udibo.OAuth2.SessionData! data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.MemorySessionStore.DestroyAsync(Udibo.OAuth2.Secret! cookieValue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.MemorySessionStore.DestroyByLogoutAsync(Udibo.OAuth2.LogoutCriteria! criteria, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>!
+Udibo.OAuth2.MemorySessionStore.MemorySessionStore(System.TimeProvider? clock = null, System.TimeSpan? refreshLease = null, System.TimeSpan? refreshLockWait = null) -> void
+Udibo.OAuth2.MemorySessionStore.ReadAsync(Udibo.OAuth2.Secret! cookieValue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.SessionData?>!
+Udibo.OAuth2.MemorySessionStore.UpdateAsync(Udibo.OAuth2.Secret! cookieValue, Udibo.OAuth2.SessionData! data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.MemorySessionStore.WithRefreshLockAsync<T>(Udibo.OAuth2.Secret! cookieValue, System.Func<Udibo.OAuth2.IRefreshLease!, System.Threading.CancellationToken, System.Threading.Tasks.Task<T>!>! refresh, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<T>!
+override Udibo.OAuth2.LogoutCriteria.Equals(object? obj) -> bool
+override Udibo.OAuth2.LogoutCriteria.GetHashCode() -> int
+override Udibo.OAuth2.LogoutCriteria.ToString() -> string!
+static Udibo.OAuth2.LogoutCriteria.operator !=(Udibo.OAuth2.LogoutCriteria? left, Udibo.OAuth2.LogoutCriteria? right) -> bool
+static Udibo.OAuth2.LogoutCriteria.operator ==(Udibo.OAuth2.LogoutCriteria? left, Udibo.OAuth2.LogoutCriteria? right) -> bool
