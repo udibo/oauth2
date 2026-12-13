@@ -1,0 +1,29 @@
+# Test an application
+
+Use a real client with a private issuer in the same process. The
+[sign-in example](../../examples/testing.php) uses Nyholm PSR-7 as the
+factory. Install nyholm/psr7 as a development dependency. Run the example
+with assertions enabled using `php -d zend.assertions=1 examples/testing.php`.
+
+1. Set a ManualClock to the start of the test. Pass it to both the issuer
+   and the client so that advancing time changes both sides of an exchange.
+2. Create a MemoryAuthorizationServer with your registered callback URI, a
+   client and a test user. Give DirectClient the fixture's InProcessIssuer
+   transport. It sends requests only to the configured protocol endpoints.
+3. Pass the login URL to authorize and the resulting Location to callback.
+   Pass approve as false for a denial, or supply an AuthenticationOutcome
+   for a fresh sign-in.
+4. To start a BFF test after sign-in, pass the tokens to BffSessionFixture.
+   Use cookie() for the current cookie value and read() to inspect the
+   session. forceTokenExpiry() returns the replacement cookie for refresh
+   tests. To register a bearer credential with a protected API as well,
+   use BffSessionFixture::authenticated.
+
+## Check your own implementation
+
+Install PHPUnit 12 or 13 in the test project. The
+[policy contract example](../../examples/PolicyTest.php) uses the published
+TokenPolicyContract trait. Run it with `vendor/bin/phpunit examples/PolicyTest.php`.
+Replace the policy constructor with your implementation. For persistent
+storage, use the durable contracts and open a separate connection for each
+worker. Start every test with an empty store.

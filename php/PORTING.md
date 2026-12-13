@@ -444,3 +444,11 @@ and validation. The metadata test evaluates the full condition matrix in
 | Keep React HTTP and Nyholm PSR-7 optional for applications. Install both in the development project for the CLI. | The CLI supplies PSR-17 factories to the same synchronous PSR-15 handler. The core has no dependency on a concrete HTTP implementation. |
 | Only display the bound URL and issuer (rules 14 and 26). Provide IDP_ADMIN_TOKEN explicitly to use admin routes. | A generated admin token stays private even when a CI system captures stdout. |
 | Store browser interactions in one worker with single-use form tokens and HttpOnly cookies. | Returning to the original authorization request never requires trusting a redirect supplied on form submission. |
+
+## Application fixtures
+
+| Decision | Reason |
+| --- | --- |
+| MemoryAuthorizationServer takes a combined PSR-17 factory, a PSR-20 clock, typed seed tuples and named grant switches. | A fixture uses the application types through PHPStan templates. Each test controls its clock and credentials. |
+| InProcessIssuer implements PSR-18 and dispatches to exact PSR-15 endpoint URLs. | DirectClient works unchanged. A browser authorization request requires an explicit call to authorize, where a test chooses its user, sign-in outcome and consent. |
+| BffSessionFixture tracks the current cookie as a Secret (rule 14). | Expiring an access token in a sealed session may replace the cookie. Tests can read the new value without sending it to a logger. |
