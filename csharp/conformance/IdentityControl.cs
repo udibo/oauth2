@@ -13,9 +13,14 @@ internal sealed partial class IdentityControl
         ["lockout.release"] = ["user"],
         ["lockout_store.increment"] = ["user", "at_ms"],
         ["lockout_store.get"] = ["user", "at_ms"],
-        ["lockout_store.size"] = []
+        ["lockout_store.size"] = [],
+        ["rate.check"] = ["key"],
+        ["rate.reset"] = ["key"],
+        ["rate_store.increment"] = ["key", "window_ms", "at_ms"],
+        ["rate_store.size"] = []
     };
-    private static readonly string[] Points = ["lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear"];
+    private static readonly string[] Points = ["lockout_store.get", "lockout_store.increment", "lockout_store.lock", "lockout_store.release", "lockout_store.clear", "rate_store.increment", "rate_store.reset"];
+    private static readonly Dictionary<string, IdentityErrorCode> Errors = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name, StringComparer.Ordinal);
     private State? state;
     private static void Check(JsonObject obj, params string[] allowed)
     {
@@ -34,7 +39,7 @@ internal sealed partial class IdentityControl
         {
             var args = new JsonObject();
             foreach (var item in Operations) args[item.Key] = Names(item.Value);
-            await ReplyAsync(context, 200, new() { ["language"] = "csharp", ["role"] = "identity", ["ops"] = Names(Operations.Keys), ["op_args"] = args, ["fault_points"] = Names(Points), ["error_codes"] = new JsonArray() }).ConfigureAwait(false);
+            await ReplyAsync(context, 200, new() { ["language"] = "csharp", ["role"] = "identity", ["ops"] = Names(Operations.Keys), ["op_args"] = args, ["fault_points"] = Names(Points), ["error_codes"] = Names(Errors.Keys) }).ConfigureAwait(false);
         });
         app.MapMethods("/__conformance/identity/{command}", ["GET", "POST"], HandleAsync);
         app.MapPost("/__conformance/clock", HandleAsync);
@@ -101,7 +106,7 @@ internal sealed partial class IdentityControl
         if (!Operations.TryGetValue(op, out var names)) throw new KeyNotFoundException();
         var args = Settings(item, "args");
         Check(args, names);
-        foreach (var name in names) if (name == "at_ms") _ = Number(args[name]); else _ = Text(args[name]);
+        foreach (var name in names) if (name is "at_ms" or "window_ms") _ = Number(args[name]); else _ = Text(args[name]);
         return new(op, args);
     }
     private sealed class Fault(JsonObject spec)
@@ -111,17 +116,22 @@ internal sealed partial class IdentityControl
         internal int Fired;
         internal readonly AsyncLocal<bool> Active = new();
     }
-    private sealed partial class State : ILockoutStore
+    private sealed partial class State : ILockoutStore, IRateLimitStore
     {
         private readonly ManualClock clock = new(DateTimeOffset.FromUnixTimeMilliseconds(1000000000000));
         private readonly MemoryLockoutStore store;
+        private readonly MemoryRateLimitStore rates = new();
+        private readonly DefaultRateLimiter limiter;
         private readonly DefaultAccountLockout policy;
         private readonly AsyncLocal<JsonArray?> before = new();
         internal Dictionary<string, Fault> Faults { get; private set; } = new();
         internal long Now => clock.GetUtcNow().ToUnixTimeMilliseconds();
         internal State(JsonObject config)
         {
-            Check(config, "lockout", "faults", "password");
+            Check(config, "lockout", "faults", "password", "rate_limit");
+            var rate = Settings(config, "rate_limit");
+            Check(rate, "limit", "window_ms");
+            limiter = new(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms"));
             if (config["password"] != null)
             {
                 var password = Object(config["password"]);
@@ -159,7 +169,8 @@ internal sealed partial class IdentityControl
             foreach (var pair in faults)
             {
                 var spec = Object(pair.Value);
-                Check(spec, "after", "times", "plain", "refuse", "before", "optional");
+                Check(spec, "after", "times", "plain", "refuse", "before", "optional", "error");
+                if (spec.ContainsKey("error") && !Errors.ContainsKey(Text(spec["error"]))) throw new FormatException();
                 if (spec.ContainsKey("refuse") && pair.Key != "lockout_store.lock") throw new FormatException();
                 foreach (var key in new[] { "plain", "refuse", "optional" }) if (spec.ContainsKey(key)) _ = (bool)spec[key]!;
                 if ((int?)spec["after"] < 0 || (int?)spec["times"] <= 0) throw new FormatException();
@@ -198,6 +209,11 @@ internal sealed partial class IdentityControl
                     }
                 }
                 if ((bool?)spec["plain"] == true) throw new IOException();
+                if (spec["error"] is { } name)
+                {
+                    var code = Errors[Text(name)];
+                    throw new IdentityException(code, code == IdentityErrorCode.RateLimited ? TimeSpan.FromSeconds(1) : null);
+                }
                 return (bool?)spec["refuse"] == true;
             }
             finally { fault.Active.Value = false; }
@@ -207,6 +223,12 @@ internal sealed partial class IdentityControl
             var answer = new JsonObject();
             before.Value = new();
             try { answer["ok"] = await ExecuteAsync(call, ct).ConfigureAwait(false); }
+            catch (IdentityException error)
+            {
+                var fields = new JsonObject { ["code"] = error.WireCode, ["status"] = error.Status };
+                if (error.RetryAfter is { } delay) fields["retry_after_ms"] = (long)Math.Ceiling(delay.TotalMilliseconds);
+                answer["error"] = fields;
+            }
             catch (IOException) { answer["error"] = new JsonObject { ["code"] = "unexpected" }; }
             if (!parallel) answer["events"] = new JsonArray();
             answer["before_answers"] = before.Value;
@@ -220,6 +242,14 @@ internal sealed partial class IdentityControl
             var user = (string?)call.Args["user"] ?? "";
             switch (call.Op)
             {
+                case "rate.check":
+                    var decision = await limiter.CheckAsync(Text(call.Args["key"]), ct).ConfigureAwait(false);
+                    return new() { ["allowed"] = decision.Allowed, ["remaining"] = decision.Remaining, ["reset_at_ms"] = decision.ResetAt.ToUnixTimeMilliseconds(), ["retry_after_ms"] = (long)decision.RetryAfter.TotalMilliseconds };
+                case "rate.reset": await limiter.ResetAsync(Text(call.Args["key"]), ct).ConfigureAwait(false); return new();
+                case "rate_store.size": return new() { ["size"] = rates.Count };
+                case "rate_store.increment":
+                    var bucket = await IncrementAsync(Text(call.Args["key"]), TimeSpan.FromMilliseconds(Number(call.Args["window_ms"])), DateTimeOffset.FromUnixTimeMilliseconds(Number(call.Args["at_ms"])), ct).ConfigureAwait(false);
+                    return new() { ["count"] = bucket.Count, ["reset_at_ms"] = bucket.ResetAt.ToUnixTimeMilliseconds() };
                 case "lockout.reserve":
                 case "lockout.status":
                     var status = call.Op == "lockout.status" ? await policy.StatusAsync(user, ct).ConfigureAwait(false) : await policy.ReserveAttemptAsync(user, ct).ConfigureAwait(false);
@@ -236,6 +266,16 @@ internal sealed partial class IdentityControl
                     return record == null ? null : new() { ["failures"] = record.Failures, ["locked_until_ms"] = record.LockedUntil?.ToUnixTimeMilliseconds() };
                 default: throw new KeyNotFoundException();
             }
+        }
+        public async Task<RateLimitCounter> IncrementAsync(string key, TimeSpan window, DateTimeOffset now, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("rate_store.increment", cancellationToken).ConfigureAwait(false);
+            return await rates.IncrementAsync(key, window, now, cancellationToken).ConfigureAwait(false);
+        }
+        public async Task ResetAsync(string key, CancellationToken cancellationToken = default)
+        {
+            await HitAsync("rate_store.reset", cancellationToken).ConfigureAwait(false);
+            await rates.ResetAsync(key, cancellationToken).ConfigureAwait(false);
         }
         public async Task<LockoutRecord?> GetAsync(string userId, DateTimeOffset now, CancellationToken cancellationToken = default)
         {

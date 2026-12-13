@@ -21,7 +21,7 @@ public sealed class RecoveryCodes
     public ImmutableArray<string> Hashes { get; }
 
     /// <summary>Generate independent 80-bit recovery codes.</summary>
-    public static RecoveryCodes Generate(int count = 10)
+    public static RecoveryCodes Generate(int count = IdentityDefaults.RecoveryCodeCount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
         var codes = ImmutableArray.CreateBuilder<Secret>(count);

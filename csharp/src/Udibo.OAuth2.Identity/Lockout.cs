@@ -53,13 +53,13 @@ public sealed class DefaultAccountLockout : IAccountLockout
     private readonly TimeSpan duration;
     private readonly TimeProvider clock;
     /// <summary>Use the same clock across the policy and its storage. TimeSpan.MaxValue locks through the last representable instant.</summary>
-    public DefaultAccountLockout(ILockoutStore store, TimeProvider? clock = null, int maxAttempts = 10, TimeSpan? lockDuration = null)
+    public DefaultAccountLockout(ILockoutStore store, TimeProvider? clock = null, int maxAttempts = IdentityDefaults.LockoutMaxAttempts, TimeSpan? lockDuration = null)
     {
         this.store = store ?? throw new ArgumentNullException(nameof(store));
         this.clock = clock ?? TimeProvider.System;
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxAttempts);
         threshold = maxAttempts;
-        duration = lockDuration ?? TimeSpan.FromMinutes(15);
+        duration = lockDuration ?? TimeSpan.FromMilliseconds(IdentityDefaults.LockoutDurationMs);
         if (duration < TimeSpan.FromMilliseconds(1)) throw new ArgumentOutOfRangeException(nameof(lockDuration));
     }
 
@@ -111,10 +111,10 @@ public sealed class MemoryLockoutStore : ILockoutStore
     private long order;
     private int writes;
     /// <summary>Keep up to ten thousand accounts and expire idle unlocked records after one day by default. Use TimeSpan.MaxValue and int.MaxValue for unbounded storage.</summary>
-    public MemoryLockoutStore(TimeProvider? clock = null, TimeSpan? timeToLive = null, int maxEntries = 10000)
+    public MemoryLockoutStore(TimeProvider? clock = null, TimeSpan? timeToLive = null, int maxEntries = IdentityDefaults.LockoutStoreMaxEntries)
     {
         this.clock = clock ?? TimeProvider.System;
-        ttl = timeToLive ?? TimeSpan.FromDays(1);
+        ttl = timeToLive ?? TimeSpan.FromMilliseconds(IdentityDefaults.LockoutStoreTtlMs);
         if (ttl < TimeSpan.FromMilliseconds(1)) throw new ArgumentOutOfRangeException(nameof(timeToLive));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxEntries);
         capacity = maxEntries;

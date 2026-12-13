@@ -406,3 +406,27 @@ Udibo.OAuth2.Testing.Contracts.LockoutFixture.OtherUserId.get -> string!
 Udibo.OAuth2.Testing.Contracts.LockoutFixture.OtherUserId.init -> void
 Udibo.OAuth2.Testing.Contracts.LockoutFixture.UserId.get -> string!
 Udibo.OAuth2.Testing.Contracts.LockoutFixture.UserId.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitContracts
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.RateLimitFixture!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Cleanup.get -> System.Func<System.Threading.Tasks.Task!>?
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Cleanup.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Clock.get -> System.TimeProvider!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Clock.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Deconstruct(out Udibo.OAuth2.Identity.IRateLimitStore! Store, out System.TimeProvider! Clock, out System.Func<System.Threading.Tasks.Task!>? Cleanup) -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Equals(Udibo.OAuth2.Testing.Contracts.RateLimitFixture? other) -> bool
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Key.get -> string!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Key.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.OtherKey.get -> string!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.OtherKey.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.RateLimitFixture(Udibo.OAuth2.Identity.IRateLimitStore! Store, System.TimeProvider! Clock, System.Func<System.Threading.Tasks.Task!>? Cleanup = null) -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Store.get -> Udibo.OAuth2.Identity.IRateLimitStore!
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Store.init -> void
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Tolerance.get -> System.TimeSpan
+Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Tolerance.init -> void
+override Udibo.OAuth2.Testing.Contracts.RateLimitFixture.Equals(object? obj) -> bool
+override Udibo.OAuth2.Testing.Contracts.RateLimitFixture.GetHashCode() -> int
+override Udibo.OAuth2.Testing.Contracts.RateLimitFixture.ToString() -> string!
+static Udibo.OAuth2.Testing.Contracts.RateLimitContracts.Cases(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.RateLimitFixture!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.RateLimitFixture.operator !=(Udibo.OAuth2.Testing.Contracts.RateLimitFixture? left, Udibo.OAuth2.Testing.Contracts.RateLimitFixture? right) -> bool
+static Udibo.OAuth2.Testing.Contracts.RateLimitFixture.operator ==(Udibo.OAuth2.Testing.Contracts.RateLimitFixture? left, Udibo.OAuth2.Testing.Contracts.RateLimitFixture? right) -> bool

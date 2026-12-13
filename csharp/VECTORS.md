@@ -9,7 +9,7 @@
 | `../spec/errors.yaml` | ProtocolCases.ErrorCatalog |
 | `../spec/exchange.yaml` | ExchangeMatrix.CodeOutcomesAsync |
 | `../spec/expiry.yaml` | ProtocolCases.ExpiryRules |
-| `../spec/identity.yaml` | Pending #691 |
+| `../spec/identity.yaml` | ProtocolCases.IdentityCatalog |
 | `../spec/metadata.yaml` | ProtocolCases.MetadataFields |
 | `../spec/passkeys.yaml` | Pending #691 |
 | `../spec/presence.yaml` | Pending #691 |

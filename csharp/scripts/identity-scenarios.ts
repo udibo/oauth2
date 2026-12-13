@@ -7,10 +7,10 @@ let count = 0;
 for (const file of loadIdentityScenarioFiles()) {
   for (const scenario of file.scenarios) {
     if (![...scenarioOps(scenario)].every(op => supported.has(op))) continue;
-    if (!scenario.id.startsWith("identity.lockout.")) continue;
+    if (!scenario.id.startsWith("identity.lockout.") && !scenario.id.startsWith("identity.rate_limit.")) continue;
     console.log(scenario.id);
     await runIdentityScenario(target,scenario,ops);
     count++;
   }
 }
-if (count < 27) throw Error("Missing lockout coverage: " + count);
+if (count < 39) throw Error("Missing lockout or rate coverage: " + count);

@@ -12,6 +12,35 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ProtocolCases
 {
     [Fact]
+    public void IdentityCatalog()
+    {
+        var defaults = typeof(IdentityDefaults).GetFields(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            .ToDictionary(p => JsonNamingPolicy.SnakeCaseLower.ConvertName(p.Name), p => Convert.ToString(p.GetRawConstantValue(), CultureInfo.InvariantCulture));
+        foreach (var row in Rows("identity.yaml", "defaults").Children)
+        {
+            Assert.True(defaults.Remove(row["name"].ToString(), out var value));
+            Assert.Equal(row["value"].ToString(), value);
+        }
+        Assert.Empty(defaults);
+        var codes = Enum.GetValues<IdentityErrorCode>().ToDictionary(IdentityException.Name);
+        foreach (var row in Rows("identity.yaml", "errors").Children)
+        {
+            var name = row["code"].ToString();
+            Assert.True(codes.Remove(name, out var code));
+            var required = row["retry_after"].ToString() == "required";
+            var error = new IdentityException(code, required ? TimeSpan.FromTicks(1) : null);
+            Assert.Equal(name, error.WireCode);
+            Assert.Equal(name, error.Message);
+            Assert.Equal(row["status"].ToString(), error.Status.ToString(CultureInfo.InvariantCulture));
+            Assert.Equal(required, error.RetryAfter.HasValue);
+            Assert.Throws<ArgumentException>(() => new IdentityException(code, required ? null : TimeSpan.FromSeconds(1)));
+        }
+        Assert.Empty(codes);
+        Assert.Throws<ArgumentOutOfRangeException>(() => IdentityException.Name((IdentityErrorCode)99));
+        Assert.Throws<ArgumentOutOfRangeException>(() => IdentityException.StatusFor((IdentityErrorCode)99));
+    }
+
+    [Fact]
     public void DefaultValues()
     {
         var defaults = typeof(ProtocolDefaults).GetProperties(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)

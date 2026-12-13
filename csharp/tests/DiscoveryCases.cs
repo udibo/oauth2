@@ -19,6 +19,7 @@ public sealed class DiscoveryCases
                 return Task.FromResult(new AuthRequestFixture(new(store), ct => Task.FromResult(new AuthRequestHandle(store.OpenHandle())), clock));
             }, shared)) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id + (shared ? " shared" : " private"));
         }
+        foreach (var test in RateLimitContracts.Cases(_ => Task.FromResult(new RateLimitFixture(new Identity.MemoryRateLimitStore(), new ManualClock(DateTimeOffset.UnixEpoch)) { Tolerance = TimeSpan.Zero }))) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in LockoutContracts.Cases(_ => { var clock = new ManualClock(DateTimeOffset.UnixEpoch); return Task.FromResult(new LockoutFixture(new Identity.MemoryLockoutStore(clock), clock)); })) yield return new TheoryDataRow<ContractCase>(test).WithTestDisplayName(test.Id);
         foreach (var test in DpopReplayContracts.Cases(_ =>
         {
