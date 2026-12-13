@@ -1431,3 +1431,23 @@ Udibo.OAuth2.BffOptions.AuthorizationParameters.init -> void
 Udibo.OAuth2.BffOptions.CsrfValue.get -> string?
 Udibo.OAuth2.BffOptions.CsrfValue.init -> void
 Udibo.OAuth2.BffOptions.ResolveUserAsync.get -> System.Func<Udibo.OAuth2.TokenBundle!, System.Text.Json.Nodes.JsonObject?, System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject?>!>?
+Udibo.OAuth2.BffBackchannelOptions
+Udibo.OAuth2.BffBackchannelOptions.<Clone>$() -> Udibo.OAuth2.BffBackchannelOptions!
+Udibo.OAuth2.BffBackchannelOptions.BffBackchannelOptions() -> void
+Udibo.OAuth2.BffBackchannelOptions.Equals(Udibo.OAuth2.BffBackchannelOptions? other) -> bool
+Udibo.OAuth2.BffBackchannelOptions.MaxBodyBytes.get -> int
+Udibo.OAuth2.BffBackchannelOptions.MaxBodyBytes.init -> void
+Udibo.OAuth2.BffBackchannelOptions.ReplayStore.get -> Udibo.OAuth2.IDpopReplayStore!
+Udibo.OAuth2.BffBackchannelOptions.ReplayStore.init -> void
+Udibo.OAuth2.BffOptions.BackchannelLogout.get -> Udibo.OAuth2.BffBackchannelOptions?
+Udibo.OAuth2.BffOptions.BackchannelLogout.init -> void
+Udibo.OAuth2.BffOptions.RpInitiatedLogout.get -> bool
+Udibo.OAuth2.BffOptions.RpInitiatedLogout.init -> void
+override Udibo.OAuth2.BffBackchannelOptions.Equals(object? obj) -> bool
+override Udibo.OAuth2.BffBackchannelOptions.GetHashCode() -> int
+override Udibo.OAuth2.BffBackchannelOptions.ToString() -> string!
+static Udibo.OAuth2.BffBackchannelOptions.operator !=(Udibo.OAuth2.BffBackchannelOptions? left, Udibo.OAuth2.BffBackchannelOptions? right) -> bool
+static Udibo.OAuth2.BffBackchannelOptions.operator ==(Udibo.OAuth2.BffBackchannelOptions? left, Udibo.OAuth2.BffBackchannelOptions? right) -> bool
+Udibo.OAuth2.BffBackchannelOptions.VerifyAsync.get -> System.Func<Udibo.OAuth2.Secret!, System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.LogoutTokenSubject?>!>?
+Udibo.OAuth2.BffBackchannelOptions.VerifyAsync.init -> void
+Udibo.OAuth2.LogoutTokenSubject.LogoutTokenSubject(string? sub, string? sid, string! jti, System.DateTimeOffset expiresAt) -> void

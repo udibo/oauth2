@@ -44,4 +44,34 @@ public sealed class BffConfiguration
         Assert.True(session.Matches(replica.Recorded(parts, ["first", "second"])!));
         Assert.Null(replica.Recorded(parts, ["other"]));
     }
+
+    private sealed class CancelOnSpend(CancellationTokenSource source) : IDpopReplayStore
+    {
+        public async Task<bool> SpendAsync(string key, DateTimeOffset expiresAt, CancellationToken cancellationToken = default)
+        {
+            await source.CancelAsync().ConfigureAwait(false);
+            return true;
+        }
+    }
+
+    [Fact]
+    public async Task CompleteLogoutAfterReplayCommitAsync()
+    {
+        using var source = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var sessions = new MemorySessionStore(TimeProvider.System);
+        var now = TimeProvider.System.GetUtcNow();
+        var cookie = await sessions.CreateAsync(new(new(new("access"), TokenScheme.Bearer), now) { Subject = "account" }, source.Token);
+        var receiver = new BffBackchannelOptions
+        {
+            ReplayStore = new CancelOnSpend(source),
+            VerifyAsync = (_, _) => Task.FromResult<LogoutTokenSubject?>(new("account", null, "identifier", now.AddMinutes(1)))
+        };
+        var bff = new Bff(Valid with { Sessions = sessions, BackchannelLogout = receiver });
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(Valid.Origin, "/auth/backchannel"))
+        {
+            Content = new FormUrlEncodedContent([new("logout_token", "provider")])
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => bff.HandleAsync(request, source.Token));
+        Assert.Null(await sessions.ReadAsync(cookie, TestContext.Current.CancellationToken));
+    }
 }
