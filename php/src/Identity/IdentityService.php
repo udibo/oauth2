@@ -59,7 +59,7 @@ final readonly class IdentityService
     }
     /**
      * Apply the password policy and register a new account.
-     * @param array<string,mixed> $profile
+     * @param array<array-key,mixed> $profile
      * @return TUser
      */
     public function signUp(array $profile, #[\SensitiveParameter] Secret $password): IdentityUserInterface

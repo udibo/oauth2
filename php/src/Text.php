@@ -58,7 +58,11 @@ final class Text
     {
         // Skip valid scalar sequences. Replace a truncated valid prefix as a unit,
         // but a disallowed second byte starts its own maximal subpart.
-        $bytes = urldecode($part);
+        return self::utf8(urldecode($part));
+    }
+    /** @internal Decode UTF-8 with replacement for invalid bytes. */
+    public static function utf8(#[\SensitiveParameter] string $bytes): string
+    {
         if (mb_check_encoding($bytes, 'UTF-8')) {
             return $bytes;
         }

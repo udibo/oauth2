@@ -363,3 +363,11 @@ and validation. The metadata test evaluates the full condition matrix in
 | Totp::generate returns GeneratedTotpSecret with raw and Base32 Secret fields (rule 14). | Use the raw key for calculations and the encoded form for authenticator setup. Never log the provisioning URI. |
 | MfaService::verify returns MfaVerified or MfaVerifyFailureReason. | Only an explicit instanceof MfaVerified check permits sign-in. A replay carries its own audit reason. Enrollment confirmation and verification use the same budget. |
 | Use a shared limiter and MfaStoreInterface when workers change. | A fresh process must observe both the attempts spent and the latest accepted TOTP time step. The service records a claim before returning success. |
+
+## Identity HTTP integration
+
+| PHP decision | Reason |
+| --- | --- |
+| IdentityRoutes implements PSR-15 middleware and accepts PSR-17 factories. | Applications own session creation and the next handler. Read seekable bodies from the start and preserve raw form keys and repeated values. |
+| Supply CAPTCHA proofs and passwords as Secret (rule 14). | The validator sends only a five-character SHA-1 prefix. Provider failures use sanitized diagnostics. |
+| CaptchaOutcome::verify and BreachedPasswordValidator default to failOpen true during provider outages. | This matches TypeScript. Set failOpen to false on each to refuse requests during outages. Missing CAPTCHA proof always fails with a configured provider. |
