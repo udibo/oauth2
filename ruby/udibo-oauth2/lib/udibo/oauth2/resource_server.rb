@@ -4,6 +4,11 @@ module Udibo
   module OAuth2
     # Authenticate an HTTP request before invoking the protected application.
     class ResourceServer
+      # Capture the access token from a complete Bearer authorization field.
+      BEARER_TOKEN = %r{\A *[Bb][Ee][Aa][Rr][Ee][Rr] +([A-Za-z0-9._~+/-]+=*) *\z}
+      # Capture the access token from a complete DPoP authorization field.
+      DPOP_TOKEN = %r{\A *[Dd][Pp][Oo][Pp] +([A-Za-z0-9._~+/-]+=*) *\z}
+
       # Supply a token reader and optional proof verifier for sender-constrained tokens.
       # @example
       #   reader = Object.new
@@ -91,11 +96,13 @@ module Udibo
         headers = request.values("authorization")
         raise Error.new(code: "invalid_request") if headers.length > 1
 
-        match = %r{\A(Bearer|DPoP) +([a-z0-9._~+/-]+=*)\z}i.match(headers.first.to_s)
-        if match
-          return ["Bearer", match[2]] if match[1].to_s.casecmp?("Bearer")
-          return ["DPoP", match[2]] if @dpop
-        end
+        header = headers.first.to_s
+        bearer = BEARER_TOKEN.match(header)
+        return ["Bearer", bearer[1]] if bearer
+
+        proof = DPOP_TOKEN.match(header) if @dpop
+        return ["DPoP", proof[1]] if proof
+
         if request.method == "POST" && request.body.bytesize <= @limit &&
            request.header("content-type").to_s.start_with?("application/x-www-form-urlencoded")
           return ["Bearer", HttpBoundary.form(request, @limit)["access_token"]]

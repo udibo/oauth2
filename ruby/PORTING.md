@@ -401,3 +401,11 @@ used. A repeated client ID alongside Basic must agree. Reject combinations
 of Basic, body secret and assertion authentication before calling the
 client service. An empty password cannot count as proof and follows the
 public-client path with no secret.
+
+### Local authorization server transport
+
+Use AuthorizationServer#local_transport to connect a client to an
+in-process issuer without a loopback socket. It checks the configured
+absolute endpoint and method, excludes browser interactions and limits
+response bytes. In-process service callbacks own their deadlines. The
+transport never contacts another origin or interrupts a running callback.

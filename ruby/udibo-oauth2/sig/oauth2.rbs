@@ -68,6 +68,7 @@ module Udibo::OAuth2
     TOKEN_EXCHANGE: GrantType
     KNOWN: Hash[String, GrantType]
     @value: String
+    def self.valid?: (untyped) -> bool
     def self.parse: (String) -> GrantType
     def initialize: (String) -> void
     def to_s: () -> String

@@ -4,6 +4,52 @@ module Udibo
   module OAuth2
     # Dispatch OAuth 2.0 requests against application-owned services.
     class AuthorizationServer
+      # Built-in grant types in discovery order. Extension grants follow them.
+      BUILT_IN_GRANT_TYPES = PROTOCOL.fetch("grant_order")
+
+      # Absolute endpoint URLs, keyed by the shared endpoint names.
+      # @example
+      #   server = Udibo::OAuth2::Testing::MemoryAuthorizationServer.new.server
+      #   server.endpoints.fetch("token")
+      attr_reader :endpoints
+
+      # Call machine endpoints in process. Only the configured issuer and
+      # exact endpoint paths are accepted. Drive browser navigation separately.
+      # Synchronous service calls must implement their own deadlines.
+      # @example
+      #   server = Udibo::OAuth2::Testing::MemoryAuthorizationServer.new.server
+      #   url = server.endpoints.fetch("metadata")
+      #   server.local_transport.call(Udibo::OAuth2::Request.new(method: "GET", url: url))
+      def local_transport
+        LocalTransport.new(self)
+      end
+
+      # Internal transport for calls to a single configured issuer.
+      class LocalTransport
+        def initialize(server)
+          @server = server
+          @targets = server.endpoints.except("authorization", "endSession").invert.freeze
+        end
+
+        def call(request, timeout: 10, max_bytes: 65_536)
+          unless timeout.is_a?(Numeric) && timeout.finite? && timeout.positive? &&
+                 max_bytes.is_a?(Integer) && max_bytes.positive?
+            raise ArgumentError, "invalid HTTP limits"
+          end
+
+          name = @targets[request.url.partition("?").first]
+          unless name && !request.url.include?("#") && ENDPOINTS.fetch(name).fetch("methods").include?(request.method)
+            raise TransportError, "not a local machine endpoint"
+          end
+
+          response = @server.call(request)
+          raise ResponseTooLarge, "response exceeds limit" if response.body.bytesize > max_bytes
+
+          response
+        end
+      end
+      private_constant :LocalTransport
+
       # Resolve enabled grants and their store operations once, before accepting traffic.
       # @example
       #   kit = Udibo::OAuth2::Testing
@@ -27,6 +73,9 @@ module Udibo
         end
 
         @issuer = issuer.dup.freeze
+        @endpoints = ENDPOINTS.transform_values do |entry|
+          (@issuer.delete_suffix("/") + entry.fetch("path")).freeze
+        end.freeze
         @base_path = uri.path.to_s.delete_suffix("/").freeze
         @realm = HttpBoundary.realm(realm).freeze
         @clients = clients
@@ -87,7 +136,7 @@ module Udibo
         @claims_supported = claims_supported&.map { |item| item.dup.freeze }&.freeze
         @acr_values = acr_values&.map { |item| item.dup.freeze }&.freeze
         extra_grants.each_key do |grant|
-          raise ArgumentError, "reserved grant" if PROTOCOL.fetch("grant_order").include?(grant)
+          raise ArgumentError, "reserved grant" if BUILT_IN_GRANT_TYPES.include?(grant)
 
           GrantType.parse(grant)
           @grants << grant.dup.freeze
@@ -209,9 +258,9 @@ module Udibo
                    "response_types_supported" => responses, "code_challenge_methods_supported" => ["S256"],
                    "prompt_values_supported" => AuthenticationRequest::PROMPTS,
                    "id_token_signing_alg_values_supported" => @keys&.signing_algorithms || [] }
-        ENDPOINTS.each_value do |entry|
+        ENDPOINTS.each do |name, entry|
           field = entry["metadata_field"]
-          values[field] = @issuer.delete_suffix("/") + entry.fetch("path") if field
+          values[field] = @endpoints.fetch(name) if field
         end
         # @type var document: parameters
         document = {}
