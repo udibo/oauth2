@@ -12,6 +12,44 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ProtocolCases
 {
     [Fact]
+    public void BrowserDefaults()
+    {
+        var options = new BffOptions
+        {
+            Origin = new("https://app.example"),
+            Issuer = new("https://issuer.example"),
+            ClientId = "app",
+            Sessions = new MemorySessionStore(),
+            Pending = new MemoryAuthRequestStorage(shared: true)
+        };
+        var bff = new Bff(options);
+        var expected = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["login_path"] = bff.Paths.Login,
+            ["callback_path"] = bff.Paths.Callback,
+            ["session_path"] = bff.Paths.Session,
+            ["logout_path"] = bff.Paths.Logout,
+            ["backchannel_path"] = bff.Paths.Backchannel,
+            ["session_cookie"] = options.Cookie.Resolve("oauth2_session"),
+            ["login_state_cookie"] = options.Cookie.Resolve("oauth2_login_state"),
+            ["session_cookie_same_site"] = options.Cookie.SameSite.ToString(),
+            ["login_state_cookie_same_site"] = options.Cookie.SameSite.ToString(),
+            ["csrf_enabled"] = options.CsrfEnabled ? "true" : "false",
+            ["csrf_header"] = options.CsrfHeader,
+            ["rp_initiated_logout"] = options.RpInitiatedLogout ? "true" : "false",
+            ["backchannel_logout"] = bff.BackchannelEnabled ? "true" : "false"
+        };
+        foreach (var row in Rows("bff.yaml", "defaults").Children)
+        {
+            Assert.True(expected.Remove(row["name"].ToString(), out var actual));
+            Assert.Equal(row["value"].ToString(), actual);
+        }
+        Assert.Empty(expected);
+        Assert.Null(bff.ProxyPrefix);
+        Assert.Throws<ArgumentException>(() => new Bff(options with { Paths = new() { Login = "/auth/session" } }));
+        Assert.Throws<ArgumentException>(() => new Bff(options with { Proxy = new() { Prefix = "/auth", Upstream = options.Origin } }));
+    }
+    [Fact]
     public async Task PasskeyPolicy()
     {
         var ct = TestContext.Current.CancellationToken;

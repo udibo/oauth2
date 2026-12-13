@@ -14,6 +14,7 @@ for (int i = 0; i < args.Length; i++)
     {
         case "--resource-issuer": resourceIssuer = new Uri(args[++i]); break;
         case "--exit-with-stdin": exitWithInput = true; break;
+        case "--bff-aspnet": bff = adapter = true; break;
         case "--bff": bff = true; break;
         case "--identity": identity = true; break;
         case "--aspnet": serverMode = adapter = true; break;
@@ -30,12 +31,12 @@ using var handler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCooki
 using var http = new HttpClient(handler, false) { Timeout = Timeout.InfiniteTimeSpan };
 var resources = resourceIssuer == null ? null : new ResourceInterop(builder, resourceIssuer, http);
 var serverControl = new ServerControl();
-if (adapter) ServerControl.RegisterAdapter(builder.Services);
+if (adapter && serverMode) ServerControl.RegisterAdapter(builder.Services);
 var app = builder.Build();
 await using var lifetime = app.ConfigureAwait(false);
 resources?.Map(app);
 using var control = new ClientControl(http);
-if (bff) new BffControl().Map(app);
+if (bff) new BffControl().Map(app, adapter);
 else if (identity) new IdentityControl().Map(app);
 else if (serverMode) serverControl.Map(app, adapter);
 else app.MapPost("/__conformance/clock", control.HandleAsync);

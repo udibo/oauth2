@@ -13,6 +13,7 @@ trap cleanup EXIT
 start() {
   local name=$1
   shift
+  : >"$reports/$name.log"
   "$@" >"$reports/$name.log" 2>&1 &
   pids+=("$!")
 }
@@ -26,6 +27,8 @@ address() {
   cat "$reports/$1.log" >&2
   return 1
 }
+start bff-core dotnet "$harness" --bff
+start bff-aspnet dotnet "$harness" --bff-aspnet
 start identity dotnet "$harness" --identity
 start core dotnet "$harness" --server
 start aspnet dotnet "$harness" --aspnet
@@ -36,6 +39,7 @@ ts=$(address typescript)
 cd ../conformance/runner
 node src/cli.ts --lang csharp --identity-target "$(address identity)" --junit "$reports/identity.xml"
 for mode in core aspnet; do
+  node src/cli.ts --lang csharp --bff-target "$(address "bff-$mode")" --junit "$reports/bff-$mode.xml"
   server=$(address "$mode")
   node src/cli.ts --lang csharp --target "$server" --junit "$reports/$mode.xml"
   node src/cli.ts --lang csharp --target "$server" --client-target "$ts" --junit "$reports/$mode-typescript.xml"

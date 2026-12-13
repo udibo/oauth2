@@ -41,7 +41,7 @@ public sealed partial class Bff
             proxy.ForwardHeaders == null || proxy.ForwardHeaders.Any(string.IsNullOrWhiteSpace) ||
             proxy.MaxRotatedCookies <= 0 || proxy.RotatedCookieGrace < TimeSpan.Zero ||
             options.Sessions is not (IRefreshLockStore or EncryptedCookieSessionStore) ||
-            proxy.Prefix == null || proxy.Prefix == "/auth" || proxy.Prefix.StartsWith("/auth/", StringComparison.Ordinal) ||
+            proxy.Prefix == null || proxy.Prefix.Contains("//", StringComparison.Ordinal) ||
             !Safe(proxy.Prefix) || proxy.Prefix.EndsWith('/') || proxy.Prefix.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_' or '/')) ||
             proxy.RefreshSkew < TimeSpan.Zero || proxy.Timeout <= TimeSpan.Zero || proxy.Timeout.TotalMilliseconds > uint.MaxValue - 1)
             throw new ArgumentException("Invalid proxy endpoint, mount or deadline.", nameof(proxy));
@@ -141,7 +141,7 @@ public sealed partial class Bff
             if (rotated) entry = await RotateAsync(entry, ct).ConfigureAwait(false);
             if (entry == null) return SignedOut();
             response = await ForwardAsync(request, proxy, address, entry, ct).ConfigureAwait(false);
-            if (proxy.RetryOnUnauthorized && request.Content == null && entry.Data.RefreshToken is not null &&
+            if (proxy.RetryOnUnauthorized && (request.Content == null || request.Content.Headers.ContentLength == 0) && entry.Data.RefreshToken is not null &&
                 response.StatusCode == HttpStatusCode.Unauthorized && response.Headers.TryGetValues("WWW-Authenticate", out var challenges) &&
                 challenges.Any(c => DirectClient.Challenge(c, "Bearer", "invalid_token")))
             {

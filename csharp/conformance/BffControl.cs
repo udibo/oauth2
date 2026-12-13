@@ -1,3 +1,4 @@
+using Udibo.OAuth2.AspNetCore;
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -98,7 +99,7 @@ internal sealed class BffControl
             ResolveUserAsync = resolver == null ? null : (_, _, _) => Task.FromResult<JsonObject?>(resolver.DeepClone().AsObject())
         });
     }
-    internal void Map(WebApplication app)
+    internal void Map(WebApplication app, bool adapter = false)
     {
         app.Lifetime.ApplicationStopped.Register(Reset);
         app.MapGet("/__conformance/info", () => Results.Text("""{"language":"csharp","role":"bff"}""", "application/json"));
@@ -127,6 +128,11 @@ internal sealed class BffControl
         app.MapFallback("/{**path}", async context =>
         {
             if (bff == null) { context.Response.StatusCode = 503; await context.Response.WriteAsync("""{"error":"not_seeded"}""", context.RequestAborted).ConfigureAwait(false); return; }
+            if (adapter)
+            {
+                await bff.HandleBffAsync(context, context.RequestAborted).ConfigureAwait(false);
+                return;
+            }
             var incoming = context.Request;
             var raw = context.Features.Get<IHttpRequestFeature>()!.RawTarget;
             using var request = new HttpRequestMessage(HttpMethod.Parse(incoming.Method), new Uri(app.Urls.Single().TrimEnd('/') + raw));

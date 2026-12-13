@@ -2335,7 +2335,7 @@ jobs:
           bash scripts/server-cross.sh
 
   csharp-client:
-    name: Run C# server, client, identity, resource and cross-language suites
+    name: Run C# server, client, identity, resource, BFF and cross-language suites
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -2369,7 +2369,7 @@ jobs:
         if: always()
         working-directory: conformance/runner
         run: |
-          for suite in client cross identity core core-typescript core-csharp aspnet aspnet-typescript aspnet-csharp; do
+          for suite in client cross identity core core-typescript core-csharp aspnet aspnet-typescript aspnet-csharp bff-core bff-aspnet; do
             report="$RUNNER_TEMP/csharp-client/$suite.xml"
             if test -f "$report"; then
               node src/summary.ts "$report" "csharp-$suite" >> "$GITHUB_STEP_SUMMARY"

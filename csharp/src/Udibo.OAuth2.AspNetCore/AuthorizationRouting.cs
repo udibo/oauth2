@@ -57,13 +57,18 @@ public static class AuthorizationRouting
         return group;
     }
 
-    internal static async Task DispatchAsync(HttpContext context, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle)
+    internal static async Task DispatchAsync(HttpContext context, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handle,
+        Uri? rawAddress = null, CancellationToken cancellationToken = default)
     {
-        var ct = context.RequestAborted;
+        var ct = rawAddress == null ? context.RequestAborted : cancellationToken;
         var incoming = context.Request;
-        using var request = new HttpRequestMessage(HttpMethod.Parse(incoming.Method), new Uri(incoming.GetEncodedUrl()));
-        if (HttpMethods.IsPost(incoming.Method))
+        using var request = new HttpRequestMessage(HttpMethod.Parse(incoming.Method), rawAddress ?? new Uri(incoming.GetEncodedUrl()));
+        if (rawAddress == null ? HttpMethods.IsPost(incoming.Method) :
+            context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody ??
+            (incoming.ContentLength > 0 || incoming.Headers.ContainsKey("Transfer-Encoding")))
             request.Content = new BorrowedBody(incoming.Body);
+        else if (rawAddress != null && (incoming.Headers.ContainsKey("Content-Type") || incoming.Headers.ContainsKey("Content-Language")))
+            request.Content = new ByteArrayContent([]);
         foreach (var header in incoming.Headers)
         {
             if (!request.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray()))

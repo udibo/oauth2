@@ -23,3 +23,11 @@ Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>.Routes.get -> Udibo.OAuth2
 Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>.Routes.set -> void
 static Udibo.OAuth2.AspNetCore.IdentityRouting.AddUdiboOAuth2Identity<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Udibo.OAuth2.Identity.IdentityRoutes<TUser!>! routes) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
 static Udibo.OAuth2.AspNetCore.IdentityRouting.MapUdiboOAuth2Identity<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+Udibo.OAuth2.AspNetCore.BffRouting
+Udibo.OAuth2.AspNetCore.BffRoutingOptions
+Udibo.OAuth2.AspNetCore.BffRoutingOptions.Backend.get -> Udibo.OAuth2.Bff?
+Udibo.OAuth2.AspNetCore.BffRoutingOptions.Backend.set -> void
+Udibo.OAuth2.AspNetCore.BffRoutingOptions.BffRoutingOptions() -> void
+static Udibo.OAuth2.AspNetCore.BffRouting.AddUdiboOAuth2Bff(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Udibo.OAuth2.Bff! backend) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Udibo.OAuth2.AspNetCore.BffRouting.HandleBffAsync(this Udibo.OAuth2.Bff! backend, Microsoft.AspNetCore.Http.HttpContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Udibo.OAuth2.AspNetCore.BffRouting.MapUdiboOAuth2Bff(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!

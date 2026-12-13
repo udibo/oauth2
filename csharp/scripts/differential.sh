@@ -4,6 +4,8 @@ set -euo pipefail
 dir=${1:-$(mktemp -d)}
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
+: >"$dir/csharp.log"
+: >"$dir/typescript.log"
 dotnet conformance/bin/Release/net10.0/Udibo.OAuth2.Conformance.dll --server >"$dir/csharp.log" 2>&1 &
 cs=$!
 (cd ../typescript && exec node conformance/harness.ts) >"$dir/typescript.log" 2>&1 &
