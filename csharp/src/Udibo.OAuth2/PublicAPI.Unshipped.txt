@@ -1304,3 +1304,48 @@ override Udibo.OAuth2.BffCookieOptions.GetHashCode() -> int
 override Udibo.OAuth2.BffCookieOptions.ToString() -> string!
 static Udibo.OAuth2.BffCookieOptions.operator !=(Udibo.OAuth2.BffCookieOptions? left, Udibo.OAuth2.BffCookieOptions? right) -> bool
 static Udibo.OAuth2.BffCookieOptions.operator ==(Udibo.OAuth2.BffCookieOptions? left, Udibo.OAuth2.BffCookieOptions? right) -> bool
+Udibo.OAuth2.EncryptedCookieSessionStore
+Udibo.OAuth2.EncryptedCookieSessionStore.CreateAsync(Udibo.OAuth2.SessionData! data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.EncryptedCookieSessionStore.DestroyAsync(Udibo.OAuth2.Secret! cookieValue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.EncryptedCookieSessionStore.Dispose() -> void
+Udibo.OAuth2.EncryptedCookieSessionStore.EncryptedCookieSessionStore(Udibo.OAuth2.Secret! secret, string? keyContext = null, System.Collections.Generic.IEnumerable<Udibo.OAuth2.Secret!>? previousSecrets = null, System.TimeProvider? clock = null, System.TimeSpan? maxAge = null) -> void
+Udibo.OAuth2.EncryptedCookieSessionStore.MaxAge.get -> System.TimeSpan
+Udibo.OAuth2.EncryptedCookieSessionStore.ReadAsync(Udibo.OAuth2.Secret! cookieValue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.SessionData?>!
+Udibo.OAuth2.EncryptedCookieSessionStore.UpdateAsync(Udibo.OAuth2.Secret! cookieValue, Udibo.OAuth2.SessionData! data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.IBoundedSessionStore
+Udibo.OAuth2.IBoundedSessionStore.MaxAge.get -> System.TimeSpan
+Udibo.OAuth2.ISessionStore
+Udibo.OAuth2.ISessionStore.CreateAsync(Udibo.OAuth2.SessionData! data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.ISessionStore.DestroyAsync(Udibo.OAuth2.Secret! cookieValue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.ISessionStore.ReadAsync(Udibo.OAuth2.Secret! cookieValue, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.SessionData?>!
+Udibo.OAuth2.ISessionStore.UpdateAsync(Udibo.OAuth2.Secret! cookieValue, Udibo.OAuth2.SessionData! data, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Secret!>!
+Udibo.OAuth2.SessionData
+Udibo.OAuth2.SessionData.<Clone>$() -> Udibo.OAuth2.SessionData!
+Udibo.OAuth2.SessionData.CreatedAt.get -> System.DateTimeOffset
+Udibo.OAuth2.SessionData.CreatedAt.init -> void
+Udibo.OAuth2.SessionData.Equals(Udibo.OAuth2.SessionData? other) -> bool
+Udibo.OAuth2.SessionData.Issuer.get -> string?
+Udibo.OAuth2.SessionData.Issuer.init -> void
+Udibo.OAuth2.SessionData.RefreshToken.get -> Udibo.OAuth2.Secret?
+Udibo.OAuth2.SessionData.RefreshToken.init -> void
+Udibo.OAuth2.SessionData.SessionData(Udibo.OAuth2.TokenBundle! tokens, System.DateTimeOffset now) -> void
+Udibo.OAuth2.SessionData.Sid.get -> string?
+Udibo.OAuth2.SessionData.Sid.init -> void
+Udibo.OAuth2.SessionData.Subject.get -> string?
+Udibo.OAuth2.SessionData.Subject.init -> void
+Udibo.OAuth2.SessionData.ToStored() -> Udibo.OAuth2.StoredSessionData!
+Udibo.OAuth2.SessionData.Tokens.get -> Udibo.OAuth2.TokenBundle!
+Udibo.OAuth2.SessionData.Tokens.init -> void
+Udibo.OAuth2.SessionData.UpdatedAt.get -> System.DateTimeOffset
+Udibo.OAuth2.SessionData.UpdatedAt.init -> void
+Udibo.OAuth2.SessionData.User.get -> System.Text.Json.Nodes.JsonObject?
+Udibo.OAuth2.SessionData.User.init -> void
+Udibo.OAuth2.StoredSessionData
+Udibo.OAuth2.StoredSessionData.ExposeJson() -> System.Text.Json.Nodes.JsonObject!
+Udibo.OAuth2.StoredSessionData.Restore() -> Udibo.OAuth2.SessionData!
+override Udibo.OAuth2.SessionData.Equals(object? obj) -> bool
+override Udibo.OAuth2.SessionData.GetHashCode() -> int
+override Udibo.OAuth2.SessionData.ToString() -> string!
+static Udibo.OAuth2.SessionData.operator !=(Udibo.OAuth2.SessionData? left, Udibo.OAuth2.SessionData? right) -> bool
+static Udibo.OAuth2.SessionData.operator ==(Udibo.OAuth2.SessionData? left, Udibo.OAuth2.SessionData? right) -> bool
+static Udibo.OAuth2.StoredSessionData.FromJson(System.Text.Json.Nodes.JsonObject! value) -> Udibo.OAuth2.StoredSessionData!
