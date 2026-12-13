@@ -1,0 +1,67 @@
+module Udibo::OAuth2
+  class Token
+    attr_reader claims: Hash[String,untyped]?
+    attr_reader access_token: Secret
+    attr_reader client: _Client
+    attr_reader user: _User?
+    attr_reader access_token_expires_at: Time?
+    attr_reader scope: Scope?
+    attr_reader resource: String?
+    attr_reader actor: Hash[String, untyped]?
+    attr_reader confirmation: Hash[String, untyped]?
+    attr_reader authentication_context: Hash[String, untyped]?
+    attr_reader exchanged_from: String?
+    attr_reader code: Secret?
+    attr_reader code_verifier_hash: String?
+    def initialize: (access_token: Secret, ?claims: Hash[String,untyped]?, client: _Client, ?user: _User?, ?access_token_expires_at: Time?, ?scope: Scope?, ?resource: String?, ?actor: Hash[String, untyped]?, ?confirmation: Hash[String, untyped]?, ?authentication_context: Hash[String, untyped]?, ?exchanged_from: String?, ?code: Secret?, ?code_verifier_hash: String?) -> void
+  end
+  class RefreshToken < Token
+    attr_reader refresh_token: Secret
+    attr_reader refresh_token_expires_at: Time?
+    attr_reader family_id: String?
+    attr_reader family_created_at: Time?
+    attr_reader rotated_at: Time?
+    def initialize: (refresh_token: Secret, ?refresh_token_expires_at: Time?, ?family_id: String?, ?family_created_at: Time?, ?rotated_at: Time?, access_token: Secret, ?claims: Hash[String,untyped]?, client: _Client, ?user: _User?, ?access_token_expires_at: Time?, ?scope: Scope?, ?resource: String?, ?actor: Hash[String, untyped]?, ?confirmation: Hash[String, untyped]?, ?authentication_context: Hash[String, untyped]?, ?exchanged_from: String?, ?code: Secret?, ?code_verifier_hash: String?) -> void
+  end
+  module TokenReader
+  end
+  module TokenStore
+  end
+  module RefreshTokenStore
+  end
+  module AuthorizationCodeTokenStore
+  end
+  module DeviceCodeTokenStore
+  end
+  class CodeExchange
+    attr_reader outcome: :exchanged | :claimed | :refused
+    attr_reader token: Token?
+    attr_reader error: StandardError?
+    def initialize: (:exchanged | :claimed | :refused, ?token: Token?, ?error: StandardError?) -> void
+  end
+  interface _TokenReader
+    def get_token: (String) -> Token?
+  end
+  interface _TokenStore
+    include _TokenReader
+    def save: (Token) -> Token
+    def revoke: (String, ?token_type: :access_token | :refresh_token) -> bool
+    def revoke_by_user: (String) -> bool
+  end
+  interface _RefreshTokenStore
+    def save_refresh_token: (RefreshToken) -> RefreshToken
+    def get_refresh_token: (String) -> RefreshToken?
+    def get_revoked_refresh_token: (String) -> RefreshToken?
+    def rotate: (RefreshToken, RefreshToken) -> RefreshToken?
+    def revoke_family: (String) -> bool
+    def live_refresh_token?: (String) -> bool
+    def within_replay_grace?: (RefreshToken, grace_seconds: Numeric) -> bool
+  end
+  interface _AuthorizationCodeTokenStore
+    def exchange_code: (String, authorization: AuthorizationCode, token: Token) -> CodeExchange
+    def revoke_code: (String, ?client: _Client?, ?code_verifier_hash: String?) -> bool
+  end
+  interface _DeviceCodeTokenStore
+    def exchange_device_code: (String, authorization: DeviceAuthorization, token: Token) -> CodeExchange
+  end
+end

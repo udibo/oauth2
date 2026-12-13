@@ -1,0 +1,13 @@
+module Udibo::OAuth2::Identity
+  type session_summary = { id: String, created_at: Time, last_seen_at: Time, ?user_agent: String, ?location: String }
+
+  interface _RevocableSessionService
+    def revoke_all_by_user: (String) -> Integer
+    def revoke_others: (String, String) -> Integer
+  end
+
+  interface _ListableSessionService
+    include _RevocableSessionService
+    def list_by_user: (String) -> Array[session_summary]
+  end
+end

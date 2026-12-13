@@ -1,0 +1,21 @@
+module Udibo::OAuth2
+  module ClientService
+  end
+  module UserService
+  end
+  interface _User
+    def id: () -> String
+  end
+  interface _Client
+    def id: () -> String
+  end
+  interface _ClientService
+    def get: (String) -> _Client?
+    def get_authenticated: (String, ?String?) -> _Client?
+    def get_user: (_Client) -> _User?
+  end
+  interface _UserService
+    def get: (String) -> _User?
+    def get_authenticated: (String, String) -> _User?
+  end
+end

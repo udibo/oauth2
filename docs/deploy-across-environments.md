@@ -140,6 +140,29 @@ final class LocalBff {
 }
 ```
 
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+def local_notes_app
+  Udibo::OAuth2::Bff.new(
+    origin: "http://127.0.0.1:3000",
+    issuer: "http://127.0.0.1:9000",
+    client_id: "notes",
+    session_store: Udibo::OAuth2::MemorySessionStore.new,
+    transport: Udibo::OAuth2::NetHttpTransport.new(allow_private_network: true),
+    secure: false, allow_insecure_endpoints: true
+  )
+end
+
+local_notes_app
+```
+
+Register the Ruby callback as `http://127.0.0.1:3000/auth/callback` on the
+local issuer. Restrict the transport with private network access to this
+development configuration.
+
 Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It
 deliberately leaves state, PKCE, and CSRF protection enabled.
 

@@ -1,0 +1,37 @@
+module Udibo::OAuth2
+  class TokenBundle
+    attr_reader access_token: Secret
+    attr_reader token_type: String
+    attr_reader expires_at: Time?
+    attr_reader scope: String?
+    attr_reader id_token: Secret?
+    attr_reader subject: String?
+    def initialize: (access_token: Secret, ?token_type: String, ?expires_at: Time?, ?scope: String?, ?id_token: Secret?, ?subject: String?) -> void
+    def stored: () -> Hash[String, String]
+    def self.restore: (Hash[String, untyped]) -> TokenBundle
+    private
+    def credential?: (untyped) -> bool
+  end
+  interface _TokenStorage
+    def get: () -> TokenBundle?
+    def set: (TokenBundle) -> void
+    def clear: () -> void
+  end
+  interface _RefreshTokenStorage
+    def get: () -> Secret?
+    def set: (Secret) -> void
+    def clear: () -> void
+  end
+  class MemoryTokenStorage
+    include _TokenStorage
+    @lock: Mutex
+    @bundle: TokenBundle?
+    def initialize: () -> void
+  end
+  class MemoryRefreshTokenStorage
+    include _RefreshTokenStorage
+    @lock: Mutex
+    @token: Secret?
+    def initialize: () -> void
+  end
+end

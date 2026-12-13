@@ -1,0 +1,17 @@
+# Stability and compatibility
+
+The Ruby gems are unreleased. Their public APIs may change during 0.x.
+Keep the core, identity, Rails and testing packages on the same version.
+Check the [changelog](../CHANGELOG.md) and [export map](../EXPORTS.md)
+before upgrading. Pending entries are outside the verified Ruby surface.
+
+The CI matrix covers Ruby 3.4, Ruby 4.0 and a preview of Ruby head. The
+core Rack adapter accepts Rack 3 environments without loading Rack.
+Applications using the Rails integration supply Action Pack and Railties.
+Key algorithm availability depends on the Ruby OpenSSL provider.
+
+Before upgrading, run your service contracts, test old and new signing
+keys together and confirm that in-flight callbacks and refreshes complete.
+Keep a rollback plan for persistent store changes and credential upgrades.
+The [tracking issue](https://github.com/udibo/oauth2/issues/711) records
+the release checklist.

@@ -1,0 +1,67 @@
+module Udibo::OAuth2::Identity
+  class ExternalError < StandardError
+    MESSAGES: Hash[String, String]
+    attr_reader code: String
+    def initialize: (String) -> void
+  end
+
+  class ExternalAuthFlow
+    RESERVED: Array[String]
+    SCOPES: Hash[String, Array[String]]
+    PROTECTED: Array[String]
+    type data = Hash[String, untyped]
+    @provider: String
+    @client: String
+    @secret: untyped
+    @clock: untyped
+    @transport: untyped
+    @mapper: untyped
+    @max_age: Integer
+    @separator: String
+    @azp: String
+    @authorization: Hash[String, String]
+    @scopes: Array[String]
+    @pkce: bool
+    @oidc: bool
+    @cache: Udibo::OAuth2::MemoryDiscoveryCache
+    @key_lock: Mutex
+    @keysets: Hash[String, untyped]
+    @issuer: untyped
+    @fixed: data?
+    @private_key: untyped
+    @kid: String?
+    @team: String?
+    def initialize: (provider: String, client_id: String, ?client_secret: secret?, ?issuer: String?,
+                     ?authorization_endpoint: String?, ?token_endpoint: String?, ?userinfo_endpoint: String?,
+                     ?require_iss: bool, ?uses_pkce: bool, ?authorization_params: Hash[String, String],
+                     ?scopes: Array[String]?, ?scope_separator: String, ?max_transient_age_ms: Integer,
+                     ?team_id: String?, ?key_id: String?, ?private_key: secret?, ?azp: String, ?profile_mapper: untyped,
+                     ?clock: untyped, ?transport: untyped) -> void
+    def start: (redirect_uri: String, ?scopes: Array[String]?, ?prompt: String?) -> Hash[Symbol, secret]
+    def finish: (params: Hash[String, String | Array[String]], transient: secret) -> result
+    private
+    def text?: (untyped) -> bool
+    def now_ms: () -> Integer
+    def random: () -> String
+    def scope_list: (Array[String]) -> Array[String]
+    def endpoint: (untyped, ?secure: bool) -> String
+    def fixed: (untyped, untyped, String?, ?required: bool, ?jwks: String?) -> void
+    def validate_query: (String) -> void
+    def restore: (secret) -> data
+    def metadata: () -> data
+    def request: (String, ?form: data?, ?authorization: String?, ?limit: Integer) -> Udibo::OAuth2::Response
+    def parse: (String) -> untyped
+    def object: (Udibo::OAuth2::Response) -> data
+    def exchange: (data, data, untyped) -> data
+    def profile: (untyped, data, data) -> result
+    def oauth_profile: (data, data) -> result
+    def github: (data, String) -> result
+    def discord: (data) -> result
+    def apple_secret: () -> String
+    def openid_profile: (data, data, data) -> result
+    def signing_keys: (String, String?) -> Array[data]
+    def candidates: (Array[data], String?) -> Array[data]
+    def validate_claims: (data, String, String?, Integer) -> void
+    def merge_userinfo: (data, untyped, untyped) -> data
+  end
+end

@@ -1,0 +1,5 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "udibo/oauth2/cli"
+exit Udibo::OAuth2::CLI.new.run(ARGV)
