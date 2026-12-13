@@ -5,6 +5,7 @@
     <InternalsVisibleTo Include="Tests"/>
     <InternalsVisibleTo Include="Udibo.OAuth2.Testing"/>
     <PackageReference Include="Udibo.HttpError"/>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
     <PackageReference Include="BouncyCastle.Cryptography"/>
   </ItemGroup>
 </Project>

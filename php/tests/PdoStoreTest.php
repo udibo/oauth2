@@ -1,0 +1,795 @@
+<?php
+
+declare(strict_types=1);
+
+use Udibo\OAuth2\Testing\Contract\PasskeyChallengeStoreContract;
+use Udibo\OAuth2\Store\{PasskeyChallenge, PasskeyCeremonyKind, PdoPasskeyChallengeStore};
+use Udibo\OAuth2\{ClientRegistration, Secret, User};
+use Udibo\OAuth2\Store\{PdoClientService, PdoUserService};
+use PHPUnit\Framework\TestCase;
+use Udibo\OAuth2\Store\PdoWindowStore;
+use Udibo\OAuth2\Testing\Contract\{DpopReplayStoreContract, RateLimitStoreContract};
+use Udibo\OAuth2\Testing\ManualClock;
+
+require_once __DIR__ . '/DirectoryFixtures.php';
+require_once __DIR__ . '/TokenFixtures.php';
+require_once __DIR__ . '/LockoutWorkers.php';
+
+require_once __DIR__ . '/IdentityFixture.php';
+
+final class PdoStoreTest extends TestCase
+{
+    use DirectoryFixtures;
+    use TokenFixtures;
+    use Udibo\OAuth2\Testing\Contract\DurableDeviceCodeExchangeContract;
+    use Udibo\OAuth2\Testing\Contract\DurableCodeExchangeContract;
+    use Udibo\OAuth2\Testing\Contract\DurableTokenStoreContract;
+
+    use PasskeyChallengeStoreContract;
+    use DpopReplayStoreContract;
+    use RateLimitStoreContract;
+
+    use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
+
+    use Udibo\OAuth2\Testing\Contract\LockoutStoreContract;
+
+    use Udibo\OAuth2\Testing\Contract\OtpStoreContract;
+    use Udibo\OAuth2\Testing\Contract\MfaStoreContract;
+    use Udibo\OAuth2\Testing\Contract\PasskeyStoreContract;
+    use Udibo\OAuth2\Testing\Contract\ListableSessionServiceContract;
+    use Udibo\OAuth2\Testing\Contract\TokenFlowStoreContract;
+    use IdentityFixture;
+
+    protected function raceDecisions(string $action, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, 'device', 'device-action', $action, null]);
+    }
+
+    protected function raceDeviceExchanges(int $workers): array
+    {
+        return $this->raceDecisions('exchange', $workers);
+    }
+
+    protected function raceCodeClaims(#[SensitiveParameter] string $code, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $code, 'claim-code', null, null]);
+    }
+
+    protected function raceExchanges(#[SensitiveParameter] string $code, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $code, 'exchange-code', null, null]);
+    }
+
+    protected function rejectSuccessorInsert(): void
+    {
+        // The successor has the same owner as the spent parent. This constraint
+        // fails the insert after the claim, without requiring trigger privileges.
+        $this->connection()->exec('CREATE UNIQUE INDEX reject_next ON udibo_tokens (user_key)');
+    }
+
+    protected function tokens(): Udibo\OAuth2\Store\PdoTokenStore
+    {
+        return new Udibo\OAuth2\Store\PdoTokenStore($this->connection(), $this->clients(), $this->users(), $this->clock);
+    }
+
+    protected function raceRevocations(#[SensitiveParameter] string $value, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $value, 'revoke', null, null]);
+    }
+
+    protected function raceRotations(#[SensitiveParameter] string $value, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $value, 'rotate', null, null]);
+    }
+
+    protected function raceRevocationWithRotation(string $operation): void
+    {
+        $this->race(2, [$this->dsn, 'r-a', 'compete', $operation, null]);
+    }
+
+    public function testRejectedTransactionTrace(): void
+    {
+        $db = $this->connection();
+        $store = new Udibo\OAuth2\Store\PdoTokenStore($db, $this->clients(), $this->users(), $this->clock);
+        $db->beginTransaction();
+        $old = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $store->revoke('private-test-value', Udibo\OAuth2\TokenTypeHint::AccessToken);
+        } catch (LogicException $exception) {
+            self::assertStringNotContainsString('private-test-value', print_r($exception->getTrace(), true));
+            return;
+        } finally {
+            ini_set('zend.exception_ignore_args', $old);
+            $db->rollBack();
+        }
+        self::fail('Expected transaction guard');
+    }
+
+    public function testInconsistentTokenRows(): void
+    {
+        $db = $this->connection();
+        $parent = $this->startFamily('code');
+        $original = json_decode($db->query('SELECT payload FROM udibo_tokens')->fetchColumn(), flags: JSON_THROW_ON_ERROR);
+        $write = $db->prepare('UPDATE udibo_tokens SET payload = ?');
+        foreach (['accessHash' => hash('sha256', 'unrelated'), 'clientId' => null, 'userId' => 3, 'accessExpiry' => 'bad', 'familyId' => 'foreign', 'codeHash' => null, 'context' => (object) ['amr' => [false]]] as $key => $value) {
+            $data = clone $original;
+            $data->$key = $value;
+            $write->execute([json_encode($data, JSON_THROW_ON_ERROR)]);
+            $this->reject(fn() => $this->tokens()->rotate($parent, $this->pairFixture('b')), UnexpectedValueException::class);
+        }
+        unset($original->confirmation);
+        $write->execute([json_encode($original, JSON_THROW_ON_ERROR)]);
+        $this->reject(fn() => $this->tokens()->getToken('a'), UnexpectedValueException::class);
+        $write->execute(['[]']);
+        $this->reject(fn() => $this->tokens()->getToken('a'), UnexpectedValueException::class);
+    }
+
+    public function testSqliteTokenRollback(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/tokens.sql'));
+        $store = new Udibo\OAuth2\Store\PdoTokenStore($db, $this->clients(), $this->users(), $this->clock);
+        $parent = $store->saveRefreshToken($this->pairFixture());
+        $db->exec('CREATE TRIGGER fail BEFORE INSERT ON udibo_tokens BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->rotate($parent, $this->pairFixture('b')), RuntimeException::class);
+        self::assertNotNull($store->getRefreshToken('r-a'));
+        self::assertNull($store->getRevokedRefreshToken('r-a'));
+        self::assertNull($store->getRefreshToken('r-b'));
+        $db->exec('DROP TRIGGER fail');
+        $db->exec('CREATE TRIGGER fail BEFORE UPDATE ON udibo_tokens BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->revoke('a', Udibo\OAuth2\TokenTypeHint::AccessToken), RuntimeException::class);
+        $db->exec('DROP TRIGGER fail');
+        $db->exec('CREATE TRIGGER fail BEFORE UPDATE ON udibo_families BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->revokeFamily('family'), RuntimeException::class);
+    }
+
+    protected function users(): Udibo\OAuth2\Store\PdoUserService
+    {
+        return new Udibo\OAuth2\Store\PdoUserService($this->connection());
+    }
+
+    protected function clients(): Udibo\OAuth2\Store\PdoClientService
+    {
+        return new Udibo\OAuth2\Store\PdoClientService($this->connection(), $this->users());
+    }
+
+    private string $dsn;
+    private ?string $file = null;
+    private ManualClock $clock;
+
+    protected function challengeNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function challenges(): PdoPasskeyChallengeStore
+    {
+        return new PdoPasskeyChallengeStore($this->connection(), $this->clock);
+    }
+
+    protected function raceChallenges(#[\SensitiveParameter] string $id, int $workers): array
+    {
+        $rows = $this->race($workers, [$this->dsn, $id, 'challenge', null, null]);
+        return array_map(static fn($row) => $row === null ? null : new PasskeyChallenge($row->challenge, PasskeyCeremonyKind::from($row->ceremony), $row->rpId, new DateTimeImmutable($row->expiresAt), $row->userId), $rows);
+    }
+
+    public function testMalformedPrincipalRecords(): void
+    {
+        $this->registerClient(new Secret('correct'));
+        $this->registerOwner();
+        $db = $this->connection();
+        $payload = $db->query("SELECT payload FROM udibo_principals WHERE kind = 'c'")->fetchColumn();
+        $update = $db->prepare("UPDATE udibo_principals SET payload = ? WHERE kind = 'c'");
+        foreach (['grants' => [false], 'redirectUris' => [1], 'dpopBoundAccessTokens' => 'false', 'idTokenSignedResponseAlg' => []] as $field => $bad) {
+            $record = json_decode($payload, flags: JSON_THROW_ON_ERROR);
+            $record->{$field} = $bad;
+            $update->execute([json_encode($record, JSON_THROW_ON_ERROR)]);
+            $this->reject(fn() => $this->clients()->get('client-1'), UnexpectedValueException::class);
+        }
+        $update->execute([$payload]);
+        $db->exec("UPDATE udibo_principals SET credential = NULL WHERE kind = 'c'");
+        $this->reject(fn() => $this->clients()->getAuthenticated('client-1'), UnexpectedValueException::class);
+        $db->exec("UPDATE udibo_principals SET payload = '{\"id\":\"different\",\"username\":\"user1\"}' WHERE kind = 'u'");
+        self::assertNull($this->users()->getAuthenticated('user1', 'correct'));
+        $db->exec("UPDATE udibo_principals SET payload = '{}' WHERE kind = 'u'");
+        $this->reject(fn() => $this->users()->get('u1'), UnexpectedValueException::class);
+    }
+
+    public function testPrincipalInsertFailures(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/principals.sql'));
+        $users = new PdoUserService($db);
+        $clients = new PdoClientService($db, $users);
+        $db->exec('CREATE TRIGGER fail BEFORE INSERT ON udibo_principals BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $clients->add(new ClientRegistration('client'), ownerUserId: ''), InvalidArgumentException::class);
+        $this->reject(fn() => $clients->add(new ClientRegistration('client')), RuntimeException::class);
+        $this->reject(fn() => $users->add(new User('user', 'test'), new Secret('password')), RuntimeException::class);
+    }
+
+    public function testChallengeRollback(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/challenges.sql'));
+        $store = new PdoPasskeyChallengeStore($db, $this->clock);
+        $id = 'one';
+        self::assertNull($store->take('[REDACTED]'));
+        $db->exec('CREATE TRIGGER fail BEFORE INSERT ON udibo_challenges BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->put($id, $this->fixtureChallenge()), RuntimeException::class);
+        $db->exec('DROP TRIGGER fail');
+        $store->put($id, $this->fixtureChallenge());
+        $db->exec('CREATE TRIGGER fail BEFORE DELETE ON udibo_challenges BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->take($id), RuntimeException::class);
+        self::assertFalse($db->inTransaction());
+        $db->exec('DROP TRIGGER fail');
+        foreach (['{}', '{"challenge":"0","ceremony":"authentication","rpId":"rp","userId":null,"expiresAt":"tomorrow"}'] as $payload) {
+            $store->put($id, $this->fixtureChallenge());
+            $db->prepare('UPDATE udibo_challenges SET payload = ?')->execute([$payload]);
+            $this->reject(fn() => $store->take($id), UnexpectedValueException::class);
+        }
+    }
+
+    protected function setUp(): void
+    {
+        $this->clock = new ManualClock(new DateTimeImmutable('@123'));
+        $this->dsn = getenv('WINDOW_TEST_DSN') ?: 'sqlite:' . ($this->file = tempnam(sys_get_temp_dir(), 'udibo-'));
+        $connection = $this->connection();
+        if ($this->file === null) {
+            $name = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_database()';
+            self::assertSame('udibo_php_contract_test', $connection->query("SELECT $name")->fetchColumn());
+        }
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/auth-requests.sql'));
+        $connection->exec('DELETE FROM udibo_requests');
+        $connection->exec('DELETE FROM udibo_request_clients');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/codes.sql'));
+        $connection->exec('DELETE FROM udibo_codes');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/devices.sql'));
+        $connection->exec('DELETE FROM udibo_devices');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/lockout.sql'));
+        $connection->exec('DELETE FROM udibo_lockouts');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/otp.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/mfa.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/passkeys.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/identity-sessions.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/identity-users.sql'));
+        $connection->exec('DELETE FROM udibo_identity_keys');
+        $connection->exec('DELETE FROM udibo_identity_users');
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/token-flows.sql'));
+        $connection->exec('DELETE FROM udibo_flow_tokens');
+        $connection->exec('DELETE FROM udibo_flow_pairs');
+        $connection->exec('DELETE FROM udibo_identity_sessions');
+        $connection->exec('DELETE FROM udibo_passkeys');
+        $connection->exec('DELETE FROM udibo_passkey_owners');
+        $connection->exec('DELETE FROM udibo_mfa');
+        $connection->exec('DELETE FROM udibo_otp');
+        $connection->exec('DELETE FROM udibo_otp_pairs');
+        $schema = file_get_contents(__DIR__ . '/../schema/tokens.sql');
+        if ($this->file === null) {
+            $schemaName = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_schema()';
+            $exists = $connection->query("SELECT 1 FROM information_schema.tables WHERE table_schema = $schemaName AND table_name = 'udibo_tokens'")->fetchColumn();
+            if ($exists === false) {
+                $connection->exec($schema);
+            }
+            if ($connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+                if ($connection->query("SHOW INDEX FROM udibo_tokens WHERE Key_name = 'reject_next'")->fetchColumn() !== false) {
+                    $connection->exec('DROP INDEX reject_next ON udibo_tokens');
+                }
+            } else {
+                $connection->exec('DROP INDEX IF EXISTS reject_next');
+            }
+            $connection->exec('DELETE FROM udibo_tokens');
+            $connection->exec('DELETE FROM udibo_families');
+        } else {
+            $connection->exec($schema);
+        }
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/principals.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/windows.sql'));
+        $connection->exec(file_get_contents(__DIR__ . '/../schema/challenges.sql'));
+        if ($this->file === null) {
+            // This variable names a disposable test database.
+            $connection->exec('DELETE FROM udibo_principals');
+            $connection->exec('DELETE FROM udibo_windows');
+            $connection->exec('DELETE FROM udibo_challenges');
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->file !== null) {
+            unlink($this->file);
+        }
+    }
+
+    private function connection(): PDO
+    {
+        return new PDO($this->dsn, getenv('WINDOW_DB_USER') ?: null, getenv('WINDOW_DB_PASSWORD') ?: null);
+    }
+
+    protected function replayStore(): PdoWindowStore
+    {
+        return new PdoWindowStore($this->connection(), $this->clock);
+    }
+
+    protected function replayNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function rateStore(): PdoWindowStore
+    {
+        return $this->replayStore();
+    }
+
+    protected function raceSpends(string $key, DateTimeImmutable $expiry, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $key, $expiry->format(DATE_ATOM), null, null]);
+    }
+
+    protected function raceIncrements(string $key, int $windowMs, int $nowMs, int $workers): array
+    {
+        return $this->race($workers, [$this->dsn, $key, null, $windowMs, $nowMs]);
+    }
+
+    private function race(int $workers, array $input): array
+    {
+        $children = [];
+        $results = [];
+        try {
+            for ($i = 0; $i < $workers; ++$i) {
+                $child = proc_open([PHP_BINARY, __DIR__ . '/window-worker.php'], [['pipe', 'r'], ['pipe', 'w'], STDERR], $pipes);
+                self::assertIsResource($child);
+                $children[] = [$child, ...$pipes];
+                stream_set_timeout($pipes[1], 30);
+                fwrite($pipes[0], json_encode([...$input, $i], JSON_THROW_ON_ERROR) . "\n");
+            }
+            foreach ($children as [, , $output]) {
+                self::assertSame("ready\n", fgets($output));
+            }
+            foreach ($children as [, $pipe]) {
+                fwrite($pipe, "go\n");
+            }
+            foreach ($children as [, , $output]) {
+                $results[] = json_decode(fgets($output), flags: JSON_THROW_ON_ERROR);
+            }
+        } finally {
+            foreach ($children as [$child, $pipe, $output]) {
+                fclose($pipe);
+                fclose($output);
+                $statuses[] = proc_close($child);
+            }
+        }
+        self::assertSame(array_fill(0, $workers, 0), $statuses);
+        return $results;
+    }
+
+    public function testRaceAfterClosingExpiredWriter(): void
+    {
+        $this->replayStore()->spend('key', $this->clock->now()->modify('-1 second'));
+        $expiry = $this->clock->now()->modify('+60 seconds');
+        self::assertCount(1, array_filter($this->raceSpends('key', $expiry, 2)));
+        self::assertFalse($this->replayStore()->spend('key', $expiry));
+    }
+
+    public function testConnectionModeAndRollback(): void
+    {
+        $db = $this->connection();
+        $store = new PdoWindowStore($db, $this->clock);
+        $store->spend('dead', $this->clock->now());
+        $store->increment('dead', 10, 1);
+        $store->prune(2);
+        self::assertSame(1, (int) $db->query('SELECT COUNT(*) FROM udibo_windows')->fetchColumn());
+        $store->prune(11);
+        self::assertSame(0, (int) $db->query('SELECT COUNT(*) FROM udibo_windows')->fetchColumn());
+        $db->beginTransaction();
+        $this->reject(static fn() => $store->increment('a', 1, 1), LogicException::class);
+        self::assertTrue($db->inTransaction());
+        $db->rollBack();
+        $this->reject(static fn() => $store->increment('a', 0, 1), InvalidArgumentException::class);
+        $db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_SILENT);
+        $this->reject(fn() => $store->spend('one', $this->clock->now()), LogicException::class);
+        $this->reject(fn() => new PdoWindowStore($db, $this->clock), InvalidArgumentException::class);
+        $db = new PDO('sqlite::memory:');
+        $this->reject(fn() => (new PdoWindowStore($db, $this->clock))->increment('a', 1, 1), PDOException::class);
+        self::assertFalse($db->inTransaction());
+    }
+
+    public function testNontransactionalEngine(): void
+    {
+        $db = new class ('sqlite::memory:') extends PDO {
+            public function getAttribute(int $attribute): mixed
+            {
+                return $attribute === PDO::ATTR_DRIVER_NAME ? 'mysql' : parent::getAttribute($attribute);
+            }
+
+            public function prepare(string $query, array $options = []): PDOStatement|false
+            {
+                return parent::prepare("SELECT 'MyISAM' WHERE ? IS NOT NULL");
+            }
+        };
+        $this->reject(fn() => new PdoWindowStore($db, $this->clock), InvalidArgumentException::class);
+    }
+
+    public function testSqliteWriteFailure(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/windows.sql'));
+        $store = new PdoWindowStore($db, $this->clock);
+        $expiry = $this->clock->now()->modify('+60 seconds');
+        foreach (["RAISE(ABORT, 'test')", 'RAISE(IGNORE)'] as $fault) {
+            $db->exec("CREATE TRIGGER fail BEFORE UPDATE OF hits ON udibo_windows BEGIN SELECT $fault; END");
+            $this->reject(fn() => $store->spend('one', $expiry), RuntimeException::class);
+            self::assertFalse($db->inTransaction());
+            $db->exec('DROP TRIGGER fail');
+        }
+        self::assertTrue($store->spend('one', $expiry));
+        self::assertFalse($store->spend('one', $expiry));
+    }
+
+    private function reject(Closure $operation, string $exception): void
+    {
+        try {
+            $operation();
+            self::fail('Unexpected success');
+        } catch (Throwable $failure) {
+            self::assertInstanceOf($exception, $failure);
+        }
+    }
+
+    protected function requestNow(): DateTimeImmutable
+    {
+        return $this->clock->now();
+    }
+
+    protected function requests(): Udibo\OAuth2\Store\AuthRequestStorageInterface
+    {
+        return new Udibo\OAuth2\Store\PdoAuthRequestStorage($this->connection(), $this->clock, 'owner', new Secret(str_repeat('t', 32)));
+    }
+
+    protected function raceRequests(#[SensitiveParameter] array $states): array
+    {
+        $results = $this->race(count($states), [$this->dsn, $states, 'request', null, null]);
+        return array_map(static fn(?string $result) => $result === null ? null : (new Udibo\OAuth2\Store\StoredAuthRequestRecord(new Secret($result)))->restore(), $results);
+    }
+
+    public function testCodeRowFaults(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        foreach (['tokens', 'codes'] as $schema) {
+            $db->exec(file_get_contents(__DIR__ . "/../schema/$schema.sql"));
+        }
+        $tokens = new Udibo\OAuth2\Store\PdoTokenStore($db, $this->clients(), $this->users(), $this->clock);
+        $codes = $tokens->authorizationCodes();
+        $grant = $this->makeCode();
+        $db->exec('CREATE TRIGGER skip BEFORE INSERT ON udibo_codes BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $codes->save($grant), RuntimeException::class);
+        $db->exec('DROP TRIGGER skip');
+        $codes->save($grant);
+        $db->exec('CREATE TRIGGER skip BEFORE DELETE ON udibo_codes BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $tokens->exchangeCode('grant', $grant, $this->forExchange()), RuntimeException::class);
+        self::assertNull($tokens->getToken('access'));
+        self::assertNotNull($codes->get('grant'));
+        $db->exec('DROP TRIGGER skip');
+        $tokens->revokeFamily('family');
+        $this->reject(fn() => $tokens->exchangeCode('grant', $grant, $this->pairFixture()), RuntimeException::class);
+        self::assertNotNull($codes->get('grant'));
+        $row = json_decode($db->query('SELECT payload FROM udibo_codes')->fetchColumn());
+        unset($row->challenge);
+        $update = $db->prepare('UPDATE udibo_codes SET payload = ?');
+        $update->execute([json_encode($row)]);
+        $this->reject(fn() => $codes->get('grant'), UnexpectedValueException::class);
+        $row->user = 'missing';
+        $update->execute([json_encode($row)]);
+        self::assertNull($codes->get('grant'));
+        $update->execute(['{}']);
+        $this->reject(fn() => $codes->get('grant'), UnexpectedValueException::class);
+    }
+
+    public function testDeviceConfiguration(): void
+    {
+        $store = $this->tokens();
+        $devices = $store->devices(90, 3);
+        self::assertSame(90, $devices->lifetimeSeconds());
+        self::assertSame(3, $devices->intervalSeconds());
+        $this->reject(fn() => $store->devices(PHP_INT_MAX), InvalidArgumentException::class);
+        $this->reject(fn() => $store->devices(0), InvalidArgumentException::class);
+        $this->reject(fn() => Udibo\OAuth2\DeviceAuthorizationKey::device(''), InvalidArgumentException::class);
+        $key = Udibo\OAuth2\DeviceAuthorizationKey::user('user');
+        $this->reject(fn() => $devices->updateLastPolled($key, -1), InvalidArgumentException::class);
+        $client = $this->deviceClient();
+        $this->reject(fn() => new Udibo\OAuth2\DeviceAuthorization(new Secret('a'), new Secret('b'), $this->deviceNow(), $client, 1, authorized: true), InvalidArgumentException::class);
+        $this->reject(fn() => $devices->save(new Udibo\OAuth2\DeviceAuthorization(new Secret('a'), new Secret('b'), $this->deviceNow(), $client, 1, authorized: true, user: new User($client->id, 'alias'))), InvalidArgumentException::class);
+        $grant = $this->beginDevice();
+        $this->reject(fn() => $devices->approve($key, new User($client->id, 'alias')), InvalidArgumentException::class);
+        $this->reject(fn() => $devices->save($devices->getByDeviceCode('device')), InvalidArgumentException::class);
+        self::assertSame(Udibo\OAuth2\Store\Claimed::AlreadyUsed, $store->exchangeDeviceCode(Secret::PLACEHOLDER, $grant, $this->deviceToken()));
+    }
+
+    public function testSuppressedDeviceWrites(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        foreach (['tokens', 'devices'] as $schema) {
+            $db->exec(file_get_contents(__DIR__ . "/../schema/$schema.sql"));
+        }
+        $tokens = new Udibo\OAuth2\Store\PdoTokenStore($db, $this->clients(), $this->users(), $this->clock);
+        $devices = $tokens->devices();
+        $issued = $this->beginDevice();
+        $devices->save($issued);
+        $db->exec('CREATE TRIGGER skip BEFORE UPDATE ON udibo_devices BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $devices->approve($issued->key(), $this->deviceUser()), RuntimeException::class);
+        self::assertFalse($devices->getByDeviceCode('device')->authorized);
+        $db->exec('DROP TRIGGER skip');
+        $db->exec('CREATE TRIGGER skip BEFORE DELETE ON udibo_devices BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $devices->revoke($issued->key()), RuntimeException::class);
+        self::assertNotNull($devices->getByUserCode('user'));
+        $db->exec('DROP TRIGGER skip');
+        $db->exec("UPDATE udibo_devices SET user_hash = 'mismatch'");
+        $this->reject(fn() => $devices->getByDeviceCode('device'), UnexpectedValueException::class);
+        $db->exec("UPDATE udibo_devices SET payload = '{}'");
+        $this->reject(fn() => $devices->getByDeviceCode('device'), UnexpectedValueException::class);
+    }
+
+    protected function lockouts(): Udibo\OAuth2\Store\LockoutStoreInterface
+    {
+        return new Udibo\OAuth2\Store\PdoLockoutStore($this->connection());
+    }
+
+    protected function raceLockouts(string $action, DateTimeImmutable $now): array
+    {
+        return $this->race(8, [$this->dsn, 'A', 'lockout', $action, Udibo\OAuth2\Store\Database::ms($now)]);
+    }
+
+    public function testLockoutAdapterFaults(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/lockout.sql'));
+        $store = new Udibo\OAuth2\Store\PdoLockoutStore($db);
+        $store->increment('a', $this->attemptTime());
+        $db->exec('CREATE TRIGGER skip BEFORE UPDATE ON udibo_lockouts BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->increment('a', $this->attemptTime()), RuntimeException::class);
+        self::assertSame(1, $store->get('a', $this->attemptTime())->failures);
+        $db->exec('DROP TRIGGER skip');
+        $db->exec("UPDATE udibo_lockouts SET failures = 'invalid'");
+        $this->reject(fn() => $store->increment('a', $this->attemptTime()), UnexpectedValueException::class);
+        self::assertFalse($db->inTransaction());
+    }
+
+    protected function otps(): Udibo\OAuth2\Store\OtpStoreInterface
+    {
+        return new Udibo\OAuth2\Store\PdoOtpStore($this->connection());
+    }
+
+    protected function raceOtps(string $id, string $operation): array
+    {
+        return $this->race(8, [$this->dsn, $id, 'otp', $operation, null]);
+    }
+
+    public function testOtpWriteFaults(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/otp.sql'));
+        $store = new Udibo\OAuth2\Store\PdoOtpStore($db);
+        $record = $this->delivery('id');
+        $db->exec('CREATE TRIGGER skip BEFORE INSERT ON udibo_otp BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->create($record), RuntimeException::class);
+        $db->exec('DROP TRIGGER skip');
+        $store->create($record);
+        $db->exec('CREATE TRIGGER skip BEFORE UPDATE ON udibo_otp BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->recordAttempt('id'), RuntimeException::class);
+        self::assertFalse($db->inTransaction());
+        $db->exec('DROP TRIGGER skip');
+        $store->create($this->delivery('new', 1));
+        $db->exec('CREATE TRIGGER partial BEFORE UPDATE ON udibo_otp WHEN OLD.sequence_no = 1 BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->consume('new'), RuntimeException::class);
+        self::assertSame('new', $store->findActive($record->email, $record->purpose)->id);
+        $db->exec('DROP TRIGGER partial');
+        $db->exec('UPDATE udibo_otp SET issued_us = 0');
+        $this->reject(fn() => $store->findActive($record->email, $record->purpose), UnexpectedValueException::class);
+        $db->exec("UPDATE udibo_otp SET payload = '[]'");
+        $this->reject(fn() => $store->findActive($record->email, $record->purpose), UnexpectedValueException::class);
+    }
+
+    protected function mfaStore(): Udibo\OAuth2\Store\MfaStoreInterface
+    {
+        return new Udibo\OAuth2\Store\PdoMfaStore($this->connection(), new Udibo\OAuth2\Secret(str_repeat('m', 32)));
+    }
+
+    protected function raceMfa(string $action, array $arguments): array
+    {
+        return $this->race(count($arguments), [$this->dsn,$arguments,'mfa',$action,null]);
+    }
+
+    public function testMfaStorageBoundaries(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/mfa.sql'));
+        $this->reject(fn() => new Udibo\OAuth2\Store\PdoMfaStore($db, new Udibo\OAuth2\Secret('short')), InvalidArgumentException::class);
+        $store = new Udibo\OAuth2\Store\PdoMfaStore($db, new Udibo\OAuth2\Secret(random_bytes(32)));
+        $this->reject(fn() => $store->setRecoveryHashes('a', ['']), InvalidArgumentException::class);
+        $this->reject(fn() => $store->setPendingTotp('a', new Udibo\OAuth2\Secret('')), InvalidArgumentException::class);
+        $code = Udibo\OAuth2\Crypto\RecoveryCode::generate();
+        $digest = Udibo\OAuth2\Crypto\RecoveryCode::hash($code);
+        $store->setRecoveryHashes('a', [$digest]);
+        self::assertSame(0, Udibo\OAuth2\Crypto\RecoveryCode::verify($code, $store->getRecoveryHashes('a')));
+        $store->setPendingTotp('a', new Udibo\OAuth2\Secret('SENSITIVESEED'));
+        $cipher = $db->query('SELECT payload FROM udibo_mfa')->fetchColumn();
+        self::assertStringNotContainsString('SENSITIVESEED', $cipher);
+        self::assertStringNotContainsString($digest, $cipher);
+        $db->exec('CREATE TRIGGER partial BEFORE UPDATE ON udibo_mfa WHEN NEW.payload != OLD.payload BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->consumeRecoveryHash('a', $digest), RuntimeException::class);
+        self::assertSame([$digest], $store->getRecoveryHashes('a'));
+        $db->exec('DROP TRIGGER partial');
+        $db->prepare('UPDATE udibo_mfa SET user_key = ?')->execute([hash('sha256', 'b')]);
+        $this->reject(fn() => $store->getTotp('b'), UnexpectedValueException::class);
+        $db->exec("UPDATE udibo_mfa SET payload = 'x'");
+        $this->reject(fn() => $store->getTotp('b'), UnexpectedValueException::class);
+    }
+
+    public function testMfaLargeWrite(): void
+    {
+        $store = $this->mfaStore();
+        $store->setRecoveryHashes('alice', ['first']);
+        $large = array_fill(0, 600, str_repeat('a', 64));
+        if ($this->connection()->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
+            $this->reject(fn() => $store->setRecoveryHashes('alice', $large), LengthException::class);
+            self::assertSame(['first'], $store->getRecoveryHashes('alice'));
+        } else {
+            $store->setRecoveryHashes('alice', $large);
+            self::assertSame($large, $store->getRecoveryHashes('alice'));
+        }
+    }
+
+    protected function passkeys(): Udibo\OAuth2\Store\PasskeyStoreInterface
+    {
+        return new Udibo\OAuth2\Store\PdoPasskeyStore($this->connection());
+    }
+
+    protected function racePasskeys(string $action): array
+    {
+        return $this->race(8, [$this->dsn,null,'passkeys',$action,null]);
+    }
+
+    public function testPdoPasskeyDifferentOwnersRace(): void
+    {
+        $results = array_count_values($this->race(8, [$this->dsn,null,'passkeys','owners',null]));
+        self::assertSame(1, $results['added']);
+        self::assertSame(7, $results['duplicate']);
+    }
+
+    public function testPdoPasskeyRowCountAndCorruption(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/passkeys.sql'));
+        $store = new Udibo\OAuth2\Store\PdoPasskeyStore($db);
+        $db->exec('CREATE TRIGGER skip BEFORE INSERT ON udibo_passkeys BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->addPasskey($this->credentialFixture(), 25), RuntimeException::class);
+        self::assertFalse($db->inTransaction());
+        $db->exec('DROP TRIGGER skip');
+        $store->addPasskey($this->credentialFixture(), 25);
+        $use = new Udibo\OAuth2\Store\PasskeyUse(0, 0, true, new DateTimeImmutable('@100'));
+        self::assertTrue($store->recordUse('cred-a', $use));
+        self::assertTrue($store->recordUse('cred-a', $use));
+        self::assertTrue($store->renamePasskey('user-1', 'cred-a', 'Laptop'));
+        $db->exec("UPDATE udibo_passkeys SET payload = '[]'");
+        $this->reject(fn() => $store->findPasskey('cred-a'), UnexpectedValueException::class);
+    }
+
+    public function testBoundedMariaDbRetries(): void
+    {
+        $attempts = 0;
+        $operation = static function () use (&$attempts): never {
+            ++$attempts;
+            $error = new PDOException('Record changed');
+            $error->errorInfo = ['HY000', 1020];
+            throw $error;
+        };
+        $this->reject(fn() => Udibo\OAuth2\Store\Database::retry('mysql', $operation), PDOException::class);
+        self::assertSame(4, $attempts);
+        $this->reject(fn() => Udibo\OAuth2\Store\Database::retry('pgsql', $operation), PDOException::class);
+        self::assertSame(5, $attempts);
+    }
+
+    protected function addIdentitySession(string $userId, Udibo\OAuth2\Identity\SessionSummary $session, DateTimeImmutable $expires, ?DateTimeImmutable $idle = null): void
+    {
+        $this->identitySessions()->add($userId, $session, $expires, $idle);
+    }
+
+    protected function liveIdentitySession(string $userId, string $id): bool
+    {
+        return $this->identitySessions()->isLive($userId, $id);
+    }
+
+    protected function identitySessions(): Udibo\OAuth2\Store\PdoIdentitySessionService
+    {
+        return new Udibo\OAuth2\Store\PdoIdentitySessionService($this->connection(), $this->clock);
+    }
+
+    protected function raceSessionRevocation(): array
+    {
+        return $this->race(8, [$this->dsn,'alice','identity-session',null,null]);
+    }
+
+    public function testIdentitySessionWriteFailure(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/identity-sessions.sql'));
+        $store = new Udibo\OAuth2\Store\PdoIdentitySessionService($db, $this->clock);
+        $session = new Udibo\OAuth2\Identity\SessionSummary('id', $this->clock->now(), $this->clock->now());
+        $db->exec('CREATE TRIGGER skip BEFORE INSERT ON udibo_identity_sessions BEGIN SELECT RAISE(IGNORE); END');
+        $this->reject(fn() => $store->add('alice', $session, new DateTimeImmutable('@150')), RuntimeException::class);
+        $db->exec('DROP TRIGGER skip');
+        $store->add('alice', $session, new DateTimeImmutable('@150'));
+        $db->exec("UPDATE udibo_identity_sessions SET summary = '[]'");
+        $this->reject(fn() => $store->listByUser('alice'), UnexpectedValueException::class);
+    }
+
+    private IdentityFault $identityFault;
+
+    protected function identityUsers(): Udibo\OAuth2\Store\PdoIdentityUserStore
+    {
+        $db = $this->connection();
+        $db->setAttribute(PDO::ATTR_STATEMENT_CLASS, [FailingIdentityStatement::class,[$this->identityFault ??= new IdentityFault()]]);
+        return new Udibo\OAuth2\Store\PdoIdentityUserStore($db, $this->clock, new Udibo\OAuth2\Secret(str_repeat('u', 32)));
+    }
+
+    protected function failIdentityReset(string $step): void
+    {
+        $this->identityFault->step = $step;
+    }
+
+    protected function raceIdentityUpgrade(string $userId, ?Udibo\OAuth2\Identity\PasswordCredential $expected, array $candidates): array
+    {
+        $encode = static fn($c) => [$c->hash->expose(),$c->salt,$c->params->algorithm,$c->params->iterations];
+        return $this->race(count($candidates), [$this->dsn,$userId,'identity-upgrade',$expected === null ? null : $encode($expected),array_map($encode, $candidates)]);
+    }
+
+    public function testIdentityUserStorageIntegrity(): void
+    {
+        $db = $this->connection();
+        $this->reject(fn() => new Udibo\OAuth2\Store\PdoIdentityUserStore($db, $this->clock, new Udibo\OAuth2\Secret('bad')), InvalidArgumentException::class);
+        $store = $this->identityUsers();
+        $id = $this->newIdentity()->id();
+        $this->newIdentity(2);
+        $this->reject(fn() => $this->newIdentity(), Udibo\OAuth2\Identity\IdentityError::class);
+        $this->reject(fn() => $store->changeEmail($id, $this->identityProfile(2)['email']), Udibo\OAuth2\Identity\IdentityError::class);
+        self::assertSame($id, $store->findByEmail($this->identityProfile(1)['email'])?->id());
+        self::assertFalse($store->replaceCredential($id, null, $this->updatedPassword()));
+        self::assertSame(0, (int) $db->query('SELECT SUM(revision) FROM udibo_identity_users')->fetchColumn());
+        self::assertFalse($store->replaceCredential('absent', null, $this->updatedPassword()));
+        $store->markEmailVerified('absent');
+        $this->reject(fn() => $store->changeEmail('absent', 'mail@example.invalid'), OutOfBoundsException::class);
+        $this->reject(fn() => $store->setCredential('absent', $this->updatedPassword()), RuntimeException::class);
+        $db->exec('UPDATE udibo_identity_users SET imported = native_data');
+        $this->reject(fn() => $store->getLegacyCredential($id), UnexpectedValueException::class);
+        $db->exec("UPDATE udibo_identity_users SET profile = '[]', native_data = 'x'");
+        $this->reject(fn() => $store->getCredential($id), UnexpectedValueException::class);
+        $this->reject(fn() => $store->findByIdentifier('account1'), UnexpectedValueException::class);
+    }
+
+    protected function tokenFlows(): Udibo\OAuth2\Store\PdoTokenFlowStore
+    {
+        return new Udibo\OAuth2\Store\PdoTokenFlowStore($this->connection(), new Udibo\OAuth2\Secret(str_repeat('f', 32)));
+    }
+
+    protected function raceTokenFlows(string $operation, array $hashes): array
+    {
+        return $this->race(count($hashes), [$this->dsn,$hashes,'flow',$operation,null]);
+    }
+
+    public function testTokenFlowSqlFaults(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec(file_get_contents(__DIR__ . '/../schema/token-flows.sql'));
+        $this->reject(fn() => new Udibo\OAuth2\Store\PdoTokenFlowStore($db, new Udibo\OAuth2\Secret('short')), InvalidArgumentException::class);
+        $store = new Udibo\OAuth2\Store\PdoTokenFlowStore($db, new Udibo\OAuth2\Secret(random_bytes(32)));
+        $store->save($this->linkFixture('old'));
+        foreach (['INSERT','DELETE'] as $op) {
+            $db->exec("CREATE TRIGGER skip BEFORE $op ON udibo_flow_tokens BEGIN SELECT RAISE(IGNORE); END");
+            $this->reject(fn() => $store->replacePending($this->linkFixture('new')), RuntimeException::class);
+            self::assertNotNull($store->get('old'));
+            self::assertNull($store->get('new'));
+            $db->exec('DROP TRIGGER skip');
+        }
+        $db->exec("UPDATE udibo_flow_tokens SET payload = 'broken'");
+        $this->reject(fn() => $store->get('old'), UnexpectedValueException::class);
+    }
+}
