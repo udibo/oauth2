@@ -102,6 +102,9 @@ public sealed class DpopTarget
 /// <summary>A P-256 signing key for a single client's DPoP proofs. Keep it for the lifetime of the bound credentials.</summary>
 public sealed class DpopKey : IDisposable
 {
+    /// <summary>The sole JOSE algorithm supported for DPoP proofs.</summary>
+    public const string Algorithm = "ES256";
+
     private readonly JwsKey signer;
     private readonly TimeProvider clock;
     private DpopKey(JwsKey signer, JsonElement publicJwk, TimeProvider? clock)
@@ -157,7 +160,7 @@ public sealed class DpopKey : IDisposable
     public Secret CreateProof(DpopTarget target, string? nonce = null)
     {
         ArgumentNullException.ThrowIfNull(target);
-        var header = new JsonObject { ["alg"] = "ES256", ["typ"] = "dpop+jwt", ["jwk"] = JsonNode.Parse(PublicJwk.GetRawText()) };
+        var header = new JsonObject { ["alg"] = Algorithm, ["typ"] = "dpop+jwt", ["jwk"] = JsonNode.Parse(PublicJwk.GetRawText()) };
         var payload = new JsonObject
         {
             ["jti"] = Guid.NewGuid().ToString("D"),
@@ -217,7 +220,7 @@ public sealed class DpopVerifier
         int end = compact.IndexOf('.', StringComparison.Ordinal);
         if (end <= 0 || !CryptoProvider.TryDecode(compact[..end], out var bytes)) throw Invalid();
         var header = JsonElement.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
-        if (header.ValueKind != JsonValueKind.Object || Text(header, "alg") != "ES256" || Text(header, "typ") != "dpop+jwt" ||
+        if (header.ValueKind != JsonValueKind.Object || Text(header, "alg") != DpopKey.Algorithm || Text(header, "typ") != "dpop+jwt" ||
             !header.TryGetProperty("jwk", out var key) || key.ValueKind != JsonValueKind.Object ||
             Text(key, "kty") != "EC" || Text(key, "crv") != "P-256" || Text(key, "x") is not { } x || Text(key, "y") is not { } y ||
             key.EnumerateObject().Any(p => p.Name is "d" or "p" or "q" or "dp" or "dq" or "qi" or "k" or "oth" or "priv")) throw Invalid();

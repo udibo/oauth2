@@ -172,7 +172,7 @@ public sealed class JwsKey : IDisposable
         }
     }
 
-    private static string Segment(JsonElement element)
+    internal static string Segment(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object) throw new FormatException("JWT segments must be objects.");
         var bytes = new ArrayBufferWriter<byte>();

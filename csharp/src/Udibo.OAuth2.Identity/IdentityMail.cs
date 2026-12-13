@@ -8,6 +8,9 @@ namespace Udibo.OAuth2.Identity;
 /// <summary>Browser nonce and public SHA-256 binding for a sign-in link. Keep the nonce in an HttpOnly cookie.</summary>
 public sealed class SignInLinkBinding
 {
+    /// <summary>URL parameter carrying a sign-in link's browser binding.</summary>
+    public const string Parameter = "binding";
+
     private SignInLinkBinding(Secret nonce)
     {
         Nonce = nonce;
@@ -69,7 +72,7 @@ public sealed class DeliveryMessage
             throw new ArgumentException("The link must use the configured origin.", nameof(path));
         var fields = System.Web.HttpUtility.ParseQueryString(target.Query);
         fields[parameter] = token.Expose();
-        if (binding != null) fields["binding"] = binding;
+        if (binding != null) fields[SignInLinkBinding.Parameter] = binding;
         return new Secret(target.GetLeftPart(UriPartial.Path) + "?" + fields.ToString() + target.Fragment);
     }
 }

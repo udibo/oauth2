@@ -7,6 +7,11 @@ namespace Udibo.OAuth2.Identity;
 /// <summary>Signing configuration for an Apple Services ID.</summary>
 public sealed record AppleClientSecretOptions
 {
+    /// <summary>Apple authorization server audience for signed client secrets.</summary>
+    public const string Audience = "https://appleid.apple.com";
+    /// <summary>Maximum lifetime Apple permits for a signed client secret.</summary>
+    public const int MaxLifetimeSeconds = 15777000;
+
     /// <summary>Team identifier from the developer account.</summary>
     public required string TeamId { get; init; }
     /// <summary>Identifier of the signing key.</summary>
@@ -35,7 +40,7 @@ public sealed class AppleClientSecretFactory
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Clock);
-        if (string.IsNullOrWhiteSpace(options.TeamId) || string.IsNullOrWhiteSpace(options.KeyId) || string.IsNullOrWhiteSpace(options.ClientId) || options.PrivateKey is null || options.LifetimeSeconds is <= 0 or > 15777000 || options.RenewBeforeSeconds < 0) throw Configuration();
+        if (string.IsNullOrWhiteSpace(options.TeamId) || string.IsNullOrWhiteSpace(options.KeyId) || string.IsNullOrWhiteSpace(options.ClientId) || options.PrivateKey is null || options.LifetimeSeconds is <= 0 or > AppleClientSecretOptions.MaxLifetimeSeconds || options.RenewBeforeSeconds < 0) throw Configuration();
         this.options = options with { TeamId = options.TeamId.Trim(), KeyId = options.KeyId.Trim(), ClientId = options.ClientId.Trim() };
     }
     private static ExternalAuthException Configuration() => new("apple", ExternalAuthErrorCode.Configuration);
@@ -73,7 +78,7 @@ public sealed class AppleClientSecretFactory
             if (consumed != bytes.Length || ec.ExportParameters(false).Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value) throw Configuration();
             using var signer = JwsKey.OwnP256(ec);
             var header = new JsonObject { ["alg"] = "ES256", ["kid"] = options.KeyId };
-            var payload = new JsonObject { ["iss"] = options.TeamId, ["sub"] = options.ClientId, ["aud"] = "https://appleid.apple.com", ["iat"] = now, ["exp"] = now + options.LifetimeSeconds };
+            var payload = new JsonObject { ["iss"] = options.TeamId, ["sub"] = options.ClientId, ["aud"] = AppleClientSecretOptions.Audience, ["iat"] = now, ["exp"] = now + options.LifetimeSeconds };
             return signer.Sign(JsonElement.Parse(header.ToJsonString()), JsonElement.Parse(payload.ToJsonString()));
         }
         catch (CryptographicException) { throw Configuration(); }
@@ -113,7 +118,7 @@ public static partial class ExternalProviders
     }
     private sealed class AppleConnector(AppleProviderOptions options) : IExternalProvider
     {
-        private const string Issuer = "https://appleid.apple.com";
+        private const string Issuer = AppleClientSecretOptions.Audience;
         private static readonly Uri Authorize = new(Issuer + "/auth/authorize"), Token = new(Issuer + "/auth/token"), Jwks = new(Issuer + "/auth/keys");
         private readonly ProviderKeys keys = new("apple", options.ClientId, new(options.HttpClient ?? ProviderHttp.PublicClient, options.Clock, null), options.Clock, options.ClockToleranceSeconds, AzpPolicy.Conditional, true);
         public string Id => "apple";

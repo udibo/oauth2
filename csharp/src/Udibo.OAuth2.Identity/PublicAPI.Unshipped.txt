@@ -1398,3 +1398,6 @@ Udibo.OAuth2.Identity.PasskeyResult.Refused.Refused(Udibo.OAuth2.Identity.Passke
 Udibo.OAuth2.Identity.PasskeyService.FinishAuthenticationAsync(Udibo.OAuth2.Identity.PasskeyRelyingParty! relyingParty, Udibo.OAuth2.Secret! ceremonyId, System.Text.Json.JsonElement response, string? userId = null, string? rateLimitKey = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasskeyResult!>!
 Udibo.OAuth2.Identity.PasskeyService.FinishRegistrationAsync(Udibo.OAuth2.Identity.PasskeyRelyingParty! relyingParty, Udibo.OAuth2.Secret! ceremonyId, string! userId, System.Text.Json.JsonElement response, string? name = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Udibo.OAuth2.Identity.PasskeyResult!>!
 static Udibo.OAuth2.Identity.PasskeyService.AuthenticationMethodReference.get -> string!
+const Udibo.OAuth2.Identity.AppleClientSecretOptions.Audience = "https://appleid.apple.com" -> string!
+const Udibo.OAuth2.Identity.AppleClientSecretOptions.MaxLifetimeSeconds = 15777000 -> int
+const Udibo.OAuth2.Identity.SignInLinkBinding.Parameter = "binding" -> string!

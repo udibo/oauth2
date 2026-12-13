@@ -85,11 +85,26 @@ public sealed class SigningKey
     /// <summary>Exports the protected private JWK for storage in an application key vault.</summary>
     public Secret ExportPrivate() => material;
 
+    private JsonElement Header(string type) => JsonElement.Parse(new JsonObject { ["typ"] = type, ["kid"] = KeyId, ["alg"] = Algorithm }.ToJsonString());
+
+    internal int CompactLength(JsonObject claims, string type)
+    {
+        int bytes = Algorithm switch
+        {
+            "ES256" => 64,
+            "RS256" => Base64Url.DecodeFromChars(PublicJwk.GetProperty("n").GetString()!).Length,
+            "ML-DSA-44" => MLDsaAlgorithm.MLDsa44.SignatureSizeInBytes,
+            "ML-DSA-65" => MLDsaAlgorithm.MLDsa65.SignatureSizeInBytes,
+            "ML-DSA-87" => MLDsaAlgorithm.MLDsa87.SignatureSizeInBytes,
+            _ => throw new InvalidOperationException()
+        };
+        return checked(JwsKey.Segment(Header(type)).Length + JwsKey.Segment(JsonElement.Parse(claims.ToJsonString())).Length + 2 + Base64Url.GetEncodedLength(bytes));
+    }
+
     internal Secret Sign(JsonObject claims, string type)
     {
         using var key = JwsKey.ImportPrivate(material);
-        var header = new JsonObject { ["typ"] = type, ["kid"] = KeyId, ["alg"] = Algorithm };
-        return key.Sign(JsonElement.Parse(header.ToJsonString()), JsonElement.Parse(claims.ToJsonString()));
+        return key.Sign(Header(type), JsonElement.Parse(claims.ToJsonString()));
     }
 }
 
@@ -128,15 +143,17 @@ public sealed class SigningKeys
     public SigningKey Select(SigningAlgorithm? algorithm = null)
     {
         if (algorithm == null) return current[0];
-        var name = algorithm switch
-        {
-            SigningAlgorithm.ES256 => "ES256",
-            SigningAlgorithm.RS256 => "RS256",
-            SigningAlgorithm.MLDsa44 => "ML-DSA-44",
-            SigningAlgorithm.MLDsa65 => "ML-DSA-65",
-            SigningAlgorithm.MLDsa87 => "ML-DSA-87",
-            _ => throw new ArgumentOutOfRangeException(nameof(algorithm))
-        };
+        var name = Name(algorithm.Value);
         return current.FirstOrDefault(k => k.Algorithm == name) ?? throw new OAuth2Exception(ErrorCode.ServerError);
     }
+
+    internal static string Name(SigningAlgorithm algorithm) => algorithm switch
+    {
+        SigningAlgorithm.ES256 => "ES256",
+        SigningAlgorithm.RS256 => "RS256",
+        SigningAlgorithm.MLDsa44 => "ML-DSA-44",
+        SigningAlgorithm.MLDsa65 => "ML-DSA-65",
+        SigningAlgorithm.MLDsa87 => "ML-DSA-87",
+        _ => throw new ArgumentOutOfRangeException(nameof(algorithm))
+    };
 }

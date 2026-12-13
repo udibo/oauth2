@@ -89,7 +89,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         }
         if ((services.ScopesSupported ?? options.ScopesSupported) is { } scopes) doc["scopes_supported"] = Values(scopes.Tokens);
         if ((services.ClaimsSupported ?? options.ClaimsSupported) is { } claims) doc["claims_supported"] = Values(claims);
-        if (options.ProofVerifier != null) doc["dpop_signing_alg_values_supported"] = Values(["ES256"]);
+        if (options.ProofVerifier != null) doc["dpop_signing_alg_values_supported"] = Values([DpopKey.Algorithm]);
         if (services.SigningKeys is { } keys)
         {
             Add(ServerEndpoint.Jwks, urls.Jwks);

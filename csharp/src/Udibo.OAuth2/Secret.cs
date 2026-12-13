@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -16,6 +17,26 @@ public sealed class Secret
     private static readonly UTF8Encoding Utf8 = new(false, true);
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     private readonly string value;
+
+    /// <summary>Creates an unpadded base64url token with 256 bits of entropy by default.
+    /// The byte count must be between 1 and 65,536 inclusive. Shorter values are intended only for non-credential identifiers.</summary>
+    public static Secret RandomToken(int byteCount = 32)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(byteCount);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(byteCount, 65536);
+        var bytes = RandomNumberGenerator.GetBytes(byteCount);
+        try { return new(Base64Url.EncodeToString(bytes)); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    /// <summary>Returns a SHA-256 digest in lowercase hexadecimal for indexing high-entropy tokens.
+    /// Use a password hashing service for passwords.</summary>
+    public string Sha256Hash()
+    {
+        var bytes = Utf8.GetBytes(value);
+        try { return Convert.ToHexStringLower(SHA256.HashData(bytes)); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
 
     /// <summary>Wraps text, refusing the redaction placeholder and malformed Unicode.</summary>
     public Secret(string value)
