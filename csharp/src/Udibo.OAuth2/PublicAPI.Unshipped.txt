@@ -1025,3 +1025,31 @@ Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.IsPublicSuffix.init -> v
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.PromptValuesSupported.get -> System.Collections.Immutable.ImmutableArray<string!>
 Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.PromptValuesSupported.init -> void
 Udibo.OAuth2.AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy(Udibo.OAuth2.AuthenticationContext? context, bool reauthenticated, System.TimeProvider! clock) -> bool
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RefreshToken.get -> Udibo.OAuth2.RefreshTokenGrant?
+Udibo.OAuth2.AuthorizationServerOptions<TClient, TUser>.RefreshToken.init -> void
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnTokenReuseAsync.get -> System.Func<Udibo.OAuth2.TokenReuseEvent<TClient!, TUser!>!, System.Threading.CancellationToken, System.Threading.Tasks.Task!>?
+Udibo.OAuth2.AuthorizationServices<TClient, TUser>.OnTokenReuseAsync.init -> void
+Udibo.OAuth2.RefreshTokenGrant
+Udibo.OAuth2.RefreshTokenGrant.RefreshTokenGrant() -> void
+Udibo.OAuth2.RefreshTokenGrant.ReplayGrace.get -> System.TimeSpan
+Udibo.OAuth2.RefreshTokenGrant.ReplayGrace.init -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Client.get -> TClient!
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Client.init -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Deconstruct(out string! FamilyId, out TClient! Client, out TUser? User, out bool FamilyRevoked) -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.FamilyId.get -> string!
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.FamilyId.init -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.FamilyRevoked.get -> bool
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.FamilyRevoked.init -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.TokenReuseEvent(string! FamilyId, TClient! Client, TUser? User, bool FamilyRevoked) -> void
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.User.get -> TUser?
+Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.User.init -> void
+override Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Equals(object? obj) -> bool
+override Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.GetHashCode() -> int
+override Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.ToString() -> string!
+~Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.TokenReuseEvent<TClient, TUser>!
+~Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.Equals(Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? other) -> bool
+~static Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.operator !=(Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? left, Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? right) -> bool
+~static Udibo.OAuth2.TokenReuseEvent<TClient, TUser>.operator ==(Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? left, Udibo.OAuth2.TokenReuseEvent<TClient, TUser>? right) -> bool
+Udibo.OAuth2.RefreshTokenGrant.ResourceIndicators.get -> bool
+Udibo.OAuth2.RefreshTokenGrant.ResourceIndicators.init -> void

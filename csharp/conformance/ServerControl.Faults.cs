@@ -39,8 +39,11 @@ internal sealed partial class ServerControl
             return inner.GetUserAsync(client, cancellationToken);
         }
     }
-    private sealed class FaultTokens(MemoryTokenStore<Client, User> inner, Action fault) : IAuthorizationCodeTokenStore<Client, User>
+    private sealed class FaultTokens(MemoryTokenStore<Client, User> inner, Action fault) : IRefreshTokenStore<Client, User>, IAuthorizationCodeTokenStore<Client, User>
     {
+        public Task<RefreshToken<Client, User>?> RotateAsync(RefreshToken<Client, User> current, RefreshToken<Client, User> successor, CancellationToken cancellationToken = default) => inner.RotateAsync(current, successor, cancellationToken);
+        public Task<bool> HasLiveRefreshTokenAsync(string familyId, CancellationToken cancellationToken = default) => inner.HasLiveRefreshTokenAsync(familyId, cancellationToken);
+        public Task<bool> IsWithinReplayGraceAsync(RefreshToken<Client, User> tombstone, TimeSpan grace, CancellationToken cancellationToken = default) => inner.IsWithinReplayGraceAsync(tombstone, grace, cancellationToken);
         public Task<CodeExchangeOutcome<Client, User>> ExchangeCodeAsync(string code, AuthorizationCode<Client, User> authorizationCode, IssuedToken<Client, User> token, CancellationToken cancellationToken = default) => inner.ExchangeCodeAsync(code, authorizationCode, token, cancellationToken);
         public Task<bool> RevokeCodeAsync(string code, Client? client, string? codeVerifierHash, CancellationToken cancellationToken = default) => inner.RevokeCodeAsync(code, client, codeVerifierHash, cancellationToken);
         public Task<Token<Client, User>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default) { fault(); return inner.GetTokenAsync(accessToken, cancellationToken); }
