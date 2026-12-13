@@ -29,6 +29,8 @@ module Udibo::OAuth2
     def request: (method: String, url: String, ?headers: headers, ?body: String) -> Response
     def device_authorize: (?scope: scope) -> document
     def device_poll: (device_code: Secret) -> document
+    def poll_device_token: (device_code: Secret, ?interval: Integer, ?expires_at: Time) ?{ (Integer | Float) -> void } -> document
+    def introspect: (Secret, ?token_type_hint: String?) -> document
     private
     def tokens: () -> document
     def refresh_locked: (scope) -> document

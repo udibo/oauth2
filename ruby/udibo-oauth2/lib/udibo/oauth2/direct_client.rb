@@ -241,6 +241,62 @@ module Udibo
         end
       end
 
+      # Poll immediately, waiting between attempts until authorization or the UTC deadline.
+      # Supply a block to schedule each delay in seconds. Raising from it cancels the poll.
+      # A concurrent change of session credentials cancels the suspended poll.
+      # @example
+      #   transport = ->(*, **) { Udibo::OAuth2::Response.new(status: 200,
+      #     body: '{"access_token":"a","token_type":"Bearer"}') }
+      #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     endpoints: { "token" => "https://issuer.example/token" }, transport: transport)
+      #   client.poll_device_token(device_code: Udibo::OAuth2::Secret.new("example"))
+      def poll_device_token(device_code:, interval: 5, expires_at: @clock.now + 1800)
+        raise ArgumentError, "invalid deadline" unless expires_at.is_a?(Time)
+        raise ArgumentError, "invalid interval" unless interval.is_a?(Integer)
+        raise ArgumentError, "device code required" unless device_code.is_a?(Secret) && !device_code.expose.empty?
+
+        delay = [1, interval].max
+        original = @lock.synchronize { @tokens }
+        loop do
+          begin
+            @lock.synchronize do
+              raise Error.upstream(code: "invalid_grant") if @clock.now >= expires_at || !original.equal?(@tokens)
+
+              return grant({ "grant_type" => GrantType::DEVICE_CODE.to_s, "device_code" => device_code.expose })
+            end
+          rescue Error => e
+            raise unless e.upstream? && %w[authorization_pending slow_down].include?(e.code)
+
+            delay += 5 if e.code == "slow_down"
+          end
+          remaining = expires_at - @clock.now
+          raise Error.upstream(code: "invalid_grant") unless remaining.positive?
+
+          seconds = [delay, remaining].min
+          block_given? ? yield(seconds) : sleep(seconds)
+        end
+      end
+
+      # Introspect a wrapped access or refresh token as a confidential client.
+      # @example
+      #   transport = ->(*, **) { Udibo::OAuth2::Response.new(status: 200, body: '{"active":false}') }
+      #   client = Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
+      #     client_secret: Udibo::OAuth2::Secret.new("example"), transport: transport,
+      #     endpoints: { "introspection" => "https://issuer.example/introspect" })
+      #   client.introspect(Udibo::OAuth2::Secret.new("token")).fetch("active")
+      def introspect(token, token_type_hint: nil)
+        raise ArgumentError, "confidential client required" unless @secret
+        raise ArgumentError, "token required" unless token.is_a?(Secret) && !token.expose.empty?
+        raise ArgumentError, "invalid token type" unless [nil, "access_token", "refresh_token"].include?(token_type_hint)
+
+        form = { "token" => token.expose }
+        form["token_type_hint"] = token_type_hint if token_type_hint
+        data = @lock.synchronize { post("introspection", form) }
+        raise TransportError, "invalid introspection response" unless [true, false].include?(data["active"])
+
+        data
+      end
+
       private
 
       def tokens

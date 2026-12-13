@@ -185,6 +185,8 @@ describe("DirectClientOptions AuthorizationServerEndpoints ClientAuthenticationM
 describe("LoginOptions AuthorizationRedirect", "DirectClient#authorize", "Keywords and redirect URL");
 describe("AuthorizationCallbackResult", "DirectClient#callback", "Callback result");
 describe("AuthorizedRequest", "DirectClient#request", "Request keywords");
+describe("PollDeviceTokenOptions", "DirectClient#poll_device_token", "Interval, deadline and delay block");
+describe("IntrospectionResult", "DirectClient#introspect", "String-keyed response");
 describe("DeviceAuthorizationOptions", "DirectClient#device_authorize", "Keywords");
 describe("AuthRequestStorage AuthRequestRecord", "MemoryAuthRequestStorage#set", "Storage protocol and pending record");
 describe("CheckPermissionsOptions CheckPermissionsResult CheckResource", ".check_permissions", "Keywords and answer");

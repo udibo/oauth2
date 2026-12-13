@@ -62,9 +62,12 @@ DNS, connect, headers and body. Net::HTTP receives the checked address
 through ipaddr, so TLS still checks the original hostname.
 
 The client harness enables HTTP and private networks for the local runner.
-Production callers must enable each separately. Device polling currently
-performs one grant request per call. Automatic scheduling, pluggable session
-storage and the remaining client methods are pending.
+Production callers must enable each separately. Use device_poll for a single
+request or poll_device_token for automatic scheduling. The optional Ruby
+block receives the wait in seconds outside the session mutex so a scheduler
+can advance a manual clock or cancel. A pending poll checks the original
+token snapshot under the mutex before each retry to avoid overwriting a
+newer login. Pluggable token storage remains pending.
 
 ## Resource and authorization servers
 
