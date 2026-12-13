@@ -305,6 +305,8 @@ scenarios:
         expect:
           status: 401
           headers:
+            cache-control: { $absent: true }
+            pragma: { $absent: true }
             www-authenticate: { $regex: "^Bearer realm=\"Service\"$" }
 
   - id: oidc.id-token.scoped-user-claims
@@ -408,3 +410,95 @@ scenarios:
         expect:
           status: 400
           json: { error: invalid_request }
+
+  - id: oidc.authentication.login
+    title: The authorization request with prompt=login returns login_required to the registered callback
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, prompt: login, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { state: s, error: login_required, error_description: { $type: string }, code: { $absent: true } }
+
+  - id: oidc.authentication.select-account
+    title: The authorization request with prompt=select_account returns invalid_request to the registered callback
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, prompt: select_account, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { state: s, error: invalid_request, error_description: { $type: string }, code: { $absent: true } }
+
+  - id: oidc.authentication.unsupported
+    title: The authorization request with prompt=unrecognized returns invalid_request to the registered callback
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, prompt: unrecognized, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { state: s, error: invalid_request, error_description: { $type: string }, code: { $absent: true } }
+
+  - id: oidc.authentication.age-zero
+    title: The authorization request with max_age=0 returns login_required to the registered callback
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "0", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { state: s, error: login_required, error_description: { $type: string }, code: { $absent: true } }
+
+  - id: oidc.authentication.age-too-large
+    title: The authorization request with max_age=9007199254740992 returns invalid_request to the registered callback
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, max_age: "9007199254740992", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { state: s, error: invalid_request, error_description: { $type: string }, code: { $absent: true } }
+
+  - id: oidc.userinfo.machine-client
+    title: UserInfo challenges a token with no user using the bearer scheme
+    steps:
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          form: { grant_type: client_credentials, scope: openid }
+        capture: { token: json.access_token }
+      - request: { path: /userinfo, bearer: "${token}" }
+        expect:
+          status: 401
+          headers:
+            www-authenticate: { $regex: "^Bearer " }
+            cache-control: { $absent: true }
+            pragma: { $absent: true }
+
+  - id: oidc.request-object.no-outer-state
+    title: Refuse a request object before requiring state outside it
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, request: eyJhbGciOiJub25lIn0.eyJzdGF0ZSI6InMifQ. }
+        expect:
+          status: 302
+          location:
+            query: { error: request_not_supported, state: { $absent: true }, code: { $absent: true } }
