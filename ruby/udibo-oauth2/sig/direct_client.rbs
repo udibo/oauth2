@@ -51,8 +51,6 @@ module Udibo::OAuth2
     def verify_id: (String, String?, untyped) -> String
     def resource: (String, String, headers, String) -> Response
     def send_request: (String, String, headers, String, Secret?) -> Response
-    def digest: (String) -> String
-    def proof: (SigningKey, String, String, String?, Secret?) -> String
     def nonce_challenge?: (Response, Secret?) -> bool
     def challenge?: (String, String, String) -> bool
   end
