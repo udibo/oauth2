@@ -6,6 +6,11 @@ import {publicSymbols} from "../../typescript/scripts/_exports.ts";
 const symbols = publicSymbols(resolve("../typescript/"));
 const php = new Set<string>(JSON.parse(execFileSync("php", ["scripts/api.php"], {encoding: "utf8"})));
 const mapping = new Map(Object.entries({
+  ResourceServerContext: "Resource\\ResourceContext", ResourceServer: "Resource\\ResourceServer", ResourceServerOptions: "Resource\\ResourceServer::__construct",
+  AuthenticatedContext: "Resource\\AuthenticatedContext", CombinedTokenReader: "Resource\\CombinedTokenReader",
+  CombinedTokenReaderOptions: "Resource\\CombinedTokenReader::__construct", JwksTokenReader: "Resource\\JwksTokenReader",
+  JwksTokenReaderOptions: "Resource\\JwksTokenReader::__construct", IntrospectionTokenReader: "Resource\\IntrospectionTokenReader",
+  IntrospectionTokenReaderOptions: "Resource\\IntrospectionTokenReader::__construct", verifyDpopProof: "Resource\\DpopVerifier::verify",
   DirectClient: "Client\\DirectClient", DirectClientOptions: "Client\\DirectClient::__construct",
   TokenBundle: "Client\\TokenBundle", LoginRedirect: "Client\\LoginRedirect",
   LoginOptions: "Client\\DirectClient::login", PollDeviceTokenOptions: "Client\\DirectClient::pollDeviceToken",
