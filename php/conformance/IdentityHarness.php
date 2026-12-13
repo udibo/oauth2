@@ -17,6 +17,7 @@ use Udibo\OAuth2\Store\{MfaStoreInterface,MfaTotpRecord,MemoryMfaStore};
 use Udibo\OAuth2\Identity\{PasskeyService,PasskeyRelyingParty,PasskeyAlgorithm,PasskeyUserVerification,PasskeyUser,PasskeyVerified,PasskeyRegistered};
 use Udibo\OAuth2\Store\{Passkey,PasskeyChallenge,PasskeyUse,MemoryPasskeyStore,MemoryPasskeyChallengeStore,PasskeyStoreInterface,PasskeyChallengeStoreInterface,PasskeyAddResult,PasskeyCeremonyKind};
 
+require_once __DIR__ . '/ExternalFixture.php';
 final class ScenarioPasskeys implements PasskeyStoreInterface, PasskeyChallengeStoreInterface
 {
     private MemoryPasskeyStore $store;
@@ -431,6 +432,7 @@ final class IdentityHarness implements LockoutStoreInterface
         $this->events[] = array_filter(['credential_id' => $event->credentialId,'user_verified' => $event->userVerified,'multi_device' => $event->multiDevice,'method' => $event->method,'remaining_recovery_codes' => $event->remainingRecoveryCodes,'verifier_id' => $event->verifierId,'email' => $event->email,'sessions_revoked' => $event->sessionsRevoked,'hook' => $event->hook,'invalidated' => $event->invalidated,'flow' => $event->flow,'error' => $event->error,'type' => $event->type,'user_id' => $event->userId,'identifier' => $event->identifier,'reason' => $event->reason,'enforced' => $event->enforced,'retry_after_ms' => $event->retryAfterMs,'failures' => $event->lockout?->failures,'locked_until_ms' => $event->lockout?->lockedUntil === null ? null : Database::ms($event->lockout->lockedUntil)], static fn($v) => $v !== null);
     }
 
+    private ?ExternalFixture $external = null;
     private ScenarioPasskeys $keys;
     private static function keyJson(Passkey $k): array
     {
@@ -578,7 +580,7 @@ final class IdentityHarness implements LockoutStoreInterface
 
     private function configure(stdClass $input): void
     {
-        self::options($input, ['passkeys','mfa','legacy','mail','password','lockout','faults','resolver','log_only','failed_sign_in_floor_ms','rate_limits','rate_limit']);
+        self::options($input, ['external','passkeys','mfa','legacy','mail','password','lockout','faults','resolver','log_only','failed_sign_in_floor_ms','rate_limits','rate_limit']);
         self::options($input->rate_limits ?? new stdClass(), ['default','sign_in']);
         foreach ([$input->rate_limits->default ?? new stdClass(),$input->rate_limit ?? new stdClass(),$input->rate_limits->sign_in ?? new stdClass()] as $limit) {
             self::options($limit, ['limit','window_ms']);
@@ -598,6 +600,14 @@ final class IdentityHarness implements LockoutStoreInterface
         self::options($input->mail->codes ?? new stdClass(), ['max_attempts','ttl_ms','digits']);
         $this->codes = new ScenarioCodes($this);
         $this->links = new ScenarioLinks($this);
+        $this->external = null;
+        if (isset($input->external)) {
+            self::options($input->external, ['provider','issuer','client_id','client_secret','scopes','max_transient_age_ms','upstream','authorization_endpoint','token_endpoint','userinfo_endpoint','require_iss','uses_pkce','scope_separator','authorization_params']);
+            if ($input->external->provider !== 'oauth2') {
+                throw new InvalidArgumentException('Unsupported provider');
+            }
+            $this->external = new ExternalFixture($input->external, $this->clock);
+        }
         $this->config = $input;
         $this->users = new ScenarioUsers($this);
         $this->rates = new MemoryRateLimitStore();
@@ -714,6 +724,7 @@ final class IdentityHarness implements LockoutStoreInterface
         try {
             $user = $args->user ?? '';
             $result = str_starts_with($op, 'mfa') ? $this->mfa($op, $args) : match ($op) {
+                'external.start','external.finish','external.alter_transient' => $this->external->call($op, $args),
                 'passkeys.start_registration','passkeys.start_authentication','passkeys.finish_registration','passkeys.finish_authentication','passkeys.list','passkeys.rename','passkeys.remove' => $this->passkeys($op, $args),
                 'request_sign_in_link' => $this->service()->requestSignInLink($args->email, $args->binding),
                 'consume_sign_in_link' => $this->service()->consumeSignInLink(new Secret($args->token), $args->nonce === null ? null : new Secret($args->nonce), $args->require_binding),
@@ -745,6 +756,8 @@ final class IdentityHarness implements LockoutStoreInterface
                 'lockout.reset' => $this->lockout->reset($user),
                 default => throw new BadMethodCallException('Unsupported identity operation'),
             };
+        } catch (\Udibo\OAuth2\Identity\ExternalAuthError $e) {
+            return ['error' => ['code' => $e->error->value,'message' => $e->getMessage()]];
         } catch (IdentityError $e) {
             return ['error' => array_filter(['code' => $e->error->value,'status' => $e->getCode(),'retry_after_ms' => $e->retryAfterMs])];
         } catch (RuntimeException) {
@@ -786,6 +799,9 @@ final class IdentityHarness implements LockoutStoreInterface
         $result = $this->answer($input->op, $input->args);
         $result['outbox'] = $this->outbox;
         $this->outbox = [];
+        if ($this->external !== null) {
+            $result['unmapped'] = $this->external->unmapped;
+        }
         $result['events'] = $this->events;
         $result['waited_ms'] = $this->waited;
         if ($this->before !== []) {
@@ -849,7 +865,7 @@ final class IdentityHarness implements LockoutStoreInterface
     public static function restore(string $snapshot): self
     {
         $value = unserialize(base64_decode($snapshot, true), ['allowed_classes' => [
-            ScenarioPasskeys::class,MemoryPasskeyStore::class,MemoryPasskeyChallengeStore::class,Passkey::class,PasskeyChallenge::class,PasskeyCeremonyKind::class,ScenarioMfa::class,ScenarioCodes::class,ScenarioLinks::class,ScenarioUsers::class,IdentityUser::class,PasswordHashParams::class,MemoryRateLimitStore::class,RateLimitWindow::class,self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
+            ExternalFixture::class,ScenarioPasskeys::class,MemoryPasskeyStore::class,MemoryPasskeyChallengeStore::class,Passkey::class,PasskeyChallenge::class,PasskeyCeremonyKind::class,ScenarioMfa::class,ScenarioCodes::class,ScenarioLinks::class,ScenarioUsers::class,IdentityUser::class,PasswordHashParams::class,MemoryRateLimitStore::class,RateLimitWindow::class,self::class, ManualClock::class, DateTimeImmutable::class, stdClass::class,
             DefaultAccountLockout::class, MemoryLockoutStore::class, LockoutRecord::class,
         ]]);
         return $value instanceof self ? $value : throw new UnexpectedValueException('Invalid test snapshot');
