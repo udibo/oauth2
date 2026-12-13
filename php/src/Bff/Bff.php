@@ -216,7 +216,11 @@ final readonly class Bff implements RequestHandlerInterface
             $login = $client->login($scope, $extra);
             $state = $login->state->expose();
             $saved = $pending->get($state) ?? throw new \RuntimeException('Missing pending request');
-            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, maxAge: $this->loginParameters->maxAge, scopeForwarded: $this->loginParameters->scopeForwarded, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore || $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : new Secret($cookie)));
+            $limit = $this->loginParameters->maxAge;
+            if (is_int($saved->maxAge)) {
+                $limit = min($limit ?? PHP_INT_MAX, $saved->maxAge);
+            }
+            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, maxAge: $limit, scopeForwarded: $this->loginParameters->scopeForwarded, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore || $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : new Secret($cookie)));
             return $this->set($this->redirect($login->url->expose()), $this->loginName, $pending->cookie(), 600);
         }
         if ($method === 'GET' && $path === $routes->callback) {

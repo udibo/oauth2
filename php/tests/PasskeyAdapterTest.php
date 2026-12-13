@@ -141,6 +141,14 @@ final class PasskeyAdapterTest extends TestCase
             }
         }
         self::assertSame(5, $limiter->calls);
+        $limiter->calls = 0;
+        $events = [];
+        $service = new PasskeyService(new MemoryPasskeyStore(), new MemoryPasskeyChallengeStore($clock), $clock, rateLimiter: $limiter, protectionMode: ProtectionMode::LogOnly, onEvent: static function ($event) use (&$events) {
+            $events[] = $event;
+        });
+        $service->startAuthentication($rp, rateLimitKey: 'peer');
+        self::assertFalse($events[0]->enforced);
+        self::assertSame(55, $events[0]->retryAfterMs);
     }
     public function testVerifierRejectsIncorrectPhpFieldTypes(): void
     {

@@ -168,16 +168,16 @@ final class BffAdapterTest extends TestCase
         $key = \Udibo\OAuth2\Crypto\SigningKey::generate();
         $store = new MemorySessionStore($this->clock);
         $this->clock->advance(1000);
-        foreach ([null,439,1161,440] as $auth) {
+        foreach ([null,439,1161,440,900] as $auth) {
             $jwt = $key->sign((object) ['iss' => 'https://issuer.test','aud' => 'web','sub' => 'alice','iat' => 1100,'exp' => 1250,'auth_time' => $auth]);
             $transport = $this->transport(static fn($r) => match ($r->getUri()->getPath()) {
-                '/.well-known/oauth-authorization-server' => new Response(200, [], '{"issuer":"https://issuer.test","authorization_endpoint":"https://issuer.test/auth","token_endpoint":"https://issuer.test/token","jwks_uri":"https://issuer.test/keys","id_token_signing_alg_values_supported":["ES256"]}'),
+                '/.well-known/oauth-authorization-server' => new Response(200, [], '{"issuer":"https://issuer.test","authorization_endpoint":"https://issuer.test/auth?max_age=60","token_endpoint":"https://issuer.test/token","jwks_uri":"https://issuer.test/keys","id_token_signing_alg_values_supported":["ES256"]}'),
                 '/token' => new Response(200, [], json_encode(['access_token' => 'test','token_type' => 'Bearer','id_token' => $jwt->expose()])),
                 '/keys' => new Response(200, [], json_encode(['keys' => [$key->publicJwk()]])),
             });
-            $login = $this->build($store, $transport, extraParams: ['max_age' => '0','MAX_AGE' => '86400'])->handle(new ServerRequest('GET', '/auth/login'));
+            $login = $this->build($store, $transport, extraParams: $auth === 900 ? [] : ['max_age' => '0','MAX_AGE' => '86400'])->handle(new ServerRequest('GET', '/auth/login'));
             $url = $login->getHeaderLine('Location');
-            self::assertStringContainsString('max_age=0', $url);
+            self::assertStringContainsString($auth === 900 ? 'max_age=60' : 'max_age=0', $url);
             self::assertSame(1, preg_match('/[?&]state=([^&]+)/', $url, $matches));
             $cookie = explode(';', $login->getHeaderLine('Set-Cookie'))[0];
             $hook = static fn($request, $error) => new Response(422, [], $error->error->value);

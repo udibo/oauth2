@@ -202,11 +202,11 @@ final readonly class PasskeyService
         $enforce = $this->protectionMode === ProtectionMode::Enforce;
         try {
             $decision = $limiter->check($key);
-        } catch (IdentityError $error) {
-            throw $error;
         } catch (\Throwable $error) {
+            $delay = $error instanceof IdentityError ? $error->retryAfterMs ?? 1000 : 1000;
+            $this->emit(new IdentityEvent(IdentityEventType::PasskeyVerifyRateLimited, $user, enforced: $enforce, retryAfterMs: $delay, credentialId: $credential));
             if ($enforce) {
-                throw new IdentityError(IdentityErrorCode::RateLimited, retryAfterMs: 1000, previous: $error);
+                throw new IdentityError(IdentityErrorCode::RateLimited, retryAfterMs: $delay, previous: $error);
             }
             $this->log('Passkey limiter unavailable');
             return;
