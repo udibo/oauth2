@@ -110,6 +110,12 @@ public sealed record BffOptions
     public required string ClientId { get; init; }
     /// <summary>Optional confidential client secret.</summary>
     public Secret? ClientSecret { get; init; }
+    /// <summary>Token endpoint authentication. Defaults to Basic with a secret and none without one.</summary>
+    public ClientAuthenticationMethod? AuthenticationMethod { get; init; }
+    /// <summary>Trusted ID and logout token algorithms, further restricted by discovery.</summary>
+    public IReadOnlyCollection<SigningAlgorithm> IdTokenAlgorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
+    /// <summary>Optional pinned public JWKS for ID and logout tokens.</summary>
+    public JsonElement? IdTokenKeys { get; init; }
     /// <summary>Scopes requested at login.</summary>
     public Scope? Scope { get; init; }
     /// <summary>Session storage dedicated to this application and issuer.</summary>
@@ -122,6 +128,10 @@ public sealed record BffOptions
     public int MaxRotatedCookies { get; init; } = 1000;
     /// <summary>Optional authenticated proxy for a trusted API.</summary>
     public BffProxyOptions? Proxy { get; init; }
+    /// <summary>Deadline for pending sign-in records. An injected store may expire them sooner.</summary>
+    public TimeSpan AuthRequestLifetime { get; init; } = AuthRequestRecord.Lifetime;
+    /// <summary>Independent lifetime of the browser cookie that binds a sign-in to this browser.</summary>
+    public TimeSpan LoginStateLifetime { get; init; } = AuthRequestRecord.Lifetime;
     /// <summary>Shared pending sign-in storage. Supply either Pending or CookiePending.</summary>
     public IAuthRequestStorage? Pending { get; init; }
     /// <summary>Stateless alternative to Pending. Caller owns the key lifetime.</summary>
@@ -207,8 +217,11 @@ public sealed partial class Bff
         if (options.BackchannelLogout is { } receiver && (options.Sessions is not IBackchannelLogoutStore || receiver.MaxBodyBytes <= 0 || receiver.ReplayStore == null))
             throw new ArgumentException("Back-channel logout requires a searchable store, a replay store and a positive body limit.", nameof(options));
         ArgumentNullException.ThrowIfNull(options.ForwardedAuthorizationParameters);
+        ArgumentNullException.ThrowIfNull(options.IdTokenAlgorithms);
         this.options = options with
         {
+            IdTokenAlgorithms = options.IdTokenAlgorithms.ToArray(),
+            IdTokenKeys = options.IdTokenKeys?.Clone(),
             AuthorizationParameters = options.AuthorizationParameters?.ToDictionary(StringComparer.Ordinal),
             ForwardedAuthorizationParameters = options.ForwardedAuthorizationParameters.ToArray()
         };
@@ -218,20 +231,26 @@ public sealed partial class Bff
         if (options.Proxy != null) ConfigureProxy(options.Proxy);
         cookieName = options.Cookie.Resolve("oauth2_session");
         LoginCookie = options.Cookie with { Name = null, SameSite = BffSameSite.Lax };
+        if (options.LoginStateLifetime < TimeSpan.FromMilliseconds(1) || options.LoginStateLifetime > TimeSpan.FromDays(400))
+            throw new ArgumentOutOfRangeException(nameof(options));
         loginName = LoginCookie.Resolve("oauth2_login_state");
         if (cookieName == loginName || options.CookiePending?.CookieName is { } n && (n == cookieName || n == loginName)) throw new ArgumentException("Cookie names must be distinct.", nameof(options));
         callback = new(options.Origin, Paths.Callback);
         binding = options.SessionBinding ?? Pkce.GenerateVerifier();
-        pending = options.Pending ?? new MemoryAuthRequestStorage(options.Clock, shared: true);
+        pending = options.Pending ?? new MemoryAuthRequestStorage(options.Clock, shared: true, lifetime: options.AuthRequestLifetime);
         discovery = options.DiscoveryCache ?? new MemoryDiscoveryCache(options.Clock);
         keyOwner = Client(pending, new(), new());
     }
     private DirectClient Client(IAuthRequestStorage storage, MemoryTokenStorage tokens, MemoryRefreshTokenStorage refresh) => new(new()
     {
         KeyOwner = keyOwner,
+        AuthRequestLifetime = options.AuthRequestLifetime,
         Issuer = options.Issuer,
         ClientId = options.ClientId,
         ClientSecret = options.ClientSecret,
+        AuthenticationMethod = options.AuthenticationMethod,
+        IdTokenAlgorithms = options.IdTokenAlgorithms,
+        IdTokenKeys = options.IdTokenKeys,
         Scope = options.Scope,
         RedirectUri = callback,
         SessionBinding = binding,
@@ -414,7 +433,7 @@ public sealed partial class Bff
             try { value += ".~" + key.Seal(bytes).Expose(); }
             finally { CryptographicOperations.ZeroMemory(bytes); }
         }
-        BffCookies.Write(response, loginName, LoginCookie, value.Length == 0 ? null : new Secret(value), AuthRequestRecord.Lifetime);
+        BffCookies.Write(response, loginName, LoginCookie, value.Length == 0 ? null : new Secret(value), options.LoginStateLifetime);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "The callback boundary maps session and hook failures to fixed local errors after checking cancellation.")]

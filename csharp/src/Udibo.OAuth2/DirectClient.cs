@@ -8,10 +8,17 @@ namespace Udibo.OAuth2;
 /// <summary>One relying party and one user session. Never share a session between users. Give each token and refresh store pair a single active DirectClient writer.</summary>
 public sealed class DirectClientOptions
 {
+    /// <summary>Maximum age of pending sign-in state. Defaults to ten minutes. An injected store may expire records earlier.
+    /// Timeout.InfiniteTimeSpan disables this age check. Keep a short finite deadline for browser sign-in.</summary>
+    public TimeSpan AuthRequestLifetime { get; init; } = AuthRequestRecord.Lifetime;
     internal string DefaultReturnTo { get; init; } = "/";
     internal Presence<long> LegacyMaxAge { get; init; }
     internal int MaxReturnToLength { get; init; } = RedirectUris.DefaultMaxReturnToLength;
     internal DirectClient? KeyOwner { get; init; }
+    /// <summary>Optional pinned public JWKS document. Disables remote key retrieval even on a key miss.</summary>
+    public JsonElement? IdTokenKeys { get; init; }
+    /// <summary>Default authorization fields. Per-login extras override these values.</summary>
+    public IReadOnlyDictionary<string, string>? AuthorizationParameters { get; init; }
     /// <summary>Trusted ID and logout token algorithms. Discovery may further restrict these.</summary>
     public IReadOnlyCollection<SigningAlgorithm> IdTokenAlgorithms { get; init; } = [SigningAlgorithm.ES256, SigningAlgorithm.RS256];
     /// <summary>Issuer used for discovery and exact ID token verification.</summary>
@@ -115,6 +122,8 @@ public sealed partial class DirectClient
     private readonly IssuerDiscovery discovery;
     private readonly IAuthRequestStorage pending;
     private readonly ClientAuthenticationMethod authentication;
+    private readonly JsonElement? pinnedKeys;
+    private readonly Dictionary<string, string> authorizationDefaults = new(StringComparer.Ordinal);
     private readonly EndpointHttp transport;
     private readonly ITokenStorage tokens;
     private readonly IRefreshTokenStorage refresh;
@@ -124,12 +133,31 @@ public sealed partial class DirectClient
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Clock);
+        AuthRequestRecord.ValidateLifetime(options.AuthRequestLifetime);
         IdTokenValidation.AddAlgorithms(identityAlgorithms, options.IdTokenAlgorithms);
         ArgumentException.ThrowIfNullOrEmpty(options.ClientId);
         if (options.ClientId.Any(char.IsControl)) throw new ArgumentException("Invalid client identifier.", nameof(options));
         binding = options.SessionBinding ?? Pkce.GenerateVerifier();
         if (Encoding.UTF8.GetByteCount(binding.Expose()) < 32) throw new ArgumentException("Session binding is too short.", nameof(options));
-        if (options.Endpoints is { Jwks: null } configured && (configured.Authorization != null || configured.DeviceAuthorization != null))
+        if (options.IdTokenKeys is { } jwks)
+        {
+            if (options.Endpoints?.Jwks != null || jwks.ValueKind != JsonValueKind.Object ||
+                jwks.EnumerateObject().Count(p => p.NameEquals("keys")) != 1 ||
+                !jwks.TryGetProperty("keys", out var set) || set.ValueKind != JsonValueKind.Array || set.GetArrayLength() == 0 ||
+                set.EnumerateArray().Any(k => k.ValueKind != JsonValueKind.Object ||
+                    k.EnumerateObject().Any(p => p.Name is "d" or "k" or "priv" or "p" or "q" or "dp" or "dq" or "qi" or "oth") ||
+                    !k.TryGetProperty("kty", out var type) || type.ValueKind != JsonValueKind.String))
+                throw new ArgumentException("Supply one public JWKS document or one JWKS address.", nameof(options));
+            pinnedKeys = set.Clone();
+        }
+        if (options.AuthorizationParameters != null)
+            foreach (var (name, value) in options.AuthorizationParameters)
+            {
+                if (!AcceptsParameter(name) || value == null || name == "max_age" && ProtocolText.ParseNonNegativeInteger(value) == null)
+                    throw new ArgumentException("Invalid fixed authorization parameter.", nameof(options));
+                authorizationDefaults.Add(name, value);
+            }
+        if (pinnedKeys == null && options.Endpoints is { Jwks: null } configured && (configured.Authorization != null || configured.DeviceAuthorization != null))
             throw new ArgumentException("Authorization and device endpoints require a JWKS endpoint.", nameof(options));
         if (options.RedirectUri is { } callback && (!callback.IsAbsoluteUri || callback.Fragment.Length != 0 ||
             callback.UserInfo.Length != 0 || callback.OriginalString.Any(c => char.IsControl(c) || c == '\\') ||
@@ -153,7 +181,7 @@ public sealed partial class DirectClient
             if (callbackUri != null) callbackUri = new(Retarget(callbackUri, authority));
         }
         transport = new(options.TrustedHttpClient ?? EndpointHttp.PublicClient, options.Clock, options.Timeout);
-        pending = options.AuthRequestStorage ?? new MemoryAuthRequestStorage(options.Clock);
+        pending = options.AuthRequestStorage ?? new MemoryAuthRequestStorage(options.Clock, lifetime: options.AuthRequestLifetime);
         tokens = options.TokenStorage ?? new MemoryTokenStorage();
         refresh = options.RefreshTokenStorage ?? new MemoryRefreshTokenStorage();
         this.options = options;
@@ -170,14 +198,14 @@ public sealed partial class DirectClient
     /// <summary>Builds an authorization code redirect and stores a single-use PKCE verifier.</summary>
     public async Task<AuthorizationRedirect> LoginAsync(LoginOptions? login = null, CancellationToken cancellationToken = default)
     {
-        var extra = new Dictionary<string, string>(StringComparer.Ordinal);
+        var extra = new Dictionary<string, string>(authorizationDefaults, StringComparer.Ordinal);
         if (login?.ExtraParameters is { } supplied)
             foreach (var (name, value) in supplied)
             {
                 if (!AcceptsParameter(name))
                     throw new ArgumentException("Invalid or reserved authorization parameter.", nameof(login));
                 ArgumentNullException.ThrowIfNull(value);
-                extra.Add(name, value);
+                extra[name] = value;
             }
         var (endpoints, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
         var endpoint = endpoints.Authorization ?? throw EndpointHttp.Invalid("Missing authorization endpoint.");

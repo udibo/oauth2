@@ -8,6 +8,31 @@ namespace Udibo.OAuth2.Tests;
 public sealed class AuthRequestConfiguration
 {
     [Fact]
+    public async Task CustomLifetimeSurvivesIndependentHandles()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var lifetime = TimeSpan.FromMinutes(14);
+        var store = new MemoryAuthRequestStorage(clock, lifetime: lifetime);
+        var start = new AuthRequestRecord(Pkce.GenerateVerifier(), clock.GetUtcNow());
+        await store.SetAsync("state", start, ct);
+        clock.Advance(TimeSpan.FromMinutes(12));
+        Assert.False(start.IsLive(clock));
+        Assert.True(start.IsLive(clock, lifetime));
+        Assert.NotNull(await store.OpenHandle().GetAsync("state", ct));
+        clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Null(await store.TakeAsync("state", ct));
+        Assert.True(start.IsLive(clock, Timeout.InfiniteTimeSpan));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new MemoryAuthRequestStorage(lifetime: TimeSpan.Zero));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DirectClient(new()
+        {
+            ClientId = "rp",
+            Issuer = new("https://issuer.example"),
+            AuthRequestLifetime = TimeSpan.Zero
+        }));
+    }
+
+    [Fact]
     public void PersistenceIsExplicitAndCaseSensitive()
     {
         var clock = new ManualClock(DateTimeOffset.UnixEpoch);

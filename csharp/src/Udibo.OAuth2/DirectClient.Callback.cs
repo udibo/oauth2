@@ -122,7 +122,7 @@ public sealed partial class DirectClient
             lock (gate) barrier = lastWrite;
             await barrier.ConfigureAwait(false);
             var request = await pending.TakeAsync(RequestKey(state), CancellationToken.None).ConfigureAwait(false);
-            if (request == null || !request.IsLive(options.Clock) || !Pkce.IsValidVerifier(request.CodeVerifier.Expose()) ||
+            if (request == null || !request.IsLive(options.Clock, options.AuthRequestLifetime) || !Pkce.IsValidVerifier(request.CodeVerifier.Expose()) ||
                 current <= Volatile.Read(ref committed)) throw InvalidSession();
             if (error != null)
             {
@@ -185,7 +185,7 @@ public sealed partial class DirectClient
 
     private async Task<JsonElement> VerifyIdentityAsync(Secret identity, AuthorizationServerEndpoints endpoints, JsonElement? metadata, JsonElement? original, bool logout, bool allowOrigin, CancellationToken cancellationToken)
     {
-        var address = endpoints.Jwks ?? throw EndpointHttp.Invalid("No ID token verification key source.");
+        cancellationToken.ThrowIfCancellationRequested();
         var allowed = new HashSet<string>(identityAlgorithms, StringComparer.Ordinal);
         if (metadata is { } doc && doc.TryGetProperty("id_token_signing_alg_values_supported", out var offered))
         {
@@ -193,10 +193,15 @@ public sealed partial class DirectClient
             allowed.IntersectWith(offered.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!));
         }
         var header = IdTokenValidation.Header(identity, allowed, logout: logout);
-        var cache = (options.KeyOwner ?? this).KeysFor(address);
         JsonElement set;
-        try { set = await cache.GetAsync(header, cancellationToken).ConfigureAwait(false); }
-        catch (UpstreamOAuth2Exception) { throw EndpointHttp.Invalid("ID token verification keys are unavailable."); }
+        if (pinnedKeys is { } local) set = local;
+        else
+        {
+            var address = endpoints.Jwks ?? throw EndpointHttp.Invalid("No ID token verification key source.");
+            var cache = (options.KeyOwner ?? this).KeysFor(address);
+            try { set = await cache.GetAsync(header, cancellationToken).ConfigureAwait(false); }
+            catch (UpstreamOAuth2Exception) { throw EndpointHttp.Invalid("ID token verification keys are unavailable."); }
+        }
         var validation = new IdTokenValidation(metadata?.GetProperty("issuer").GetString() ?? options.Issuer.OriginalString, options.ClientId, options.Clock) { AlternateIssuer = allowOrigin ? alternateIssuer : null };
         return validation.Verify(identity, set, allowed, original: original, logout: logout);
     }
