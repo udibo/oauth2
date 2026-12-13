@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Udibo\OAuth2\Identity;
+
+use Udibo\OAuth2\{Pkce,Secret,Text};
+use Udibo\OAuth2\Client\ClientHttp;
+
+/** @internal Bounded requests shared by external provider connectors. */
+final readonly class ExternalHttp
+{
+    public function __construct(private string $provider, private ClientHttp $http) {}
+    public static function endpoint(string $provider, string $url): void
+    {
+        try {
+            ClientHttp::endpoint($url);
+        } catch (\InvalidArgumentException) {
+            throw new ExternalAuthError($provider, ExternalAuthErrorCode::Configuration);
+        }
+    }
+    /** @param array<string,string> $extra */
+    public static function redirect(string $url, string $clientId, #[\SensitiveParameter] ExternalAuthorizationUrlInput $request, array $extra = [], string $separator = ' '): Secret
+    {
+        [$base,$search] = explode('?', $url, 2) + [1 => ''];
+        $params = [];
+        foreach (Text::form($search) as [$key,$value]) {
+            $params[$key] = $value;
+        }
+        $params = array_replace($params, $extra, ['response_type' => 'code','client_id' => $clientId,'redirect_uri' => $request->redirectUri,'scope' => implode($separator, $request->scopes),'state' => $request->state->expose()]);
+        if ($request->nonce !== null) {
+            $params['nonce'] = $request->nonce->expose();
+        }
+        if ($request->codeVerifier !== null) {
+            $params['code_challenge'] = Pkce::challenge($request->codeVerifier);
+            $params['code_challenge_method'] = 'S256';
+        }
+        if ($request->prompt !== null && $request->prompt !== '') {
+            $params['prompt'] = $request->prompt;
+        }
+        return new Secret($base . '?' . http_build_query($params, '', '&'));
+    }
+    /** @param array<string,string>|null $form */
+    public function json(string $endpoint, #[\SensitiveParameter] ?array $form = null, #[\SensitiveParameter] ?Secret $bearer = null, string $accept = 'application/json', int $limit = 65536): mixed
+    {
+        try {
+            $request = $this->http->request($form === null ? 'GET' : 'POST', $endpoint, $form === null ? null : http_build_query($form, '', '&'))->withHeader('Accept', $accept);
+            if ($bearer !== null) {
+                if (preg_match('/[\x00-\x1f\x7f]/D', $bearer->expose()) !== 0) {
+                    throw new \InvalidArgumentException('Invalid access token');
+                }
+                $request = $request->withHeader('Authorization', 'Bearer ' . $bearer->expose());
+            }
+            $response = $this->http->send($request, $limit);
+            if ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300) {
+                throw new \UnexpectedValueException('Provider refused request');
+            }
+            $body = (string) $response->getBody();
+            if (str_starts_with($body, "\xef\xbb\xbf")) {
+                $body = substr($body, 3);
+            }
+            return json_decode($body, depth: 64, flags: JSON_THROW_ON_ERROR);
+        } catch (\Throwable) {
+            throw new ExternalAuthError($this->provider, ExternalAuthErrorCode::ProviderError, true, $form === null ? "Unable to read the provider response. Check the endpoint and transport." : "Token exchange failed. Check the endpoint and application credentials.");
+        }
+    }
+    public function exchange(string $endpoint, #[\SensitiveParameter] ExternalProfileInput $callback, string $clientId, #[\SensitiveParameter] ?Secret $secret, string $field = 'access_token'): \stdClass
+    {
+        $body = ['grant_type' => 'authorization_code','code' => $callback->code->expose(),'redirect_uri' => $callback->redirectUri,'client_id' => $clientId];
+        if ($secret !== null) {
+            $body['client_secret'] = $secret->expose();
+        }
+        if ($callback->codeVerifier !== null) {
+            $body['code_verifier'] = $callback->codeVerifier->expose();
+        }
+        $tokens = $this->json($endpoint, $body);
+        if (!$tokens instanceof \stdClass || isset($tokens->error) || !is_string($tokens->$field ?? null) || $tokens->$field === '' || $tokens->$field === Secret::PLACEHOLDER) {
+            throw new ExternalAuthError($this->provider, ExternalAuthErrorCode::ProviderError, true);
+        }
+        return $tokens;
+    }
+}
