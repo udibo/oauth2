@@ -99,14 +99,18 @@ public sealed partial class DirectClient
             if (options.RedirectUri is { } redirect) grant.Add("redirect_uri", redirect.OriginalString);
             var result = await ExchangeAsync(grant, endpoints, metadata, request.MaxAge, null, CancellationToken.None).ConfigureAwait(false);
             var bundle = await SaveAsync(current, result, false, CancellationToken.None).ConfigureAwait(false);
-            completion.SetResult(new(bundle, SafeReturnTo(request.ReturnTo)));
+            var response = new AuthorizationCallbackResult(bundle, SafeReturnTo(request.ReturnTo));
+            // A waiter can resume on another thread as soon as the task completes.
+            // Retire the in-flight entry first so a replay must take state again.
+            lock (gate) callbacks.Remove(fingerprint);
+            completion.SetResult(response);
         }
         catch (Exception error)
         {
+            lock (gate) callbacks.Remove(fingerprint);
             completion.SetException(error);
             _ = completion.Task.Exception;
         }
-        finally { lock (gate) callbacks.Remove(fingerprint); }
     }
 
     private static readonly Uri ResolutionOrigin = new("https://app.invalid/");
