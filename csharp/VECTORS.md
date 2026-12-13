@@ -1,0 +1,41 @@
+# Shared suites
+
+| File | Replay |
+| --- | --- |
+| `../spec/bff.yaml` | Pending #691 |
+| `../spec/check.yaml` | Pending #691 |
+| `../spec/defaults.yaml` | Pending #691 |
+| `../spec/endpoints.yaml` | Pending #691 |
+| `../spec/errors.yaml` | Pending #691 |
+| `../spec/exchange.yaml` | Pending #691 |
+| `../spec/expiry.yaml` | Pending #691 |
+| `../spec/identity.yaml` | Pending #691 |
+| `../spec/metadata.yaml` | Pending #691 |
+| `../spec/passkeys.yaml` | Pending #691 |
+| `../spec/presence.yaml` | Pending #691 |
+| `../spec/scope.yaml` | Pending #691 |
+| `../spec/text.yaml` | Pending #691 |
+| `../conformance/vectors/basic-auth.json` | Pending #691 |
+| `../conformance/vectors/bff-auth-request-cookie.json` | Pending #691 |
+| `../conformance/vectors/bff-cookie-header.json` | Pending #691 |
+| `../conformance/vectors/bff-proxy-url.json` | Pending #691 |
+| `../conformance/vectors/bff-session-cookie.json` | Pending #691 |
+| `../conformance/vectors/check-answer.json` | Pending #691 |
+| `../conformance/vectors/error-responses.json` | Pending #691 |
+| `../conformance/vectors/grant-type.json` | Pending #691 |
+| `../conformance/vectors/jwk-thumbprint.json` | Pending #691 |
+| `../conformance/vectors/jws.json` | Pending #691 |
+| `../conformance/vectors/legacy-password-hashes.json` | Pending #691 |
+| `../conformance/vectors/passkey-authenticator-data.json` | Pending #691 |
+| `../conformance/vectors/passkey-ceremonies.json` | Pending #691 |
+| `../conformance/vectors/pbkdf2.json` | Pending #691 |
+| `../conformance/vectors/phc.json` | Pending #691 |
+| `../conformance/vectors/pkce.json` | Pending #691 |
+| `../conformance/vectors/private-address.json` | Pending #691 |
+| `../conformance/vectors/recovery-codes.json` | Pending #691 |
+| `../conformance/vectors/redirect-uri.json` | Pending #691 |
+| `../conformance/vectors/resource-indicator.json` | Pending #691 |
+| `../conformance/vectors/scope.json` | Values.ScopeVectors |
+| `../conformance/vectors/seal.json` | Pending #691 |
+| `../conformance/vectors/text.json` | Pending #691 |
+| `../conformance/vectors/totp.json` | Pending #691 |

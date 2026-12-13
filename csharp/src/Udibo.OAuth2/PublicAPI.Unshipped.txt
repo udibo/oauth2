@@ -1,0 +1,14 @@
+#nullable enable
+Udibo.OAuth2.Scope
+Udibo.OAuth2.Scope.Contains(Udibo.OAuth2.Scope! required) -> bool
+Udibo.OAuth2.Scope.Equals(Udibo.OAuth2.Scope? other) -> bool
+Udibo.OAuth2.Scope.Except(Udibo.OAuth2.Scope! other) -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Scope.Intersect(Udibo.OAuth2.Scope! other) -> Udibo.OAuth2.Scope!
+Udibo.OAuth2.Scope.Tokens.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Udibo.OAuth2.Scope.Union(Udibo.OAuth2.Scope! other) -> Udibo.OAuth2.Scope!
+override Udibo.OAuth2.Scope.Equals(object? obj) -> bool
+override Udibo.OAuth2.Scope.GetHashCode() -> int
+override Udibo.OAuth2.Scope.ToString() -> string!
+static Udibo.OAuth2.Scope.Parse(string! text) -> Udibo.OAuth2.Scope!
+static Udibo.OAuth2.Scope.operator !=(Udibo.OAuth2.Scope? left, Udibo.OAuth2.Scope? right) -> bool
+static Udibo.OAuth2.Scope.operator ==(Udibo.OAuth2.Scope? left, Udibo.OAuth2.Scope? right) -> bool
