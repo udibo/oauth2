@@ -20,3 +20,9 @@ performance changes, dependency updates and reverts bump patch. A manual
 version bump requires matching skill, lock and changelog updates. All four
 gems share one release. The release job tests and builds before pushing a
 release commit and tag and publishing with OIDC.
+
+The read-only verification job downloads the exact release archives
+from RubyGems, compares SHA-256 digests with the local builds and
+installs them into a fresh gem home. If registry propagation takes longer
+than the retry window, rerun only the failed verification job. Investigate
+any digest mismatch before using the release.
