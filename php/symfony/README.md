@@ -1,6 +1,6 @@
 # OAuth 2.0 for Symfony
 
-This package is unreleased. Install udibo/oauth2-symfony with a PSR-17
+For a published version, install udibo/oauth2-symfony with a PSR-17
 implementation such as nyholm/psr7. Register
 Udibo\OAuth2\Symfony\UdiboOAuth2Bundle in config/bundles.php.
 Load the [example configuration](examples/config.php) under udibo_oauth2.

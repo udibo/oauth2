@@ -1,26 +1,40 @@
 #!/usr/bin/env bash
 set -euo pipefail
-http=$(realpath ../../http-error/php)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# Start from tracked sources so local vendor trees never enter either archive.
-mkdir "$work/http-source"
-git -C "$http/.." archive HEAD:php | tar -x -C "$work/http-source"
-composer --working-dir="$work/http-source" archive --format=zip --dir="$work" --file=http
-unzip -q "$work/http.zip" -d "$work/http"
-http="$work/http"
+export COMPOSER_CACHE_DIR="$work/composer-cache"
+version=$(jq -er '.extra["release-version"]' composer.json)
+http=""
+if jq -e '.require["udibo/http-error"] == "dev-main"' composer.json >/dev/null; then
+    # Before the first release, build a clean archive of the pinned source.
+    http=$(realpath ../../http-error/php)
+    mkdir "$work/http-source"
+    git -C "$http/.." archive HEAD:php | tar -x -C "$work/http-source"
+    composer --working-dir="$work/http-source" archive --format=zip --dir="$work" --file=http
+    unzip -q "$work/http.zip" -d "$work/http"
+    http="$work/http"
+fi
+
+# On cutover, let Composer resolve http-error transitively from Packagist.
+consumer_manifest() {
+    jq -n --arg http "$http" --arg version "$version" "$@" | jq --arg http "$http" '
+        if $http == "" then
+            del(.require["udibo/http-error"]) | .repositories |= map(select(.url != ""))
+        else . end' > composer.json
+}
 composer archive --format=zip --dir="$work" --file=package
 unzip -q "$work/package.zip" -d "$work/package"
 for path in "$PWD" "$work/package"; do
   mkdir -p "$work/app"
   (
     cd "$work/app"
-    jq -n --arg http "$http" --arg path "$path" '{
+    consumer_manifest --arg path "$path" '{
       repositories: [{type:"path",url:$http,options:{symlink:false,versions:{"udibo/http-error":"dev-main"}}},{type:"path",url:$path,options:{symlink:false,versions:{"udibo/oauth2":"dev-main"}}}],
       require: {"udibo/http-error":"dev-main","udibo/oauth2":"dev-main"},
       config: {policy:{cooldown:{period:"3 days",ignore:["udibo/http-error","udibo/oauth2"]}}}
-    }' > composer.json
+    }'
     composer update --no-dev --no-plugins --no-scripts --no-interaction
+    composer audit --no-dev
     vendor/bin/udibo-oauth2 oidc keygen --help > /dev/null
     php -r 'require "vendor/autoload.php"; exit((new Udibo\OAuth2\PublicSuffixList())("com") ? 0 : 1);'
     if vendor/bin/udibo-oauth2 idp dev 2>error; then exit 1; fi
@@ -75,15 +89,16 @@ for adapter in laravel symfony; do
   mkdir "$work/app-$adapter"
   (
     cd "$work/app-$adapter"
-    jq -n --arg http "$http" --arg path "$work" --arg name "udibo/oauth2-$adapter" --arg adapter "$adapter" '{
+    consumer_manifest --arg path "$work" --arg name "udibo/oauth2-$adapter" --arg adapter "$adapter" '{
       repositories: [
         {type:"path",url:$http,options:{symlink:false,versions:{"udibo/http-error":"dev-main"}}},
-        {type:"path",url:($path+"/package"),options:{symlink:false,versions:{"udibo/oauth2":"0.1.0"}}},
-        {type:"path",url:($path+"/"+$adapter),options:{symlink:false,versions:{($name):"0.1.0"}}}],
-      require: {"udibo/http-error":"dev-main",($name):"0.1.0","nyholm/psr7":"^1.8.3"},
+        {type:"path",url:($path+"/package"),options:{symlink:false,versions:{"udibo/oauth2":$version}}},
+        {type:"path",url:($path+"/"+$adapter),options:{symlink:false,versions:{($name):$version}}}],
+      require: {"udibo/http-error":"dev-main",($name):$version,"nyholm/psr7":"^1.8.3"},
       config: {policy:{cooldown:{period:"3 days",ignore:["udibo/http-error","udibo/oauth2",$name]}}}
-    }' >composer.json
+    }'
     composer update --no-dev --no-plugins --no-scripts --no-interaction
+    composer audit --no-dev
     composer licenses --format=json | jq -e 'all(.dependencies[]; .license | length > 0 and all(.[]; IN("Apache-2.0","BSD-2-Clause","BSD-3-Clause","ISC","MIT","Unicode-3.0","Zlib")))'
     php -r '
       require "vendor/autoload.php";

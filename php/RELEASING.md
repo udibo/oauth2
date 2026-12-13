@@ -40,3 +40,15 @@ tested pair resolves together. Connect each mirror to Packagist and
 grant the mirror token write access to each before enabling releases.
 Run `bash php/scripts/split.sh HEAD "" laravel` to verify the adapter split locally.
 Use the same command with symfony in place of laravel to verify the bundle.
+
+## Cut over to the first HTTP error release
+
+After Packagist indexes udibo/http-error 0.1.0, remove the path repository
+from php/composer.json and change the requirement to ^0.1.0. From php/
+run `composer update udibo/http-error --no-plugins --no-scripts`. Check that
+the lock entry has a release version, a distribution URL and no path.
+Commit both files together, then require the clean consumer job before
+enabling releases. The job creates an empty cache, resolves http-error
+transitively from Packagist and audits each installed runtime. No sibling
+checkout is needed once the manifest uses the published requirement.
+Keep the cooldown exemption limited to the exact Udibo package names.

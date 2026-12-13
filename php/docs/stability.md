@@ -1,6 +1,6 @@
 # Stability and upgrades
 
-The PHP port is unreleased. Before 1.0, minor releases may introduce
+Before 1.0, minor releases may introduce
 breaking changes. Review [the changelog](../CHANGELOG.md) and
 [port decisions](../PORTING.md) before updating. Install matching
 framework and core releases. Keep your application lock file under
