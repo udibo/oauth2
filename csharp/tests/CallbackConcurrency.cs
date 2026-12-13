@@ -270,4 +270,46 @@ public sealed class CallbackConcurrency
             client.HandleAuthorizationCallbackAsync(new(Callback, "?code=c&state=a&iss=https://other.example"), ct));
         Assert.Same(failure, Assert.IsType<ClientEventArgs.Failed>(events[2]).Error);
     }
+
+    [Fact]
+    public async Task BrowserOriginIsPinnedToPendingStateAndRefreshIdentity()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var key = SigningKey.Generate();
+        using var handler = new Provider { Keys = """{"keys":[""" + key.PublicJwk.GetRawText() + "]}" };
+        handler.Ready.SetResult();
+        using var http = new HttpClient(handler, false);
+        var binding = Secret.RandomToken();
+        var storage = new MemoryAuthRequestStorage(new ManualClock(DateTimeOffset.UnixEpoch));
+        DirectClient At(Uri? origin) => new(new()
+        {
+            ClientId = "client",
+            Clock = new ManualClock(DateTimeOffset.UnixEpoch),
+            Issuer = new("https://issuer.example/realm"),
+            RedirectUri = Callback,
+            AuthorizationOrigin = origin,
+            TrustedHttpClient = http,
+            SessionBinding = binding,
+            AuthRequestStorage = storage,
+            Endpoints = new() { Authorization = new("https://issuer.example/auth"), Token = new("https://issuer.example/token"), Jwks = new("https://issuer.example/keys") }
+        });
+        Assert.Throws<ArgumentException>(() => At(new("https://browser.example/path")));
+        Assert.Throws<ArgumentException>(() => At(new("http://browser.example")));
+        var client = At(new("https://browser.example"));
+        var login = await client.LoginAsync(cancellationToken: ct);
+        Assert.Equal("https://browser.example/auth", login.Url.GetLeftPart(UriPartial.Path));
+        Assert.Contains("redirect_uri=https%3A%2F%2Fbrowser.example%2Fcallback", login.Url.Query, StringComparison.Ordinal);
+        Assert.NotEqual(client.RequestKey(login.State), At(null).RequestKey(login.State));
+        var callback = new Uri("https://browser.example/callback?iss=https://browser.example/realm&code=c&state=" + login.State);
+        await client.VerifyAuthorizationResponseIssuerAsync(callback, ct);
+        await client.VerifyAuthorizationResponseIssuerFieldsAsync([new("iss", "https://browser.example/realm")], ct);
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => At(null).VerifyAuthorizationResponseIssuerAsync(callback, ct));
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.VerifyAuthorizationResponseIssuerAsync(new Uri(callback + "&iss=https://browser.example/realm"), ct));
+        string Sign(string issuer) => key.Sign(new JsonObject { ["iss"] = issuer, ["sub"] = "subject", ["aud"] = "client", ["iat"] = 0, ["exp"] = 120 }, "JWT").Expose();
+        handler.Identity = Sign("https://browser.example/realm");
+        var result = await client.HandleAuthorizationCallbackAsync(callback, ct);
+        Assert.Equal(handler.Identity, result.Tokens.IdToken?.Expose());
+        handler.Identity = Sign("https://issuer.example/realm");
+        await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => client.RefreshAsync(cancellationToken: ct));
+    }
 }

@@ -152,7 +152,7 @@ public sealed partial class DirectClient
         try
         {
             var (endpoints, metadata) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
-            return await VerifyIdentityAsync(idToken, endpoints, metadata, null, false, cancellationToken).ConfigureAwait(false);
+            return await VerifyIdentityAsync(idToken, endpoints, metadata, null, false, true, cancellationToken).ConfigureAwait(false);
         }
         catch (UpstreamOAuth2Exception error)
         {

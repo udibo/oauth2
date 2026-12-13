@@ -273,7 +273,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. Pending exports are tra
 | `@udibo/oauth2/client` | `LogoutTokenSubject` | LogoutTokenSubject |
 | `@udibo/oauth2/client` | `PollDeviceTokenOptions` | DirectClient.PollDeviceTokenAsync |
 | `@udibo/oauth2/client` | `PrivateNetworkRefusedError` | PublicNetwork refuses the connection with System.Net.Http.HttpRequestException. |
-| `@udibo/oauth2/client` | `VerifyIssuerOptions` | Pending |
+| `@udibo/oauth2/client` | `VerifyIssuerOptions` | DirectClientOptions.AuthorizationOrigin |
 | `@udibo/oauth2/client` | `createDpopProof` | DpopKey.CreateProof |
 | `@udibo/oauth2/client` | `DpopKey` | DpopKey |
 | `@udibo/oauth2/client` | `DpopProofClaims` | DpopTarget |

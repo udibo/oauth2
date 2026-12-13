@@ -5,6 +5,7 @@ namespace Udibo.OAuth2;
 
 internal sealed record IdTokenValidation(string Issuer, string ClientId, TimeProvider Clock)
 {
+    internal string? AlternateIssuer { get; init; }
     internal bool IgnoreAuthorizedParty { get; init; }
     internal int ToleranceSeconds { get; init; } = ProtocolDefaults.IdTokenClockTolerance;
 
@@ -104,7 +105,9 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
         var skew = ToleranceSeconds;
         bool Timely(JsonElement date) => date.ValueKind == JsonValueKind.Number && date.GetDouble() <= now + skew;
         var subject = Text(claims, "sub");
-        if (string.IsNullOrEmpty(Issuer) || string.IsNullOrEmpty(ClientId) || Text(claims, "iss") != Issuer ||
+        var issuer = Text(claims, "iss");
+        if (string.IsNullOrEmpty(Issuer) || string.IsNullOrEmpty(ClientId) || string.IsNullOrEmpty(issuer) ||
+            issuer != Issuer && issuer != AlternateIssuer ||
             !logout && string.IsNullOrEmpty(subject) ||
             !claims.TryGetProperty("exp", out var exp) || Expiry.IsJwtExpired(now, exp, true, TimeSpan.FromSeconds(skew)) ||
             !claims.TryGetProperty("iat", out var iat) || !Timely(iat) ||
@@ -119,6 +122,6 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
         else if (Text(claims, "aud") != ClientId) throw Refused();
         if (!logout && !IgnoreAuthorizedParty && (multiple || claims.TryGetProperty("azp", out _)) && Text(claims, "azp") != ClientId) throw Refused();
         if (nonce is not null && (Text(claims, "nonce") is not { } value || value == Secret.Placeholder || !nonce.Matches(new Secret(value)))) throw Refused();
-        if (original is { } previous && (Text(previous, "iss") != Issuer || Text(previous, "sub") != subject)) throw Refused();
+        if (original is { } previous && (Text(previous, "iss") != issuer || Text(previous, "sub") != subject)) throw Refused();
     }
 }

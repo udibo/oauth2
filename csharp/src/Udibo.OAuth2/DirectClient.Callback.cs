@@ -30,6 +30,41 @@ public sealed partial class DirectClient
     private static UpstreamOAuth2Exception InvalidResponse() => new(ErrorCode.InvalidRequest, "Invalid authorization response.", null, null);
     private static UpstreamOAuth2Exception InvalidSession() => new(ErrorCode.InvalidGrant, "Unknown, expired or superseded sign-in.", null, null);
 
+    /// <summary>Check only the RFC 9207 issuer parameter of an absolute callback URL.
+    /// This does not consume state or validate the rest of the response.</summary>
+    public Task VerifyAuthorizationResponseIssuerAsync(Uri callback, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!callback.IsAbsoluteUri || callback.Fragment.Length != 0 || callback.UserInfo.Length != 0) throw InvalidResponse();
+        return VerifyAuthorizationResponseIssuerFieldsAsync(callback.Query.Length > 1 ?
+            ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(callback.Query[1..])) : [], cancellationToken);
+    }
+
+    /// <summary>Check RFC 9207 on decoded query or form_post fields. Preserve repeated fields when decoding.</summary>
+    public async Task VerifyAuthorizationResponseIssuerFieldsAsync(IEnumerable<KeyValuePair<string, string>> fields, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(fields);
+        cancellationToken.ThrowIfCancellationRequested();
+        string? received = null;
+        foreach (var (name, value) in fields)
+        {
+            if (name != "iss") continue;
+            if (received != null || string.IsNullOrEmpty(value)) throw InvalidResponse();
+            received = value;
+        }
+        var (_, metadata) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+        CheckResponseIssuer(received, metadata);
+    }
+
+    private void CheckResponseIssuer(string? received, JsonElement? metadata)
+    {
+        string issuer = metadata?.GetProperty("issuer").GetString() ?? options.Issuer.OriginalString;
+        if (received != null ? received != issuer && received != alternateIssuer :
+            metadata is { } doc && doc.TryGetProperty("authorization_response_iss_parameter_supported", out var required) && required.ValueKind == JsonValueKind.True)
+            throw InvalidResponse();
+    }
+
     /// <summary>Validates the callback query and redeems its code once. Concurrent callers with the same response share the exchange.
     /// Cancellation stops waiting after the shared exchange has started.</summary>
     public Task<AuthorizationCallbackResult> HandleAuthorizationCallbackAsync(Uri callback, CancellationToken cancellationToken = default)
@@ -39,7 +74,7 @@ public sealed partial class DirectClient
         if (!callback.IsAbsoluteUri || callback.Fragment.Length != 0 || callback.UserInfo.Length != 0 || callback.Query.Length == 0)
             throw InvalidResponse();
         var query = ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(callback.Query[1..]));
-        if (options.RedirectUri is { } registered)
+        if (callbackUri is { } registered)
         {
             static string PathOf(Uri uri) => uri.OriginalString.Split('?', 2)[0];
             if (PathOf(registered) != PathOf(callback)) throw InvalidResponse();
@@ -76,10 +111,7 @@ public sealed partial class DirectClient
         try
         {
             var (endpoints, metadata) = await ResolveAsync(CancellationToken.None).ConfigureAwait(false);
-            string issuer = metadata?.GetProperty("issuer").GetString() ?? options.Issuer.OriginalString;
-            if (fields.TryGetValue("iss", out var received) ? received != issuer :
-                metadata is { } doc && doc.TryGetProperty("authorization_response_iss_parameter_supported", out var required) && required.ValueKind == JsonValueKind.True)
-                throw InvalidResponse();
+            CheckResponseIssuer(fields.GetValueOrDefault("iss"), metadata);
             reportFailure = fields.ContainsKey("error");
             var code = fields.GetValueOrDefault("code");
             var error = fields.GetValueOrDefault("error");
@@ -103,7 +135,7 @@ public sealed partial class DirectClient
                 ["code"] = code!,
                 ["code_verifier"] = request.CodeVerifier.Expose()
             };
-            if (options.RedirectUri is { } redirect) grant.Add("redirect_uri", redirect.OriginalString);
+            if (callbackUri is { } redirect) grant.Add("redirect_uri", redirect.OriginalString);
             var result = await ExchangeAsync(grant, endpoints, metadata, request.MaxAge.IsPresent ? request.MaxAge : options.LegacyMaxAge, null, CancellationToken.None).ConfigureAwait(false);
             var bundle = await SaveAsync(current, result, false, CancellationToken.None).ConfigureAwait(false);
             var response = new AuthorizationCallbackResult(bundle, request.ReturnTo == null ? null : RedirectUris.SafeReturnTo(request.ReturnTo, options.DefaultReturnTo, options.MaxReturnToLength)) { ReplacesSession = request.ReplacesSession };
@@ -139,7 +171,7 @@ public sealed partial class DirectClient
             if (maxAge.HasValue) throw new UpstreamOAuth2Exception(ErrorCode.LoginRequired, "An ID token is required to verify authentication age.", null, null) { RequiresFreshLogin = true };
             return result;
         }
-        var claims = await VerifyIdentityAsync(identity, endpoints, metadata, original, false, cancellationToken).ConfigureAwait(false);
+        var claims = await VerifyIdentityAsync(identity, endpoints, metadata, original, false, grant["grant_type"] != GrantType.DeviceCode.ToString(), cancellationToken).ConfigureAwait(false);
         if (maxAge.HasValue)
         {
             long now = options.Clock.GetUtcNow().ToUnixTimeSeconds();
@@ -158,7 +190,7 @@ public sealed partial class DirectClient
         }
     }
 
-    private async Task<JsonElement> VerifyIdentityAsync(Secret identity, AuthorizationServerEndpoints endpoints, JsonElement? metadata, JsonElement? original, bool logout, CancellationToken cancellationToken)
+    private async Task<JsonElement> VerifyIdentityAsync(Secret identity, AuthorizationServerEndpoints endpoints, JsonElement? metadata, JsonElement? original, bool logout, bool allowOrigin, CancellationToken cancellationToken)
     {
         var address = endpoints.Jwks ?? throw EndpointHttp.Invalid("No ID token verification key source.");
         var allowed = new HashSet<string>(identityAlgorithms, StringComparer.Ordinal);
@@ -172,7 +204,7 @@ public sealed partial class DirectClient
         JsonElement set;
         try { set = await cache.GetAsync(header, cancellationToken).ConfigureAwait(false); }
         catch (UpstreamOAuth2Exception) { throw EndpointHttp.Invalid("ID token verification keys are unavailable."); }
-        var validation = new IdTokenValidation(metadata?.GetProperty("issuer").GetString() ?? options.Issuer.OriginalString, options.ClientId, options.Clock);
+        var validation = new IdTokenValidation(metadata?.GetProperty("issuer").GetString() ?? options.Issuer.OriginalString, options.ClientId, options.Clock) { AlternateIssuer = allowOrigin ? alternateIssuer : null };
         return validation.Verify(identity, set, allowed, original: original, logout: logout);
     }
 

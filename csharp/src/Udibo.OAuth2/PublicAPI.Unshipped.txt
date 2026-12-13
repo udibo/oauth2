@@ -1785,3 +1785,7 @@ Udibo.OAuth2.DirectClient.SessionChanged -> System.EventHandler<Udibo.OAuth2.Cli
 Udibo.OAuth2.LogoutReason
 Udibo.OAuth2.LogoutReason.InvalidGrant = 1 -> Udibo.OAuth2.LogoutReason
 Udibo.OAuth2.LogoutReason.User = 0 -> Udibo.OAuth2.LogoutReason
+Udibo.OAuth2.DirectClient.VerifyAuthorizationResponseIssuerAsync(System.Uri! callback, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Udibo.OAuth2.DirectClientOptions.AuthorizationOrigin.get -> System.Uri?
+Udibo.OAuth2.DirectClientOptions.AuthorizationOrigin.init -> void
+Udibo.OAuth2.DirectClient.VerifyAuthorizationResponseIssuerFieldsAsync(System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>! fields, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
