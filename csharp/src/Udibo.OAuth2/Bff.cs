@@ -1,0 +1,372 @@
+using System.Buffers.Text;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Udibo.OAuth2;
+
+/// <summary>Distinct absolute paths on the trusted application origin.</summary>
+public sealed record BffPaths
+{
+    /// <summary>Start a login.</summary>
+    public string Login { get; init; } = "/auth/login";
+    /// <summary>Registered OAuth redirect.</summary>
+    public string Callback { get; init; } = "/auth/callback";
+    /// <summary>Read browser session details.</summary>
+    public string Session { get; init; } = "/auth/session";
+    /// <summary>End the browser session.</summary>
+    public string Logout { get; init; } = "/auth/logout";
+    /// <summary>Receive a provider logout.</summary>
+    public string Backchannel { get; init; } = "/auth/backchannel";
+
+    internal void Validate(string? prefix, bool backchannel)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in backchannel ? new[] { Login, Callback, Session, Logout, Backchannel } : new[] { Login, Callback, Session, Logout })
+        {
+            if (string.IsNullOrEmpty(path) || !path.StartsWith('/') || path.EndsWith('/') || path.Contains("//", StringComparison.Ordinal) ||
+                path.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('/' or '_' or '-')) || !seen.Add(path) ||
+                prefix != null && (path.Equals(prefix, StringComparison.OrdinalIgnoreCase) || path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException("Invalid or overlapping BFF routes.");
+        }
+    }
+}
+
+/// <summary>Trusted server configuration for one browser application and issuer.</summary>
+public sealed record BffOptions
+{
+    /// <summary>Local endpoints, distinct from the proxy mount.</summary>
+    public BffPaths Paths { get; init; } = new();
+    /// <summary>Public application origin. Never derive it from a request header.</summary>
+    public required Uri Origin { get; init; }
+    /// <summary>Trusted issuer identifier.</summary>
+    public required Uri Issuer { get; init; }
+    /// <summary>Registered client identifier.</summary>
+    public required string ClientId { get; init; }
+    /// <summary>Optional confidential client secret.</summary>
+    public Secret? ClientSecret { get; init; }
+    /// <summary>Scopes requested at login.</summary>
+    public Scope? Scope { get; init; }
+    /// <summary>Session storage dedicated to this application and issuer.</summary>
+    public required ISessionStore Sessions { get; init; }
+    /// <summary>Optional authenticated proxy for a trusted API.</summary>
+    public BffProxyOptions? Proxy { get; init; }
+    /// <summary>Shared pending sign-in storage. Supply either Pending or CookiePending.</summary>
+    public IAuthRequestStorage? Pending { get; init; }
+    /// <summary>Stateless alternative to Pending. Caller owns the key lifetime.</summary>
+    public EncryptedCookieAuthRequestStorage? CookiePending { get; init; }
+    /// <summary>Application-specific random binding of at least 32 bytes. Configure the same value on all replicas.</summary>
+    public Secret? SessionBinding { get; init; }
+    /// <summary>Session cookie policy. The login-state cookie always permits safe cross-site navigation.</summary>
+    public BffCookieOptions Cookie { get; init; } = new();
+    /// <summary>Redirect through the provider end-session endpoint after local logout.</summary>
+    public bool RpInitiatedLogout { get; init; }
+    /// <summary>Enable verified back-channel logout with replay protection.</summary>
+    public BffBackchannelOptions? BackchannelLogout { get; init; }
+    /// <summary>Absolute session lifetime, at most 400 days.</summary>
+    public TimeSpan SessionMaxAge { get; init; } = TimeSpan.FromDays(14);
+    /// <summary>Safe local destination after sign-in.</summary>
+    public string DefaultReturnTo { get; init; } = "/";
+    /// <summary>Enforce request provenance and the browser CSRF header.</summary>
+    public bool CsrfEnabled { get; init; } = true;
+    /// <summary>Required non-simple request header for browser API calls.</summary>
+    public string CsrfHeader { get; init; } = "x-csrf";
+    /// <summary>When set, require this exact header value.</summary>
+    public string? CsrfValue { get; init; }
+    /// <summary>Trusted authorization parameters supplied on each login, including max_age.</summary>
+    public IReadOnlyDictionary<string, string>? AuthorizationParameters { get; init; }
+    /// <summary>Optional transformation of verified claims into browser-visible account data.</summary>
+    public Func<TokenBundle, JsonObject?, CancellationToken, Task<JsonObject?>>? ResolveUserAsync { get; init; }
+    /// <summary>Shared issuer metadata cache.</summary>
+    public IDiscoveryCache? DiscoveryCache { get; init; }
+    /// <summary>Dedicated transport with cookies and redirects disabled. Restrict its destinations to trusted endpoints.</summary>
+    public HttpClient? TrustedHttpClient { get; init; }
+    /// <summary>Permit HTTP for local development.</summary>
+    public bool AllowInsecureEndpoints { get; init; }
+    /// <summary>Session and token clock.</summary>
+    public TimeProvider Clock { get; init; } = TimeProvider.System;
+}
+
+/// <summary>Backend for a browser application. Keep a single instance across requests and keep all credentials on the server.</summary>
+public sealed partial class Bff
+{
+    private readonly BffOptions options;
+    private readonly IAuthRequestStorage pending;
+    private readonly Secret binding;
+    private readonly IDiscoveryCache discovery;
+    private readonly BffCookieOptions loginCookie;
+    private readonly DirectClient keyOwner;
+    private readonly Uri callback;
+    private readonly string cookieName;
+    private readonly string loginName;
+    /// <summary>Configured sign-in, session and logout paths.</summary>
+    public BffPaths Paths => options.Paths;
+    /// <summary>Configured API mount or null if the proxy is disabled.</summary>
+    public string? ProxyPrefix => options.Proxy?.Prefix;
+    /// <summary>True when the receiver for provider logout is enabled.</summary>
+    public bool BackchannelEnabled => options.BackchannelLogout != null;
+
+    /// <summary>Validate trusted configuration before handling requests.</summary>
+    public Bff(BffOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(options.Clock);
+        ArgumentNullException.ThrowIfNull(options.Paths);
+        options.Paths.Validate(options.Proxy?.Prefix, options.BackchannelLogout != null);
+        ArgumentNullException.ThrowIfNull(options.Origin);
+        ArgumentNullException.ThrowIfNull(options.Sessions);
+        ArgumentNullException.ThrowIfNull(options.Cookie);
+        if (!EndpointHttp.Safe(options.Origin, options.AllowInsecureEndpoints) || options.Origin.PathAndQuery != "/") throw new ArgumentException("Expected an application origin.", nameof(options));
+        if ((options.Pending == null) == (options.CookiePending == null)) throw new ArgumentException("Choose one pending request store.", nameof(options));
+        if (options.SessionMaxAge < TimeSpan.FromSeconds(1) || options.SessionMaxAge > TimeSpan.FromDays(400) ||
+            options.Sessions is IBoundedSessionStore bounded && bounded.MaxAge < options.SessionMaxAge) throw new ArgumentException("Incompatible session lifetime.", nameof(options));
+        if (!Safe(options.DefaultReturnTo)) throw new ArgumentException("Expected a local return path.", nameof(options));
+        if (options.CsrfHeader is not { Length: > 2 } header || !header.StartsWith("X-", StringComparison.OrdinalIgnoreCase) ||
+            !header.All(c => char.IsAsciiLetterOrDigit(c) || c == '-') || header.StartsWith("X-Forwarded-", StringComparison.OrdinalIgnoreCase) ||
+            header.Equals("X-Real-IP", StringComparison.OrdinalIgnoreCase) || options.CsrfValue is { } expected && string.IsNullOrWhiteSpace(expected))
+            throw new ArgumentException("Expected a custom CSRF header.", nameof(options));
+        if (options.AuthorizationParameters?.Keys.Any(n => n.Equals("response_mode", StringComparison.OrdinalIgnoreCase)) == true)
+            throw new ArgumentException("The browser callback requires query response mode.", nameof(options));
+        if (options.BackchannelLogout is { } receiver && (options.Sessions is not IBackchannelLogoutStore || receiver.MaxBodyBytes <= 0 || receiver.ReplayStore == null))
+            throw new ArgumentException("Back-channel logout requires a searchable store, a replay store and a positive body limit.", nameof(options));
+        this.options = options with { AuthorizationParameters = options.AuthorizationParameters?.ToDictionary(StringComparer.Ordinal) };
+        if (options.Proxy != null) ConfigureProxy(options.Proxy);
+        cookieName = options.Cookie.Resolve("oauth2_session");
+        loginCookie = options.Cookie with { Name = null, SameSite = BffSameSite.Lax };
+        loginName = loginCookie.Resolve("oauth2_login_state");
+        if (cookieName == loginName || options.CookiePending?.CookieName is { } n && (n == cookieName || n == loginName)) throw new ArgumentException("Cookie names must be distinct.", nameof(options));
+        callback = new(options.Origin, Paths.Callback);
+        binding = options.SessionBinding ?? Pkce.GenerateVerifier();
+        pending = options.Pending ?? new MemoryAuthRequestStorage(options.Clock, shared: true);
+        discovery = options.DiscoveryCache ?? new MemoryDiscoveryCache(options.Clock);
+        keyOwner = Client(pending, new(), new());
+    }
+    private DirectClient Client(IAuthRequestStorage storage, MemoryTokenStorage tokens, MemoryRefreshTokenStorage refresh) => new(new()
+    {
+        KeyOwner = keyOwner,
+        Issuer = options.Issuer,
+        ClientId = options.ClientId,
+        ClientSecret = options.ClientSecret,
+        Scope = options.Scope,
+        RedirectUri = callback,
+        SessionBinding = binding,
+        Clock = options.Clock,
+        DiscoveryCache = discovery,
+        TrustedHttpClient = options.TrustedHttpClient,
+        AllowInsecureEndpoints = options.AllowInsecureEndpoints,
+        AuthRequestStorage = storage,
+        TokenStorage = tokens,
+        RefreshTokenStorage = refresh
+    });
+    private static bool Safe(string? value) => value != null && DirectClient.SafeReturnTo(value) == value;
+    private string Destination(string? value) => Safe(value) ? value! : options.DefaultReturnTo;
+    private static string Hash(string value) => Base64Url.EncodeToString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+    private static string? Query(Uri url, string name)
+    {
+        var values = ProtocolText.DecodeForm(Encoding.UTF8.GetBytes(url.Query.TrimStart('?'))).Where(x => x.Key == name).Take(2).ToArray();
+        return values.Length == 1 ? values[0].Value : null;
+    }
+    private static HttpResponseMessage Json(JsonObject body, HttpStatusCode status = HttpStatusCode.OK)
+    {
+        var result = new HttpResponseMessage(status) { Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json") };
+        result.Headers.Vary.Add("Cookie");
+        result.Headers.CacheControl = new() { NoStore = true };
+        return result;
+    }
+    private static HttpResponseMessage Error(string code = "invalid_request", HttpStatusCode status = HttpStatusCode.BadRequest) => Json(new() { ["error"] = code }, status);
+    private static HttpResponseMessage Redirect(HttpResponseMessage response, Uri location)
+    {
+        response.StatusCode = HttpStatusCode.Found;
+        response.Headers.Vary.Add("Cookie");
+        response.Headers.Location = location;
+        response.Headers.CacheControl = new() { NoStore = true };
+        return response;
+    }
+    private Secret? Cookie(HttpRequestMessage request)
+    {
+        string? value = BffCookies.Read(request, cookieName);
+        return value is null or "" or Secret.Placeholder ? null : new(value);
+    }
+    private bool MissingCsrf(HttpRequestMessage request, Secret? cookie) => options.CsrfEnabled && cookie is not null &&
+        (!request.Headers.TryGetValues(options.CsrfHeader, out var values) || !values.Any(v => !string.IsNullOrWhiteSpace(v) && (options.CsrfValue == null || options.CsrfValue == v)));
+    /// <summary>Read the session for server rendering. Never serialize its credentials into the page.</summary>
+    public Task<SessionData?> ReadSessionAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ReadAsync(Cookie(request), cancellationToken);
+    }
+    private async Task<SessionData?> ReadAsync(Secret? cookie, CancellationToken ct)
+    {
+        if (cookie is null) return null;
+        var data = await options.Sessions.ReadAsync(cookie, ct).ConfigureAwait(false);
+        if (data == null) return null;
+        var age = options.Clock.GetUtcNow().ToUnixTimeMilliseconds() - data.CreatedAt.ToUnixTimeMilliseconds();
+        if (age >= 0 && age <= options.SessionMaxAge.TotalMilliseconds) return data;
+        await DestroyAsync(cookie, ct).ConfigureAwait(false);
+        return null;
+    }
+
+    /// <summary>Handle login, callback and browser session requests. The caller owns the returned response.</summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Translate application failures exactly once at the HTTP boundary.")]
+    public async Task<HttpResponseMessage> HandleAsync(HttpRequestMessage request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (request.RequestUri is not { IsAbsoluteUri: true } url) throw new ArgumentException("Expected an absolute request target.", nameof(request));
+        try
+        {
+            // Check the original target before Uri normalization can move a request out of the proxy mount.
+            if (BffProxyUrl.Resolve(options.Origin, url.OriginalString, null) == null) return Error();
+            if (url.AbsolutePath == Paths.Logout && (request.Method == HttpMethod.Get || request.Method == HttpMethod.Post))
+                return await LogoutAsync(request, url, cancellationToken).ConfigureAwait(false);
+            if (url.AbsolutePath == Paths.Backchannel && request.Method == HttpMethod.Post && options.BackchannelLogout is { } receiver)
+                return await BackchannelAsync(request, receiver, cancellationToken).ConfigureAwait(false);
+            if (request.Method == HttpMethod.Get && (url.AbsolutePath == Paths.Login || url.AbsolutePath == Paths.Callback))
+                return await SignInAsync(request, url, cancellationToken).ConfigureAwait(false);
+            if (request.Method == HttpMethod.Get && url.AbsolutePath == Paths.Session)
+            {
+                var cookie = Cookie(request);
+                if (MissingCsrf(request, cookie)) return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
+                var data = await ReadAsync(cookie, cancellationToken).ConfigureAwait(false);
+                var answer = new JsonObject
+                {
+                    ["isAuthenticated"] = data != null,
+                    ["user"] = data?.User,
+                    ["logoutUrl"] = data == null ? null : Paths.Logout,
+                    ["sessionExpiresIn"] = null
+                };
+                if (data?.Tokens.AccessTokenExpiresAt is { } end) answer["sessionExpiresIn"] = Math.Max(0, (long)Math.Round((end - options.Clock.GetUtcNow()).TotalSeconds, MidpointRounding.AwayFromZero));
+                var result = Json(answer);
+                if (data == null && cookie is not null) BffCookies.Write(result, cookieName, options.Cookie, null, null);
+                return result;
+            }
+            if (options.Proxy is { } proxy && (url.AbsolutePath == proxy.Prefix || url.AbsolutePath.StartsWith(proxy.Prefix + "/", StringComparison.Ordinal)))
+                return await ProxyAsync(request, url, proxy, cancellationToken).ConfigureAwait(false);
+            return new(HttpStatusCode.NotFound);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return OAuth2Exception.FromException(ex, cancellationToken).ToResponse(); }
+    }
+    // Strict session cookies do not accompany the issuer's callback. Bind the
+    // replacement to the exact pending logins so another tab can retire it.
+    private SealKey ReplacementKey(List<string> hashes) =>
+        SealKey.Derive(binding, "bff-session:" + options.Origin.OriginalString + ":" + string.Join('.', hashes));
+
+    internal Secret? Recorded(string[] parts, List<string> hashes)
+    {
+        if (options.Cookie.SameSite != BffSameSite.Strict || parts.LastOrDefault() is not { Length: > 1 and <= 2100 } last || last[0] != '~') return null;
+        using var key = ReplacementKey(hashes);
+        var bytes = key.Unseal(last[1..]);
+        if (bytes == null) return null;
+        try { return new(Encoding.UTF8.GetString(bytes)); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
+
+    internal void WritePending(HttpResponseMessage response, List<string> hashes, Secret? session)
+    {
+        if (hashes.Count > 3) hashes.RemoveRange(0, hashes.Count - 3);
+        string value = string.Join('.', hashes);
+        if (value.Length > 0 && options.Cookie.SameSite == BffSameSite.Strict && options.Sessions is not EncryptedCookieSessionStore &&
+            session is not null && session.Expose().Length <= 512)
+        {
+            using var key = ReplacementKey(hashes);
+            var bytes = Encoding.UTF8.GetBytes(session.Expose());
+            try { value += ".~" + key.Seal(bytes).Expose(); }
+            finally { CryptographicOperations.ZeroMemory(bytes); }
+        }
+        BffCookies.Write(response, loginName, loginCookie, value.Length == 0 ? null : new Secret(value), AuthRequestRecord.Lifetime);
+    }
+
+    private async Task<HttpResponseMessage> SignInAsync(HttpRequestMessage request, Uri url, CancellationToken ct)
+    {
+        HttpResponseMessage? response = new();
+        try
+        {
+            var storage = options.CookiePending?.ForRequest(request, response) ?? pending;
+            var refresh = new MemoryRefreshTokenStorage();
+            var client = Client(storage, new(), refresh);
+            var parts = (BffCookies.Read(request, loginName) ?? "").Split('.');
+            var hashes = parts.Where(x => x.Length == 43 && x.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')).TakeLast(3).ToList();
+            var previous = Cookie(request);
+            var recorded = Recorded(parts, hashes);
+            Uri location;
+            if (url.AbsolutePath == Paths.Login)
+            {
+                var login = await client.LoginAsync(new()
+                {
+                    ExtraParameters = options.AuthorizationParameters,
+                    ReplacesSession = options.Sessions is not EncryptedCookieSessionStore && previous?.Expose().Length <= 512 ? previous : null,
+                    ReturnTo = Destination(Query(url, "return_to"))
+                }, ct).ConfigureAwait(false);
+                hashes.Add(Hash(login.State));
+                location = login.Url;
+            }
+            else
+            {
+                if (Query(url, "state") is not { Length: > 0 } state || !hashes.Remove(Hash(state))) return Error();
+                AuthorizationCallbackResult result;
+                try { result = await client.HandleAuthorizationCallbackAsync(new UriBuilder(callback) { Query = url.Query }.Uri, ct).ConfigureAwait(false); }
+                catch (UpstreamOAuth2Exception e)
+                {
+                    string code = e.Code.ToString();
+                    if (Query(url, "error") == null) code = e.Code == ErrorCode.InvalidRequest ? "invalid_request" : "invalid_grant";
+                    else if (code is not ("invalid_request" or "unauthorized_client" or "access_denied" or "unsupported_response_type" or "invalid_scope" or "server_error" or "temporarily_unavailable" or "interaction_required" or "login_required" or "account_selection_required" or "consent_required" or "invalid_target" or "invalid_request_uri" or "invalid_request_object" or "request_not_supported" or "request_uri_not_supported" or "registration_not_supported")) code = "invalid_request";
+                    response.StatusCode = HttpStatusCode.BadRequest;
+                    response.Content = new StringContent(new JsonObject { ["error"] = code }.ToJsonString(), Encoding.UTF8, "application/json");
+                    response.Headers.CacheControl = new() { NoStore = true };
+                    response.Headers.Vary.Add("Cookie");
+                    WritePending(response, hashes, recorded);
+                    var failure = response;
+                    response = null;
+                    return failure;
+                }
+                var data = await SessionAsync(result.Tokens, await refresh.GetAsync(ct).ConfigureAwait(false), ct).ConfigureAwait(false);
+                var fresh = await options.Sessions.CreateAsync(data, ct).ConfigureAwait(false);
+                if (fresh.Expose() is "" or Secret.Placeholder || previous is not null && fresh.Matches(previous) ||
+                    recorded is not null && fresh.Matches(recorded) || result.ReplacesSession is not null && fresh.Matches(result.ReplacesSession)) throw new InvalidOperationException("Expected a fresh session.");
+                try
+                {
+                    if (cookieName.Length + 1 + Uri.EscapeDataString(fresh.Expose()).Length > 3900) throw new InvalidOperationException("Session cookie is too large.");
+                    if (previous is not null) await DestroyAsync(previous, ct).ConfigureAwait(false);
+                    if (result.ReplacesSession is { } old && (previous is null || !previous.Matches(old)))
+                        await DestroyAsync(old, ct).ConfigureAwait(false);
+                    if (recorded is not null && (previous is null || !previous.Matches(recorded)) &&
+                        (result.ReplacesSession is null || !result.ReplacesSession.Matches(recorded)))
+                        await DestroyAsync(recorded, ct).ConfigureAwait(false);
+                    recorded = fresh;
+                }
+                catch
+                {
+                    await DestroyAsync(fresh, CancellationToken.None).ConfigureAwait(false);
+                    throw;
+                }
+                BffCookies.Write(response, cookieName, options.Cookie, fresh, options.SessionMaxAge);
+                location = new(options.Origin, Destination(result.ReturnTo));
+            }
+            WritePending(response, hashes, recorded);
+            var answer = Redirect(response, location);
+            response = null;
+            return answer;
+        }
+        finally { response?.Dispose(); }
+    }
+    private async Task<SessionData> SessionAsync(TokenBundle tokens, Secret? refresh, CancellationToken ct)
+    {
+        var claims = DirectClient.OriginalClaims(tokens.IdToken);
+        var profile = claims.HasValue ? JsonNode.Parse(claims.Value.GetRawText())!.AsObject() : null;
+        var subject = (string?)profile?["sub"];
+        var sid = profile?["sid"] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+        var issuer = (string?)profile?["iss"];
+        return new(tokens, options.Clock.GetUtcNow())
+        {
+            RefreshToken = refresh,
+            Sid = sid,
+            Subject = subject,
+            Issuer = issuer,
+            User = options.ResolveUserAsync == null ? profile : await options.ResolveUserAsync(tokens, profile, ct).ConfigureAwait(false)
+        };
+    }
+}

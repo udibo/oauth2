@@ -17,7 +17,7 @@ public enum IdentifierKind
 public static class Identifiers
 {
     private static readonly UTF8Encoding Strict = new(false, true);
-    private const string Whitespace = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
+    internal const string Whitespace = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff";
 
     /// <summary>Returns the lookup kind and trimmed value, preserving inner whitespace and case.</summary>
     public static (IdentifierKind Kind, string Value) Classify(string identifier)
