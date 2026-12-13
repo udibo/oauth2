@@ -1,0 +1,89 @@
+module Udibo::OAuth2
+  DEFAULT_MAX_RETURN_TO_LENGTH: Integer
+  def self.safe_return_to: (String?, ?String, ?max_length: Integer | Float) -> String
+  def self.login_continuation: (String?, ?authorize_endpoint: String?, ?login_path: String, ?default_return_to: String, ?max_return_to_length: Integer | Float) -> String
+  module Browser
+    def self?.normalized_path: (String) -> String
+    def self?.cookie: (String?, String) -> String?
+    def self?.local_path?: (untyped) -> bool
+    def self?.proxy_url: (String, String, ?strip_prefix: String) -> String
+    def self?.check_path: (String) -> void
+  end
+  class BrowserCookies
+    @clock: Jwt::_Clock
+    @sessions: Sealer
+    @pending: Sealer
+    def initialize: (Secret, String, Jwt::_Clock) -> void
+    def pending: (String?) -> parameters
+    def seal_pending: (parameters) -> String
+    def seal_session: (parameters) -> String
+    def session: (String?) -> parameters?
+    private
+    def current?: (untyped, Integer) -> bool
+    def milliseconds: () -> Integer
+    def decode: (Sealer, String?) -> parameters?
+  end
+  class BrowserClient < DirectClient
+    @verified: parameters?
+    def begin_login: (String?, String) -> [String, String, parameters]
+    def complete: (String, String, parameters) -> parameters
+    def restore: (parameters) -> self
+    @persist: (^(untyped) -> untyped)?
+    def resume: (session_row) ?{ (untyped) -> untyped } -> self
+    def snapshot: () -> session_row
+    def stored: () -> parameters
+    def remaining: () -> Integer?
+    def proxy: (Request, String, headers, Integer) -> Response
+    def sign_out: (String, bool) -> String
+    def logout_claims: (String) -> parameters?
+    private
+    def refresh_locked: (DirectClient::scope) -> DirectClient::document
+    def milliseconds: () -> Integer
+    def verify_id: (String, String?, untyped) -> String
+  end
+  class Bff
+    CONFIG: parameters
+    Session: untyped
+    ERRORS: Array[String]
+    HOP: Array[String]
+    @clock: Jwt::_Clock
+    @origin: String
+    @prefix: String
+    @default: String
+    @max_return_to_length: Integer | Float
+    @scope: String?
+    @secure: bool
+    @site: String
+    @csrf: bool
+    @skew: Integer
+    @rp: bool
+    @lock: Mutex
+    @sessions: _SessionStore
+    @pending: parameters
+    @verifier: BrowserClient
+    @replay: MemoryDpopReplayStore
+    def initialize: (origin: String, issuer: String, client_id: String, ?client_secret: Secret?, ?scope: String?, ?api_upstream: String?, ?api_prefix: String, ?default_return_to: String, ?max_return_to_length: Integer | Float, ?refresh_skew_seconds: Integer, ?rp_initiated_logout: bool, ?secure: bool, ?same_site: String, ?csrf: bool, ?cookie_secret: Secret?, ?session_store: _SessionStore?, ?backchannel_logout: parameters?, ?resolve_user: (^(parameters) -> parameters)?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?allow_insecure_endpoints: bool) -> void
+    def inspect: () -> String
+    def call: (Request) -> Response
+    private
+    def new_client: () -> BrowserClient
+    def invalid: () -> Response
+    def cookie_name: (String) -> String
+    def cookie: (String, String, Integer) -> [String, String]
+    def redirect: (String, headers, ?status: Integer) -> Response
+    def return_to: (parameters) -> String
+    def login: (parameters, String?) -> Response
+    def consume: (String?, String?) -> [parameters, String]?
+    def callback: (Request, parameters, String?, String?) -> Response
+    def save: (untyped, String?) -> String
+    def lookup: (String?) -> untyped
+    def session_info: (untyped) -> Response
+    def same_origin?: (Request) -> bool
+    def sign_out: (Request, parameters, String?, untyped) -> Response
+    def signed_out: () -> Response
+    def backchannel: (Request) -> Response
+    def filtered: (Request | Response) -> headers
+    def proxy: (Request, String, String?, untyped) -> Response
+    def forward: (Request, String?, untyped) -> Response
+  end
+end

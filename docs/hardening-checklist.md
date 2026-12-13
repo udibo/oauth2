@@ -25,6 +25,24 @@ sections apply only when you host those flows.
 - [ ] Client secrets, cookie keys, and signing keys stay on the backend and out
       of logs.
 
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+reader = Object.new
+def reader.get_token(_presented) = nil
+api = Udibo::OAuth2::ResourceServer.new(token_reader: reader)
+request = Udibo::OAuth2::Request.new(method: "GET", url: "https://api.example.org/notes")
+answer = api.protect(request, required_scope: Udibo::OAuth2::Scope.parse("notes:read")) do
+  raise "anonymous request reached the application"
+end
+raise unless answer.status == 401 && answer.header("www-authenticate")
+```
+
+Repeat the anonymous-request check through the deployed proxy to confirm
+it preserves the authentication challenge.
+
 ## Browser, BFF, and API
 
 - [ ] HTTPS cookie and CSRF defaults are enabled; custom browser requests send

@@ -1,0 +1,22 @@
+module Udibo::OAuth2::Identity
+  SIGN_IN_LINK_BINDING_PARAM: String
+  DEFAULT_PBKDF2_ITERATIONS: Integer
+  LEGACY_PBKDF2_ITERATIONS: Integer
+  PBKDF2_SHA256: String
+  RECOVERY_CODE_LENGTH: Integer
+  DEFAULT_PASSKEY_ALGORITHMS: Array[String]
+  PASSKEY_AMR: String
+  def self.generate_salt: (?bytes: Integer) -> String
+  type lookup = ^(String) -> untyped
+  def self.identifier_resolver: (?email: lookup?, ?username: lookup?, ?phone: lookup?) -> lookup
+  def self.recently_authenticated?: (Time?, max_age: Integer | Float, now: Time) -> bool
+  def self.supports_session_listing?: (untyped) -> bool
+  def self.create_sign_in_link_binding: (?nonce: secret?) -> result
+  def self.verify_sign_in_link_binding?: (nonce: secret?, binding: String?) -> bool
+  def self.valid_nonce?: (untyped) -> bool
+  def self.token_url: (String, secret, path: String, ?param: String) -> secret
+  def self.verification_url: (String, secret, ?path: String) -> secret
+  def self.reset_url: (String, secret, ?path: String) -> secret
+  def self.sign_in_url: (String, secret, ?path: String) -> secret
+  def self.unlock_url: (String, secret, ?path: String) -> secret
+end

@@ -25,6 +25,9 @@ jobs:
         profile: [default, pkce-optional]
         # Every provider uses the shared expected files for both profiles.
         language: [typescript, rust, go, java, python, php]
+        include:
+          - language: ruby
+            profile: default
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -105,6 +108,14 @@ jobs:
           composer install --no-interaction
           cd ../conformance/oidf
           for file in expected-failures*.json; do cmp "$file" "php/$file"; done
+      - name: Set up Ruby and the locked development gems
+        if: matrix.language == 'ruby'
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: ruby
+          ruby-version: '3.4'
+          bundler: '4.1.2'
+          bundler-cache: true
       - name: Run the conformance suite
         run: conformance/oidf/run.sh "$RUNNER_TEMP/conformance" "${{ matrix.profile }}" "${{ matrix.language }}"
       - name: Upload the suite results

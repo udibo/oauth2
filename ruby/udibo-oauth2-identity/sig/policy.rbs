@@ -1,0 +1,31 @@
+module Udibo::OAuth2::Identity
+  interface _Validator
+    def call: (secret) -> String?
+  end
+  class PasswordPolicy
+    @min: Integer
+    @max: Integer
+    @validators: Array[_Validator]
+    def initialize: (?min_length: Integer, ?max_length: Integer, ?validators: Array[_Validator]) -> void
+    def check: (secret) -> result
+    def check!: (secret) -> void
+    private
+    def callable?: (untyped) -> bool
+  end
+  interface _CaptchaProvider
+    def verify: (secret, result) -> result
+  end
+  def self.verify_captcha: (provider: _CaptchaProvider?, token: secret?, ?context: result, ?fail_open: bool) -> result
+  class BreachedPasswordValidator
+    include Protection
+    @base: String
+    @threshold: Integer
+    @timeout: Integer | Float
+    @limit: Integer
+    @transport: Udibo::OAuth2::_Transport
+    @events: untyped
+    @fail_open: bool
+    def initialize: (?threshold: Integer, ?base_url: String, ?timeout: Integer | Float, ?max_response_bytes: Integer, ?transport: Udibo::OAuth2::_Transport, ?events: untyped, ?fail_open: bool) -> void
+    def call: (secret) -> String?
+  end
+end

@@ -1,0 +1,33 @@
+module Udibo::OAuth2::Testing
+  class MemoryAuthorizationServer
+    type seed = Hash[Symbol, untyped]
+    @issuer: String
+    attr_reader server: Udibo::OAuth2::AuthorizationServer
+    attr_reader services: { users: MemoryUserService, clients: MemoryClientService, codes: MemoryAuthorizationCodeService, devices: MemoryDeviceAuthorizationService, tokens: MemoryTokenStore }
+    def initialize: (?issuer: String, ?clock: Udibo::OAuth2::Jwt::_Clock, ?users: Array[seed], ?clients: Array[seed], ?authorization_code: bool, ?refresh_token: bool, ?client_credentials: bool, ?device_code: bool, ?password: bool, ?verification_uri: String?, ?login: (^(Udibo::OAuth2::_RegisteredClient, Udibo::OAuth2::parameters) -> Udibo::OAuth2::parameters?)?, **untyped) -> void
+    def call: (Udibo::OAuth2::Request, ?timeout: Numeric, ?max_bytes: Integer) -> Udibo::OAuth2::Response
+  end
+  class TestPasskeyAuthenticator
+    type wire = Hash[String,untyped]
+    type entry = Hash[Symbol,untyped]
+    ALGORITHMS: Hash[String,Integer]
+    @algorithms: Array[Integer]
+    @origin: String
+    @verified: bool
+    @synced: bool
+    @count: bool
+    @lock: Mutex
+    @held: Array[entry]
+    def initialize: (origin: String, ?algorithms: Array[String], ?user_verified: bool, ?synced: bool, ?count_signatures: bool) -> void
+    def credentials: () -> Array[entry]
+    def register: (wire, ?algorithm: String?, ?cose_algorithm: Integer?, ?attestation: entry?, **untyped) -> wire
+    def authenticate: (wire, ?credential_id: String?, ?sign_count: Integer?, ?synced: bool, ?user_verified: bool, **untyped) -> wire
+    private
+    def response: (String, String, wire) -> wire
+    def client_data: (String, wire, ?origin: String, ?cross_origin: bool?, ?top_origin: String?) -> String
+    def header: (String, Integer, bool, bool, bool) -> String
+    def generate: (String, Integer) -> [OpenSSL::PKey::PKey, Hash[Integer,untyped]]
+    def prefix: (Integer, Integer) -> String
+    def cbor: (untyped) -> String
+  end
+end

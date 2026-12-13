@@ -1,0 +1,22 @@
+module Udibo::OAuth2
+  class Authorization
+    type context = Hash[Symbol, untyped]
+    type selector = :any | Hash[Symbol, String]
+    attr_reader scope: Scope?
+    attr_reader roles: Set[String]
+    attr_reader permissions: Set[String]
+    attr_reader organization: context?
+    def initialize: (?scope: Scope?, ?roles: Array[String], ?permissions: Array[String], ?organization: context?) -> void
+    def self.from_claims: (Hash[String, untyped]?, ?scope: Scope?) -> Authorization
+    def scope?: (String) -> bool
+    def can?: (String) -> bool
+    def role?: (String) -> bool
+    def org_role?: (String) -> bool
+    def in_organization?: (?selector) -> bool
+    def unmet: (?organization: selector?, ?roles: Array[String], ?org_roles: Array[String], ?permissions: Array[String]) -> context?
+    def require!: (?organization: selector?, ?roles: Array[String], ?org_roles: Array[String], ?permissions: Array[String]) -> void
+    private
+    def context: (context) -> context
+    def names: (Array[String]) -> Set[String]
+  end
+end
