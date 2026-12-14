@@ -29,8 +29,9 @@ authorization code and PKCE. Trust your local development certificate and
 register `https://localhost:7043/auth/callback` exactly. Open
 `https://localhost:7043/` and select **Sign in**. Send `x-csrf: 1` when
 reading `/auth/session`. Its response contains session information without
-tokens. The smoke test loads the start page. The shared BFF suite exercises
-the callback, rotation and logout paths. Use durable stores and shared
+tokens. The smoke test follows sign-in through the callback and checks the
+authenticated session. The shared BFF suite also exercises rotation and
+logout. Use durable stores and shared
 session binding material before deploying across processes.
 
 ## Issue tokens locally
