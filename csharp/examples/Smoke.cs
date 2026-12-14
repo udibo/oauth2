@@ -93,37 +93,45 @@ internal static class Smoke
         if (browser == null)
         {
             var password = Secret.RandomToken();
-            foreach (var action in new[] { "missing-header", "signup", "login" })
+            foreach (var action in new[] { "missing-header", "redacted", "signup", "login" })
             {
                 var route = action == "login" ? "/account/login" : "/account/signup";
                 using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(route, UriKind.Relative));
                 request.Headers.Add("Origin", origin.GetLeftPart(UriPartial.Authority));
                 if (action != "missing-header") request.Headers.Add("x-csrf", "1");
                 request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
-                { ["email"] = "alex@example.org", ["password"] = password.Expose() });
+                { ["email"] = "alex@example.org", ["password"] = action == "redacted" ? Secret.Placeholder : password.Expose() });
                 using var reply = await app.SendAsync(request, ct).ConfigureAwait(false);
-                if (action == "missing-header")
+                if (action is "missing-header" or "redacted")
                 {
-                    if (reply.StatusCode != HttpStatusCode.BadRequest) throw new InvalidOperationException("Expected CSRF refusal.");
+                    if (reply.StatusCode != HttpStatusCode.BadRequest || reply.Headers.Contains("Set-Cookie"))
+                        throw new InvalidOperationException("Expected a refusal without a session.");
                     continue;
                 }
                 reply.EnsureSuccessStatusCode();
                 var ticket = reply.Headers.GetValues("Set-Cookie").Single();
                 if (!ticket.StartsWith("__Host-local=", StringComparison.Ordinal))
                     throw new InvalidOperationException("Expected an issuer session.");
-                if (action == "login") cookies.SetCookies(origin, ticket);
+                cookies = new CookieContainer();
+                cookies.SetCookies(origin, ticket);
+                await CompleteLoginAsync().ConfigureAwait(false);
             }
         }
-        using var login = await VisitAsync("/auth/login").ConfigureAwait(false);
-        if (login.StatusCode != HttpStatusCode.Found || login.Headers.Location is not { } destination)
-            throw new InvalidOperationException($"Login returned {login.StatusCode}.");
-        using var approval = browser == null
-            ? await VisitAsync(destination.PathAndQuery).ConfigureAwait(false)
-            : await browser.GetAsync(destination, ct).ConfigureAwait(false);
-        if (approval.Headers.Location is not { } callback || callback.GetLeftPart(UriPartial.Path) != "https://app.example/auth/callback")
-            throw new InvalidOperationException($"Provider returned {approval.StatusCode}.");
-        using var result = await VisitAsync(callback.PathAndQuery).ConfigureAwait(false);
-        if (result.StatusCode != HttpStatusCode.Found) throw new InvalidOperationException($"Callback returned {result.StatusCode}.");
-        await CheckSessionAsync(true).ConfigureAwait(false);
+        else await CompleteLoginAsync().ConfigureAwait(false);
+
+        async Task CompleteLoginAsync()
+        {
+            using var login = await VisitAsync("/auth/login").ConfigureAwait(false);
+            if (login.StatusCode != HttpStatusCode.Found || login.Headers.Location is not { } destination)
+                throw new InvalidOperationException($"Login returned {login.StatusCode}.");
+            using var approval = browser == null
+                ? await VisitAsync(destination.PathAndQuery).ConfigureAwait(false)
+                : await browser.GetAsync(destination, ct).ConfigureAwait(false);
+            if (approval.Headers.Location is not { } callback || callback.GetLeftPart(UriPartial.Path) != "https://app.example/auth/callback")
+                throw new InvalidOperationException($"Provider returned {approval.StatusCode}.");
+            using var result = await VisitAsync(callback.PathAndQuery).ConfigureAwait(false);
+            if (result.StatusCode != HttpStatusCode.Found) throw new InvalidOperationException($"Callback returned {result.StatusCode}.");
+            await CheckSessionAsync(true).ConfigureAwait(false);
+        }
     }
 }
