@@ -23,6 +23,13 @@ jobs:
       - run: bash scripts/http-error.sh
       - run: dotnet restore --locked-mode
       - run: python3 scripts/release-age.py
+      - name: Check shared passkey vectors and generated platform round trips
+        env:
+          UDIBO_PASSKEY_NIGHTLY: '1'
+        run: >-
+          dotnet test --no-restore -c Release
+          --filter-class Udibo.OAuth2.Tests.PasskeyVectors Udibo.OAuth2.Tests.SoftwareAuthenticator Udibo.OAuth2.Tests.PasskeyPlatform
+          --minimum-expected-tests 6
       - run: bash scripts/fuzz.sh 600
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
