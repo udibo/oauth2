@@ -374,6 +374,8 @@ describe("every workflow", () => {
     }
     expect(environments.sort()).toEqual([
       "ci-cd.yml: release → release",
+      "csharp-release.yml: publish → nuget",
+      "csharp-release.yml: version → release",
       "go.yml: release → release",
       "java-release.yml: publish → maven-central",
       "java-release.yml: version → release",
