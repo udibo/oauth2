@@ -4,6 +4,11 @@ Choose a stable relying-party ID and a short, explicit list of permitted
 HTTPS origins. A change to this ID can strand existing credentials.
 Keep ceremony state and credentials in separate stores.
 
+This example uses a software authenticator from Udibo.OAuth2.Testing.
+In an app, replace the device calls with browser credential creation and
+assertion. Bind the assertion to the signed-in account when using a
+passkey as a second factor.
+
 ```csharp
 var site = new PasskeyRelyingParty("app.example", "Blog", ["https://app.example"]);
 var passkeys = new PasskeyService(new()
@@ -11,7 +16,20 @@ var passkeys = new PasskeyService(new()
     Store = new MemoryPasskeyStore(), Challenges = new MemoryPasskeyChallengeStore()
 });
 var start = await passkeys.StartRegistrationAsync(site, new("user-7", "alex"));
-if (start.Options.Count == 0) throw new InvalidOperationException();
+using var device = new TestPasskeyAuthenticator(new()
+{
+    Origin = "https://app.example", Algorithms = [PasskeyAlgorithm.ES256]
+});
+var registration = await device.RegisterAsync(start.Options);
+var saved = await passkeys.FinishRegistrationAsync(
+    site, start.CeremonyId, "user-7", registration);
+if (saved is not PasskeyResult.Accepted) throw new InvalidOperationException();
+
+var challenge = await passkeys.StartAuthenticationAsync(site, "user-7");
+var assertion = await device.AuthenticateAsync(challenge.Options);
+var result = await passkeys.FinishAuthenticationAsync(
+    site, challenge.CeremonyId, assertion, "user-7");
+if (result is not PasskeyResult.Accepted) throw new InvalidOperationException();
 ```
 
 Start registration from a recently authenticated session. Give the

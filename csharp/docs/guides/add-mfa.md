@@ -4,10 +4,28 @@ Require recent authentication before enrolling a device. Resolve the
 subject from the session, never from a form field. Share the MFA service
 and its attempt limiter across sign-ins.
 
+This example uses a test clock and a simulated authenticator. In your
+app, use the system clock and accept codes from the user's device.
+Never generate the user's response on the server.
+
 ```csharp
-var mfa = new MfaService(new() { Store = new MemoryMfaStore() });
+var clock = new ManualClock();
+var device = new Totp(clock);
+var mfa = new MfaService(new() { Store = new MemoryMfaStore(), Clock = clock });
 var setup = await mfa.StartEnrollmentAsync("user-7", "Blog", "alex@example.org");
-if (await mfa.IsEnrolledAsync("user-7")) throw new InvalidOperationException();
+var enrollmentCode = device.GenerateCode(setup.Base32);
+var confirmation = await mfa.ConfirmEnrollmentAsync("user-7", enrollmentCode);
+if (confirmation is not MfaEnrollmentConfirmation.Confirmed confirmed)
+    throw new InvalidOperationException();
+
+clock.Advance(TimeSpan.FromSeconds(30));
+var loginCode = device.GenerateCode(setup.Base32);
+if (await mfa.VerifyAsync("user-7", loginCode) is not MfaVerification.Totp)
+    throw new InvalidOperationException();
+
+// A later login when the device is unavailable.
+var recovery = await mfa.VerifyAsync("user-7", confirmed.RecoveryCodes[0]);
+if (recovery is not MfaVerification.Recovery) throw new InvalidOperationException();
 ```
 
 An enrollment is pending until `ConfirmEnrollmentAsync` verifies a code.
