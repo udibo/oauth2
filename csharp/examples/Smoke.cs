@@ -28,6 +28,7 @@ internal static class Smoke
                 if (browser != null) await SignInAsync(http, browser, ct).ConfigureAwait(false);
                 if (worker != null)
                 {
+                    await SignInAsync(http, null, ct).ConfigureAwait(false);
                     using var form = new FormUrlEncodedContent(new Dictionary<string, string> { ["grant_type"] = "client_credentials" });
                     http.DefaultRequestHeaders.Authorization = System.Net.Http.Headers.AuthenticationHeaderValue.Parse(new BasicAuth("worker", worker).Encode().Expose());
                     using var issued = await http.PostAsync(new Uri("/token", UriKind.Relative), form, ct).ConfigureAwait(false);
@@ -61,7 +62,7 @@ internal static class Smoke
         finally { await app.StopAsync(CancellationToken.None).ConfigureAwait(false); }
     }
 
-    private static async Task SignInAsync(HttpClient app, HttpClient browser, CancellationToken ct)
+    private static async Task SignInAsync(HttpClient app, HttpClient? browser, CancellationToken ct)
     {
         // Model the public HTTPS origin while Kestrel listens on an ephemeral loopback port.
         var origin = new Uri("https://app.example");
@@ -89,10 +90,36 @@ internal static class Smoke
         }
 
         await CheckSessionAsync(false).ConfigureAwait(false);
+        if (browser == null)
+        {
+            var password = Secret.RandomToken();
+            foreach (var action in new[] { "missing-header", "signup", "login" })
+            {
+                var route = action == "login" ? "/account/login" : "/account/signup";
+                using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(route, UriKind.Relative));
+                request.Headers.Add("Origin", origin.GetLeftPart(UriPartial.Authority));
+                if (action != "missing-header") request.Headers.Add("x-csrf", "1");
+                request.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                { ["email"] = "alex@example.org", ["password"] = password.Expose() });
+                using var reply = await app.SendAsync(request, ct).ConfigureAwait(false);
+                if (action == "missing-header")
+                {
+                    if (reply.StatusCode != HttpStatusCode.BadRequest) throw new InvalidOperationException("Expected CSRF refusal.");
+                    continue;
+                }
+                reply.EnsureSuccessStatusCode();
+                var ticket = reply.Headers.GetValues("Set-Cookie").Single();
+                if (!ticket.StartsWith("__Host-local=", StringComparison.Ordinal))
+                    throw new InvalidOperationException("Expected an issuer session.");
+                if (action == "login") cookies.SetCookies(origin, ticket);
+            }
+        }
         using var login = await VisitAsync("/auth/login").ConfigureAwait(false);
         if (login.StatusCode != HttpStatusCode.Found || login.Headers.Location is not { } destination)
             throw new InvalidOperationException($"Login returned {login.StatusCode}.");
-        using var approval = await browser.GetAsync(destination, ct).ConfigureAwait(false);
+        using var approval = browser == null
+            ? await VisitAsync(destination.PathAndQuery).ConfigureAwait(false)
+            : await browser.GetAsync(destination, ct).ConfigureAwait(false);
         if (approval.Headers.Location is not { } callback || callback.GetLeftPart(UriPartial.Path) != "https://app.example/auth/callback")
             throw new InvalidOperationException($"Provider returned {approval.StatusCode}.");
         using var result = await VisitAsync(callback.PathAndQuery).ConfigureAwait(false);
