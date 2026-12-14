@@ -113,7 +113,7 @@ app.MapPost("/account/{action}", async Task<IResult> (string action, HttpContext
         !request.HasFormContentType || action is not ("login" or "signup")) return Results.BadRequest();
     var form = await request.ReadFormAsync(ct).ConfigureAwait(false);
     if (form["email"] is not [{ } email] || form["password"] is not [{ } value] ||
-        string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(value)) return Results.BadRequest();
+        string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(value) || value == Secret.Placeholder) return Results.BadRequest();
     var password = new Secret(value);
     try
     {
