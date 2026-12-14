@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Smoke.cs" />
+    <Compile Include="../GuideAccounts.cs" />
     <ProjectReference Include="../../src/Udibo.OAuth2.Testing/Udibo.OAuth2.Testing.csproj" />
     <ProjectReference Include="../../src/Udibo.OAuth2.AspNetCore/Udibo.OAuth2.AspNetCore.csproj" />
   </ItemGroup>

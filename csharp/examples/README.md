@@ -38,8 +38,21 @@ session binding material before deploying across processes.
 
 [app-with-own-auth](app-with-own-auth/Program.cs) is a development-only
 issuer and API. Set `WorkerSecret` through application configuration to a
-fresh random secret. Run on loopback only. A confidential client named
+fresh random secret. Trust the ASP.NET Core development certificate and
+open `https://localhost:7043/` on loopback. Create a local account with
+a password of at least 15 characters. Use test credentials only.
+
+The app hashes the password through IdentityService and sets a short-lived
+issuer cookie. The browser then starts a BFF login at `/auth/login`.
+Only this first-party client can use the account session to request
+`openid`. The BFF exchanges the code using PKCE and keeps tokens in
+memory. Its session is separate from the issuer cookie. The app refuses
+cross-origin account submissions and requires its CSRF header.
+
+The worker has its own registration. A confidential client named
 `worker` authenticates at `POST /token` using HTTP Basic and sends a form
 with `grant_type=client_credentials`. Present the access token at
-`GET /jobs`. The smoke test runs that whole sequence with a temporary
-credential. All state disappears on restart.
+`GET /jobs`. The smoke test checks sign-up, sign-in, the
+authorization redirect and callback, the resulting session and the worker
+flow. The account store covers these operations only. It has no mail
+delivery or password recovery. All state disappears on restart.

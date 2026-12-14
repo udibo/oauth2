@@ -11,6 +11,7 @@ dest.mkdir()
 shutil.copy(root / "global.json", dest)
 shutil.copy(root / "Directory.Build.props", dest)
 shutil.copy(examples / "Smoke.cs", dest)
+shutil.copy(examples / "GuideAccounts.cs", dest)
 versions = ET.parse(root / "Directory.Packages.props")
 versions_by_id = {item.get("Include"): item.get("Version") for item in versions.iter("PackageVersion")}
 version = ET.parse(root / "Directory.Build.props").findtext(".//Version")
