@@ -9,9 +9,13 @@ The five packages share a version. Only Kyle decides when to move to 1.0.
    mapping, the CI bootstrap and the consumer's local package copy with
    the published package. Update the central version and locks, run the age
    and licence checks and install the archives into a clean application.
-2. Have the TypeScript maintainers register the two workflow environments
-   in the release configuration test. Restrict both GitHub environments to
-   main. Configure a write-enabled deploy key as `DEPLOY_KEY` in `release`
+   The version job refuses to tag while NuGet.Config still has the local
+   feed. Leave the OAuth2 switch off until the registry restore passes.
+2. Restrict the `release` and `nuget` GitHub environments to main. The
+   repository release configuration tests allow the version job in
+   `release` and the publish job in `nuget`. Only the publish job has
+   permission to request an OIDC token.
+   Configure a write-enabled deploy key as `DEPLOY_KEY` in `release`
    for the release commit and `csharp/v*` tags. Apply the repository's
    release rules to the key. Keep publishing permissions in `nuget`.
 3. Kyle creates a nuget.org account with two-factor authentication. In
