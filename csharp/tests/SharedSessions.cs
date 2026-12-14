@@ -19,6 +19,7 @@ public sealed class SharedSessions
         tenant.SignInAs(tenant.AddUser([]));
         var store = new MemorySessionStore(clock);
         BffCallbackError? failure = null;
+        using var random = new DirectClientConfiguration.LoginBytes();
         var options = new BffOptions
         {
             OnCallbackErrorAsync = (_, error, _) => { failure = error; return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)); },
@@ -28,6 +29,7 @@ public sealed class SharedSessions
             ClientSecret = app.Secret,
             Scope = Scope.Parse("openid"),
             Clock = clock,
+            LoginRandom = random,
             Sessions = store,
             SessionMode = BffSessionMode.Shared,
             SessionMaxAge = TimeSpan.FromSeconds(1),
@@ -41,6 +43,8 @@ public sealed class SharedSessions
         var backend = new Bff(options);
         using var start = new HttpRequestMessage(HttpMethod.Get, "https://app.example/auth/login");
         using var login = await backend.HandleAsync(start, ct);
+        Assert.Equal(2, random.Buffers.Count);
+        Assert.Contains("state=" + System.Buffers.Text.Base64Url.EncodeToString(Enumerable.Repeat((byte)1, 32).ToArray()), login.Headers.Location!.Query, StringComparison.Ordinal);
         var marker = Assert.Single(login.Headers.GetValues("Set-Cookie"));
         Assert.Contains("Max-Age=5", marker, StringComparison.Ordinal);
         using var authorization = await http.GetAsync(login.Headers.Location, ct);

@@ -7,6 +7,36 @@ public sealed class DirectClientConfiguration
 {
     private static readonly Uri Issuer = new("https://issuer.example");
 
+    internal sealed class LoginBytes : System.Security.Cryptography.RandomNumberGenerator
+    {
+        internal List<byte[]> Buffers { get; } = [];
+        public override void GetBytes(byte[] data)
+        {
+            Buffers.Add(data);
+            Array.Fill(data, (byte)Buffers.Count);
+        }
+    }
+
+    [Fact]
+    public async Task LoginDrawsIndependentStateAndVerifierAndClearsBuffers()
+    {
+        using var source = new LoginBytes();
+        var client = new DirectClient(new()
+        {
+            Issuer = Issuer,
+            ClientId = "app",
+            LoginRandom = source,
+            RedirectUri = new("https://app.example/cb"),
+            Endpoints = new() { Authorization = new(Issuer, "authorize"), Jwks = new(Issuer, "keys") }
+        });
+        var login = await client.LoginAsync(cancellationToken: TestContext.Current.CancellationToken);
+        static string Encoded(byte value) => System.Buffers.Text.Base64Url.EncodeToString(Enumerable.Repeat(value, 32).ToArray());
+        Assert.Equal(Encoded(1), login.State);
+        Assert.Contains("code_challenge=" + Pkce.Challenge(new Secret(Encoded(2))), login.Url.Query, StringComparison.Ordinal);
+        Assert.Equal(2, source.Buffers.Count);
+        Assert.All(source.Buffers, buffer => Assert.Equal(new byte[32], buffer));
+    }
+
     private sealed class PausedRefresh : IRefreshTokenStorage
     {
         internal TaskCompletionSource<Secret?> Read { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

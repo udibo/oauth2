@@ -204,6 +204,11 @@ public sealed record BffOptions
     public bool AllowInsecureEndpoints { get; init; }
     /// <summary>Session and token clock.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
+    /// <summary>Optional caller-owned source for sign-in state and PKCE verifiers.
+    /// Defaults to the platform cryptographic generator. Supply only a thread-safe,
+    /// cryptographically secure generator in production. Deterministic implementations
+    /// are for isolated tests only. The caller disposes it after all sign-ins finish.</summary>
+    public RandomNumberGenerator? LoginRandom { get; init; }
 }
 
 /// <summary>Backend for a browser application. Keep a single instance across requests and keep all credentials on the server.</summary>
@@ -315,6 +320,7 @@ public sealed partial class Bff
         Scope = options.Scope,
         RedirectUri = callback,
         SessionBinding = binding,
+        LoginRandom = options.LoginRandom,
         MaxReturnToLength = options.MaxReturnToLength,
         LegacyMaxAge = pinnedMaxAge,
         DefaultReturnTo = options.DefaultReturnTo,
