@@ -23,12 +23,19 @@ public sealed class Secret
 
     /// <summary>Creates an unpadded base64url token with 256 bits of entropy by default.
     /// The byte count must be between 1 and 65,536 inclusive. Shorter values are intended only for non-credential identifiers.</summary>
-    public static Secret RandomToken(int byteCount = 32)
+    public static Secret RandomToken(int byteCount = 32) => RandomToken(byteCount, null);
+
+    internal static Secret RandomToken(int byteCount, RandomNumberGenerator? source)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(byteCount);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(byteCount, 65536);
-        var bytes = RandomNumberGenerator.GetBytes(byteCount);
-        try { return new(Base64Url.EncodeToString(bytes)); }
+        var bytes = new byte[byteCount];
+        try
+        {
+            if (source is null) RandomNumberGenerator.Fill(bytes);
+            else source.GetBytes(bytes);
+            return new(Base64Url.EncodeToString(bytes));
+        }
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 

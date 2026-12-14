@@ -59,6 +59,11 @@ public sealed class DirectClientOptions
     public HttpClient? TrustedHttpClient { get; init; }
     /// <summary>Clock for claims and session deadlines.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
+    /// <summary>Optional caller-owned source for sign-in state and PKCE verifiers.
+    /// Defaults to the platform cryptographic generator. Supply only a thread-safe,
+    /// cryptographically secure generator in production. Deterministic implementations
+    /// are for isolated tests only. The caller disposes it after all sign-ins finish.</summary>
+    public RandomNumberGenerator? LoginRandom { get; init; }
     /// <summary>Deadline per HTTP exchange. Defaults to ten seconds.</summary>
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
     /// <summary>Allow HTTP beyond local development hosts. Use only for controlled tests.</summary>
@@ -323,8 +328,8 @@ public sealed partial class DirectClient
         var (endpoints, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
         var endpoint = endpoints.Authorization ?? throw EndpointHttp.Invalid("Missing authorization endpoint.");
         if (options.AuthorizationOrigin is { } origin) endpoint = new(Retarget(endpoint, origin.GetLeftPart(UriPartial.Authority)));
-        var state = Pkce.GenerateState();
-        var verifier = Pkce.GenerateVerifier();
+        var state = Secret.RandomToken(32, options.LoginRandom).Expose();
+        var verifier = Secret.RandomToken(32, options.LoginRandom);
         var scope = login?.Scope ?? options.Scope;
         var fields = new List<KeyValuePair<string, string>>();
         if (endpoint.Query.Length > 1)

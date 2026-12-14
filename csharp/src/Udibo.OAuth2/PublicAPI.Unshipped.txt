@@ -1893,3 +1893,7 @@ Udibo.OAuth2.TokenResponse.RefreshToken.get -> Udibo.OAuth2.Secret?
 Udibo.OAuth2.TokenResponse.Scope.get -> Udibo.OAuth2.Scope?
 Udibo.OAuth2.TokenResponse.ToHttpResponseMessage() -> System.Net.Http.HttpResponseMessage!
 Udibo.OAuth2.TokenResponse.TokenType.get -> Udibo.OAuth2.TokenScheme
+Udibo.OAuth2.DirectClientOptions.LoginRandom.get -> System.Security.Cryptography.RandomNumberGenerator?
+Udibo.OAuth2.DirectClientOptions.LoginRandom.init -> void
+Udibo.OAuth2.BffOptions.LoginRandom.get -> System.Security.Cryptography.RandomNumberGenerator?
+Udibo.OAuth2.BffOptions.LoginRandom.init -> void
