@@ -2,6 +2,9 @@ namespace Udibo.OAuth2.Testing;
 
 /// <summary>A thread-safe UTC clock for testing wall time and elapsed intervals. System timers remain real.</summary>
 /// <param name="start">Initial instant.</param>
+/// <example><code>
+/// static void Expire(ManualClock clock) =&gt; clock.Advance(TimeSpan.FromHours(1));
+/// </code></example>
 public sealed class ManualClock(DateTimeOffset start) : TimeProvider
 {
     /// <summary>Starts at the current UTC time.</summary>

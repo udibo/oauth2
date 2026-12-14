@@ -1,6 +1,15 @@
 <Solution>
+  <Folder Name="/adapters/">
+    <Project Path="adapters/Adapters.csproj" />
+  </Folder>
   <Folder Name="/conformance/">
     <Project Path="conformance/Udibo.OAuth2.Conformance.csproj" />
+  </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/api-service/api-service.csproj" />
+    <Project Path="examples/app-with-external-auth/app-with-external-auth.csproj" />
+    <Project Path="examples/app-with-own-auth/app-with-own-auth.csproj" />
+    <Project Path="examples/jwt-bearer/jwt-bearer.csproj" />
   </Folder>
   <Folder Name="/fuzz/">
     <Project Path="fuzz/Fuzz.csproj" />

@@ -1,3 +1,10 @@
+## [0.125.0](https://github.com/udibo/oauth2/compare/0.124.0...0.125.0) (2026-12-13)
+
+### Features
+
+* opt-in cache for IntrospectionTokenReader answers ([#1100](https://github.com/udibo/oauth2/issues/1100)) ([f921a24](https://github.com/udibo/oauth2/commit/f921a24ee915f25f06a68aa3cdc18438c33676f5))
+* post-quantum ID tokens in cookie-session BFFs ([#1098](https://github.com/udibo/oauth2/issues/1098)) ([b473605](https://github.com/udibo/oauth2/commit/b473605fabe308e6855a4115a954ae9d2e539954))
+
 ## [0.124.0](https://github.com/udibo/oauth2/compare/0.123.0...0.124.0) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES

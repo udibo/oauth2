@@ -122,11 +122,6 @@
         "resolved": "1.27.0",
         "contentHash": "y/pxIQaLvk/kxAoDkZW9GnHLCEqzwl5TW0vtX3pweyQpjizB9y3DXhb9pkw2dGeUqhLjsxvvJM1k89JowU6z3g=="
       },
-      "xunit.v3.assert": {
-        "type": "Transitive",
-        "resolved": "3.2.2",
-        "contentHash": "BPciBghgEEaJN/JG00QfCYDfEfnLgQhfnYEy+j1izoeHVNYd5+3Wm8GJ6JgYysOhpBPYGE+sbf75JtrRc7jrdA=="
-      },
       "xunit.v3.common": {
         "type": "Transitive",
         "resolved": "3.2.2",
@@ -148,14 +143,6 @@
           "xunit.v3.runner.inproc.console": "[3.2.2]"
         }
       },
-      "xunit.v3.extensibility.core": {
-        "type": "Transitive",
-        "resolved": "3.2.2",
-        "contentHash": "srY8z/oMPvh/t8axtO2DwrHajhFMH7tnqKildvYrVQIfICi8fOn3yIBWkVPAcrKmHMwvXRJ/XsQM3VMR6DOYfQ==",
-        "dependencies": {
-          "xunit.v3.common": "[3.2.2]"
-        }
-      },
       "xunit.v3.runner.common": {
         "type": "Transitive",
         "resolved": "3.2.2",
@@ -174,23 +161,84 @@
           "xunit.v3.runner.common": "[3.2.2]"
         }
       },
+      "adapters": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2.Testing": "[0.1.0, )",
+          "xunit.v3.assert": "[3.2.2, )",
+          "xunit.v3.extensibility.core": "[3.2.2, )"
+        }
+      },
       "udibo.oauth2": {
         "type": "Project",
         "dependencies": {
+          "BouncyCastle.Cryptography": "[2.7.0, )",
           "Udibo.HttpError": "[0.1.0, )"
+        }
+      },
+      "udibo.oauth2.aspnetcore": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2": "[0.1.0, )",
+          "Udibo.OAuth2.Identity": "[0.1.0, )"
+        }
+      },
+      "udibo.oauth2.cli": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2": "[0.1.0, )",
+          "Udibo.OAuth2.AspNetCore": "[0.1.0, )",
+          "Udibo.OAuth2.Testing": "[0.1.0, )"
+        }
+      },
+      "udibo.oauth2.conformance": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2": "[0.1.0, )",
+          "Udibo.OAuth2.AspNetCore": "[0.1.0, )",
+          "Udibo.OAuth2.Identity": "[0.1.0, )",
+          "Udibo.OAuth2.Testing": "[0.1.0, )"
+        }
+      },
+      "udibo.oauth2.identity": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2": "[0.1.0, )"
         }
       },
       "udibo.oauth2.testing": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.1.0, )"
+          "Udibo.OAuth2": "[0.1.0, )",
+          "Udibo.OAuth2.Identity": "[0.1.0, )"
         }
+      },
+      "BouncyCastle.Cryptography": {
+        "type": "CentralTransitive",
+        "requested": "[2.7.0, )",
+        "resolved": "2.7.0",
+        "contentHash": "U+12df8UEWHgBi04YVf/Lgi2dy3SItlIYvHjjEVa/BngCQIzDCDRBk50DDByCfDvSbe5pRNFr3b7UrVK2kMcLw=="
       },
       "Udibo.HttpError": {
         "type": "CentralTransitive",
         "requested": "[0.1.0, )",
         "resolved": "0.1.0",
         "contentHash": "57a8QOtvut0eTAOoRDGFDxrPBcU7y3EiWYFodw3yludnmrIJWtCdoRyxcH+7+PJlAdbn3081bqarow9DSvGuyA=="
+      },
+      "xunit.v3.assert": {
+        "type": "CentralTransitive",
+        "requested": "[3.2.2, )",
+        "resolved": "3.2.2",
+        "contentHash": "BPciBghgEEaJN/JG00QfCYDfEfnLgQhfnYEy+j1izoeHVNYd5+3Wm8GJ6JgYysOhpBPYGE+sbf75JtrRc7jrdA=="
+      },
+      "xunit.v3.extensibility.core": {
+        "type": "CentralTransitive",
+        "requested": "[3.2.2, )",
+        "resolved": "3.2.2",
+        "contentHash": "srY8z/oMPvh/t8axtO2DwrHajhFMH7tnqKildvYrVQIfICi8fOn3yIBWkVPAcrKmHMwvXRJ/XsQM3VMR6DOYfQ==",
+        "dependencies": {
+          "xunit.v3.common": "[3.2.2]"
+        }
       }
     }
   }

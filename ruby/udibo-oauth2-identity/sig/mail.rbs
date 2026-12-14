@@ -1,0 +1,111 @@
+module Udibo::OAuth2::Identity
+  interface _TokenFlowStore
+    def save: (result) -> nil
+    def replace_pending: (result) -> nil
+    def get: (String) -> result?
+    def mark_consumed: (String, now_ms: Integer) -> bool
+    def delete_by_subject: (String, String) -> nil
+  end
+  class TokenFlowService
+    @store: _TokenFlowStore
+    @clock: Udibo::OAuth2::Jwt::_Clock
+    def initialize: (?store: _TokenFlowStore, ?clock: Udibo::OAuth2::Jwt::_Clock) -> void
+    def create: (purpose: String, subject: String, ttl_ms: Integer, ?data: Hash[untyped, untyped]?, ?invalidate_existing: bool) -> result
+    def invalidate: (purpose: String, subject: String) -> nil
+    def status: (purpose: String, token: secret) -> result
+    def validate: (purpose: String, token: secret) -> result?
+    def consume: (purpose: String, token: secret) -> result?
+    private
+    def now_ms: () -> Integer
+    def digest: (secret) -> String
+  end
+  class MemoryTokenFlowStore
+    @mutex: Mutex
+    @records: Hash[String, result]
+    def initialize: () -> void
+    def save: (result) -> nil
+    def replace_pending: (result) -> nil
+    def get: (String) -> result?
+    def mark_consumed: (String, now_ms: Integer) -> bool
+    def delete_by_subject: (String, String) -> nil
+    private
+    def snapshot: (result) -> result
+    def drop: (String, String) -> void
+  end
+  interface _OtpStore
+    def create: (result) -> nil
+    def find_active: (String, String) -> result?
+    def record_attempt: (String) -> Integer
+    def consume: (String, now_ms: Integer) -> bool
+    def invalidate_by_id: (String) -> bool
+    def invalidate: (String, String, ?expected: String?) -> bool
+  end
+  class EmailOtpService
+    include Protection
+    @store: _OtpStore
+    @clock: Udibo::OAuth2::Jwt::_Clock
+    @limiter: _Limiter?
+    @digits: Integer
+    @attempts: Integer
+    @ttl: Integer
+    def initialize: (?store: _OtpStore, ?digits: Integer, ?max_attempts: Integer, ?ttl_ms: Integer, ?clock: Udibo::OAuth2::Jwt::_Clock, ?rate_limiter: _Limiter?, ?log_only: bool, ?events: (^(result) -> untyped)?) -> void
+    def request: (email: String, purpose: String, ?subject: String?) { (secret, Integer, String) -> untyped } -> result
+    def verify: (email: String, purpose: String, code: secret, ?subject: String?) -> result
+    def invalidate: (email: String, purpose: String) -> bool
+    def invalidate_code: (String) -> bool
+    private
+    def now_ms: () -> Integer
+    def code_hash: (String, String, secret) -> secret
+  end
+  class MemoryOtpStore
+    @mutex: Mutex
+    @records: Hash[String, result]
+    @keys: Hash[Array[String], String]
+    def initialize: () -> void
+    def create: (result) -> nil
+    def find_active: (String, String) -> result?
+    def record_attempt: (String) -> Integer
+    def consume: (String, now_ms: Integer) -> bool
+    def invalidate_by_id: (String) -> bool
+    def invalidate: (String, String, ?expected: String?) -> bool
+    private
+    def remove?: (String) -> bool
+  end
+  interface _MailAccounts
+    include _Accounts
+    def email_of: (String) -> String?
+    def find_by_email: (String) -> _Account?
+    def reset_credential: (String, PasswordCredential) -> Integer
+    def mark_email_verified: (String, String) -> bool
+  end
+  class MailService < Service
+    LIFETIME: Hash[String, Integer]
+    @accounts: _MailAccounts
+    @clock: untyped
+    @mail_limiter: _Limiter
+    @delivery: untyped
+    @links: TokenFlowService
+    @otp: EmailOtpService?
+    def initialize: (users: _MailAccounts, delivery: ^(result) -> untyped, ?tokens: _TokenFlowStore, ?otp: _OtpStore?,
+                     ?digits: Integer, ?max_attempts: Integer, ?ttl_ms: Integer, ?clock: untyped, ?mail_limiter: _Limiter?, **untyped) -> void
+    def request_password_reset: (String) -> nil
+    def reset_password: (token: secret, password: secret) -> String?
+    def request_email_verification: (user_id: String, email: String) -> nil
+    def verify_email: (secret, session_user_id: String?) -> result
+    def request_account_unlock: (user_id: String, email: String) -> nil
+    def unlock_account: (secret) -> result
+    def request_sign_in_link: (String, ?binding: String?) -> nil
+    def consume_sign_in_link: (secret, nonce: secret?, ?require_binding: bool) -> result
+    def request_sign_in_code: (String) -> nil
+    def verify_sign_in_code: (email: String, code: secret) -> result
+    private
+    def revoke_passwordless: (String, String) -> void
+    def codes: () -> EmailOtpService
+    def addressed: (String, String, String) -> nil
+    def request: (String, String, String?) -> nil
+    def issue: (String, String, String, String?) -> nil
+    def deliver: (result, String | secret, String) -> void
+    def spend: (String, secret) ?{ (result) -> untyped } -> result
+    def refusal: (String, String) -> result
+  end
+end

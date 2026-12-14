@@ -13,7 +13,19 @@ namespace Udibo.OAuth2.Tests;
 public sealed class Credentials
 {
     private static JsonDocument Load(string name) =>
-        JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "vectors", name)));
+        JsonDocument.Parse(Replay.Load("vectors", name));
+
+    [Fact]
+    public void RandomTokensStayWrappedUntilExplicitlyRead()
+    {
+        var generated = Secret.RandomToken();
+        Assert.Equal(Secret.Placeholder, generated.ToString());
+        Assert.Equal(32, System.Buffers.Text.Base64Url.DecodeFromChars(generated.Expose()).Length);
+        Assert.Equal(16, System.Buffers.Text.Base64Url.DecodeFromChars(Secret.RandomToken(16).Expose()).Length);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Secret.RandomToken(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Secret.RandomToken(65537));
+        Assert.Equal(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(generated.Expose()))), generated.Sha256Hash());
+    }
 
     [Fact]
     public void BasicVectors()
@@ -25,10 +37,15 @@ public sealed class Credentials
         {
             var auth = BasicAuth.ParseOrNull(row.GetProperty("header").GetString());
             var expected = row.GetProperty("credentials");
-            if (expected.ValueKind == JsonValueKind.Null) Assert.Null(auth);
+            if (expected.ValueKind == JsonValueKind.Null)
+            {
+                Assert.Null(auth);
+                Assert.Equal(ErrorCode.InvalidClient, Assert.Throws<OAuth2Exception>(() => BasicAuth.Parse(row.GetProperty("header").GetString())).Code);
+            }
             else
             {
                 Assert.True(auth is not null, row.GetProperty("name").GetString());
+                Assert.Equal(auth.Name, BasicAuth.Parse(row.GetProperty("header").GetString()).Name);
                 Assert.Equal(expected.GetProperty("name").GetString(), auth.Name);
                 Assert.Equal(expected.GetProperty("pass").GetString(), auth.Password.Expose());
             }
@@ -55,6 +72,8 @@ public sealed class Credentials
             string expected = row.GetProperty("challenge").GetString()!;
             Assert.Equal(expected, Pkce.Challenge(verifier));
             Assert.True(Pkce.Verify(verifier, expected));
+            Assert.True(Pkce.Verify(verifier, expected, "S256"));
+            Assert.False(Pkce.Verify(verifier, expected, "s256"));
             Assert.False(Pkce.Verify(verifier, expected + "="));
         }
         var verifiers = data.RootElement.GetProperty("verifiers").EnumerateArray();
@@ -64,6 +83,7 @@ public sealed class Credentials
             var text = row.GetProperty("verifier").GetString()!;
             bool valid = row.GetProperty("valid").GetBoolean();
             Assert.Equal(valid, Pkce.IsValidVerifier(text));
+            Assert.Equal(valid, Pkce.IsValidChallenge(text));
             if (!valid) Assert.Throws<ArgumentException>(() => Pkce.Challenge(new Secret(text)));
         }
         Assert.True(Pkce.IsValidVerifier(Pkce.GenerateVerifier().Expose()));

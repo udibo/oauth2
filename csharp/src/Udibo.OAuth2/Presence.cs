@@ -2,6 +2,10 @@ namespace Udibo.OAuth2;
 
 /// <summary>A recorded field that distinguishes absence, explicit null and a value.</summary>
 /// <typeparam name="T">The non-null field type.</typeparam>
+/// <example><code>
+/// static Presence&lt;string&gt; ReadName(System.Text.Json.Nodes.JsonObject json,
+///     System.Text.Json.Serialization.Metadata.JsonTypeInfo&lt;string&gt; type) =&gt; PresenceJson.Read(json, "name", type);
+/// </code></example>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1000", Justification = "Absent and null need an explicit field type even when there is no input value.")]
 public readonly record struct Presence<T> where T : notnull
 {

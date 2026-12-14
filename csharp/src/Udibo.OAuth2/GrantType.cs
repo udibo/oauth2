@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>A case-sensitive GrantType value preserving extension spellings.</summary>
+/// <example><code>
+/// static bool MachineClient(GrantType grant) =&gt; grant == GrantType.ClientCredentials;
+/// </code></example>
 [System.Text.Json.Serialization.JsonConverter(typeof(GrantTypeConverter))]
 public readonly record struct GrantType
 {
@@ -11,8 +14,16 @@ public readonly record struct GrantType
     public static GrantType Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (text.Length == 0 || text.Any(c => c is < '!' or > '~')) throw new FormatException("Invalid GrantType.");
-        return new(text);
+        return TryParse(text, out var grant) ? grant : throw new FormatException("Invalid GrantType.");
+    }
+
+    /// <summary>Accepts a nonempty visible ASCII token, including an extension grant.</summary>
+    public static bool TryParse(string? text, out GrantType grant)
+    {
+        grant = default;
+        if (string.IsNullOrEmpty(text) || text.Any(c => c is < '!' or > '~')) return false;
+        grant = new(text);
+        return true;
     }
 
     /// <summary>The <c>authorization_code</c> value.</summary>

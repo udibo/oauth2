@@ -1,8 +1,11 @@
 {
   "file": 90,
-  "total": 95,
+  "total": 98,
   "packages": {
-    "Udibo.OAuth2": 95,
-    "Udibo.OAuth2.Testing": 95
+    "Udibo.OAuth2": 97,
+    "Udibo.OAuth2.AspNetCore": 98,
+    "Udibo.OAuth2.Cli": 90,
+    "Udibo.OAuth2.Identity": 98,
+    "Udibo.OAuth2.Testing": 98
   }
 }

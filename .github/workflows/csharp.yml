@@ -1,10 +1,10 @@
 name: C# CI
 on:
   pull_request:
-    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', '.github/workflows/csharp*.yml']
+    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', 'rust/deny.toml', '.github/workflows/csharp*.yml']
   push:
     branches: [main]
-    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', '.github/workflows/csharp*.yml']
+    paths: ['csharp/**', 'conformance/**', 'typescript/**', 'spec/**', 'docs/**', 'codecov.yml', 'rust/deny.toml', '.github/workflows/csharp*.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,6 +39,16 @@ jobs:
         with:
           name: http-error
           path: csharp/.feed
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+        working-directory: conformance/runner
+      - run: pnpm install --frozen-lockfile
+        working-directory: typescript
       # NuGet resolves the lowest applicable version without a lock file.
       - run: dotnet restore --force-evaluate
       - run: python3 scripts/release-age.py && python3 scripts/licenses.py
@@ -65,32 +75,58 @@ jobs:
         with:
           name: http-error
           path: csharp/.feed
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: 24
+          node-version: 26
+      - run: pnpm install --frozen-lockfile
+        working-directory: conformance/runner
+      - run: pnpm install --frozen-lockfile
+        working-directory: typescript
       - run: dotnet restore --locked-mode
       - run: dotnet format --no-restore --verify-no-changes
       - run: dotnet build -c Release --no-restore
       - name: Run tests and shared replays
+        env:
+          UDIBO_REPLAY_REPORT: ${{ runner.temp }}/udibo-replays-${{ github.run_id }}-${{ github.run_attempt }}.tsv
         run: |
           if [[ "${{ matrix.runtime }}" == 11 ]]; then
-            dotnet --roll-forward LatestMajor tests/bin/Release/net10.0/Tests.dll
+            dotnet --roll-forward LatestMajor tests/bin/Release/net10.0/Tests.dll --report-ctrf --report-ctrf-filename contracts.json
           else
-            dotnet test --no-build -c Release --coverage --coverage-output-format cobertura
+            dotnet test --no-build -c Release --coverage --coverage-output-format cobertura --report-ctrf --report-ctrf-filename contracts.json
           fi
+          python3 scripts/contract-coverage.py --language csharp tests/bin/Release/net10.0/TestResults/contracts.json
+          python3 scripts/inventory.py --evidence "$UDIBO_REPLAY_REPORT" --report tests/bin/Release/net10.0/TestResults/contracts.json
+          python3 scripts/test-contract-coverage.py tests/bin/Release/net10.0/TestResults/contracts.json
       - if: matrix.runtime == '10'
         run: python3 scripts/coverage-floor.py tests/bin/Release/net10.0/TestResults/*.cobertura.xml
       - if: runner.os == 'Linux' && matrix.runtime == '10'
         run: |
           node scripts/export-map.ts --check
           node scripts/check-seal.ts
-          python3 scripts/inventory.py
+          node scripts/unicode.ts --check
+          node scripts/public-suffix.ts --check
           python3 scripts/licenses.py
           python3 scripts/release-age.py
           python3 scripts/release-test.py
           bash scripts/check-secret-flow.sh
           bash scripts/fuzz.sh 5
           bash scripts/check-consumer.sh
+          bash scripts/api-reference.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: runner.os == 'Linux' && matrix.runtime == '10'
+        with:
+          name: csharp-api-reference
+          path: csharp/artifacts/reference/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: runner.os == 'Linux' && matrix.runtime == '10'
+        with:
+          name: csharp-sbom
+          path: csharp/artifacts/csharp.cdx.json
+          if-no-files-found: error
       - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
         if: runner.os == 'Linux' && matrix.runtime == '10'
         with:

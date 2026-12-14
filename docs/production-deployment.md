@@ -309,6 +309,68 @@ final class CookieStores {
 }
 ```
 
+In C#:
+
+```csharp
+// Test stand-ins for two independent values from protected configuration.
+var key = Secret.RandomToken();
+var binding = Secret.RandomToken();
+using var sessions = new EncryptedCookieSessionStore(key, keyContext: "notes-production");
+using var pending = new EncryptedCookieAuthRequestStorage(key, keyContext: "notes-production");
+var backend = new Bff(new()
+{
+    Origin = new("https://app.example.org"),
+    Issuer = new("https://accounts.example.org"),
+    ClientId = "notes", Sessions = sessions, CookiePending = pending,
+    SessionBinding = binding
+});
+```
+
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+Udibo::OAuth2::Bff.new(
+  origin: "https://app.example.org",
+  issuer: "https://accounts.example.org",
+  client_id: ENV.fetch("OAUTH_CLIENT_ID"),
+  cookie_secret: Udibo::OAuth2::Secret.new(ENV.fetch("SESSION_SECRET"))
+)
+```
+
+In C# keep both stores alive for the lifetime of the backend. Generate the
+cookie key and session binding once per application, each from at least 32
+random bytes. Load both from protected configuration on every replica so that a
+callback can reach a different instance. Use a transactional server-side store
+when requests must share an atomic claim.
+
+The Ruby BFF binds its encrypted cookies to the origin, issuer and client id
+and derives separate keys for sessions and pending authorizations. Supply
+at least 32 random bytes of secret material through the deployment secret
+manager. Use a server-side session store when you need back-channel logout.
+
+In PHP:
+
+```php
+<?php
+use Psr\Clock\ClockInterface;
+use Udibo\OAuth2\Bff\{EncryptedCookieSessionStore,EncryptedCookieAuthRequestStorage};
+use Udibo\OAuth2\Secret;
+
+$cookieStores = static function (
+    ClockInterface $clock,
+    string $clientId,
+    #[SensitiveParameter] Secret $sessionKey,
+    #[SensitiveParameter] Secret $requestKey,
+): array {
+    return [
+        new EncryptedCookieSessionStore($sessionKey, $clientId, $clock),
+        new EncryptedCookieAuthRequestStorage($requestKey, $clientId, $clock),
+    ];
+};
+```
+
 An unset `keyContext` means no binding. In TypeScript, check the value before
 passing it: an `undefined` read from a missing environment variable is accepted
 silently. In Rust, `std::env::var` fails on a missing variable and `build()`

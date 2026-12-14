@@ -8,11 +8,16 @@ using System.Text.Json;
 namespace Udibo.OAuth2;
 
 /// <summary>A single algorithm-bound key for signing or verifying compact JWTs. Dispose after use.</summary>
+/// <example><code>
+/// static JwsKey VerificationKey(System.Text.Json.JsonElement key) =&gt; JwsKey.ImportPublic(key);
+/// </code></example>
 public sealed class JwsKey : IDisposable
 {
     private readonly IDisposable key;
     private readonly Lock gate = new();
     private readonly bool canSign;
+
+    internal static JwsKey OwnP256(ECDsa key) => new(key, "ES256", true);
 
     private JwsKey(IDisposable key, string algorithm, bool canSign)
     {
@@ -159,7 +164,7 @@ public sealed class JwsKey : IDisposable
     }
 
     // JsonElement defers UTF-8 and surrogate validation until a string is read.
-    private static void ValidateJson(ReadOnlySpan<byte> json)
+    internal static void ValidateJson(ReadOnlySpan<byte> json)
     {
         var reader = new Utf8JsonReader(json);
         while (reader.Read())
@@ -170,7 +175,7 @@ public sealed class JwsKey : IDisposable
         }
     }
 
-    private static string Segment(JsonElement element)
+    internal static string Segment(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object) throw new FormatException("JWT segments must be objects.");
         var bytes = new ArrayBufferWriter<byte>();
@@ -209,7 +214,9 @@ public sealed class JwsKey : IDisposable
     public JsonElement? Verify(Secret token, TimeProvider clock, TimeSpan skew = default) =>
         VerifyCompact(token, clock, skew, false)?.Payload;
 
-    private (JsonElement Header, JsonElement Payload, long Now)? VerifyCompact(Secret token, TimeProvider clock, TimeSpan skew, bool requireExpiry)
+    internal JsonElement? VerifyLogoutHint(Secret token, TimeProvider clock) => VerifyCompact(token, clock, default, false, true)?.Payload;
+
+    private (JsonElement Header, JsonElement Payload, long Now)? VerifyCompact(Secret token, TimeProvider clock, TimeSpan skew, bool requireExpiry, bool ignoreExpiry = false)
     {
         ArgumentNullException.ThrowIfNull(token);
         ArgumentNullException.ThrowIfNull(clock);
@@ -249,7 +256,7 @@ public sealed class JwsKey : IDisposable
         }
         payload.TryGetProperty("exp", out var exp);
         long now = clock.GetUtcNow().ToUnixTimeSeconds();
-        return Expiry.IsJwtExpired(now, exp, requireExpiry, skew) ? null : (header, payload, now);
+        return !ignoreExpiry && Expiry.IsJwtExpired(now, exp, requireExpiry, skew) ? null : (header, payload, now);
     }
 
     /// <summary>Verifies an RFC 9068 JWT's signature, claims, issuer, audience and validity window.
@@ -258,21 +265,25 @@ public sealed class JwsKey : IDisposable
     {
         ArgumentException.ThrowIfNullOrEmpty(issuer);
         ArgumentException.ThrowIfNullOrEmpty(audience);
+        return VerifyAccessToken(token, issuer, new HashSet<string>(StringComparer.Ordinal) { audience }, clock, skew, AccessTokenTypes.Standard, "client_id", "jti");
+    }
+
+    internal JsonElement? VerifyAccessToken(Secret token, string issuer, IReadOnlySet<string> audiences, TimeProvider clock, TimeSpan skew, AccessTokenTypes types, string clientIdClaim, string tokenIdClaim)
+    {
         ArgumentNullException.ThrowIfNull(clock);
         if (VerifyCompact(token, clock, skew, true) is not { } result) return null;
         var type = Text(result.Header, "typ");
-        if (!string.Equals(type, "at+jwt", StringComparison.OrdinalIgnoreCase) &&
-            !string.Equals(type, "application/at+jwt", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!types.Contains(type)) return null;
         var claims = result.Payload;
         if (Text(claims, "iss") != issuer || !claims.TryGetProperty("aud", out var aud)) return null;
         if (aud.ValueKind == JsonValueKind.Array)
         {
             if (!aud.EnumerateArray().All(v => v.ValueKind == JsonValueKind.String) ||
-                !aud.EnumerateArray().Any(v => v.GetString() == audience)) return null;
+                !aud.EnumerateArray().Any(v => audiences.Contains(v.GetString()!))) return null;
         }
-        else if (Text(claims, "aud") != audience) return null;
-        if (string.IsNullOrEmpty(Text(claims, "client_id")) || string.IsNullOrEmpty(Text(claims, "sub")) ||
-            string.IsNullOrEmpty(Text(claims, "jti")) || !claims.TryGetProperty("iat", out var iat) ||
+        else if (Text(claims, "aud") is not { } value || !audiences.Contains(value)) return null;
+        if (string.IsNullOrEmpty(Text(claims, clientIdClaim)) || string.IsNullOrEmpty(Text(claims, "sub")) ||
+            string.IsNullOrEmpty(Text(claims, tokenIdClaim)) || !claims.TryGetProperty("iat", out var iat) ||
             iat.ValueKind != JsonValueKind.Number || !iat.TryGetDouble(out double issued) || !double.IsFinite(issued)) return null;
         if (claims.TryGetProperty("nbf", out var nbf) && (nbf.ValueKind != JsonValueKind.Number ||
             !nbf.TryGetDouble(out var start) || !double.IsFinite(start) || result.Now < start - skew.TotalSeconds)) return null;

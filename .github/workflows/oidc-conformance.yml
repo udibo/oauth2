@@ -24,7 +24,7 @@ jobs:
         # flows the suite cannot reach past the PKCE requirement are tested too.
         profile: [default, pkce-optional]
         # Every provider uses the shared expected files for both profiles.
-        language: [typescript, rust, go, java, python]
+        language: [typescript, rust, go, java, python, php, ruby, csharp]
     steps:
       - name: Clone repository
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
@@ -48,6 +48,19 @@ jobs:
         if: matrix.language == 'typescript'
         working-directory: typescript
         run: pnpm build
+      - name: Install the .NET SDK
+        if: matrix.language == 'csharp'
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: csharp/global.json
+      - name: Build the C# development provider
+        if: matrix.language == 'csharp'
+        working-directory: csharp
+        run: |
+          bash scripts/http-error.sh
+          dotnet restore --locked-mode
+          python3 scripts/release-age.py
+          dotnet publish src/Udibo.OAuth2.Cli -c Release --no-restore
       - name: Install Rust
         if: matrix.language == 'rust'
         run: |
@@ -89,6 +102,30 @@ jobs:
         with:
           version: '0.13.12'
           enable-cache: false
+      - name: Set up PHP
+        if: matrix.language == 'php'
+        uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.4'
+          extensions: curl, mbstring, sodium, dom, xml, xmlwriter, zip
+          tools: composer:2.11
+          coverage: none
+      - name: Install the PHP CLI and check its expected results
+        if: matrix.language == 'php'
+        working-directory: php
+        run: |
+          bash scripts/http-error.sh
+          composer install --no-interaction
+          cd ../conformance/oidf
+          for file in expected-failures*.json; do cmp "$file" "php/$file"; done
+      - name: Set up Ruby and the locked development gems
+        if: matrix.language == 'ruby'
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: ruby
+          ruby-version: '3.4'
+          bundler: '4.1.2'
+          bundler-cache: true
       - name: Run the conformance suite
         run: conformance/oidf/run.sh "$RUNNER_TEMP/conformance" "${{ matrix.profile }}" "${{ matrix.language }}"
       - name: Upload the suite results

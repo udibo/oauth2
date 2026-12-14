@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 
 allowed = tomllib.loads(Path("../rust/deny.toml").read_text())["licenses"]["allow"]
 seen = set()
-for lock in Path("src").glob("*/packages.lock.json"):
+for lock in [*Path("src").glob("*/packages.lock.json"), *Path("examples").glob("*/packages.lock.json")]:
     for target in json.loads(lock.read_text())["dependencies"].values():
         for name, item in target.items():
             if item["type"] == "Project" or name in {"Microsoft.CodeAnalysis.PublicApiAnalyzers", "Microsoft.NET.ILLink.Tasks"}:

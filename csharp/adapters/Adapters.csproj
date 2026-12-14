@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Compile the same source files shipped in tools/ into a measurable assembly for CI. -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tests"/>
+    <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    <PackageReference Include="xunit.v3.assert"/>
+    <PackageReference Include="xunit.v3.extensibility.core"/>
+    <ProjectReference Include="../src/Udibo.OAuth2.Testing/Udibo.OAuth2.Testing.csproj"/>
+  </ItemGroup>
+</Project>

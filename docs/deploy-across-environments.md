@@ -140,6 +140,79 @@ final class LocalBff {
 }
 ```
 
+In C#:
+
+```csharp
+using var local = new HttpClient(new HttpClientHandler
+{
+    AllowAutoRedirect = false, UseCookies = false, UseProxy = false
+});
+var app = new Bff(new()
+{
+    Origin = new("http://127.0.0.1:3000"),
+    Issuer = new("http://127.0.0.1:9000"),
+    ClientId = "notes",
+    Cookie = new() { Secure = false },
+    Sessions = new MemorySessionStore(),
+    Pending = new MemoryAuthRequestStorage(shared: true),
+    TrustedHttpClient = local, AllowInsecureEndpoints = true
+});
+```
+
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+def local_notes_app
+  Udibo::OAuth2::Bff.new(
+    origin: "http://127.0.0.1:3000",
+    issuer: "http://127.0.0.1:9000",
+    client_id: "notes",
+    session_store: Udibo::OAuth2::MemorySessionStore.new,
+    transport: Udibo::OAuth2::NetHttpTransport.new(allow_private_network: true),
+    secure: false, allow_insecure_endpoints: true
+  )
+end
+
+local_notes_app
+```
+
+In C# the local HTTP setting and the injected transport are independent. Only
+use this transport with a trusted development issuer. Omit both overrides in
+production.
+
+Register the Ruby callback as `http://127.0.0.1:3000/auth/callback` on the
+local issuer. Restrict the transport with private network access to this
+development configuration.
+
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Bff\{Bff,EncryptedCookieAuthRequestStorage,MemorySessionStore};
+use Udibo\OAuth2\Client\ClientHttp;
+use Udibo\OAuth2\Secret;
+use Psr\Clock\ClockInterface;
+use Psr\Http\Message\{ResponseFactoryInterface,StreamFactoryInterface};
+
+$localBff = static function (
+    ClientHttp $http,
+    ClockInterface $clock,
+    ResponseFactoryInterface&StreamFactoryInterface $factory,
+    #[SensitiveParameter] Secret $developmentKey,
+): Bff {
+    $origin = 'http://localhost:8080';
+    return new Bff(
+        $origin, 'http://localhost:9000', 'local-app', $http, $clock,
+        $factory, $factory,
+        new EncryptedCookieAuthRequestStorage($developmentKey, $origin, $clock),
+        new MemorySessionStore($clock),
+        secure: false,
+    );
+};
+```
+
 Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It
 deliberately leaves state, PKCE, and CSRF protection enabled.
 

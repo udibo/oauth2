@@ -1,0 +1,71 @@
+module Udibo::OAuth2
+  type client_mapper = ^(parameters) -> _Client
+  type user_mapper = ^(parameters) -> _User?
+  class RemoteTokenReader
+    @client: client_mapper
+    @user: user_mapper?
+    @transport: _Transport
+    @timeout: Integer | Float
+    @limit: Integer
+    def initialize: (get_client: client_mapper, ?get_user: user_mapper?, ?transport: _Transport, ?timeout: Integer | Float, max_response_bytes: Integer) -> void
+    private
+    def endpoint: (String) -> URI::HTTPS
+    def fetch_json: (Request) -> parameters
+    def actor?: (untyped, ?Integer) -> bool
+    def build: (String, parameters, ?jwt: bool) -> Token?
+  end
+  class IntrospectionTokenReader < RemoteTokenReader
+    @url: String
+    @id: String
+    interface _CacheClock
+      def now: () -> Time
+      def monotonic_seconds: () -> Float
+    end
+    @clock: _CacheClock
+    @ttl: Integer
+    @capacity: Integer
+    @answers: Hash[String, [Float, Time, parameters]]
+    @lock: Mutex
+    @secret: Secret
+    def initialize: (introspection_endpoint: String, client_id: String, client_secret: Secret, ?clock: _CacheClock, ?cache_ttl_ms: Integer, ?cache_max_entries: Integer, get_client: client_mapper, ?get_user: user_mapper?, ?transport: _Transport, ?timeout: Integer | Float, ?max_response_bytes: Integer) -> void
+    def get_token: (String) -> Token?
+    private
+    def cached_answer: (String) -> parameters
+    def live?: (parameters, Time) -> bool
+    def introspect: (String) -> parameters
+  end
+  class JwksTokenReader < RemoteTokenReader
+    ALGORITHMS: Array[String]
+    KEY_TYPES: Array[String]
+    @issuer: String
+    @url: String?
+    @audience: Array[String]
+    @algorithms: Array[String]
+    @types: Array[String]
+    @client_id_claim: String
+    @token_id_claim: String
+    @clock: Jwt::_Clock
+    @skew: Integer
+    @age: Integer
+    @stale: Integer
+    @interval: Integer
+    @lock: Mutex
+    @keys: Array[parameters]
+    @attempt: Time?
+    @loaded: Time?
+    def initialize: (issuer: String, audience: String | Array[String], get_client: client_mapper, ?get_user: user_mapper?, ?jwks_uri: String?, ?algorithms: Array[String], ?types: Array[String], ?client_id_claim: String, ?token_id_claim: String, ?clock: Jwt::_Clock, ?clock_skew: Integer, ?cache_max_age: Integer, ?max_stale: Integer, ?min_fetch_interval: Integer, ?transport: _Transport, ?timeout: Integer | Float, ?max_response_bytes: Integer) -> void
+    def get_token: (String) -> Token?
+    private
+    def verify: (String, String, Array[parameters]) -> parameters?
+    def matching: (Array[parameters], String, String?) -> Array[parameters]
+    def keys: (?force: bool) -> Array[parameters]
+    def discover: () -> String
+  end
+  class CombinedTokenReader
+    @jwt: _TokenReader
+    @opaque: _TokenReader
+    @types: Array[String]
+    def initialize: (jwt: _TokenReader, introspection: _TokenReader, ?jwt_types: Array[String]) -> void
+    def get_token: (String) -> Token?
+  end
+end

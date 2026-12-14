@@ -1,1 +1,36 @@
 #nullable enable
+Udibo.OAuth2.AspNetCore.ResourceAuthentication
+Udibo.OAuth2.AspNetCore.ResourceAuthenticationOptions<TClient, TUser>
+Udibo.OAuth2.AspNetCore.ResourceAuthenticationOptions<TClient, TUser>.ResourceAuthenticationOptions() -> void
+Udibo.OAuth2.AspNetCore.ResourceAuthenticationOptions<TClient, TUser>.Server.get -> Udibo.OAuth2.ResourceServer<TClient!, TUser!>?
+Udibo.OAuth2.AspNetCore.ResourceAuthenticationOptions<TClient, TUser>.Server.set -> void
+const Udibo.OAuth2.AspNetCore.ResourceAuthentication.Scheme = "Udibo.OAuth2" -> string!
+static Udibo.OAuth2.AspNetCore.ResourceAuthentication.AddUdiboOAuth2ResourceServer<TClient, TUser>(this Microsoft.AspNetCore.Authentication.AuthenticationBuilder! builder, Udibo.OAuth2.ResourceServer<TClient!, TUser!>! server, string! scheme = "Udibo.OAuth2") -> Microsoft.AspNetCore.Authentication.AuthenticationBuilder!
+static Udibo.OAuth2.AspNetCore.ResourceAuthentication.RequireOAuth2Role(this Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder! builder, string! role, string! scheme = "Udibo.OAuth2") -> Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder!
+static Udibo.OAuth2.AspNetCore.ResourceAuthentication.RequirePermission(this Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder! builder, string! permission, string! scheme = "Udibo.OAuth2") -> Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder!
+static Udibo.OAuth2.AspNetCore.ResourceAuthentication.RequireScope(this Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder! builder, Udibo.OAuth2.Scope! scope, string! scheme = "Udibo.OAuth2") -> Microsoft.AspNetCore.Authorization.AuthorizationPolicyBuilder!
+Udibo.OAuth2.AspNetCore.AuthorizationRouting
+Udibo.OAuth2.AspNetCore.AuthorizationRoutingOptions<TClient, TUser>
+Udibo.OAuth2.AspNetCore.AuthorizationRoutingOptions<TClient, TUser>.AuthorizationRoutingOptions() -> void
+Udibo.OAuth2.AspNetCore.AuthorizationRoutingOptions<TClient, TUser>.Server.get -> Udibo.OAuth2.AuthorizationServer<TClient!, TUser!>?
+Udibo.OAuth2.AspNetCore.AuthorizationRoutingOptions<TClient, TUser>.Server.set -> void
+static Udibo.OAuth2.AspNetCore.AuthorizationRouting.AddUdiboOAuth2AuthorizationServer<TClient, TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Udibo.OAuth2.AuthorizationServer<TClient!, TUser!>! server) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Udibo.OAuth2.AspNetCore.AuthorizationRouting.MapUdiboOAuth2AuthorizationServer<TClient, TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! routes) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+Udibo.OAuth2.AspNetCore.IdentityRouting
+Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>
+Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>.IdentityRoutingOptions() -> void
+Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>.Routes.get -> Udibo.OAuth2.Identity.IdentityRoutes<TUser!>?
+Udibo.OAuth2.AspNetCore.IdentityRoutingOptions<TUser>.Routes.set -> void
+static Udibo.OAuth2.AspNetCore.IdentityRouting.AddUdiboOAuth2Identity<TUser>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Udibo.OAuth2.Identity.IdentityRoutes<TUser!>! routes) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Udibo.OAuth2.AspNetCore.IdentityRouting.MapUdiboOAuth2Identity<TUser>(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+Udibo.OAuth2.AspNetCore.BffRouting
+Udibo.OAuth2.AspNetCore.BffRoutingOptions
+Udibo.OAuth2.AspNetCore.BffRoutingOptions.Backend.get -> Udibo.OAuth2.Bff?
+Udibo.OAuth2.AspNetCore.BffRoutingOptions.Backend.set -> void
+Udibo.OAuth2.AspNetCore.BffRoutingOptions.BffRoutingOptions() -> void
+static Udibo.OAuth2.AspNetCore.BffRouting.AddUdiboOAuth2Bff(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Udibo.OAuth2.Bff! backend) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Udibo.OAuth2.AspNetCore.BffRouting.HandleBffAsync(this Udibo.OAuth2.Bff! backend, Microsoft.AspNetCore.Http.HttpContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Udibo.OAuth2.AspNetCore.BffRouting.MapUdiboOAuth2Bff(this Microsoft.AspNetCore.Routing.IEndpointRouteBuilder! endpoints) -> Microsoft.AspNetCore.Routing.RouteGroupBuilder!
+Udibo.OAuth2.AspNetCore.RequestLogging
+static Udibo.OAuth2.AspNetCore.RequestLogging.RedactedRequestTarget(System.Uri! url) -> string!
+static Udibo.OAuth2.AspNetCore.RequestLogging.UseUdiboOAuth2RequestLogging(this Microsoft.AspNetCore.Builder.IApplicationBuilder! app) -> Microsoft.AspNetCore.Builder.IApplicationBuilder!

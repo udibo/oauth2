@@ -1,0 +1,52 @@
+module Udibo::OAuth2
+  type session_row = Hash[Symbol, untyped]
+  DEFAULT_SESSION_MAX_AGE_MS: Integer
+  module SessionRecord
+    def self.stored: (session_row) -> parameters
+    def self.restore: (parameters) -> session_row
+    def self.matches_logout?: (session_row, ?sub: String?, ?sid: String?) -> bool
+    def self.snapshot: (session_row) -> session_row
+    private
+    def self.copy: (untyped) -> untyped
+    def self.time: (untyped) -> Time
+    def self.credential: (untyped) -> Secret
+  end
+  interface _RefreshLease
+    def update: (session_row) -> Secret
+    def destroy: (Secret) -> bool
+  end
+  interface _LogoutStore
+    def logout: (sub: String?, sid: String?) -> void
+  end
+  interface _SessionStore
+    def max_age: () -> Integer
+    def create: (session_row) -> Secret
+    def read: (Secret) -> session_row?
+    def update: (Secret, session_row) -> Secret
+    def destroy: (Secret) -> void
+    def with_refresh_lock: (Secret) { (_RefreshLease) -> untyped } -> untyped
+  end
+  class MemorySessionStore
+    class Lease
+      include _RefreshLease
+      @owner: Fiber?
+      def initialize: (^(session_row) -> Secret, ^(Secret) -> bool) -> void
+      def close: () -> void
+      private
+      def check: () -> void
+    end
+    include _SessionStore
+    include _LogoutStore
+    @rows: Hash[String, session_row]
+    @locks: Hash[String, untyped]
+    @clock: Jwt::_Clock
+    @limit: Integer
+    @lock: Mutex
+    @max_age: Integer
+    def initialize: (?clock: Jwt::_Clock, ?max_age: Integer, ?limit: Integer) -> void
+    private
+    def key: (Secret) -> String
+    def live: (String) -> session_row?
+    def remove: (String, Secret) -> bool
+  end
+end

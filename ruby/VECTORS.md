@@ -1,0 +1,41 @@
+# Shared vectors and specifications
+
+The file inventory is checked against the repository. Coverage runs must read every listed input through its tests.
+
+- Replayed `conformance/vectors/basic-auth.json`
+- Replayed `conformance/vectors/bff-auth-request-cookie.json`
+- Replayed `conformance/vectors/bff-cookie-header.json`
+- Replayed `conformance/vectors/bff-proxy-url.json`
+- Replayed `conformance/vectors/bff-session-cookie.json`
+- Replayed `conformance/vectors/check-answer.json`
+- Replayed `conformance/vectors/error-responses.json`
+- Replayed `conformance/vectors/grant-type.json`
+- Replayed `conformance/vectors/jwk-thumbprint.json`
+- Replayed `conformance/vectors/jws.json`
+- Replayed `conformance/vectors/legacy-password-hashes.json`
+- Replayed `conformance/vectors/passkey-authenticator-data.json`
+- Replayed `conformance/vectors/passkey-ceremonies.json`
+- Replayed `conformance/vectors/pbkdf2.json`
+- Replayed `conformance/vectors/phc.json`
+- Replayed `conformance/vectors/pkce.json`
+- Replayed `conformance/vectors/private-address.json`
+- Replayed `conformance/vectors/recovery-codes.json`
+- Replayed `conformance/vectors/redirect-uri.json`
+- Replayed `conformance/vectors/resource-indicator.json`
+- Replayed `conformance/vectors/scope.json`
+- Replayed `conformance/vectors/seal.json`
+- Replayed `conformance/vectors/text.json`
+- Replayed `conformance/vectors/totp.json`
+- Replayed `spec/bff.yaml`
+- Replayed `spec/check.yaml`
+- Replayed `spec/defaults.yaml`
+- Replayed `spec/endpoints.yaml`
+- Replayed `spec/errors.yaml`
+- Replayed `spec/exchange.yaml`
+- Replayed `spec/expiry.yaml`
+- Replayed `spec/identity.yaml`
+- Replayed `spec/metadata.yaml`
+- Replayed `spec/passkeys.yaml`
+- Replayed `spec/presence.yaml`
+- Replayed `spec/scope.yaml`
+- Replayed `spec/text.yaml`

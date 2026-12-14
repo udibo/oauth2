@@ -1,0 +1,128 @@
+module Udibo::OAuth2
+  DEFAULT_MAX_RETURN_TO_LENGTH: Integer
+  def self.safe_return_to: (String?, ?String, ?max_length: Integer | Float) -> String
+  def self.login_continuation: (String?, ?authorize_endpoint: String?, ?login_path: String, ?default_return_to: String, ?max_return_to_length: Integer | Float) -> String
+  module Browser
+    def self?.normalized_path: (String) -> String
+    def self?.cookie: (String?, String) -> String?
+    def self?.local_path?: (untyped) -> bool
+    def self?.proxy_url: (String, String, ?strip_prefix: String) -> String
+    def self?.check_path: (String) -> void
+  end
+  class SessionCookieTooLargeError < StandardError
+  end
+  class BrowserCookies
+    @clock: Jwt::_Clock
+    @sessions: Array[Sealer]
+    @pending: Array[Sealer]
+    @max_pending: Integer
+    attr_reader max_age: Integer
+    def initialize: (secret: Secret | Array[Secret], ?context: String?, ?clock: Jwt::_Clock, ?max_age: Integer, ?max_pending: Integer) -> void
+    def pending: (Secret?) -> parameters
+    def seal_pending: (parameters, ?keep: String?) -> Secret
+    def create: (session_row) -> Secret
+    def update: (Secret, session_row) -> Secret
+    def read: (Secret) -> session_row?
+    private
+    def sealers: (Array[Secret], String, String?) -> Array[Sealer]
+    def current?: (untyped, Integer) -> bool
+    def milliseconds: () -> Integer
+    def decode: (Array[Sealer], Secret?) -> parameters?
+  end
+  class BrowserClient < DirectClient
+    @verified: parameters?
+    def begin_login: (String?, String) -> [String, String, parameters]
+    def complete: (String, String, parameters) -> parameters
+    @persist: (^(untyped) -> untyped)?
+    def resume: (session_row) ?{ (untyped) -> untyped } -> self
+    def snapshot: () -> session_row
+    def remaining: () -> Integer?
+    def current_access_token: (Integer) -> Secret
+    def proxy: (Request, String, headers, Integer) -> Response
+    def sign_out: (String, bool) -> String
+    def logout_claims: (String) -> parameters?
+    private
+    def refresh_locked: (DirectClient::scope) -> DirectClient::document
+    def milliseconds: () -> Integer
+    def verify_id: (String, String?, untyped) -> String
+  end
+  interface _BrowserRequests
+    def save: (Secret?, Secret, Hash[Symbol, untyped]) -> Secret
+    def take: (Secret, Secret) -> [Hash[Symbol, untyped], bool]?
+  end
+  interface _BrowserRequestFactory
+    def respond_to?: (Symbol) -> bool
+    def call: (Request) -> _BrowserRequests
+  end
+  class MemoryBrowserRequests
+    include _BrowserRequests
+    @capacity: Integer
+    @limit: Integer
+    @lock: Mutex
+    @records: Hash[String, Hash[String, Hash[Symbol, untyped]]]
+    def initialize: (?browsers: Integer, ?limit: Integer) -> void
+    def call: (Request) -> self
+    private
+    def digest: (Secret) -> String
+  end
+  class Bff
+    def self.supports_backchannel_logout?: (untyped) -> bool
+    CONFIG: parameters
+    ROUTES: Array[Symbol]
+    Session: untyped
+    ERRORS: Array[String]
+    HOP: Array[String]
+    DEFAULT_PROXY_FORWARD_HEADERS: Array[String]
+    @forward: Array[String]
+    attr_reader clock: Jwt::_Clock
+    def session_store: () -> (BrowserCookies | _SessionStore)
+    def session_cookie_name: () -> String
+    @origin: String
+    @prefix: String
+    @default: String
+    @max_return_to_length: Integer | Float
+    @scope: String?
+    @secure: bool
+    @site: String
+    @csrf: bool
+    @skew: Integer
+    @rp: bool
+    @session_age: Integer
+    @cookies: BrowserCookies?
+    @sessions: _SessionStore
+    @pending: _BrowserRequestFactory
+    @verifier: BrowserClient
+    @on_callback_error: (^(Request, Error) -> Response)?
+    @replay: _DpopReplayStore
+    attr_reader paths: Hash[Symbol, String]
+    @csrf_header: String
+    @csrf_value: Secret?
+    def initialize: (origin: String, issuer: String, client_id: String, ?client_secret: Secret?, ?scope: String?, ?api_upstream: String?, ?api_prefix: String, ?paths: Hash[Symbol, String], ?csrf_header: String, ?csrf_value: Secret?, ?replay_store: _DpopReplayStore?, ?forward_headers: Array[String], ?default_return_to: String, ?max_return_to_length: Integer | Float, ?refresh_skew_seconds: Integer, ?rp_initiated_logout: bool, ?secure: bool, ?same_site: String, ?csrf: bool, ?cookie_secret: (Secret | Array[Secret])?, ?cookie_max_age: Integer, ?max_pending: Integer, ?auth_request_storage: _BrowserRequestFactory?, ?session_store: _SessionStore?, ?backchannel_logout: parameters?, ?on_callback_error: (^(Request, Error) -> Response)?, ?resolve_user: (^(parameters) -> parameters)?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?allow_insecure_endpoints: bool) -> void
+    def inspect: () -> String
+    def protect: (Request, resource_server: ResourceServer | AuthorizationServer | AuthorizationServer::RequestResolver, ?required_scope: Scope?) { (Token) -> Response } -> Response
+    def call: (Request) -> Response
+    private
+    def resolve_paths: (Hash[Symbol, String]) -> Hash[Symbol, String]
+    def valid_csrf?: (Request) -> bool
+    def new_client: () -> BrowserClient
+    def invalid: () -> Response
+    def cookie_name: (String) -> String
+    def cookie: (String, String, Integer) -> [String, String]
+    def redirect: (String, headers, ?status: Integer) -> Response
+    def return_to: (parameters) -> String
+    def login: (Request, parameters, String?) -> Response
+    def consume: (Request, String?, String?) -> [parameters, String]?
+    def complete_callback: (Request, parameters, String?, String?) -> (Response | Error)
+    def callback: (Request, parameters, String?, String?) -> Response
+    def save: (untyped, String?) -> String
+    def lookup: (String?) -> untyped
+    def session_info: (untyped) -> Response
+    def same_origin?: (Request) -> bool
+    def sign_out: (Request, parameters, String?, untyped) -> Response
+    def signed_out: () -> Response
+    def backchannel: (Request) -> Response
+    def filtered: (Request | Response) -> headers
+    def with_client: [A] (String?, untyped) { (BrowserClient) -> A } -> A
+    def forward: (Request, String?, untyped) -> Response
+  end
+end

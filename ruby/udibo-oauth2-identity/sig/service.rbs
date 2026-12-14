@@ -1,0 +1,96 @@
+module Udibo::OAuth2::Identity
+  type secret = Udibo::OAuth2::Secret
+  interface _Account
+    def id: () -> String
+  end
+  interface _Accounts
+    def create: (untyped, PasswordCredential) -> _Account
+    def find_by_identifier: (String) -> _Account?
+    def get_credential: (String) -> PasswordCredential?
+    def get_legacy_credential: (String) -> secret?
+    def replace_credential: (String, PasswordCredential?, PasswordCredential, legacy: secret?) -> bool
+    def clear_legacy_credential: (String) -> void
+  end
+  interface _Limiter
+    def check: (String) -> result
+    def reset: (String) -> void
+  end
+  module Protection
+    @events: untyped
+    @log_only: bool
+    private
+    def emit: (String, **untyped) -> untyped
+    def throttle: (_Limiter?, String, String, **untyped) -> void
+  end
+  class Service
+    include Protection
+    @users: _Accounts
+    @passwords: PasswordHasher
+    @password_policy: PasswordPolicy
+    @lockout: untyped
+    @limiter: _Limiter?
+    @resolver: untyped
+    @verifiers: Hash[String, _LegacyVerifier]
+    @floor: Integer
+    @elapsed_clock: untyped
+    @sleeper: untyped
+    def initialize: (users: _Accounts, ?passwords: PasswordHasher, ?password_policy: PasswordPolicy, ?lockout: untyped, ?rate_limiter: _Limiter?,
+                     ?log_only: bool, ?resolver: untyped, ?legacy_verifiers: Hash[String, _LegacyVerifier],
+                     ?events: untyped, ?failed_sign_in_floor_ms: Integer, ?elapsed_clock: untyped, ?sleeper: untyped) -> void
+    def sign_up: (profile: untyped, password: secret) -> _Account
+    def sign_in: (identifier: String, password: secret) -> _Account?
+    def reset_sign_in_throttle: (String) -> void
+    private
+    def new_credential: (secret) -> PasswordCredential
+    def check_password: (secret) -> void
+    def window: (String) -> String
+    def hold: (Float) -> void
+    def dummy: (secret) -> nil
+    def locked?: (String, String) -> bool
+    def resolve: (String, secret) -> _Account?
+    def authenticate: (String, String, secret) -> bool?
+    def announce: (String, String, result?) -> void
+    def verify: (String, secret, PasswordCredential?, untyped) -> bool?
+    def matches_legacy?: (_LegacyVerifier, secret, secret) -> bool
+    def upgrade: (String, secret, PasswordCredential?, secret?, String?) -> bool?
+  end
+  interface _MfaStore
+    def get: (String) -> result?
+    def stage: (String, secret, ?require_inactive: bool) -> bool
+    def confirm: (String, secret, Integer, Array[secret]) -> bool
+    def advance: (String, secret, Integer) -> bool
+    def recovery_hashes: (String) -> Array[secret]
+    def rotate_recovery: (String, Array[secret], ?expected: secret?) -> bool
+    def spend_recovery: (String, secret) -> Integer?
+    def disable: (String) -> nil
+  end
+  class MemoryMfaStore
+    include _MfaStore
+    @mutex: Mutex
+    @records: Hash[String, result]
+    @recovery: Hash[String, Array[secret]]
+    def initialize: () -> void
+  end
+  class MfaService
+    include Protection
+    @clock: untyped
+    @store: _MfaStore
+    @totp: Totp
+    @count: Integer
+    @limiter: _Limiter
+    def initialize: (?store: _MfaStore, ?totp: Totp, ?recovery_code_count: Integer, ?rate_limiter: _Limiter?,
+                     ?clock: untyped, ?events: untyped, ?log_only: bool) -> void
+    def start_enrollment: (String, issuer: String, account_name: String) -> Hash[Symbol, secret]
+    def confirm_enrollment: (String, secret) -> Array[secret]?
+    def verify: (String, secret, ?method: (:totp | :recovery)?) -> result
+    def enrollment_status: (String) -> (:none | :pending | :active)
+    def regenerate_recovery_codes: (String) -> Array[secret]
+    def disable: (String) -> nil
+    private
+    def hashes: (Array[secret]) -> Array[secret]
+    def check_limit: (String) -> void
+    def clear_limit: (String) -> void
+    def verified: (String, String, Integer?) -> result
+    def failed: (String, String) -> result
+  end
+end

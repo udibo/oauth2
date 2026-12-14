@@ -4,10 +4,16 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsAotCompatible>true</IsAotCompatible>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageProjectUrl>https://github.com/udibo/oauth2/tree/main/csharp</PackageProjectUrl>
+    <PackageTags>OAuth2 OpenID-Connect ASP.NET-Core Udibo</PackageTags>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <EnablePackageValidation Condition="'$(PackAsTool)' != 'true'">true</EnablePackageValidation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../scripts/SecretFlow/SecretFlow.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"/>
-    <None Include="../../README.md" Pack="true" PackagePath="/"/>
+    <None Include="../../icon.png" Pack="true" PackagePath="/"/>
     <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all"/>
   </ItemGroup>
 </Project>

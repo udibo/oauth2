@@ -1,5 +1,5 @@
 # OpenID Foundation conformance suite against `idp dev` (TypeScript, Rust, Go,
-# Java or Python),
+# Java, Python, C# or Ruby),
 # on a private network.
 # Images are pinned by digest; override with the *_IMAGE variables only to
 # run a locally built copy of the same suite release.
@@ -36,8 +36,11 @@ services:
       idp-http-typescript: { condition: service_started, required: false }
       idp-http-rust: { condition: service_started, required: false }
       idp-http-go: { condition: service_started, required: false }
+      idp-http-csharp: { condition: service_started, required: false }
       idp-http-java: { condition: service_started, required: false }
       idp-http-python: { condition: service_started, required: false }
+      idp-http-php: { condition: service_started, required: false }
+      idp-http-ruby: { condition: service_healthy, required: false }
   # The selected provider answers as idp-http behind the TLS proxy.
   idp-http-typescript:
     profiles: [typescript]
@@ -105,6 +108,16 @@ services:
       - --config
       - /config/idp.json
       - --unsafe-remote-access
+  idp-http-csharp:
+    profiles: [csharp]
+    image: ${CSHARP_IMAGE:-mcr.microsoft.com/dotnet/aspnet:10.0.16@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7}
+    networks:
+      default:
+        aliases: [idp-http]
+    volumes:
+      - ${CSHARP_CLI_DIR:-../../csharp/src/Udibo.OAuth2.Cli/bin/Release/net10.0/publish}:/cli:ro
+      - ${IDP_CONFIG_DIR:?set IDP_CONFIG_DIR to a directory holding idp.json}:/config:ro
+    command: ["dotnet", "/cli/Udibo.OAuth2.Cli.dll", "idp", "dev", "--config", "/config/idp.json", "--unsafe-remote-access"]
   idp-http-python:
     profiles: [python]
     image: ${PYTHON_IMAGE:-python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7}
@@ -122,6 +135,44 @@ services:
       - python
       - -m
       - udibo.oauth2.cli
+      - idp
+      - dev
+      - --config
+      - /config/idp.json
+      - --unsafe-remote-access
+  idp-http-ruby:
+    profiles: [ruby]
+    image: ${RUBY_IMAGE:-ruby:3.4.8-bookworm@sha256:414d93f64867bcb587aefa61cb77141a2464f0bb9cff30a05044c6341c0a9450}
+    networks:
+      default:
+        aliases: [idp-http]
+    volumes:
+      - ${RUBY_SITE_DIR:-./ruby-site}:/site:ro
+      - ${IDP_CONFIG_DIR:?set IDP_CONFIG_DIR to a directory holding idp.json}:/config:ro
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        cd /site
+        gem install --local --no-document ./nio4r-*.gem ./puma-*.gem ./simpleidn-*.gem ./udibo-http_error.gem ./udibo-oauth2.gem ./udibo-oauth2-testing.gem
+        exec udibo-oauth2 idp dev --config /config/idp.json --unsafe-remote-access
+    healthcheck:
+      test: ["CMD", "ruby", "-rsocket", "-e", "TCPSocket.new('127.0.0.1', 9000).close"]
+      interval: 2s
+      retries: 60
+
+  idp-http-php:
+    profiles: [php]
+    image: ${PHP_IMAGE:-php:8.4-cli-bookworm@sha256:93a0fed307238c5645ccff9d4b87625bd5b96fdfa987e243dab531fd6140bac8}
+    networks:
+      default:
+        aliases: [idp-http]
+    volumes:
+      - ${PHP_DIR:-../../php}:/app:ro
+      - ${IDP_CONFIG_DIR:?set IDP_CONFIG_DIR to a directory holding idp.json}:/config:ro
+    command:
+      - php
+      - /app/bin/udibo-oauth2
       - idp
       - dev
       - --config

@@ -25,6 +25,46 @@ sections apply only when you host those flows.
 - [ ] Client secrets, cookie keys, and signing keys stay on the backend and out
       of logs.
 
+In C#:
+
+```csharp
+var issuer = new MemoryAuthorizationServer<IClient, IUser>(new());
+var api = new ResourceServer<IClient, IUser>(issuer.Tokens);
+using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.org/notes");
+try
+{
+    await api.AuthenticateAsync(request, new() { Scope = Scope.Parse("notes:read") });
+    throw new InvalidOperationException("Anonymous access unexpectedly succeeded.");
+}
+catch (OAuth2Exception failure)
+{
+    using var response = api.CreateErrorResponse(failure);
+    if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized ||
+        !response.Headers.WwwAuthenticate.Any()) throw new InvalidOperationException();
+}
+```
+
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+reader = Object.new
+def reader.get_token(_presented) = nil
+api = Udibo::OAuth2::ResourceServer.new(token_reader: reader)
+request = Udibo::OAuth2::Request.new(method: "GET", url: "https://api.example.org/notes")
+answer = api.protect(request, required_scope: Udibo::OAuth2::Scope.parse("notes:read")) do
+  raise "anonymous request reached the application"
+end
+raise unless answer.status == 401 && answer.header("www-authenticate")
+```
+
+In C# the test issuer supplies an empty token store. Repeat this check against
+your deployed ASP.NET Core policy.
+
+Repeat the anonymous-request check through the deployed proxy to confirm
+it preserves the authentication challenge.
+
 ## Browser, BFF, and API
 
 - [ ] HTTPS cookie and CSRF defaults are enabled; custom browser requests send
@@ -144,6 +184,23 @@ sections apply only when you host those flows.
       requires account proof.
 - [ ] Apple callbacks accept form POSTs and use the required Secure,
       SameSite=None transient cookie.
+
+Check that the next attempt is refused after exhausting a test budget.
+Repeat the check across workers with a shared PdoWindowStore before rollout.
+
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Identity\DefaultRateLimiter;
+use Udibo\OAuth2\Store\MemoryRateLimitStore;
+
+$budget = new DefaultRateLimiter(new MemoryRateLimitStore(), limit: 10);
+for ($i = 0; $i < 10; ++$i) {
+    assert($budget->check('test-account')->allowed);
+}
+assert(!$budget->check('test-account')->allowed);
+```
 
 ## Verification and maintenance
 

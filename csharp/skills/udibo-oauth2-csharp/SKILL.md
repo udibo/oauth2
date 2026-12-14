@@ -1,28 +1,34 @@
 ---
 name: udibo-oauth2-csharp
-description: Use Udibo.OAuth2 from .NET 10 to work with OAuth credentials, tokens, scopes and outbound HTTP.
-license: MIT
-compatibility: .NET 10 or later
-metadata:
-  version: "0.1.0"
-  targets: "Udibo.OAuth2@0.1.0"
+description: Protect an ASP.NET Core API, connect a .NET app to an issuer, or implement authorization and account flows with Udibo.OAuth2.
 ---
 
-# Protect .NET applications with OAuth
+# Integrate OAuth with .NET
 
-Check the [export inventory](../../EXPORTS.md) for the installed version.
-The full resource server, client and authorization server are still in development.
+Package version: 0.1.0
 
-For an API, establish the trusted issuer, audience, algorithms and key source
-from configuration. Never trust a token's key URL. Pass the application's
-TimeProvider to verification. A signature alone cannot establish access.
-Require issuer, audience, expiry, sender binding, revocation checks and the
-[scopes](../../README.md) for the requested operation.
+Use matching package versions on .NET 10 or later. Until publication use
+the repository build and [local test instructions](../../AGENTS.md).
+Check the [support policy](../../docs/stability.md) before upgrading.
 
-For an outbound client, inject an HttpClient with an appropriate transport.
-Use PublicNetwork.CreateHandler when destinations must be publicly routable.
-Keep credentials in Secret. Expose a value only at a wire or storage
-boundary. Avoid logging requests, form fields and untrusted exception text.
-
-Consult the [test inventory](../../VECTORS.md) before relying on experimental
-features. Implement storage and grant hooks only against published contracts.
+1. Identify the API audience, issuer, callback, application type and required
+   scopes from trusted deployment settings. Read [API protection](../../docs/guides/protect-an-api.md).
+   Register the resource scheme and apply an authorization policy per endpoint.
+   Check for both 401 and 403. Reject proof-bound tokens presented as Bearer.
+2. For [browser sign-in](../../docs/guides/add-sign-in.md), use a singleton
+   BFF with shared session and pending request stores. Keep credential values
+   out of browser scripts, logs and exceptions. Require CSRF checks on reads
+   through the proxy as well as writes. For a direct client dedicate storage
+   to each browser session.
+3. If the application needs a provider, [Use Udibo](../../docs/guides/use-udibo.md)
+   shows sign-in and live permission checks. Keep the expected organization
+   explicit. Use the test tenant for local experiments. Do not create accounts
+   or change provider registrations on the user's behalf.
+4. For an application issuing its own credentials, follow the
+   [issuer guide](../../docs/guides/host-an-authorization-server.md).
+   Enable only required grants. Keep signing keys in protected storage.
+   Use the [store contracts](../../docs/guides/testing.md) before deploying.
+5. Pass request cancellation tokens through async calls. Use TimeProvider
+   for expiry. Keep upstream failures private and preserve caller cancellation.
+   Run the matching [example](../../examples/README.md) with smoke mode
+   and check the app's own refusal cases.

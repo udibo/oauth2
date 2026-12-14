@@ -1,6 +1,9 @@
 namespace Udibo.OAuth2;
 
 /// <summary>A case-sensitive TokenTypeHint value preserving extension spellings.</summary>
+/// <example><code>
+/// static bool IsRefresh(TokenTypeHint hint) =&gt; hint == TokenTypeHint.RefreshToken;
+/// </code></example>
 [System.Text.Json.Serialization.JsonConverter(typeof(TokenTypeHintConverter))]
 public readonly record struct TokenTypeHint
 {

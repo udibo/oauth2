@@ -1,0 +1,274 @@
+{
+  "invalid_request": {
+    "status": 400,
+    "title": "Invalid Request",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "invalid_client": {
+    "status": 401,
+    "title": "Invalid Client",
+    "default_description": "Authentication is required to access this resource.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "invalid_grant": {
+    "status": 400,
+    "title": "Invalid Grant",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "unauthorized_client": {
+    "status": 400,
+    "title": "Unauthorized Client",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "unsupported_grant_type": {
+    "status": 400,
+    "title": "Unsupported Grant Type",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "invalid_scope": {
+    "status": 400,
+    "title": "Invalid Scope",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "access_denied": {
+    "status": 401,
+    "title": "Access Denied",
+    "default_description": "Authentication is required to access this resource.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "unsupported_response_type": {
+    "status": 400,
+    "title": "Unsupported Response Type",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "server_error": {
+    "status": 500,
+    "title": "Server Error",
+    "default_description": "The server encountered an unexpected condition.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "temporarily_unavailable": {
+    "status": 503,
+    "title": "Temporarily Unavailable",
+    "default_description": "The server is currently unavailable.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate",
+      "retry-after"
+    ]
+  },
+  "unsupported_token_type": {
+    "status": 400,
+    "title": "Unsupported Token Type",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "invalid_token": {
+    "status": 401,
+    "title": "Invalid Token",
+    "default_description": "Authentication is required to access this resource.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "insufficient_scope": {
+    "status": 403,
+    "title": "Insufficient Scope",
+    "default_description": "You do not have permission to access this resource.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "insufficient_permissions": {
+    "status": 403,
+    "title": "Insufficient Permissions",
+    "default_description": "You do not have permission to access this resource.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "invalid_target": {
+    "status": 400,
+    "title": "Invalid Target",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "invalid_dpop_proof": {
+    "status": 400,
+    "title": "Invalid DPoP Proof",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "use_dpop_nonce": {
+    "status": 400,
+    "title": "Use DPoP Nonce",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate",
+      "dpop-nonce"
+    ]
+  },
+  "authorization_pending": {
+    "status": 400,
+    "title": "Authorization Pending",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "slow_down": {
+    "status": 400,
+    "title": "Slow Down",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "expired_token": {
+    "status": 400,
+    "title": "Expired Token",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "login_required": {
+    "status": 400,
+    "title": "Login Required",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "consent_required": {
+    "status": 400,
+    "title": "Consent Required",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "interaction_required": {
+    "status": 400,
+    "title": "Interaction Required",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "account_selection_required": {
+    "status": 400,
+    "title": "Account Selection Required",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "request_not_supported": {
+    "status": 400,
+    "title": "Request Not Supported",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "request_uri_not_supported": {
+    "status": 400,
+    "title": "Request URI Not Supported",
+    "default_description": "The server cannot process the request due to a client error.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  },
+  "not_found": {
+    "status": 404,
+    "title": "Not Found",
+    "default_description": "The requested resource could not be found.",
+    "headers": [
+      "cache-control",
+      "pragma",
+      "www-authenticate"
+    ]
+  }
+}

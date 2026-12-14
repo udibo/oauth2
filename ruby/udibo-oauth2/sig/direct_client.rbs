@@ -1,0 +1,97 @@
+module Udibo::OAuth2
+  interface _OAuth2Client
+    def user: () -> DirectClient::document?
+    def session: () -> DirectClient::session_state
+    def renew_session: () -> DirectClient::session_state
+    def logout: (?return_to: String?) -> Secret?
+    def request: (method: String, url: String, ?headers: headers, ?body: String) -> Response
+    def subscribe: () { (DirectClient::event) -> void } -> ^() -> nil
+  end
+  class DirectClient
+    type document = Hash[String, untyped]
+    type scope = String | Scope | nil
+    @clock: Jwt::_Clock
+    @cache: _DiscoveryCache
+    @transport: _Transport
+    @timeout: Integer | Float
+    @issuer: String
+    @insecure: bool
+    @id: String
+    @secret: Secret?
+    @auth: String
+    @redirect: String?
+    @fixed: Hash[String,String]?
+    @lock: Mutex
+    @pending: _AuthRequestStorage?
+    @token_storage: _TokenStorage
+    @refresh_storage: _RefreshTokenStorage?
+    @tokens: document?
+    @expires_at: Time?
+    @subject: String?
+    @proof_key: SigningKey?
+    @nonces: Hash[String,String]
+    def initialize: (issuer: String, client_id: String, ?redirect_uri: String?, ?client_secret: Secret?, ?token_endpoint_auth_method: String?, ?endpoints: Hash[String,String]?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?discovery_cache: _DiscoveryCache?, ?auth_request_storage: _AuthRequestStorage?, ?token_storage: _TokenStorage, ?refresh_token_storage: _RefreshTokenStorage?, ?timeout: Integer | Float, ?allow_private_network: bool, ?allow_insecure_endpoints: bool, ?dpop: bool) -> void
+    def inspect: () -> String
+    def authorize: (?scope: scope, ?extra: Hash[String,String], ?origin: String?) -> String
+    def verify_authorization_response_issuer: (parameters, ?origin: String?) -> nil
+    def callback: (String, ?max_age: Integer?, ?origin: String?) -> document
+    def refresh: (?scope: scope) -> document
+    def revoke: (?token_type_hint: String) -> nil
+    def request: (method: String, url: String, ?headers: headers, ?body: String) -> Response
+    def device_authorize: (?scope: scope) -> document
+    def device_poll: (device_code: Secret) -> document
+    def poll_device_token: (device_code: Secret, ?interval: Integer, ?expires_at: Time) ?{ (Integer | Float) -> void } -> document
+    def introspect: (Secret, ?token_type_hint: String?) -> document
+    type exchange_result = { tokens: TokenBundle, refresh_token: Secret?, raw: document }
+    type pending_record = Hash[Symbol, untyped]
+    def exchange_authorization_code: (code: Secret, state: Secret, ?auth_request_storage: _AuthRequestStorage) -> pending_record
+    def exchange_refresh_token: (Secret, ?previous: TokenBundle?) -> exchange_result
+    type session_state = { authenticated: bool, user: document?, session_expires_in: Integer?, logout_url: String? }
+    SIGNED_OUT: session_state
+    def user: () -> document?
+    def session: () -> session_state
+    def renew_session: () -> session_state
+    def logout: (?return_to: String?) -> Secret?
+    type event = { type: (:authenticated | :token_refreshed), tokens: TokenBundle }
+               | { type: :logged_out, reason: (:user | :invalid_grant | :session_expired) }
+               | { type: :error, error: StandardError }
+    type listener = ^(event) -> void
+    @listeners: Array[listener]
+    @events: Array[event]
+    def subscribe: () { (event) -> void } -> ^() -> nil
+    private
+    def session_operation: [A] (?quiet: bool) { () -> A } -> A
+    def notify_listener: (listener, event) -> void
+    def session_snapshot: () -> session_state
+    def resolve_user: () -> document?
+    def request_locked: (String, String, headers, String) -> Response
+    def clear_session: () -> void
+    def logout_redirect: (Secret?, String?) -> Secret?
+    def revoke_on_logout: (Secret?) -> void
+    def pending_storage: () -> _AuthRequestStorage
+    def refresh_storage: () -> _RefreshTokenStorage
+    def restore_session: () -> void
+    def persist_session: (TokenBundle, Secret?) -> void
+    def tokens: () -> document
+    def refresh_locked: (scope) -> document
+    def at_origin: (URI::HTTP, String) -> URI::HTTP
+    def endpoint: (String) -> URI::HTTP
+    def metadata: () -> document
+    def url_for: (String) -> String
+    def get: (String, ?max_bytes: Integer) -> Response
+    def object: (Response) -> document
+    def post: (String, document) -> document
+    def wrap: (document, Array[String]) -> document
+    def check_credential: (untyped) -> void
+    def take_pending: (_AuthRequestStorage, Secret) -> pending_record
+    def exchange_code: (Secret, pending_record, String, untyped) -> exchange_result
+    def grant: (document, ?refreshing: bool) -> document
+    def commit_exchange: (exchange_result, ?refreshing: bool) -> document
+    def exchange_tokens: (document, ?subject: String?, ?nonce: String?, ?max_age: untyped) -> exchange_result
+    def verify_id: (String, String?, untyped) -> String
+    def resource: (String, String, headers, String) -> Response
+    def send_request: (String, String, headers, String, Secret?) -> Response
+    def nonce_challenge?: (Response, Secret?) -> bool
+    def challenge?: (String, String, String) -> bool
+  end
+end

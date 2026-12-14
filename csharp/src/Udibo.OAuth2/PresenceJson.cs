@@ -5,6 +5,10 @@ using System.Text.Json.Serialization.Metadata;
 namespace Udibo.OAuth2;
 
 /// <summary>Reads and writes a three-state member using explicit serializer metadata.</summary>
+/// <example><code>
+/// static Presence&lt;string&gt; ReadName(System.Text.Json.Nodes.JsonObject json,
+///     System.Text.Json.Serialization.Metadata.JsonTypeInfo&lt;string&gt; type) =&gt; PresenceJson.Read(json, "name", type);
+/// </code></example>
 public static class PresenceJson
 {
     private static void Validate(JsonObject parent)
