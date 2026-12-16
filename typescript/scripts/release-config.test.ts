@@ -380,9 +380,11 @@ describe("every workflow", () => {
       "java-release.yml: publish → maven-central",
       "java-release.yml: version → release",
       "php-release.yml: release → php-release",
+      "php-release.yml: version → release",
       "python-release.yml: publish → pypi",
       "python-release.yml: version → release",
       "ruby-release.yml: release → rubygems",
+      "ruby-release.yml: version → release",
       "rust-release.yml: release → crates-io",
       "rust-release.yml: version → release",
     ]);
@@ -395,7 +397,7 @@ describe("every workflow", () => {
     const job = ruby.jobs.release!;
     expect(job.permissions?.["id-token"]).toBe("write");
     expect(job.if).toBe(
-      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository",
+      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && needs.version.outputs.tag != ''",
     );
     expect(ruby.on).toEqual({
       workflow_run: {

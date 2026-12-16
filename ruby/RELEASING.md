@@ -9,8 +9,10 @@ Kyle creates a RubyGems account with MFA, configures pending trusted
 publishers for `udibo-oauth2`, `udibo-oauth2-identity`, `udibo-oauth2-rails`
 and `udibo-oauth2-testing` for repository `udibo/oauth2`, workflow
 `ruby-release.yml` and GitHub environment `rubygems`. Restrict the environment
-to main, allow release commits and tags, and set repository variable
-`RUBYGEMS_OWNER_ID` to the numeric owner ID. RubyDoc.info automatically
+to main and set repository variable
+`RUBYGEMS_OWNER_ID` to the numeric owner ID. The `version` job pushes the
+release commit and tag from the `release` environment with its `DEPLOY_KEY`,
+the deploy key the main ruleset lets bypass. RubyDoc.info automatically
 builds YARD from published gems. Check https://www.rubydoc.info/gems/udibo-oauth2
 after release. Only Kyle turns on `RUBY_RELEASE_ENABLED`.
 
