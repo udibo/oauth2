@@ -65,7 +65,8 @@ module Udibo
           @sleeper = sleeper
         end
 
-        # Create an account with an exact, policy-checked password.
+        # Create an account with an exact, policy-checked password. The profile reaches the
+        # user store as given; from Routes it is untrusted request input.
         # @example
         #   store = Object.new
         #   def store.create(profile, credential) = Data.define(:id).new("example")

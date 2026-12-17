@@ -43,10 +43,10 @@ final readonly class BffProxy
         }
         try {
             $url = $this->target->resolve('https://inbound.invalid' . $path . '?' . $request->getUri()->getQuery(), $this->prefix);
+            $out = $this->http->request($request->getMethod(), $url)->withBody($request->getBody());
         } catch (\InvalidArgumentException) {
             throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
-        $out = $this->http->request($request->getMethod(), $url)->withBody($request->getBody());
         $blocked = [...self::HOP,...self::named($request),'authorization','cookie','cookie2','accept-encoding','host','forwarded','dpop',strtolower($csrfHeader)];
         foreach ($this->forwardHeaders as $name) {
             $key = strtolower($name);

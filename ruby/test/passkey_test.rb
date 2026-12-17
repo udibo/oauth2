@@ -105,6 +105,17 @@ class WebAuthnAdapterTest < Minitest::Test
     assert_raises(ArgumentError) { read.call("unknown") }
   end
 
+  def test_sign_in_without_a_user_or_key_does_not_share_one_limit_bucket
+    service = Id::PasskeyService.new(**SETTINGS)
+
+    11.times { assert service.start_authentication[:options] }
+    keyed = Id::PasskeyService.new(**SETTINGS)
+    10.times { keyed.start_authentication(rate_limit_key: "a") }
+
+    assert_raises(Id::Error) { keyed.start_authentication(rate_limit_key: "a") }
+    assert keyed.start_authentication(rate_limit_key: "b")[:options]
+  end
+
   def test_spec_options
     spec = SharedInputs.spec("passkeys")
     defaults = spec.fetch("defaults").to_h { |item| item.values_at("name", "value") }

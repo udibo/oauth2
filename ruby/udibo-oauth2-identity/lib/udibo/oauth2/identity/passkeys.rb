@@ -95,7 +95,8 @@ module Udibo
         end
 
         # Begin a discoverable or account-bound sign-in. Scope anonymous limits
-        # to a trusted application session or network identifier.
+        # to a trusted application session or network identifier; without a user
+        # or rate_limit_key the built-in limiter is skipped, so throttle upstream.
         # @example
         #   service = Udibo::OAuth2::Identity::PasskeyService.new(rp_id: "example.org", rp_name: "Example",
         #                                                         origins: ["https://example.org"])
@@ -123,8 +124,8 @@ module Udibo
           identifier = credential_id(response)
           bound = row && row[:user_id]
           account = user_id || bound
-          key = "passkey:verify:#{bucket(account, rate_limit_key)}"
-          throttle(@limiter, key, "passkey.verify.rate_limited", user_id: account, credential_id: identifier)
+          key = (account || rate_limit_key) && "passkey:verify:#{bucket(account, rate_limit_key)}"
+          throttle(@limiter, key, "passkey.verify.rate_limited", user_id: account, credential_id: identifier) if key
           return refused("verify", "expired_challenge", user_id, identifier) unless row
           if row[:ceremony] != "authentication" || row[:rp_id] != @rp || (user_id && user_id != bound)
             return refused("verify", "invalid", account, identifier)
@@ -150,7 +151,7 @@ module Udibo
                                                     used_at_ms: used, expected_key: stored.fetch(:public_key))
           return refused("verify", "replayed", owner, identifier) unless committed == true
 
-          reset_limit(key)
+          reset_limit(key) if key
           emit("passkey.verify.succeeded", user_id: owner, credential_id: identifier,
                                            user_verified: verified[:user_verified])
           updated = stored.merge(sign_count: count, backed_up: backup, last_used_at_ms: used).freeze
@@ -226,6 +227,8 @@ module Udibo
         end
 
         def limit_start(kind, user, anonymous = nil)
+          return unless user || anonymous
+
           throttle(@limiter, "passkey:start:#{kind}:#{bucket(user, anonymous)}", "passkey.verify.rate_limited",
                    user_id: user)
         end

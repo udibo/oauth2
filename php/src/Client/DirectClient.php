@@ -25,11 +25,15 @@ final readonly class DirectClient
     /** @var array<string,string>|null */
     private ?array $endpoints;
 
+    private IdTokenKeyMemo $keyMemo;
+
     /**
      * Use discovery or supply fixed endpoints for one expected issuer.
      * For a machine client pass null for both requests and redirectUri.
      * Supply only the endpoints you use. A signed ID token always requires JWKS.
      * Use a trusted JWKS cache isolated to this transport policy. Verified keys live for five minutes.
+     * @param \Psr\SimpleCache\CacheInterface|null $jwksCache Issuer key cache. Without it the key set is kept only
+     *     in this process, which under PHP-FPM means one fetch per request that verifies a token.
      * @param list<string> $idTokenAlgorithms Local allowlist for ID and logout tokens, intersected with discovery metadata.
      * @param (\Closure(SessionEvent,?TokenBundle,?ErrorCode):void)|null $onEvent Observe successful exchanges, sign-out and token failures.
      * @param array{authorization?:string,token?:string,jwks?:string,revocation?:string,introspection?:string,device_authorization?:string,end_session?:string,userinfo?:string}|null $endpoints
@@ -52,7 +56,9 @@ final readonly class DirectClient
         private ?\Closure $onEvent = null,
         private ?\Psr\Log\LoggerInterface $logger = null,
         array $idTokenAlgorithms = ['RS256','ES256'],
+        ?IdTokenKeyMemo $idTokenKeyMemo = null,
     ) {
+        $this->keyMemo = $idTokenKeyMemo ?? new IdTokenKeyMemo();
         $this->idTokenAlgorithms = \Udibo\OAuth2\Client\IdTokenVerifier::algorithms($idTokenAlgorithms);
         ClientHttp::endpoint($issuer);
         if ($clientId === '' || str_contains($issuer, '?') || ($redirectUri === null) !== ($requests === null)) {
@@ -348,7 +354,7 @@ final readonly class DirectClient
             }
             /** @var list<string>|null $algorithms */
             $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
-            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms);
+            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms, $this->keyMemo);
             return $verifier->claims($idToken, $metadata->jwks_uri, $algorithms)[0];
         } catch (\Throwable $cause) {
             throw OAuth2Error::upstream(ErrorCode::ServerError, 'The ID token did not verify.', $cause);
@@ -404,7 +410,7 @@ final readonly class DirectClient
     {
         try {
             $metadata = $this->metadata();
-            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms);
+            $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms, $this->keyMemo);
             /** @var list<string>|null $algorithms */
             $algorithms = $metadata->id_token_signing_alg_values_supported ?? null;
             if (!is_string($metadata->jwks_uri ?? null)) {
@@ -677,7 +683,7 @@ final readonly class DirectClient
                     }
                     $subject = $expected;
                 }
-                $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms);
+                $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms, $this->keyMemo);
                 $metadata = $this->metadata();
                 if (!is_string($metadata->jwks_uri ?? null)) {
                     throw new \UnexpectedValueException('Missing ID token key set');

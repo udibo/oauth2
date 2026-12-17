@@ -188,6 +188,13 @@
       "error": "proxy path segment hides a dot segment"
     },
     {
+      "name": "a non-ASCII character before a double-encoded dot segment is refused",
+      "base": "https://api.example.com/v1",
+      "request_url": "http://localhost/api/%C3%A9%252f%252e%252e%252fadmin",
+      "strip_prefix": "/api",
+      "error": "proxy path segment hides a dot segment"
+    },
+    {
       "name": "a segment that does not decode twice is forwarded encoded",
       "base": "https://api.example.com/v1",
       "request_url": "http://localhost/api/a%25zz",

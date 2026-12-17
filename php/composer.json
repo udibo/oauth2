@@ -35,7 +35,8 @@
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.80",
-        "guzzlehttp/guzzle": "^7.8.2 || ^8.0",
+        "guzzlehttp/guzzle": "7.19.1 || 8.8.1",
+        "guzzlehttp/psr7": "2.13.8 || 3.6.2",
         "nyholm/psr7": "^1.8",
         "phpstan/phpstan": "^2.1",
         "phpstan/phpstan-strict-rules": "^2.0",
@@ -45,8 +46,8 @@
         "react/http": "^1.11 || ^2.0 || ^3.0",
         "phpstan/phpstan-deprecation-rules": "^2.0",
         "symfony/yaml": "^7.2 || ^8.0",
-        "symfony/psr-http-message-bridge": "^6.4 || ^7.4 || ^8.1",
-        "symfony/http-foundation": "^6.4 || ^7.4 || ^8.1",
+        "symfony/psr-http-message-bridge": "^6.4.53 || ^7.4.27 || ^8.1.15",
+        "symfony/http-foundation": "^6.4.53 || ^7.4.27 || ^8.1.15",
         "revolt/event-loop": "^1.0",
         "illuminate/contracts": "^12.0 || ^13.0",
         "illuminate/http": "^12.0 || ^13.0",
@@ -56,10 +57,10 @@
         "illuminate/container": "^12.0 || ^13.0",
         "symfony/config": "^6.4 || ^7.4 || ^8.1",
         "symfony/dependency-injection": "^6.4 || ^7.4 || ^8.1",
-        "symfony/http-kernel": "^6.4 || ^7.4 || ^8.1",
-        "symfony/routing": "^6.4 || ^7.4 || ^8.1",
-        "symfony/security-core": "^6.4 || ^7.4 || ^8.1",
-        "symfony/security-http": "^6.4 || ^7.4 || ^8.1"
+        "symfony/http-kernel": "^6.4.53 || ^7.4.27 || ^8.1.15",
+        "symfony/routing": "^6.4.53 || ^7.4.27 || ^8.1.15",
+        "symfony/security-core": "^6.4.53 || ^7.4.27 || ^8.1.15",
+        "symfony/security-http": "^6.4.53 || ^7.4.27 || ^8.1.15"
     },
     "bin": [
         "bin/udibo-oauth2"
@@ -74,7 +75,18 @@
             "cooldown": {
                 "period": "3 days",
                 "ignore": [
-                    "udibo/http-error"
+                    "udibo/http-error",
+                    "guzzlehttp/guzzle",
+                    "guzzlehttp/psr7",
+                    "symfony/error-handler",
+                    "symfony/http-foundation",
+                    "symfony/http-kernel",
+                    "symfony/mime",
+                    "symfony/psr-http-message-bridge",
+                    "symfony/routing",
+                    "symfony/security-core",
+                    "symfony/security-http",
+                    "symfony/serializer"
                 ]
             }
         }

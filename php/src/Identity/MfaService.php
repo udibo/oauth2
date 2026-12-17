@@ -8,7 +8,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Crypto\{Totp,RecoveryCode};
-use Udibo\OAuth2\Store\{MfaStoreInterface,MemoryRateLimitStore};
+use Udibo\OAuth2\Store\MfaStoreInterface;
 
 /**
  * Enroll and check second factors for an authenticated account.
@@ -17,15 +17,17 @@ use Udibo\OAuth2\Store\{MfaStoreInterface,MemoryRateLimitStore};
 final readonly class MfaService
 {
     /**
-     * Use shared storage and a shared rate limiter across workers.
+     * Use shared storage and a rate limiter whose store all workers share, such as
+     * `new DefaultRateLimiter(new PdoWindowStore(...))`. A `MemoryRateLimitStore` only
+     * counts within one long-lived worker; under PHP-FPM it starts empty on every request.
      * @param null|\Closure(IdentityEvent):void $onEvent
      */
     public function __construct(
         private MfaStoreInterface $store,
         private ClockInterface $clock,
+        private RateLimiterInterface $rateLimiter,
         private MfaTotpOptions $totp = new MfaTotpOptions(),
         private int $recoveryCodeCount = 10,
-        private RateLimiterInterface $rateLimiter = new DefaultRateLimiter(new MemoryRateLimitStore()),
         private ProtectionMode $protectionMode = ProtectionMode::Enforce,
         private ?\Closure $onEvent = null,
         private ?LoggerInterface $logger = null,

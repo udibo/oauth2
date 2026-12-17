@@ -72,6 +72,7 @@ final class BffHarness
             refreshSkewSeconds: $c->refresh_skew_seconds ?? 30,
             rpInitiatedLogout: $c->rp_initiated_logout ?? false,
             backchannelReplay: $replay,
+            jwksCache: $replay === null ? null : new \FixtureKeyCache(),
             maxLogoutBytes: $c->backchannel_logout->max_body_bytes ?? 65536,
             resolveUser: isset($c->resolve_user) ? static fn() => (object) ['sub' => $c->resolve_user->sub] : null,
         );

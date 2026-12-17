@@ -49,18 +49,20 @@ module Udibo
       end
 
       def sign_out(target, rp_logout)
-        revoke if tokens.key?("refresh_token")
-        return target unless rp_logout && metadata["end_session_endpoint"]
+        revoke_best_effort
+        end_session_url(target, rp_logout) || target
+      end
 
-        url = endpoint(url_for("end_session"))
-        params = { "post_logout_redirect_uri" => target, "client_id" => @id, "id_token_hint" => tokens["id_token"]&.expose }
-        url.query = URI.encode_www_form(URI.decode_www_form(url.query.to_s) + params.compact.to_a)
-        url.to_s
+      def initialize(issuer:, client_id:, id_token_keys: nil, **settings)
+        @id_token_keys = id_token_keys
+        super(issuer: issuer, client_id: client_id, **settings)
       end
 
       def logout_claims(token)
-        keys = object(get(url_for("jwks"), max_bytes: 262_144)).fetch("keys")
+        keys = id_token_key_set(token_kid(token))
         keys.each do |key|
+          next unless key.is_a?(Hash)
+
           algorithm = key["alg"]
           next unless %w[ES256 RS256].include?(algorithm)
 
@@ -77,6 +79,33 @@ module Udibo
       end
 
       private
+
+      def token_kid(token)
+        header = JSON.parse(Crypto.decode(token.partition(".").first), object_class: UniqueMembers,
+                                                                       allow_duplicate_key: false)
+        kid = header["kid"] if header.is_a?(Hash)
+        kid if kid.is_a?(String)
+      rescue StandardError
+        nil
+      end
+
+      def revoke_best_effort
+        revoke if @tokens&.key?("refresh_token")
+      rescue StandardError
+        nil
+      end
+
+      def end_session_url(target, rp_logout)
+        return unless rp_logout && metadata["end_session_endpoint"]
+
+        url = endpoint(url_for("end_session"))
+        hint = @tokens&.fetch("id_token", nil)&.expose
+        params = { "post_logout_redirect_uri" => target, "client_id" => @id, "id_token_hint" => hint }
+        url.query = URI.encode_www_form(URI.decode_www_form(url.query.to_s) + params.compact.to_a)
+        url.to_s
+      rescue StandardError
+        nil
+      end
 
       def refresh_locked(scope)
         previous = tokens["refresh_token"]

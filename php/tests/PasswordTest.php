@@ -26,6 +26,16 @@ final class PasswordTest extends TestCase
         self::assertSame($row->hash, Password::pbkdf2(new Secret($row->password), $row->salt, $row->iterations)->expose());
     }
 
+    public function testUnknownAccountHashUsesTheSameArgon2idParametersAsNewHashes(): void
+    {
+        $parameters = static fn(string $hash): string => explode('$', $hash)[3];
+        $fresh = Password::hash(new Secret('a long example'))->expose();
+
+        self::assertStringStartsWith('$argon2id$v=19$', Password::UNKNOWN_ACCOUNT_HASH);
+        self::assertSame($parameters($fresh), $parameters(Password::UNKNOWN_ACCOUNT_HASH));
+        self::assertFalse(sodium_crypto_pwhash_str_needs_rehash(Password::UNKNOWN_ACCOUNT_HASH, SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE));
+    }
+
     public function testInvalidPbkdf2Iterations(): void
     {
         $this->expectException(InvalidArgumentException::class);
