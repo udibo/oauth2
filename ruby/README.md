@@ -1,8 +1,8 @@
 # Udibo OAuth2 for Ruby
 
 Protect an API, sign users in with OpenID Connect or issue tokens for your
-own application. Ruby 3.4 and later are supported. The Ruby gems are
-**unreleased**. Use the checked-out Ruby bundle for the examples.
+own application. Ruby 3.4 and later are supported. Install with
+`bundle add udibo-oauth2` from [RubyGems](https://rubygems.org/gems/udibo-oauth2).
 
 1. [Protect an API](docs/guides/protect-an-api.md) with a resource server.
    Keep the token reader in your application and require a scope per action.
