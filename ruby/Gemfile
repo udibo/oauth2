@@ -2,8 +2,10 @@
 
 source "https://rubygems.org", cooldown: 3
 
-gem "udibo-http_error", git: "https://github.com/udibo/http-error.git", ref: "a95eea873331b63316cd0bf74bc40536807284c6",
-                        glob: "ruby/*.gemspec"
+# Our own gem skips the cooldown (owner decision 2026-12-17); everything else keeps it.
+source "https://index.rubygems.org" do
+  gem "udibo-http_error", "~> 0.1.0"
+end
 Dir["udibo-*"].each { |dir| gemspec path: dir }
 gem "actionpack", "~> 8.1"
 gem "activerecord", "~> 8.1"

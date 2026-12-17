@@ -397,7 +397,7 @@ describe("every workflow", () => {
     const job = ruby.jobs.release!;
     expect(job.permissions?.["id-token"]).toBe("write");
     expect(job.if).toBe(
-      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && needs.version.outputs.tag != ''",
+      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && contains(fromJSON('[\"push\",\"workflow_dispatch\"]'), github.event.workflow_run.event) && github.event.workflow_run.head_repository.full_name == github.repository && needs.version.outputs.tag != ''",
     );
     expect(ruby.on).toEqual({
       workflow_run: {
