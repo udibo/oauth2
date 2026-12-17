@@ -9,7 +9,7 @@ PHPUnit replays the shared vectors. SpecTest checks defaults, response headers, 
 - `basic-auth.json` (30 rows)
 - `bff-auth-request-cookie.json` (2 rows)
 - `bff-cookie-header.json` (15 rows)
-- `bff-proxy-url.json` (49 rows)
+- `bff-proxy-url.json` (50 rows)
 - `bff-session-cookie.json` (4 rows)
 - `bff.yaml`
 - `check-answer.json` (24 rows)
