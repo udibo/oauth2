@@ -35,7 +35,8 @@
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.80",
-        "guzzlehttp/guzzle": "^7.8.2 || ^8.0",
+        "guzzlehttp/guzzle": "7.19.1 || 8.8.1",
+        "guzzlehttp/psr7": "2.13.8 || 3.6.2",
         "nyholm/psr7": "^1.8",
         "phpstan/phpstan": "^2.1",
         "phpstan/phpstan-strict-rules": "^2.0",
@@ -75,6 +76,8 @@
                 "period": "3 days",
                 "ignore": [
                     "udibo/http-error",
+                    "guzzlehttp/guzzle",
+                    "guzzlehttp/psr7",
                     "symfony/error-handler",
                     "symfony/http-foundation",
                     "symfony/http-kernel",
