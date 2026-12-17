@@ -53,9 +53,9 @@ module Udibo
         end_session_url(target, rp_logout) || target
       end
 
-      def initialize(id_token_keys: nil, **settings)
+      def initialize(issuer:, client_id:, id_token_keys: nil, **settings)
         @id_token_keys = id_token_keys
-        super(**settings)
+        super(issuer: issuer, client_id: client_id, **settings)
       end
 
       def logout_claims(token)
