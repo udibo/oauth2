@@ -20,7 +20,6 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
         with:
           global-json-file: csharp/global.json
-      - run: bash scripts/http-error.sh
       - run: dotnet restore --locked-mode
       - run: python3 scripts/release-age.py
       - name: Check shared passkey vectors and generated platform round trips

@@ -2360,7 +2360,6 @@ jobs:
       - name: Build and run C# suites
         working-directory: csharp
         run: |
-          bash scripts/http-error.sh
           dotnet restore conformance --locked-mode
           dotnet build conformance --no-restore -c Release
           bash scripts/client-interop.sh "$RUNNER_TEMP/csharp-client"
@@ -2490,7 +2489,6 @@ jobs:
       - name: Build the C# server harness
         working-directory: csharp
         run: |
-          bash scripts/http-error.sh
           dotnet restore conformance --locked-mode
           dotnet build conformance --no-restore -c Release
           bash scripts/differential.sh "$RUNNER_TEMP/csharp-diff"

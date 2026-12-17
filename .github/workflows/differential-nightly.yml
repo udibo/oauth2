@@ -446,7 +446,6 @@ jobs:
       - name: Build the C# server harness
         working-directory: csharp
         run: |
-          bash scripts/http-error.sh
           dotnet restore conformance --locked-mode
           dotnet build conformance --no-restore -c Release
       - name: Generate a fresh sequence each day
