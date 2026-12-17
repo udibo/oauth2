@@ -174,6 +174,7 @@ final class BffAdapterTest extends TestCase
             fn() => $this->build($store, verifyLogout: static fn() => null),
             fn() => $this->build(new EncryptedCookieSessionStore($this->key, 'app', $this->clock), backchannelReplay: $replay),
             fn() => $this->build(new MemorySessionStore($this->clock, 34560001)),
+            fn() => $this->build(new MemorySessionStore($this->clock), backchannelReplay: $replay),
         ] as $invalid) {
             try {
                 $invalid();

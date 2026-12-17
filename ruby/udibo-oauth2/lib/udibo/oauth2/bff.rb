@@ -114,6 +114,7 @@ module Udibo
                       clock: clock, allow_insecure_endpoints: allow_insecure_endpoints,
                       transport: transport || NetHttpTransport.new,
                       discovery_cache: MemoryDiscoveryCache.new(clock: clock),
+                      id_token_keys: IdTokenKeys.new(clock),
                       redirect_uri: origin + @paths.fetch(:callback) }.freeze
         @verifier = new_client
       end

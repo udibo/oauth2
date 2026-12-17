@@ -59,14 +59,17 @@ internal static class BffProxyUrl
     private static string? Decode(string value)
     {
         if (!value.Contains('%', StringComparison.Ordinal)) return value;
-        var bytes = new byte[value.Length];
+        byte[] input;
+        try { input = Utf8.GetBytes(value); }
+        catch (EncoderFallbackException) { return null; }
+        var bytes = new byte[input.Length];
         int count = 0;
-        for (int i = 0; i < value.Length; i++)
+        for (int i = 0; i < input.Length; i++)
         {
-            if (value[i] != '%') bytes[count++] = (byte)value[i];
+            if (input[i] != (byte)'%') bytes[count++] = input[i];
             else
             {
-                if (i + 2 >= value.Length || !byte.TryParse(value.AsSpan(i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var b)) return null;
+                if (i + 2 >= input.Length || !byte.TryParse(Encoding.ASCII.GetString(input, i + 1, 2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var b)) return null;
                 bytes[count++] = b; i += 2;
             }
         }

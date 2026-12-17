@@ -18,7 +18,7 @@ final class MfaAdapterTest extends TestCase
         $key = Totp::generate();
         self::assertSame(20, strlen($key->secret->expose()));
         self::assertTrue($key->secret->matches(Totp::decode("\u{feff}=" . $key->base32->expose())->expose()));
-        foreach ([fn() => new MfaTotpOptions(windows: -1),fn() => Totp::verify($key->secret, new Secret('0'), $clock, windows: -1),fn() => Totp::provisioningUri(new Secret('bad*'), 'service', 'name'),fn() => new MfaService(new MemoryMfaStore(), $clock, recoveryCodeCount: 0)] as $invalid) {
+        foreach ([fn() => new MfaTotpOptions(windows: -1),fn() => Totp::verify($key->secret, new Secret('0'), $clock, windows: -1),fn() => Totp::provisioningUri(new Secret('bad*'), 'service', 'name'),fn() => new MfaService(new MemoryMfaStore(), $clock, new \Udibo\OAuth2\Identity\DefaultRateLimiter(new \Udibo\OAuth2\Store\MemoryRateLimitStore()), recoveryCodeCount: 0)] as $invalid) {
             try {
                 $invalid();
                 self::fail('Invalid MFA configuration accepted');
@@ -37,7 +37,7 @@ final class MfaAdapterTest extends TestCase
         $store->expects(self::once())->method('setRecoveryHashes')->willThrowException(new RuntimeException('unavailable'));
         $store->expects(self::once())->method('clearTotp')->with('alice');
         $this->expectExceptionMessage('unavailable');
-        (new MfaService($store, $clock))->confirmEnrollment('alice', Totp::code($seed->secret, $clock));
+        (new MfaService($store, $clock, new \Udibo\OAuth2\Identity\DefaultRateLimiter(new \Udibo\OAuth2\Store\MemoryRateLimitStore())))->confirmEnrollment('alice', Totp::code($seed->secret, $clock));
     }
     public function testFailuresAfterCommitCannotReverseEnrollment(): void
     {

@@ -283,6 +283,31 @@ final class ClientAdapterTest extends TestCase
         $this->clock->advance(1);
         $this->refused($check);
     }
+    public function testUnknownKeyIdsFetchTheIssuerKeySetAtMostOncePerInterval(): void
+    {
+        $material = json_decode(file_get_contents('../conformance/vectors/jws.json'))->keys->{'es256-a'};
+        $key = new SigningKey($material);
+        unset($material->d);
+        $fetches = 0;
+        $this->transport->method('sendRequest')->willReturnCallback(static function () use (&$fetches, $material) {
+            ++$fetches;
+            return new Response(200, [], json_encode(['keys' => [$material]]));
+        });
+        $verify = new IdTokenVerifier($this->http, $this->clock, 'https://as.test', 'rp');
+        $claims = (object) ['iss' => 'https://as.test','aud' => 'rp','sub' => 'subject','iat' => 800,'exp' => 2000];
+        $forged = explode('.', $key->sign($claims)->expose());
+        $forged[0] = rtrim(strtr(base64_encode(json_encode(['alg' => 'ES256','kid' => 'unknown'])), '+/', '-_'), '=');
+        $unknown = new Secret(implode('.', $forged));
+        for ($i = 0; $i < 5; ++$i) {
+            $this->refused(fn() => $verify->subject($unknown, self::FIXED['jwks'], null, ['ES256']));
+        }
+        self::assertSame(1, $fetches);
+        self::assertSame('subject', $verify->subject($key->sign($claims), self::FIXED['jwks'], null, ['ES256']));
+        self::assertSame(1, $fetches);
+        $this->clock->advance(31);
+        $this->refused(fn() => $verify->subject($unknown, self::FIXED['jwks'], null, ['ES256']));
+        self::assertSame(2, $fetches);
+    }
     public function testGeneratedKeyInPsrMetadata(): void
     {
         $key = SigningKey::generate();

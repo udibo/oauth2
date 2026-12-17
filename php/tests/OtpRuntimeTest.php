@@ -72,13 +72,19 @@ final class OtpRuntimeTest extends TestCase
         });
         self::assertSame($clock->now()->modify('+500 milliseconds')->format('Uv'), $receipt->expiresAt->format('Uv'));
         $this->expectException(InvalidArgumentException::class);
-        new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), otpStore: $store, otp: $options);
+        new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), mailLimiter: new \Udibo\OAuth2\Identity\DefaultRateLimiter(new \Udibo\OAuth2\Store\MemoryRateLimitStore()), otpStore: $store, otp: $options);
     }
     public function testCustomLinkLifetimeIsCheckedBeforeDelivery(): void
     {
         $clock = new ManualClock(new DateTimeImmutable());
-        $identity = new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), tokens: new \Udibo\OAuth2\Identity\TokenFlowService(new MemoryTokenFlowStore(), $clock));
+        $identity = new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), tokens: new \Udibo\OAuth2\Identity\TokenFlowService(new MemoryTokenFlowStore(), $clock), mailLimiter: new \Udibo\OAuth2\Identity\DefaultRateLimiter(new \Udibo\OAuth2\Store\MemoryRateLimitStore()));
         $this->expectException(InvalidArgumentException::class);
         $identity->requestSignInLink('alice@example.org', ttlMs: 0);
+    }
+    public function testMailFlowsRefuseAProcessLocalDefaultLimiter(): void
+    {
+        $clock = new ManualClock(new DateTimeImmutable());
+        $this->expectException(InvalidArgumentException::class);
+        new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), tokens: new \Udibo\OAuth2\Identity\TokenFlowService(new MemoryTokenFlowStore(), $clock));
     }
 }

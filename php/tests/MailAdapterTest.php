@@ -52,7 +52,7 @@ final class MailAdapterTest extends TestCase
             (match ($fault) {
                 'otp' => $invalidate,'sessions' => $revoke,'lockout' => $reset,
             })->willThrowException($failure);
-            $identity = new IdentityService($users, $hasher, lockout: $lock, tokens: $tokens, sessions: $sessions, otpStore: $otp);
+            $identity = new IdentityService($users, $hasher, lockout: $lock, tokens: $tokens, mailLimiter: new \Udibo\OAuth2\Identity\DefaultRateLimiter(new \Udibo\OAuth2\Store\MemoryRateLimitStore()), sessions: $sessions, otpStore: $otp);
             $password = new Secret('replacement');
             try {
                 self::assertSame($user->id(), $identity->resetPassword($link->token, $password));
@@ -70,7 +70,7 @@ final class MailAdapterTest extends TestCase
         $store = $this->createMock(TokenFlowStoreInterface::class);
         $store->expects(self::once())->method('get')->willThrowException(new RuntimeException());
         $events = [];
-        $identity = new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), tokens: new TokenFlowService($store, $clock), baseUrl: 'https://app.example', delivery: static function (#[SensitiveParameter] DeliveryMessage $message) {
+        $identity = new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), tokens: new TokenFlowService($store, $clock), mailLimiter: new \Udibo\OAuth2\Identity\DefaultRateLimiter(new \Udibo\OAuth2\Store\MemoryRateLimitStore()), baseUrl: 'https://app.example', delivery: static function (#[SensitiveParameter] DeliveryMessage $message) {
             throw new RuntimeException($message->token->expose());
         }, onEvent: static function ($event) use (&$events) {
             $events[] = $event;

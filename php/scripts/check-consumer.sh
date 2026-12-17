@@ -4,6 +4,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export COMPOSER_CACHE_DIR="$work/composer-cache"
 version=$(jq -er '.extra["release-version"]' composer.json)
+# Consumers inherit the exact-version advisory exemptions the package itself takes.
+ignored=$(jq -c '.config.policy.cooldown.ignore // []' composer.json)
 http=""
 if jq -e '.require["udibo/http-error"] == "dev-main"' composer.json >/dev/null; then
     # Before the first release, build a clean archive of the pinned source.
@@ -17,7 +19,7 @@ fi
 
 # On cutover, let Composer resolve http-error transitively from Packagist.
 consumer_manifest() {
-    jq -n --arg http "$http" --arg version "$version" "$@" | jq --arg http "$http" '
+    jq -n --arg http "$http" --arg version "$version" --argjson ignored "$ignored" "$@" | jq --arg http "$http" '
         if $http == "" then
             del(.require["udibo/http-error"]) | .repositories |= map(select(.url != ""))
         else . end' > composer.json
@@ -31,7 +33,7 @@ for path in "$PWD" "$work/package"; do
     consumer_manifest --arg path "$path" '{
       repositories: [{type:"path",url:$http,options:{symlink:false,versions:{"udibo/http-error":"dev-main"}}},{type:"path",url:$path,options:{symlink:false,versions:{"udibo/oauth2":"dev-main"}}}],
       require: {"udibo/http-error":"dev-main","udibo/oauth2":"dev-main"},
-      config: {policy:{cooldown:{period:"3 days",ignore:["udibo/http-error","udibo/oauth2"]}}}
+      config: {policy:{cooldown:{period:"3 days",ignore:(["udibo/http-error","udibo/oauth2"] + $ignored | unique)}}}
     }'
     composer update --no-dev --no-plugins --no-scripts --no-interaction
     composer audit --no-dev
@@ -95,7 +97,7 @@ for adapter in laravel symfony; do
         {type:"path",url:($path+"/package"),options:{symlink:false,versions:{"udibo/oauth2":$version}}},
         {type:"path",url:($path+"/"+$adapter),options:{symlink:false,versions:{($name):$version}}}],
       require: {"udibo/http-error":"dev-main",($name):$version,"nyholm/psr7":"^1.8.3"},
-      config: {policy:{cooldown:{period:"3 days",ignore:["udibo/http-error","udibo/oauth2",$name]}}}
+      config: {policy:{cooldown:{period:"3 days",ignore:(["udibo/http-error","udibo/oauth2",$name] + $ignored | unique)}}}
     }'
     composer update --no-dev --no-plugins --no-scripts --no-interaction
     composer audit --no-dev

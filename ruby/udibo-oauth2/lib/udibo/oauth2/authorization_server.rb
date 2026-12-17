@@ -51,6 +51,9 @@ module Udibo
       private_constant :LocalTransport
 
       # Resolve enabled grants and their store operations once, before accepting traffic.
+      # end_session: and logout: run for every end-session request, cross-site GETs included,
+      # so any page can sign a user out of the provider. Use end_session:, which receives the
+      # request and the verified hint's subject, to decide what to end.
       # @example
       #   kit = Udibo::OAuth2::Testing
       #   users = kit::MemoryUserService.new

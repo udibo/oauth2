@@ -814,8 +814,7 @@ module Udibo
         algorithm = header.fetch("alg")
         raise TransportError, "invalid signing algorithm" unless %w[RS256 ES256].include?(algorithm)
 
-        keys = object(get(url_for("jwks"), max_bytes: 262_144)).fetch("keys")
-        raise TransportError, "invalid key set" unless keys.is_a?(Array)
+        keys = id_token_key_set(header["kid"])
 
         # @type var claims: document?
         claims = nil
@@ -895,6 +894,22 @@ module Udibo
         data.is_a?(Hash) && data["error"] == "use_dpop_nonce"
       rescue JSON::ParserError
         false
+      end
+
+      def id_token_key_set(kid)
+        uri = url_for("jwks")
+        cache = (@id_token_keys ||= IdTokenKeys.new(@clock))
+        keys = cache.fetch(uri) { fetch_key_set(uri) }
+        return keys unless kid && keys.none? { |key| key.is_a?(Hash) && key["kid"] == kid }
+
+        cache.fetch(uri, refetch: true) { fetch_key_set(uri) }
+      end
+
+      def fetch_key_set(uri)
+        keys = object(get(uri, max_bytes: 262_144)).fetch("keys")
+        raise TransportError, "invalid key set" unless keys.is_a?(Array)
+
+        keys
       end
 
       def challenge?(field, scheme, error)

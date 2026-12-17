@@ -2267,7 +2267,7 @@ jobs:
           tools: composer:2.11
           extensions: curl, mbstring, pdo_sqlite, sodium, zip
           coverage: none
-      - run: bash scripts/http-error.sh && composer install --no-interaction
+      - run: composer install --no-interaction
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
         with:
           package_json_file: conformance/runner/package.json
@@ -2360,7 +2360,6 @@ jobs:
       - name: Build and run C# suites
         working-directory: csharp
         run: |
-          bash scripts/http-error.sh
           dotnet restore conformance --locked-mode
           dotnet build conformance --no-restore -c Release
           bash scripts/client-interop.sh "$RUNNER_TEMP/csharp-client"
@@ -2490,7 +2489,6 @@ jobs:
       - name: Build the C# server harness
         working-directory: csharp
         run: |
-          bash scripts/http-error.sh
           dotnet restore conformance --locked-mode
           dotnet build conformance --no-restore -c Release
           bash scripts/differential.sh "$RUNNER_TEMP/csharp-diff"

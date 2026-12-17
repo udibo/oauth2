@@ -57,7 +57,6 @@ jobs:
         if: matrix.language == 'csharp'
         working-directory: csharp
         run: |
-          bash scripts/http-error.sh
           dotnet restore --locked-mode
           python3 scripts/release-age.py
           dotnet publish src/Udibo.OAuth2.Cli -c Release --no-restore
@@ -114,7 +113,6 @@ jobs:
         if: matrix.language == 'php'
         working-directory: php
         run: |
-          bash scripts/http-error.sh
           composer install --no-interaction
           cd ../conformance/oidf
           for file in expected-failures*.json; do cmp "$file" "php/$file"; done

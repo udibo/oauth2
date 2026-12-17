@@ -3,6 +3,5 @@ obj/
 TestResults/
 artifacts/
 __pycache__/
-.feed/
 .packages/
 .vitest/

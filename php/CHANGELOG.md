@@ -1,6 +1,6 @@
 # Changes
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-17)
 
 - Protect local PSR-15 routes with a browser session or a bearer token and enforce required scopes.
 - Convert HttpFoundation messages at a PSR-15 boundary for Laravel and Symfony applications.

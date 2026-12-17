@@ -1,8 +1,8 @@
 # Udibo OAuth2 for PHP
 
-Follow [the PHP tracker](https://github.com/udibo/oauth2/issues/664)
-for implementation and conformance status. The Composer package is
-`udibo/oauth2` for 64-bit PHP 8.3 and later.
+Install with `composer require udibo/oauth2` from
+[Packagist](https://packagist.org/packages/udibo/oauth2). It supports 64-bit
+PHP 8.3 and later.
 
 See the [documentation index](docs/index.md) and [PHP decisions](PORTING.md).
 

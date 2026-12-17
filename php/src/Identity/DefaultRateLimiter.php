@@ -10,7 +10,7 @@ use Udibo\OAuth2\Store\RateLimitStoreInterface;
 final readonly class DefaultRateLimiter implements RateLimiterInterface
 {
     /** Allow ten attempts in fifteen minutes by default.
-     * @param null|\Closure():int $monotonicMs Common monotonic origin across workers.
+     * @param null|\Closure():int $monotonicMs Milliseconds on one origin shared by every host using the store; defaults to Unix time.
      */
     public function __construct(private RateLimitStoreInterface $store, private ?\Closure $monotonicMs = null, private int $limit = 10, private int $windowMs = 900000)
     {
@@ -21,7 +21,7 @@ final readonly class DefaultRateLimiter implements RateLimiterInterface
     /** Increment before granting access, including on denied requests. */
     public function check(string $key): RateLimitResult
     {
-        $now = $this->monotonicMs === null ? intdiv(hrtime(true), 1000000) : ($this->monotonicMs)();
+        $now = $this->monotonicMs === null ? (int) floor(microtime(true) * 1000) : ($this->monotonicMs)();
         $hit = $this->store->increment($key, min($this->windowMs, PHP_INT_MAX - max($now, 0)), $now);
         $allowed = $hit->count <= $this->limit;
         return new RateLimitResult($allowed, max(0, $this->limit - $hit->count), $hit->resetAtMs, $allowed ? 0 : max(1, $hit->resetAtMs - $now));

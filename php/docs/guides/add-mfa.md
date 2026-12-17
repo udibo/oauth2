@@ -7,12 +7,12 @@ URI to that user over HTTPS. Keep the URI and secret out of logs and caches.
 
 ```php
 <?php
-use Udibo\OAuth2\Identity\MfaService;
-use Udibo\OAuth2\Store\MemoryMfaStore;
+use Udibo\OAuth2\Identity\{DefaultRateLimiter,MfaService};
+use Udibo\OAuth2\Store\{MemoryMfaStore,MemoryRateLimitStore};
 use Udibo\OAuth2\Testing\ManualClock;
 
 $clock = new ManualClock(new DateTimeImmutable());
-$mfa = new MfaService(new MemoryMfaStore(), $clock);
+$mfa = new MfaService(new MemoryMfaStore(), $clock, new DefaultRateLimiter(new MemoryRateLimitStore()));
 $start = $mfa->startEnrollment('42', 'Reports', 'alice');
 assert(!$mfa->isEnrolled('42'));
 assert($start->otpauthUri->expose() !== '');
@@ -27,4 +27,6 @@ assert($start->otpauthUri->expose() !== '');
    MfaVerified. Handle refusal and throttling without revealing the factor.
 
 Use PdoMfaStore and a DefaultRateLimiter backed by PdoWindowStore in
-production. Recreating an in-memory budget per request loses prior attempts.
+production. MfaService requires a limiter because an in-memory budget starts
+empty on every PHP-FPM request; MemoryRateLimitStore only suits one long-lived
+worker or tests.

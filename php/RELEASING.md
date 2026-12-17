@@ -1,9 +1,8 @@
 # PHP release readiness
 
-Publication is disabled. The owner must first release udibo/http-error, then
-replace the path repository and dev-main dependency with the released version,
-refresh the lock and verify the clean consumer without the local checkout.
-The release workflow refuses a development path dependency.
+Publication stays off until PHP_RELEASE_ENABLED is set. udibo/http-error is
+published on Packagist and required by version; the release workflow refuses a
+development path dependency.
 
 ## Owner setup
 

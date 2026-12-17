@@ -56,7 +56,11 @@ final readonly class PdoUserService implements UserServiceInterface
         $query = $this->connection->prepare("SELECT payload,credential,slot FROM udibo_principals WHERE kind = 'u' AND login_slot = ?");
         $query->execute([hash('sha256', $username)]);
         $row = $query->fetch(\PDO::FETCH_NUM);
-        if (!is_array($row) || !is_string($row[1]) || !Password::verify(new Secret($password), new Secret($row[1]))) {
+        if (!is_array($row) || !is_string($row[1])) {
+            Password::verifyUnknown(new Secret($password));
+            return null;
+        }
+        if (!Password::verify(new Secret($password), new Secret($row[1]))) {
             return null;
         }
         $user = self::decode($row[0]);

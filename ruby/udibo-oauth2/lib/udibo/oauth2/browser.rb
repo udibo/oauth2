@@ -219,14 +219,19 @@ module Udibo
         create(row)
       end
 
-      # Restore a live session with wrapped credentials or return nil.
+      # Restore a live session with wrapped credentials or return nil. A session ends
+      # max_age seconds after sign-in however often it is resealed. A sealed cookie
+      # cannot be revoked before then; use a server-side store when sign-out must be final.
       # @example
       #   Udibo::OAuth2::BrowserCookies.new(secret: Udibo::OAuth2::Crypto.random_token).read(Udibo::OAuth2::Secret.new("bad"))
       def read(value)
         record = decode(@sessions, value)
         return unless record && current?(record["issuedAt"], @max_age)
 
-        SessionRecord.restore(record["data"])
+        data = record["data"]
+        return unless data.is_a?(Hash) && current?(data["createdAt"], @max_age)
+
+        SessionRecord.restore(data)
       rescue ArgumentError
         nil
       end
