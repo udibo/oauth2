@@ -22,7 +22,7 @@ final class IdentityRouteAdapterTest extends TestCase
     {
         $this->factory = new Psr17Factory();
         $clock = new ManualClock(new DateTimeImmutable());
-        $this->identity = new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), new Pbkdf2PasswordHasher(2), new DefaultRateLimiter(new MemoryRateLimitStore(), static fn() => 1000, 1, 1500), failedSignInFloorMs: 0, tokens: new TokenFlowService(new MemoryTokenFlowStore(), $clock), delivery: function ($message) {
+        $this->identity = new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), new Pbkdf2PasswordHasher(2), new DefaultRateLimiter(new MemoryRateLimitStore(), static fn() => 1000, 1, 1500), failedSignInFloorMs: 0, mailLimiter: new DefaultRateLimiter(new MemoryRateLimitStore()), tokens: new TokenFlowService(new MemoryTokenFlowStore(), $clock), delivery: function ($message) {
             $this->messages[] = $message;
         });
         $this->next = $this->createStub(RequestHandlerInterface::class);
