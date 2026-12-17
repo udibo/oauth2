@@ -32,6 +32,8 @@ final readonly class DirectClient
      * For a machine client pass null for both requests and redirectUri.
      * Supply only the endpoints you use. A signed ID token always requires JWKS.
      * Use a trusted JWKS cache isolated to this transport policy. Verified keys live for five minutes.
+     * @param \Psr\SimpleCache\CacheInterface|null $jwksCache Issuer key cache. Without it the key set is kept only
+     *     in this process, which under PHP-FPM means one fetch per request that verifies a token.
      * @param list<string> $idTokenAlgorithms Local allowlist for ID and logout tokens, intersected with discovery metadata.
      * @param (\Closure(SessionEvent,?TokenBundle,?ErrorCode):void)|null $onEvent Observe successful exchanges, sign-out and token failures.
      * @param array{authorization?:string,token?:string,jwks?:string,revocation?:string,introspection?:string,device_authorization?:string,end_session?:string,userinfo?:string}|null $endpoints

@@ -43,6 +43,9 @@ final readonly class Bff implements RequestHandlerInterface
      * @param int|null $maxAgeSeconds Pin max_age at login. Null omits it. Zero requires authentication
      * during the ten-minute login window. Allow 60 seconds of clock skew in either direction.
      * @param (\Closure(ServerRequestInterface,BffCallbackError):ResponseInterface)|null $onCallbackError Render a refusal. Treat every request field as untrusted.
+     * @param \Psr\SimpleCache\CacheInterface|null $jwksCache Issuer key cache shared by every worker. Required with
+     *     backchannelReplay unless verifyLogout is set: without it each PHP-FPM request starts empty, so every
+     *     unauthenticated logout POST would fetch the issuer's key set.
      * @param (\Closure(Secret):VerifiedLogout)|null $verifyLogout Optional replacement for issuer verification. Check signature, issuer, audience, event, iat and absence of nonce.
      * @param (\Closure(TokenBundle,?\stdClass):?\stdClass)|null $resolveUser Return only claims safe for the browser.
      */
@@ -97,6 +100,9 @@ final readonly class Bff implements RequestHandlerInterface
         }
         if ($backchannelReplay !== null && !$sessions instanceof BackchannelLogoutStoreInterface) {
             throw new \InvalidArgumentException('Back-channel logout requires server-side session storage');
+        }
+        if ($backchannelReplay !== null && $verifyLogout === null && $jwksCache === null) {
+            throw new \InvalidArgumentException('Back-channel logout needs a jwksCache shared by all workers');
         }
         $this->lifetime = $sessions instanceof BoundedSessionStoreInterface ? $sessions->maxAgeSeconds() : SessionStoreInterface::DEFAULT_MAX_AGE_SECONDS;
         if ($this->lifetime <= 0 || $this->lifetime > 34560000) {

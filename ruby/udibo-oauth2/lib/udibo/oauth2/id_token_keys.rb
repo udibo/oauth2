@@ -19,8 +19,9 @@ module Udibo
         now = @clock.now
         entry = @lock.synchronize { @entries[uri] }
         if entry
-          keys = entry[:keys]
-          return keys if keys && !refetch && now - entry.fetch(:fetched) < TTL_SECONDS
+          fetched = entry[:fetched]
+          keys = fetched && now - fetched < TTL_SECONDS ? entry[:keys] : nil
+          return keys if keys && !refetch
 
           if now - entry.fetch(:attempt) < REFETCH_INTERVAL_SECONDS
             return keys if keys

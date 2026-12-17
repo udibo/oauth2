@@ -264,6 +264,27 @@ class BrowserClientSecurityTest < Minitest::Test
   end
 end
 
+class IdTokenKeysTest < Minitest::Test
+  OAuth = Udibo::OAuth2
+  IdTokenKeys = OAuth.const_get(:IdTokenKeys)
+
+  def test_an_expired_key_set_is_not_used_while_the_issuer_is_unreachable
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(1_800_000_000))
+    cache = IdTokenKeys.new(clock)
+    keys = [{ "kid" => "old" }]
+
+    assert_equal keys, cache.fetch("https://issuer.example/jwks") { keys }
+    clock.advance(milliseconds: 3_601_000)
+    assert_raises(OAuth::TransportError) do
+      cache.fetch("https://issuer.example/jwks") { raise OAuth::TransportError, "unreachable" }
+    end
+    assert_raises(OAuth::TransportError) { cache.fetch("https://issuer.example/jwks") { flunk "fetched again" } }
+    clock.advance(milliseconds: 31_000)
+
+    assert_equal [], cache.fetch("https://issuer.example/jwks") { [] }
+  end
+end
+
 class BrowserCookiesLifetimeTest < Minitest::Test
   OAuth = Udibo::OAuth2
 

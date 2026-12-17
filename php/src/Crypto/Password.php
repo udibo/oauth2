@@ -9,13 +9,13 @@ use Udibo\OAuth2\Secret;
 /** Password hashing and bounded verification for imported credentials. */
 final class Password
 {
-    private static ?Secret $unknownAccount = null;
+    /** @internal An Argon2id hash with the parameters of hash(); its password is discarded, so nothing verifies against it in practice. */
+    public const UNKNOWN_ACCOUNT_HASH = '$argon2id$v=19$m=65536,t=2,p=1$nlH/SScdVEnh+dwq50oF7w$40LhWdPWt3oIbMeyHGXXWIEBoGP5enhGp8DD35gCVxY';
 
-    /** @internal Spend one verification on a missing account so its response time matches a wrong password. */
+    /** @internal Spend exactly one verification on a missing account so its response time matches a wrong password. */
     public static function verifyUnknown(#[\SensitiveParameter] Secret $password): void
     {
-        self::$unknownAccount ??= self::hash(new Secret(bin2hex(random_bytes(16))));
-        self::verify($password, self::$unknownAccount);
+        self::verify($password, new Secret(self::UNKNOWN_ACCOUNT_HASH));
     }
 
     /** Derive a 32-byte PBKDF2-HMAC-SHA-256 credential as lowercase hexadecimal. */
