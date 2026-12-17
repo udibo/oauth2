@@ -101,6 +101,20 @@ describe("docs/languages.json", () => {
     }
   });
 
+  it("gives every page a released language's llms.txt publishes a one-line summary, which the site uses as its description", () => {
+    for (const { slug, status, directory } of manifest.languages) {
+      if (status === "unreleased") continue;
+      const index = readFileSync(
+        new URL(`${directory}/llms.txt`, root),
+        "utf8",
+      );
+      const bare = publishedSections(index)
+        .split("\n")
+        .filter((line) => /^- \[[^\]]+\]\([^)]+\)\s*$/.test(line));
+      expect(bare, `${slug} lists pages without a summary`).toStrictEqual([]);
+    }
+  });
+
   it("gives every released language a release tag, install line and package", () => {
     for (const language of manifest.languages) {
       if (language.status === "unreleased") continue;
