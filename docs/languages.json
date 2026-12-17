@@ -83,7 +83,7 @@
       "releaseTag": "^csharp/v[0-9]+\\.[0-9]+\\.[0-9]+$",
       "install": "dotnet add package Udibo.OAuth2",
       "package": "https://www.nuget.org/packages/Udibo.OAuth2",
-      "apiReference": "https://github.com/udibo/oauth2/blob/main/csharp/EXPORTS.md"
+      "apiReference": "https://udibo.github.io/oauth2/csharp/"
     },
     {
       "slug": "php",
@@ -94,7 +94,7 @@
       "releaseTag": "^php/v[0-9]+\\.[0-9]+\\.[0-9]+$",
       "install": "composer require udibo/oauth2",
       "package": "https://packagist.org/packages/udibo/oauth2",
-      "apiReference": "https://github.com/udibo/oauth2/blob/main/php/EXPORTS.md"
+      "apiReference": "https://udibo.github.io/oauth2/php/"
     },
     {
       "slug": "ruby",
