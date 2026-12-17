@@ -11,13 +11,13 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AccessTokenFormat` | AccessTokenFormat (enum) | Available |
 | `ClientCredentials` | ClientCredentials (record; clientSecret is a Secret) | Available |
 | `Client` | Client (interface; safe defaults for everything but id()) | Available |
-| `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<C> (record: authentication, client, requestedScope, redirectUri) | Available |
+| `AuthorizeAuthenticationRequest` | `AuthorizeAuthenticationRequest<C>` (record: authentication, client, requestedScope, redirectUri) | Available |
 | `AuthenticationContext` | AuthenticationContext (record: authTime as an Instant, acr, amr) | Available |
 | `AuthenticationRequest` | AuthenticationRequest (record: prompt, maxAge, acrValues, resource, actor) | Available |
 | `ActorClaim` | ActorClaim (record: sub, clientId, act; at most ActorClaim.MAX_DEPTH deep) | Available |
-| `IntrospectionResponse` | the ordered Map<String, Object> AuthorizationServer.handleIntrospectionRequest writes; IntrospectionTokenReader reads one | Available |
-| `RefreshToken` | RefreshToken<C, U> (record: token, refreshToken as a Secret, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt) | Available |
-| `Token` | Token<C extends Client, U extends User> (record with a builder) | Available |
+| `IntrospectionResponse` | the ordered `Map<String, Object>` AuthorizationServer.handleIntrospectionRequest writes; IntrospectionTokenReader reads one | Available |
+| `RefreshToken` | `RefreshToken<C, U>` (record: token, refreshToken as a Secret, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt) | Available |
+| `Token` | `Token<C extends Client, U extends User>` (record with a builder) | Available |
 | `TokenConfirmation` | TokenConfirmation (record: jkt) | Available |
 | `TokenResponse` | ClientToken (what DirectClient answers after validating the RFC 6749 §5.1 response; credentials are Secrets) | Available |
 | `User` | User (interface) | Available |
@@ -36,43 +36,43 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OrganizationMatch` | OrganizationMatch (sealed: OrganizationMatch.id and OrganizationMatch.slug) | Available |
 | `OrganizationRequirement` | OrganizationRequirement (sealed: OrganizationRequirement.any and OrganizationRequirement.is) | Available |
 | `RequireConditions` | RequireConditions (record with a builder); ResourceServer.authenticate(HttpRequest, RequireConditions) and ResourceServer.authorize | Available |
-| `AccessDeniedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `AccountSelectionRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `AuthorizationPendingError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `ConsentRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `ExpiredTokenError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InsufficientPermissionsError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InsufficientScopeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InteractionRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidClientError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidDpopProofError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidGrantError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidRequestError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidScopeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidTokenError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidTargetError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `AccessDeniedError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `AccountSelectionRequiredError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `AuthorizationPendingError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `ConsentRequiredError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `ExpiredTokenError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InsufficientPermissionsError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InsufficientScopeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InteractionRequiredError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidClientError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidDpopProofError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidGrantError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidRequestError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidScopeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidTokenError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidTargetError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
 | `isLocalOAuth2Error` | instanceof OAuth2Exception | Available |
 | `isOAuth2Error` | instanceof OAuth2Exception or UpstreamOAuth2Exception | Available |
 | `isUpstreamOAuth2Error` | instanceof UpstreamOAuth2Exception | Available |
-| `LoginRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `LoginRequiredError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
 | `OAuth2Error` | OAuth2Exception (extends udibo-http-error's HttpException) | Available |
-| `RequestNotSupportedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `RequestUriNotSupportedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `ServerError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `SlowDownError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `TemporarilyUnavailableError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `RequestNotSupportedError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `RequestUriNotSupportedError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `ServerError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `SlowDownError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `TemporarilyUnavailableError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
 | `toOAuth2Error` | OAuth2Exception.from(Throwable) | Available |
-| `UnauthorizedClientError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `UnsupportedGrantTypeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `UnsupportedResponseTypeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `UnsupportedTokenTypeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `UseDpopNonceError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `UnauthorizedClientError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `UnsupportedGrantTypeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `UnsupportedResponseTypeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `UnsupportedTokenTypeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `UseDpopNonceError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
 | `OAuth2ErrorClass` | OAuth2Exception.builder(ErrorCode.Standard) | Available |
 | `OAuth2ErrorOptions` | OAuth2Exception.Builder | Available |
 | `OAuth2ProblemDetailsExtensions` | OAuth2Exception.code(), description() and uri(); OAuth2Exception.Builder.extension | Available |
 | `AuthenticationOutcome` | the authenticationContext and reauthenticated arguments of AuthenticationRequest.shortfall and satisfiedBy | Available |
 | `satisfiesAuthenticationRequest` | AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason) | Available |
-| `TokenReader` | TokenReader<C, U> (interface; getToken throws Exception, null refuses) | Available |
+| `TokenReader` | `TokenReader<C, U>` (interface; getToken throws Exception, null refuses) | Available |
 | `DPOP_SIGNING_ALGORITHMS` | DpopVerifier.SIGNING_ALGORITHMS | Available |
 | `MemoryDpopReplayStore` | MemoryDpopReplayStore (refuses new proofs when full rather than forgetting live ones) | Available |
 | `verifyDpopProof` | DpopVerifier.verify(proof, Target); the caller reads the DPoP header | Available |
@@ -92,27 +92,27 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `EndSessionContext` | EndSessionContext<C> (record) | Available |
+| `EndSessionContext` | `EndSessionContext<C>` (record) | Available |
 | `EndSessionResult` | EndSessionResult (record; NONE, of(headers, fallback) and refused(fallback)) | Available |
-| `EndSessionFn` | EndSessionHandler<C> (functional interface; endSession throws Exception, null means EndSessionResult.NONE) | Available |
-| `UncheckedServices` | not needed: AuthorizationServer.Builder.grant(Grant<C, U, ? super S>) checks each grant's services type at compile time | Available |
-| `ServedBy` | not needed: AuthorizationServer.Builder.grant(Grant<C, U, ? super S>) checks each grant's services type at compile time | Available |
+| `EndSessionFn` | `EndSessionHandler<C>` (functional interface; endSession throws Exception, null means EndSessionResult.NONE) | Available |
+| `UncheckedServices` | not needed: AuthorizationServer.Builder.grant(`Grant<C, U, ? super S>`) checks each grant's services type at compile time | Available |
+| `ServedBy` | not needed: AuthorizationServer.Builder.grant(`Grant<C, U, ? super S>`) checks each grant's services type at compile time | Available |
 | `AuthorizationServerGrants` | AuthorizationServer.Builder.grant(grant), repeated (duplicate grant types refused); AuthorizationServer.grants() | Available |
-| `AuthorizationServerServices` | the S type parameter of AuthorizationServer<C, U, S extends GrantServices<C, U>> | Available |
-| `AuthorizationServerContext` | AuthorizationServerContext<S> (record with builder; endpoint overrides keyed by AuthorizationServerEndpoint) | Available |
+| `AuthorizationServerServices` | the S type parameter of `AuthorizationServer<C, U, S extends GrantServices<C, U>>` | Available |
+| `AuthorizationServerContext` | `AuthorizationServerContext<S>` (record with builder; endpoint overrides keyed by AuthorizationServerEndpoint) | Available |
 | `AuthorizationServerOptions` | AuthorizationServer.Builder (AuthorizationServer.builder(context): grant, clock, signingKeys, scopesSupported, dpop and the other options) | Available |
-| `RotatedOutRevocationEvent` | RotatedOutRevocationEvent<C, U> (record), delivered to AuthorizationServer.Builder.onRotatedOutRevocation | Available |
-| `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<C> (record: authentication, client, requestedScope, redirectUri) | Available |
-| `AuthenticateUserFn` | UserAuthenticator<C, U> (answers a sealed UserAuthentication: SignedIn, Denied or Reply) | Available |
-| `HandleConsentFn` | ConsentHandler<C, U> (answers a sealed ConsentDecision: Approved, Declined or Reply) | Available |
-| `ResolvedEndpoints` | AuthorizationServer.resolveEndpoints(request) (Map<AuthorizationServerEndpoint, String>) | Available |
+| `RotatedOutRevocationEvent` | `RotatedOutRevocationEvent<C, U>` (record), delivered to AuthorizationServer.Builder.onRotatedOutRevocation | Available |
+| `AuthorizeAuthenticationRequest` | `AuthorizeAuthenticationRequest<C>` (record: authentication, client, requestedScope, redirectUri) | Available |
+| `AuthenticateUserFn` | `UserAuthenticator<C, U>` (answers a sealed UserAuthentication: SignedIn, Denied or Reply) | Available |
+| `HandleConsentFn` | `ConsentHandler<C, U>` (answers a sealed ConsentDecision: Approved, Declined or Reply) | Available |
+| `ResolvedEndpoints` | AuthorizationServer.resolveEndpoints(request) (`Map<AuthorizationServerEndpoint, String>`) | Available |
 | `EndpointKey` | AuthorizationServerEndpoint (enum) | Available |
 | `BUILT_IN_GRANT_TYPES` | GrantType.Standard.values() | Available |
 | `isGrantType` | GrantType.isValid | Available |
 | `ENDPOINT_PATHS` | AuthorizationServerEndpoint.path() | Available |
 | `ENDPOINT_METHODS` | AuthorizationServerEndpoint.methods() | Available |
 | `AuthorizationServerConstructor` | AuthorizationServer.builder(context) or AuthorizationServer.builder(resolver) | Available |
-| `AuthorizationServer` | AuthorizationServer<C, U, S> (handle*Request methods over oauth2.http) | Available |
+| `AuthorizationServer` | `AuthorizationServer<C, U, S>` (handle*Request methods over oauth2.http) | Available |
 | `localAuthServerFetch` | AuthorizationServer.localTransport() answers an HttpTransport for DirectClient.Builder.transport | Available |
 | `AuthenticatedClient` | AuthenticatedClient (record) | Available |
 | `authenticateRequestClient` | ClientAuthentication.authenticateRequest(request, form, clientService) | Available |
@@ -122,7 +122,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `capAtFamilyExpiry` | Grants.capAtFamilyExpiry (returns the clamped IssuedToken; records are immutable) | Available |
 | `generateToken` | Grants.generateToken (returns an unsaved IssuedToken) | Available |
 | `GenerateTokenRequest` | GenerateTokenRequest (record with builder) | Available |
-| `Grant` | Grant<C, U, S extends GrantServices> (interface; token answers an IssuedToken) | Available |
+| `Grant` | `Grant<C, U, S extends GrantServices>` (interface; token answers an IssuedToken) | Available |
 | `GrantOptions` | the clock and resourceIndicators methods on each grant's Builder | Available |
 | `GrantServiceRequirements` | not needed: the services type S states what a grant calls, and javac checks it | Available |
 | `grantServiceRequirements` | not needed: the services type S states what a grant calls, and javac checks it | Available |
@@ -168,7 +168,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `RefreshTokenGrantOptions` | RefreshTokenGrant.Builder (clock, onTokenReuse, replayGrace as a Duration, resourceIndicators) | Available |
 | `RefreshTokenGrantServices` | RefreshTokenGrantServices (GrantServices with a RefreshTokenStore) | Available |
 | `TokenReuseEvent` | TokenReuseEvent (record) | Available |
-| `PasswordGrant` | PasswordGrant<C, U> (builder; Grant<C, U, PasswordGrantServices<C, U>>) | Available |
+| `PasswordGrant` | `PasswordGrant<C, U>` (builder; `Grant<C, U, PasswordGrantServices<C, U>>`) | Available |
 | `PasswordGrantOptions` | PasswordGrant.Builder (allowRefreshToken, clock) | Available |
 | `PasswordGrantServices` | PasswordGrantServices (interface; PasswordGrantServices.of) | Available |
 | `DeviceAuthorizationGrant` | DeviceAuthorizationGrant (builder; initiateDeviceAuthorization and token) | Available |
@@ -211,7 +211,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AuthenticationOutcome` | the authenticationContext and reauthenticated arguments of AuthenticationRequest.shortfall and satisfiedBy | Available |
 | `satisfiesAuthenticationRequest` | AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason) | Available |
 | `DeviceAuthorization` | DeviceAuthorization (record; deviceCode and userCode are Secrets, interval a Duration; builder and toBuilder) | Available |
-| `AuthorizationServerMetadata` | AuthorizationServer.metadata(context) (ordered Map<String, Object>) | Available |
+| `AuthorizationServerMetadata` | AuthorizationServer.metadata(context) (ordered `Map<String, Object>`) | Available |
 | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant) | Available |
 | `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
 | `OAuth2ErrorCode` | ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other) | Available |
@@ -227,7 +227,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `validateCodeVerifier` | Pkce.isValidCodeVerifier(String) | Available |
 | `verifyCodeChallenge` | Pkce.verifyCodeChallenge(Secret, String, String) (constant time) | Available |
 | `ChallengeMethod` | Pkce.ChallengeMethod | Available |
-| `ChallengeMethods` | Map<String, Pkce.ChallengeMethod> | Available |
+| `ChallengeMethods` | `Map<String, Pkce.ChallengeMethod>` | Available |
 | `encodeBasicAuth` | BasicAuth.encode(String, Secret) and BasicAuth.encode(String, String) | Available |
 | `parseBasicAuth` | BasicAuth.parse(String) | Available |
 | `tryParseBasicAuth` | BasicAuth.tryParse(String) | Available |
@@ -248,16 +248,16 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ResourceServerServices` | the TokenReader passed to ResourceServer.builder | Available |
 | `ResourceServerContext` | ResourceServer.Builder.origin; per-request services are separate ResourceServer instances | Available |
 | `ResourceServerOptions` | ResourceServer.Builder | Available |
-| `AuthenticatedContext` | the Token<C, U> ResourceServer.authenticate returns | Available |
+| `AuthenticatedContext` | the `Token<C, U>` ResourceServer.authenticate returns | Available |
 | `ResourceServerConstructor` | ResourceServer.builder(TokenReader) | Available |
-| `ResourceServer` | ResourceServer<C, U> (framework-neutral; authenticate(HttpRequest) returns the Token or throws OAuth2Exception with its challenge) | Available |
-| `CombinedTokenReader` | CombinedTokenReader<C, U> | Available |
+| `ResourceServer` | `ResourceServer<C, U>` (framework-neutral; authenticate(HttpRequest) returns the Token or throws OAuth2Exception with its challenge) | Available |
+| `CombinedTokenReader` | `CombinedTokenReader<C, U>` | Available |
 | `CombinedTokenReaderOptions` | the CombinedTokenReader constructor arguments | Available |
-| `IntrospectionTokenReader` | IntrospectionTokenReader<C, U> (over a confidential DirectClient) | Available |
+| `IntrospectionTokenReader` | `IntrospectionTokenReader<C, U>` (over a confidential DirectClient) | Available |
 | `IntrospectionTokenReaderOptions` | IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient) | Available |
-| `JwksTokenReader` | JwksTokenReader<C, U> | Available |
+| `JwksTokenReader` | `JwksTokenReader<C, U>` | Available |
 | `JwksTokenReaderOptions` | JwksTokenReader.Builder (client and user take a ClaimProjection) | Available |
-| `JwtAccessTokenClaims` | Map<String, @Nullable Object> passed to a ClaimProjection | Available |
+| `JwtAccessTokenClaims` | `Map<String, @Nullable Object>` passed to a ClaimProjection | Available |
 
 ## `@udibo/oauth2/server/public-suffix`
 
@@ -278,7 +278,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OAuth2Client` | OAuth2Client (interface); ClientSession.applicationClient returns the direct one | Available |
 | `SessionState` | SessionState (record; sessionExpiresIn is a Duration) | Available |
 | `SIGNED_OUT` | SessionState.SIGNED_OUT | Available |
-| `UserInfoClaims` | Map<String, Object> (verified ID token claims or DirectClient.userInfo) | Available |
+| `UserInfoClaims` | `Map<String, Object>` (verified ID token claims or DirectClient.userInfo) | Available |
 | `BffClient` | Browser UI | TypeScript |
 | `BffClientOptions` | Browser UI | TypeScript |
 | `BffEndpoints` | Browser UI | TypeScript |
@@ -292,7 +292,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ExchangeOptions` | the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback; its origin is VerifyIssuerOptions | Available |
 | `RefreshExchangeOptions` | the Scope argument of DirectClient.refresh; its origin is VerifyIssuerOptions | Available |
 | `ExchangeResult` | CodeExchange (record: the ClientToken plus the values recorded at sign-in) | Available |
-| `IntrospectionResult` | Map<String, @Nullable Object> from DirectClient.introspect | Available |
+| `IntrospectionResult` | `Map<String, @Nullable Object>` from DirectClient.introspect | Available |
 | `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize); origin moves the authorization endpoint, and the caller passes the redirect URI at that origin | Available |
 | `LogoutTokenSubject` | bff.LogoutCriteria (record: sub, sid) | Available |
 | `PollDeviceTokenOptions` | the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits | Available |
@@ -312,9 +312,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ErrorEvent` | ClientEvent.Failed | Available |
 | `LoggedOutEvent` | ClientEvent.LoggedOut (Reason USER or INVALID_GRANT) | Available |
 | `OAuth2ClientEvent` | ClientEvent (sealed interface) | Available |
-| `OAuth2ClientEventListener` | Consumer<ClientEvent> passed to ClientSession.subscribe or ClientEvents.subscribe | Available |
+| `OAuth2ClientEventListener` | `Consumer<ClientEvent>` passed to ClientSession.subscribe or ClientEvents.subscribe | Available |
 | `TokenRefreshedEvent` | ClientEvent.TokenRefreshed (tokens without the refresh token) | Available |
-| `AuthRequestRecord` | AuthRequestRecord (record; maxAge is a Presence<Long>, createdAt an Instant) | Available |
+| `AuthRequestRecord` | AuthRequestRecord (record; maxAge is a `Presence<Long>`, createdAt an Instant) | Available |
 | `AuthRequestStorage` | AuthRequestStorage (interface; methods throw Exception) | Available |
 | `MemoryAuthRequestStorage` | MemoryAuthRequestStorage (clear() removes only expired records, as Go's does) | Available |
 | `MemoryAuthRequestStorageOptions` | MemoryAuthRequestStorage.Builder (lifetime is AuthRequestRecord.LIFETIME) | Available |
@@ -333,7 +333,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Secret` | Secret | Available |
 | `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
 | `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
-| `checkPermissions` | PermissionChecker.check(Secret accessToken, List<String> permissions, CheckResource resource) | Available |
+| `checkPermissions` | PermissionChecker.check(Secret accessToken, `List<String>` permissions, CheckResource resource) | Available |
 | `CheckPermissionsOptions` | PermissionChecker.builder(endpoint) (transport, timeout) and the arguments of PermissionChecker.check | Available |
 | `CheckPermissionsResult` | CheckPermissionsResult (record; allowed(String)) | Available |
 | `CheckResource` | CheckResource (record) | Available |
@@ -367,9 +367,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `PBKDF2_SHA256` | identity.Passwords.PBKDF2_SHA256 | Available |
 | `verifyPassword` | identity.Passwords.verifyPassword(Secret password, String salt, Secret hash, int iterations) | Available |
 | `classifyIdentifier` | identity.Identifiers.classify(identifier) | Available |
-| `createIdentifierResolver` | identity.IdentifierResolver.builder().email(..).username(..).phone(..).build(); resolve(identifier) returns Optional<U> | Available |
+| `createIdentifierResolver` | identity.IdentifierResolver.builder().email(..).username(..).phone(..).build(); resolve(identifier) returns `Optional<U>` | Available |
 | `IdentifierKind` | identity.IdentifierKind (enum EMAIL, USERNAME, PHONE) | Available |
-| `IdentifierLookups` | identity.UserLookup<U> per kind, set on IdentifierResolver.Builder | Available |
+| `IdentifierLookups` | `identity.UserLookup<U>` per kind, set on IdentifierResolver.Builder | Available |
 | `CreatedToken` | identity.CreatedToken (record; token is a Secret) | Available |
 | `CreateTokenOptions` | the TokenFlowService.create(purpose, subject, data, Duration ttl, invalidateExisting) arguments | Available |
 | `MemoryTokenFlowStore` | testing.MemoryTokenFlowStore (udibo-oauth2-testing) | Available |
@@ -402,10 +402,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ConsumeSignInLinkOptions` | identity.ConsumeSignInLinkOptions (record; nonce is a Secret; NONE) | Available |
 | `ConsumeSignInLinkResult` | identity.ConsumeSignInLinkResult (sealed: Success, Expired, Invalid, OtherBrowser) | Available |
 | `IdentityRateLimiters` | identity.IdentityRateLimiters (record with builder(); NONE) | Available |
-| `IdentityService` | identity.IdentityService<U> | Available |
+| `IdentityService` | `identity.IdentityService<U>` | Available |
 | `IdentityServiceOptions` | identity.IdentityService.builder(users) (tokens, passwords, legacyVerifiers, failedSignInFloor, sleeper, normalizeIdentifier, resolveUnknownIdentifier, sessions, delivery, baseUrl, the four link TTLs, otp(EmailOtpService), passwordPolicy, rateLimiter, rateLimiters, lockout, protectionMode, onEvent, clock) | Available |
 | `IdentityUser` | identity.IdentityUser (interface; id()) | Available |
-| `IdentityUserStore` | identity.IdentityUserStore<U> (interface; lookups answer Optional, getLegacyCredential an Optional<Secret>) | Available |
+| `IdentityUserStore` | `identity.IdentityUserStore<U>` (interface; lookups answer Optional, getLegacyCredential an `Optional<Secret>`) | Available |
 | `ReplaceCredentialBinding` | identity.ReplaceCredentialBinding (record; legacyCredential is a Secret) | Available |
 | `UnlockAccountResult` | identity.UnlockAccountResult (sealed: Success, Expired, Invalid) | Available |
 | `VerifyEmailInput` | the IdentityService.verifyEmail(token, sessionUserId) arguments | Available |
@@ -531,7 +531,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `normalizeRecoveryCode` | identity.RecoveryCodes.normalize(code) | Available |
 | `RECOVERY_CODE_LENGTH` | identity.RecoveryCodes.CODE_LENGTH | Available |
 | `RecoveryCodeVerification` | the int RecoveryCodes.verify answers (the index, or -1) | Available |
-| `verifyRecoveryCode` | identity.RecoveryCodes.verify(Secret code, List<String> hashes) | Available |
+| `verifyRecoveryCode` | identity.RecoveryCodes.verify(Secret code, `List<String>` hashes) | Available |
 | `VerifyRecoveryCodeOptions` | the RecoveryCodes.verify arguments | Available |
 | `MemoryMfaStore` | testing.MemoryMfaStore (udibo-oauth2-testing) | Available |
 | `MfaEnrollmentConfirmation` | identity.MfaEnrollmentConfirmation (record) | Available |
@@ -562,7 +562,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `PasskeyAlgorithm` | identity.PasskeyAlgorithm (enum; value() is the COSE name, coseId(), fromCoseId(id)) | Available |
 | `PasskeyAuthenticationOptions` | identity.PasskeyAuthenticationOptions (record; toJson() is the W3C JSON form) | Available |
 | `PasskeyAuthenticationResponse` | identity.PasskeyAuthenticationResponse (record; fromJson(json); userHandle is sealed: ABSENT, NULL, Present) | Available |
-| `PasskeyCeremony` | identity.PasskeyCeremony<O> (record: ceremonyId, options) | Available |
+| `PasskeyCeremony` | `identity.PasskeyCeremony<O>` (record: ceremonyId, options) | Available |
 | `PasskeyChallenge` | identity.PasskeyChallenge (record) | Available |
 | `PasskeyChallengeStore` | identity.PasskeyChallengeStore (interface; take answers Optional) | Available |
 | `PasskeyRegistration` | identity.PasskeyRegistration (sealed: Registered, Failed) | Available |
@@ -590,7 +590,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `findLegacyVerifier` | identity.LegacyPasswords.find(verifiers, phc) | Available |
 | `verifyLegacyPassword` | identity.LegacyPasswords.verify(verifiers, password, phc) | Available |
 | `PhcHash` | identity.PhcHash (salt() and hash() answer copies; toString redacts them) | Available |
-| `parsePhc` | identity.PhcHash.parse(phc) (Optional<PhcHash>) | Available |
+| `parsePhc` | identity.PhcHash.parse(phc) (`Optional<PhcHash>`) | Available |
 | `Pbkdf2VerifierOptions` | the Pbkdf2Verifier(String id) constructor | Available |
 | `pbkdf2Verifier` | new identity.Pbkdf2Verifier() | Available |
 
@@ -649,7 +649,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `restoreSessionData` | The application's deserializer builds a SessionData | Language-specific |
 | `SessionData` | bff.SessionData (record; the refresh token lives in tokens(), a ClientToken) | Available |
 | `SessionStore` | bff.SessionStore | Available |
-| `sessionStoreMaxAgeMs` | bff.SessionStore.maxAgeOf(store) (Optional<Duration>) | Available |
+| `sessionStoreMaxAgeMs` | bff.SessionStore.maxAgeOf(store) (`Optional<Duration>`) | Available |
 | `StoredSessionData` | A SessionStore persists SessionData with the application's own serializer; core has no object mapper | Language-specific |
 | `storedSessionData` | The application's serializer reads the SessionData record (Secret.expose for each credential) | Language-specific |
 | `supportsBackchannelLogout` | bff.SessionStore.supportsBackchannelLogout(store) | Available |
@@ -681,7 +681,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
 | `redactedRequestTarget` | servlet.RequestLogFilter.redactedRequestTarget(url) | Available |
-| `requestLogger` | servlet.RequestLogFilter (udibo-oauth2-servlet): new RequestLogFilter() logs through System.Logger; new RequestLogFilter(sink) takes a Consumer<String> | Language-specific |
+| `requestLogger` | servlet.RequestLogFilter (udibo-oauth2-servlet): new RequestLogFilter() logs through System.Logger; new RequestLogFilter(sink) takes a `Consumer<String>` | Language-specific |
 
 ## `@udibo/oauth2/express/resource-server`
 
@@ -936,11 +936,11 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TenantContractSignInOptions` | testing.contract.TenantContractSignInOptions (NEW_BROWSER, SAME_BROWSER) | Available |
 | `TenantContractTokens` | testing.contract.TenantContractTokens (record of Secrets) | Available |
 | `IdentityUserContractProfile` | testing.contract.IdentityUserContractProfile (record) | Available |
-| `IdentityUserStoreContractFixture` | testing.contract.IdentityUserStoreFixture<U> | Available |
+| `IdentityUserStoreContractFixture` | `testing.contract.IdentityUserStoreFixture<U>` | Available |
 | `IdentityUserStoreContractOptions` | testing.contract.IdentityUserStoreContract (newFixture(), legacyCredentials()) | Available |
 | `runIdentityUserStoreContractTests` | implement testing.contract.IdentityUserStoreContract in a JUnit test class | Available |
 | `IdentitySessionContractState` | testing.contract.SessionServiceFixture.State (enum) | Available |
-| `ListableSessionServiceContractFixture` | testing.contract.SessionServiceFixture<S extends ListableSessionService> | Available |
+| `ListableSessionServiceContractFixture` | `testing.contract.SessionServiceFixture<S extends ListableSessionService>` | Available |
 | `ListableSessionServiceContractOptions` | testing.contract.ListableSessionServiceContract (newFixture(), clock()) | Available |
 | `RevocableSessionServiceContractFixture` | testing.contract.SessionServiceFixture (interface; State enum, dispose()) | Available |
 | `RevocableSessionServiceContractOptions` | testing.contract.RevocableSessionServiceContract (newFixture(), clock()) | Available |
