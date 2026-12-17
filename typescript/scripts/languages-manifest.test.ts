@@ -27,6 +27,20 @@ const exists = (path: string): boolean => existsSync(new URL(path, root));
 
 const SAMPLE = /^<!-- sample: ([a-z0-9-]+) -->$/;
 
+/** The `llms.txt` sections the documentation site turns into pages. */
+const PUBLISHED_SECTIONS = ["Docs", "Examples", "Starter templates"];
+
+/** The text of an `llms.txt` under the sections the site publishes. */
+function publishedSections(index: string): string {
+  return index
+    .split(/^## /m)
+    .slice(1)
+    .filter((section) =>
+      PUBLISHED_SECTIONS.includes(section.split("\n", 1)[0]!.trim()),
+    )
+    .join("\n");
+}
+
 /** Each named sample in a language's guides, with the fence language under it. */
 function namedSamples(directory: string): Map<string, string[]> {
   const found = new Map<string, string[]>();
@@ -75,12 +89,13 @@ describe("docs/languages.json", () => {
         new URL(`${directory}/llms.txt`, root),
         "utf8",
       );
+      const published = publishedSections(index);
       for (const guide of manifest.guides) {
         const path = `docs/${guide}.md`;
         if (!exists(`${directory}/${path}`)) continue;
         expect(
-          index,
-          `${slug} has ${path} but its llms.txt never links it`,
+          published,
+          `${slug} has ${path} but its llms.txt never links it under ${PUBLISHED_SECTIONS.join(", ")}`,
         ).toContain(`(${path})`);
       }
     }

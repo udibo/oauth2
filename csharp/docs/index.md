@@ -3,7 +3,7 @@
 [Protect an API](guides/protect-an-api.md) with ASP.NET Core or
 [add sign-in](guides/add-sign-in.md) to an application. Start with the
 [quickstart](quickstart.md) to exercise a protected route without an account.
-The packages target .NET 10 and are currently unreleased.
+The packages target .NET 10. Install them with `dotnet add package Udibo.OAuth2`.
 
 ## Connect an application
 

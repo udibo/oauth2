@@ -7,7 +7,7 @@ Start with the resource policy and issuer configuration. Keep browser
 credentials on the server. Give each direct client its own session store.
 Use a fake tenant for local tests and transactional stores for deployment.
 
-## Guides
+## Docs
 
 - [OAuth 2.0 for .NET](docs/index.md)
 - [Make a protected request](docs/quickstart.md)
@@ -27,7 +27,7 @@ Use a fake tenant for local tests and transactional stores for deployment.
 - [Choose extension points](docs/extension-points.md)
 - [Stability and support](docs/stability.md)
 
-## Code and reference
+## Examples
 
 - [Runnable applications](examples/README.md)
 - [Public API inventory](EXPORTS.md)

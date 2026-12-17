@@ -1,9 +1,8 @@
 # Run a local identity provider
 
 Use the development provider to connect an application before its real
-issuer is available. Install the matching testing gem and Puma. From
-the source bundle start it with
-`bundle exec ruby udibo-oauth2/exe/udibo-oauth2 idp dev --port 9000`.
+issuer is available. Install the matching testing gem and Puma. Start
+it with `bundle exec udibo-oauth2 idp dev --port 9000`.
 The listener binds to loopback. Keep it there. The example data is public
 and consent is automatic.
 

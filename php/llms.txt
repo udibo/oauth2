@@ -1,7 +1,10 @@
 # OAuth 2.0 for PHP
 
 Protect an API, connect a client or issue tokens for your application.
-The examples run in a source checkout.
+Install it with `composer require udibo/oauth2`. The examples run in a
+source checkout.
+
+## Docs
 
 - [Start with OAuth 2.0 in PHP](docs/quickstart.md)
 - [Protect an API](docs/guides/protect-an-api.md)
