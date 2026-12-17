@@ -3,8 +3,7 @@ set -euo pipefail
 dotnet pack -c Release --no-restore -o artifacts
 python3 scripts/package-audit.py
 root=$PWD
-cp .feed/Udibo.HttpError.*.nupkg artifacts/
-cp .packages/bouncycastle.cryptography/*/*.nupkg artifacts/
+cp .packages/{bouncycastle.cryptography,udibo.httperror}/*/*.nupkg artifacts/
 cp .packages/microsoft.extensions.{logging,dependencyinjection}.abstractions/*/*.nupkg artifacts/
 consumer=$(mktemp -d)
 mkdir "$consumer/app"
@@ -37,7 +36,12 @@ if [[ $(uname -sm) == "Linux x86_64" ]]; then
   cp "$root/global.json" .
   dotnet new console --framework net10.0 --no-restore
   dotnet add package Udibo.OAuth2 --source "$root/artifacts"
-  sed -e "s|\\.feed|$root/artifacts|" -e 's/Udibo.HttpError/Udibo.*/' "$root/NuGet.Config" > NuGet.Config
+  cat > NuGet.Config <<XML
+<configuration>
+  <packageSources><clear/><add key="local" value="$root/artifacts"/><add key="nuget.org" value="https://api.nuget.org/v3/index.json"/></packageSources>
+  <packageSourceMapping><packageSource key="local"><package pattern="Udibo.OAuth2"/></packageSource><packageSource key="nuget.org"><package pattern="*"/></packageSource></packageSourceMapping>
+</configuration>
+XML
   cat > Program.cs <<'CS'
 using Udibo.OAuth2;
 

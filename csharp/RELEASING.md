@@ -5,12 +5,9 @@ The five packages share a version. Only Kyle decides when to move to 1.0.
 
 ## Before enabling releases
 
-1. Release Udibo.HttpError first. Replace the temporary feed, its source
-   mapping, the CI bootstrap and the consumer's local package copy with
-   the published package. Update the central version and locks, run the age
-   and licence checks and install the archives into a clean application.
-   The version job refuses to tag while NuGet.Config still has the local
-   feed. Leave the OAuth2 switch off until the registry restore passes.
+1. Udibo.HttpError is published on nuget.org and restored from there like
+   every other dependency. The version job refuses to tag if NuGet.Config
+   ever gains a local feed again.
 2. Restrict the `release` and `nuget` GitHub environments to main. The
    repository release configuration tests allow the version job in
    `release` and the publish job in `nuget`. Only the publish job has
@@ -55,8 +52,7 @@ by hand.
 
 From a clean checkout of the release revision, install the .NET SDK in
 `global.json`, switch to `csharp/` and run `dotnet restore --locked-mode`
-followed by `bash scripts/api-reference.sh`. Before the dependency switch,
-run `bash scripts/http-error.sh` first. The script checks the age of the
+followed by `bash scripts/api-reference.sh`. The script checks the age of the
 pinned DocFX tool, builds the four libraries using `docfx.json` and verifies
 the landing page and seven main types. Linux CI uploads the generated HTML
 as the `csharp-api-reference` artifact for inspection.

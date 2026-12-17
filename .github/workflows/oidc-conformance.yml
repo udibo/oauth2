@@ -57,7 +57,6 @@ jobs:
         if: matrix.language == 'csharp'
         working-directory: csharp
         run: |
-          bash scripts/http-error.sh
           dotnet restore --locked-mode
           python3 scripts/release-age.py
           dotnet publish src/Udibo.OAuth2.Cli -c Release --no-restore
