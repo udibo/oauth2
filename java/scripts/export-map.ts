@@ -680,6 +680,24 @@ function issue(n: number): string {
 // call them pending for Java until the identity harness serves them.
 const harnessPending: Record<string, number> = {};
 
+function codeSpans(text: string): string {
+  let out = "";
+  let i = 0;
+  for (const match of text.matchAll(/[\w.]+</g)) {
+    if (match.index < i) continue;
+    let depth = 0;
+    let end = match.index + match[0].length - 1;
+    for (; end < text.length; end++) {
+      if (text[end] === "<") depth++;
+      else if (text[end] === ">" && --depth === 0) break;
+    }
+    if (depth !== 0) continue;
+    out += `${text.slice(i, match.index)}\`${text.slice(match.index, end + 1)}\``;
+    i = end + 1;
+  }
+  return out + text.slice(i);
+}
+
 function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
   if (Object.hasOwn(harnessPending, name)) {
@@ -744,7 +762,7 @@ for (const entry of new Set(symbols.map((s) => s.specifier))) {
   lines.push(`## \`${entry}\``, "", "| TypeScript export | Java API | Status |", "| --- | --- | --- |");
   for (const symbol of symbols.filter((s) => s.specifier === entry)) {
     const [target, status] = disposition(symbol);
-    lines.push(`| \`${symbol.name}\` | ${target} | ${status} |`);
+    lines.push(`| \`${symbol.name}\` | ${codeSpans(target)} | ${status} |`);
   }
   lines.push("");
 }
