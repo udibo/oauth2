@@ -14,8 +14,6 @@ concurrency:
   group: oauth2-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
-  # Go, PHP, C# and Ruby PRs need the named Node matrix checks required by branch protection.
-  # Skipping a matrix job emits one placeholder check instead of its names.
   changes:
     name: Detect TypeScript changes
     runs-on: ubuntu-latest
@@ -40,17 +38,18 @@ jobs:
             echo "typescript=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if git diff --name-only "$BASE"...HEAD | grep -qE '^(typescript/|go/|php/|csharp/|ruby/|docs/|spec/|conformance/|\.github/)'; then
+          if git diff --name-only "$BASE"...HEAD | grep -qE '^(typescript/|docs/|spec/|conformance/|\.github/)'; then
             echo "typescript=true" >> "$GITHUB_OUTPUT"
           else
             echo "typescript=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # A matrix job skipped as a whole reports one check under its unexpanded name, not
+  # the per-entry names the main ruleset requires; these run and skip their steps.
   test:
     name: Check and test on Node ${{ matrix.node }} (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.typescript == 'true'
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ needs.changes.outputs.typescript == 'true' && matrix.os || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -63,46 +62,51 @@ jobs:
           - { os: macos-latest, node: 26 }
     steps:
       - name: Clone repository
+        if: needs.changes.outputs.typescript == 'true'
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
           fetch-depth: 0
       - name: Setup pnpm
+        if: needs.changes.outputs.typescript == 'true'
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           package_json_file: typescript/package.json
       - name: Setup Node.js
+        if: needs.changes.outputs.typescript == 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
           cache-dependency-path: typescript/pnpm-lock.yaml
       - name: Check public release references
-        if: github.event_name == 'pull_request' && matrix.coverage
+        if: needs.changes.outputs.typescript == 'true' && (github.event_name == 'pull_request' && matrix.coverage)
         env:
           RELEASE_REFERENCE_BASE: ${{ github.event.pull_request.base.sha }}
           RELEASE_REFERENCE_PR_TITLE: ${{ github.event.pull_request.title }}
           RELEASE_REFERENCE_PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/verify-release.ts --references-only
       - name: Install dependencies
+        if: needs.changes.outputs.typescript == 'true'
         run: pnpm install --frozen-lockfile
       - name: Check lint, formatting, types, and documentation
+        if: needs.changes.outputs.typescript == 'true'
         run: pnpm check
       - name: Run tests
-        if: ${{ !matrix.coverage }}
+        if: needs.changes.outputs.typescript == 'true' && (!matrix.coverage)
         run: pnpm test
       - name: Install the conformance runner
-        if: ${{ matrix.coverage }}
+        if: needs.changes.outputs.typescript == 'true' && (matrix.coverage)
         working-directory: conformance/runner
         run: pnpm install --frozen-lockfile --ignore-scripts
       # UDIBO_SHARED_SUITES runs the shared identity suite against the harness
       # inside the test process, so the coverage floors count what it reaches.
       - name: Run tests with coverage
-        if: ${{ matrix.coverage }}
+        if: needs.changes.outputs.typescript == 'true' && (matrix.coverage)
         env:
           UDIBO_SHARED_SUITES: "1"
         run: pnpm test:coverage
       - name: Upload coverage
-        if: ${{ matrix.coverage }}
+        if: needs.changes.outputs.typescript == 'true' && (matrix.coverage)
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
         with:
           files: typescript/coverage/lcov.info
@@ -113,7 +117,6 @@ jobs:
   package:
     name: Build and smoke-test the package on Node ${{ matrix.node }}
     needs: changes
-    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -122,20 +125,25 @@ jobs:
         node: [22, 24, 26]
     steps:
       - name: Clone repository
+        if: needs.changes.outputs.typescript == 'true'
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
       - name: Setup pnpm
+        if: needs.changes.outputs.typescript == 'true'
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
         with:
           package_json_file: typescript/package.json
       - name: Setup Node.js
+        if: needs.changes.outputs.typescript == 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ matrix.node }}
           cache: pnpm
           cache-dependency-path: typescript/pnpm-lock.yaml
       - name: Install dependencies
+        if: needs.changes.outputs.typescript == 'true'
         run: pnpm install --frozen-lockfile
       - name: Build the npm package
+        if: needs.changes.outputs.typescript == 'true'
         run: pnpm build
       # Node 22 bundles npm 10, which crashes resolving the pinned smoke
       # consumer whenever its Vitest pin trails Vitest's newest release:
@@ -146,20 +154,21 @@ jobs:
       # pinned consumer then runs on a fixed npm. docs/known-limitations.md
       # gives users the same workaround.
       - name: Install the packed tarball with Node 22's bundled npm
-        if: matrix.node == 22
+        if: needs.changes.outputs.typescript == 'true' && (matrix.node == 22)
         run: node scripts/npm-smoke.ts --install-only
       - name: Upgrade npm past the npm 10 peer-resolution crash
-        if: matrix.node == 22
+        if: needs.changes.outputs.typescript == 'true' && (matrix.node == 22)
         run: npm install -g npm@11.21.0
       - name: Install Chromium for the hosted quickstart
-        if: matrix.node == 24
+        if: needs.changes.outputs.typescript == 'true' && (matrix.node == 24)
         run: pnpm exec playwright install --with-deps chromium
       - name: Install the packed tarball and run it from Node
+        if: needs.changes.outputs.typescript == 'true'
         env:
           QUICKSTART_BROWSER: ${{ matrix.node == 24 && '1' || '0' }}
         run: pnpm smoke
       - name: Verify the package publishes to JSR (dry run)
-        if: matrix.node == 24
+        if: needs.changes.outputs.typescript == 'true' && (matrix.node == 24)
         run: pnpm jsr:dry-run
 
   react-browser:

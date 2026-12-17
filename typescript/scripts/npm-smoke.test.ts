@@ -25,10 +25,18 @@ const workflow = parse(
 ) as Workflow;
 const packageJob = workflow.jobs.package!;
 
+const CHANGED = "needs.changes.outputs.typescript == 'true'";
+
+function matrixCondition(step: Step): string | undefined {
+  if (step.if === CHANGED) return undefined;
+  return step.if?.replace(new RegExp(`^${CHANGED} && \\((.*)\\)$`), "$1");
+}
+
 function stepsOnNode(node: number): Step[] {
-  return packageJob.steps.filter(
-    (step) => step.if === undefined || step.if === `matrix.node == ${node}`,
-  );
+  return packageJob.steps.filter((step) => {
+    const condition = matrixCondition(step);
+    return condition === undefined || condition === `matrix.node == ${node}`;
+  });
 }
 
 function indexOfRun(steps: Step[], pattern: RegExp): number {
@@ -90,4 +98,20 @@ describe("the package smoke job", () => {
       expect(indexOfRun(steps, /^pnpm smoke$/)).toBeGreaterThan(-1);
     }
   });
+});
+
+describe("the required TypeScript matrix checks", () => {
+  it.each(["test", "package"])(
+    "%s runs on every pull request and gates each step, so its matrix names always report",
+    (name) => {
+      const job = workflow.jobs[name] as { if?: string; steps: Step[] };
+      expect(job.if).toBeUndefined();
+      for (const step of job.steps) {
+        expect(
+          step.if === CHANGED || step.if?.startsWith(`${CHANGED} && (`),
+          step.name,
+        ).toBe(true);
+      }
+    },
+  );
 });
