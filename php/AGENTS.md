@@ -8,8 +8,7 @@ Document all public members and obtain independent design review for API changes
 Check the issue's completion criteria in CI before reporting a milestone complete.
 
 Install Composer 2.11 and 64-bit PHP 8.4 with pdo_sqlite and pcntl for
-development. Check out udibo/http-error beside this repository at the
-revision in scripts/http-error.sh. Run composer install, vendor/bin/phpunit,
+development. Run composer install, vendor/bin/phpunit,
 vendor/bin/phpstan analyse --memory-limit=512M and vendor/bin/php-cs-fixer
 fix --dry-run. Check the export map with node scripts/export-map.ts --check,
 the inventories with php scripts/inventory.php and the generated error

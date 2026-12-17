@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a8b0d56ad1f58428c25dda267b3c0090",
+    "content-hash": "3fa3aa6149233c190117f3249986e936",
     "packages": [
         {
             "name": "brick/math",
@@ -673,11 +673,17 @@
         },
         {
             "name": "udibo/http-error",
-            "version": "dev-main",
+            "version": "v0.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/udibo/http-error-php.git",
+                "reference": "56c1c36a1ff3fdaa4e8e6b168909f1684075de42"
+            },
             "dist": {
-                "type": "path",
-                "url": "../../http-error/php",
-                "reference": "bd7c07d92ee25e4ac35f389683601458e6ba596f"
+                "type": "zip",
+                "url": "https://api.github.com/repos/udibo/http-error-php/zipball/56c1c36a1ff3fdaa4e8e6b168909f1684075de42",
+                "reference": "56c1c36a1ff3fdaa4e8e6b168909f1684075de42",
+                "shasum": ""
             },
             "require": {
                 "php": "^8.3",
@@ -703,24 +709,17 @@
                     "Udibo\\HttpError\\": "src/"
                 }
             },
-            "archive": {
-                "exclude": [
-                    "/tests",
-                    "/scripts",
-                    "/composer.lock",
-                    "/phpstan.neon",
-                    "/phpunit.xml",
-                    "/.php-cs-fixer.php"
-                ]
-            },
+            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "MIT"
             ],
             "description": "HTTP exceptions and RFC 9457 Problem Details for PSR-7",
-            "transport-options": {
-                "symlink": false,
-                "relative": true
-            }
+            "support": {
+                "issues": "https://github.com/udibo/http-error-php/issues",
+                "source": "https://github.com/udibo/http-error-php/tree/v0.1.0"
+            },
+            "time": "2026-12-17T03:31:42+00:00",
+            "published-time": "2026-12-17T21:33:37+00:00"
         }
     ],
     "packages-dev": [
@@ -10108,9 +10107,7 @@
     ],
     "aliases": [],
     "minimum-stability": "stable",
-    "stability-flags": {
-        "udibo/http-error": 20
-    },
+    "stability-flags": {},
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
