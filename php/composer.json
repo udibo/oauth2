@@ -15,7 +15,7 @@
         "ext-sodium": "*",
         "psr/http-server-handler": "^1.0",
         "psr/clock": "^1.0",
-        "udibo/http-error": "dev-main",
+        "udibo/http-error": "^0.1.0",
         "symfony/polyfill-intl-idn": "^1.33",
         "ext-filter": "*",
         "psr/log": "^3.0",
@@ -106,19 +106,6 @@
             "/symfony"
         ]
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../../http-error/php",
-            "options": {
-                "versions": {
-                    "udibo/http-error": "dev-main"
-                },
-                "symlink": false,
-                "reference": "config"
-            }
-        }
-    ],
     "autoload-dev": {
         "psr-4": {
             "Udibo\\OAuth2\\Laravel\\": "laravel/src/",

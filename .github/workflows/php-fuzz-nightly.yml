@@ -22,5 +22,5 @@ jobs:
           tools: composer:2.11
           extensions: mbstring, pdo_sqlite, sodium, zip
           coverage: none
-      - run: bash scripts/http-error.sh && composer install --no-interaction
+      - run: composer install --no-interaction
       - run: php scripts/fuzz.php 300

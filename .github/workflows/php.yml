@@ -39,7 +39,6 @@ jobs:
           package_json_file: typescript/package.json
       - run: pnpm install --frozen-lockfile --ignore-scripts
         working-directory: conformance/runner
-      - run: bash scripts/http-error.sh
       - run: composer validate --strict
       - name: Resolve dependencies for this PHP version
         run: |
@@ -144,7 +143,7 @@ jobs:
           extensions: curl, mbstring, pdo_sqlite, pdo_pgsql, pdo_mysql, sodium, dom, xml, xmlwriter, zip
           tools: composer:2.11
           coverage: none
-      - run: bash scripts/http-error.sh && composer install --no-interaction
+      - run: composer install --no-interaction
       - name: Exercise independent handles and process races
         env:
           WINDOW_TEST_DSN: ${{ matrix.dsn }}
