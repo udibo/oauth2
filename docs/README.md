@@ -19,9 +19,9 @@ has its own guides.
 | Go         | `go get github.com/udibo/oauth2/go@latest` | [Go](../go/README.md)                  | [pkg.go.dev](https://pkg.go.dev/github.com/udibo/oauth2/go)     |
 | Python     | `pip install udibo-oauth2`                 | [Python](../python/README.md)          | [Read the Docs](https://udibo-oauth2.readthedocs.io/)           |
 | Java       | `com.udibo:udibo-oauth2` (Maven Central)   | [Java](../java/README.md)              | [javadoc.io](https://javadoc.io/doc/com.udibo/udibo-oauth2)     |
-| C# | Unreleased | [C#](../csharp/README.md) | [In development](https://github.com/udibo/oauth2/issues/691) |
-| PHP | Unreleased | [PHP](../php/README.md) | [In development](https://github.com/udibo/oauth2/issues/664) |
-| Ruby | Unreleased | [Ruby](../ruby/README.md) | [In development](https://github.com/udibo/oauth2/issues/711) |
+| C#         | `dotnet add package Udibo.OAuth2`          | [C#](../csharp/README.md)              | [API map](../csharp/EXPORTS.md)                                 |
+| PHP        | `composer require udibo/oauth2`            | [PHP](../php/README.md)                | [API map](../php/EXPORTS.md)                                    |
+| Ruby       | `bundle add udibo-oauth2`                  | [Ruby](../ruby/README.md)              | [RubyDoc.info](https://www.rubydoc.info/gems/udibo-oauth2)      |
 
 ## Start with what your application needs
 

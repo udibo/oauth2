@@ -77,35 +77,35 @@
     {
       "slug": "csharp",
       "name": "C#",
-      "status": "unreleased",
+      "status": "parity",
       "directory": "csharp",
       "fences": ["csharp", "cs"],
-      "releaseTag": null,
-      "install": null,
-      "package": null,
-      "apiReference": null
+      "releaseTag": "^csharp/v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "install": "dotnet add package Udibo.OAuth2",
+      "package": "https://www.nuget.org/packages/Udibo.OAuth2",
+      "apiReference": "https://github.com/udibo/oauth2/blob/main/csharp/EXPORTS.md"
     },
     {
       "slug": "php",
       "name": "PHP",
-      "status": "unreleased",
+      "status": "parity",
       "directory": "php",
       "fences": ["php"],
-      "releaseTag": null,
-      "install": null,
-      "package": null,
-      "apiReference": null
+      "releaseTag": "^php/v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "install": "composer require udibo/oauth2",
+      "package": "https://packagist.org/packages/udibo/oauth2",
+      "apiReference": "https://github.com/udibo/oauth2/blob/main/php/EXPORTS.md"
     },
     {
       "slug": "ruby",
       "name": "Ruby",
-      "status": "unreleased",
+      "status": "parity",
       "directory": "ruby",
       "fences": ["ruby", "rb"],
-      "releaseTag": null,
-      "install": null,
-      "package": null,
-      "apiReference": null
+      "releaseTag": "^ruby/v[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "install": "bundle add udibo-oauth2",
+      "package": "https://rubygems.org/gems/udibo-oauth2",
+      "apiReference": "https://www.rubydoc.info/gems/udibo-oauth2"
     }
   ]
 }

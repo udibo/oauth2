@@ -7,10 +7,11 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
 | `typescript/` | The published `@udibo/oauth2` package. Read `typescript/AGENTS.md` before working there. |
 | `rust/` | The Rust port (Cargo workspace). Read `rust/AGENTS.md` before working there. |
 | `go/` | The Go port (module `github.com/udibo/oauth2/go`). Read `go/AGENTS.md` before working there. |
-| `python/` | The Python port (distribution `udibo-oauth2`, import `udibo.oauth2`), in progress under #692. Read `python/AGENTS.md` before working there. |
-| `ruby/` | Ruby gems under development in [#711](https://github.com/udibo/oauth2/issues/711). |
-| `csharp/` | C# port in progress under #691. Read `csharp/AGENTS.md` before working there. |
-| `php/` | The PHP port (`udibo/oauth2`), in progress under #664. Read `php/AGENTS.md` before working there. |
+| `python/` | The Python port (distribution `udibo-oauth2`, import `udibo.oauth2`). Read `python/AGENTS.md` before working there. |
+| `java/` | The Java port (Gradle, `com.udibo:udibo-oauth2`). Read `java/AGENTS.md` before working there. |
+| `ruby/` | The Ruby port (gem `udibo-oauth2`). Read `ruby/AGENTS.md` before working there. |
+| `csharp/` | The C# port (NuGet `Udibo.OAuth2`). Read `csharp/AGENTS.md` before working there. |
+| `php/` | The PHP port (`udibo/oauth2`). Read `php/AGENTS.md` before working there. |
 | `docs/` | Operator guides every language shares: deployment, hardening, known limitations, key rotation, failure recovery. `docs/languages.json` lists every port for the documentation site; a new port adds itself there and names its guides from its `guides` list. Rust code blocks are doc-tested by `rust/crates/udibo-oauth2-docs`, TypeScript ones by `typescript/scripts/doc-check.ts`. |
 | `spec/` | Language-neutral facts every implementation agrees on: error codes, endpoints, defaults, metadata. |
 | `conformance/` | The protocol suite that every implementation passes; `conformance/oidf/` is the OpenID Foundation certification run. |

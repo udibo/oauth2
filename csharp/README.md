@@ -6,8 +6,9 @@ browser application. For a hosted issuer, follow the
 [Udibo guide](docs/guides/use-udibo.md). To connect your own stores and
 policies, see [host an authorization server](docs/guides/host-an-authorization-server.md).
 
-The C# packages are unreleased. Follow the [build instructions](AGENTS.md)
-and [quickstart](docs/quickstart.md) to run the sample API locally. It
+Install with `dotnet add package Udibo.OAuth2` from
+[NuGet](https://www.nuget.org/packages/Udibo.OAuth2). The
+[quickstart](docs/quickstart.md) runs the sample API locally. It
 demonstrates a challenge, a refusal for insufficient scope and a successful
 request using a signed token.
 
