@@ -223,7 +223,7 @@
         "type": "CentralTransitive",
         "requested": "[0.1.0, )",
         "resolved": "0.1.0",
-        "contentHash": "b2icpv9SKHSGoQHWARo4epDJFVaomL6PMQSeXB6IJnFT0C5f3fODIE7VdKgBg2qj1g7s+PZUR7df+6+Z1ePwWQ=="
+        "contentHash": "00I9uV4TkzDM5Dqpm0j06aS9agwP9K9eoCVtYkmnzEEU4gpRSOzfdKnxmhpyOJL4360D00eWmi9jZ+tS2Unefg=="
       },
       "xunit.v3.assert": {
         "type": "CentralTransitive",
