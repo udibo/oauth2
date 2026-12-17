@@ -1,6 +1,6 @@
 # Stability and compatibility
 
-The Ruby gems are unreleased. Their public APIs may change during 0.x.
+The Ruby gems are 0.x releases. Their public APIs may change before 1.0.
 Keep the core, identity, Rails and testing packages on the same version.
 Check the [changelog](../CHANGELOG.md) and [export map](../EXPORTS.md)
 before upgrading. Pending entries are outside the verified Ruby surface.

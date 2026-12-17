@@ -7,13 +7,13 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/server` | `AccessTokenFormat` | AccessTokenFormat |
 | `@udibo/oauth2/server` | `ClientCredentials` | ClientCredentials |
 | `@udibo/oauth2/server` | `Client` | IClient |
-| `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<TClient> |
+| `@udibo/oauth2/server` | `AuthorizeAuthenticationRequest` | `AuthorizeAuthenticationRequest<TClient>` |
 | `@udibo/oauth2/server` | `AuthenticationContext` | AuthenticationContext |
-| `@udibo/oauth2/server` | `AuthenticationRequest` | AuthorizeAuthenticationRequest<TClient> |
+| `@udibo/oauth2/server` | `AuthenticationRequest` | `AuthorizeAuthenticationRequest<TClient>` |
 | `@udibo/oauth2/server` | `ActorClaim` | ActorClaim |
-| `@udibo/oauth2/server` | `IntrospectionResponse` | AuthorizationServer<TClient, TUser>.HandleIntrospectionRequestAsync |
-| `@udibo/oauth2/server` | `RefreshToken` | RefreshToken<TClient, TUser> |
-| `@udibo/oauth2/server` | `Token` | Token<TClient, TUser> |
+| `@udibo/oauth2/server` | `IntrospectionResponse` | `AuthorizationServer<TClient, TUser>.HandleIntrospectionRequestAsync` |
+| `@udibo/oauth2/server` | `RefreshToken` | `RefreshToken<TClient, TUser>` |
+| `@udibo/oauth2/server` | `Token` | `Token<TClient, TUser>` |
 | `@udibo/oauth2/server` | `TokenConfirmation` | TokenConfirmation |
 | `@udibo/oauth2/server` | `TokenResponse` | TokenResponse |
 | `@udibo/oauth2/server` | `User` | IUser |
@@ -66,9 +66,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/server` | `OAuth2ErrorClass` | OAuth2Exception |
 | `@udibo/oauth2/server` | `OAuth2ErrorOptions` | OAuth2ErrorOptions |
 | `@udibo/oauth2/server` | `OAuth2ProblemDetailsExtensions` | OAuth2ErrorOptions |
-| `@udibo/oauth2/server` | `AuthenticationOutcome` | LoginResult<TUser> |
-| `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy |
-| `@udibo/oauth2/server` | `TokenReader` | ITokenReader<TClient, TUser> |
+| `@udibo/oauth2/server` | `AuthenticationOutcome` | `LoginResult<TUser>` |
+| `@udibo/oauth2/server` | `satisfiesAuthenticationRequest` | `AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy` |
+| `@udibo/oauth2/server` | `TokenReader` | `ITokenReader<TClient, TUser>` |
 | `@udibo/oauth2/server` | `DPOP_SIGNING_ALGORITHMS` | DpopKey.Algorithm |
 | `@udibo/oauth2/server` | `MemoryDpopReplayStore` | MemoryDpopReplayStore |
 | `@udibo/oauth2/server` | `verifyDpopProof` | DpopVerifier.VerifyAsync |
@@ -83,62 +83,62 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/server` | `IsPublicSuffix` | PublicSuffixList.IsPublicSuffix |
 | `@udibo/oauth2/server` | `RedirectUriPatternRule` | RedirectUriPatternRule |
 | `@udibo/oauth2/server` | `RedirectUriPatternViolation` | RedirectUriPatternViolation |
-| `@udibo/oauth2/server/authorization` | `EndSessionContext` | EndSessionContext<TClient> |
+| `@udibo/oauth2/server/authorization` | `EndSessionContext` | `EndSessionContext<TClient>` |
 | `@udibo/oauth2/server/authorization` | `EndSessionResult` | EndSessionResult |
-| `@udibo/oauth2/server/authorization` | `EndSessionFn` | AuthorizationServerOptions<TClient, TUser>.EndSessionAsync |
+| `@udibo/oauth2/server/authorization` | `EndSessionFn` | `AuthorizationServerOptions<TClient, TUser>.EndSessionAsync` |
 | `@udibo/oauth2/server/authorization` | `UncheckedServices` | C# checks the client and user types of each grant against AuthorizationServices at compile time. |
 | `@udibo/oauth2/server/authorization` | `ServedBy` | C# checks the client and user types of each grant against AuthorizationServices at compile time. |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerGrants` | AuthorizationServerOptions<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | AuthorizationServerOptions<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | RotatedOutRevocationEvent<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<TClient> |
-| `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | AuthorizationServices<TClient, TUser>.AuthenticateUserAsync |
-| `@udibo/oauth2/server/authorization` | `HandleConsentFn` | AuthorizationServices<TClient, TUser>.HandleConsentAsync |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerGrants` | `AuthorizationServerOptions<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerServices` | `AuthorizationServices<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerContext` | `AuthorizationServices<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerOptions` | `AuthorizationServerOptions<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `RotatedOutRevocationEvent` | `RotatedOutRevocationEvent<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `AuthorizeAuthenticationRequest` | `AuthorizeAuthenticationRequest<TClient>` |
+| `@udibo/oauth2/server/authorization` | `AuthenticateUserFn` | `AuthorizationServices<TClient, TUser>.AuthenticateUserAsync` |
+| `@udibo/oauth2/server/authorization` | `HandleConsentFn` | `AuthorizationServices<TClient, TUser>.HandleConsentAsync` |
 | `@udibo/oauth2/server/authorization` | `ResolvedEndpoints` | AuthorizationServerEndpoints |
 | `@udibo/oauth2/server/authorization` | `EndpointKey` | ServerEndpoint |
 | `@udibo/oauth2/server/authorization` | `BUILT_IN_GRANT_TYPES` | GrantType |
 | `@udibo/oauth2/server/authorization` | `isGrantType` | GrantType.TryParse |
 | `@udibo/oauth2/server/authorization` | `ENDPOINT_PATHS` | ServerEndpoint |
 | `@udibo/oauth2/server/authorization` | `ENDPOINT_METHODS` | ServerEndpoint |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | AuthorizationServerOptions<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServer` | AuthorizationServer<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerConstructor` | `AuthorizationServerOptions<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServer` | `AuthorizationServer<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `localAuthServerFetch` | Testing.LocalHttpMessageHandler |
-| `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | AuthenticatedClient<TClient> |
+| `@udibo/oauth2/server/authorization` | `AuthenticatedClient` | `AuthenticatedClient<TClient>` |
 | `@udibo/oauth2/server/authorization` | `authenticateRequestClient` | ClientCredentials.AuthenticateAsync |
 | `@udibo/oauth2/server/authorization` | `ClientAuthenticationMethod` | ClientAuthenticationMethod |
 | `@udibo/oauth2/server/authorization` | `acceptScope` | Grants.AcceptScopeAsync |
 | `@udibo/oauth2/server/authorization` | `bindingExtensions` | AccessTokenExtensions |
 | `@udibo/oauth2/server/authorization` | `capAtFamilyExpiry` | Grants.CapAtFamilyExpiry |
 | `@udibo/oauth2/server/authorization` | `generateToken` | Grants.GenerateTokenAsync |
-| `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | AccessTokenRequest<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `Grant` | ExtensionGrant<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `GrantOptions` | ExtensionGrant<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | ExtensionGrant<TClient, TUser>.ValidateServices |
-| `@udibo/oauth2/server/authorization` | `GrantServices` | AuthorizationServices<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `GenerateTokenRequest` | `AccessTokenRequest<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `Grant` | `ExtensionGrant<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `GrantOptions` | `ExtensionGrant<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `GrantServiceRequirements` | `AuthorizationServices<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `grantServiceRequirements` | `ExtensionGrant<TClient, TUser>.ValidateServices` |
+| `@udibo/oauth2/server/authorization` | `GrantServices` | `AuthorizationServices<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `GrantSettings` | GrantSettings |
 | `@udibo/oauth2/server/authorization` | `grantSettings` | GrantSettings |
 | `@udibo/oauth2/server/authorization` | `parseScope` | Grants.ParseScope |
 | `@udibo/oauth2/server/authorization` | `saveIssuedToken` | Grants.SaveIssuedTokenAsync |
-| `@udibo/oauth2/server/authorization` | `TokenRequest` | GrantRequest<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenRequest` | `GrantRequest<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `TokenRequestBinding` | TokenConfirmation |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrant` | AuthorizationCodeGrant |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantOptions` | AuthorizationCodeGrant |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | AuthorizationServices<TClient, TUser>.OnCodeReuseAsync |
-| `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | IAuthorizationCodeService<TClient, TUser>.GenerateCodeAsync |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeGrantServices` | `AuthorizationServices<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `CodeReuseEvent` | `AuthorizationServices<TClient, TUser>.OnCodeReuseAsync` |
+| `@udibo/oauth2/server/authorization` | `GenerateAuthorizationCodeOptions` | `IAuthorizationCodeService<TClient, TUser>.GenerateCodeAsync` |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrant` | ClientCredentialsGrant |
 | `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantOptions` | ClientCredentialsGrant |
-| `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | AuthorizationServices<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `ClientCredentialsGrantServices` | `AuthorizationServices<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `checkClientTokenSizes` | ClientTokenSizes.Check |
 | `@udibo/oauth2/server/authorization` | `CheckClientTokenSizesOptions` | ClientTokenSizeOptions |
 | `@udibo/oauth2/server/authorization` | `ClientTokenSizes` | ClientTokenSizes |
-| `@udibo/oauth2/server/authorization` | `jwtTokenGenerator` | JwtTokenGenerator<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | JwtTokenGeneratorOptions<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | AuthorizationServerOptions<TClient, TUser>.MaxAccessTokenBytes |
-| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | AuthorizationServerOptions<TClient, TUser>.MaxIdTokenBytes |
+| `@udibo/oauth2/server/authorization` | `jwtTokenGenerator` | `JwtTokenGenerator<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `JwtTokenGeneratorOptions` | `JwtTokenGeneratorOptions<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ACCESS_TOKEN_BYTES` | `AuthorizationServerOptions<TClient, TUser>.MaxAccessTokenBytes` |
+| `@udibo/oauth2/server/authorization` | `DEFAULT_MAX_ID_TOKEN_BYTES` | `AuthorizationServerOptions<TClient, TUser>.MaxIdTokenBytes` |
 | `@udibo/oauth2/server/authorization` | `exportSigningKeyJwk` | SigningKey.ExportPrivate |
 | `@udibo/oauth2/server/authorization` | `GenerateSigningKeyOptions` | SigningKey.Generate |
 | `@udibo/oauth2/server/authorization` | `generateSigningKey` | SigningKey.Generate |
@@ -157,52 +157,52 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/server/authorization` | `VerifyJwtOptions` | JwsKey.Verify |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrant` | RefreshTokenGrant |
 | `@udibo/oauth2/server/authorization` | `RefreshTokenGrantOptions` | RefreshTokenGrant |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenGrantServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `TokenReuseEvent` | TokenReuseEvent<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenGrantServices` | `AuthorizationServices<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `TokenReuseEvent` | `TokenReuseEvent<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `PasswordGrant` | PasswordGrant |
 | `@udibo/oauth2/server/authorization` | `PasswordGrantOptions` | PasswordGrant |
-| `@udibo/oauth2/server/authorization` | `PasswordGrantServices` | AuthorizationServices<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `PasswordGrantServices` | `AuthorizationServices<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrant` | DeviceAuthorizationGrant |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantOptions` | DeviceAuthorizationGrant |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantServices` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeGrant` | TokenExchangeGrant<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeContext` | TokenExchangeContext<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | TokenExchangeEvent<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantOptions` | TokenExchangeGrant<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantServices` | AuthorizationServices<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationGrantServices` | `AuthorizationServices<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeGrant` | `TokenExchangeGrant<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeContext` | `TokenExchangeContext<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeEvent` | `TokenExchangeEvent<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantOptions` | `TokenExchangeGrant<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `TokenExchangeGrantServices` | `AuthorizationServices<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `AccessTokenExtensions` | AccessTokenExtensions |
-| `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | AccessTokenRequest<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeTokenStore` | IAuthorizationCodeTokenStore<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `CodeExchange` | CodeExchangeOutcome<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `defaultTokenPolicy` | DefaultTokenPolicy<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `DefaultTokenPolicyOptions` | DefaultTokenPolicy<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `DeviceCodeTokenStore` | IDeviceCodeTokenStore<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `opaqueTokenGenerator` | OpaqueTokenGenerator<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | RefreshTokenRequest<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | IRefreshTokenStore<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `ResourcePolicy` | ResourcePolicy<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | ResourcePolicy<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `AccessTokenRequest` | `AccessTokenRequest<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeTokenStore` | `IAuthorizationCodeTokenStore<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `CodeExchange` | `CodeExchangeOutcome<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `defaultTokenPolicy` | `DefaultTokenPolicy<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `DefaultTokenPolicyOptions` | `DefaultTokenPolicy<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `DeviceCodeTokenStore` | `IDeviceCodeTokenStore<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `opaqueTokenGenerator` | `OpaqueTokenGenerator<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenRequest` | `RefreshTokenRequest<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `RefreshTokenStore` | `IRefreshTokenStore<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `ResourcePolicy` | `ResourcePolicy<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `ResourcePolicyContext` | `ResourcePolicy<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `ScopeDecision` | ScopeDecision |
-| `@udibo/oauth2/server/authorization` | `TokenGenerator` | ITokenGenerator<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `TokenPolicy` | ITokenPolicy<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `TokenStore` | ITokenStore<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `TokenGenerator` | `ITokenGenerator<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `TokenPolicy` | `ITokenPolicy<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `TokenStore` | `ITokenStore<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `TokenTypeHint` | TokenTypeHint |
-| `@udibo/oauth2/server/authorization` | `ClientService` | IClientService<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `ClientService` | `IClientService<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaults` | AuthorizationCodeDefaults |
 | `@udibo/oauth2/server/authorization` | `authorizationCodeServiceDefaults` | AuthorizationCodeDefaults |
 | `@udibo/oauth2/server/authorization` | `AuthorizationCodeServiceDefaultsOptions` | AuthorizationCodeDefaults |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | IAuthorizationCodeService<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCodeService` | `IAuthorizationCodeService<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationKey` | DeviceAuthorizationKey |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | IDeviceAuthorizationService<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorizationService` | `IDeviceAuthorizationService<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `deviceAuthorizationKey` | DeviceAuthorizationKey.From |
-| `@udibo/oauth2/server/authorization` | `UserService` | IUserService<TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizationCode` | AuthorizationCode<TClient, TUser> |
+| `@udibo/oauth2/server/authorization` | `UserService` | `IUserService<TUser>` |
+| `@udibo/oauth2/server/authorization` | `AuthorizationCode` | `AuthorizationCode<TClient, TUser>` |
 | `@udibo/oauth2/server/authorization` | `AuthorizeParameters` | AuthorizeParameters |
-| `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | AuthorizeAuthenticationRequest<TClient> |
-| `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | LoginResult<TUser> |
-| `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy |
-| `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | DeviceAuthorization<TClient, TUser> |
-| `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | AuthorizationServer<TClient, TUser>.Metadata |
+| `@udibo/oauth2/server/authorization` | `AuthenticationRequest` | `AuthorizeAuthenticationRequest<TClient>` |
+| `@udibo/oauth2/server/authorization` | `AuthenticationOutcome` | `LoginResult<TUser>` |
+| `@udibo/oauth2/server/authorization` | `satisfiesAuthenticationRequest` | `AuthorizeAuthenticationRequest<TClient>.IsSatisfiedBy` |
+| `@udibo/oauth2/server/authorization` | `DeviceAuthorization` | `DeviceAuthorization<TClient, TUser>` |
+| `@udibo/oauth2/server/authorization` | `AuthorizationServerMetadata` | `AuthorizationServer<TClient, TUser>.Metadata` |
 | `@udibo/oauth2/server/authorization` | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse |
 | `@udibo/oauth2/server/authorization` | `ErrorResponse` | OAuth2Exception |
 | `@udibo/oauth2/server/authorization` | `OAuth2ErrorCode` | ErrorCode |
@@ -231,19 +231,19 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/server/authorization` | `RedirectUriPatternViolation` | RedirectUriPatternViolation |
 | `@udibo/oauth2/server/resource` | `BEARER_TOKEN` | TokenScheme.Bearer |
 | `@udibo/oauth2/server/resource` | `DPOP_TOKEN` | TokenScheme.DPoP |
-| `@udibo/oauth2/server/resource` | `ResourceServerServices` | ResourceServices<TClient, TUser> |
-| `@udibo/oauth2/server/resource` | `ResourceServerContext` | AuthenticatedContext<TClient, TUser> |
+| `@udibo/oauth2/server/resource` | `ResourceServerServices` | `ResourceServices<TClient, TUser>` |
+| `@udibo/oauth2/server/resource` | `ResourceServerContext` | `AuthenticatedContext<TClient, TUser>` |
 | `@udibo/oauth2/server/resource` | `ResourceServerOptions` | ResourceServerOptions |
-| `@udibo/oauth2/server/resource` | `AuthenticatedContext` | AuthenticatedContext<TClient, TUser> |
+| `@udibo/oauth2/server/resource` | `AuthenticatedContext` | `AuthenticatedContext<TClient, TUser>` |
 | `@udibo/oauth2/server/resource` | `ResourceServerConstructor` | ResourceServerOptions |
-| `@udibo/oauth2/server/resource` | `ResourceServer` | ResourceServer<TClient, TUser> |
-| `@udibo/oauth2/server/resource` | `CombinedTokenReader` | CombinedTokenReader<TClient, TUser> |
-| `@udibo/oauth2/server/resource` | `CombinedTokenReaderOptions` | CombinedTokenReader<TClient, TUser> |
-| `@udibo/oauth2/server/resource` | `IntrospectionTokenReader` | IntrospectionTokenReader<TClient, TUser> |
+| `@udibo/oauth2/server/resource` | `ResourceServer` | `ResourceServer<TClient, TUser>` |
+| `@udibo/oauth2/server/resource` | `CombinedTokenReader` | `CombinedTokenReader<TClient, TUser>` |
+| `@udibo/oauth2/server/resource` | `CombinedTokenReaderOptions` | `CombinedTokenReader<TClient, TUser>` |
+| `@udibo/oauth2/server/resource` | `IntrospectionTokenReader` | `IntrospectionTokenReader<TClient, TUser>` |
 | `@udibo/oauth2/server/resource` | `IntrospectionTokenReaderOptions` | IntrospectionTokenReaderOptions |
-| `@udibo/oauth2/server/resource` | `JwksTokenReader` | JwksTokenReader<TClient, TUser> |
+| `@udibo/oauth2/server/resource` | `JwksTokenReader` | `JwksTokenReader<TClient, TUser>` |
 | `@udibo/oauth2/server/resource` | `JwksTokenReaderOptions` | JwksTokenReaderOptions |
-| `@udibo/oauth2/server/resource` | `JwtAccessTokenClaims` | AccessTokenMapping<TClient, TUser>.GetClientAsync |
+| `@udibo/oauth2/server/resource` | `JwtAccessTokenClaims` | `AccessTokenMapping<TClient, TUser>.GetClientAsync` |
 | `@udibo/oauth2/server/public-suffix` | `isPublicSuffix` | PublicSuffixList.IsPublicSuffix |
 | `@udibo/oauth2/server/public-suffix` | `publicSuffixListInfo` | PublicSuffixList.Source |
 | `@udibo/oauth2/client` | `BaseLoginOptions` | LoginOptions |
@@ -288,7 +288,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/client` | `ErrorEvent` | ClientEventArgs.Failed |
 | `@udibo/oauth2/client` | `LoggedOutEvent` | ClientEventArgs.LoggedOut |
 | `@udibo/oauth2/client` | `OAuth2ClientEvent` | ClientEventArgs |
-| `@udibo/oauth2/client` | `OAuth2ClientEventListener` | System.EventHandler<ClientEventArgs> subscribed to DirectClient.SessionChanged |
+| `@udibo/oauth2/client` | `OAuth2ClientEventListener` | `System.EventHandler<ClientEventArgs>` subscribed to DirectClient.SessionChanged |
 | `@udibo/oauth2/client` | `TokenRefreshedEvent` | ClientEventArgs.TokenRefreshed |
 | `@udibo/oauth2/client` | `AuthRequestRecord` | AuthRequestRecord |
 | `@udibo/oauth2/client` | `AuthRequestStorage` | IAuthRequestStorage |
@@ -338,9 +338,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/identity` | `PBKDF2_SHA256` | Identity.PasswordIdentityService.Algorithm |
 | `@udibo/oauth2/identity` | `verifyPassword` | Identity.PasswordIdentityService.VerifyAsync |
 | `@udibo/oauth2/identity` | `classifyIdentifier` | Identity.Identifiers.Classify |
-| `@udibo/oauth2/identity` | `createIdentifierResolver` | Identity.IdentifierResolver<TUser>.ResolveAsync |
+| `@udibo/oauth2/identity` | `createIdentifierResolver` | `Identity.IdentifierResolver<TUser>.ResolveAsync` |
 | `@udibo/oauth2/identity` | `IdentifierKind` | Identity.IdentifierKind |
-| `@udibo/oauth2/identity` | `IdentifierLookups` | Identity.IdentifierResolver<TUser> |
+| `@udibo/oauth2/identity` | `IdentifierLookups` | `Identity.IdentifierResolver<TUser>` |
 | `@udibo/oauth2/identity` | `CreatedToken` | Identity.CreatedToken |
 | `@udibo/oauth2/identity` | `CreateTokenOptions` | Identity.TokenFlowService.CreateAsync |
 | `@udibo/oauth2/identity` | `MemoryTokenFlowStore` | Identity.MemoryTokenFlowStore |
@@ -356,7 +356,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/identity` | `buildTokenUrl` | Identity.DeliveryMessage.BuildTokenUrl |
 | `@udibo/oauth2/identity` | `buildUnlockUrl` | Identity.DeliveryMessage.BuildUrl |
 | `@udibo/oauth2/identity` | `buildVerificationUrl` | Identity.DeliveryMessage.BuildUrl |
-| `@udibo/oauth2/identity` | `CodeDeliveryHook` | Identity.IdentityServiceOptions<TUser>.SendCodeAsync |
+| `@udibo/oauth2/identity` | `CodeDeliveryHook` | `Identity.IdentityServiceOptions<TUser>.SendCodeAsync` |
 | `@udibo/oauth2/identity` | `CodeDeliveryMessage` | Identity.CodeDeliveryMessage |
 | `@udibo/oauth2/identity` | `DeliveryHook` | Identity.IdentityMail.SendAsync |
 | `@udibo/oauth2/identity` | `DeliveryHooks` | Identity.IdentityMail |
@@ -370,18 +370,18 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/identity` | `RevocableSessionService` | Identity.IRevocableSessionService |
 | `@udibo/oauth2/identity` | `SessionSummary` | Identity.SessionSummary |
 | `@udibo/oauth2/identity` | `supportsSessionListing` | Identity.IListableSessionService |
-| `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | Identity.IdentityService<TUser>.ConsumeSignInLinkAsync |
+| `@udibo/oauth2/identity` | `ConsumeSignInLinkOptions` | `Identity.IdentityService<TUser>.ConsumeSignInLinkAsync` |
 | `@udibo/oauth2/identity` | `ConsumeSignInLinkResult` | Identity.LinkResult |
-| `@udibo/oauth2/identity` | `IdentityRateLimiters` | Identity.IdentityServiceOptions<TUser>.MailLimiters |
-| `@udibo/oauth2/identity` | `IdentityService` | Identity.IdentityService<TUser> |
-| `@udibo/oauth2/identity` | `IdentityServiceOptions` | Identity.IdentityServiceOptions<TUser> |
+| `@udibo/oauth2/identity` | `IdentityRateLimiters` | `Identity.IdentityServiceOptions<TUser>.MailLimiters` |
+| `@udibo/oauth2/identity` | `IdentityService` | `Identity.IdentityService<TUser>` |
+| `@udibo/oauth2/identity` | `IdentityServiceOptions` | `Identity.IdentityServiceOptions<TUser>` |
 | `@udibo/oauth2/identity` | `IdentityUser` | IUser |
-| `@udibo/oauth2/identity` | `IdentityUserStore` | Identity.IIdentityUserStore<TUser> |
+| `@udibo/oauth2/identity` | `IdentityUserStore` | `Identity.IIdentityUserStore<TUser>` |
 | `@udibo/oauth2/identity` | `ReplaceCredentialBinding` | Identity.ILegacyCredentialStore.UpgradeCredentialAsync |
 | `@udibo/oauth2/identity` | `UnlockAccountResult` | Identity.LinkResult |
-| `@udibo/oauth2/identity` | `VerifyEmailInput` | Identity.IdentityService<TUser>.VerifyEmailAsync |
+| `@udibo/oauth2/identity` | `VerifyEmailInput` | `Identity.IdentityService<TUser>.VerifyEmailAsync` |
 | `@udibo/oauth2/identity` | `VerifyEmailResult` | Identity.LinkResult |
-| `@udibo/oauth2/identity` | `VerifySignInCodeResult` | Identity.IdentityService<TUser>.VerifySignInCodeAsync |
+| `@udibo/oauth2/identity` | `VerifySignInCodeResult` | `Identity.IdentityService<TUser>.VerifySignInCodeAsync` |
 | `@udibo/oauth2/identity` | `EmailOtpService` | Identity.EmailOtpService |
 | `@udibo/oauth2/identity` | `EmailOtpServiceOptions` | Identity.EmailOtpService |
 | `@udibo/oauth2/identity` | `MemoryOtpStore` | Identity.MemoryOtpStore |
@@ -401,7 +401,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/identity` | `MemoryLockoutStore` | Identity.MemoryLockoutStore |
 | `@udibo/oauth2/identity` | `MemoryLockoutStoreOptions` | Identity.MemoryLockoutStore |
 | `@udibo/oauth2/identity` | `IdentityEvent` | Identity.IdentityEvent |
-| `@udibo/oauth2/identity` | `IdentityEventHook` | Identity.IdentityServiceOptions<TUser>.OnEventAsync |
+| `@udibo/oauth2/identity` | `IdentityEventHook` | `Identity.IdentityServiceOptions<TUser>.OnEventAsync` |
 | `@udibo/oauth2/identity` | `SignInCodeFailureReason` | Identity.IdentityEvent.Reason |
 | `@udibo/oauth2/identity` | `SignInFailureReason` | Identity.IdentityEvent.Reason |
 | `@udibo/oauth2/identity` | `IdentityError` | Identity.IdentityException |
@@ -548,11 +548,11 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/hono/resource-server` | `HonoResourceServer` | AspNetCore.ResourceAuthentication |
 | `@udibo/oauth2/hono/resource-server` | `HonoResourceServerVariables` | ASP.NET Core sets HttpContext.User to the authenticated ClaimsPrincipal. |
 | `@udibo/oauth2/hono/resource-server` | `OAUTH2_CONTEXT_KEY` | ASP.NET Core uses HttpContext.User without a string key. |
-| `@udibo/oauth2/hono/authorization-server` | `HonoAuthenticateUserFn` | AuthorizationServices<TClient, TUser>.AuthenticateUserAsync |
-| `@udibo/oauth2/hono/authorization-server` | `HonoHandleConsentFn` | AuthorizationServices<TClient, TUser>.HandleConsentAsync |
+| `@udibo/oauth2/hono/authorization-server` | `HonoAuthenticateUserFn` | `AuthorizationServices<TClient, TUser>.AuthenticateUserAsync` |
+| `@udibo/oauth2/hono/authorization-server` | `HonoHandleConsentFn` | `AuthorizationServices<TClient, TUser>.HandleConsentAsync` |
 | `@udibo/oauth2/hono/authorization-server` | `HonoRoutesOptions` | AspNetCore.AuthorizationRouting.MapUdiboOAuth2AuthorizationServer |
-| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizeHandlerOptions` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | AuthorizationServerOptions<TClient, TUser> |
+| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizeHandlerOptions` | `AuthorizationServices<TClient, TUser>` |
+| `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServerConstructor` | `AuthorizationServerOptions<TClient, TUser>` |
 | `@udibo/oauth2/hono/authorization-server` | `HonoAuthorizationServer` | AspNetCore.AuthorizationRouting |
 | `@udibo/oauth2/hono/bff` | `BackchannelLogoutSubject` | LogoutCriteria |
 | `@udibo/oauth2/hono/bff` | `BffCallbackError` | BffCallbackError |
@@ -597,9 +597,9 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/hono/bff/testing` | `readTestSession` | Testing.BffTestSessions.ReadAsync |
 | `@udibo/oauth2/hono/bff/testing` | `SessionStoreContractOptions` | Testing.Contracts.SessionStoreFixture |
 | `@udibo/oauth2/hono/bff/testing` | `runSessionStoreContractTests` | Testing.Contracts.SessionStoreContracts.Cases |
-| `@udibo/oauth2/hono/identity` | `HonoIdentityPaths` | Identity.IdentityRoutes<TUser>.Paths |
-| `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | Identity.IdentityRouteOptions<TUser> |
-| `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | Identity.IdentityRouteOptions<TUser> |
+| `@udibo/oauth2/hono/identity` | `HonoIdentityPaths` | `Identity.IdentityRoutes<TUser>.Paths` |
+| `@udibo/oauth2/hono/identity` | `HonoIdentityCsrfOptions` | `Identity.IdentityRouteOptions<TUser>` |
+| `@udibo/oauth2/hono/identity` | `HonoIdentityOptions` | `Identity.IdentityRouteOptions<TUser>` |
 | `@udibo/oauth2/hono/identity` | `honoIdentityRoutes` | AspNetCore.IdentityRouting.MapUdiboOAuth2Identity |
 | `@udibo/oauth2/hono/log` | `redactedRequestTarget` | AspNetCore.RequestLogging.RedactedRequestTarget |
 | `@udibo/oauth2/hono/log` | `requestLogger` | AspNetCore.RequestLogging.UseUdiboOAuth2RequestLogging |
@@ -610,11 +610,11 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/express/resource-server` | `ExpressRequestLike` | Microsoft.AspNetCore.Http.HttpRequest |
 | `@udibo/oauth2/express/resource-server` | `ExpressResponseLike` | Microsoft.AspNetCore.Http.HttpResponse |
 | `@udibo/oauth2/express/resource-server` | `OAUTH2_CONTEXT_KEY` | ASP.NET Core uses HttpContext.User without a string key. |
-| `@udibo/oauth2/express/authorization-server` | `ExpressAuthenticateUserFn` | AuthorizationServices<TClient, TUser>.AuthenticateUserAsync |
-| `@udibo/oauth2/express/authorization-server` | `ExpressHandleConsentFn` | AuthorizationServices<TClient, TUser>.HandleConsentAsync |
+| `@udibo/oauth2/express/authorization-server` | `ExpressAuthenticateUserFn` | `AuthorizationServices<TClient, TUser>.AuthenticateUserAsync` |
+| `@udibo/oauth2/express/authorization-server` | `ExpressHandleConsentFn` | `AuthorizationServices<TClient, TUser>.HandleConsentAsync` |
 | `@udibo/oauth2/express/authorization-server` | `ExpressRoutesOptions` | AspNetCore.AuthorizationRouting.MapUdiboOAuth2AuthorizationServer |
-| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizeHandlerOptions` | AuthorizationServices<TClient, TUser> |
-| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServerConstructor` | AuthorizationServerOptions<TClient, TUser> |
+| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizeHandlerOptions` | `AuthorizationServices<TClient, TUser>` |
+| `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServerConstructor` | `AuthorizationServerOptions<TClient, TUser>` |
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServer` | AspNetCore.AuthorizationRouting |
 | `@udibo/oauth2/express/authorization-server` | `ExpressMiddleware` | Microsoft.AspNetCore.Http.RequestDelegate |
 | `@udibo/oauth2/express/authorization-server` | `ExpressNextFunction` | ASP.NET Core supplies the next RequestDelegate. |
@@ -720,23 +720,23 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/react/testing` | `MockOAuth2ProviderProps` | React UI stays in TypeScript |
 | `@udibo/oauth2/react/testing` | `MockOAuth2Provider` | React UI stays in TypeScript |
 | `@udibo/oauth2/testing` | `ManualClock` | Testing.ManualClock |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeService` | Testing.MemoryAuthorizationCodeService<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeServiceOptions` | Testing.MemoryAuthorizationCodeService<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryClientService` | Testing.MemoryClientService<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryClientServiceOptions` | Testing.MemoryClientService<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationService` | Testing.MemoryDeviceAuthorizationService<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationServiceOptions` | Testing.MemoryDeviceAuthorizationService<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryTokenStore` | Testing.MemoryTokenStore<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryTokenStoreOptions` | Testing.MemoryTokenStore<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryUserService` | Testing.MemoryUserService<TUser> |
-| `@udibo/oauth2/testing` | `MemoryUserServiceOptions` | Testing.MemoryUserService<TUser> |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeService` | `Testing.MemoryAuthorizationCodeService<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationCodeServiceOptions` | `Testing.MemoryAuthorizationCodeService<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryClientService` | `Testing.MemoryClientService<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryClientServiceOptions` | `Testing.MemoryClientService<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationService` | `Testing.MemoryDeviceAuthorizationService<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryDeviceAuthorizationServiceOptions` | `Testing.MemoryDeviceAuthorizationService<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryTokenStore` | `Testing.MemoryTokenStore<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryTokenStoreOptions` | `Testing.MemoryTokenStore<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryUserService` | `Testing.MemoryUserService<TUser>` |
+| `@udibo/oauth2/testing` | `MemoryUserServiceOptions` | `Testing.MemoryUserService<TUser>` |
 | `@udibo/oauth2/testing` | `MemoryUserShape` | IUser |
-| `@udibo/oauth2/testing` | `createMemoryAuthorizationServer` | Testing.MemoryAuthorizationServer<TClient, TUser> |
-| `@udibo/oauth2/testing` | `CreateMemoryAuthorizationServerOptions` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationServerClientSeed` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationServerGrants` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationServerHarness` | Testing.MemoryAuthorizationServer<TClient, TUser> |
-| `@udibo/oauth2/testing` | `MemoryAuthorizationServerUserSeed` | Testing.MemoryAuthorizationServerOptions<TClient, TUser> |
+| `@udibo/oauth2/testing` | `createMemoryAuthorizationServer` | `Testing.MemoryAuthorizationServer<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `CreateMemoryAuthorizationServerOptions` | `Testing.MemoryAuthorizationServerOptions<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationServerClientSeed` | `Testing.MemoryAuthorizationServerOptions<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationServerGrants` | `Testing.MemoryAuthorizationServerOptions<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationServerHarness` | `Testing.MemoryAuthorizationServer<TClient, TUser>` |
+| `@udibo/oauth2/testing` | `MemoryAuthorizationServerUserSeed` | `Testing.MemoryAuthorizationServerOptions<TClient, TUser>` |
 | `@udibo/oauth2/testing` | `createFakeTenant` | Testing.FakeTenant |
 | `@udibo/oauth2/testing` | `FakeTenant` | Testing.FakeTenant |
 | `@udibo/oauth2/testing` | `FakeTenantClient` | Testing.FakeTenantClient |
@@ -758,46 +758,46 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/testing` | `TestPasskeyCredential` | Testing.TestPasskeyCredential |
 | `@udibo/oauth2/testing` | `TestPasskeyRegisterOptions` | Testing.TestPasskeyRegisterOptions |
 | `@udibo/oauth2/testing/contract` | `runUserServiceContractTests` | Testing.Contracts.AccountContracts.Users |
-| `@udibo/oauth2/testing/contract` | `UserServiceContractOptions` | Testing.Contracts.UserFixture<TUser> |
-| `@udibo/oauth2/testing/contract` | `ClientServiceContractOptions` | Testing.Contracts.ClientFixture<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `UserServiceContractOptions` | `Testing.Contracts.UserFixture<TUser>` |
+| `@udibo/oauth2/testing/contract` | `ClientServiceContractOptions` | `Testing.Contracts.ClientFixture<TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `runClientServiceContractTests` | Testing.Contracts.AccountContracts.Clients |
-| `@udibo/oauth2/testing/contract` | `ContractTokenStore` | ITokenStore<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `ContractTokenStore` | `ITokenStore<TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `runTokenStoreContractTests` | Testing.Contracts.TokenContracts.Stores |
-| `@udibo/oauth2/testing/contract` | `TokenStoreContractOptions` | Testing.Contracts.TokenStoreFixture<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `TokenStoreContractOptions` | `Testing.Contracts.TokenStoreFixture<TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `runTokenGeneratorContractTests` | Testing.Contracts.IssuanceContracts.Generators |
 | `@udibo/oauth2/testing/contract` | `runTokenPolicyContractTests` | Testing.Contracts.IssuanceContracts.Policies |
-| `@udibo/oauth2/testing/contract` | `TokenGeneratorContractOptions` | Testing.Contracts.IssuanceFixture<TService, TClient, TUser> |
-| `@udibo/oauth2/testing/contract` | `TokenPolicyContractOptions` | Testing.Contracts.IssuanceFixture<TService, TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `TokenGeneratorContractOptions` | `Testing.Contracts.IssuanceFixture<TService, TClient, TUser>` |
+| `@udibo/oauth2/testing/contract` | `TokenPolicyContractOptions` | `Testing.Contracts.IssuanceFixture<TService, TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `runTokenExchangeContractTests` | Testing.Contracts.TokenContracts.Exchanges |
-| `@udibo/oauth2/testing/contract` | `TokenExchangeContractOptions` | Testing.Contracts.BindingFixture<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `TokenExchangeContractOptions` | `Testing.Contracts.BindingFixture<TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `DpopReplayStoreContractOptions` | Testing.Contracts.DpopReplayFixture |
-| `@udibo/oauth2/testing/contract` | `DpopTokenStorageContractOptions` | Testing.Contracts.BindingFixture<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `DpopTokenStorageContractOptions` | `Testing.Contracts.BindingFixture<TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `runDpopReplayStoreContractTests` | Testing.Contracts.DpopReplayContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `runDpopTokenStorageContractTests` | Testing.Contracts.TokenContracts.SenderBindings |
-| `@udibo/oauth2/testing/contract` | `RotationTokenStore` | IRefreshTokenStore<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `RotationTokenStore` | `IRefreshTokenStore<TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `runTokenRotationContractTests` | Testing.Contracts.RotationContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `TokenRotationBarriers` | Testing.Contracts.ClaimBarrier |
-| `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | Testing.Contracts.RotationFixture<TClient, TUser> |
-| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | Testing.Contracts.RotationHandle<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `TokenRotationContractOptions` | `Testing.Contracts.RotationFixture<TClient, TUser>` |
+| `@udibo/oauth2/testing/contract` | `TokenRotationContractServices` | `Testing.Contracts.RotationHandle<TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `CodeExchangeBarriers` | Testing.Contracts.ClaimBarrier |
-| `@udibo/oauth2/testing/contract` | `CodeExchangeContractOptions` | Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore> |
-| `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | Testing.Contracts.ExchangeHandle<TService, TStore> |
+| `@udibo/oauth2/testing/contract` | `CodeExchangeContractOptions` | `Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>` |
+| `@udibo/oauth2/testing/contract` | `CodeExchangeContractServices` | `Testing.Contracts.ExchangeHandle<TService, TStore>` |
 | `@udibo/oauth2/testing/contract` | `runCodeExchangeContractTests` | Testing.Contracts.ExchangeContracts.Codes |
 | `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeBarriers` | Testing.Contracts.ClaimBarrier |
-| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractOptions` | Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore> |
-| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | Testing.Contracts.ExchangeHandle<TService, TStore> |
+| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractOptions` | `Testing.Contracts.ExchangeFixture<TClient, TUser, TService, TStore>` |
+| `@udibo/oauth2/testing/contract` | `DeviceCodeExchangeContractServices` | `Testing.Contracts.ExchangeHandle<TService, TStore>` |
 | `@udibo/oauth2/testing/contract` | `runDeviceCodeExchangeContractTests` | Testing.Contracts.ExchangeContracts.Devices |
 | `@udibo/oauth2/testing/contract` | `runTokenReaderContractTests` | Testing.Contracts.TokenContracts.Readers |
-| `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | Testing.Contracts.TokenReaderFixture<TClient, TUser> |
-| `@udibo/oauth2/testing/contract` | `TokenReaderContractOptions` | Testing.Contracts.TokenReaderFixture<TClient, TUser> |
-| `@udibo/oauth2/testing/contract` | `AuthorizationCodeServiceContractOptions` | Testing.Contracts.AuthorizationCodeFixture<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `TokenReaderContractFixture` | `Testing.Contracts.TokenReaderFixture<TClient, TUser>` |
+| `@udibo/oauth2/testing/contract` | `TokenReaderContractOptions` | `Testing.Contracts.TokenReaderFixture<TClient, TUser>` |
+| `@udibo/oauth2/testing/contract` | `AuthorizationCodeServiceContractOptions` | `Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `runAuthorizationCodeServiceContractTests` | Testing.Contracts.AuthorizationCodeContracts.Cases |
-| `@udibo/oauth2/testing/contract` | `DeviceAuthorizationServiceContractOptions` | Testing.Contracts.DeviceFixture<TClient, TUser> |
+| `@udibo/oauth2/testing/contract` | `DeviceAuthorizationServiceContractOptions` | `Testing.Contracts.DeviceFixture<TClient, TUser>` |
 | `@udibo/oauth2/testing/contract` | `runDeviceAuthorizationServiceContractTests` | Testing.Contracts.DeviceContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `MfaStoreContractOptions` | Testing.Contracts.MfaFixture |
 | `@udibo/oauth2/testing/contract` | `runMfaStoreContractTests` | Testing.Contracts.MfaContracts.Cases |
-| `@udibo/oauth2/testing/contract` | `PasskeyChallengeStoreContractOptions` | Testing.Contracts.PasskeyFixture<T> |
-| `@udibo/oauth2/testing/contract` | `PasskeyStoreContractOptions` | Testing.Contracts.PasskeyFixture<T> |
+| `@udibo/oauth2/testing/contract` | `PasskeyChallengeStoreContractOptions` | `Testing.Contracts.PasskeyFixture<T>` |
+| `@udibo/oauth2/testing/contract` | `PasskeyStoreContractOptions` | `Testing.Contracts.PasskeyFixture<T>` |
 | `@udibo/oauth2/testing/contract` | `runPasskeyChallengeStoreContractTests` | Testing.Contracts.PasskeyContracts.Challenges |
 | `@udibo/oauth2/testing/contract` | `runPasskeyStoreContractTests` | Testing.Contracts.PasskeyContracts.Credentials |
 | `@udibo/oauth2/testing/contract` | `runTokenFlowStoreContractTests` | Testing.Contracts.TokenFlowContracts.Cases |
@@ -822,8 +822,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/testing/contract` | `TenantContractSignInOptions` | Testing.Contracts.ITenantContractFixture.SignInAsync |
 | `@udibo/oauth2/testing/contract` | `TenantContractTokens` | Testing.FakeTenantTokens |
 | `@udibo/oauth2/testing/contract` | `IdentityUserContractProfile` | Testing.Contracts.IdentityUserProfile |
-| `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractFixture` | Testing.Contracts.IIdentityUserFixture<TUser> |
-| `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractOptions` | Testing.Contracts.IIdentityUserFixture<TUser> |
+| `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractFixture` | `Testing.Contracts.IIdentityUserFixture<TUser>` |
+| `@udibo/oauth2/testing/contract` | `IdentityUserStoreContractOptions` | `Testing.Contracts.IIdentityUserFixture<TUser>` |
 | `@udibo/oauth2/testing/contract` | `runIdentityUserStoreContractTests` | Testing.Contracts.IdentityUserContracts.Cases |
 | `@udibo/oauth2/testing/contract` | `IdentitySessionContractState` | Testing.Contracts.IdentitySessionState |
 | `@udibo/oauth2/testing/contract` | `ListableSessionServiceContractFixture` | Testing.Contracts.IIdentitySessionFixture |

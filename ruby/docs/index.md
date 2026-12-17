@@ -1,7 +1,8 @@
 # Udibo OAuth2 for Ruby
 
 Protect an API, connect a browser client or issue tokens for your application.
-The Ruby port is unreleased. Use the source bundle for the examples.
+Install it with `bundle add udibo-oauth2`. The examples run in a source
+checkout.
 
 ## Start here
 

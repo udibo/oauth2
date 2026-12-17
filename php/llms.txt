@@ -1,21 +1,24 @@
 # OAuth 2.0 for PHP
 
 Protect an API, connect a client or issue tokens for your application.
-The examples run in a source checkout.
+Install it with `composer require udibo/oauth2`. The examples run in a
+source checkout.
 
-- [Start with OAuth 2.0 in PHP](docs/quickstart.md)
-- [Protect an API](docs/guides/protect-an-api.md)
-- [Add sign-in to a PHP application](docs/guides/add-sign-in.md)
-- [Host an authorization server for your application](docs/guides/host-an-authorization-server.md)
-- [Sign in with Udibo](docs/guides/use-udibo.md)
-- [Add password sign-in](docs/guides/add-login.md)
-- [Add a second factor](docs/guides/add-mfa.md)
-- [Add passkeys](docs/guides/add-passkeys.md)
-- [Email links and codes](docs/guides/passwordless.md)
-- [Add external sign-in](docs/guides/social-sign-in.md)
-- [Keep your existing provider](docs/guides/adopt-with-your-current-provider.md)
-- [Upgrade existing passwords](docs/guides/migrate-passwords.md)
-- [Run a local identity provider](docs/guides/run-a-local-identity-provider.md)
-- [Test an application](docs/guides/testing.md)
-- [Extension points](docs/extension-points.md)
-- [Stability and upgrades](docs/stability.md)
+## Docs
+
+- [Start with OAuth 2.0 in PHP](docs/quickstart.md): protect an endpoint locally without an account
+- [Protect an API](docs/guides/protect-an-api.md): accept access tokens and check scopes on each route
+- [Add sign-in to a PHP application](docs/guides/add-sign-in.md): sign users in through your backend and keep tokens on the server
+- [Host an authorization server for your application](docs/guides/host-an-authorization-server.md): issue tokens from your own service
+- [Sign in with Udibo](docs/guides/use-udibo.md): point sign-in and permission checks at a Udibo tenant
+- [Add password sign-in](docs/guides/add-login.md): sign-up, sign-in, verification and reset over your database
+- [Add a second factor](docs/guides/add-mfa.md): TOTP and recovery codes
+- [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in
+- [Email links and codes](docs/guides/passwordless.md): emailed links and codes
+- [Add external sign-in](docs/guides/social-sign-in.md): sign in through external OAuth and OpenID providers
+- [Keep your existing provider](docs/guides/adopt-with-your-current-provider.md): keep your provider while you adopt the library
+- [Upgrade existing passwords](docs/guides/migrate-passwords.md): upgrade imported hashes at sign-in
+- [Run a local identity provider](docs/guides/run-a-local-identity-provider.md): a development provider for local sign-in
+- [Test an application](docs/guides/testing.md): in-memory issuer, fake tenant, manual clock and contract suites
+- [Extension points](docs/extension-points.md): the interfaces and hooks you can implement
+- [Stability and upgrades](docs/stability.md): versions, supported runtimes and what counts as breaking

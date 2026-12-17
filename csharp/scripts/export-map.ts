@@ -611,6 +611,30 @@ for (const [name, target] of members) {
     throw Error("Stale member mapping for " + name);
 }
 if (!readFileSync("adapters/tenant/TenantContract.cs", "utf8").includes("Task RunAsync(ITenantContractFixture")) throw Error("Missing source adapter for runTenantContractTests");
+// The documentation site drops raw HTML, so a generic name such as
+// Token<TClient, TUser> must be a code span or its type parameters vanish.
+function codeSpans(text: string): string {
+  let out = "";
+  let i = 0;
+  for (const match of text.matchAll(/[\w.]+</g)) {
+    if (match.index < i) continue;
+    let end = match.index;
+    while (end < text.length && /[\w.<]/.test(text[end])) {
+      if (text[end] !== "<") { end++; continue; }
+      let depth = 0;
+      for (; end < text.length; end++) {
+        if (text[end] === "<") depth++;
+        else if (text[end] === ">" && --depth === 0) break;
+      }
+      if (depth !== 0) break;
+      end++;
+    }
+    if (!text.slice(match.index, end).includes(">")) continue;
+    out += text.slice(i, match.index) + "`" + text.slice(match.index, end) + "`";
+    i = end;
+  }
+  return out + text.slice(i);
+}
 const lines = ["# TypeScript to C# export map", "",
   "Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped C# names against the public API and refuses unaccounted exports.", "",
   "| Import | TypeScript | C# |", "| --- | --- | --- |"];
@@ -618,7 +642,7 @@ for (const {specifier, name} of symbols) {
   const target = mapped.get(name) ?? members.get(name) ?? platform.get(name) ?? (name === "runTenantContractTests" ? "TenantContract.RunAsync (source adapter in tools/tenant)" : name === "ScopeSyntaxError" ? "System.FormatException" :
     specifier.includes("/react") ? "React UI stays in TypeScript" : undefined);
   if (!target) throw Error("Unmapped TypeScript export " + specifier + " " + name);
-  lines.push("| `" + specifier + "` | `" + name + "` | " + target + " |");
+  lines.push("| `" + specifier + "` | `" + name + "` | " + codeSpans(target) + " |");
 }
 // The formatted TypeScript classes keep declarations at two spaces and their
 // closing brace at column zero. Refuse unfamiliar forms so new APIs need review.

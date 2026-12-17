@@ -3,9 +3,8 @@
 Use 64-bit PHP 8.3 or newer with openssl, sodium and mbstring. Check [Packagist](https://packagist.org/packages/udibo/oauth2) for
 available versions. For a published version, install the library with
 `composer require udibo/oauth2`. For a source checkout, run
-`composer install` in the oauth2 PHP directory. If composer.json still
-uses the local path dependency, first clone udibo/http-error alongside
-udibo/oauth2. The examples use Nyholm PSR-7.
+`composer install` in the oauth2 PHP directory. The examples use Nyholm
+PSR-7.
 Applications supply their own PSR implementations.
 
 ## Protect a route
