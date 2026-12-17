@@ -231,11 +231,12 @@ public sealed class PasskeyService
             ["authenticatorSelection"] = new JsonObject { ["residentKey"] = "required", ["requireResidentKey"] = true, ["userVerification"] = verification }
         }, cancellationToken).ConfigureAwait(false);
     }
-    /// <summary>Begin a discoverable or account-bound assertion. Supply a trusted anonymous rate-limit key for public endpoints. Omitting it shares one start budget across all anonymous callers.</summary>
+    /// <summary>Begin a discoverable or account-bound assertion. Supply a trusted anonymous rate-limit key for public endpoints. Without a user or key the built-in limiter is skipped, so throttle the route upstream.</summary>
     public async Task<PasskeyCeremony> StartAuthenticationAsync(PasskeyRelyingParty relyingParty, string? userId = null, string? rateLimitKey = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(relyingParty);
-        await ThrottleAsync(userId == null ? "passkey:start:anonymous:" + (rateLimitKey ?? "") : "passkey:start:user:" + userId, userId, null, cancellationToken).ConfigureAwait(false);
+        if (userId != null || rateLimitKey != null)
+            await ThrottleAsync(userId == null ? "passkey:start:anonymous:" + rateLimitKey : "passkey:start:user:" + userId, userId, null, cancellationToken).ConfigureAwait(false);
         var json = new JsonObject { ["rpId"] = relyingParty.Id, ["userVerification"] = verification };
         if (userId != null)
         {

@@ -51,6 +51,7 @@ $identity = new IdentityService(
     $users,
     signInLimiter: new DefaultRateLimiter(new MemoryRateLimitStore()),
     lockout: new DefaultAccountLockout(new MemoryLockoutStore($clock), $clock),
+    mailLimiter: new DefaultRateLimiter(new MemoryRateLimitStore()),
     otp: new IdentityOtpOptions(new MemoryOtpStore(), $clock),
     codeDelivery: static function (#[SensitiveParameter] CodeDeliveryMessage $mail) use (&$inbox): void {
         $inbox = $mail->code;

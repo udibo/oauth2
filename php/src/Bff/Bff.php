@@ -28,6 +28,7 @@ final readonly class Bff implements RequestHandlerInterface
     private const SESSION_COOKIE = 'oauth2_session';
     private const LOGIN_COOKIE = 'oauth2_login_state';
     private DiscoveryCacheInterface $discovery;
+    private \Udibo\OAuth2\Client\IdTokenKeyMemo $keyMemo;
     private string $sessionName;
     private string $loginName;
     private int $lifetime;
@@ -102,13 +103,14 @@ final readonly class Bff implements RequestHandlerInterface
             throw new \InvalidArgumentException('Invalid browser session lifetime');
         }
         $this->discovery = $discovery ?? new MemoryDiscoveryCache($clock);
+        $this->keyMemo = new \Udibo\OAuth2\Client\IdTokenKeyMemo();
         $prefix = $secure ? '__Host-' : '';
         $this->sessionName = $prefix . self::SESSION_COOKIE;
         $this->loginName = $prefix . self::LOGIN_COOKIE;
     }
     private function client(BrowserRequestsInterface $pending): DirectClient
     {
-        return new DirectClient($this->http, $this->clock, $pending, $this->issuer, $this->clientId, $this->origin . $this->paths->callback, $this->clientSecret, cache: $this->discovery, engine: $this->engine, jwksCache: $this->jwksCache, logger: $this->logger, idTokenAlgorithms: $this->idTokenAlgorithms);
+        return new DirectClient($this->http, $this->clock, $pending, $this->issuer, $this->clientId, $this->origin . $this->paths->callback, $this->clientSecret, cache: $this->discovery, engine: $this->engine, jwksCache: $this->jwksCache, logger: $this->logger, idTokenAlgorithms: $this->idTokenAlgorithms, idTokenKeyMemo: $this->keyMemo);
     }
     private static function safe(string $path): bool
     {

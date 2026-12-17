@@ -62,6 +62,10 @@ final class MemoryUserService implements UserServiceInterface
             return null;
         }
         $id = $this->names[$username] ?? null;
-        return $id !== null && Password::verify(new Secret($password), $this->hashes[$id]) ? $this->users[$id] : null;
+        if ($id === null) {
+            Password::verifyUnknown(new Secret($password));
+            return null;
+        }
+        return Password::verify(new Secret($password), $this->hashes[$id]) ? $this->users[$id] : null;
     }
 }

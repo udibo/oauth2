@@ -206,3 +206,78 @@ class LocalProtectionTest < Minitest::Test
     end
   end
 end
+
+class BrowserClientSecurityTest < Minitest::Test
+  OAuth = Udibo::OAuth2
+  BrowserClient = OAuth.const_get(:BrowserClient)
+  TARGET = "https://app.example/"
+
+  def client(transport, clock: OAuth::Clock.new, endpoints: nil)
+    BrowserClient.new(issuer: "https://issuer.example", client_id: "web", transport: transport, clock: clock,
+                      endpoints: endpoints)
+  end
+
+  def signed_in(client)
+    tokens = { "access_token" => OAuth::Secret.new("access"), "refresh_token" => OAuth::Secret.new("refresh"),
+               "token_type" => "Bearer" }
+    client.resume({ tokens: tokens, expires_at: nil, sub: "user" })
+  end
+
+  def test_sign_out_returns_the_local_target_when_the_provider_cannot_be_reached
+    down = ->(*, **) { raise OAuth::TransportError, "unreachable" }
+
+    assert_equal TARGET, signed_in(client(down)).sign_out(TARGET, true)
+  end
+
+  def test_sign_out_returns_the_local_target_when_revocation_fails
+    refused = ->(*, **) { OAuth::Response.new(status: 503, body: "{}") }
+    endpoints = { "revocation" => "https://issuer.example/revoke", "jwks" => "https://issuer.example/jwks" }
+
+    assert_equal TARGET, signed_in(client(refused, endpoints: endpoints)).sign_out(TARGET, true)
+  end
+
+  def test_logout_tokens_fetch_the_key_set_at_most_once_per_interval
+    fetches = 0
+    transport = lambda do |*, **|
+      fetches += 1
+      OAuth::Response.new(status: 200, body: '{"keys":[]}')
+    end
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(1_800_000_000))
+    verifier = client(transport, clock: clock, endpoints: { "jwks" => "https://issuer.example/jwks" })
+    header = OAuth::Crypto.base64url('{"alg":"ES256","kid":"unknown"}')
+    junk = "#{header}.e30.c2ln"
+
+    5.times { assert_nil verifier.logout_claims(junk) }
+    assert_nil verifier.logout_claims("not-a-token")
+    assert_equal 1, fetches
+
+    clock.advance(milliseconds: 31_000)
+
+    assert_nil verifier.logout_claims(junk)
+    assert_nil verifier.logout_claims(junk)
+    assert_equal 2, fetches
+
+    clock.advance(milliseconds: 3_600_000)
+
+    assert_nil verifier.logout_claims("not-a-token")
+    assert_equal 3, fetches
+  end
+end
+
+class BrowserCookiesLifetimeTest < Minitest::Test
+  OAuth = Udibo::OAuth2
+
+  def test_resealing_does_not_extend_a_session_past_its_max_age
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(1_800_000_000))
+    store = OAuth::BrowserCookies.new(secret: OAuth::Crypto.random_token, clock: clock, max_age: 60)
+    tokens = { "access_token" => OAuth::Secret.new("access"), "token_type" => "Bearer" }
+    cookie = store.create({ tokens: tokens, created_at: clock.now })
+    clock.advance(milliseconds: 50_000)
+    cookie = store.update(cookie, store.read(cookie))
+
+    refute_nil store.read(cookie)
+    clock.advance(milliseconds: 10_000)
+
+    assert_nil store.read(cookie)
+  end
+end

@@ -87,7 +87,7 @@ public sealed class PasskeyVectors
         Assert.Throws<ArgumentOutOfRangeException>(() => new PasskeyService(options with { ChallengeLifetime = TimeSpan.FromTicks(1) }));
         if (!System.Security.Cryptography.MLDsa.IsSupported) Assert.Throws<PlatformNotSupportedException>(() => new PasskeyService(options with { Algorithms = [PasskeyAlgorithm.MLDsa44] }));
         var strict = new PasskeyService(options);
-        await Assert.ThrowsAsync<IdentityException>(() => strict.StartAuthenticationAsync(rp, cancellationToken: ct));
+        await Assert.ThrowsAsync<IdentityException>(() => strict.StartAuthenticationAsync(rp, rateLimitKey: "a", cancellationToken: ct));
         var observer = new PasskeyService(options with { LogOnly = true });
         var pending = await observer.StartAuthenticationAsync(rp, cancellationToken: ct);
         Assert.DoesNotContain(pending.CeremonyId.Expose(), pending.ToString(), StringComparison.Ordinal);
@@ -96,5 +96,7 @@ public sealed class PasskeyVectors
         await limited.StartAuthenticationAsync(rp, rateLimitKey: "a", cancellationToken: ct);
         await Assert.ThrowsAsync<IdentityException>(() => limited.StartAuthenticationAsync(rp, rateLimitKey: "a", cancellationToken: ct));
         await limited.StartAuthenticationAsync(rp, rateLimitKey: "b", cancellationToken: ct);
+        await limited.StartAuthenticationAsync(rp, cancellationToken: ct);
+        await limited.StartAuthenticationAsync(rp, cancellationToken: ct);
     }
 }

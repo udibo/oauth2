@@ -11,6 +11,9 @@ module Udibo
                   reset_password: "/password/reset", verify_email: "/email/verify" }.freeze
 
         # Enable sign-in and sign-up with on_authenticated, and verification with session_user_id.
+        # Sign-up passes every body member except password to the user store as the profile,
+        # unchecked: the store must copy only the fields it expects (never roles or
+        # verification flags) and check their types.
         # @example
         #   service = Udibo::OAuth2::Identity::MailService.new(users: Object.new, delivery: ->(_) {})
         #   Udibo::OAuth2::Identity::Routes.new(service, on_authenticated: ->(_request, _user, _action) {

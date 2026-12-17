@@ -475,7 +475,7 @@ final class IdentityHarness implements LockoutStoreInterface
             $totp['periodSeconds'] = intdiv($totp['period_ms'], 1000);
             unset($totp['period_ms']);
         }
-        $mfa = new MfaService($this->factors, $this->clock, new MfaTotpOptions(...$totp), rateLimiter: $this->limiter($config->rate_limit ?? new stdClass()), protectionMode: ($config->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce, onEvent: $this->event(...));
+        $mfa = new MfaService($this->factors, $this->clock, totp: new MfaTotpOptions(...$totp), rateLimiter: $this->limiter($config->rate_limit ?? new stdClass()), protectionMode: ($config->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce, onEvent: $this->event(...));
         $id = $args->user;
         $expose = static fn(#[SensitiveParameter] Secret $code) => $code->expose();
         switch ($op) {

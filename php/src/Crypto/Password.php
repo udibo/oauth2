@@ -9,6 +9,15 @@ use Udibo\OAuth2\Secret;
 /** Password hashing and bounded verification for imported credentials. */
 final class Password
 {
+    private static ?Secret $unknownAccount = null;
+
+    /** @internal Spend one verification on a missing account so its response time matches a wrong password. */
+    public static function verifyUnknown(#[\SensitiveParameter] Secret $password): void
+    {
+        self::$unknownAccount ??= self::hash(new Secret(bin2hex(random_bytes(16))));
+        self::verify($password, self::$unknownAccount);
+    }
+
     /** Derive a 32-byte PBKDF2-HMAC-SHA-256 credential as lowercase hexadecimal. */
     public static function pbkdf2(#[\SensitiveParameter] Secret $password, string $salt, int $iterations = 600000): Secret
     {

@@ -13,9 +13,11 @@ final readonly class IdTokenVerifier
 {
     private const MAX_SID_UNITS = 512;
     private const CLOCK_TOLERANCE_SECONDS = 120;
+    private const KEY_SET_TTL_SECONDS = 3600;
+    private const REFETCH_INTERVAL_SECONDS = 30;
 
     /** @param list<string> $allowed */
-    public function __construct(private ClientHttp $http, private ClockInterface $clock, private string $issuer, private string $clientId, private ?\Psr\SimpleCache\CacheInterface $cache = null, private array $allowed = ['RS256','ES256']) {}
+    public function __construct(private ClientHttp $http, private ClockInterface $clock, private string $issuer, private string $clientId, private ?\Psr\SimpleCache\CacheInterface $cache = null, private array $allowed = ['RS256','ES256'], private IdTokenKeyMemo $memo = new IdTokenKeyMemo()) {}
 
     /**
      * @param array<array-key,string> $values
@@ -120,30 +122,82 @@ final readonly class IdTokenVerifier
             || (property_exists($header, 'kid') && !is_string($header->kid))) {
             throw new \UnexpectedValueException('Unsupported ID token header');
         }
-        $slot = hash('sha256', json_encode(['id-key-v1',$this->issuer,$jwksUri,$header->alg,$header->kid ?? null], JSON_THROW_ON_ERROR));
-        $cached = $this->cache?->get($slot);
-        if (is_string($cached)) {
-            $entry = json_decode($cached, depth: 32, flags: JSON_THROW_ON_ERROR);
-            if ($entry instanceof \stdClass && is_int($entry->until ?? null) && $entry->until > $this->clock->now()->getTimestamp()) {
-                $claims = $this->check($token, $header, [$entry->key ?? null], $logout, null);
+        $slot = hash('sha256', json_encode(['id-keys-v2',$this->issuer,$jwksUri], JSON_THROW_ON_ERROR));
+        $now = $this->clock->now()->getTimestamp();
+        $saved = $this->load($slot);
+        $keys = [];
+        $fetched = 0;
+        if ($saved !== null) {
+            if ($saved['fetched'] <= $now && $now - $saved['fetched'] < self::KEY_SET_TTL_SECONDS) {
+                $keys = $saved['keys'];
+                $fetched = $saved['fetched'];
+                $claims = $this->check($token, $header, $keys, $logout);
                 if ($claims !== null) {
                     return $claims;
                 }
             }
+            if ($saved['attempt'] <= $now && $now - $saved['attempt'] < self::REFETCH_INTERVAL_SECONDS) {
+                throw new \UnexpectedValueException('Unverified ID token');
+            }
         }
+        $this->save($slot, $fetched, $now, $keys);
         $jwks = $this->http->json($this->http->request('GET', $jwksUri));
         if (!is_array($jwks->keys ?? null) || count($jwks->keys) > 128) {
             throw new \UnexpectedValueException('Invalid issuer key set');
         }
-        return $this->check($token, $header, $jwks->keys, $logout, $slot) ?? throw new \UnexpectedValueException('Unverified ID token');
+        $keys = self::publicKeys($jwks->keys);
+        $completed = $this->clock->now()->getTimestamp();
+        $this->save($slot, $completed, $completed, $keys);
+        return $this->check($token, $header, $keys, $logout) ?? throw new \UnexpectedValueException('Unverified ID token');
+    }
+
+    /** @return null|array{fetched:int,attempt:int,keys:list<\stdClass>} */
+    private function load(string $slot): ?array
+    {
+        $saved = $this->cache !== null ? $this->cache->get($slot) : $this->memo->get($slot);
+        if (!is_string($saved)) {
+            return null;
+        }
+        $doc = json_decode($saved, depth: 32, flags: JSON_THROW_ON_ERROR);
+        if (!$doc instanceof \stdClass || !is_int($doc->fetched ?? null) || !is_int($doc->attempt ?? null) || !is_array($doc->keys ?? null)) {
+            return null;
+        }
+        return ['fetched' => $doc->fetched,'attempt' => $doc->attempt,'keys' => self::publicKeys($doc->keys)];
+    }
+
+    /** @param list<\stdClass> $keys */
+    private function save(string $slot, int $fetched, int $attempt, array $keys): void
+    {
+        $snapshot = json_encode(['fetched' => $fetched,'attempt' => $attempt,'keys' => $keys], JSON_THROW_ON_ERROR);
+        if ($this->cache !== null) {
+            $this->cache->set($slot, $snapshot, self::KEY_SET_TTL_SECONDS);
+            return;
+        }
+        $this->memo->set($slot, $snapshot);
+    }
+
+    /**
+     * @param array<array-key,mixed> $keys
+     * @return list<\stdClass>
+     */
+    private static function publicKeys(array $keys): array
+    {
+        $public = [];
+        foreach (array_slice($keys, 0, 128) as $jwk) {
+            if (!$jwk instanceof \stdClass || array_intersect(['k','d','priv','p','q','dp','dq','qi','oth'], array_keys((array) $jwk)) !== []) {
+                continue;
+            }
+            $public[] = (object) array_intersect_key((array) $jwk, array_flip(['kty','kid','alg','use','key_ops','crv','x','y','n','e','pub']));
+        }
+        return $public;
     }
 
     /** @param array<array-key,mixed> $keys */
-    private function check(#[\SensitiveParameter] Secret $token, \stdClass $header, array $keys, bool $logout, ?string $slot): ?\stdClass
+    private function check(#[\SensitiveParameter] Secret $token, \stdClass $header, array $keys, bool $logout): ?\stdClass
     {
         $instant = $this->clock->now();
         $verificationClock = new class ($instant->modify('-' . self::CLOCK_TOLERANCE_SECONDS . ' seconds')) implements ClockInterface {
-            public function __construct(private readonly \DateTimeImmutable $now) {}
+            public function __construct(private \DateTimeImmutable $now) {}
             public function now(): \DateTimeImmutable
             {
                 return $this->now;
@@ -161,10 +215,6 @@ final readonly class IdTokenVerifier
             $claims = $key->verify($token, $verificationClock);
             if ($claims !== null) {
                 $this->validate($claims, $logout, $instant->getTimestamp());
-                if ($slot !== null && $this->cache !== null) {
-                    $public = array_intersect_key((array) $jwk, array_flip(['kty','kid','alg','use','key_ops','crv','x','y','n','e','pub']));
-                    $this->cache->set($slot, json_encode(['until' => $instant->getTimestamp() + 300,'key' => $public], JSON_THROW_ON_ERROR), 300);
-                }
                 return $claims;
             }
         }

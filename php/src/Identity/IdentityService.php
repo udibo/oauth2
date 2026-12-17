@@ -40,7 +40,7 @@ final readonly class IdentityService
         private ?LoggerInterface $logger = null,
         private ?TokenFlowService $tokens = null,
         private ?\Closure $delivery = null,
-        private RateLimiterInterface $mailLimiter = new DefaultRateLimiter(new \Udibo\OAuth2\Store\MemoryRateLimitStore()),
+        private ?RateLimiterInterface $mailLimiter = null,
         private IdentityTtl $ttl = new IdentityTtl(),
         private ?RevocableSessionServiceInterface $sessions = null,
         private ?\Udibo\OAuth2\Store\OtpStoreInterface $otpStore = null,
@@ -50,6 +50,9 @@ final readonly class IdentityService
         private ?\Closure $codeDelivery = null,
         private array $legacyVerifiers = [],
     ) {
+        if ($mailLimiter === null && ($tokens !== null || $delivery !== null || $otp !== null || $codeDelivery !== null)) {
+            throw new \InvalidArgumentException('Mail flows need a mailLimiter over a store all workers share');
+        }
         if ($otp !== null && $otpStore !== null) {
             throw new \InvalidArgumentException('Use otp for code issuance or otpStore for reset-only cleanup');
         }
@@ -321,7 +324,7 @@ final readonly class IdentityService
         $this->requestMail(
             $email,
             'password_reset',
-            $this->rateLimiters->passwordReset ?? $this->mailLimiter,
+            $this->mailLimiter($this->rateLimiters->passwordReset),
             'pwreset:' . Text::emailKey($email),
             IdentityEventType::PasswordResetRateLimited,
             IdentityEventType::PasswordResetRequested,
@@ -442,7 +445,7 @@ final readonly class IdentityService
     public function requestEmailVerification(string $userId, string $email): void
     {
         $this->links();
-        $this->throttle($this->rateLimiters->emailVerification ?? $this->mailLimiter, 'verifyemail:' . $userId, IdentityEventType::EmailVerificationRateLimited, email: $email, userId: $userId);
+        $this->throttle($this->mailLimiter($this->rateLimiters->emailVerification), 'verifyemail:' . $userId, IdentityEventType::EmailVerificationRateLimited, email: $email, userId: $userId);
         $this->issue(TokenPurpose::EmailVerification, $userId, $email, $this->ttl->emailVerificationMs, new IdentityEvent(IdentityEventType::EmailVerificationRequested, $userId, email: $email));
     }
     /** Supply the user ID from the authenticated session, or null for a signed-out visitor. */
@@ -463,7 +466,7 @@ final readonly class IdentityService
     public function requestAccountUnlock(string $userId, string $email): void
     {
         $this->links();
-        $this->throttle($this->rateLimiters->accountUnlock ?? $this->mailLimiter, 'unlock:' . $userId, IdentityEventType::AccountUnlockRateLimited, email: $email, userId: $userId);
+        $this->throttle($this->mailLimiter($this->rateLimiters->accountUnlock), 'unlock:' . $userId, IdentityEventType::AccountUnlockRateLimited, email: $email, userId: $userId);
         $this->issue(TokenPurpose::AccountUnlock, $userId, $email, $this->ttl->accountUnlockMs, new IdentityEvent(IdentityEventType::AccountUnlockRequested, $userId, email: $email));
     }
     /** Redeem an unlock link before clearing the account lockout. */
@@ -488,7 +491,7 @@ final readonly class IdentityService
         $this->requestMail(
             $email,
             'signin_link',
-            $this->rateLimiters->signInLink ?? $this->mailLimiter,
+            $this->mailLimiter($this->rateLimiters->signInLink),
             'pwless:' . Text::emailKey($email),
             IdentityEventType::SignInLinkRateLimited,
             IdentityEventType::SignInLinkRequested,
@@ -523,7 +526,7 @@ final readonly class IdentityService
         $this->requestMail(
             $email,
             'signin_code',
-            $this->rateLimiters->signInCode ?? $this->mailLimiter,
+            $this->mailLimiter($this->rateLimiters->signInCode),
             EmailOtpService::rateKey($purpose, $email),
             IdentityEventType::SignInCodeRateLimited,
             IdentityEventType::SignInCodeRequested,
@@ -556,7 +559,7 @@ final readonly class IdentityService
         $purpose = TokenPurpose::SignIn->value;
         $email = Text::trim($email);
         $key = EmailOtpService::rateKey($purpose, $email);
-        $limiter = $this->rateLimiters->signInCode ?? $this->mailLimiter;
+        $limiter = $this->mailLimiter($this->rateLimiters->signInCode);
         $this->throttle($limiter, $key, IdentityEventType::SignInCodeRateLimited, email: $email);
         $user = $this->users->findByEmail($email);
         try {
@@ -585,5 +588,9 @@ final readonly class IdentityService
         }
         $this->emit(new IdentityEvent(IdentityEventType::SignInCodeVerified, $user->id()));
         return new SignInCodeVerified($user->id());
+    }
+    private function mailLimiter(?RateLimiterInterface $override): RateLimiterInterface
+    {
+        return $override ?? $this->mailLimiter ?? throw new \LogicException('Mail flows need a mailLimiter');
     }
 }
