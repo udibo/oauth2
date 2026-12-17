@@ -1,9 +1,9 @@
 # Ruby releases
 
-Before enabling releases, publish HTTP Error through its gated workflow,
-replace the git pin and gemspec constraint with the released dependency,
-and verify the first usable slice against the shared suites. The workflow
-refuses the git dependency.
+HTTP Error is published as `udibo-http_error`. The Gemfile takes it from
+`https://index.rubygems.org` in its own source block, so our own gem skips
+the 3-day Bundler cooldown that every other gem keeps. The workflow refuses a
+git dependency on HTTP Error.
 
 Kyle creates a RubyGems account with MFA, configures pending trusted
 publishers for `udibo-oauth2`, `udibo-oauth2-identity`, `udibo-oauth2-rails`
