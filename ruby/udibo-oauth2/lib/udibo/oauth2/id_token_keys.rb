@@ -20,12 +20,11 @@ module Udibo
         entry = @lock.synchronize { @entries[uri] }
         if entry
           fetched = entry[:fetched]
-          keys = fetched && now - fetched < TTL_SECONDS ? entry[:keys] : nil
-          return keys if keys && !refetch
-
-          if now - entry.fetch(:attempt) < REFETCH_INTERVAL_SECONDS
-            return keys if keys
-
+          keys = entry[:keys]
+          recent = now - entry.fetch(:attempt) < REFETCH_INTERVAL_SECONDS
+          if keys && fetched && now - fetched < TTL_SECONDS
+            return keys if !refetch || recent
+          elsif recent
             raise TransportError, "invalid key set"
           end
         end
