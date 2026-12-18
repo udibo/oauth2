@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><Description>OAuth 2.0 and OpenID Connect for .NET.</Description></PropertyGroup>
+  <PropertyGroup>
+    <Description>Test OAuth 2.0 integrations with an in-memory authorization server, manual clock, fake tenant and store contracts.</Description>
+    <PackageTags>$(PackageTags) Testing Test-Doubles</PackageTags>
+    <PackageProjectUrl>https://www.udibo.com/docs/oauth2/csharp/guides/testing</PackageProjectUrl>
+  </PropertyGroup>
   <ItemGroup>
     <None Include="../../adapters/xunit/ContractAdapter.cs" Pack="true" PackagePath="tools/xunit/"/>
     <None Include="../../adapters/tenant/*" Pack="true" PackagePath="tools/tenant/"/>
