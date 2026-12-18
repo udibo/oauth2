@@ -27,6 +27,10 @@ alone cannot tell you whether a reverse proxy preserves the path.
 
 ## Check your own implementation
 
+First [open the same client registry through two PDO connections](host-an-authorization-server.md#load-a-client-registration-from-your-own-database).
+If the second connection cannot find the callback URL, check the database
+path and schema before troubleshooting the authorization flow.
+
 Install PHPUnit 12 or 13 in the test project. The
 [policy contract example](../../examples/PolicyTest.php) uses the published
 TokenPolicyContract trait. Run it with `vendor/bin/phpunit examples/PolicyTest.php`.
