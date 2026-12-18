@@ -50,12 +50,8 @@ def _verify_with_current_work_budget(
         verified = False
         completed_iterations = 0
     else:
-        completed_iterations = (
-            params.iterations if params is not None else LEGACY_PBKDF2_ITERATIONS
-        )
-        verified = verify_password(
-            password, credential.salt, credential.hash, completed_iterations
-        )
+        completed_iterations = params.iterations if params is not None else LEGACY_PBKDF2_ITERATIONS
+        verified = verify_password(password, credential.salt, credential.hash, completed_iterations)
     remaining_iterations = (
         current_iterations
         if completed_iterations <= 0
@@ -66,9 +62,7 @@ def _verify_with_current_work_budget(
     return verified
 
 
-def _hash_with_current_work_budget(
-    password: str, salt: str, current_iterations: int
-) -> str:
+def _hash_with_current_work_budget(password: str, salt: str, current_iterations: int) -> str:
     digest = hash_password(password, salt, current_iterations)
     hash_password(password, _PBKDF2_EQUALIZATION_SALT, 1)
     return digest
