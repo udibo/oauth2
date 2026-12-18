@@ -27,7 +27,6 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class EmailOtpServiceTest {
@@ -97,12 +96,8 @@ class EmailOtpServiceTest {
         PURPOSE,
         "account-a",
         (code, expiresAt, id) -> delivered.add(new Delivered(code, expiresAt, id)));
-    assertEquals(
-        VerifyOtpResult.INVALID,
-        service.verify(EMAIL, PURPOSE, "account-b", lastCode()));
-    assertEquals(
-        VerifyOtpResult.SUCCESS,
-        service.verify(EMAIL, PURPOSE, "account-a", lastCode()));
+    assertEquals(VerifyOtpResult.INVALID, service.verify(EMAIL, PURPOSE, "account-b", lastCode()));
+    assertEquals(VerifyOtpResult.SUCCESS, service.verify(EMAIL, PURPOSE, "account-a", lastCode()));
   }
 
   @Test
@@ -370,8 +365,8 @@ class EmailOtpServiceTest {
     }
 
     @Override
-    public boolean consume(String id, @Nullable String subject) {
-      return inner.consume(id, subject);
+    public boolean consume(String id) {
+      return inner.consume(id);
     }
 
     @Override

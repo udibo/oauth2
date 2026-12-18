@@ -272,9 +272,9 @@ trait EmailCodeCases
             {
                 return $this->store->findActive($email, $purpose);
             }
-            public function consume(string $id, ?string $subject = null): bool
+            public function consume(string $id): bool
             {
-                return $this->store->consume($id, $subject);
+                return $this->store->consume($id);
             }
             public function recordAttempt(string $id): int
             {

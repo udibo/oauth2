@@ -131,12 +131,8 @@ impl OtpStore for OneCodeStore {
         self.0.record_attempt(id).await
     }
 
-    async fn consume(
-        &self,
-        id: &str,
-        subject: Option<&str>,
-    ) -> Result<bool, IdentityError> {
-        self.0.consume(id, subject).await
+    async fn consume(&self, id: &str) -> Result<bool, IdentityError> {
+        self.0.consume(id).await
     }
 
     async fn invalidate_by_id(&self, id: &str) -> Result<(), IdentityError> {

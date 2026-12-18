@@ -409,7 +409,7 @@ export function runOtpStoreContractTests(
             create: (created) => store.create(created),
             findActive: (email, purpose) => store.findActive(email, purpose),
             recordAttempt: (id) => store.recordAttempt(id),
-            consume: (id, subject) => store.consume(id, subject),
+            consume: (id) => store.consume(id),
             invalidateById: (id) => store.invalidateById(id),
             invalidate: () => Promise.resolve(),
           },

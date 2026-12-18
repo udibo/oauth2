@@ -198,7 +198,7 @@ describe("EmailOtpService", () => {
         };
       },
       recordAttempt: (id) => store.recordAttempt(id),
-      consume: (id, subject) => store.consume(id, subject),
+      consume: (id) => store.consume(id),
       invalidateById: (id) => store.invalidateById(id),
       invalidate: (email, purpose) => store.invalidate(email, purpose),
     };
@@ -325,7 +325,7 @@ describe("EmailOtpService", () => {
         create: (record) => store.create(record),
         findActive: (email, purpose) => store.findActive(email, purpose),
         recordAttempt: (id) => store.recordAttempt(id),
-        consume: (id, subject) => store.consume(id, subject),
+        consume: (id) => store.consume(id),
         invalidateById: (id) => store.invalidateById(id),
         invalidate: () => Promise.resolve(),
       },

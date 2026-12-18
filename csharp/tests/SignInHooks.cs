@@ -224,13 +224,13 @@ public sealed partial class SignInHooks
         var ct = TestContext.Current.CancellationToken;
         var codes = new EmailOtpService(new MemoryOtpStore());
         Secret? delivered = null;
-        await codes.RequestAsync("test@example.org", TokenPurpose.SignIn, "account-a", (code, _, _) =>
+        await codes.RequestForSubjectAsync("test@example.org", TokenPurpose.SignIn, "account-a", (code, _, _) =>
         {
             delivered = code;
             return Task.CompletedTask;
         }, ct);
-        Assert.Equal(VerifyOtpResult.Invalid, await codes.VerifyAsync("test@example.org", TokenPurpose.SignIn, "account-b", delivered!, ct));
-        Assert.Equal(VerifyOtpResult.Success, await codes.VerifyAsync("test@example.org", TokenPurpose.SignIn, "account-a", delivered!, ct));
+        Assert.Equal(VerifyOtpResult.Invalid, await codes.VerifyForSubjectAsync("test@example.org", TokenPurpose.SignIn, "account-b", delivered!, ct));
+        Assert.Equal(VerifyOtpResult.Success, await codes.VerifyForSubjectAsync("test@example.org", TokenPurpose.SignIn, "account-a", delivered!, ct));
     }
 
     private sealed class ResetFailure : IRateLimiter

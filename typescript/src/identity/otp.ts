@@ -55,7 +55,10 @@ export interface OtpRecord {
   email: string;
   /** What the code authorizes (e.g. `"signin"`). */
   purpose: string;
-  /** Immutable account id the code was issued for, when account-bound. */
+  /**
+   * Account id the code was issued for, when account-bound. Persist it: a
+   * code verifies only for the same subject it was issued with.
+   */
   subject?: string;
   /** Hash of the raw code (opaque to the store; the service computes it). */
   codeHash: string;
@@ -100,10 +103,9 @@ export interface OtpStore {
    */
   recordAttempt(id: string): Promise<number>;
   /**
-   * Atomically consume an active code only when its stored `subject` equals
-   * `subject`. Return `true` only to the caller that removed it from the active
-   * set; concurrent, mismatched, or repeated claims return `false`. Use a
-   * conditional delete/update with RETURNING in persistent stores.
+   * Atomically consume an active code. Return `true` only to the caller that
+   * removed it from the active set; concurrent or repeated claims return
+   * `false`. Use a conditional delete/update with RETURNING in persistent stores.
    *
    * A successful claim also deactivates every other active record for the same
    * `(email, purpose)` created no later than the claimed one, in the same
@@ -112,7 +114,7 @@ export interface OtpStore {
    * fails — every record stay active. A store that keeps one active code per
    * pair already satisfies this.
    */
-  consume(id: string, subject?: string): Promise<boolean>;
+  consume(id: string): Promise<boolean>;
   /**
    * Deactivate the one record with this id, for a code that was never usable —
    * the send carrying it failed. Separate from {@link OtpStore.consume} so a
@@ -394,9 +396,7 @@ export class EmailOtpService {
     }
     if (timingSafeEqualString(record.codeHash, submittedHash)) {
       return {
-        status: (await this.#store.consume(record.id, options.subject))
-          ? "success"
-          : "invalid",
+        status: (await this.#store.consume(record.id)) ? "success" : "invalid",
       };
     }
     if (attempts === record.maxAttempts) {
@@ -455,11 +455,9 @@ export class MemoryOtpStore implements OtpStore {
    * older active records for its `(email, purpose)`; return whether it was
    * claimed.
    */
-  consume(id: string, subject?: string): Promise<boolean> {
+  consume(id: string): Promise<boolean> {
     const claimed = this.#records.get(id);
-    if (!claimed || claimed.subject !== subject || !this.#active.delete(id)) {
-      return Promise.resolve(false);
-    }
+    if (!claimed || !this.#active.delete(id)) return Promise.resolve(false);
     for (const activeId of [...this.#active]) {
       const record = this.#records.get(activeId);
       if (

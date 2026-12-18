@@ -95,7 +95,7 @@ function uuidKeyedOtpStore(): OtpStore {
       await store.create({ ...record, id: uuid(record.id) }),
     findActive: (email, purpose) => store.findActive(email, purpose),
     recordAttempt: async (id) => await store.recordAttempt(uuid(id)),
-    consume: async (id, subject) => await store.consume(uuid(id), subject),
+    consume: async (id) => await store.consume(uuid(id)),
     invalidateById: async (id) => await store.invalidateById(uuid(id)),
     invalidate: (email, purpose) => store.invalidate(email, purpose),
   };

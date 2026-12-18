@@ -41,7 +41,8 @@ pub struct OtpRecord {
     pub email: String,
     /// What the code authorizes, such as `signin`.
     pub purpose: String,
-    /// The immutable account id this code was issued for, when account-bound.
+    /// The account id this code was issued for, when account-bound. Stores
+    /// persist it: a code verifies only for the subject it was issued with.
     pub subject: Option<String>,
     /// The code's hash, opaque to the store.
     pub code_hash: String,
@@ -114,19 +115,15 @@ pub trait OtpStore: Send + Sync {
     /// A store failure.
     async fn record_attempt(&self, id: &str) -> Result<u32, IdentityError>;
 
-    /// Claims an active code only when its stored subject equals `subject`:
-    /// `true` only to the caller that removed it from the active set. A
-    /// successful claim also deactivates every other active record for the
-    /// pair created no later than it, in the same atomic operation.
+    /// Claims an active code: `true` only to the caller that removed it from
+    /// the active set. A successful claim also deactivates every other
+    /// active record for the pair created no later than it, in the same
+    /// atomic operation.
     ///
     /// # Errors
     ///
     /// A store failure.
-    async fn consume(
-        &self,
-        id: &str,
-        subject: Option<&str>,
-    ) -> Result<bool, IdentityError>;
+    async fn consume(&self, id: &str) -> Result<bool, IdentityError>;
 
     /// Deactivates the one record with this id, for a code whose send failed.
     /// A no-op for an unknown id.
@@ -320,7 +317,8 @@ impl EmailOtpService {
         purpose: &str,
         delivery: &dyn OtpDelivery,
     ) -> Result<RequestedOtp, IdentityError> {
-        self.request_for_subject(email, purpose, None, delivery).await
+        self.request_for_subject(email, purpose, None, delivery)
+            .await
     }
 
     pub(crate) async fn request_for_subject(
@@ -423,7 +421,7 @@ impl EmailOtpService {
             return Ok(VerifyOtpResult::Locked);
         }
         if timing_safe_equal_string(&record.code_hash, &submitted) {
-            return Ok(if self.store.consume(&record.id, subject).await? {
+            return Ok(if self.store.consume(&record.id).await? {
                 VerifyOtpResult::Success
             } else {
                 VerifyOtpResult::Invalid
@@ -495,18 +493,11 @@ impl OtpStore for MemoryOtpStore {
         }))
     }
 
-    async fn consume(
-        &self,
-        id: &str,
-        subject: Option<&str>,
-    ) -> Result<bool, IdentityError> {
+    async fn consume(&self, id: &str) -> Result<bool, IdentityError> {
         let mut state = self.lock();
         let Some(claimed) = state.records.get(id).cloned() else {
             return Ok(false);
         };
-        if claimed.subject.as_deref() != subject {
-            return Ok(false);
-        }
         if !state.active.shift_remove(id) {
             return Ok(false);
         }

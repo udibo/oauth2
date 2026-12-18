@@ -5,7 +5,6 @@ import com.udibo.oauth2.identity.OtpStore;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
@@ -71,13 +70,11 @@ public final class MemoryOtpStore implements OtpStore {
   }
 
   @Override
-  public boolean consume(String id, @Nullable String subject) {
+  public boolean consume(String id) {
     lock.lock();
     try {
       OtpRecord claimed = records.get(id);
-      if (claimed == null
-          || !Objects.equals(claimed.subject(), subject)
-          || !active.remove(id)) {
+      if (claimed == null || !active.remove(id)) {
         return false;
       }
       active.removeIf(activeId -> {

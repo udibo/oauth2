@@ -33,7 +33,7 @@ public sealed partial class IdentityService<TUser>
 
     private async Task IssueCodeAsync(string id, string to, string email, CancellationToken ct)
     {
-        await Codes.RequestAsync(to, TokenPurpose.SignIn, id, async (code, receipt, token) =>
+        await Codes.RequestForSubjectAsync(to, TokenPurpose.SignIn, id, async (code, receipt, token) =>
         {
             try { await options.SendCodeAsync!(new(to, id, code, receipt.ExpiresAt), token).ConfigureAwait(false); }
             catch (Exception)
@@ -67,7 +67,7 @@ public sealed partial class IdentityService<TUser>
             }
             catch (Exception) when (!ct.IsCancellationRequested) { Report("stored address lookup"); }
         }
-        var result = await otp.VerifyAsync(address ?? input, TokenPurpose.SignIn, user?.Id, code, ct).ConfigureAwait(false);
+        var result = await otp.VerifyForSubjectAsync(address ?? input, TokenPurpose.SignIn, user?.Id, code, ct).ConfigureAwait(false);
         if (address is null || user is null || result != VerifyOtpResult.Success)
         {
             var reason = address is null ? "unknown_email" : result switch { VerifyOtpResult.Expired => "expired", VerifyOtpResult.Locked => "locked", _ => "invalid" };

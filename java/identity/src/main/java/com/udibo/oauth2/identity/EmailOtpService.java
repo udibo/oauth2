@@ -158,7 +158,7 @@ public final class EmailOtpService {
    * Checks a submitted code against the active record for {@code (email, purpose)}. The attempt is
    * reserved through the store's atomic count before the compare, so at most {@code maxAttempts}
    * guesses ever reach it. Spending the budget ends the code; success consumes it and, through
-   * {@link OtpStore#consume(String, String)}, retires any older code for the pair.
+   * {@link OtpStore#consume}, retires any older code for the pair.
    *
    * @param email the address; any casing matches
    * @param purpose the purpose the code was issued for
@@ -180,8 +180,8 @@ public final class EmailOtpService {
    * @return the outcome
    * @throws Exception when the store fails
    */
-  public VerifyOtpResult verify(
-      String email, String purpose, @Nullable String subject, Secret code) throws Exception {
+  public VerifyOtpResult verify(String email, String purpose, @Nullable String subject, Secret code)
+      throws Exception {
     Objects.requireNonNull(purpose, "purpose");
     String folded = Identifiers.foldEmail(email);
     String submitted = hash(folded, purpose, stripWhitespace(code.expose()));
@@ -200,9 +200,7 @@ public final class EmailOtpService {
       return VerifyOtpResult.LOCKED;
     }
     if (Crypto.timingSafeEqual(record.codeHash().expose(), submitted)) {
-      return store.consume(record.id(), subject)
-          ? VerifyOtpResult.SUCCESS
-          : VerifyOtpResult.INVALID;
+      return store.consume(record.id()) ? VerifyOtpResult.SUCCESS : VerifyOtpResult.INVALID;
     }
     if (attempts == record.maxAttempts()) {
       store.invalidate(folded, purpose);

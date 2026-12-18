@@ -1,7 +1,6 @@
 package com.udibo.oauth2.identity;
 
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 /**
  * App-owned storage for {@link EmailOtpService}. "Active" means neither consumed nor invalidated;
@@ -20,8 +19,8 @@ public interface OtpStore {
 
   /**
    * The active record with the latest {@code createdAt} for {@code (email, purpose)}, ordered by
-   * {@code createdAt} and never by insertion, since {@link #consume(String, String)} retires records
-   * by the same field. Must still return an expired record: the service reports expiry itself.
+   * {@code createdAt} and never by insertion, since {@link #consume} retires records by the same
+   * field. Must still return an expired record: the service reports expiry itself.
    *
    * @param email the case-folded address
    * @param purpose the purpose
@@ -56,24 +55,12 @@ public interface OtpStore {
    * @return whether this caller claimed the code
    * @throws Exception when the store fails
    */
-  default boolean consume(String id) throws Exception {
-    return consume(id, null);
-  }
+  boolean consume(String id) throws Exception;
 
   /**
-   * Consumes an active code only when its immutable subject equals {@code subject}.
-   *
-   * @param id the record id
-   * @param subject the expected account id, or null for a purpose-generic code
-   * @return whether this caller claimed the code
-   * @throws Exception when the store fails
-   */
-  boolean consume(String id, @Nullable String subject) throws Exception;
-
-  /**
-   * Deactivates the one record with this id, for a code whose send failed. Unlike {@link
-   * #consume(String, String)} it deactivates no other record, and unlike {@link #invalidate} a
-   * concurrent request's code survives. A no-op for an unknown id.
+   * Deactivates the one record with this id, for a code whose send failed. Unlike {@link #consume}
+   * it deactivates no other record, and unlike {@link #invalidate} a concurrent request's code
+   * survives. A no-op for an unknown id.
    *
    * @param id the record id
    * @throws Exception when the store fails

@@ -15,7 +15,7 @@ public sealed record OtpRecord
     public required string Email { get; init; }
     /// <summary>Operation authorized by this code.</summary>
     public required TokenPurpose Purpose { get; init; }
-    /// <summary>Immutable account identifier this code was issued for, when account-bound.</summary>
+    /// <summary>Account identifier this code was issued for, when account-bound. Stores persist it: a code verifies only for the subject it was issued with.</summary>
     public string? Subject { get; init; }
     /// <summary>SHA-256 digest over purpose, address and code separated by line feeds.</summary>
     public required Secret CodeHash { get; init; }
@@ -42,10 +42,8 @@ public interface IOtpStore
     Task<OtpRecord?> FindActiveAsync(string email, TokenPurpose purpose, CancellationToken cancellationToken = default);
     /// <summary>Atomically increment attempts and return the new count or zero for an unknown ID.</summary>
     Task<int> RecordAttemptAsync(string id, CancellationToken cancellationToken = default);
-    /// <summary>Claim a purpose-generic active ID once.</summary>
-    Task<bool> ConsumeAsync(string id, CancellationToken cancellationToken = default) => ConsumeAsync(id, null, cancellationToken);
-    /// <summary>Atomically claim the active ID only when its immutable account subject matches.</summary>
-    Task<bool> ConsumeAsync(string id, string? subject, CancellationToken cancellationToken = default);
+    /// <summary>Claim the active ID once, retiring every older or equally old active record of the same pair atomically.</summary>
+    Task<bool> ConsumeAsync(string id, CancellationToken cancellationToken = default);
     /// <summary>Invalidate just one delivery attempt.</summary>
     Task InvalidateByIdAsync(string id, CancellationToken cancellationToken = default);
     /// <summary>Invalidate every code for one address and purpose.</summary>
@@ -107,14 +105,13 @@ public sealed class MemoryOtpStore : IOtpStore
         }
     }
     /// <inheritdoc/>
-    public Task<bool> ConsumeAsync(string id, CancellationToken cancellationToken = default) => ConsumeAsync(id, null, cancellationToken);
-    /// <inheritdoc/>
-    public Task<bool> ConsumeAsync(string id, string? subject, CancellationToken cancellationToken = default)
+    public Task<bool> ConsumeAsync(string id, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         lock (gate)
         {
-            if (!records.TryGetValue(id, out var chosen) || !string.Equals(chosen.Subject, subject, StringComparison.Ordinal) || !active.Remove(id)) return Task.FromResult(false);
+            if (!active.Remove(id)) return Task.FromResult(false);
+            var chosen = records[id];
             active.RemoveAll(key => records[key].Email == chosen.Email && records[key].Purpose == chosen.Purpose && records[key].CreatedAt <= chosen.CreatedAt);
             return Task.FromResult(true);
         }
@@ -198,9 +195,8 @@ public sealed class EmailOtpService
     }
     /// <summary>Replace earlier codes and deliver the plaintext only through the supplied callback.</summary>
     public Task<RequestedOtp> RequestAsync(string email, TokenPurpose purpose, Func<Secret, RequestedOtp, CancellationToken, Task> deliverAsync, CancellationToken cancellationToken = default)
-        => RequestAsync(email, purpose, null, deliverAsync, cancellationToken);
-    /// <summary>Replace earlier codes and bind this code to an immutable account subject.</summary>
-    public async Task<RequestedOtp> RequestAsync(string email, TokenPurpose purpose, string? subject, Func<Secret, RequestedOtp, CancellationToken, Task> deliverAsync, CancellationToken cancellationToken = default)
+        => RequestForSubjectAsync(email, purpose, null, deliverAsync, cancellationToken);
+    internal async Task<RequestedOtp> RequestForSubjectAsync(string email, TokenPurpose purpose, string? subject, Func<Secret, RequestedOtp, CancellationToken, Task> deliverAsync, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(deliverAsync);
         ArgumentException.ThrowIfNullOrEmpty(purpose.Value);
@@ -233,9 +229,8 @@ public sealed class EmailOtpService
     public Task InvalidateCodeAsync(string id, CancellationToken cancellationToken = default) => store.InvalidateByIdAsync(id, cancellationToken);
     /// <summary>Check a presented code and consume it exactly once after an atomic attempt reservation.</summary>
     public Task<VerifyOtpResult> VerifyAsync(string email, TokenPurpose purpose, Secret code, CancellationToken cancellationToken = default)
-        => VerifyAsync(email, purpose, null, code, cancellationToken);
-    /// <summary>Check a presented code only for the immutable account subject selected at issuance.</summary>
-    public async Task<VerifyOtpResult> VerifyAsync(string email, TokenPurpose purpose, string? subject, Secret code, CancellationToken cancellationToken = default)
+        => VerifyForSubjectAsync(email, purpose, null, code, cancellationToken);
+    internal async Task<VerifyOtpResult> VerifyForSubjectAsync(string email, TokenPurpose purpose, string? subject, Secret code, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentException.ThrowIfNullOrEmpty(purpose.Value);
@@ -253,7 +248,7 @@ public sealed class EmailOtpService
         var attempts = await store.RecordAttemptAsync(record.Id, ct).ConfigureAwait(false);
         if (attempts <= 0) return VerifyOtpResult.Invalid;
         if (attempts <= record.MaxAttempts && text.Length > 0 && text != Secret.Placeholder && record.CodeHash.Matches(submitted))
-            return await store.ConsumeAsync(record.Id, subject, ct).ConfigureAwait(false) ? VerifyOtpResult.Success : VerifyOtpResult.Invalid;
+            return await store.ConsumeAsync(record.Id, ct).ConfigureAwait(false) ? VerifyOtpResult.Success : VerifyOtpResult.Invalid;
         if (attempts < record.MaxAttempts) return VerifyOtpResult.Invalid;
         await store.InvalidateAsync(address, purpose, ct).ConfigureAwait(false);
         return VerifyOtpResult.Locked;

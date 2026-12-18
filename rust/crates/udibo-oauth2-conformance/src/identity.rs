@@ -1620,13 +1620,9 @@ impl OtpStore for OtpFaults {
         self.inner.record_attempt(id).await
     }
 
-    async fn consume(
-        &self,
-        id: &str,
-        subject: Option<&str>,
-    ) -> Result<bool, IdentityError> {
+    async fn consume(&self, id: &str) -> Result<bool, IdentityError> {
         enter(&self.harness, "otp_store.consume").await?;
-        self.inner.consume(id, subject).await
+        self.inner.consume(id).await
     }
 
     async fn invalidate_by_id(&self, id: &str) -> Result<(), IdentityError> {

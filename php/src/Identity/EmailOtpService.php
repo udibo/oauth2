@@ -82,7 +82,7 @@ final readonly class EmailOtpService
     {
         $this->store->invalidateById($id);
     }
-    /** Charge an attempt before comparing digits, require the optional subject, and claim atomically. */
+    /** Refuse a code issued for another subject, charge an attempt before comparing digits, and claim the record atomically. */
     public function verify(string $email, string $purpose, #[\SensitiveParameter] Secret $code, ?string $subject = null): VerifyOtpResult
     {
         $email = Text::emailKey($email);
@@ -101,7 +101,7 @@ final readonly class EmailOtpService
             return VerifyOtpResult::Invalid;
         }
         if ($attempt <= $record->maxAttempts && $record->codeHash->matches($hash->expose()) && $digits !== '') {
-            return $this->store->consume($record->id, $subject) ? VerifyOtpResult::Success : VerifyOtpResult::Invalid;
+            return $this->store->consume($record->id) ? VerifyOtpResult::Success : VerifyOtpResult::Invalid;
         }
         if ($attempt >= $record->maxAttempts) {
             $this->store->invalidate($email, $purpose);

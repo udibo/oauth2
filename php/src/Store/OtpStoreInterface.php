@@ -16,8 +16,8 @@ interface OtpStoreInterface
     /** Charge an attempt atomically and return the new count or zero for an unknown record. */
     public function recordAttempt(string $id): int;
 
-    /** Atomically spend a record only when its stored subject matches, then retire earlier or simultaneous codes for this pair. */
-    public function consume(string $id, ?string $subject = null): bool;
+    /** Atomically spend one record and retire all earlier or simultaneous codes for this pair. A failed claim changes nothing. */
+    public function consume(string $id): bool;
 
     /** Withdraw a specific delivery without disturbing other codes. */
     public function invalidateById(string $id): void;

@@ -134,22 +134,20 @@ fn binds_an_account_code_to_its_issuance_time_subject() {
     .unwrap();
     let code = setup.outbox.code(0);
     assert_eq!(
-        block_on(setup.service.verify_for_subject(
-            "a@b.co",
-            "signin",
-            Some("account-b"),
-            &code,
-        ))
+        block_on(
+            setup
+                .service
+                .verify_for_subject("a@b.co", "signin", Some("account-b"), &code,)
+        )
         .unwrap(),
         VerifyOtpResult::Invalid
     );
     assert_eq!(
-        block_on(setup.service.verify_for_subject(
-            "a@b.co",
-            "signin",
-            Some("account-a"),
-            &code,
-        ))
+        block_on(
+            setup
+                .service
+                .verify_for_subject("a@b.co", "signin", Some("account-a"), &code,)
+        )
         .unwrap(),
         VerifyOtpResult::Success
     );
@@ -347,12 +345,8 @@ impl OtpStore for NoInvalidate {
     async fn record_attempt(&self, id: &str) -> Result<u32, IdentityError> {
         self.0.record_attempt(id).await
     }
-    async fn consume(
-        &self,
-        id: &str,
-        subject: Option<&str>,
-    ) -> Result<bool, IdentityError> {
-        self.0.consume(id, subject).await
+    async fn consume(&self, id: &str) -> Result<bool, IdentityError> {
+        self.0.consume(id).await
     }
     async fn invalidate_by_id(&self, id: &str) -> Result<(), IdentityError> {
         self.0.invalidate_by_id(id).await
@@ -592,7 +586,7 @@ fn consume_deactivates_one_record() {
     let store = MemoryOtpStore::new();
     let r = record(1);
     block_on(store.create(r.clone())).unwrap();
-    assert!(block_on(store.consume(&r.id, None)).unwrap());
+    assert!(block_on(store.consume(&r.id)).unwrap());
     assert_eq!(active_id(&store, "a@b.co", "signin"), None);
 }
 
@@ -615,8 +609,8 @@ fn consume_retires_older_records_for_the_pair_only() {
     ] {
         block_on(store.create(r)).unwrap();
     }
-    assert!(block_on(store.consume(&claimed.id, None)).unwrap());
-    assert!(!block_on(store.consume(&oldest.id, None)).unwrap());
+    assert!(block_on(store.consume(&claimed.id)).unwrap());
+    assert!(!block_on(store.consume(&oldest.id)).unwrap());
     assert_eq!(active_id(&store, "a@b.co", "signin"), Some(newer.id));
     assert_eq!(active_id(&store, "x@b.co", "signin"), Some(other_email.id));
     assert_eq!(
@@ -633,7 +627,7 @@ fn a_consume_that_claims_nothing_retires_nothing() {
     block_on(store.create(older.clone())).unwrap();
     block_on(store.create(discarded.clone())).unwrap();
     block_on(store.invalidate_by_id(&discarded.id)).unwrap();
-    assert!(!block_on(store.consume(&discarded.id, None)).unwrap());
+    assert!(!block_on(store.consume(&discarded.id)).unwrap());
     assert_eq!(active_id(&store, "a@b.co", "signin"), Some(older.id));
 }
 

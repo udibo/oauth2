@@ -122,7 +122,7 @@ class OtpStoreContract:
         await store.create(older)
         await store.create(other)
         await store.create(newer)
-        assert await store.consume(older.id, None) is False, (
+        assert await store.consume(older.id) is False, (
             "one_active_code declares that a new code replaces the pair's code; this store kept"
             " the older one active"
         )
@@ -140,7 +140,7 @@ class OtpStoreContract:
         assert await self._active_id(store) == last.id, (
             "there is no other code to order the last one against"
         )
-        assert await store.consume(first.id, None) is False
+        assert await store.consume(first.id) is False
 
     async def test_finds_the_greatest_created_at_not_the_last_inserted(self) -> None:
         """Returns the greatest created_at, not the last inserted [contract:otp-store/create-findactive/returns-greatest-createdat-not-last]."""
@@ -179,18 +179,18 @@ class OtpStoreContract:
         store = await self.make_store()
         created = self._record()
         await store.create(created)
-        results = await race(lambda _: store.consume(created.id, None))
+        results = await race(lambda _: store.consume(created.id))
         assert results.count(True) == 1, (
             "a code is single-use: consumers racing one code must not each be told they claimed it"
         )
-        assert await store.consume(str(uuid.uuid4()), None) is False
+        assert await store.consume(str(uuid.uuid4())) is False
 
     async def test_consume_takes_the_code_out_of_the_active_set(self) -> None:
         """Takes the record out of the active set [contract:otp-store/consume/takes-record-out-active-set]."""
         store = await self.make_store()
         created = self._record()
         await store.create(created)
-        await store.consume(created.id, None)
+        await store.consume(created.id)
         assert await store.find_active(_EMAIL, _PURPOSE) is None
 
     async def test_consume_retires_every_older_code(self) -> None:
@@ -201,13 +201,13 @@ class OtpStoreContract:
         newest = self._record()
         for record in (oldest, older, newest):
             await store.create(record)
-        assert await store.consume(newest.id, None) is True
+        assert await store.consume(newest.id) is True
         assert await store.find_active(_EMAIL, _PURPOSE) is None, (
             "a sign-in with the newest code must end the older codes' window; otherwise each"
             " stays redeemable until it expires"
         )
-        assert await store.consume(older.id, None) is False
-        assert await store.consume(oldest.id, None) is False
+        assert await store.consume(older.id) is False
+        assert await store.consume(oldest.id) is False
 
     async def test_consume_leaves_a_newer_code_active(self) -> None:
         """Leaves a code newer than the claimed one active [contract:otp-store/consume/leaves-code-newer-than-claimed]."""
@@ -217,7 +217,7 @@ class OtpStoreContract:
         newer = self._record()
         await store.create(claimed)
         await store.create(newer)
-        assert await store.consume(claimed.id, None) is True
+        assert await store.consume(claimed.id) is True
         assert await self._active_id(store) == newer.id, (
             "a code a concurrent request minted after the claimed one is not older than it and"
             " must survive"
@@ -232,7 +232,7 @@ class OtpStoreContract:
         await store.create(older)
         await store.create(discarded)
         await store.invalidate_by_id(discarded.id)
-        assert await store.consume(discarded.id, None) is False
+        assert await store.consume(discarded.id) is False
         assert await self._active_id(store) == older.id, (
             "only a successful claim retires older codes; a stale or repeated consume must leave"
             " the delivered code usable"
@@ -246,10 +246,10 @@ class OtpStoreContract:
         current = self._record(created_in=_SECOND)
         await store.create(replaced)
         await store.create(current)
-        assert await store.consume(replaced.id, None) is False, (
+        assert await store.consume(replaced.id) is False, (
             "a re-send replaces the code a sign-in is verifying, so that sign-in reports invalid"
         )
-        assert await store.consume(current.id, None) is True
+        assert await store.consume(current.id) is True
         assert await store.find_active(_EMAIL, _PURPOSE) is None
 
     async def test_consume_leaves_other_pairs_active(self) -> None:
@@ -265,7 +265,7 @@ class OtpStoreContract:
         for other in others:
             await store.create(other)
         await store.create(claimed)
-        assert await store.consume(claimed.id, None) is True
+        assert await store.consume(claimed.id) is True
         for other in others:
             assert await self._active_id(store, other.email, other.purpose) == other.id, (
                 "a claim retires only the claimed pair's older codes; a code for another email or"
@@ -277,7 +277,7 @@ class OtpStoreContract:
         store = await self.make_store()
         created = self._record()
         await store.create(created)
-        await store.consume(str(uuid.uuid4()), None)
+        await store.consume(str(uuid.uuid4()))
         assert await self._active_id(store) == created.id
 
     # invalidate_by_id
@@ -307,8 +307,8 @@ class OtpStoreContract:
         assert await store.find_active(_EMAIL, _PURPOSE) is None, (
             "discarding the failed send leaves no code the user can enter"
         )
-        assert await store.consume(replaced.id, None) is False
-        assert await store.consume(failed.id, None) is False
+        assert await store.consume(replaced.id) is False
+        assert await store.consume(failed.id) is False
 
     async def test_invalidate_by_id_leaves_a_newer_code(self) -> None:
         """Leaves a newer code active [contract:otp-store/invalidatebyid/leaves-newer-code-active]."""
@@ -442,8 +442,8 @@ class _KeepOlderCodes:
     async def record_attempt(self, code_id: str, /) -> int:
         return await self._store.record_attempt(code_id)
 
-    async def consume(self, code_id: str, subject: str | None, /) -> bool:
-        return await self._store.consume(code_id, subject)
+    async def consume(self, code_id: str, /) -> bool:
+        return await self._store.consume(code_id)
 
     async def invalidate_by_id(self, code_id: str, /) -> None:
         await self._store.invalidate_by_id(code_id)

@@ -58,9 +58,7 @@ class _Harness:
         purpose: str = "signin",
         subject: str | None = None,
     ) -> VerifyOtpResult:
-        return await self.service.verify(
-            email=email, purpose=purpose, code=code, subject=subject
-        )
+        return await self.service.verify(email=email, purpose=purpose, code=code, subject=subject)
 
 
 def _harness(store: MemoryOtpStore | None = None, **options: Any) -> _Harness:
@@ -406,8 +404,8 @@ async def test_lets_a_failing_limiter_through_in_log_only_mode() -> None:
 
 
 class _LosingClaim(MemoryOtpStore):
-    async def consume(self, code_id: str, subject: str | None, /) -> bool:
-        await super().consume(code_id, subject)
+    async def consume(self, code_id: str, /) -> bool:
+        await super().consume(code_id)
         return False
 
 
@@ -418,8 +416,8 @@ async def test_a_lost_claim_reports_invalid() -> None:
 
 
 class _TruthyClaim(MemoryOtpStore):
-    async def consume(self, code_id: str, subject: str | None, /) -> bool:
-        await super().consume(code_id, subject)
+    async def consume(self, code_id: str, /) -> bool:
+        await super().consume(code_id)
         return cast("bool", 1)
 
 

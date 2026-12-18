@@ -172,10 +172,10 @@ final class ScenarioCodes implements OtpStoreInterface
         $this->h->hit('otp_store.record_attempt');
         return $this->store->recordAttempt($id);
     }
-    public function consume(string $id, ?string $subject = null): bool
+    public function consume(string $id): bool
     {
         $this->h->hit('otp_store.consume');
-        return $this->store->consume($id, $subject);
+        return $this->store->consume($id);
     }
     public function invalidateById(string $id): void
     {

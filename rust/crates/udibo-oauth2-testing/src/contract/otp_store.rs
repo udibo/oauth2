@@ -162,7 +162,7 @@ impl Case {
     }
 
     async fn consume(&self, id: &str) -> bool {
-        self.store.consume(id, None).await.unwrap()
+        self.store.consume(id).await.unwrap()
     }
 }
 
@@ -301,7 +301,7 @@ pub async fn claims_active_code_for_exactly_one_concurrent_consumer<F: OtpStoreF
     let case = Case::new(fixture);
     let created = case.record();
     case.create(&created).await;
-    let results = race(|_| case.store.consume(&created.id, None)).await;
+    let results = race(|_| case.store.consume(&created.id)).await;
     let claimed = results
         .into_iter()
         .filter(|result| *result.as_ref().unwrap())
@@ -618,12 +618,8 @@ impl OtpStore for Overlapping {
         self.0.record_attempt(id).await
     }
 
-    async fn consume(
-        &self,
-        id: &str,
-        subject: Option<&str>,
-    ) -> Result<bool, IdentityError> {
-        self.0.consume(id, subject).await
+    async fn consume(&self, id: &str) -> Result<bool, IdentityError> {
+        self.0.consume(id).await
     }
 
     async fn invalidate_by_id(&self, id: &str) -> Result<(), IdentityError> {

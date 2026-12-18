@@ -167,9 +167,9 @@ final class IdentityHarnessStores {
       }
 
       @Override
-      public boolean consume(String id, @Nullable String subject) throws Exception {
+      public boolean consume(String id) throws Exception {
         hit.hit("otp_store.consume");
-        return inner.consume(id, subject);
+        return inner.consume(id);
       }
 
       @Override
