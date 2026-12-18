@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.19.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.3) (2026-12-18)
+
+### Bug fixes
+
+- hold invalid sign-in code checks to the failed sign-in floor (#1539) (f5ae4486)
+
 ## [v0.19.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.2) (2026-12-18)
 
 ### Bug fixes
