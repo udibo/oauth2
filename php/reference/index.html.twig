@@ -1,0 +1,39 @@
+{% extends 'base.html.twig' %}
+
+{% block content %}
+    <section>
+        <h2>Udibo OAuth2 for PHP</h2>
+        <p>
+            <a href="classes/Udibo-OAuth2-Resource-ResourceServer.html">Protect an API</a> or
+            <a href="classes/Udibo-OAuth2-Client-DirectClient.html">connect a client</a>.
+            For browser sign-in, use a
+            <a href="classes/Udibo-OAuth2-Bff-Bff.html">backend for frontend</a>
+            to keep credentials on the server. Install with <code>composer require udibo/oauth2</code>.
+        </p>
+
+        <h3>udibo/oauth2</h3>
+        <ul>
+            <li><a href="namespaces/udibo-oauth2.html">Udibo\OAuth2</a>: scopes, tokens, secrets and OAuth errors</li>
+            <li><a href="namespaces/udibo-oauth2-resource.html">Resource</a>: check access tokens on API routes</li>
+            <li><a href="namespaces/udibo-oauth2-client.html">Client</a>: OAuth 2.0 and OpenID Connect clients</li>
+            <li><a href="namespaces/udibo-oauth2-bff.html">Bff</a>: browser sign-in with tokens kept on the server</li>
+            <li><a href="namespaces/udibo-oauth2-server.html">Server</a>: host an authorization server</li>
+            <li><a href="namespaces/udibo-oauth2-identity.html">Identity</a>: accounts, MFA, passkeys and external sign-in</li>
+            <li><a href="namespaces/udibo-oauth2-store.html">Store</a>: the storage interfaces your application implements</li>
+            <li><a href="namespaces/udibo-oauth2-crypto.html">Crypto</a>: signing keys, JWKs, passwords and TOTP</li>
+            <li><a href="namespaces/udibo-oauth2-testing.html">Testing</a>: in-process issuer, fake tenant and manual clock</li>
+            <li><a href="namespaces/udibo-oauth2-testing-contract.html">Testing\Contract</a>: contract suites for your stores</li>
+        </ul>
+
+        <h3>Framework integrations</h3>
+        <ul>
+            <li><a href="namespaces/udibo-oauth2-laravel.html">Laravel</a> (<code>udibo/oauth2-laravel</code>): service provider, routes and resource middleware</li>
+            <li><a href="namespaces/udibo-oauth2-symfony.html">Symfony</a> (<code>udibo/oauth2-symfony</code>): bundle, routes and a resource authenticator</li>
+        </ul>
+
+        <p>
+            See the <a href="https://github.com/udibo/oauth2/tree/main/php/docs">guides</a> and
+            <a href="https://www.udibo.com/docs/oauth2/php">documentation</a> for working examples.
+        </p>
+    </section>
+{% endblock %}
