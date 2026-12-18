@@ -5,7 +5,26 @@ require_relative "test_helper"
 class SessionStoreTest < Minitest::Test
   OAuth = Udibo::OAuth2
   Kit = OAuth::Testing::Contracts
-  Kit.minitest(self, Kit.session_store { |age| OAuth::MemorySessionStore.new(max_age: age) })
+  # The contract builds its rows at registration, even if other suites run first.
+  clock = OAuth::Testing::ManualClock.new(now: Time.at(0))
+  cases = Kit.session_store(clock: clock) { |age| OAuth::MemorySessionStore.new(max_age: age, clock: clock) }
+  Kit.minitest(self, cases)
+
+  def test_update_does_not_extend_the_session
+    start = Time.at(0)
+    clock = OAuth::Testing::ManualClock.new(now: start)
+    store = OAuth::MemorySessionStore.new(clock: clock, max_age: 60)
+    id = store.create({ created_at: start, tokens: {} })
+
+    clock.advance(milliseconds: 59_999)
+    updated = store.update(id, { created_at: clock.now, tokens: {} })
+
+    assert_equal start, store.read(updated).fetch(:created_at)
+
+    clock.advance(milliseconds: 1)
+
+    assert_nil store.read(updated)
+  end
 
   def test_session_options
     assert_raises(ArgumentError) { OAuth::MemorySessionStore.new(limit: 0) }
