@@ -6,7 +6,8 @@ and use `OAuth2Routes::mount` for each HTTP method and path. Keep
 the token form intact when it passes through middleware.
 
 For an application that only accepts tokens, [protect an API](protect-an-api.md).
-To sign users in with another issuer, start with [client sign-in](add-sign-in.md).
+To sign users in with another issuer, [route the callback in Laravel](laravel.md#return-to-a-laravel-page-after-sign-in).
+See [client sign-in](add-sign-in.md) for the complete flow.
 
 ## Test the discovery URL against the token route
 
@@ -102,3 +103,79 @@ supplies the current request during normal dispatch.
 The test covers only two endpoints. Before serving other clients,
 mount the remaining endpoints you advertise, use persistent stores
 and [test your integration](testing.md).
+
+## Return to a Laravel page after sign-in
+
+For a Laravel OAuth2 client, register an exact callback URL with the
+provider. Register the matching path on your application router. Save
+the intended page with the pending sign-in request so the callback
+can return the user to that page.
+
+Use the packages from the Laravel 13 example above. Save this separate
+program as `client.php` and run `php -d zend.assertions=1 client.php`.
+This time Laravel receives a callback from a test OpenID Connect
+provider. The test checks the redirect without creating a session.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Illuminate\Container\Container;
+use Illuminate\Events\Dispatcher;
+use Illuminate\Http\{RedirectResponse, Request};
+use Illuminate\Routing\{CallableDispatcher, Router};
+use Illuminate\Routing\Contracts\CallableDispatcher as DispatchRoute;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Udibo\OAuth2\{ReturnTo, Scope, Secret};
+use Udibo\OAuth2\Client\{ClientHttp, DirectClient};
+use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
+use Udibo\OAuth2\Testing\{FakeTenant, ManualClock};
+
+$origin = 'https://app.example';
+$callback = $origin . '/oidc/callback';
+$issuer = 'https://login.example';
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+$tenant = new FakeTenant($issuer, $factory, $clock);
+$secret = Secret::randomToken();
+$tenant->addApplication('web', [$callback], $secret);
+$tenant->addUser('42', 'alice');
+$tenant->signInAs('42');
+$client = new DirectClient(
+    new ClientHttp($tenant, $factory, $factory),
+    $clock, new MemoryAuthRequestStorage($clock),
+    $issuer, 'web', $callback, clientSecret: $secret,
+);
+
+$app = new Container();
+$app->instance(DispatchRoute::class, new CallableDispatcher($app));
+$router = new Router(new Dispatcher($app), $app);
+$router->get('/oidc/callback', static function (Request $request) use ($origin, $client) {
+    $result = $client->exchangeAuthorizationCode($origin . $request->getRequestUri());
+    if ($result->tokens->idToken === null || $result->tokens->subject === null) {
+        throw new RuntimeException('Expected an OpenID Connect response');
+    }
+    return new RedirectResponse(ReturnTo::safe($result->returnTo));
+});
+$start = $client->login(new Scope('openid'), returnTo: '/orders?tab=open');
+$redirect = $tenant->sendRequest($factory->createRequest('GET', $start->url->expose()));
+$request = Request::create($redirect->getHeaderLine('Location'));
+$app->instance(Request::class, $request);
+$response = $router->dispatch($request);
+
+assert($response->getStatusCode() === 302);
+assert($response->headers->get('Location') === '/orders?tab=open');
+echo "302 /orders?tab=open\n";
+```
+
+Expect `302 /orders?tab=open`. The client stores the destination during
+`login`, retrieves it after the exchange and checks it with
+`ReturnTo::safe` before redirecting. The router receives only the
+callback. The test calls the provider in memory.
+
+For a live application, use the configured public origin and the
+original request URI, including the raw query. Bind the pending
+request store to the initiating browser across both requests.
+After verifying the identity, [match the account](add-sign-in.md#match-a-userinfo-response-to-a-php-sign-in)
+and regenerate the Laravel session ID when establishing the login.
+Keep the callback URL and token response out of logs.
