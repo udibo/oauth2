@@ -183,10 +183,11 @@ it: passwords, MFA, passkeys, passwordless and external providers. See
 
 ## Or let Udibo run sign-in
 
-Udibo's identity service runs sign-in and issues the tokens, with the same
-package on your side: point the BFF and the resource server at your tenant's
-issuer. Moving between your own server and Udibo changes configuration, not
-code. See [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/python/docs/guides/use-udibo.md).
+For hosted sign-in, configure `DirectClient` with the tenant issuer,
+registered client credentials, callback URL and scopes. Verify the API
+audience and token format separately. When changing issuers, plan for
+account mapping and existing sessions. Those steps may require application
+changes. See [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/python/docs/guides/use-udibo.md).
 
 ## Documentation
 
