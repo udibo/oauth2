@@ -26,16 +26,27 @@ def emit(origin, code, run=False):
     classes.append(f'internal static class {name} {{\n#line 1 "{origin}"\n{code}\n#line default\n}}')
 
 
+def emit_markdown(path, required=False):
+    content = path.read_text()
+    blocks = re.findall(r"^```(?:cs|csharp)[ \t]*\n(.*?)^```[ \t]*$", content, re.M | re.S)
+    if len(blocks) != len(re.findall(r"^```(?:cs|csharp)\b", content, re.M)):
+        raise ValueError(f"Unrecognized C# fence in {path}")
+    if required and not blocks:
+        raise ValueError(f"Missing C# example in {path}")
+    for number, code in enumerate(blocks, 1):
+        emit(f"{path.relative_to(root.parent)}-{number}", code, True)
+
+
 for folder in (root / "docs", root.parent / "docs", root / "skills"):
     for path in sorted(folder.rglob("*.md")):
-        content = path.read_text()
-        blocks = re.findall(r"^```(?:cs|csharp)[ \t]*\n(.*?)^```[ \t]*$", content, re.M | re.S)
-        if len(blocks) != len(re.findall(r"^```(?:cs|csharp)\b", content, re.M)):
-            raise ValueError(f"Unrecognized C# fence in {path}")
-        for number, code in enumerate(blocks, 1):
-            emit(f"{path.name}-{number}", code, True)
+        emit_markdown(path)
 
 guide_count = len(calls)
+# The consumer runs the core README separately. The CLI uses shell commands.
+for suffix in ("Identity", "Testing", "AspNetCore"):
+    emit_markdown(root / "src" / f"Udibo.OAuth2.{suffix}" / "README.md", required=True)
+
+package_count = len(calls) - guide_count
 xml_count = 0
 types = set()
 runnable = set()
@@ -71,4 +82,4 @@ if not guide_count:
     raise ValueError("Expected guide and API examples")
 classes.append((root / "examples/GuideAccounts.cs").read_text())
 dest.write_text(preamble + "\n".join(calls + classes) + "\n")
-print(f"Checking {guide_count} guide samples and {xml_count} XML examples across {len(types)} types ({len(runnable)} runnable)")
+print(f"Checking {guide_count} guide samples, {package_count} package samples and {xml_count} XML examples across {len(types)} types ({len(runnable)} runnable)")

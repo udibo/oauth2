@@ -13,7 +13,15 @@ revision = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).stri
 components = {}
 deps = {}
 projects = {p.stem.lower(): p for p in Path("src").glob("*/*.csproj")}
-assert len(projects) == 5
+guides = {
+    "Udibo.OAuth2": ("", "PKCE"),
+    "Udibo.OAuth2.Identity": ("/guides/add-login", "Passkeys"),
+    "Udibo.OAuth2.AspNetCore": ("/guides/protect-an-api", "ASP.NET-Core"),
+    "Udibo.OAuth2.Testing": ("/guides/testing", "Testing"),
+    "Udibo.OAuth2.Cli": ("/guides/run-a-local-identity-provider", "dotnet-tool"),
+}
+assert projects.keys() == {name.lower() for name in guides}
+descriptions = set()
 build_only = {"Microsoft.CodeAnalysis.PublicApiAnalyzers", "Microsoft.NET.ILLink.Tasks"}
 
 
@@ -34,6 +42,12 @@ for project in sorted(projects.values()):
     with ZipFile(archive) as package, ZipFile(archive.with_suffix(".snupkg")) as symbols:
         metadata = ET.fromstring(package.read(f"{name}.nuspec")).find("{*}metadata")
         assert metadata.findtext("{*}id") == name and metadata.findtext("{*}version") == version
+        guide, tag = guides[name]
+        assert metadata.findtext("{*}projectUrl") == "https://www.udibo.com/docs/oauth2/csharp" + guide, name
+        assert tag in metadata.findtext("{*}tags", "").split(), name
+        description = metadata.findtext("{*}description", "").strip()
+        assert description and description != "Package Description" and description not in descriptions, name
+        descriptions.add(description)
         assert metadata.findtext("{*}license") == "MIT"
         assert metadata.find("{*}repository").get("commit") == revision
         assert package.read(metadata.findtext("{*}icon")) == Path("icon.png").read_bytes()

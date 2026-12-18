@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><Description>ASP.NET Core authentication and authorization for Udibo.OAuth2.</Description></PropertyGroup>
+  <PropertyGroup>
+    <Description>ASP.NET Core authentication schemes, scope and permission policies, browser backends and authorization server routes.</Description>
+    <PackageTags>$(PackageTags) ASP.NET-Core Authorization</PackageTags>
+    <PackageProjectUrl>https://www.udibo.com/docs/oauth2/csharp/guides/protect-an-api</PackageProjectUrl>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Udibo.OAuth2.Cli"/>
     <ProjectReference Include="../Udibo.OAuth2/Udibo.OAuth2.csproj"/>

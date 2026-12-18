@@ -4,7 +4,7 @@ Protect an HTTP API with ResourceServer and a trusted token reader. Use DirectCl
 
 Targets .NET 10. Use matching Udibo.OAuth2 package versions.
 
-[Guide](https://github.com/udibo/oauth2/blob/main/csharp/docs/guides/protect-an-api.md) | [Examples](https://github.com/udibo/oauth2/tree/main/csharp/examples)
+[Protect an API](https://www.udibo.com/docs/oauth2/csharp/guides/protect-an-api) | [Examples](https://github.com/udibo/oauth2/tree/main/csharp/examples)
 
 ## Check an OpenID Connect issuer in C#
 

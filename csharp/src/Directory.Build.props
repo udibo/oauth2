@@ -5,8 +5,8 @@
     <IsAotCompatible>true</IsAotCompatible>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageIcon>icon.png</PackageIcon>
-    <PackageProjectUrl>https://github.com/udibo/oauth2/tree/main/csharp</PackageProjectUrl>
-    <PackageTags>OAuth2 OpenID-Connect ASP.NET-Core Udibo</PackageTags>
+    <PackageProjectUrl>https://www.udibo.com/docs/oauth2/csharp</PackageProjectUrl>
+    <PackageTags>OAuth2 OpenID-Connect OIDC Udibo</PackageTags>
     <PublishRepositoryUrl>true</PublishRepositoryUrl>
     <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <EnablePackageValidation Condition="'$(PackAsTool)' != 'true'">true</EnablePackageValidation>

@@ -20,6 +20,7 @@ python3 "$root/scripts/doc-check.py" Program.cs
 dotnet run --no-restore -p:TreatWarningsAsErrors=true
 dotnet tool install Udibo.OAuth2.Cli --tool-path "$consumer/tools" --source "$root/artifacts"
 "$consumer/tools/udibo-oauth2" --version
+"$consumer/tools/udibo-oauth2" oidc keygen --help
 "$consumer/tools/udibo-oauth2" oidc rotate --help
 "$consumer/tools/udibo-oauth2" idp dev --help
 python3 "$root/scripts/packaged-examples.py" "$root" "$consumer/examples"
