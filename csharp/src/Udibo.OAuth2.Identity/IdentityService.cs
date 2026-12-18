@@ -303,7 +303,12 @@ public sealed partial class IdentityService<TUser> where TUser : class, IUser
 
     private async Task<bool> VerifyAsync(string id, Secret password, PasswordCredential credential, CancellationToken ct)
     {
-        if (password.Expose().Length == 0 || !await options.Passwords.VerifyAsync(password, credential, ct).ConfigureAwait(false)) return false;
+        if (password.Expose().Length == 0)
+        {
+            _ = await options.Passwords.HashAsync(new Secret("dummy"), ct).ConfigureAwait(false);
+            return false;
+        }
+        if (!await options.Passwords.VerifyAsync(password, credential, ct).ConfigureAwait(false)) return false;
         if (!options.Passwords.NeedsRehash(credential)) return true;
         try
         {

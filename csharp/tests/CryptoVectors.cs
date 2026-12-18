@@ -86,6 +86,9 @@ public sealed class CryptoVectors
         Assert.DoesNotContain(stored.Hash.Expose(), JsonSerializer.Serialize(stored), StringComparison.Ordinal);
         Assert.True(await service.VerifyAsync(value, stored, ct));
         Assert.Equal(PasswordIdentityService.LegacyIterations, ProtocolDefaults.Pbkdf2LegacyIterations);
+        Assert.Equal(9, PasswordIdentityService.RemainingIterations(10, 2));
+        Assert.Equal(1, PasswordIdentityService.RemainingIterations(10, 10));
+        Assert.Equal(0, PasswordIdentityService.RemainingIterations(10, 12));
         Assert.False(await service.VerifyAsync(value, new() { Hash = stored.Hash, Salt = "bad\ud800", Parameters = stored.Parameters }, ct));
         using var stopped = new CancellationTokenSource();
         await stopped.CancelAsync();

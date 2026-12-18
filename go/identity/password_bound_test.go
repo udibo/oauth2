@@ -25,3 +25,15 @@ func TestPasswordHashesWaitForAFreeSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLowerCostPasswordVerificationUsesCurrentBudget(t *testing.T) {
+	if got := remainingPasswordIterations(600000, 100000); got != 500001 {
+		t.Fatalf("remaining iterations = %d", got)
+	}
+	if got := remainingPasswordIterations(600000, 600000); got != 1 {
+		t.Fatalf("current credential added %d iterations", got)
+	}
+	if got := remainingPasswordIterations(600000, 700000); got != 0 {
+		t.Fatalf("stronger credential added %d iterations", got)
+	}
+}

@@ -37,6 +37,14 @@ final class IdentityRuntimeTest extends TestCase
         $foreign = new PasswordCredential(new Secret('hash'), 'salt', new PasswordHashParams('other', 10));
         self::assertFalse((new Pbkdf2PasswordHasher())->verify(new Secret('test'), $foreign));
     }
+    public function testLowerCostPasswordVerificationUsesTheCurrentWorkBudget(): void
+    {
+        $remainingIterations = new ReflectionMethod(Pbkdf2PasswordHasher::class, 'remainingIterations');
+        $hasher = new Pbkdf2PasswordHasher(10);
+        self::assertSame(9, $remainingIterations->invoke($hasher, 2));
+        self::assertSame(1, $remainingIterations->invoke($hasher, 10));
+        self::assertSame(0, $remainingIterations->invoke($hasher, 12));
+    }
     public function testValidatorCallbacks(): void
     {
         $policy = new PasswordPolicy(validators: [static fn() => 'rejected']);

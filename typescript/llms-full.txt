@@ -13962,14 +13962,13 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   floor, but work that exceeds it remains visible. Set the floor above the
   slowest account-store and synchronous event-hook path, throttle requests, and
   avoid synchronously waiting for network mail delivery.
-- Sign-in for an unknown identifier verifies against a dummy hash at the
-  current PBKDF2 cost (600,000 iterations). An account whose stored credential
-  still uses an older, cheaper cost (such as 100,000 iterations) answers
-  measurably faster, so response time can tell an attacker which accounts exist
-  and still hold legacy hashes. The gap closes as accounts sign in and their
-  hashes are upgraded to the current cost (with atomic `replaceCredential`).
-  Rehash or reset legacy credentials in bulk if that window matters, and keep
-  sign-in rate limited.
+- The built-in PBKDF2 verifier checks a credential at its stored work factor,
+  then performs a second derivation sized so credentials at or below the current
+  policy consume its cost plus one iteration across two derivations. Unknown
+  identifiers consume that same budget and derivation count. Custom password
+  hashers should preserve this invariant when they accept credentials minted
+  under older work factors; the failed-sign-in floor alone cannot hide work that
+  finishes above it.
 
 - The built-in fixed-window rate limiter is deliberately feature-frozen; it is a
   floor, not a product. Two seams sit under it and they do different jobs:
