@@ -67,6 +67,27 @@ Seed users with `users=[MemoryAuthorizationServerUserSeed(...)]`, and drive
 the authorization code flow with `await oauth.authorize(url)`, which signs in
 the first seeded user unless you pass another.
 
+## Test a server-side callback
+
+If a manual token request works but browser sign-in fails, trace a fresh
+sign-in from the start. A saved code is single-use and belongs to the
+request that created it. Keep codes, query strings, tokens and cookies
+out of test logs.
+
+| Checkpoint | Expected result | If it fails |
+| --- | --- | --- |
+| Provider selection | The pending request and callback route name the same provider. | Stop before exchange if the provider differs. Check each registered redirect URI. |
+| Browser return | Python receives the callback with the browser's pending state. | Check routing and cookie scope. Confirm that a different worker can retrieve the pending request. |
+| Token request | The server uses the same client and redirect URI, with the saved PKCE verifier. | Compare the request parameters with the registration. Start a new sign-in after a failed attempt. |
+| UserInfo | The GET succeeds and its subject matches the verified ID token. | Keep the user signed out on a mismatch. Check the issuer and which browser owns the session. |
+
+Run the [PKCE example](add-sign-in.md#test-server-side-pkce-in-python)
+to check one sign-in and a UserInfo request. Then run the
+[two-provider example](adopt-with-your-current-provider.md#use-two-openid-connect-providers-in-python)
+to check that the same subject at two issuers yields distinct account
+keys. Both use in-process transports. Check the actual routing and
+cookie settings separately in a browser against the registered origin.
+
 ## Control time
 
 Pass a `ManualClock` as the `clock` of the server, the BFF, the client and

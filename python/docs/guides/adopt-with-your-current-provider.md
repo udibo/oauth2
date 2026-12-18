@@ -67,6 +67,113 @@ Check these against the old code:
   background event loop (`udibo.oauth2.sync.LoopRunner`).
 - **An expired access token with no refresh token needs a new sign-in.**
 
+## Use two OpenID Connect providers in Python
+
+If users can choose a work or school account, keep a registration for
+each issuer. Choose the issuer from a fixed list when sign-in starts.
+Give each provider its own callback URL. Save the choice with that
+browser's pending request and check it against the callback route before
+exchanging the code. A callback parameter must never choose the token
+endpoint.
+
+An account key includes both the issuer and the subject. Two providers can
+each sign in a person with subject `42`. Keep those accounts separate,
+even if they share an email address. The
+[OpenID Connect identifier rules](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability)
+explain which claims an app can use across sign-ins.
+
+Save the code below as `providers.py` and run it with Python 3.11 or later.
+Both providers run in memory. Each sign-in has its own client, temporary
+secret and stores.
+
+```sh
+python -m pip install "udibo-oauth2[testing]==0.3.0"
+python providers.py
+```
+
+```python
+import asyncio
+from secrets import token_urlsafe
+from urllib.parse import urlsplit
+
+from udibo.oauth2.client import (
+    DirectClient,
+    MemoryAuthRequestStorage,
+    MemoryRefreshTokenStorage,
+)
+from udibo.oauth2.errors import InvalidRequestError
+from udibo.oauth2.http import Request
+from udibo.oauth2.testing import FakeTenantClient, FakeTenantUser, create_fake_tenant
+
+
+PROVIDERS = {
+    "work": ("https://work.example", "https://app.example/login/work/callback"),
+    "school": ("https://school.example", "https://app.example/login/school/callback"),
+}
+
+
+async def sign_in(name: str) -> tuple[str, str]:
+    issuer, callback = PROVIDERS[name]
+    tenant = await create_fake_tenant(issuer=issuer)
+    secret = token_urlsafe(32)
+    await tenant.add_client(FakeTenantClient(id="web", secret=secret, redirect_uris=(callback,)))
+    await tenant.add_user(FakeTenantUser(id="42", username="ada"))
+    tenant.sign_in_as("42")
+
+    async with DirectClient(
+        issuer=issuer,
+        client_id="web",
+        client_secret=secret,
+        redirect_uri=callback,
+        transport=tenant.transport,
+        auth_request_storage=MemoryAuthRequestStorage(),
+        refresh_token_storage=MemoryRefreshTokenStorage(),
+    ) as client:
+        login = await client.login(scope="openid")
+        redirect = await tenant.handle(Request(method="GET", url=login.url))
+        location = redirect.header("location")
+        assert location is not None
+        returned = urlsplit(location)
+        assert returned._replace(query="").geturl() == callback
+
+        # Test the issuer check in isolation before the normal callback.
+        try:
+            await client.verify_authorization_response_issuer([("iss", "https://other.example")])
+        except InvalidRequestError:
+            pass
+        else:
+            raise AssertionError("Expected an issuer mismatch")
+
+        result = await client.handle_authorization_callback(returned.query)
+        assert result.tokens.id_token is not None
+        profile = await client.get_user_info()
+        assert profile["sub"] == "42"
+        return issuer, profile["sub"]
+
+
+async def main() -> None:
+    work = await sign_in("work")
+    school = await sign_in("school")
+    assert work[1] == school[1] and work != school
+    print("Same subject, two accounts")
+
+
+asyncio.run(main())
+```
+
+Expect `Same subject, two accounts`. The explicit check tests a wrong
+issuer before the normal exchange. `handle_authorization_callback`
+validates a supplied `iss` and requires it when the provider advertises
+support. For providers that omit it, the distinct redirect URIs still
+let the app check the provider chosen at sign-in. See
+[RFC 9700 §4.4.2](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.4.2).
+
+This test calls both clients directly. In the deployed app, bind each
+pending request to its browser, expire it and consume it once. Replace
+the generated secrets with the credentials of the two registrations.
+[Test a server-side callback](testing.md#test-a-server-side-callback)
+before moving real users.
+
 ## An authorization server built on another library
 
 When your app is its own authorization server, built on a library such as
