@@ -1,15 +1,17 @@
 [package]
 name = "udibo-oauth2-identity"
-description = "Sign-in, MFA, passkeys, external identity providers and account migration on top of udibo-oauth2."
+description = "Add sign-in, passkeys, MFA, account recovery and password migration to a Rust OAuth 2.0 authorization server."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://www.udibo.com/docs/oauth2/rust/guides/add-login"
 authors.workspace = true
 categories.workspace = true
-keywords.workspace = true
+keywords = ["oauth2", "oidc", "passkeys", "webauthn", "mfa"]
 
 [dependencies]
 argon2 = { workspace = true, optional = true }
