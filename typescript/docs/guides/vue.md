@@ -67,6 +67,82 @@ unexpected, check that the provider belongs to the current Vue app
 and the request reached the intended session endpoint. A failed session
 probe can also leave the UI signed out.
 
+## Start OpenID Connect sign-in from a Vue page
+
+Send the browser to your Node backend's login route. Let that route send
+the browser to the issuer. The issuer redirects to the backend callback
+after sign-in. The backend can then send the visitor to the Vue route
+they originally wanted.
+
+Try the link and the first redirect locally. Use Node.js 22.18 or later and run
+`npm install @udibo/oauth2 vue@3 hono@4`. Save the program as `start.mts`
+and run `node start.mts`. The app renders a normal link. A
+[Hono request in memory](https://hono.dev/docs/guides/testing)
+tests what the server returns when a visitor follows that link.
+
+```ts
+import assert from "node:assert/strict";
+import { createSSRApp, h } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { Hono } from "hono";
+import { BffClient, DirectClient } from "@udibo/oauth2/client";
+import {
+  HonoBff,
+  MemoryAuthRequestStorageFactory,
+  MemorySessionStore,
+} from "@udibo/oauth2/hono/bff";
+
+const app = "https://app.example";
+const issuer = "https://login.example";
+const callback = app + "/auth/callback";
+const server = new HonoBff({
+  client: new DirectClient({
+    clientId: "web",
+    expectedIssuer: issuer,
+    redirectUri: callback,
+    endpoints: {
+      authorization: issuer + "/authorize",
+      token: issuer + "/token",
+      jwks: issuer + "/jwks",
+    },
+  }),
+  scope: "openid",
+  sessionStore: new MemorySessionStore(),
+  authRequestStorage: new MemoryAuthRequestStorageFactory(),
+});
+const routes = new Hono().route("/auth", server.routes());
+const client = new BffClient({ endpoints: { baseUrl: app } });
+const returnTo = "/reports?view=daily";
+const { url } = await client.login({ returnTo });
+const anchor = await renderToString(createSSRApp({
+  render: () => h("a", { href: url }, "Sign in"),
+}));
+assert.match(anchor, /href="https:\/\/app\.example\/auth\/login\?/);
+assert.equal(new URL(url).searchParams.get("return_to"), returnTo);
+
+const redirect = await routes.request(url);
+assert.equal(redirect.status, 302);
+const location = redirect.headers.get("Location");
+assert.ok(location);
+const target = new URL(location);
+assert.equal(target.origin + target.pathname, issuer + "/authorize");
+assert.equal(target.searchParams.get("redirect_uri"), callback);
+assert.equal(target.searchParams.get("code_challenge_method"), "S256");
+assert.equal(target.searchParams.has("return_to"), false);
+console.log(new URL(url).pathname, redirect.status, target.pathname);
+```
+
+Expect `/auth/login 302 /authorize`. The app sends `return_to` to
+its own backend. Only the registered backend URL goes in `redirect_uri`.
+The test inspects the redirect and stops before contacting the issuer.
+
+For deployment, use an ordinary link for the full-page navigation, keep
+the issuer and app origins in trusted configuration and preserve the
+session across backend instances. Send `/auth/callback` to the
+[backend handler](use-udibo.md#mount-the-bff) before the Vue history
+fallback. After the browser returns, read the session again to decide
+which page to render.
+
 ## Forward the right session
 
 1. In the browser, `BffClient` sends credentials with the session probe.

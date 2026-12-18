@@ -90,6 +90,9 @@ in, [configure authorization code and consent](host-an-authorization-server.md)
 and register a redirect URI for that client. For a full application with
 login and consent, see the [Hono example](../../examples/hono/app-with-own-auth/README.md).
 
+If Express is the client, [test a Passport.js callback](passport.md)
+with a session and a PKCE challenge.
+
 Use HTTPS and a trusted issuer setting outside this local check. Replace
 the fixture with persistent stores and [test those stores](testing.md)
 before serving traffic.

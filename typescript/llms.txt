@@ -60,6 +60,7 @@
 - [Use Udibo](docs/guides/use-udibo.md): hosted-service configuration values, BFF wiring, server-side PKCE test, troubleshooting
 - [Quickstart](docs/quickstart.md): run and inspect a complete local application
 - [Express authorization server](docs/guides/express.md): test a token endpoint alongside an application body parser
+- [Passport.js OAuth2 callback](docs/guides/passport.md): test state and PKCE in an Express client with a local issuer
 - [NestJS OAuth2 server](docs/guides/nestjs.md): test provider discovery, JWKS and machine tokens with a global prefix
 - [Host authorization for your app](docs/guides/host-an-authorization-server.md): services, endpoints, grants, consent, refresh, and OIDC issuance
 - [Add login](docs/guides/add-login.md): app-owned user/credential storage, sessions, mail, protections, and a CAPTCHA route example

@@ -11,6 +11,9 @@ database, or an email service:
   repository and runs a larger workspace example with its own login pages, an
   authorization server, a BFF, and a protected API.
 
+For service-to-service access, [try a Node.js worker](#call-an-api-from-a-nodejs-worker)
+with client credentials.
+
 If you want Udibo to host sign-in, use
 [the managed-service guide](guides/use-udibo.md). It requires a Udibo account;
 see [udibo.com](https://www.udibo.com/) for how to get one.
@@ -287,6 +290,74 @@ Run its tests from the `typescript/` directory:
 ```sh
 pnpm --filter example-app-with-own-auth test
 ```
+
+## Call an API from a Node.js worker
+
+For a service that calls another service without a signed-in person,
+try client credentials. This Node.js example gives a worker two different
+tokens. The API requires `reports:read` on both requests.
+
+With Node.js 22.18 or later, run `npm install @udibo/oauth2`, save the
+program as `worker.mts` and run `node worker.mts`. The custom fetch
+function routes requests to the API or the test issuer in memory.
+The issuer and API share a token store.
+
+```ts
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { DirectClient } from "@udibo/oauth2/client";
+import { Scope } from "@udibo/oauth2/server";
+import { ResourceServer } from "@udibo/oauth2/server/resource";
+import { createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const reports = "https://api.example/reports";
+const secret = randomUUID();
+const worker = { id: "worker", grants: ["client_credentials"] };
+const fixture = await createMemoryAuthorizationServer({
+  issuer,
+  clients: [{ client: worker, secret }],
+  scopesSupported: ["reports:read", "reports:export"],
+});
+const api = new ResourceServer({
+  services: { tokenService: fixture.services.tokenService },
+});
+
+const client = new DirectClient({
+  clientId: worker.id,
+  clientSecret: secret,
+  issuer,
+  async fetch(input, init) {
+    const request = new Request(input, init);
+    if (request.url !== reports) return fixture.fetch(request);
+    try {
+      const { client } = await api.authenticate(request, new Scope("reports:read"));
+      return Response.json({ caller: client.id });
+    } catch (error) {
+      return api.handleAuthError(error);
+    }
+  },
+});
+
+await client.getClientCredentialsToken({ scope: "reports:export" });
+const denied = await client.fetch(reports);
+assert.equal(denied.status, 403);
+assert.match(denied.headers.get("www-authenticate") ?? "", /insufficient_scope/);
+await client.getClientCredentialsToken({ scope: "reports:read" });
+const answer = await client.fetch(reports);
+assert.equal(answer.status, 200);
+assert.deepEqual(await answer.json(), { caller: "worker" });
+console.log(denied.status, answer.status);
+```
+
+Expect `403 200`. The first token allows exports only. The second allows
+reading reports. `client.fetch` supplies the access token on each request
+and the API returns the authenticated client ID.
+
+Keep the client secret on the worker. In a deployed system, restrict the
+scopes each client can request at the issuer. For an API with a separate
+token store, [choose a token reader](guides/protect-an-api.md). To check
+an issuer's signing keys, [test OpenID Connect discovery](guides/host-an-authorization-server.md#test-oidc-discovery-and-key-rotation-in-nodejs).
 
 ## Start your own application
 
