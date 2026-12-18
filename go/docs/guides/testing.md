@@ -146,6 +146,9 @@ func Example_workerJWT() {
 
 For an API that needs to accept opaque tokens, test
 [introspection](protect-an-api.md#protect-a-route) against the issuer.
+If one issuer sends both formats,
+[check when the API calls introspection](adopt-with-your-current-provider.md#verify-jwt-and-opaque-bearer-tokens-together)
+and verify that a JWT refusal is final.
 Keep access tokens and client secrets out of test output.
 
 ## Move time instead of sleeping
