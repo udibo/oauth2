@@ -13,8 +13,8 @@ Use a fake tenant for local tests and transactional stores for deployment.
 - [Make a protected request](docs/quickstart.md): run a protected API locally without an account
 - [Use Udibo with ASP.NET Core](docs/guides/use-udibo.md): point sign-in and permission checks at a Udibo tenant
 - [Protect an API](docs/guides/protect-an-api.md): accept access tokens and check scopes on each route
-- [Add browser sign-in](docs/guides/add-sign-in.md): sign users in through your backend and keep tokens on the server
-- [Host an authorization server for your app](docs/guides/host-an-authorization-server.md): issue tokens from your own service
+- [Add browser sign-in](docs/guides/add-sign-in.md): test server-side S256 PKCE and keep tokens on the backend
+- [Host an authorization server for your app](docs/guides/host-an-authorization-server.md): check ASP.NET Core discovery and the POST-only token route
 - [Add password login](docs/guides/add-login.md): sign-up, sign-in, verification and reset over your database
 - [Require a second factor](docs/guides/add-mfa.md): TOTP and recovery codes
 - [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in

@@ -22,6 +22,12 @@ for page in [skill, Path("llms.txt"), *Path("docs").rglob("*.md")]:
     for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
         if not link.startswith("https://"):
             assert (page.parent / link.split("#")[0]).is_file(), (page, link)
+# The clean consumer executes the root README. Keep the NuGet example in sync.
+def discovery_example(readme):
+    return re.findall(r"^```csharp\n(.+?)^```$", readme.read_text(), re.M | re.S)[0]
+
+
+assert discovery_example(Path("src/Udibo.OAuth2/README.md")) == discovery_example(Path("README.md"))
 manifest = json.loads(Path("../docs/languages.json").read_text())
 for guide in ["index", *manifest["guides"]]:
     assert f"](docs/{guide}.md)" in Path("llms.txt").read_text(), guide
