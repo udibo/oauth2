@@ -12,6 +12,11 @@ provider that speaks OAuth 2.0 and OpenID Connect.
 
 ## What you need
 
+Already using an OpenID Connect provider? [Record the issuer, callback
+URLs and outstanding sessions](adopt-with-your-current-provider.md#before-you-change-code)
+before you replace the client. Test the new sign-in flow against that
+same issuer.
+
 Register your backend at the provider as a confidential client:
 
 | Value                | Use                                                                                 |
