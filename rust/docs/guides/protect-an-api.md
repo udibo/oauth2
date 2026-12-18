@@ -156,6 +156,99 @@ with `401` and a `WWW-Authenticate` challenge (RFC 6750), and a token
 without the layer's scope with `403 insufficient_scope`. A handler reads the
 accepted token with the `Protected<Api>` extractor.
 
+## Test a JWT issuer and audience offline
+
+A valid signature alone cannot tell you whether this API should accept
+a token. Check the [issuer](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.8)
+and [audience](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.9).
+This test signs one access token for the reports API. Each reader checks
+that same token against the same public keys. Only the expected issuer
+or audience changes.
+
+Run `cargo new api-trust` and put these dependencies in
+`api-trust/Cargo.toml`, replacing the existing `[dependencies]` section.
+
+```toml
+[dependencies]
+udibo-oauth2 = { version = "0.6", features = ["resource"] }
+udibo-oauth2-testing = { version = "0.6", features = ["tenant"] }
+tokio = { version = "1", features = ["macros", "rt"] }
+```
+
+Replace `api-trust/src/main.rs` with this program. `FakeTenant` issues
+the token and serves its keys in memory. The explicit key set URL keeps
+discovery out of the test.
+
+```rust
+use udibo_oauth2::error::ServiceError;
+use udibo_oauth2::resource::{JwksTokenReader, JwtAccessTokenClaims, JwtAccessTokenMapper};
+use udibo_oauth2::services::{TokenReader, async_trait};
+use udibo_oauth2_testing::tenant::{
+    FakeTenant, FakeTenantClient, FakeTenantOptions, FakeTenantTokenRequest, FakeTenantTypes,
+    FakeTenantUser,
+};
+
+struct MapClaims;
+
+#[async_trait]
+impl JwtAccessTokenMapper<FakeTenantTypes> for MapClaims {
+    async fn client(
+        &self,
+        claims: &JwtAccessTokenClaims,
+    ) -> Result<FakeTenantClient, ServiceError> {
+        Ok(FakeTenantClient::new(&claims.client_id))
+    }
+
+    async fn user(
+        &self,
+        _claims: &JwtAccessTokenClaims,
+    ) -> Result<Option<FakeTenantUser>, ServiceError> {
+        Ok(None)
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let issuer = "https://login.example";
+    let reports = "https://reports.example";
+    let tenant = FakeTenant::new(FakeTenantOptions::new(issuer))?;
+    tenant.add_client(FakeTenantClient::new("web").with_jwt_access_tokens(Some(reports.into())))?;
+    tenant.add_user(FakeTenantUser::new("42", "ada"))?;
+    let token = tenant
+        .issue_access_token(FakeTenantTokenRequest::new("web", "42"))
+        .await?;
+
+    for (expected_issuer, audience, accept) in [
+        ("https://other.example", reports, false),
+        (issuer, "https://billing.example", false),
+        (issuer, reports, true),
+    ] {
+        let reader = JwksTokenReader::<FakeTenantTypes, _, _>::new(
+            expected_issuer,
+            [audience],
+            MapClaims,
+            tenant.clone(),
+        )?
+        .with_jwks_uri("https://login.example/api/oauth2/jwks".parse()?);
+        let accepted = reader.get_token(&token).await?.is_some();
+        assert_eq!(accepted, accept);
+        println!("{accepted}");
+    }
+    Ok(())
+}
+```
+
+Run `cargo run` in `api-trust`. The three lines should read `false`,
+`false`, then `true`. The first reader expects a different issuer.
+The second expects a token for billing. The third matches both claims.
+Each mismatch returns `Ok(None)`. A failure to fetch the initial key set
+returns an error instead.
+
+In your app, configure trusted issuers and their keys together. The
+[resource server traits](../extension-points.md) let you map verified
+claims to application records. This test maps only the client. It skips
+user lookup and makes no decision about access to a particular report.
+
 ## Check opaque tokens by introspection
 
 When the issuer hands out opaque access tokens, or you want revocation to

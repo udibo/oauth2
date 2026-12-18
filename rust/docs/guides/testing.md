@@ -106,6 +106,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+The map tests the route's scope check. To test the token reader too,
+[check a JWT against the wrong issuer and audience](protect-an-api.md#test-a-jwt-issuer-and-audience-offline)
+using the same signing keys for each case.
+
 ## Run client code against a real server
 
 `MemoryAuthorizationServer` is the crate's real authorization server over the
