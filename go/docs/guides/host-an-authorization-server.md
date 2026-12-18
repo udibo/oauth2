@@ -238,6 +238,126 @@ Run the [worker test](testing.md#test-a-go-client-credentials-request)
 to verify that a JWT reaches the intended API and that the API rejects
 an opaque token when configured for JWTs alone.
 
+## Test the authorization endpoint of a Gin OAuth2 server
+
+Use [`gin.WrapH`](https://pkg.go.dev/github.com/gin-gonic/gin@v1.12.0#WrapH) to mount the issuer at `GET /authorize`. Put a separate
+bearer handler on the API route. A request to the issuer starts a browser
+redirect. A request to the API must present an access token with the
+right scope.
+
+The example uses a public client, an in-memory token store and one test
+user. The test issuer approves that user automatically. The authorization
+request goes through Gin. The client exchanges the code through the
+issuer's in-process HTTP transport, then presents the token to Gin on
+`GET /notes`. No server listens for network requests.
+
+With Go 1.26, copy the [complete test](../testdata/gin/gin_router_test.go)
+into an empty module, then run
+`go get github.com/udibo/oauth2/go/oauthtest/tenant@v0.19.1 github.com/gin-gonic/gin@v1.12.0`
+and `go test -v -run '^Example_ginAuthorization$' .`.
+The file includes the `appID` type that supplies the registered client ID.
+
+<!-- example: docs/testdata/gin/gin_router_test.go/Example_ginAuthorization -->
+```go
+func Example_ginAuthorization() {
+	const issuer = "https://issuer.example"
+	const callback = "https://app.example/callback"
+	ctx := context.Background()
+	must := func(err error) {
+		if err != nil {
+			panic(err)
+		}
+	}
+	server, err := oauthtest.NewServer(ctx, oauthtest.ServerOptions{
+		Issuer: issuer, Clock: time.Now, Grants: []oauth2.GrantType{oauth2.AuthorizationCodeGrantType},
+		Users:  []oauthtest.UserFixture{{User: tenant.User{ID: "42"}}},
+		Scopes: []string{"notes:read", "notes:write"},
+		Clients: []oauthtest.ClientFixture{{Registration: oauth2.RegisteredClient{
+			Client: appID("web"), Public: true, GrantTypes: []oauth2.GrantType{oauth2.AuthorizationCodeGrantType},
+			RedirectURIs: []string{callback},
+		}}},
+	})
+	must(err)
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
+		Issuer: issuer, ClientID: "web", Clock: time.Now, HTTPClient: server.HTTPClient,
+	})
+	must(err)
+	read, err := oauth2.NewScope("notes:read")
+	must(err)
+	calls := 0
+	notes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, ok := oauth2.RequestToken(r.Context())
+		if !ok || token.Client.ClientID() != "web" {
+			panic("missing accepted client")
+		}
+		calls++
+		w.WriteHeader(http.StatusOK)
+	})
+	protected := oauth2.ScopeRequirement{Required: read}.BearerHandler(server.Tokens, time.Now, notes)
+	defer gin.SetMode(gin.Mode())
+	gin.SetMode(gin.TestMode)
+	app := gin.New()
+	app.GET("/authorize", gin.WrapH(server))
+	app.GET("/notes", gin.WrapH(protected))
+	get := func(req *http.Request) *httptest.ResponseRecorder {
+		result := httptest.NewRecorder()
+		app.ServeHTTP(result, req)
+		return result
+	}
+	fmt.Println(get(httptest.NewRequest(http.MethodGet, issuer+"/notes", nil)).Code)
+	for _, grant := range []string{"notes:write", "notes:read"} {
+		scope, err := oauth2.NewScope(grant)
+		must(err)
+		flow, err := client.Authorize(ctx, callback, scope)
+		must(err)
+		request := httptest.NewRequest(http.MethodGet, flow.URL, nil)
+		if request.URL.Query().Get("code_challenge_method") != "S256" {
+			panic("expected S256")
+		}
+		result := get(request)
+		if result.Code != http.StatusFound {
+			panic("expected authorization redirect")
+		}
+		token, err := flow.Callback(ctx, result.Header().Get("Location"))
+		must(err)
+		req := httptest.NewRequest(http.MethodGet, issuer+"/notes", nil)
+		req.Header.Set("Authorization", "Bearer "+token.AccessToken.Expose())
+		response := get(req)
+		if response.Code == http.StatusForbidden && !strings.Contains(response.Header().Get("WWW-Authenticate"), "insufficient_scope") {
+			panic("missing scope challenge")
+		}
+		fmt.Println(response.Code)
+	}
+	fmt.Println(calls)
+	// Output:
+	// 401
+	// 403
+	// 200
+	// 1
+}
+```
+
+### Check access token scopes at the Gin API
+
+Only the last request should reach the application handler.
+
+| Request to `GET /notes` | Result | What to check |
+| --- | --- | --- |
+| No authorization header | 401 | Send the bearer token to the API. |
+| Token with `notes:write` | 403 | Write access does not imply `notes:read`. Check the exact scope the client requested. |
+| Token with `notes:read` | 200 | The handler can now read the verified client from the request context. |
+
+The fixture keeps opaque access tokens in the same store as the issuer.
+For an API that receives tokens from a separate server, choose a [token
+reader](protect-an-api.md) for the format and issuer you accept.
+
+To serve an application, [mount the
+rest of the server](#mount-the-server) and
+replace automatic approval with your own authentication and consent
+decision. Register the exact callback URL. In a browser app, bind the
+[pending authorization request](add-sign-in.md#test-server-side-pkce-in-go)
+to the browser that started it.
+
 ## Enable more
 
 - **Authorization code** (`AuthorizationCodeGrant`): you supply `Approve`, which signs the user in and asks for consent in your own pages. PKCE is required unless you set `PKCEOptional` for legacy clients.
