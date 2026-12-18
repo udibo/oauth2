@@ -134,13 +134,15 @@ async def test_missing_and_live_records_each_reserve_one_store_attempt() -> None
     assert len(store.attempted) == 1
     assert store.attempted[0] != requested.id
     record = await store.find_active("a@b.co", "signin")
-    assert record is not None and record.attempts == 0
+    assert record is not None
+    assert record.attempts == 0
 
     assert await h.verify(_wrong(h)) is VerifyOtpResult.INVALID
     assert len(store.attempted) == 2
     assert store.attempted[1] == requested.id
     record = await store.find_active("a@b.co", "signin")
-    assert record is not None and record.attempts == 1
+    assert record is not None
+    assert record.attempts == 1
     assert await h.verify(h.code()) is VerifyOtpResult.SUCCESS
 
 
