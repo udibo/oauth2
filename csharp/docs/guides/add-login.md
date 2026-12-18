@@ -36,6 +36,10 @@ its retry interval. After a successful password check, complete required
 [MFA](add-mfa.md) before starting a session. Renew the session identifier
 and record the authentication time.
 
+If this application also [hosts the authorization server](host-an-authorization-server.md),
+use the authenticated subject for the pending browser request. The password
+check identifies the account. Ask separately which scopes the client can use.
+
 ## Keep account IDs stable
 
 When moving an existing account, [upgrade the imported hash](migrate-passwords.md)
