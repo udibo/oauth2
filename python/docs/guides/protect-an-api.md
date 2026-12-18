@@ -207,6 +207,100 @@ async def handle(server: ResourceServer[Client, User], request: Request) -> Resp
     return Response(status=200, body=f"hello {auth.client.id}".encode())
 ```
 
+## Verify JWT access tokens in Starlette
+
+Wrap a [Starlette sub-application](https://github.com/Kludex/starlette/blob/main/docs/routing.md)
+with the resource server before mounting it. Requests under `/api` must
+pass token validation and hold `reports:read` before the handler runs.
+Routes on the parent application outside that mount need their own policy.
+
+With Python 3.12 or later, run `pip install udibo-oauth2 starlette httpx`.
+Save this as `reports.py` and run `python reports.py`. A test tenant issues
+signed JWT access tokens. Its transport answers the reader's discovery
+and key requests. A separate HTTPX transport calls the API in process.
+
+```python
+import asyncio
+
+import httpx
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.responses import JSONResponse
+from starlette.routing import Mount, Route
+
+from udibo.oauth2 import Client, User
+from udibo.oauth2.models import AccessTokenFormat
+from udibo.oauth2.scope import Scope
+from udibo.oauth2.server import (
+    ASGI_CONTEXT_KEY,
+    JwksTokenReader,
+    ResourceServer,
+    ResourceServerServices,
+)
+from udibo.oauth2.testing import (
+    FakeTenantClient,
+    FakeTenantTokenRequest,
+    FakeTenantUser,
+    create_fake_tenant,
+)
+
+
+async def reports(request: Request) -> JSONResponse:
+    context = request.scope[ASGI_CONTEXT_KEY]
+    return JSONResponse({"client": context.client.id})
+
+
+async def check() -> None:
+    audience = "https://reports.example"
+    tenant = await create_fake_tenant(issuer="https://issuer.example")
+    await tenant.add_user(FakeTenantUser(id="42", username="ada"))
+    for name, api in (("web", audience), ("billing", "https://billing.example")):
+        await tenant.add_client(
+            FakeTenantClient(id=name, access_token_format=AccessTokenFormat.JWT, audience=api)
+        )
+    reader = JwksTokenReader[Client, User](
+        issuer=tenant.issuer,
+        audience=audience,
+        get_client=lambda claims: Client(id=str(claims.get("client_id"))),
+        transport=tenant.transport,
+    )
+    server = ResourceServer(services=ResourceServerServices(token_service=reader))
+    routes = Starlette(routes=[Route("/reports", reports)])
+    private = server.asgi_middleware(routes, scope=Scope("reports:read"))
+    app = Starlette(routes=[Mount("/api", app=private)])
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=audience) as http:
+
+        async def read(name: str, scope: str) -> httpx.Response:
+            token = await tenant.issue_access_token(
+                FakeTenantTokenRequest(client_id=name, user_id="42", scope=scope)
+            )
+            return await http.get("/api/reports", headers={"Authorization": f"Bearer {token}"})
+
+        other = await read("billing", "reports:read")
+        assert other.status_code == 401
+        assert "invalid_token" in other.headers["www-authenticate"]
+        denied = await read("web", "reports:export")
+        assert denied.status_code == 403
+        assert "insufficient_scope" in denied.headers["www-authenticate"]
+        answer = await read("web", "reports:read")
+        assert answer.status_code == 200 and answer.json() == {"client": "web"}
+        print(other.status_code, denied.status_code, answer.status_code)
+
+
+asyncio.run(check())
+```
+
+The program prints `401 403 200`. The first token includes the required scope
+but names the billing API as its audience. The second names this API but
+allows only export. Only the third reaches `reports`, which reads the verified
+client from the ASGI scope.
+
+For a live API, configure the trusted issuer and audience independently of
+the incoming token. Remove the fixture transport to let the reader contact
+the issuer over HTTPS. See [JWT verification](#check-jwt-access-tokens)
+for the client and user mapping callbacks.
+
 ## Test it
 
 Build the server over a `TokenReader` of your own in tests, so no issuer is
