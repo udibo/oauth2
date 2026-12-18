@@ -147,6 +147,16 @@ root. With Django use `authorization_server_urls(server, ...)`, and with Flask
 authorization (RFC 8628), password and token exchange (RFC 8693) grants turn
 on the same way.
 
+## Test the framework routes
+
+Run a check in your framework before pointing another application at the server.
+
+- [FastAPI](fastapi.md) checks discovery at the issuer root and uses the
+  advertised token endpoint on a mounted ASGI app.
+- [Django](django.md) serves one token view alongside a form that still
+  needs a CSRF token.
+- [Flask](flask.md) issues and revokes a token on the same blueprint.
+
 ## Turn on OpenID Connect
 
 Give the server signing keys and it issues ID tokens, serves UserInfo and
