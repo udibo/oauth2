@@ -132,6 +132,23 @@ class MachineClientTest {
 test can run the whole code flow: take the `code` from the redirect and
 exchange it with `DirectClient.exchangeAuthorizationCode`.
 
+## Check the token response contract
+
+For a service that reads reports, test these three decisions separately.
+
+1. **Grant.** The issuer grants a read scope and refuses a write scope.
+   Run the [client credentials check](host-an-authorization-server.md#test-client-credentials-in-java).
+2. **Parsing.** A successful response has the required token fields.
+   For a provider extension, try a missing field, a valid value and an
+   unexpected type. The [Spring Boot example](spring-boot.md#check-a-custom-token-response-field)
+   uses synthetic fields so the fixtures contain no credentials.
+3. **Authorization.** The worker can read the report and cannot change
+   it. Assert that the refused request leaves the record unchanged.
+   Check the scope [on the API route](protect-an-api.md#require-a-scope-per-route).
+
+A failure at step two calls for checking the documented response format.
+Granting the worker more permissions cannot repair a parsing error.
+
 ## Control time
 
 Pass a `ManualClock` everywhere a builder takes a `clock`, then call
