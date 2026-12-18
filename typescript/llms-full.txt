@@ -83,12 +83,12 @@ To try sign-in before choosing where to host it, [run a local provider and
 a Hono app from npm](https://www.udibo.com/docs/oauth2/typescript/quickstart#start-from-npm-no-account).
 Then [compare who runs the server and stores the user accounts](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
 
-| Your application needs                      | Start here                                                                                                                |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Udibo to handle sign-in                     | [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md) — requires a Udibo account                                       |
-| Its own login and authorization server      | [Run the quickstart](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md), then [host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md) |
-| An API that accepts access tokens           | [Protect an API](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md)                                                                           |
-| A React application with server-held tokens | [React Router starter](https://github.com/udibo/oauth2/blob/main/typescript/templates/react-router/README.md)                                                                  |
+| Your application needs | Start here |
+| --- | --- |
+| Udibo to handle sign-in | [Use Udibo's identity service](https://www.udibo.com/docs/oauth2/typescript/guides/use-udibo) — requires a Udibo account |
+| Its own login and authorization server | [Run the quickstart](https://www.udibo.com/docs/oauth2/typescript/quickstart), then [host authorization for your app](https://www.udibo.com/docs/oauth2/typescript/guides/host-an-authorization-server) |
+| An API that accepts access tokens | [Protect an API](https://www.udibo.com/docs/oauth2/typescript/guides/protect-an-api) |
+| A React application with server-held tokens | [React Router starter](https://www.udibo.com/docs/oauth2/typescript/templates/react-router) |
 
 [Documentation index](https://github.com/udibo/oauth2/blob/main/typescript/docs/index.md) ·
 [API reference](https://jsr.io/@udibo/oauth2/doc) · [Examples](https://github.com/udibo/oauth2/blob/main/typescript/README.md#examples) ·
@@ -112,10 +112,50 @@ peer dependency of the testing helpers. The `/express/*` adapters need no extra
 dependency: they accept the request and response of Express 4 or 5. Import the
 part you use; there is no root barrel or default export.
 
+## Try a TypeScript OAuth2 server in 20 lines
+
+With Node.js 22.18 or later, save this as `issuer.mts` and run `node issuer.mts`. It registers a worker
+with a temporary secret and submits a client credentials request directly
+to the in-memory server. It runs without opening a port or creating an external account.
+
+```ts
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
+
+const issuer = "https://issuer.example";
+const secret = randomUUID();
+const server = await createMemoryAuthorizationServer({
+  issuer,
+  clients: [{ client: { id: "reports", grants: ["client_credentials"] }, secret }],
+});
+const basic = Buffer.from("reports:" + secret).toString("base64");
+const response = await server.fetch(issuer + "/oauth2/token", {
+  method: "POST",
+  headers: { Authorization: "Basic " + basic },
+  body: new URLSearchParams({ grant_type: "client_credentials" }),
+});
+assert.equal(response.status, 200);
+const token = await response.json();
+assert.equal(token.token_type, "Bearer");
+console.log(response.status, token.token_type);
+```
+
+Expect `200 Bearer`. This token identifies the worker. For a person signing
+in, use authorization code with PKCE and enable OpenID Connect when the
+client needs an ID token. The test stores disappear when the process exits.
+
+| What you need | How to add it |
+| --- | --- |
+| An Express token endpoint | [Mount the handler before body parsers](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/express.md) |
+| An app with sign-in, consent and its own issuer | [Run the Hono example](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth) |
+| A TypeScript OpenID Connect provider | [Configure signing keys, discovery, JWKS and UserInfo](https://www.udibo.com/docs/oauth2/typescript/guides/host-an-authorization-server#turning-on-oidc-issuance) |
+| A client using your existing provider | [Keep your issuer and replace the client integration](https://www.udibo.com/docs/oauth2/typescript/guides/adopt-with-your-current-provider) |
+
 ## Protect an API
 
 This Hono API accepts JWT access tokens from your issuer and requires the
-`profile` scope. The [API protection guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md)
+`profile` scope. The [API protection guide](https://www.udibo.com/docs/oauth2/typescript/guides/protect-an-api)
 covers token introspection and scope checks.
 
 ```ts
@@ -183,7 +223,7 @@ same client:
 5. Later requests carry the cookie; the BFF calls your API with the access
    token and returns the data.
 
-The [BFF guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#how-sign-in-flows) has this flow as a
+The [BFF guide](https://www.udibo.com/docs/oauth2/typescript/guides/use-udibo#how-sign-in-flows) has this flow as a
 sequence diagram.
 
 `DirectClient` is for a process that holds tokens: your backend, a CLI, a native
@@ -194,7 +234,7 @@ and `Response` objects; Hono adapters add routing and middleware.
 
 For app-owned login, `verifyCaptcha` checks a bot-challenge token from a
 `CaptchaProvider` you supply before your route calls `IdentityService`; see the
-[CAPTCHA route example](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md#captcha-at-the-route-boundary).
+[CAPTCHA route example](https://www.udibo.com/docs/oauth2/typescript/guides/add-login#captcha-at-the-route-boundary).
 
 ## Examples
 
@@ -208,15 +248,15 @@ pnpm --filter example-app-with-own-auth start
 ```
 
 Open <http://localhost:8001/> and sign in as `user` / `password`. The
-[quickstart](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md) explains what to try and which files to read.
+[quickstart](https://www.udibo.com/docs/oauth2/typescript/quickstart) explains what to try and which files to read.
 All demo credentials, in-memory stores, and local HTTP settings are for
 development.
 
-| Example                                                                   | Demonstrates                                                    |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [Hono with own auth](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-own-auth/README.md)           | App login, OAuth2 server, BFF, and protected API in one process |
-| [Hono with external auth](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-external-auth/README.md) | Delegated sign-in, token introspection, and a BFF proxy         |
-| [Standalone API](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/api-service/README.md)                     | Bearer-token validation without a frontend                      |
+| Example | Demonstrates |
+| --- | --- |
+| [Hono with own auth](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth) | App login, OAuth2 server, BFF, and protected API in one process |
+| [Hono with external auth](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-external-auth) | Delegated sign-in, token introspection, and a BFF proxy |
+| [Standalone API](https://www.udibo.com/docs/oauth2/typescript/examples/hono/api-service) | Bearer-token validation without a frontend |
 
 ## Package entrypoints
 
@@ -266,10 +306,10 @@ checks a consumer of every entrypoint, and imports each one on Node.
 | `udibo-oauth2` command (`bin`)                                         | Tested                | Not supported                               | Not supported |
 
 The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`),
-rotates them (`oidc rotate`) and runs a [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md)
+rotates them (`oidc rotate`) and runs a [local identity provider](https://www.udibo.com/docs/oauth2/typescript/guides/run-a-local-identity-provider)
 (`idp dev`). Nothing on the library path imports it.
 
-See [stability](https://github.com/udibo/oauth2/blob/main/typescript/docs/stability.md#runtime-support) for the support boundary.
+See [stability](https://www.udibo.com/docs/oauth2/typescript/stability#runtime-support) for the support boundary.
 
 ## Before deploying
 
@@ -288,7 +328,7 @@ sign-in flow.
 
 The package is pre-1.0, so a minor release may contain breaking changes. Each
 release lists them under **⚠ BREAKING CHANGES** in [CHANGELOG.md](https://github.com/udibo/oauth2/blob/main/typescript/CHANGELOG.md).
-The [stability policy](https://github.com/udibo/oauth2/blob/main/typescript/docs/stability.md) says what counts as public API and
+The [stability policy](https://www.udibo.com/docs/oauth2/typescript/stability) says what counts as public API and
 what a patch release preserves.
 
 ## For coding agents
@@ -296,14 +336,14 @@ what a patch release preserves.
 Start with [llms.txt](https://github.com/udibo/oauth2/blob/main/typescript/llms.txt) for the task-to-guide map and integration rules.
 Use [llms-full.txt](https://github.com/udibo/oauth2/blob/main/typescript/llms-full.txt) when a single documentation download is
 useful. It is generated from the same guides developers read. Prefer the
-exported types and [extension reference](https://github.com/udibo/oauth2/blob/main/typescript/docs/extension-points.md) when
+exported types and [extension reference](https://www.udibo.com/docs/oauth2/typescript/extension-points) when
 implementing a custom store or callback.
 
 ## Contributing and security
 
 Run `pnpm check` and `pnpm test` before proposing changes. See
-[CONTRIBUTING.md](https://github.com/udibo/oauth2/blob/main/typescript/CONTRIBUTING.md) for development conventions,
-[SECURITY.md](https://github.com/udibo/oauth2/blob/main/typescript/SECURITY.md) for private vulnerability reports, and
+[CONTRIBUTING.md](https://www.udibo.com/docs/oauth2/typescript/contributing) for development conventions,
+[SECURITY.md](https://www.udibo.com/docs/oauth2/typescript/security) for private vulnerability reports, and
 [CHANGELOG.md](https://github.com/udibo/oauth2/blob/main/typescript/CHANGELOG.md) for release history.
 
 ---
@@ -326,6 +366,10 @@ You need a Udibo account; see [udibo.com](https://www.udibo.com/) for how to get
 one. If you already have an account, start with
 [the integration guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md).
 
+To verify the client without an account,
+[test server-side PKCE](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#test-server-side-pkce-in-typescript)
+against a local fixture.
+
 Then read [API protection](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md) and
 [environment configuration](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md).
 
@@ -338,6 +382,15 @@ provides OAuth2 protocol handling and optional identity flows.
 2. [Configure your authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md).
 3. [Add login over your database](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md).
 4. [Prepare the application for deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md).
+
+[Try a 20-line issuer check](https://github.com/udibo/oauth2/blob/main/typescript/README.md#try-a-typescript-oauth2-server-in-20-lines)
+before choosing storage. For an HTTP endpoint, see the
+[Express token route](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/express.md),
+[NestJS issuer and discovery check](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nestjs.md) or
+[Hono sign-in example](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-own-auth/README.md).
+
+For a separate API, [validate JWT access tokens in Fastify](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/fastify.md)
+and check how audience and scope affect the response.
 
 Add only the features your application needs:
 
@@ -604,6 +657,70 @@ requires server-side authorization.
 The BFF's local logout ends the application session and attempts upstream token
 revocation. Ending the identity provider's SSO session is a separate operation;
 configure and verify that behavior for your application if you need it.
+
+## Test server-side PKCE in TypeScript
+
+`DirectClient` from `@udibo/oauth2/client` supports the authorization
+code flow with [S256 PKCE](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2)
+on a Node.js server. Its `login` method stores a verifier and sends a
+challenge in the browser URL. `handleAuthorizationCallback` takes the
+pending record once and exchanges the code with the verifier.
+
+Test the client before setting up a browser session. The
+[fake tenant](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md#an-app-built-on-a-udibo-identity-tenant) handles
+discovery and both redirects in memory. This example registers a public
+client to isolate the PKCE check. A confidential backend also authenticates
+the client.
+
+With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.125.0`.
+Save the following as `pkce.mts` and run `node pkce.mts`.
+
+```ts
+import assert from "node:assert/strict";
+import {
+  DirectClient,
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+} from "@udibo/oauth2/client";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://issuer.example";
+const callback = "https://app.example/callback";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "web", redirectUris: [callback] });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
+
+const pending = new MemoryAuthRequestStorage();
+const client = new DirectClient({
+  issuer,
+  clientId: "web",
+  redirectUri: callback,
+  authRequestStorage: pending,
+  refreshTokenStorage: new MemoryRefreshTokenStorage(),
+  fetch: (input, init) => tenant.fetch(new Request(input, init)),
+});
+const login = await client.login({ scope: "openid" });
+const query = new URL(login.url).searchParams;
+assert.equal(query.get("code_challenge_method"), "S256");
+assert.equal(query.get("code_challenge")?.length, 43);
+assert.equal(query.has("code_verifier"), false);
+assert.ok(pending.get(login.state));
+
+const redirect = await tenant.fetch(new Request(login.url));
+const location = redirect.headers.get("location");
+assert.ok(location);
+const result = await client.handleAuthorizationCallback(new URL(location).searchParams);
+assert.ok(result.tokens.idToken);
+assert.equal(pending.get(login.state), null);
+console.log("S256 exchange complete");
+```
+
+Expect `S256 exchange complete`. The test checks that the verifier stays
+out of the URL and the pending record disappears after the callback.
+In a real app, bind the pending state to the initiating browser. Handle
+the query only on your registered callback route and keep it out of
+the logs. Use a separate token store for each session.
 
 ## Test the integration
 
@@ -947,6 +1064,232 @@ local HTTP settings. Follow the
 [deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) and
 [checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md); the demo is not a production
 configuration.
+
+---
+
+<!-- llms-full:source=docs/guides/express.md -->
+
+# Run an OAuth2 authorization server in Express
+
+Mount the token handler before `express.urlencoded()`. OAuth clients send
+a form body, and the handler needs the original request stream to validate
+its parameters. Your other routes can still use [Express body parsing](https://expressjs.com/en/5x/api/express/#expressurlencoded).
+
+## Test the Express token endpoint
+
+Use Node.js 22.18 or later. Install Express and the OAuth2 package.
+
+```sh
+npm install express@5 @udibo/oauth2
+```
+
+Save the following as `check.mts` and run `node check.mts`. The listener
+uses a free loopback port. A temporary worker requests an access token,
+then the same server checks an ordinary form through Express's parser.
+
+```ts
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import express from "express";
+import { ExpressAuthorizationServer } from "@udibo/oauth2/express/authorization-server";
+import { ClientCredentialsGrant } from "@udibo/oauth2/server/authorization";
+import { createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
+
+const secret = randomUUID();
+const { services } = await createMemoryAuthorizationServer({
+  clients: [{ client: { id: "reports", grants: ["client_credentials"] }, secret }],
+});
+const app = express();
+const listener = app.listen(0, "127.0.0.1");
+try {
+  await once(listener, "listening");
+  const address = listener.address();
+  assert(address && typeof address === "object");
+  const issuer = "http://127.0.0.1:" + address.port;
+  const tokenEndpoint = issuer + "/oauth2/token";
+  const server = new ExpressAuthorizationServer({
+    issuer,
+    tokenEndpoint,
+    services,
+    grants: { clientCredentials: new ClientCredentialsGrant() },
+  });
+
+  app.post("/oauth2/token", server.tokenHandler());
+  app.use(express.urlencoded({ extended: false }));
+  app.post("/search", (req, res) => {
+    res.sendStatus(req.body.query === "invoices" ? 200 : 400);
+  });
+
+  const basic = Buffer.from("reports:" + secret).toString("base64");
+  const token = await fetch(tokenEndpoint, {
+    method: "POST",
+    headers: { Authorization: "Basic " + basic },
+    body: new URLSearchParams({ grant_type: "client_credentials" }),
+  });
+  assert.equal(token.status, 200);
+  assert.equal((await token.json()).token_type, "Bearer");
+  const form = await fetch(issuer + "/search", {
+    method: "POST",
+    body: new URLSearchParams({ query: "invoices" }),
+  });
+  assert.equal(form.status, 200);
+  await form.body?.cancel();
+  console.log(token.status, form.status);
+} finally {
+  listener.close();
+}
+```
+
+The check prints `200 200`. Only the token endpoint reads a form directly.
+The second request proves that the rest of the app still gets a parsed body.
+
+## Diagnose a failed exchange
+
+- **404**. Check that the incoming method is POST and that a router prefix
+  has not moved `/oauth2/token`. Advertise the exact public URL.
+- **Missing form fields**. Check the order of middleware on both the app
+  and its parent router. Global body parsing can consume the stream before
+  the OAuth handler runs.
+- **`invalid_client`**. Check the registered client ID, authentication
+  method and secret. Keep the secret on the server and out of logs.
+
+## Add browser sign-in
+
+A machine token has no signed-in user. To issue tokens after a person signs
+in, [configure authorization code and consent](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md)
+and register a redirect URI for that client. For a full application with
+login and consent, see the [Hono example](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-own-auth/README.md).
+
+Use HTTPS and a trusted issuer setting outside this local check. Replace
+the fixture with persistent stores and [test those stores](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md)
+before serving traffic.
+
+---
+
+<!-- llms-full:source=docs/guides/nestjs.md -->
+
+# Run an OAuth2 server in NestJS
+
+Use the NestJS Express platform to mount the OAuth2 routes before
+`app.listen()`. Clients can then discover the issuer, read its public
+signing keys and request a machine token. A
+[global prefix](https://docs.nestjs.com/faq/global-prefix) such as `api`
+applies to controller routes. It leaves this
+[global middleware](https://docs.nestjs.com/middleware) at the root.
+
+## Test discovery, keys and the token endpoint
+
+Use Node.js 22.18 or later and NestJS 11. The example uses the default
+Express adapter and an empty dynamic module so it runs without a decorator
+compiler.
+
+```sh
+npm install @udibo/oauth2 @nestjs/common@11 @nestjs/core@11 @nestjs/platform-express@11 reflect-metadata rxjs
+```
+
+Save the program as `check.mts` and run `node check.mts`. It sends requests
+only to an ephemeral loopback listener. The static issuer
+`https://login.example` represents the public origin a reverse proxy would
+expose. The assertions check what a client would learn from the discovery
+document.
+
+```ts
+import "reflect-metadata";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { NestFactory } from "@nestjs/core";
+import { ExpressAuthorizationServer } from "@udibo/oauth2/express/authorization-server";
+import {
+  AuthorizationCodeGrant,
+  ClientCredentialsGrant,
+  generateSigningKey,
+  StaticSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+import { createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const secret = randomUUID();
+const { services } = await createMemoryAuthorizationServer({
+  clients: [{ client: { id: "reports", grants: ["client_credentials"] }, secret }],
+});
+const server = new ExpressAuthorizationServer({
+  issuer,
+  services,
+  grants: {
+    authorizationCode: new AuthorizationCodeGrant(),
+    clientCredentials: new ClientCredentialsGrant(),
+  },
+  scopesSupported: ["openid"],
+  signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
+});
+
+const app = await NestFactory.create(
+  { module: class AppModule {} },
+  { logger: false },
+);
+try {
+  app.setGlobalPrefix("api");
+  app.use(server.routes({ authenticateUser: async () => null }));
+  await app.listen(0, "127.0.0.1");
+  const local = await app.getUrl();
+  const prefixed = await fetch(local + "/api/.well-known/openid-configuration");
+  assert.equal(prefixed.status, 404);
+  await prefixed.body?.cancel();
+  const discovery = await fetch(local + "/.well-known/openid-configuration");
+  assert.equal(discovery.status, 200);
+  const metadata = await discovery.json();
+  assert.equal(metadata.issuer, issuer);
+  assert.equal(metadata.token_endpoint, issuer + "/token");
+  assert.equal(metadata.jwks_uri, issuer + "/jwks");
+  const keys = await fetch(local + "/jwks");
+  assert.equal(keys.status, 200);
+  const published = (await keys.json()).keys;
+  assert.equal(published.length, 1);
+  assert.equal(published[0].alg, "ES256");
+  assert.equal("d" in published[0], false);
+
+  const basic = Buffer.from("reports:" + secret).toString("base64");
+  const token = await fetch(local + "/token", {
+    method: "POST",
+    headers: { Authorization: "Basic " + basic },
+    body: new URLSearchParams({ grant_type: "client_credentials" }),
+  });
+  assert.equal(token.status, 200);
+  assert.equal((await token.json()).token_type, "Bearer");
+  console.log(prefixed.status, discovery.status, keys.status, token.status);
+} finally {
+  await app.close();
+}
+```
+
+The program prints `404 200 200 200`. Nest has no provider at
+`/api/.well-known/openid-configuration`. The root discovery URL answers,
+`/jwks` returns a public ES256 key and `/token` issues a bearer token for
+the reporting service.
+
+## Diagnose failures in your application
+
+- **Discovery returns 404 at the root.** Check the middleware mount and
+  `signingKeys`. The provider serves OpenID Connect discovery and JWKS only
+  with signing keys configured.
+- **The token request loses form fields.** Register the OAuth2 middleware
+  before `app.init()` or `app.listen()` installs the default parsers. If
+  your application registers its own parser, check its
+  [position relative to the token handler](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/express.md).
+- **Discovery advertises a private host.** Configure the issuer with the
+  public HTTPS origin. Match each advertised URL to the route your proxy
+  exposes. A Nest controller prefix alone cannot move these endpoints.
+
+## Add interactive sign-in
+
+The machine request authenticates the client. It establishes no user
+session. Here `authenticateUser` always returns `null`, so a browser cannot
+sign in. For an OpenID Connect provider, register the browser client's
+redirect URI, connect authentication and consent to your own session, and
+configure [ID token claims and persistent signing keys](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#turning-on-oidc-issuance).
+Replace the in-memory services with
+[tested persistent stores](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md) before accepting real users.
 
 ---
 
@@ -5004,6 +5347,127 @@ runs both topologies side by side: in-process `/api/*` and proxied
 
 ---
 
+<!-- llms-full:source=docs/guides/fastify.md -->
+
+# Validate JWT access tokens in Fastify
+
+A Fastify API can verify JWT access tokens against an issuer's public
+keys with `JwksTokenReader`. Set the expected issuer and audience on the
+reader. Then check the scope for the particular route with
+`ResourceServer.authenticate()`. A signed token for another API must fail
+even if it carries the right scope.
+
+## Test a protected GET route
+
+Use Node.js 22.18 or later and Fastify 5.
+
+```sh
+npm install fastify@5 @udibo/oauth2
+```
+
+Save this as `check.mts` and run `node check.mts`. A local test tenant signs
+three access tokens. It answers discovery and key requests in memory.
+[Fastify injection](https://fastify.dev/docs/latest/Guides/Testing/) exercises
+the route without opening a port.
+
+```ts
+import assert from "node:assert/strict";
+import Fastify from "fastify";
+import { Scope } from "@udibo/oauth2/server";
+import { JwksTokenReader, ResourceServer } from "@udibo/oauth2/server/resource";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const audience = "https://reports.example";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addUser({ id: "42", username: "ada" });
+await tenant.addClient({ id: "web", accessTokenFormat: "jwt", audience });
+await tenant.addClient({
+  id: "other",
+  accessTokenFormat: "jwt",
+  audience: "https://billing.example",
+});
+
+const tokenService = new JwksTokenReader({
+  issuer,
+  audience,
+  fetch: (input, init) => tenant.fetch(new Request(input, init)),
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) => (claims.sub ? { id: claims.sub } : undefined),
+});
+const server = new ResourceServer({ services: { tokenService } });
+const app = Fastify();
+app.get("/reports", async (request, reply) => {
+  const headers = new Headers();
+  if (request.headers.authorization) {
+    headers.set("Authorization", request.headers.authorization);
+  }
+  const input = new Request(audience + "/reports", { headers });
+  try {
+    const scope = new Scope("reports:read");
+    const { client } = await server.authenticate(input, scope);
+    return { clientId: client.id };
+  } catch (error) {
+    return reply.send(server.handleAuthError(error));
+  }
+});
+
+async function read(clientId: string, scope: string) {
+  const token = await tenant.issueAccessToken({ clientId, userId: "42", scope });
+  return app.inject({
+    url: "/reports",
+    headers: { authorization: "Bearer " + token },
+  });
+}
+
+try {
+  const wrongApi = await read("other", "reports:read");
+  assert.equal(wrongApi.statusCode, 401);
+  assert.match(String(wrongApi.headers["www-authenticate"]), /invalid_token/);
+  const wrongScope = await read("web", "reports:export");
+  assert.equal(wrongScope.statusCode, 403);
+  assert.match(String(wrongScope.headers["www-authenticate"]), /insufficient_scope/);
+  const ok = await read("web", "reports:read");
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.json().clientId, "web");
+  console.log(wrongApi.statusCode, wrongScope.statusCode, ok.statusCode);
+} finally {
+  await app.close();
+}
+```
+
+## Read the results
+
+The program prints `401 403 200`. All three tokens come from the same
+issuer. The audience and the granted scope determine the outcome.
+
+| Token | Result | What to check |
+| --- | --- | --- |
+| Billing API audience, read scope | 401 `invalid_token` | Request a token for the reports API. |
+| Reports API audience, export scope | 403 `insufficient_scope` | Request a grant that includes `reports:read`. |
+| Reports API audience, read scope | 200 | The route identifies the calling client as `web`. |
+
+The error path passes the complete Web `Response` to
+[Fastify's reply](https://fastify.dev/docs/latest/Reference/Reply/).
+That preserves both the status and the `WWW-Authenticate` challenge so
+the client can distinguish an invalid token from a missing permission.
+
+## Connect a real issuer
+
+Keep one reader per trusted issuer configuration so requests share its key
+cache. Set your API identifier as the audience, remove the test `fetch`
+override and let the reader discover the public keys over HTTPS. If your
+app also [hosts an authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md),
+configure its JWT access token audience to match.
+
+This route accepts bearer tokens in the authorization header on a fixed
+GET path. For other request methods or sender-constrained tokens, preserve
+the original method, public URL and relevant headers when constructing the
+Web request. See [DPoP validation](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens)
+and [JWT type, audience and key checks](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#strategy-2-local-jwt-validation-against-the-jwks-endpoint).
+
+---
+
 <!-- llms-full:source=docs/guides/react.md -->
 
 # Use authentication in React
@@ -5472,6 +5936,10 @@ application traffic. For a protocol integration test, inject fetch through the
 client/reader constructor or run the
 [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md).
 
+For an API, [choose how to validate access tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md).
+Then [test the audience and scope checks in Fastify](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/fastify.md) or
+[check expiry with a shared clock](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md#control-time).
+
 | Helper                                                            | Purpose                                                               |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `createMemoryAuthorizationServer` from `/testing`                 | Run the real protocol implementation with isolated in-memory services |
@@ -5568,6 +6036,10 @@ does not need the browser flow. Introspection answers a confidential client, one
 registered with a `secret`, only about the tokens issued to it; any other caller
 gets `active: false`, as from a tenant.
 
+Before testing sign-in against a real tenant,
+[register your application and its exact callback URL](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#what-you-need).
+Use separate credentials for development and production.
+
 The fake also answers the two APIs an app calls with the signed-in person's own
 token:
 
@@ -5658,18 +6130,46 @@ Everything in the package that reads the current time takes a `clock` option:
 the authorization and resource servers, grants, token services, token readers,
 `DirectClient`, the identity services, `HonoBff` and its stores, and the
 in-memory services in `@udibo/oauth2/testing`. It defaults to the real clock.
-In a test, pass one `ManualClock` to all of them and advance it to cross an
-expiry without waiting or faking global timers:
+Pass one `ManualClock` to the issuer and API to test access token validation
+on either side of expiry. With Node.js 22.18 or later, install
+`@udibo/oauth2`, save the program as `expiry.mts` and run `node expiry.mts`.
+The test uses the in-memory issuer's token store. No requests leave the process.
 
 ```ts
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { InvalidTokenError } from "@udibo/oauth2/server";
+import { ResourceServer } from "@udibo/oauth2/server/resource";
 import { ManualClock, createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
 
 const clock = new ManualClock(Date.UTC(2030, 0, 1));
 const oauth = await createMemoryAuthorizationServer({ clock });
-// …issue a token…
-clock.advance(60 * 60 * 1000);
-// …the token is now expired for every part that shares the clock…
+const secret = randomUUID();
+await oauth.addClient({ id: "app", grants: ["client_credentials"] }, secret);
+const issued = await oauth.fetch("http://localhost/oauth2/token", {
+  method: "POST",
+  headers: { authorization: "Basic " + btoa("app:" + secret) },
+  body: new URLSearchParams({ grant_type: "client_credentials" }),
+});
+assert.equal(issued.status, 200);
+const token = await issued.json();
+assert.ok(token.expires_in > 0);
+
+const api = new ResourceServer({ clock, services: oauth.services });
+const input = new Request("https://api.example/reports", {
+  headers: { authorization: "Bearer " + token.access_token },
+});
+clock.advance(token.expires_in * 1000 - 1);
+assert.equal((await api.authenticate(input)).client.id, "app");
+clock.advance(2);
+await assert.rejects(api.authenticate(input), InvalidTokenError);
+console.log("Expired token rejected");
 ```
+
+The program prints `Expired token rejected`. The API accepts the token one
+millisecond before expiry. Two milliseconds later, the same request fails
+with `InvalidTokenError`. The fixture returns its lifetime in seconds, while
+`advance()` takes milliseconds.
 
 `createMemoryAuthorizationServer` and `createFakeTenant` pass their `clock` to
 every service, grant and server they build. When you build the parts yourself,

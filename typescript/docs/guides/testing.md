@@ -14,6 +14,10 @@ application traffic. For a protocol integration test, inject fetch through the
 client/reader constructor or run the
 [local identity provider](run-a-local-identity-provider.md).
 
+For an API, [choose how to validate access tokens](protect-an-api.md).
+Then [test the audience and scope checks in Fastify](fastify.md) or
+[check expiry with a shared clock](#control-time).
+
 | Helper                                                            | Purpose                                                               |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `createMemoryAuthorizationServer` from `/testing`                 | Run the real protocol implementation with isolated in-memory services |
@@ -110,6 +114,10 @@ does not need the browser flow. Introspection answers a confidential client, one
 registered with a `secret`, only about the tokens issued to it; any other caller
 gets `active: false`, as from a tenant.
 
+Before testing sign-in against a real tenant,
+[register your application and its exact callback URL](use-udibo.md#what-you-need).
+Use separate credentials for development and production.
+
 The fake also answers the two APIs an app calls with the signed-in person's own
 token:
 
@@ -200,18 +208,46 @@ Everything in the package that reads the current time takes a `clock` option:
 the authorization and resource servers, grants, token services, token readers,
 `DirectClient`, the identity services, `HonoBff` and its stores, and the
 in-memory services in `@udibo/oauth2/testing`. It defaults to the real clock.
-In a test, pass one `ManualClock` to all of them and advance it to cross an
-expiry without waiting or faking global timers:
+Pass one `ManualClock` to the issuer and API to test access token validation
+on either side of expiry. With Node.js 22.18 or later, install
+`@udibo/oauth2`, save the program as `expiry.mts` and run `node expiry.mts`.
+The test uses the in-memory issuer's token store. No requests leave the process.
 
 ```ts
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { InvalidTokenError } from "@udibo/oauth2/server";
+import { ResourceServer } from "@udibo/oauth2/server/resource";
 import { ManualClock, createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
 
 const clock = new ManualClock(Date.UTC(2030, 0, 1));
 const oauth = await createMemoryAuthorizationServer({ clock });
-// …issue a token…
-clock.advance(60 * 60 * 1000);
-// …the token is now expired for every part that shares the clock…
+const secret = randomUUID();
+await oauth.addClient({ id: "app", grants: ["client_credentials"] }, secret);
+const issued = await oauth.fetch("http://localhost/oauth2/token", {
+  method: "POST",
+  headers: { authorization: "Basic " + btoa("app:" + secret) },
+  body: new URLSearchParams({ grant_type: "client_credentials" }),
+});
+assert.equal(issued.status, 200);
+const token = await issued.json();
+assert.ok(token.expires_in > 0);
+
+const api = new ResourceServer({ clock, services: oauth.services });
+const input = new Request("https://api.example/reports", {
+  headers: { authorization: "Bearer " + token.access_token },
+});
+clock.advance(token.expires_in * 1000 - 1);
+assert.equal((await api.authenticate(input)).client.id, "app");
+clock.advance(2);
+await assert.rejects(api.authenticate(input), InvalidTokenError);
+console.log("Expired token rejected");
 ```
+
+The program prints `Expired token rejected`. The API accepts the token one
+millisecond before expiry. Two milliseconds later, the same request fails
+with `InvalidTokenError`. The fixture returns its lifetime in seconds, while
+`advance()` takes milliseconds.
 
 `createMemoryAuthorizationServer` and `createFakeTenant` pass their `clock` to
 every service, grant and server they build. When you build the parts yourself,
