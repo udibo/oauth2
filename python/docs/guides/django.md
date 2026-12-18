@@ -6,7 +6,8 @@ for ordinary forms. A service calling the token endpoint authenticates
 with its client registration.
 
 For the receiving API, [check bearer scopes on a Django REST Framework
-view](django-rest-framework.md).
+view](django-rest-framework.md). If another provider signs users in,
+[test the callback in Django](#test-sign-in-through-django).
 
 ## Test a token request with CSRF checks enabled
 
@@ -102,3 +103,96 @@ own sign-in callback. [Host an authorization server](host-an-authorization-serve
 covers the callback, client records and grants. Run the [store contracts](testing.md)
 before replacing the in-memory services. Close the shared runner only
 when the process has finished using it.
+
+## Test sign-in through Django
+
+Use `bff_urls` to let a Django application act as an OpenID Connect
+client. The backend for frontend (BFF) starts authorization, receives
+the callback and keeps tokens on the server. A browser gets a session
+cookie.
+
+Using the Django packages above, save this separate program as
+`redirect.py` and run `python redirect.py`. The Django test client
+keeps cookies between requests. Only the request to the test provider
+bypasses Django. It goes directly to the in-memory issuer.
+
+```python
+import asyncio
+import json
+from secrets import token_urlsafe
+from urllib.parse import urlsplit
+
+import django
+from django.conf import settings
+from django.test import AsyncClient
+from django.urls import URLPattern
+
+from udibo.oauth2.bff import Bff, MemoryAuthRequestStorageFactory, MemorySessionStore
+from udibo.oauth2.client import DirectClient
+from udibo.oauth2.django import bff_urls
+from udibo.oauth2.http import Request
+from udibo.oauth2.testing import FakeTenantClient, FakeTenantUser, create_fake_tenant
+
+settings.configure(
+    ROOT_URLCONF=__name__,
+    ALLOWED_HOSTS=["testserver"],
+    SECRET_KEY=token_urlsafe(32),
+)
+django.setup()
+urlpatterns: list[URLPattern] = []
+
+
+async def main() -> None:
+    tenant = await create_fake_tenant(issuer="https://login.example")
+    callback = "https://testserver/auth/callback"
+    secret = token_urlsafe(32)
+    await tenant.add_client(FakeTenantClient(id="web", redirect_uris=(callback,), secret=secret))
+    await tenant.add_user(FakeTenantUser(id="42", username="ada"))
+    tenant.sign_in_as("42")
+    async with DirectClient(
+        issuer=tenant.issuer,
+        client_id="web",
+        client_secret=secret,
+        redirect_uri=callback,
+        transport=tenant.transport,
+    ) as client:
+        bff = Bff(
+            client=client,
+            auth_request_storage=MemoryAuthRequestStorageFactory(),
+            session_store=MemorySessionStore(),
+            scope="openid",
+        )
+        urlpatterns.extend(bff_urls(bff))
+        browser = AsyncClient()
+        login = await browser.get("/auth/login?return_to=/notes", secure=True)
+        assert login.status_code == 302
+        redirect = await tenant.handle(Request(method="GET", url=login["Location"]))
+        location = redirect.header("location")
+        assert location is not None
+        returned = urlsplit(location)
+        assert returned._replace(query="").geturl() == callback
+        response = await browser.get(location, secure=True)
+        assert response.status_code == 302 and response["Location"] == "/notes"
+        denied = await browser.get("/auth/session", secure=True)
+        assert denied.status_code == 403
+        current = await browser.get("/auth/session", secure=True, headers={"X-CSRF": "1"})
+        assert current.status_code == 200
+        account = json.loads(current.content)
+        assert account["isAuthenticated"] is True and account["user"]["sub"] == "42"
+        print(response["Location"], denied.status_code, current.status_code)
+
+
+asyncio.run(main())
+```
+
+Expect `/notes 403 200`. The callback redirects to the requested
+application page. The test checks the destination without following
+the redirect. Once the session cookie exists, a read of
+`/auth/session` without the BFF's CSRF header gets 403. With the
+header, the response identifies the signed-in user.
+
+This test verifies a BFF session. It does not authenticate Django's
+`request.user` or grant access to any API route. Keep Django's CSRF
+middleware for your forms. In a multi-worker deployment,
+[share the session and pending request stores](add-sign-in.md#mount-the-bff)
+so the callback can land on another worker.
