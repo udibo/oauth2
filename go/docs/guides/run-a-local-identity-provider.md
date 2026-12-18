@@ -4,6 +4,11 @@
 
 > **Development and CI only.** State is lost on exit, seeded passwords are plain text, and the `/__admin/` endpoints mint tokens for any seeded user. Never point a production app at it.
 
+If the issuer runs inside your Go application,
+[check its routes with Chi](#mount-an-oauth2-server-in-chi) or
+[test discovery in memory](#check-openid-connect-discovery-from-go).
+Neither example needs the CLI.
+
 ## Install and start it
 
 ```sh
@@ -27,6 +32,11 @@ Give `oauth2.DirectClientOptions` the provider's issuer and client, as in [Sign 
 
 The issuer is fixed at startup, never taken from a request's `Host`. If your app reaches the provider under another name, such as a container's service name, pass that URL with `--issuer`.
 
+Before switching back to an existing provider,
+[record the client registration, callback and requested scopes](adopt-with-your-current-provider.md#before-you-change-code).
+Use separate credentials for each environment. When using Udibo Identity,
+[register the development client in your tenant](use-udibo.md#what-you-need).
+
 ## Configure users and clients
 
 `--config idp.json` seeds your own users, clients, scopes and settings. The file format is shared with the TypeScript package's and the Rust crate's `idp dev`, so one file serves all three, and an unknown field is an error. The TypeScript [local identity provider guide](../../../typescript/docs/guides/run-a-local-identity-provider.md) documents every field, the admin endpoints (`reset`, `session`, `tokens`, `state`) and CI recipes. All of it applies here.
@@ -43,6 +53,10 @@ The signing key comes from `IDP_SIGNING_KEY`, then the config's `signingKey`. Ot
 ## In tests
 
 For Go tests, an in-process server is usually simpler than a port: `oauthtest.NewServer` runs the same authorization server with no process to manage. See [Test your integration](testing.md). Use `idp dev` when a browser, another process or another language needs a provider.
+
+The [Go quickstart](../quickstart.md) includes two examples you can run
+without a listener. One exchanges an authorization code. The other
+checks that an access token meant for another API fails validation.
 
 The OpenID Foundation's Basic, Config and RP-Initiated Logout plans run against the CLI provider in CI (`conformance/oidf/run.sh <dir> default go`).
 
@@ -96,3 +110,79 @@ signing keys securely and plan rotation so clients can verify tokens
 issued before a restart. If you see a 404 for OpenID discovery, check
 that you configured signing keys and mounted the correct
 [authorization server routes](host-an-authorization-server.md).
+
+## Mount an OAuth2 server in Chi
+
+Keep OAuth metadata at `/.well-known/oauth-authorization-server` for an
+issuer at the origin. To put the token endpoint at `/oauth/token`, set
+that path in `AuthorizationServerOptions.Endpoints` and mount the handler
+at `/oauth`. [Chi's Mount](https://pkg.go.dev/github.com/go-chi/chi/v5@v5.5.0#Mux.Mount)
+passes the original request path to the handler. Stripping the prefix
+would turn a request for `/oauth/token` into an unknown route.
+
+Run `go test ./docs -run '^Example_chiIssuer$' -v` in the repository's
+`go/` directory. The [test file](../chi_example_test.go) uses Chi v5
+and an empty client registry. It checks routing without issuing tokens.
+The issuer uses the client credentials grant and serves OAuth metadata.
+The OpenID discovery example above uses a separate issuer with signing keys.
+
+<!-- example: docs/chi_example_test.go/Example_chiIssuer -->
+```go
+func Example_chiIssuer() {
+	const origin = "https://issuer.example"
+	clients, err := oauthtest.NewDirectory(context.Background(), nil, nil, identity.PasswordHasher{})
+	if err != nil {
+		panic(err)
+	}
+	tokens, err := oauth2.NewMemoryTokenStore(time.Now, clients.ModelLookup())
+	if err != nil {
+		panic(err)
+	}
+	endpoints := map[oauth2.ServerEndpoint]string{}
+	for _, endpoint := range oauth2.ServerEndpoints() {
+		if endpoint != oauth2.EndpointMetadata {
+			endpoints[endpoint] = "/oauth" + string(endpoint)
+		}
+	}
+	issuer, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{
+		Issuer: origin, Endpoints: endpoints,
+		Services:          oauth2.ServerServices{Clock: time.Now, Clients: clients, Tokens: tokens},
+		ClientCredentials: &oauth2.ClientCredentialsGrant{},
+	})
+	if err != nil {
+		panic(err)
+	}
+	router := chi.NewRouter()
+	router.Handle(string(oauth2.EndpointMetadata), issuer)
+	router.Mount("/oauth", issuer)
+	get := func(url string) *httptest.ResponseRecorder {
+		result := httptest.NewRecorder()
+		router.ServeHTTP(result, httptest.NewRequest(http.MethodGet, url, nil))
+		return result
+	}
+	discovery := get(origin + "/.well-known/oauth-authorization-server")
+	var metadata struct {
+		TokenEndpoint string `json:"token_endpoint"`
+	}
+	if err := json.NewDecoder(discovery.Body).Decode(&metadata); err != nil {
+		panic(err)
+	}
+	fmt.Println(discovery.Code, metadata.TokenEndpoint)
+	token := get(metadata.TokenEndpoint)
+	fmt.Println(token.Code, token.Header().Get("Allow"))
+	fmt.Println(get(origin + "/token").Code)
+	// Output:
+	// 200 https://issuer.example/oauth/token
+	// 405 POST
+	// 404
+}
+```
+
+The first request uses the
+[RFC 8414 metadata URL](https://www.rfc-editor.org/rfc/rfc8414.html#section-3.1).
+The test then follows the advertised URL with GET. A 405 with
+`Allow: POST` shows that the request reached the token handler.
+The old path at `/token` returns 404. If the advertised URL also
+returns 404, compare the configured endpoint paths with the prefix
+Chi forwards. To make a real POST, [register a service client and
+request a token](host-an-authorization-server.md#register-clients).

@@ -11,9 +11,19 @@ An API checks each request's access token, then reads the verified client, user 
 | Either | `oauth2.CombinedTokenReader` |
 | Issued by an authorization server in the same process | The server's `TokenStore` |
 
-Introspection costs a request to the issuer per API call but sees revocation at once. Local JWT verification costs nothing per call, and a revoked token works until it expires.
+Introspection asks the issuer whether a token is active. Local JWT
+verification checks the signature and claims on each request. It can reuse
+cached public keys, but fetching or refreshing those keys can require a
+network call. A revoked token can still pass local verification until expiry.
+
+If you are keeping an existing issuer,
+[check its access token format](adopt-with-your-current-provider.md#an-api-that-checks-access-tokens)
+before replacing your middleware.
 
 ## Protect a route
+
+Run the [Go quickstart examples](../quickstart.md) to see this route reject
+a missing token and accept one from the test issuer.
 
 This API authenticates to the issuer as its own confidential client and introspects each token. `Lookup` turns the client and user IDs the issuer reports into your application's types.
 
@@ -90,6 +100,104 @@ func ExampleIntrospectionTokenReader() {
 ```
 
 `ResourceContext.Origin` is the API's public origin. DPoP proofs are checked against it, so behind a proxy set it to the external origin.
+
+## Verify a JWT access token in Go
+
+Configure `NewJWKSTokenReader` with the expected issuer and the audience
+of your API. Pass the reader to `NewResourceHandler` with the route's
+required scope. The resulting `http.Handler` checks the token before
+calling your application. A token meant for another API must fail even
+when it grants the right scope.
+
+Run `go test ./docs -run '^Example_verifyJWTAccessTokens$' -v` in the
+repository's `go/` directory. The [test file](../jwt_example_test.go)
+uses the [serviceClient type](../examples_test.go) from the introspection
+example. The fake tenant signs three tokens and answers discovery and
+key requests in process.
+
+<!-- example: docs/jwt_example_test.go/Example_verifyJWTAccessTokens -->
+```go
+func Example_verifyJWTAccessTokens() {
+	const issuer = "https://issuer.example"
+	const audience = "https://reports.example"
+	ctx := context.Background()
+	must := func(err error) {
+		if err != nil {
+			panic(err)
+		}
+	}
+	provider, err := tenant.New(ctx, tenant.Options{Issuer: issuer, Clock: time.Now})
+	must(err)
+	must(provider.AddUser(ctx, tenant.User{ID: "42", Username: "ada"}))
+	must(provider.AddClient(ctx, tenant.Client{ID: "web", AccessTokenFormat: "jwt", Audience: audience}))
+	must(provider.AddClient(ctx, tenant.Client{ID: "other", AccessTokenFormat: "jwt", Audience: "https://billing.example"}))
+
+	reader, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{
+		Issuer: issuer, Audience: audience, Algorithms: []string{"ES256"},
+		HTTPClient: provider.HTTPClient(), Clock: time.Now,
+		Lookup: oauth2.ModelLookup{
+			Client: func(_ context.Context, id string) (oauth2.Client, error) {
+				return serviceClient(id), nil
+			},
+			User: func(_ context.Context, id string) (oauth2.User, error) {
+				return tenant.User{ID: id}, nil
+			},
+		},
+	})
+	must(err)
+	required, err := oauth2.NewScope("reports:read")
+	must(err)
+	reports, err := oauth2.NewResourceHandler(oauth2.ResourceServerOptions{
+		Services: &oauth2.ResourceContext{Origin: audience, Tokens: reader},
+		Clock:    time.Now, Scope: oauth2.ScopeRequirement{Required: required},
+	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, _ := oauth2.RequestToken(r.Context())
+		fmt.Fprint(w, token.Client.ClientID())
+	}))
+	must(err)
+	read := func(client, scope, challenge string) {
+		granted, err := oauth2.NewScope(scope)
+		must(err)
+		access, err := provider.IssueAccessToken(ctx, tenant.TokenRequest{
+			ClientID: client, UserID: "42", Scope: granted,
+		})
+		must(err)
+		req := httptest.NewRequest(http.MethodGet, audience+"/reports", nil)
+		req.Header.Set("Authorization", "Bearer "+access)
+		result := httptest.NewRecorder()
+		reports.ServeHTTP(result, req)
+		if challenge != "" {
+			if !strings.Contains(result.Header().Get("WWW-Authenticate"), challenge) {
+				panic("missing bearer challenge")
+			}
+			fmt.Println(result.Code, challenge)
+			return
+		}
+		fmt.Println(result.Code, result.Body.String())
+	}
+	read("other", "reports:read", "invalid_token")
+	read("web", "reports:export", "insufficient_scope")
+	read("web", "reports:read", "")
+	// Output:
+	// 401 invalid_token
+	// 403 insufficient_scope
+	// 200 web
+}
+```
+
+| Result | Why it happened | What to check |
+| --- | --- | --- |
+| 401 `invalid_token` | The token names the billing API. | Request a token for the reports API. |
+| 403 `insufficient_scope` | The token grants export access only. | Request a grant that includes `reports:read`. |
+| 200 `web` | The issuer, audience and scope checks passed. | Read the verified client from the request context. |
+
+For a deployed API, use your issuer's HTTPS endpoint and a trusted
+configuration for [the issuer and audience](use-udibo.md#protect-your-api).
+Replace the fixture's HTTP client with a real transport. The example
+projects the verified identifiers directly. If your API requires local
+accounts, look up the client and user in those callbacks and reject
+unknown identifiers. Check access to the specific report before returning
+its contents.
 
 ## Require scopes per route
 

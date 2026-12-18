@@ -82,6 +82,7 @@ in-memory issuer, so the example needs no listener or network access.
 | Task | Where to start |
 | --- | --- |
 | Mount a Go authorization server in a `net/http` app | [Check routing and token requests](docs/guides/host-an-authorization-server.md) |
+| Route an OAuth2 server through Chi | [Match discovery to a mounted token endpoint](docs/guides/run-a-local-identity-provider.md#mount-an-oauth2-server-in-chi) |
 | Run an OpenID Connect provider in Go | [Test discovery with signing keys](docs/guides/run-a-local-identity-provider.md) |
 | Verify access tokens in an API | [Choose local verification or introspection](docs/guides/protect-an-api.md) |
 
