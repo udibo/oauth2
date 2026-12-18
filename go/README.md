@@ -103,8 +103,12 @@ in-memory issuer, so the example needs no listener or network access.
 | --- | --- |
 | Mount a Go authorization server in a `net/http` app | [Check routing and token requests](docs/guides/host-an-authorization-server.md) |
 | Route an OAuth2 server through Chi | [Match discovery to a mounted token endpoint](docs/guides/run-a-local-identity-provider.md#mount-an-oauth2-server-in-chi) |
-| Run an OpenID Connect provider in Go | [Test discovery with signing keys](docs/guides/run-a-local-identity-provider.md) |
+| Run an OpenID Connect (OIDC) provider in Go | [Check the issuer and public key set URL](docs/guides/run-a-local-identity-provider.md#check-openid-connect-discovery-from-go) |
 | Verify access tokens in an API | [Choose local verification or introspection](docs/guides/protect-an-api.md) |
+
+For the client side, [try the Go OIDC client with S256 PKCE](docs/guides/add-sign-in.md#test-server-side-pkce-in-go).
+The test exchanges an authorization code with an in-process provider
+and checks for an ID token in the response.
 
 ## Packages and contracts
 
