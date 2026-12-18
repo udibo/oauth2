@@ -92,62 +92,12 @@ for login so the browser follows the backend redirect out of the router.
 Pass the local path and query as a single `return_to` value. A user
 who starts on the billing tab should land back on that tab.
 
-After installing this template, save the following as `check.mts` next
-to `package.json` and run `node check.mts`. It uses the template's
-`requestContext` and a fresh [RouterContextProvider](https://reactrouter.com/api/utils/RouterContextProvider)
+After installing this template, run `node check-loader.ts` from its root.
+The [loader check](check-loader.ts) uses the template's `requestContext`
+and a fresh [RouterContextProvider](https://reactrouter.com/api/utils/RouterContextProvider)
 for each simulated request. This small guard returns the redirect response
 for inspection. The dashboard loader throws that response to stop route
 processing.
-
-```ts
-import { RouterContextProvider, redirectDocument } from "react-router";
-import type { SessionState } from "@udibo/oauth2/client";
-import { requestContext } from "./app/context.ts";
-
-function dashboard(request: Request, context: RouterContextProvider) {
-  if (context.get(requestContext).session.isAuthenticated) return null;
-  const { pathname, search } = new URL(request.url);
-  return redirectDocument(
-    `/auth/login?return_to=${encodeURIComponent(pathname + search)}`,
-  );
-}
-
-function check(session: SessionState) {
-  const context = new RouterContextProvider();
-  context.set(requestContext, { session, demoAccount: false });
-  const request = new Request("https://app.example/dashboard?tab=billing");
-  return dashboard(request, context);
-}
-
-const signedOut: SessionState = {
-  isAuthenticated: false,
-  user: null,
-  sessionExpiresIn: null,
-  logoutUrl: null,
-};
-const response = check(signedOut);
-if (!response || response.headers.get("x-remix-reload-document") !== "true") {
-  throw new Error("Expected a document redirect");
-}
-const login = new URL(
-  response.headers.get("Location") ?? "",
-  "https://app.example",
-);
-if (login.origin !== "https://app.example") {
-  throw new Error("Login must stay on the app origin");
-}
-const active = check({
-  ...signedOut,
-  isAuthenticated: true,
-  user: { sub: "42" },
-});
-if (active !== null) throw new Error("Signed-in requests should continue");
-console.log(
-  response.status,
-  login.pathname,
-  login.searchParams.get("return_to"),
-);
-```
 
 Expect `302 /auth/login /dashboard?tab=billing`. A signed-in request
 continues without a redirect. Run
@@ -156,7 +106,9 @@ loader and the request to the protected API.
 
 On the server, `server/load-context.ts` gets the session from
 `bff.readSession(c)`. Keep that lookup inside the request. The example
-session values belong only in tests. A production routing rule must send
+session values belong only in tests. In the browser,
+[provide the client once](https://www.udibo.com/docs/oauth2/typescript/guides/react#provide-the-client-once)
+so components read the same session. A production routing rule must send
 `/auth/*` to the BFF before React Router handles the rest of the app.
 Preserve the query string through your proxy and test a deep link after
 deployment. Check permissions again in the API before returning records.
