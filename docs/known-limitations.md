@@ -622,7 +622,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   may remain outstanding.
 - Uniform response bodies do not by themselves make request timing uniform.
   Account lookup, persistence, and email delivery can still expose differences.
-  Throttle requests and avoid synchronously waiting for network mail delivery.
+  Enumeration-sensitive refusals and mail requests wait out the failed-sign-in
+  floor, but work that exceeds it remains visible. Set the floor above the
+  slowest account-store and synchronous event-hook path, throttle requests, and
+  avoid synchronously waiting for network mail delivery.
 - Sign-in for an unknown identifier verifies against a dummy hash at the
   current PBKDF2 cost (600,000 iterations). An account whose stored credential
   still uses an older, cheaper cost (such as 100,000 iterations) answers

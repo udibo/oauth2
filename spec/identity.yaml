@@ -13,7 +13,7 @@ defaults:
   - name: failed_sign_in_floor_ms
     value: 250
     unit: milliseconds
-    description: Shortest time a refused sign-in or a mail or code request takes to answer.
+    description: Shortest time a refused sign-in, mail or code request, or invalid sign-in code check takes to answer.
   - name: lockout_max_attempts
     value: 10
     unit: count
@@ -118,11 +118,12 @@ errors:
 rules:
   - id: failed-sign-in-floor-real-time
     rule: >-
-      A refused sign-in (no user returned), and every password reset, sign-in
-      link and sign-in code request, is held until the failed-sign-in floor
-      has passed since the call began. The time already spent is measured in
-      real monotonic time, never the injected clock, because the floor is a
-      timing defence. A successful sign-in and a call that fails with an
+      A refused sign-in (no user returned), every password reset, sign-in link
+      and sign-in code request, and every invalid sign-in code check is held
+      until the failed-sign-in floor has passed since the timing-sensitive
+      work began. The time already spent is measured in real monotonic time,
+      never the injected clock, because the floor is a timing defence. A
+      successful sign-in or sign-in code check and a call that fails with an
       error are not held. A floor of zero holds nothing. Each port takes an
       injectable sleeper for the hold, defaulting to a real timer.
     scenarios:
@@ -136,6 +137,7 @@ rules:
       - identity.floor.default
       - identity.floor.clock-jump-does-not-shorten
       - identity.floor.clock-back-does-not-lengthen
+      - identity.signin_code.verify-refusals-share-floor
   - id: lockout-reserve
     rule: >-
       Reserving an attempt first counts one failure at the current time. If

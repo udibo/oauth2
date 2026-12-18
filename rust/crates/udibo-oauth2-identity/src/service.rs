@@ -556,9 +556,9 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
     /// Holds every rejected sign-in to at least `floor` from entry, so an
     /// unknown identifier, a locked account and a wrong password take the
     /// same time while each finishes under it. 250 ms by default;
-    /// [`Duration::ZERO`] disables it. Password reset, sign-in link and
-    /// sign-in code requests are held to it too, known email or not, so their
-    /// delivery hooks should hand off and return within it.
+    /// [`Duration::ZERO`] disables it. Password reset and sign-in link requests,
+    /// plus sign-in code requests and invalid checks, are held to it too, known
+    /// email or not, so their hooks should hand off and return within it.
     #[must_use]
     pub fn failed_sign_in_floor(mut self, floor: Duration) -> Self {
         self.failed_sign_in_floor = floor;
@@ -1838,7 +1838,9 @@ impl<S: IdentityUserStore> IdentityService<S> {
     }
 
     /// Checks a sign-in code. Throttled under the same window as
-    /// [`request_sign_in_code`](Self::request_sign_in_code).
+    /// [`request_sign_in_code`](Self::request_sign_in_code). Every invalid
+    /// result is held to the failed-sign-in floor from account lookup through
+    /// failure-event dispatch; a successful claim is not delayed.
     ///
     /// # Errors
     ///
@@ -1867,6 +1869,7 @@ impl<S: IdentityUserStore> IdentityService<S> {
             },
         )
         .await?;
+        let started = (self.monotonic)();
         let user = self.users.find_by_email(&email).await?;
         let code_address = match &user {
             Some(user) => self.code_address(user).await,
@@ -1880,11 +1883,15 @@ impl<S: IdentityUserStore> IdentityService<S> {
             )
             .await?;
         let (Some(user), Some(_)) = (user, code_address) else {
-            self.emit(IdentityEvent::SigninCodeFailed {
-                email,
-                reason: SignInCodeFailureReason::UnknownEmail,
+            self.hold_to_floor(started, async {
+                self.emit(IdentityEvent::SigninCodeFailed {
+                    email,
+                    reason: SignInCodeFailureReason::UnknownEmail,
+                })
+                .await;
+                Ok(())
             })
-            .await;
+            .await?;
             return Ok(VerifySignInCodeResult::Invalid);
         };
         let reason = match result {
@@ -1894,8 +1901,12 @@ impl<S: IdentityUserStore> IdentityService<S> {
             VerifyOtpResult::Invalid => Some(SignInCodeFailureReason::Invalid),
         };
         if let Some(reason) = reason {
-            self.emit(IdentityEvent::SigninCodeFailed { email, reason })
-                .await;
+            self.hold_to_floor(started, async {
+                self.emit(IdentityEvent::SigninCodeFailed { email, reason })
+                    .await;
+                Ok(())
+            })
+            .await?;
             return Ok(VerifySignInCodeResult::Invalid);
         }
         if let Err(error) = self.reset_throttle(Flow::SignInCode, &email).await {
