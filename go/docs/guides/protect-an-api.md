@@ -199,6 +199,50 @@ accounts, look up the client and user in those callbacks and reject
 unknown identifiers. Check access to the specific report before returning
 its contents.
 
+## Verify a worker without a signed-in user
+
+For a scheduled job, authorize the verified client and require the
+route's scope. A person need not be signed in. The following handler
+trusts one [local test issuer](host-an-authorization-server.md#how-do-i-issue-jwt-access-tokens-in-go).
+It accepts only signed JWT access tokens for the reports API.
+`workerModels` recognizes the worker registered by that issuer.
+
+<!-- example: docs/worker_example_test.go/workerAPI -->
+```go
+func workerAPI(issuer *httptest.Server, clock oauth2.Clock) http.Handler {
+	const origin = "https://reports.example"
+	reader, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{
+		Issuer: issuer.URL, Audience: origin, Algorithms: []string{"ES256"},
+		Clock: clock, HTTPClient: issuer.Client(), Lookup: workerModels(),
+	})
+	if err != nil {
+		panic(err)
+	}
+	required, err := oauth2.NewScope("reports.read")
+	if err != nil {
+		panic(err)
+	}
+	handler, err := oauth2.NewResourceHandler(oauth2.ResourceServerOptions{
+		Services: &oauth2.ResourceContext{Origin: origin, Tokens: reader},
+		Clock:    clock, Scope: oauth2.ScopeRequirement{Required: required},
+	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, ok := oauth2.RequestToken(r.Context())
+		if !ok || token.User != nil {
+			panic("expected a verified machine token")
+		}
+		fmt.Fprint(w, token.Client.ClientID())
+	}))
+	if err != nil {
+		panic(err)
+	}
+	return handler
+}
+```
+
+Run the [client and API together](testing.md#test-a-go-client-credentials-request).
+The test reads the client ID only inside the protected handler. On a
+route that needs a person, check for a user as well.
+
 ## Require scopes per route
 
 `ScopeRequirement.Required` lists scopes the token must all hold. Give each route its own handler with its own requirement. A route that needs a user, not a machine client, checks `token.User != nil`.

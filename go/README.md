@@ -25,6 +25,11 @@ Create a `DirectClient` with the service's registered client ID and secret, the 
 sends a form to a local TLS server. Its [test](example_test.go) expects
 `Bearer reports.read`.
 
+To check what happens after the token request,
+[call a protected API with client credentials](docs/guides/testing.md#test-a-go-client-credentials-request).
+The test verifies a signed worker token, advances the clock past expiry
+and checks how the API handles an opaque token.
+
 ## Protect a browser route with an external issuer
 
 Register a confidential client with an HTTPS callback at `/auth/callback` on your application's origin. Construct a `DirectClient` with the provider's issuer URL and the client's credentials. The client discovers the provider's endpoints. Mount a `bff.Handler` at `/auth/` and wrap the API route with `Handler.Protect`. Its `IntrospectionTokenReader` verifies the access token with the issuer, and the route reads the verified identity from `oauth2.RequestToken(r.Context())`.
