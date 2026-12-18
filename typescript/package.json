@@ -1,19 +1,22 @@
 {
   "name": "@udibo/oauth2",
   "version": "0.125.0",
-  "description": "A flexible OAuth2 toolkit: framework-agnostic authorization & resource servers, a typed client, Hono adapters (including a backend-for-frontend), Express adapters, and React bindings.",
+  "description": "OAuth 2.0 and OpenID Connect for TypeScript. Build an authorization server, protect APIs or sign users in with a typed client. Includes Hono, Express and React adapters.",
   "keywords": [
     "authorization-server",
     "bff",
     "express",
     "hono",
     "oauth2",
+    "oauth2-client",
+    "oauth2-server",
     "oidc",
     "openid-connect",
     "react",
-    "resource-server"
+    "resource-server",
+    "typescript"
   ],
-  "homepage": "https://github.com/udibo/oauth2#readme",
+  "homepage": "https://www.udibo.com/docs/oauth2/typescript",
   "bugs": {
     "url": "https://github.com/udibo/oauth2/issues"
   },
