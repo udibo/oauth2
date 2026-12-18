@@ -71,6 +71,7 @@ class CodeBlocksTest {
             "java/README.md",
             "java/docs/guides/add-sign-in.md",
             "java/docs/guides/host-an-authorization-server.md",
+            "java/docs/guides/protect-an-api.md",
             "java/docs/guides/spring-boot.md",
             "java/docs/guides/jakarta-servlet.md")
         .map(path -> DynamicTest.dynamicTest(path, () -> runProgram(repository().resolve(path))));

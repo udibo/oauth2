@@ -61,6 +61,30 @@ Check these against the old code:
   address with `allowLoopbackHttp(true)`.
 - **An expired access token with no refresh token needs a new sign-in.**
 
+## Keep the existing login while testing the API
+
+A Java app can keep its browser login while a separate Spring Boot API
+starts checking JWT access tokens. Start with the
+[local audience and scope test](protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot).
+Then compare that test with your issuer's access token profile.
+
+1. Record which issuer signs access tokens, which audience identifies
+   the API and which scope permits one read. Check the client ID and
+   API audience separately.
+2. Check that the issuer can supply the JWT profile your reader expects.
+   For opaque access tokens, use
+   [introspection](protect-an-api.md#check-opaque-tokens-by-introspection).
+   Keep the ID token at the client.
+3. Exercise the same 401, 403 and 200 cases against the deployed route.
+   If the API and UI share a Spring application, verify which security
+   chain handles each path. A redirect to the login form on an API call
+   indicates that the request did not get the expected bearer challenge.
+   Keep CSRF protection on routes that use browser cookies.
+
+If you later replace the login handler, check the
+[callback and UserInfo result](add-sign-in.md#test-server-side-pkce-in-java)
+as a separate change.
+
 ## An authorization server built on another library
 
 When your app is its own authorization server, built on a library such as

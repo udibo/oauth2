@@ -60,6 +60,142 @@ public class MeController {
 }
 ```
 
+## Test JWT audience and scope in Spring Boot
+
+A JWT can have a valid signature and still belong to another API. Test
+both the audience and the scope before connecting a new issuer. This
+Spring Boot 4 example starts a notes API on a free loopback port. A
+local issuer signs temporary access tokens. No live account is needed.
+
+The test supplies its own `TokenReader` so discovery and key retrieval
+stay in memory. The Udibo starter creates the resource server. When
+the app defines no `SecurityFilterChain`, the starter supplies a
+stateless bearer chain with CSRF protection disabled. Give pages that
+authenticate with cookies their own CSRF-protected chain. Here the JDK
+client sends four requests through the bearer chain.
+
+| Request | Result | Reason |
+| --- | --- | --- |
+| No token | 401 | The API requires a bearer token. |
+| Calendar audience with `notes:read` | 401 `invalid_token` | This token belongs to the calendar API. |
+| Notes audience with `notes:write` | 403 `insufficient_scope` | This API requires the separate `notes:read` scope. |
+| Notes audience with `notes:read` | 200 | The controller returns the first note. |
+
+In an empty Java 21 project with Gradle 9, create an empty
+`settings.gradle.kts` and save this as `build.gradle.kts`.
+
+```kotlin
+plugins { application }
+repositories { mavenCentral() }
+dependencies {
+    implementation(platform("org.springframework.boot:spring-boot-dependencies:4.2.0"))
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation(platform("com.udibo:udibo-oauth2-bom:0.2.0"))
+    implementation("com.udibo:udibo-oauth2-spring-boot-starter")
+    implementation("com.udibo:udibo-oauth2-testing")
+}
+application { mainClass.set("ApiCheck") }
+```
+
+Save this as `src/main/java/ApiCheck.java` and run `gradle run`.
+
+```java
+import com.udibo.oauth2.AccessTokenFormat;
+import com.udibo.oauth2.JwksTokenReader;
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.TokenReader;
+import com.udibo.oauth2.spring.TokenClient;
+import com.udibo.oauth2.spring.TokenUser;
+import com.udibo.oauth2.testing.FakeTenant;
+import com.udibo.oauth2.testing.FakeTenantClient;
+import com.udibo.oauth2.testing.FakeTenantTokenRequest;
+import com.udibo.oauth2.testing.FakeTenantUser;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@SpringBootConfiguration(proxyBeanMethods = false)
+@EnableAutoConfiguration
+@RestController
+public class ApiCheck {
+  private static final String API = "https://notes.example";
+  private static final FakeTenant ISSUER = FakeTenant.builder("https://id.example").build();
+
+  @Bean
+  TokenReader<TokenClient, TokenUser> tokens() {
+    return JwksTokenReader.<TokenClient, TokenUser>builder(ISSUER.issuer(), API)
+        .transport(ISSUER.transport())
+        .client(c -> c.get("client_id") instanceof String id ? new TokenClient(id) : null)
+        .user(c -> c.get("sub") instanceof String sub ? new TokenUser(sub) : null)
+        .build();
+  }
+
+  @GetMapping("/notes")
+  String notes() {
+    return "first note";
+  }
+
+  static Secret token(String client, String audience, String scope) throws Exception {
+    ISSUER.addClient(FakeTenantClient.builder(client)
+        .accessTokenFormat(AccessTokenFormat.JWT)
+        .audience(audience)
+        .build());
+    return ISSUER.issueAccessToken(new FakeTenantTokenRequest(client, "42", null, scope));
+  }
+
+  static void check(HttpClient http, URI url, Secret token, int expected) throws Exception {
+    var request = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(10));
+    if (token != null) request.header("Authorization", "Bearer " + token.expose());
+    var response = http.send(request.GET().build(), HttpResponse.BodyHandlers.ofString());
+    if (response.statusCode() != expected
+        || (expected == 200 && !"first note".equals(response.body()))) {
+      throw new AssertionError("Expected " + expected + ", got " + response.statusCode());
+    }
+    if (expected != 200) {
+      String challenge = response.headers().firstValue("WWW-Authenticate").orElseThrow();
+      String reason = token == null ? "Bearer" :
+          (expected == 403 ? "insufficient_scope" : "invalid_token");
+      if (!challenge.contains(reason)) throw new AssertionError("Wrong challenge");
+    }
+    System.out.println(expected);
+  }
+
+  public static void main(String[] args) throws Exception {
+    ISSUER.addUser(FakeTenantUser.builder("42", "ada").build());
+    try (var app = SpringApplication.run(ApiCheck.class,
+            "--server.address=127.0.0.1", "--server.port=0",
+            "--spring.main.banner-mode=off", "--logging.level.root=ERROR",
+            "--udibo.oauth2.resource-server.required-scope=notes:read");
+        var http = HttpClient.newHttpClient()) {
+      String port = app.getEnvironment().getRequiredProperty("local.server.port");
+      var url = URI.create("http://127.0.0.1:" + port + "/notes");
+      check(http, url, null, 401);
+      check(http, url, token("calendar", "https://calendar.example", "notes:read"), 401);
+      check(http, url, token("author", API, "notes:write"), 403);
+      check(http, url, token("reader", API, "notes:read"), 200);
+    }
+  }
+}
+```
+
+Expect `401`, `401`, `403` and `200` on separate lines. Each refusal also
+checks the challenge. Only the test uses HTTP on loopback. Use HTTPS in
+deployment and configure the real issuer and API audience
+[as shown above](#with-spring-boot). Remove the fixture and test reader.
+The reader bean takes precedence over the starter's configuration.
+
+For a browser client, [check the sign-in](add-sign-in.md#test-server-side-pkce-in-java)
+separately. Completing sign-in does not prove that a token belongs to
+this API or grants the requested operation.
+
 ## Require a scope per route
 
 Declare your own `SecurityFilterChain` to choose what each route needs.
