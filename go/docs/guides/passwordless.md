@@ -13,6 +13,11 @@ Let users sign in with their email address alone: you mail them a link to click,
 
 Codes suit apps where people read mail on their phone and sign in on a laptop. Links are one click when it is the same device. Offering both is common.
 
+If Udibo Identity serves your sign-in page,
+[configure the email methods in the dashboard](https://www.udibo.com/docs/identity/passwordless#turning-the-flows-on-and-off).
+For an application that owns sign-in and sends its own mail, follow the
+Go example below. Its delivery hooks capture messages in memory.
+
 ## Wire it up
 
 Links need the token flow and the `Deliver` hook, with `BaseURL` pointing at the page that redeems them. Codes need an `identity.EmailOTP` over an `identity.OTPStore` and a `DeliverCode` hook:
