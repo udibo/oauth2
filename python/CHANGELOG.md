@@ -8,6 +8,10 @@ On 2026-12-18 the PyPI metadata in the source tree gained links to the
 Python guides and quickstart and classifiers for FastAPI, Django and Flask.
 These fields apply to builds after 0.3.0.
 
+On 2026-12-18 the guides added runnable checks for a Django REST Framework
+view, a FastAPI route with a scope requirement and a Flask API after
+token revocation. Django REST Framework is a development dependency.
+
 ## [0.3.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.3.0) (2026-12-12)
 
 ### Features

@@ -185,6 +185,8 @@ any ASGI app (Starlette, Litestar, Quart), and leaves the accepted token in
 the ASGI scope under `udibo.oauth2.server.ASGI_CONTEXT_KEY`. Django has `udibo.oauth2.django.protect` and
 `require` as view decorators, and Flask `udibo.oauth2.flask.protect` and
 `require`; each leaves the accepted token for its module's `get_context`.
+Try [a scoped Django REST Framework view](django-rest-framework.md)
+or [a Flask route before and after revocation](flask.md#test-access-again-after-revocation).
 
 `ResourceServer` itself works on `udibo.oauth2.http.Request` and `Response`,
 so any framework can use it. `authenticate` reads the token from the

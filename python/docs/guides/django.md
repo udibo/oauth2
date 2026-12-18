@@ -5,6 +5,9 @@ URL. This lets an existing project keep its URL layout and [CSRF protection](htt
 for ordinary forms. A service calling the token endpoint authenticates
 with its client registration.
 
+For the receiving API, [check bearer scopes on a Django REST Framework
+view](django-rest-framework.md).
+
 ## Test a token request with CSRF checks enabled
 
 Install the Django integration in a Python 3.11+ environment.

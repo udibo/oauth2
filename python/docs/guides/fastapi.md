@@ -21,18 +21,27 @@ python -m pip install "udibo-oauth2[fastapi,testing]" httpx
 Save this as `check_fastapi.py` and run `python check_fastapi.py`. The
 worker and the issuer share a temporary secret. HTTPX sends requests directly
 to the ASGI app, so the example needs no listener or network access.
+The API and issuer share a token store. The worker asks for two different
+scopes and tries both tokens on the same FastAPI route.
 
 ```python
 import asyncio
 from secrets import token_urlsafe
+from typing import Annotated
 
 import httpx
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from starlette.routing import Route
 
-from udibo.oauth2 import Client
+from udibo.oauth2 import Client, User
+from udibo.oauth2.fastapi import install_error_handler, protect
 from udibo.oauth2.http import Request
-from udibo.oauth2.server import AuthorizeAuthenticationRequest
+from udibo.oauth2.server import (
+    AuthenticatedContext,
+    AuthorizeAuthenticationRequest,
+    ResourceServer,
+    ResourceServerServices,
+)
 from udibo.oauth2.testing import (
     MemoryAuthorizationServerClientSeed,
     MemoryAuthorizationServerGrants,
@@ -50,6 +59,7 @@ async def main() -> None:
     worker = Client(id="reports", grants=("client_credentials",))
     fixture = await create_memory_authorization_server(
         issuer=issuer,
+        scopes_supported=["reports:read", "reports:export"],
         grants=MemoryAuthorizationServerGrants(
             authorization_code=False, refresh_token=False, device_code=False
         ),
@@ -61,6 +71,17 @@ async def main() -> None:
     discovery = "/.well-known/oauth-authorization-server"
     app.router.routes.append(Route(discovery, oauth))
 
+    api = ResourceServer(
+        services=ResourceServerServices(token_service=fixture.services.token_service)
+    )
+    install_error_handler(app)
+
+    @app.get("/reports")
+    async def reports(
+        auth: Annotated[AuthenticatedContext[Client, User], Depends(protect(api, "reports:read"))],
+    ) -> dict[str, str]:
+        return {"client": auth.client.id}
+
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url=issuer) as client:
         metadata = await client.get(discovery)
@@ -69,20 +90,55 @@ async def main() -> None:
         assert document["issuer"] == issuer
         endpoint = document["token_endpoint"]
         assert endpoint == issuer + "/oauth2/token"
-        token = await client.post(
-            endpoint, auth=("reports", secret), data={"grant_type": "client_credentials"}
-        )
-        assert token.status_code == 200
-        assert token.json()["token_type"] == "Bearer"
-        print(endpoint, token.status_code)
+
+        async def fetch(scope: str) -> httpx.Response:
+            token = await client.post(
+                endpoint,
+                auth=("reports", secret),
+                data={"grant_type": "client_credentials", "scope": scope},
+            )
+            token.raise_for_status()
+            assert token.json()["token_type"] == "Bearer"
+            headers = {"Authorization": "Bearer " + token.json()["access_token"]}
+            return await client.get("/reports", headers=headers)
+
+        denied = await fetch("reports:export")
+        assert denied.status_code == 403
+        assert "insufficient_scope" in denied.headers["www-authenticate"]
+        allowed = await fetch("reports:read")
+        assert allowed.status_code == 200 and allowed.json() == {"client": "reports"}
+        print(endpoint, denied.status_code, allowed.status_code)
 
 
 asyncio.run(main())
 ```
 
-The expected output is `https://issuer.example/oauth2/token 200`. No token
-value appears in the output. The worker runs without a person, so the
-callback denies interactive login.
+Expect `https://issuer.example/oauth2/token 403 200`. The worker runs
+without a person, so the callback denies interactive login.
+
+## Match the token request in your HTTP client
+
+Use the POST URL from discovery. For this worker, HTTPX sends
+`auth=("reports", secret)` as HTTP Basic and encodes `data={...}` as
+a form. In another client, select Basic authentication and send
+`grant_type=client_credentials` and the requested `scope` as
+`application/x-www-form-urlencoded` fields. For `GET /reports`, send
+only `Authorization: Bearer <access_token>` for authentication. Keep
+the worker's secret at the token endpoint.
+
+## Distinguish a denied request from a broken token endpoint
+
+Both token requests succeed. FastAPI's `Depends` calls `protect` before
+the handler runs. With just `reports:export`, the first request gets
+[403 and an insufficient scope challenge](https://www.rfc-editor.org/rfc/rfc6750.html#section-3.1).
+The token with `reports:read` reaches the handler, which returns
+the authenticated client ID. Keep the error handler
+installed so callers receive the challenge.
+
+The test shares the issuer's in-memory store with the API. For a separate
+service, [verify a JWT or introspect an opaque token](protect-an-api.md)
+instead. Restrict each client's allowed scopes when you configure the
+issuer.
 
 ## Diagnose a 404 before changing the client
 
