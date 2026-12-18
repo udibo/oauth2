@@ -7,12 +7,15 @@ module Udibo::OAuth2::Identity
     def ==: (untyped) -> bool
   end
   class PasswordHasher
+    EQUALIZATION_SALT: String
     @iterations: Integer
     def initialize: (?iterations: Integer) -> void
     def derive: (Udibo::OAuth2::Secret, salt: String, ?iterations: Integer) -> Udibo::OAuth2::Secret
     def create: (Udibo::OAuth2::Secret) -> PasswordCredential
     def verify?: (Udibo::OAuth2::Secret, PasswordCredential) -> bool
     def needs_rehash?: (PasswordCredential) -> bool
+    private
+    def spend_remaining_work: (Udibo::OAuth2::Secret, Integer) -> void
   end
   class PasswordNotChecked < StandardError
   end

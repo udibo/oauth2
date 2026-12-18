@@ -67,10 +67,7 @@ public final class PasswordIdentityService implements PasswordHasher {
         params == null ? Passwords.LEGACY_PBKDF2_ITERATIONS : params.iterations();
     boolean verified =
         Passwords.verifyPassword(
-            password,
-            credential.salt().expose(),
-            credential.hash(),
-            completedIterations);
+            password, credential.salt().expose(), credential.hash(), completedIterations);
     spendRemainingWork(password, completedIterations);
     return verified;
   }

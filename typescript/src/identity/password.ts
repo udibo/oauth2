@@ -270,11 +270,7 @@ export class PasswordIdentityService implements PasswordHasher {
           ? 0
           : this.#iterations - completedIterations + 1;
     if (remainingIterations <= 0) return;
-    await hashPassword(
-      password,
-      PBKDF2_EQUALIZATION_SALT,
-      remainingIterations,
-    );
+    await hashPassword(password, PBKDF2_EQUALIZATION_SALT, remainingIterations);
   }
 
   /**
