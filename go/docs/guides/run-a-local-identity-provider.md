@@ -54,6 +54,11 @@ The signing key comes from `IDP_SIGNING_KEY`, then the config's `signingKey`. Ot
 
 For Go tests, an in-process server is usually simpler than a port: `oauthtest.NewServer` runs the same authorization server with no process to manage. See [Test your integration](testing.md). Use `idp dev` when a browser, another process or another language needs a provider.
 
+For a first check without a repository checkout,
+[discover the OAuth token endpoint in a fresh Go module](../../README.md#try-a-go-oauth2-server-in-20-lines).
+The OpenID Connect test below checks the issuer and the public
+key set URL.
+
 The [Go quickstart](../quickstart.md) includes two examples you can run
 without a listener. One exchanges an authorization code. The other
 checks that an access token meant for another API fails validation.

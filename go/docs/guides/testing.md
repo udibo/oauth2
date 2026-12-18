@@ -279,3 +279,9 @@ before treating a missing name as a failed sign-in.
 ## Test an app that signs in with Udibo
 
 `oauthtest/tenant` runs a fake Udibo tenant in your test process. It serves discovery, sign-in, tokens, introspection, UserInfo, JWKS, the permission check and the organization endpoints at an HTTPS issuer of your choice. `Tenant.HTTPClient` routes requests for that issuer to it, so no port or certificate is needed. Seed it with `AddUser`, `AddClient`, `AddOrganization`, `AddMember` and `Grant`, mint a token with `IssueAccessToken`, or let your app sign in through it. [Use Udibo's identity service](use-udibo.md) has an example. `contracttest` holds the tenant contract suite that keeps the fake in step with the real service.
+
+To [test an organization role on a Go API](protect-an-api.md#enforce-an-organization-role-in-go),
+seed one person in two organizations. Give both memberships the same
+role and permission. Hold the token's scope fixed and change only its
+active organization. A request for the other organization's report
+must fail before the handler runs.

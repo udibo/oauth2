@@ -66,6 +66,11 @@ Check the tokens the tenant issues as in [Protect an API](protect-an-api.md): `J
 
 Udibo tokens can carry an organization and the user's roles and permissions in it. Read them from the verified token's claims in your handler, without another call to the tenant.
 
+A user can be an editor in more than one organization.
+[Check the active organization alongside the role](protect-an-api.md#enforce-an-organization-role-in-go)
+before the handler changes a resource. An editor token for South
+must fail on a report owned by North.
+
 ## Ask about permissions the token cannot answer
 
 A token's claims answer for the organization it was issued in, as of when it was issued. For anything else, such as another organization, one of your own resources, or a decision that must be current, ask the tenant's permission check endpoint with the caller's access token:
