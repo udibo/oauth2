@@ -1,9 +1,16 @@
 # Udibo OAuth2
 
-OAuth 2.0 and OpenID Connect for your own applications, in several languages.
-Protect an API with access tokens, sign users in through a backend that keeps
-tokens off the browser, and, when you need one, run your own authorization
-server with login, MFA and passkeys over your own database.
+Udibo OAuth2 is an [MIT-licensed](../LICENSE) OAuth 2.0 and OpenID Connect
+library for eight languages. You can build a client, protect an API or run
+your own authorization server. Start by deciding who issues the tokens.
+
+- **Another service issues them.** Your web application can sign users in
+  through a backend that keeps tokens out of the browser. Your API checks
+  the access token and decides which records the caller can use.
+- **Your application issues them.** Embed the open-source authorization
+  server in your app. Connect your client registry, storage and access
+  policy. For interactive sign-in, connect the login flow to your users.
+  For a background worker, start with [a machine client](#issue-a-token-for-a-worker).
 
 Every language follows one shared [spec](../spec/) and passes one shared
 [conformance suite](../conformance/), so the protocol behavior is the same
@@ -37,16 +44,39 @@ only handles the callback, its session and its API. It requires a Udibo
 account; see [udibo.com](https://www.udibo.com/) for how to get one. Everything
 else here runs in your own application without an account.
 
+## Issue a token for a worker
+
+A nightly report job needs to read invoices without a user present. Give
+the worker a confidential client registration for the client credentials
+grant. Keep its credentials on the backend. Configure the issuer to permit
+`reports:read` for this client and the reports API to require that scope.
+A read grant alone must never authorize a write.
+
+These examples use different client registrations and scope names. Pick
+the step you want to test in your language's server guide.
+
+| Step | Implementation |
+| --- | --- |
+| Mount the issuer and check its routes | [Go](../go/docs/guides/host-an-authorization-server.md#check-the-routes-on-a-shared-http-server), [C#](../csharp/docs/guides/host-an-authorization-server.md#check-aspnet-core-routes) |
+| Supply application storage and services | [Rust](../rust/docs/guides/host-an-authorization-server.md#a-context-over-your-stores), [TypeScript](../typescript/docs/guides/host-an-authorization-server.md#construct-the-server) |
+| Inspect the supported grants in metadata | [Ruby](../ruby/docs/guides/host-an-authorization-server.md#wire-the-services) |
+| Request a read token and check a refused write scope | [Java](../java/docs/guides/host-an-authorization-server.md#test-client-credentials-in-java), [PHP](../php/docs/guides/host-an-authorization-server.md#exercise-the-machine-grant), [Python](../python/docs/guides/host-an-authorization-server.md#test-client-credentials-in-python) |
+
+In the last examples, the token endpoint rejects the request for a write
+scope with `invalid_scope`. If your issuer supports writes for other
+clients, also check the scope actually granted to this worker. Verify its
+read request succeeds and its write request fails at the [protected API](hardening-checklist.md#check-a-read-only-worker).
+Before deploying, check [which state your instances must share](production-deployment.md#the-multi-instance-rule).
+
 ## Shared guides
 
-These guides apply to every language. They describe how to run an integration
-safely, not one language's API. Where a language differs, the guide says so,
-and code blocks come in each language that has the feature.
+These guides apply across languages. Match the deployment checks to your
+integration and use the examples for your language where available.
 
 | Task                                                 | Guide                                                             |
 | ---------------------------------------------------- | ----------------------------------------------------------------- |
-| Run your app or authorization server in production   | [Deploy your application](production-deployment.md)               |
-| Review the boundaries your integration enables       | [Deployment checklist](hardening-checklist.md)                    |
+| Deploy an OAuth client or issuer across instances    | [OAuth deployment guide](production-deployment.md)                |
+| Verify API access, sign-in and token storage         | [OAuth security checklist](hardening-checklist.md)                |
 | Configure local, preview and production environments | [Environments](deploy-across-environments.md)                     |
 | Rotate keys, move to ML-DSA, switch token formats    | [Change signing algorithms](change-signing-algorithms.md)         |
 | Finish a flow a failing store left half done         | [Recover from partial failures](recover-from-partial-failures.md) |

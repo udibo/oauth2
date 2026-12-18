@@ -1,18 +1,34 @@
-# Application deployment checklist
+# OAuth security checklist for production
 
-> **Every language.** This page applies to the TypeScript and Rust
-> implementations alike. It names things the TypeScript way: types keep the
-> same names in Rust, methods and options use the same words in snake_case
-> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
-> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
-> `runXContractTests` is the macro `run_x_contract_tests!`.
-> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
-> Rust path. Where the languages differ, the page says so.
+Start with the requests your API must accept and refuse. Then check the
+credentials, shared state and policies behind those decisions. If Udibo
+hosts sign-in, review your client, backend for frontend (BFF) and API.
+Use the issuer and login sections when your app hosts those flows.
 
-Use the items that apply to your integration. For explanations, see
-[deploy your application](production-deployment.md). If Udibo hosts sign-in,
-review your client/BFF/API boundaries; the app-owned identity and issuer
-sections apply only when you host those flows.
+The checks apply across languages. The examples use specific ports and
+the checklist uses TypeScript names for shared concepts. See the
+[Rust export map](../rust/EXPORTS.md) or [choose your language](README.md#choose-your-language)
+for the corresponding API.
+
+## Check a read-only worker
+
+Use a test API with a reports collection. Require `reports:read` for
+`GET /reports` and `reports:write` for `POST /reports`. Configure
+[a machine client](README.md#issue-a-token-for-a-worker) for read access
+only. Make these checks on a direct bearer-token API in staging.
+
+| Request | Expect | Verify |
+| --- | --- | --- |
+| GET without credentials | `401` | A Bearer challenge in `WWW-Authenticate` reaches the caller. |
+| GET with an expired access token | `401` | The challenge reports `invalid_token`. |
+| GET with a valid read token for this API | `200` | Only the reports allowed by the worker's record policy appear. |
+| POST with that same read token | `403` | The challenge reports `insufficient_scope` and no report is created. |
+
+Check the result at the API and through the deployed proxy. The refusal
+must happen before any write. See [bearer token errors in RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-3.1)
+and [the TypeScript responses](../typescript/docs/guides/protect-an-api.md#what-failures-look-like-on-the-wire).
+For a browser login, separately test the
+[callback and session across instances](production-deployment.md#trace-one-login-across-two-instances).
 
 ## Configuration and secrets
 
@@ -24,6 +40,11 @@ sections apply only when you host those flows.
       remain.
 - [ ] Client secrets, cookie keys, and signing keys stay on the backend and out
       of logs.
+
+### Check the anonymous request locally
+
+The C# and Ruby examples check the same unauthenticated request on
+`GET /notes`. Each expects a `401` response and a challenge.
 
 In C#:
 

@@ -1,19 +1,15 @@
-# Deploy your application
+# Deploy an OAuth client or authorization server
 
-> **Every language.** This page applies to the TypeScript and Rust
-> implementations alike. It names things the TypeScript way: types keep the
-> same names in Rust, methods and options use the same words in snake_case
-> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
-> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
-> `runXContractTests` is the macro `run_x_contract_tests!`.
-> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
-> Rust path. Where the languages differ, the page says so.
+If a login starts on one instance and fails on another, check where you
+store the pending sign-in. The callback needs the original state and PKCE
+verifier even if the first process has stopped.
+[Trace one login across two instances](#trace-one-login-across-two-instances) before rollout.
 
-Use this guide for the application you are deploying. If Udibo hosts sign-in,
-you operate the client, BFF, sessions, and API. If your app hosts its own
-authorization server, you also operate its credential, code, token, and
-signing-key storage. The package provides protocol handling; your deployment
-supplies persistent storage, secrets, delivery, and application policy.
+If Udibo hosts sign-in, you operate the client, backend for frontend (BFF),
+sessions and API. If your app hosts its own authorization server, you also
+operate its credential, code, token and signing-key storage. This guide uses
+TypeScript names for shared concepts. See the [Rust export map](../rust/EXPORTS.md)
+or [choose your language](README.md#choose-your-language) for the API you use.
 
 ## Choose the integration boundary
 
@@ -54,6 +50,34 @@ Run the appropriate contract suite against your actual adapter: TypeScript's
 are in `@udibo/oauth2/testing/contract` and `@udibo/oauth2/hono/bff/testing`,
 Rust's in the `udibo-oauth2-testing` crate. Test concurrent
 callers against the database implementation, not just an in-memory substitute.
+
+### Trace one login across two instances
+
+Use two backend instances behind the same HTTPS application origin in
+staging. Keep the issuer, client registration and callback URL fixed. Use
+a test account. Have the load balancer route each step to the indicated
+instance, with session affinity off for this trace. Finish before the
+first token refresh. If you use encrypted-cookie sessions with rotating
+refresh tokens, keep sticky routing for normal traffic and test refresh
+separately with that routing in place.
+
+| Request | Instance | What a passing check shows |
+| --- | --- | --- |
+| Start sign-in | A | The browser leaves for the expected issuer. The app has saved the pending authorization. |
+| Return to the registered callback in the same browser | B | B verifies the pending state, exchanges the code with the matching PKCE verifier and establishes the session. |
+| Load a signed-in page after restarting A | A | A recognizes the session created by B and returns the test account's page. |
+| Sign out of the application | B | B clears the session cookie. With a shared server-side session store, it also invalidates the stored session. |
+| Request a protected page in the same browser | A | The application requires a new sign-in. Check the initial response before following redirects to an issuer that may still have its own session. |
+
+If the callback alone fails, inspect pending-request storage and its cookie
+settings. If only the next page fails, inspect session storage and key
+configuration. [Choose stores for both steps](#choosing-the-bffs-stores).
+A successful browser sign-out by itself says nothing about revocation of
+a copied encrypted cookie. Use server-side state when immediate revocation
+is a requirement.
+
+Record the instance, step and outcome. Keep callback URLs with parameters,
+cookies, codes and token values out of the trace.
 
 ## Configuration inventory
 

@@ -9239,22 +9239,18 @@ exact-callback setup. See
 
 <!-- llms-full:source=../docs/production-deployment.md -->
 
-# Deploy your application
+# Deploy an OAuth client or authorization server
 
-> **Every language.** This page applies to the TypeScript and Rust
-> implementations alike. It names things the TypeScript way: types keep the
-> same names in Rust, methods and options use the same words in snake_case
-> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
-> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
-> `runXContractTests` is the macro `run_x_contract_tests!`.
-> [`rust/EXPORTS.md`](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md) maps every TypeScript export to its
-> Rust path. Where the languages differ, the page says so.
+If a login starts on one instance and fails on another, check where you
+store the pending sign-in. The callback needs the original state and PKCE
+verifier even if the first process has stopped.
+[Trace one login across two instances](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#trace-one-login-across-two-instances) before rollout.
 
-Use this guide for the application you are deploying. If Udibo hosts sign-in,
-you operate the client, BFF, sessions, and API. If your app hosts its own
-authorization server, you also operate its credential, code, token, and
-signing-key storage. The package provides protocol handling; your deployment
-supplies persistent storage, secrets, delivery, and application policy.
+If Udibo hosts sign-in, you operate the client, backend for frontend (BFF),
+sessions and API. If your app hosts its own authorization server, you also
+operate its credential, code, token and signing-key storage. This guide uses
+TypeScript names for shared concepts. See the [Rust export map](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md)
+or [choose your language](https://github.com/udibo/oauth2/blob/main/docs/README.md#choose-your-language) for the API you use.
 
 ## Choose the integration boundary
 
@@ -9295,6 +9291,34 @@ Run the appropriate contract suite against your actual adapter: TypeScript's
 are in `@udibo/oauth2/testing/contract` and `@udibo/oauth2/hono/bff/testing`,
 Rust's in the `udibo-oauth2-testing` crate. Test concurrent
 callers against the database implementation, not just an in-memory substitute.
+
+### Trace one login across two instances
+
+Use two backend instances behind the same HTTPS application origin in
+staging. Keep the issuer, client registration and callback URL fixed. Use
+a test account. Have the load balancer route each step to the indicated
+instance, with session affinity off for this trace. Finish before the
+first token refresh. If you use encrypted-cookie sessions with rotating
+refresh tokens, keep sticky routing for normal traffic and test refresh
+separately with that routing in place.
+
+| Request | Instance | What a passing check shows |
+| --- | --- | --- |
+| Start sign-in | A | The browser leaves for the expected issuer. The app has saved the pending authorization. |
+| Return to the registered callback in the same browser | B | B verifies the pending state, exchanges the code with the matching PKCE verifier and establishes the session. |
+| Load a signed-in page after restarting A | A | A recognizes the session created by B and returns the test account's page. |
+| Sign out of the application | B | B clears the session cookie. With a shared server-side session store, it also invalidates the stored session. |
+| Request a protected page in the same browser | A | The application requires a new sign-in. Check the initial response before following redirects to an issuer that may still have its own session. |
+
+If the callback alone fails, inspect pending-request storage and its cookie
+settings. If only the next page fails, inspect session storage and key
+configuration. [Choose stores for both steps](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#choosing-the-bffs-stores).
+A successful browser sign-out by itself says nothing about revocation of
+a copied encrypted cookie. Use server-side state when immediate revocation
+is a requirement.
+
+Record the instance, step and outcome. Keep callback URLs with parameters,
+cookies, codes and token values out of the trace.
 
 ## Configuration inventory
 
@@ -10126,21 +10150,37 @@ can try a change against your own clients before you deploy it.
 
 <!-- llms-full:source=../docs/hardening-checklist.md -->
 
-# Application deployment checklist
+# OAuth security checklist for production
 
-> **Every language.** This page applies to the TypeScript and Rust
-> implementations alike. It names things the TypeScript way: types keep the
-> same names in Rust, methods and options use the same words in snake_case
-> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
-> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
-> `runXContractTests` is the macro `run_x_contract_tests!`.
-> [`rust/EXPORTS.md`](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md) maps every TypeScript export to its
-> Rust path. Where the languages differ, the page says so.
+Start with the requests your API must accept and refuse. Then check the
+credentials, shared state and policies behind those decisions. If Udibo
+hosts sign-in, review your client, backend for frontend (BFF) and API.
+Use the issuer and login sections when your app hosts those flows.
 
-Use the items that apply to your integration. For explanations, see
-[deploy your application](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md). If Udibo hosts sign-in,
-review your client/BFF/API boundaries; the app-owned identity and issuer
-sections apply only when you host those flows.
+The checks apply across languages. The examples use specific ports and
+the checklist uses TypeScript names for shared concepts. See the
+[Rust export map](https://github.com/udibo/oauth2/blob/main/rust/EXPORTS.md) or [choose your language](https://github.com/udibo/oauth2/blob/main/docs/README.md#choose-your-language)
+for the corresponding API.
+
+## Check a read-only worker
+
+Use a test API with a reports collection. Require `reports:read` for
+`GET /reports` and `reports:write` for `POST /reports`. Configure
+[a machine client](https://github.com/udibo/oauth2/blob/main/docs/README.md#issue-a-token-for-a-worker) for read access
+only. Make these checks on a direct bearer-token API in staging.
+
+| Request | Expect | Verify |
+| --- | --- | --- |
+| GET without credentials | `401` | A Bearer challenge in `WWW-Authenticate` reaches the caller. |
+| GET with an expired access token | `401` | The challenge reports `invalid_token`. |
+| GET with a valid read token for this API | `200` | Only the reports allowed by the worker's record policy appear. |
+| POST with that same read token | `403` | The challenge reports `insufficient_scope` and no report is created. |
+
+Check the result at the API and through the deployed proxy. The refusal
+must happen before any write. See [bearer token errors in RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-3.1)
+and [the TypeScript responses](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#what-failures-look-like-on-the-wire).
+For a browser login, separately test the
+[callback and session across instances](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md#trace-one-login-across-two-instances).
 
 ## Configuration and secrets
 
@@ -10152,6 +10192,11 @@ sections apply only when you host those flows.
       remain.
 - [ ] Client secrets, cookie keys, and signing keys stay on the backend and out
       of logs.
+
+### Check the anonymous request locally
+
+The C# and Ruby examples check the same unauthenticated request on
+`GET /notes`. Each expects a `401` response and a challenge.
 
 In C#:
 
