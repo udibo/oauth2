@@ -11,6 +11,8 @@ use Psr\Clock\ClockInterface;
 /** Mailbox and purpose-bound codes with atomic attempt counting. */
 final readonly class EmailOtpService
 {
+    /** UUIDv4 ids cannot equal the nil UUID used to equalize a missing-record attempt. */
+    private const string DUMMY_ATTEMPT_ID = '00000000-0000-0000-0000-000000000000';
     private \Random\Randomizer $random;
     /** Use a shared store and limiter in multi-worker applications. */
     public function __construct(private OtpStoreInterface $store, private ClockInterface $clock, private int $digits = 6, private int $ttlMs = 600000, private int $maxAttempts = 5, private ?RateLimiterInterface $rateLimiter = null, private ProtectionMode $protectionMode = ProtectionMode::Enforce, \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure(), private ?\Psr\Log\LoggerInterface $logger = null)
@@ -90,6 +92,7 @@ final readonly class EmailOtpService
         $hash = self::digest($email, $purpose, $digits);
         $record = $this->store->findActive($email, $purpose);
         if ($record === null || $record->subject !== $subject) {
+            $this->store->recordAttempt(self::DUMMY_ATTEMPT_ID);
             $hash->matches($hash->expose());
             return VerifyOtpResult::Invalid;
         }

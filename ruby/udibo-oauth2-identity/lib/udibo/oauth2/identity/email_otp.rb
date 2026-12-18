@@ -3,9 +3,15 @@
 module Udibo
   module OAuth2
     module Identity
-      # Numeric one-time codes bound to a purpose and normalized address.
+      # Numeric one-time codes bound to a purpose and normalized address. The
+      # store's record_attempt must use the same persistence path for unknown
+      # ids because verification uses one to equalize missing and live records.
       class EmailOtpService
         include Protection
+
+        # SecureRandom.hex emits lowercase hex, so this same-sized sentinel
+        # cannot identify a service-issued code.
+        DUMMY_ATTEMPT_ID = "0000000000000000000000000000000G"
 
         # Configure an atomic store and an address limiter shared across requests.
         # @example
@@ -73,6 +79,7 @@ module Udibo
           submitted = code_hash(address, purpose, code)
           row = @store.find_active(address, purpose)
           unless row && row[:subject] == subject
+            @store.record_attempt(DUMMY_ATTEMPT_ID)
             submitted.matches?(submitted.expose)
             return { status: "invalid" }.freeze
           end

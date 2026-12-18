@@ -20,6 +20,10 @@ use crate::encoding::{add_span, is_js_whitespace, js_trim, random_uuid};
 use crate::error::IdentityError;
 use crate::rate_limit::{ProtectionMode, RateLimiter, enforce_rate_limit};
 
+// `random_uuid` issues UUIDv4 values, so the nil UUID cannot identify a real
+// service-issued code and is safe for equalizing an unknown-record attempt.
+const DUMMY_ATTEMPT_ID: &str = "00000000-0000-0000-0000-000000000000";
+
 pub(crate) fn fold_email(email: &str) -> String {
     js_trim(email).to_lowercase()
 }
@@ -108,7 +112,10 @@ pub trait OtpStore: Send + Sync {
     ) -> Result<Option<OtpRecord>, IdentityError>;
 
     /// Increments the record's attempt count in one atomic operation and
-    /// answers the new count, or 0 for an unknown id.
+    /// answers the new count, or 0 for an unknown id. Unknown ids must take
+    /// the same atomic persistence path, not an in-process pre-check, because
+    /// verification uses one to equalize missing-record and live-record
+    /// failures.
     ///
     /// # Errors
     ///
@@ -378,9 +385,11 @@ impl EmailOtpService {
     }
 
     /// Checks a submitted code, whitespace ignored, against the active
-    /// record for `(email, purpose)`. The attempt is counted before the
-    /// compare, so at most the budget's worth of guesses ever reach it;
-    /// spending the budget invalidates the code, and success consumes it.
+    /// record for `(email, purpose)`. A missing record reserves an attempt on
+    /// a sentinel unknown id, equalizing persistence work without touching a
+    /// real budget. A live attempt is counted before the compare, so at most
+    /// the budget's worth of guesses ever reach it; spending the budget
+    /// invalidates the code, and success consumes it.
     ///
     /// # Errors
     ///
@@ -405,10 +414,12 @@ impl EmailOtpService {
         let code: String = code.chars().filter(|c| !is_js_whitespace(*c)).collect();
         let submitted = hash_otp_code(&email, purpose, &code);
         let Some(record) = self.store.find_active(&email, purpose).await? else {
+            self.store.record_attempt(DUMMY_ATTEMPT_ID).await?;
             timing_safe_equal_string(&submitted, &submitted);
             return Ok(VerifyOtpResult::Invalid);
         };
         if record.subject.as_deref() != subject {
+            self.store.record_attempt(DUMMY_ATTEMPT_ID).await?;
             timing_safe_equal_string(&submitted, &submitted);
             return Ok(VerifyOtpResult::Invalid);
         }

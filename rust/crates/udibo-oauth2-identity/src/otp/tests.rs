@@ -66,6 +66,43 @@ impl Setup {
     }
 }
 
+struct RecordingStore {
+    inner: Arc<MemoryOtpStore>,
+    attempted: StdMutex<Vec<String>>,
+}
+
+#[async_trait]
+impl OtpStore for RecordingStore {
+    async fn create(&self, record: OtpRecord) -> Result<(), IdentityError> {
+        self.inner.create(record).await
+    }
+
+    async fn find_active(
+        &self,
+        email: &str,
+        purpose: &str,
+    ) -> Result<Option<OtpRecord>, IdentityError> {
+        self.inner.find_active(email, purpose).await
+    }
+
+    async fn record_attempt(&self, id: &str) -> Result<u32, IdentityError> {
+        self.attempted.lock().unwrap().push(id.to_owned());
+        self.inner.record_attempt(id).await
+    }
+
+    async fn consume(&self, id: &str) -> Result<bool, IdentityError> {
+        self.inner.consume(id).await
+    }
+
+    async fn invalidate_by_id(&self, id: &str) -> Result<(), IdentityError> {
+        self.inner.invalidate_by_id(id).await
+    }
+
+    async fn invalidate(&self, email: &str, purpose: &str) -> Result<(), IdentityError> {
+        self.inner.invalidate(email, purpose).await
+    }
+}
+
 fn digits(n: usize) -> NonZeroUsize {
     NonZeroUsize::new(n).unwrap()
 }
@@ -182,6 +219,58 @@ fn rejects_a_wrong_code_another_emails_code_and_an_unknown_email() {
     assert_eq!(
         setup.verify("ghost@b.co", "signin", "123456"),
         VerifyOtpResult::Invalid
+    );
+}
+
+#[test]
+fn missing_and_live_records_each_reserve_one_store_attempt() {
+    let inner = Arc::new(MemoryOtpStore::new());
+    let store = Arc::new(RecordingStore {
+        inner: inner.clone(),
+        attempted: StdMutex::new(Vec::new()),
+    });
+    let service = EmailOtpService::new(store.clone());
+    let outbox = Outbox::default();
+    let requested = block_on(service.request("a@b.co", "signin", &outbox)).unwrap();
+
+    assert_eq!(
+        block_on(service.verify("ghost@b.co", "signin", "123456")).unwrap(),
+        VerifyOtpResult::Invalid
+    );
+    {
+        let attempted = store.attempted.lock().unwrap();
+        assert_eq!(attempted.len(), 1);
+        assert_ne!(attempted[0], requested.id);
+    }
+    assert_eq!(
+        block_on(inner.find_active("a@b.co", "signin"))
+            .unwrap()
+            .unwrap()
+            .attempts,
+        0
+    );
+
+    let code = outbox.code(0);
+    let wrong = if code == "000000" { "111111" } else { "000000" };
+    assert_eq!(
+        block_on(service.verify("a@b.co", "signin", wrong)).unwrap(),
+        VerifyOtpResult::Invalid
+    );
+    {
+        let attempted = store.attempted.lock().unwrap();
+        assert_eq!(attempted.len(), 2);
+        assert_eq!(attempted[1], requested.id);
+    }
+    assert_eq!(
+        block_on(inner.find_active("a@b.co", "signin"))
+            .unwrap()
+            .unwrap()
+            .attempts,
+        1
+    );
+    assert_eq!(
+        block_on(service.verify("a@b.co", "signin", &code)).unwrap(),
+        VerifyOtpResult::Success
     );
 }
 

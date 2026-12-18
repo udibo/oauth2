@@ -41,6 +41,7 @@ module Udibo::OAuth2::Identity
     def invalidate: (String, String, ?expected: String?) -> bool
   end
   class EmailOtpService
+    DUMMY_ATTEMPT_ID: String
     include Protection
     @store: _OtpStore
     @clock: Udibo::OAuth2::Jwt::_Clock

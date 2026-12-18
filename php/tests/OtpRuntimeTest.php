@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 use PHPUnit\Framework\TestCase;
-use Udibo\OAuth2\Identity\{IdentityService,IdentityOtpOptions,EmailOtpService,IdentityError,IdentityErrorCode,ProtectionMode,RateLimiterInterface,RateLimitResult,SignInLinkBinding};
-use Udibo\OAuth2\Store\{MemoryOtpStore,MemoryIdentityUserStore,MemoryIdentitySessionService,MemoryTokenFlowStore};
+use Udibo\OAuth2\Identity\{IdentityService,IdentityOtpOptions,EmailOtpService,IdentityError,IdentityErrorCode,ProtectionMode,RateLimiterInterface,RateLimitResult,SignInLinkBinding,VerifyOtpResult};
+use Udibo\OAuth2\Store\{MemoryOtpStore,MemoryIdentityUserStore,MemoryIdentitySessionService,MemoryTokenFlowStore,OtpRecord,OtpStoreInterface};
 use Udibo\OAuth2\Testing\ManualClock;
 use Udibo\OAuth2\Secret;
 
@@ -54,6 +54,62 @@ final class OtpRuntimeTest extends TestCase
         $codes->request('a@example.org', 'signin', static function () {
             self::fail('Unexpected delivery');
         });
+    }
+    public function testMissingAndLiveRecordsEachReserveOneStoreAttempt(): void
+    {
+        $store = new class implements OtpStoreInterface {
+            private MemoryOtpStore $inner;
+            /** @var list<string> */
+            public array $attempted = [];
+            public function __construct()
+            {
+                $this->inner = new MemoryOtpStore();
+            }
+            public function create(#[SensitiveParameter] OtpRecord $record): void
+            {
+                $this->inner->create($record);
+            }
+            public function findActive(string $email, string $purpose): ?OtpRecord
+            {
+                return $this->inner->findActive($email, $purpose);
+            }
+            public function recordAttempt(string $id): int
+            {
+                $this->attempted[] = $id;
+                return $this->inner->recordAttempt($id);
+            }
+            public function consume(string $id): bool
+            {
+                return $this->inner->consume($id);
+            }
+            public function invalidateById(string $id): void
+            {
+                $this->inner->invalidateById($id);
+            }
+            public function invalidate(string $email, string $purpose): void
+            {
+                $this->inner->invalidate($email, $purpose);
+            }
+        };
+        $clock = new ManualClock(new DateTimeImmutable());
+        $codes = new EmailOtpService($store, $clock);
+        $code = null;
+        $requested = $codes->request('a@example.org', 'signin', static function (#[SensitiveParameter] Secret $delivered) use (&$code): void {
+            $code = $delivered;
+        });
+
+        self::assertSame(VerifyOtpResult::Invalid, $codes->verify('ghost@example.org', 'signin', new Secret('123456')));
+        self::assertCount(1, $store->attempted);
+        self::assertNotSame($requested->id, $store->attempted[0]);
+        self::assertSame(0, $store->findActive('a@example.org', 'signin')?->attempts);
+
+        self::assertInstanceOf(Secret::class, $code);
+        $wrong = new Secret($code->expose() === '000000' ? '111111' : '000000');
+        self::assertSame(VerifyOtpResult::Invalid, $codes->verify('a@example.org', 'signin', $wrong));
+        self::assertCount(2, $store->attempted);
+        self::assertSame($requested->id, $store->attempted[1]);
+        self::assertSame(1, $store->findActive('a@example.org', 'signin')?->attempts);
+        self::assertSame(VerifyOtpResult::Success, $codes->verify('a@example.org', 'signin', $code));
     }
     public function testNonceDoesNotLeakThroughJson(): void
     {

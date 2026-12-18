@@ -40,7 +40,11 @@ public interface IOtpStore
     Task CreateAsync(OtpRecord record, CancellationToken cancellationToken = default);
     /// <summary>Return the newest active record, including an expired record, breaking ties by insertion order.</summary>
     Task<OtpRecord?> FindActiveAsync(string email, TokenPurpose purpose, CancellationToken cancellationToken = default);
-    /// <summary>Atomically increment attempts and return the new count or zero for an unknown ID.</summary>
+    /// <summary>
+    /// Atomically increment attempts and return the new count or zero for an unknown ID. Unknown IDs must take the
+    /// same atomic persistence path rather than an in-process pre-check because verification uses one to equalize
+    /// missing-record and live-record failures.
+    /// </summary>
     Task<int> RecordAttemptAsync(string id, CancellationToken cancellationToken = default);
     /// <summary>Claim the active ID once, retiring every older or equally old active record of the same pair atomically.</summary>
     Task<bool> ConsumeAsync(string id, CancellationToken cancellationToken = default);
@@ -163,6 +167,8 @@ public sealed record RequestedOtp(string Id, DateTimeOffset ExpiresAt);
 /// </code></example>
 public sealed class EmailOtpService
 {
+    // UUIDv4 always has version and variant bits, so the nil UUID cannot identify a real code.
+    private const string DummyAttemptId = "00000000-0000-0000-0000-000000000000";
     private readonly IOtpStore store;
     private readonly TimeProvider clock;
     private readonly int digits;
@@ -241,6 +247,7 @@ public sealed class EmailOtpService
         var record = await store.FindActiveAsync(address, purpose, ct).ConfigureAwait(false);
         if (record == null || record.Email != address || record.Purpose != purpose || !string.Equals(record.Subject, subject, StringComparison.Ordinal))
         {
+            _ = await store.RecordAttemptAsync(DummyAttemptId, ct).ConfigureAwait(false);
             _ = submitted.Matches(submitted);
             return VerifyOtpResult.Invalid;
         }
