@@ -79,6 +79,10 @@ one. The self-hosted examples run locally without a hosted account.
 
 ## Choose your path
 
+To try sign-in before choosing where to host it, [run a local provider and
+a Hono app from npm](https://www.udibo.com/docs/oauth2/typescript/quickstart#start-from-npm-no-account).
+Then [compare who runs the server and stores the user accounts](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+
 | Your application needs                      | Start here                                                                                                                |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Udibo to handle sign-in                     | [Use Udibo's identity service](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md) — requires a Udibo account                                       |
