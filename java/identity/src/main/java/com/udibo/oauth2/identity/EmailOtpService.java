@@ -32,6 +32,9 @@ public final class EmailOtpService {
   public static final int DEFAULT_MAX_ATTEMPTS = 5;
 
   private static final SecureRandom RANDOM = new SecureRandom();
+  // UUIDv4 always has version and variant bits, so the nil UUID cannot identify a real code.
+  private static final String DUMMY_ATTEMPT_ID =
+      "00000000-0000-0000-0000-000000000000";
 
   private final OtpStore store;
   private final int digits;
@@ -138,10 +141,12 @@ public final class EmailOtpService {
   }
 
   /**
-   * Checks a submitted code against the active record for {@code (email, purpose)}. The attempt is
-   * reserved through the store's atomic count before the compare, so at most {@code maxAttempts}
-   * guesses ever reach it. Spending the budget ends the code; success consumes it and, through
-   * {@link OtpStore#consume}, retires any older code for the pair.
+   * Checks a submitted code against the active record for {@code (email, purpose)}. A missing
+   * record reserves an attempt on a sentinel unknown id, equalizing persistence work without
+   * touching a real budget. A live attempt is reserved through the store's atomic count before the
+   * compare, so at most {@code maxAttempts} guesses ever reach it. Spending the budget ends the
+   * code; success consumes it and, through {@link OtpStore#consume}, retires any older code for the
+   * pair.
    *
    * @param email the address; any casing matches
    * @param purpose the purpose the code was issued for
@@ -155,6 +160,7 @@ public final class EmailOtpService {
     String submitted = hash(folded, purpose, stripWhitespace(code.expose()));
     Optional<OtpRecord> found = store.findActive(folded, purpose);
     if (found.isEmpty()) {
+      store.recordAttempt(DUMMY_ATTEMPT_ID);
       Crypto.timingSafeEqual(submitted, submitted);
       return VerifyOtpResult.INVALID;
     }

@@ -20,6 +20,21 @@ public sealed partial class SignInHooks
         Assert.Equal(("opaque-row", "browser", "region"), (row.Id, row.UserAgent, row.Location));
     }
     private sealed record User(string Id) : IUser;
+    private sealed class RecordingOtpStore : IOtpStore
+    {
+        private readonly MemoryOtpStore inner = new();
+        internal List<string> Attempted { get; } = [];
+        public Task CreateAsync(OtpRecord record, CancellationToken cancellationToken = default) => inner.CreateAsync(record, cancellationToken);
+        public Task<OtpRecord?> FindActiveAsync(string email, TokenPurpose purpose, CancellationToken cancellationToken = default) => inner.FindActiveAsync(email, purpose, cancellationToken);
+        public Task<int> RecordAttemptAsync(string id, CancellationToken cancellationToken = default)
+        {
+            Attempted.Add(id);
+            return inner.RecordAttemptAsync(id, cancellationToken);
+        }
+        public Task<bool> ConsumeAsync(string id, CancellationToken cancellationToken = default) => inner.ConsumeAsync(id, cancellationToken);
+        public Task InvalidateByIdAsync(string id, CancellationToken cancellationToken = default) => inner.InvalidateByIdAsync(id, cancellationToken);
+        public Task InvalidateAsync(string email, TokenPurpose purpose, CancellationToken cancellationToken = default) => inner.InvalidateAsync(email, purpose, cancellationToken);
+    }
     private sealed class Dependencies : IIdentityUserStore<User>, ILegacyCredentialStore, IAccountLockout, IRateLimiter, ILogger, IRevocableSessionService
     {
         internal CancellationTokenSource? CancelOnCommit;
@@ -216,6 +231,32 @@ public sealed partial class SignInHooks
         await RequestAsync();
         var error = await Assert.ThrowsAsync<IdentityException>(RequestAsync);
         Assert.Equal(IdentityErrorCode.RateLimited, error.Code);
+    }
+
+    [Fact]
+    public async Task MissingAndLiveCodesEachReserveOneStoreAttempt()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var store = new RecordingOtpStore();
+        var service = new EmailOtpService(store, new ManualClock(DateTimeOffset.UnixEpoch));
+        Secret? code = null;
+        var requested = await service.RequestAsync("test@example.org", TokenPurpose.SignIn, (delivered, _, _) =>
+        {
+            code = delivered;
+            return Task.CompletedTask;
+        }, ct);
+
+        Assert.Equal(VerifyOtpResult.Invalid, await service.VerifyAsync("ghost@example.org", TokenPurpose.SignIn, new Secret("123456"), ct));
+        Assert.Single(store.Attempted);
+        Assert.NotEqual(requested.Id, store.Attempted[0]);
+        Assert.Equal(0, (await store.FindActiveAsync("test@example.org", TokenPurpose.SignIn, ct))!.Attempts);
+
+        var wrong = new Secret(code!.Expose() == "000000" ? "111111" : "000000");
+        Assert.Equal(VerifyOtpResult.Invalid, await service.VerifyAsync("test@example.org", TokenPurpose.SignIn, wrong, ct));
+        Assert.Equal(2, store.Attempted.Count);
+        Assert.Equal(requested.Id, store.Attempted[1]);
+        Assert.Equal(1, (await store.FindActiveAsync("test@example.org", TokenPurpose.SignIn, ct))!.Attempts);
+        Assert.Equal(VerifyOtpResult.Success, await service.VerifyAsync("test@example.org", TokenPurpose.SignIn, code!, ct));
     }
 
     private sealed class ResetFailure : IRateLimiter

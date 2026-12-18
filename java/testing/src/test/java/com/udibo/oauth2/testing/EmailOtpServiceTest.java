@@ -111,6 +111,30 @@ class EmailOtpServiceTest {
   }
 
   @Test
+  void missingAndLiveRecordsEachReserveOneStoreAttempt() throws Exception {
+    MemoryOtpStore backing = new MemoryOtpStore();
+    List<String> attempted = new ArrayList<>();
+    RecordingStore recording = new RecordingStore(backing, attempted);
+    EmailOtpService service = EmailOtpService.builder(recording).clock(clock).build();
+    RequestedOtp requested = request(service, EMAIL, PURPOSE);
+
+    assertEquals(
+        VerifyOtpResult.INVALID,
+        service.verify("ghost@b.co", PURPOSE, Secret.of("123456")));
+    assertEquals(1, attempted.size());
+    assertNotEquals(requested.id(), attempted.get(0));
+    assertEquals(0, backing.findActive(EMAIL, PURPOSE).orElseThrow().attempts());
+
+    Secret code = lastCode();
+    Secret wrong = Secret.of(code.expose().equals("000000") ? "111111" : "000000");
+    assertEquals(VerifyOtpResult.INVALID, service.verify(EMAIL, PURPOSE, wrong));
+    assertEquals(2, attempted.size());
+    assertEquals(requested.id(), attempted.get(1));
+    assertEquals(1, backing.findActive(EMAIL, PURPOSE).orElseThrow().attempts());
+    assertEquals(VerifyOtpResult.SUCCESS, service.verify(EMAIL, PURPOSE, code));
+  }
+
+  @Test
   void locksTheCodeWhenTheBudgetIsSpentThenReportsInvalid() throws Exception {
     EmailOtpService service = EmailOtpService.builder(store).maxAttempts(2).clock(clock).build();
     request(service, EMAIL, PURPOSE);
@@ -333,6 +357,41 @@ class EmailOtpServiceTest {
         IllegalArgumentException.class,
         () -> new OtpRecord("i", EMAIL, PURPOSE, hash, now, 0, 0, now));
     assertEquals("success", VerifyOtpResult.SUCCESS.value());
+  }
+
+  /** Records attempt ids while forwarding every operation to an in-memory store. */
+  private record RecordingStore(MemoryOtpStore inner, List<String> attempted)
+      implements com.udibo.oauth2.identity.OtpStore {
+    @Override
+    public void create(OtpRecord record) {
+      inner.create(record);
+    }
+
+    @Override
+    public java.util.Optional<OtpRecord> findActive(String email, String purpose) {
+      return inner.findActive(email, purpose);
+    }
+
+    @Override
+    public int recordAttempt(String id) {
+      attempted.add(id);
+      return inner.recordAttempt(id);
+    }
+
+    @Override
+    public boolean consume(String id) {
+      return inner.consume(id);
+    }
+
+    @Override
+    public void invalidateById(String id) {
+      inner.invalidateById(id);
+    }
+
+    @Override
+    public void invalidate(String email, String purpose) {
+      inner.invalidate(email, purpose);
+    }
   }
 
   /** Forwards to a store but keeps earlier codes active on a new request. */

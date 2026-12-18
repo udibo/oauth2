@@ -26,6 +26,8 @@ type OTPRecord struct {
 type OTPStore interface {
 	Create(context.Context, OTPRecord) error
 	FindActive(ctx context.Context, email, purpose string) (*OTPRecord, error)
+	// RecordAttempt returns zero for an unknown ID, which must take the same
+	// atomic persistence path as an existing ID rather than an in-process pre-check.
 	RecordAttempt(ctx context.Context, id string) (int, error)
 	// Consume atomically claims id and retires active records for the same
 	// email and purpose created at or before its timestamp.
@@ -67,6 +69,9 @@ const (
 	OTPExpired OTPStatus = "expired"
 	// OTPLocked reports a code retired after too many wrong attempts.
 	OTPLocked OTPStatus = "locked"
+	// randomFlowToken uses a different opaque encoding, so this valid UUID
+	// cannot identify a service-issued code.
+	dummyOTPAttemptID = "00000000-0000-0000-0000-000000000000"
 )
 
 // NewEmailOTP checks o and applies its defaults.
@@ -162,6 +167,9 @@ func (s *EmailOTP) verify(ctx context.Context, email, purpose, subject, code str
 		return OTPInvalid, err
 	}
 	if r == nil || r.Subject != subject {
+		if _, err := s.o.Store.RecordAttempt(ctx, dummyOTPAttemptID); err != nil {
+			return OTPInvalid, err
+		}
 		_ = subtle.ConstantTimeCompare([]byte(hash), []byte(hash))
 		return OTPInvalid, nil
 	}
