@@ -91,6 +91,7 @@ dev = [
   "uvicorn>=0.35",
   "djangorestframework>=3.16",
   "djangorestframework-stubs>=3.16",
+  "requests>=2.34",
 ]
 docs = [
     "furo>=2025.12",

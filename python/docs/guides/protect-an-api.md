@@ -364,7 +364,9 @@ asyncio.run(check())
 ```
 
 [Test your integration](testing.md) covers an in-process authorization server
-when you want real tokens.
+when you want real tokens. The [Python Requests example](testing.md#python-requests-example-with-oauth-20-client-credentials)
+uses the same session for two GETs. It checks which request carries a bearer
+token and what happens when the API requires a different scope.
 
 ## When the API is a separate service
 

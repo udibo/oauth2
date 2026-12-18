@@ -22,8 +22,9 @@ python -m pip install "udibo-oauth2[fastapi,testing]" httpx
 Save this as `check_fastapi.py` and run `python check_fastapi.py`. The
 worker and the issuer share a temporary secret. HTTPX sends requests directly
 to the ASGI app, so the example needs no listener or network access.
-The API and issuer share a token store. The worker asks for two different
-scopes and tries both tokens on the same FastAPI route.
+The API and issuer share a token store. The worker first checks that the
+token endpoint rejects a JSON body. It then sends two form requests with
+different scopes and tries both tokens on the same FastAPI route.
 
 ```python
 import asyncio
@@ -92,6 +93,15 @@ async def main() -> None:
         endpoint = document["token_endpoint"]
         assert endpoint == issuer + "/oauth2/token"
 
+        malformed = await client.post(
+            endpoint,
+            auth=("reports", secret),
+            json={"grant_type": "client_credentials", "scope": "reports:read"},
+        )
+        assert malformed.status_code == 400
+        assert malformed.json()["error"] == "invalid_request"
+        assert "access_token" not in malformed.json()
+
         async def fetch(scope: str) -> httpx.Response:
             token = await client.post(
                 endpoint,
@@ -119,6 +129,15 @@ without a person, so the callback denies interactive login.
 
 ## Match the token request in your HTTP client
 
+### Why does the token endpoint reject JSON?
+
+The first POST sends JSON. This server returns `400 invalid_request`
+without issuing a token. The client credentials grant uses UTF-8 form
+fields ([RFC 6749 §4.4.2](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4.2)).
+To repeat the read request in HTTPX, change `json=` to `data=` for these
+fields. Let the client encode the body and set the matching content
+type. Changing the header alone leaves the body in JSON.
+
 Use the POST URL from discovery. For this worker, HTTPX sends
 `auth=("reports", secret)` as HTTP Basic and encodes `data={...}` as
 a form. In another client, select Basic authentication and send
@@ -129,8 +148,9 @@ the worker's secret at the token endpoint.
 
 ## Distinguish a denied request from a broken token endpoint
 
-Both token requests succeed. FastAPI's `Depends` calls `protect` before
-the handler runs. With just `reports:export`, the first request gets
+Both form requests succeed at the token endpoint. FastAPI's `Depends`
+calls `protect` before the handler runs. With just `reports:export`, the
+first API request gets
 [403 and an insufficient scope challenge](https://www.rfc-editor.org/rfc/rfc6750.html#section-3.1).
 The token with `reports:read` reaches the handler, which returns
 the authenticated client ID. Keep the error handler

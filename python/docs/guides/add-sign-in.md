@@ -36,6 +36,11 @@ pip install "udibo-oauth2[fastapi]"
 4. Later requests carry the cookie. `Bff.protect` resolves it to the access
    token, refreshing it near expiry, and checks it like any bearer token.
 
+If a Python script reaches a sign-in page instead of JSON, check who
+needs access. For a user, keep the sign-in and consent steps in the
+browser. For a job that runs on its own behalf, try the
+[worker example with Requests](testing.md#python-requests-example-with-oauth-20-client-credentials).
+
 ## Connect a React frontend to the Python callback
 
 For a React app and Python backend on one origin, register the Python
