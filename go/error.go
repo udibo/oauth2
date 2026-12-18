@@ -1,4 +1,11 @@
-// Package oauth2 implements the Udibo OAuth 2.0 protocol contracts.
+// Package oauth2 implements OAuth 2.0 and OpenID Connect clients,
+// resource servers and authorization servers for Go's net/http.
+//
+// Use [DirectClient] to call an API, [ResourceServer] to protect one,
+// or [AuthorizationServer] to issue tokens. The [Go guides] include
+// runnable examples and explain how to choose the right role.
+//
+// [Go guides]: https://www.udibo.com/docs/oauth2/go
 package oauth2
 
 import (

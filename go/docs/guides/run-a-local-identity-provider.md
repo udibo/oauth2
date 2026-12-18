@@ -44,4 +44,55 @@ The signing key comes from `IDP_SIGNING_KEY`, then the config's `signingKey`. Ot
 
 For Go tests, an in-process server is usually simpler than a port: `oauthtest.NewServer` runs the same authorization server with no process to manage. See [Test your integration](testing.md). Use `idp dev` when a browser, another process or another language needs a provider.
 
-The OpenID Foundation's Basic, Config and RP-Initiated Logout plans run against it in CI (`conformance/oidf/run.sh <dir> default go`).
+The OpenID Foundation's Basic, Config and RP-Initiated Logout plans run against the CLI provider in CI (`conformance/oidf/run.sh <dir> default go`).
+
+### Check OpenID Connect discovery from Go
+
+The CLI generates a signing key if you omit one. In an in-process
+`oauthtest` fixture, supply keys explicitly to enable OpenID Connect.
+This test checks the issuer identifier and the public key set URL
+that a relying party would discover.
+
+Run `go test ./docs -run '^Example_openIDDiscovery$' -v` in the
+repository's `go/` directory. The [test file](../issuer_example_test.go)
+includes the imports.
+
+<!-- example: docs/issuer_example_test.go/Example_openIDDiscovery -->
+```go
+func Example_openIDDiscovery() {
+	key, err := oauth2.GenerateSigningKey("ES256")
+	if err != nil {
+		panic(err)
+	}
+	keys, err := oauth2.NewSigningKeys(key)
+	if err != nil {
+		panic(err)
+	}
+	server, err := oauthtest.NewServer(context.Background(), oauthtest.ServerOptions{
+		Clock: time.Now, SigningKeys: keys,
+	})
+	if err != nil {
+		panic(err)
+	}
+	response, err := server.HTTPClient.Get("https://issuer.example/.well-known/openid-configuration")
+	if err != nil {
+		panic(err)
+	}
+	defer response.Body.Close()
+	var metadata struct {
+		Issuer string `json:"issuer"`
+		Keys   string `json:"jwks_uri"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&metadata); err != nil {
+		panic(err)
+	}
+	fmt.Println(response.StatusCode, metadata.Issuer, metadata.Keys)
+	// Output: 200 https://issuer.example https://issuer.example/jwks
+}
+```
+
+A new key works for an isolated test. For a persistent issuer, store
+signing keys securely and plan rotation so clients can verify tokens
+issued before a restart. If you see a 404 for OpenID discovery, check
+that you configured signing keys and mounted the correct
+[authorization server routes](host-an-authorization-server.md).
