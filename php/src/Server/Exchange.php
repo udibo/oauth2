@@ -539,6 +539,7 @@ final readonly class Exchange
 
     /**
      * @param TClient $client
+     * @param DeviceAuthorization<TClient,TUser> $device
      */
     private function acceptedDevice(ClientInterface $client, #[\SensitiveParameter] DeviceAuthorization $device): ?Scope
     {
