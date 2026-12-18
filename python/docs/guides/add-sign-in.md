@@ -36,6 +36,85 @@ pip install "udibo-oauth2[fastapi]"
 4. Later requests carry the cookie. `Bff.protect` resolves it to the access
    token, refreshing it near expiry, and checks it like any bearer token.
 
+## Test server-side PKCE in Python
+
+`udibo-oauth2` implements the OAuth 2.0 authorization code flow with S256
+PKCE. `DirectClient.login` saves a verifier in the pending request and
+sends its [challenge](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2)
+in the authorization URL. `handle_authorization_callback` consumes the
+request and supplies the verifier to the token endpoint.
+
+You can test those steps before configuring FastAPI. This example uses
+a public client and an [in-process issuer](testing.md#test-an-app-that-signs-in-with-udibo).
+A confidential backend also authenticates the client. Install the testing
+extra in a Python 3.11+ environment.
+
+```sh
+python -m pip install "udibo-oauth2[testing]==0.3.0"
+```
+
+Save this as `check_pkce.py` and run `python check_pkce.py`.
+
+```python
+import asyncio
+from urllib.parse import parse_qs, urlsplit
+
+from udibo.oauth2.client import (
+    DirectClient,
+    MemoryAuthRequestStorage,
+    MemoryRefreshTokenStorage,
+)
+from udibo.oauth2.http import Request
+from udibo.oauth2.testing import FakeTenantClient, FakeTenantUser, create_fake_tenant
+
+
+async def main() -> None:
+    callback = "https://app.example/callback"
+    tenant = await create_fake_tenant(issuer="https://issuer.example")
+    await tenant.add_client(FakeTenantClient(id="web", redirect_uris=(callback,)))
+    await tenant.add_user(FakeTenantUser(id="42", username="ada"))
+    tenant.sign_in_as("42")
+    pending = MemoryAuthRequestStorage()
+    client = DirectClient(
+        issuer=tenant.issuer,
+        client_id="web",
+        redirect_uri=callback,
+        transport=tenant.transport,
+        auth_request_storage=pending,
+        refresh_token_storage=MemoryRefreshTokenStorage(),
+    )
+
+    login = await client.login(scope="openid")
+    query = parse_qs(urlsplit(login.url).query, keep_blank_values=True)
+    assert query["code_challenge_method"] == ["S256"]
+    assert len(query["code_challenge"][0]) == 43
+    assert "code_verifier" not in query
+    assert await pending.get(login.state) is not None
+
+    redirect = await tenant.handle(Request(method="GET", url=login.url))
+    location = redirect.header("location")
+    assert location is not None
+    returned = urlsplit(location)
+    assert returned._replace(query="").geturl() == callback
+    result = await client.handle_authorization_callback(returned.query)
+    assert result.tokens.id_token is not None
+    assert await pending.get(login.state) is None
+    print("S256 exchange complete")
+
+
+asyncio.run(main())
+```
+
+Expect `S256 exchange complete`. The test checks that the verifier stays
+out of the URL and that the pending record disappears after sign-in.
+The callback method accepts the original query string or ordered pairs.
+Pass the query from the registered callback route, preserving duplicates.
+Keep the full URL and the token response out of logs.
+
+Give each browser its own pending requests. This test uses memory for a
+single process. A real app needs a refresh token store that survives
+restarts, even when sign-in and the next request reach different workers.
+
 ## Mount the BFF
 
 `Bff` takes a `DirectClient`, a session store and a store for pending

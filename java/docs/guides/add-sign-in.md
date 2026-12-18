@@ -34,6 +34,94 @@ framework. The servlets that serve it are in `com.udibo:udibo-oauth2-servlet`.
 4. Later requests carry the cookie. `Bff.protect` resolves it to the access
    token, refreshing it near expiry, and checks it like any bearer token.
 
+## Test server-side PKCE in Java
+
+The `com.udibo:udibo-oauth2` library supports the authorization code
+flow with [S256 PKCE](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2).
+`DirectClient.authorize` saves a verifier in the pending request store
+and sends the challenge in the browser URL. `DirectClient.callback`
+claims the pending request and exchanges the code using that verifier.
+
+Check this before connecting the servlet to an external issuer. This test
+uses a public client and an [in-process provider](testing.md#test-an-app-that-signs-in-with-udibo).
+The confidential backend below also authenticates the client.
+
+In an empty Java 21 project with Gradle 9, create an empty
+`settings.gradle.kts`. Save the following as `build.gradle.kts`.
+
+```kotlin
+plugins { java }
+repositories { mavenCentral() }
+dependencies {
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.2.0"))
+  implementation("com.udibo:udibo-oauth2")
+  testImplementation("com.udibo:udibo-oauth2-testing")
+}
+
+tasks.register<JavaExec>("checkSignIn") {
+  classpath = sourceSets["test"].runtimeClasspath
+  mainClass.set("SignInCheck")
+}
+```
+
+Save this as `src/test/java/SignInCheck.java`. Run `gradle checkSignIn`.
+
+```java
+import com.udibo.oauth2.AuthorizeOptions;
+import com.udibo.oauth2.DirectClient;
+import com.udibo.oauth2.Form;
+import com.udibo.oauth2.MemoryAuthRequestStorage;
+import com.udibo.oauth2.Scope;
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.crypto.Crypto;
+import com.udibo.oauth2.http.HttpRequest;
+import com.udibo.oauth2.testing.FakeTenant;
+import com.udibo.oauth2.testing.FakeTenantClient;
+import com.udibo.oauth2.testing.FakeTenantUser;
+import java.net.URI;
+
+public final class SignInCheck {
+  public static void main(String[] args) throws Exception {
+    String callback = "https://app.example/callback";
+    var tenant = FakeTenant.builder("https://issuer.example").build();
+    tenant.addClient(FakeTenantClient.builder("web").redirectUris(callback).build());
+    tenant.addUser(FakeTenantUser.builder("42", "ada").build());
+    tenant.signInAs("42");
+    var client = DirectClient.builder("web")
+        .issuer(tenant.issuer())
+        .transport(tenant.transport())
+        .build();
+    var pending = MemoryAuthRequestStorage.create();
+    var browser = Secret.of(Crypto.randomToken());
+    var options = AuthorizeOptions.builder(callback).scope(Scope.of("openid")).build();
+
+    var login = URI.create(client.authorize(pending, browser, options));
+    var query = Form.parse(login.getRawQuery());
+    String challenge = query.first("code_challenge");
+    if (!"S256".equals(query.first("code_challenge_method"))
+        || challenge == null || challenge.length() != 43
+        || query.first("code_verifier") != null) {
+      throw new AssertionError("Unexpected authorization URL");
+    }
+
+    var response = tenant.handle(HttpRequest.get(login));
+    var location = response.headers().first("Location").orElseThrow();
+    var result = client.callback(pending, browser, callback, location);
+    if (result.token().idToken() == null) throw new AssertionError("Missing ID token");
+    System.out.println("S256 exchange complete");
+  }
+}
+```
+
+Expect `S256 exchange complete`. The example checks the challenge method,
+the challenge length and the absence of a verifier in the authorization
+URL. It then requires an ID token from the exchange.
+
+The browser binding and registered callback must match across both calls.
+The variable `browser` stands in for a secret tied to one browser session.
+Preserve it across redirects and load it from that same session on return.
+Keep the binding, authorization URL and callback query out of logs.
+
 ## Serve the BFF
 
 `Bff.builder` takes the client, the callback URL, a session store and a store
