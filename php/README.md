@@ -4,6 +4,10 @@ Install with `composer require udibo/oauth2` from
 [Packagist](https://packagist.org/packages/udibo/oauth2). It supports 64-bit
 PHP 8.3 and later.
 
+To run your first PHP OAuth 2.0 example, [sign in locally and check
+permissions](https://www.udibo.com/docs/oauth2/php/quickstart). The
+example uses an in-memory issuer and a test account.
+
 See the [documentation index](docs/index.md) and [PHP decisions](PORTING.md).
 
 ## Test a PHP OAuth2 server in 20 lines

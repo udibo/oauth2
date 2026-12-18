@@ -34,6 +34,14 @@ and establish the signed-in account. Supply sessionUserId to bind email
 verification to the current user. Return the same public response for an
 unknown account and a bad password.
 
+## Offer another sign-in method
+
+If an existing user wants to [register a passkey](add-passkeys.md), require
+a recent sign-in before starting registration. To send an email instead,
+[test sign-in codes without sending mail](passwordless.md#test-delivery-without-sending-mail).
+For a user who signs in through another provider, [register the callback
+and keep the provider credentials on the server](social-sign-in.md).
+
 ## Deploy across workers
 
 Install the identity users, sessions, windows and lockout SQL schemas.
