@@ -157,7 +157,10 @@ func ExampleHandler_Protect() {
 
 	exerciseBrowser(mux, origin, issuer)
 	// Output:
+	// Signed in: false user is null: true
 	// Before sign-in: 401
+	// Signed in: true user is null: true
+	// Session without CSRF header: 403
 	// 200 alex
 	// Admin: 403
 	// Missing CSRF header: 403
@@ -165,6 +168,29 @@ func ExampleHandler_Protect() {
 ```
 
 The session cookie defaults to `SameSite=Lax`, `Secure` and `HttpOnly`. The `X-CSRF` header requirement stops cross-site requests from using it.
+
+## How does a React app get the signed-in user from Go?
+
+On the same origin, have the frontend send `GET /auth/session` with
+`X-CSRF: 1` and the session cookie. The browser handles the cookie.
+Read `isAuthenticated` to decide whether to show a sign-in button.
+Check the HTTP status before reading the JSON. This handler returns
+200 even for an anonymous visitor.
+
+The [example above](#set-it-up) requests `reports.read` alone. It gets
+no ID token and sets no `ResolveUser` callback, so `user` stays `null`
+even after sign-in. The session lets the browser call `/api/reports`.
+That route verifies the access token and returns the user ID `alex`.
+A request to `/api/admin` with the same session gets 403.
+
+If your interface needs a display name, return the approved fields
+from a protected route such as `/api/me`. Check that the token represents
+a user. With OpenID Connect you can also populate the session from
+verified ID token claims. Treat fields in `user` as visible to the
+browser. Keep access and refresh tokens on the server.
+
+[Check the session response](testing.md#test-the-browser-session)
+before and after a callback. Keep authorization decisions on the API.
 
 ## Production
 
