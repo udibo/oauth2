@@ -53,13 +53,13 @@
 //! FIPS 140-3 validated module. `argon2`, `bcrypt` and `scrypt` add
 //! verifiers for imported password hashes of that kind (see [`migration`]).
 //!
-//! [add login over your database]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-login.md
-//! [MFA]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-mfa.md
-//! [passkeys]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-passkeys.md
-//! [passwordless sign-in]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/passwordless.md
-//! [external sign-in]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/social-sign-in.md
-//! [password migration]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/migrate-passwords.md
-//! [Host an authorization server]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md
+//! [add login over your database]: https://www.udibo.com/docs/oauth2/rust/guides/add-login
+//! [MFA]: https://www.udibo.com/docs/oauth2/rust/guides/add-mfa
+//! [passkeys]: https://www.udibo.com/docs/oauth2/rust/guides/add-passkeys
+//! [passwordless sign-in]: https://www.udibo.com/docs/oauth2/rust/guides/passwordless
+//! [external sign-in]: https://www.udibo.com/docs/oauth2/rust/guides/social-sign-in
+//! [password migration]: https://www.udibo.com/docs/oauth2/rust/guides/migrate-passwords
+//! [Host an authorization server]: https://www.udibo.com/docs/oauth2/rust/guides/host-an-authorization-server
 //! [`app-with-own-auth` example]: https://github.com/udibo/oauth2/tree/main/rust/examples/app-with-own-auth
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
