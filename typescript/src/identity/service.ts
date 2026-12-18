@@ -297,21 +297,21 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * Minimum wall-clock duration of a **failed** {@link IdentityService.signIn},
    * in ms. Defaults to `250`. Every rejection — unknown identifier, locked
    * account, no password set, wrong native password, wrong imported password —
-   * is held to the same minimum duration, measured from the call's first
-   * statement, so branches that finish under it are indistinguishable by
+   * is held to the same minimum duration, measured from its timing-sensitive
+   * work, so branches that finish under it are indistinguishable by
    * response time. {@link IdentityService.requestPasswordReset},
-   * {@link IdentityService.requestSignInLink} and
-   * {@link IdentityService.requestSignInCode} are held to it too, known email
-   * or not, so their delivery hooks should hand off and return within it.
+   * {@link IdentityService.requestSignInLink},
+   * {@link IdentityService.requestSignInCode} and invalid
+   * {@link IdentityService.verifySignInCode} results are held to it too, known
+   * email or not, so their hooks should hand off and return within it.
    *
-   * Set it above the cost of your slowest configured
-   * {@link IdentityServiceOptions.legacyVerifiers} plus one password hash —
-   * that is the expensive branch (a foreign KDF the native branch never runs),
-   * and without a floor above it an unauthenticated caller can separate the
-   * accounts still carrying an imported hash from the migrated ones by response
-   * time alone. A branch that outruns the floor returns as soon as its own work
-   * finishes: whatever it spends *above* the floor stays visible, so raising a
-   * work factor means re-checking this number.
+   * Set it above your slowest refusal. For password sign-in that includes the
+   * slowest configured {@link IdentityServiceOptions.legacyVerifiers} plus one
+   * password hash; for mailed and code flows it includes account-store work and
+   * synchronous hooks. A branch that outruns the floor returns as soon as its
+   * own work finishes: whatever it spends *above* the floor stays visible, so
+   * raising a work factor or changing a store or hook means re-checking this
+   * number.
    *
    * `0` disables the floor entirely, which restores that signal in full — the
    * one value that turns it off. Anything else out of range (negative, `NaN`,
@@ -1581,12 +1581,15 @@ export class IdentityService<U extends IdentityUser> {
    * work as a known one and reports plain `invalid` — the result is not an
    * enumeration oracle. Wrong tries spend the code's attempt budget and the
    * code is invalidated once it runs out — the result still reads `invalid`;
-   * the `signin_code.failed` event carries `locked`. Success consumes the code
-   * (single-use), resets the flow's throttle window, and carries the `userId`
-   * to sign in — session creation and your MFA gate stay your app's job, as
-   * does treating a since-deleted/disabled user as a failed sign-in. A
-   * throttle reset that throws is logged and the result is still `success`,
-   * since the code is already spent.
+   * the `signin_code.failed` event carries `locked`. Every invalid result is
+   * held to {@link IdentityServiceOptions.failedSignInFloorMs} from the account
+   * lookup through that event, covering the stored-address read that only a
+   * known account needs. Success consumes the code (single-use), resets the
+   * flow's throttle window, and carries the `userId` to sign in — session
+   * creation and your MFA gate stay your app's job, as does treating a
+   * since-deleted/disabled user as a failed sign-in. A throttle reset that
+   * throws is logged and the result is still `success`, since the code is
+   * already spent.
    */
   async verifySignInCode(input: {
     email: string;
@@ -1600,6 +1603,7 @@ export class IdentityService<U extends IdentityUser> {
       "too many sign-in code attempts",
       { type: "signin_code.rate_limited", email },
     );
+    const startedAt = performance.now();
     const user = await this.#users.findByEmail(email);
     const codeAddress = user ? await this.#codeAddress(user) : undefined;
     const result = await otp.verify({
@@ -1609,19 +1613,25 @@ export class IdentityService<U extends IdentityUser> {
       code: input.code,
     });
     if (!user || codeAddress === undefined) {
-      await this.#emit({
-        type: "signin_code.failed",
-        email,
-        reason: "unknown_email",
-      });
+      await this.#holdToFloor(
+        startedAt,
+        this.#emit({
+          type: "signin_code.failed",
+          email,
+          reason: "unknown_email",
+        }),
+      );
       return { status: "invalid" };
     }
     if (result.status !== "success") {
-      await this.#emit({
-        type: "signin_code.failed",
-        email,
-        reason: result.status,
-      });
+      await this.#holdToFloor(
+        startedAt,
+        this.#emit({
+          type: "signin_code.failed",
+          email,
+          reason: result.status,
+        }),
+      );
       return { status: "invalid" };
     }
     try {

@@ -416,7 +416,7 @@ class IdentityServiceTest {
                 e instanceof IdentityEvent.PasswordResetRequested
                     || e instanceof IdentityEvent.PasswordResetFailed)
             .toList());
-    assertEquals(2, sleeps.size(), "both requests are held to the floor");
+    assertEquals(3, sleeps.size(), "both requests and the refused code are held to the floor");
   }
 
   @Test

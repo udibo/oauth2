@@ -102,7 +102,7 @@ public sealed partial class IdentityServiceOptions<TUser> where TUser : class, I
     public ILogger? Logger { get; init; }
     /// <summary>Wall clock for expiring credentials.</summary>
     public TimeProvider Clock { get; init; } = TimeProvider.System;
-    /// <summary>Minimum elapsed time before a credential refusal. Tune above the slowest refusal in production.</summary>
+    /// <summary>Minimum elapsed time before a credential refusal, including invalid sign-in code checks. Tune above the slowest refusal in production.</summary>
     public TimeSpan FailedSignInFloor { get; init; } = TimeSpan.FromMilliseconds(IdentityDefaults.FailedSignInFloorMs);
     /// <summary>Override the delay for deterministic testing.</summary>
     public Func<TimeSpan, CancellationToken, Task>? DelayAsync { get; init; }

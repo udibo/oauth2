@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>A one-time sign-in code sent only to the account's stored address.</summary>
@@ -48,7 +50,7 @@ public sealed partial class IdentityService<TUser>
         await EmitAsync(new("signin_code.requested", id) { Email = email }, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Return the account ID on success. Collapse unknown accounts, expiry, incorrect codes and exhausted attempts into a null result.</summary>
+    /// <summary>Return the account ID on success. Hold unknown accounts, expiry, incorrect codes and exhausted attempts to the failed-sign-in floor before returning null.</summary>
     public async Task<string?> VerifySignInCodeAsync(string email, Secret code, CancellationToken cancellationToken = default)
     {
         var otp = Codes;
@@ -56,6 +58,7 @@ public sealed partial class IdentityService<TUser>
         var input = Identifiers.Classify(email).Value;
         var key = EmailOtpService.RateKey(TokenPurpose.SignIn, input);
         await MailLimitAsync(key, "signin_code", input, null, ct).ConfigureAwait(false);
+        var start = Stopwatch.GetTimestamp();
         var user = await options.Users.FindByEmailAsync(input, ct).ConfigureAwait(false);
         string? address = null;
         if (user != null)
@@ -72,6 +75,7 @@ public sealed partial class IdentityService<TUser>
         {
             var reason = address is null ? "unknown_email" : result switch { VerifyOtpResult.Expired => "expired", VerifyOtpResult.Locked => "locked", _ => "invalid" };
             await EmitAsync(new("signin_code.failed") { Email = input, Reason = reason }, ct).ConfigureAwait(false);
+            await HoldAsync(start, ct).ConfigureAwait(false);
             return null;
         }
         try { await (options.SignInCodeLimiter ?? mailLimiter).ResetAsync(key, ct).ConfigureAwait(false); }

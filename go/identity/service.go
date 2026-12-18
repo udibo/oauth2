@@ -43,9 +43,10 @@ type ServiceOptions[P any, U oauth2.User] struct {
 	// looks up the submitted identifier and verifies its native credential.
 	ResolveUnknownIdentifier func(context.Context, string, string) (U, bool, error)
 	Mail                     *MailOptions
-	// FailedSignInFloor is the shortest time a refused sign-in, and every
-	// password reset, sign-in link and sign-in code request, takes to answer
-	// (250 ms when nil). Delivery hooks should hand off and return within it.
+	// FailedSignInFloor is the shortest time a refused sign-in, every password
+	// reset, sign-in link and sign-in code request, and every invalid sign-in
+	// code check takes to answer (250 ms when nil). Hooks should hand off and
+	// return within it.
 	// It is measured in real elapsed time, never Clock, because it is a
 	// timing defence.
 	FailedSignInFloor *time.Duration
