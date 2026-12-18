@@ -34,6 +34,57 @@ go test -run '^Example' -v . ./bff
 
 Three runnable programs show whole applications: an API that accepts tokens, a web app that signs in at an outside identity provider, and a web app that is its own identity provider. See [examples](examples/README.md).
 
+## Try a Go OAuth2 server in 20 lines
+
+Use the [Go guides](https://www.udibo.com/docs/oauth2/go) to choose an
+integration. If you are deciding where to host sign-in,
+[compare who runs the issuer and stores accounts](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+
+To check server discovery in a fresh directory, install the test helper.
+
+```sh
+go mod init example.com/issuer
+go get github.com/udibo/oauth2/go/oauthtest@latest
+```
+
+Save the function below in `issuer_test.go` under
+`package issuer_test`. Import `context`, `encoding/json`, `fmt`, `time`
+and `github.com/udibo/oauth2/go/oauthtest`.
+
+<!-- example: docs/issuer_example_test.go/Example_discovery -->
+```go
+func Example_discovery() {
+	const origin = "https://issuer.example"
+	server, err := oauthtest.NewServer(context.Background(), oauthtest.ServerOptions{Issuer: origin, Clock: time.Now})
+	if err != nil {
+		panic(err)
+	}
+	response, err := server.HTTPClient.Get(origin + "/.well-known/oauth-authorization-server")
+	if err != nil {
+		panic(err)
+	}
+	defer response.Body.Close()
+	var metadata struct {
+		TokenEndpoint string `json:"token_endpoint"`
+	}
+	if err := json.NewDecoder(response.Body).Decode(&metadata); err != nil {
+		panic(err)
+	}
+	fmt.Println(response.StatusCode, metadata.TokenEndpoint)
+	// Output: 200 https://issuer.example/token
+}
+```
+
+Run `go test -run '^Example_discovery$' -v`. The example checks the
+token URL that a client discovers. The test HTTP client talks to an
+in-memory issuer, so the example needs no listener or network access.
+
+| Task | Where to start |
+| --- | --- |
+| Mount a Go authorization server in a `net/http` app | [Check routing and token requests](docs/guides/host-an-authorization-server.md) |
+| Run an OpenID Connect provider in Go | [Test discovery with signing keys](docs/guides/run-a-local-identity-provider.md) |
+| Verify access tokens in an API | [Choose local verification or introspection](docs/guides/protect-an-api.md) |
+
 ## Packages and contracts
 
 | Package | Use it for |

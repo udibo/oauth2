@@ -76,6 +76,54 @@ func startIssuer(clock oauth2.Clock) (*httptest.Server, error) {
 
 The issuer must be the public HTTPS origin clients use. Behind a proxy, set it to the external URL, not the address the process listens on.
 
+## Check the routes on a shared HTTP server
+
+A Go authorization server implements `http.Handler`. Register the paths
+you expose on your router. Keep the original request path when passing
+it to the issuer. The following [ServeMux](https://pkg.go.dev/net/http#ServeMux)
+example probes two issuer routes and an unrelated health check.
+
+From the repository's `go/` directory, run
+`go test ./docs -run '^Example_issuerRoutes$' -v`.
+The [test file](../issuer_example_test.go) includes the imports.
+
+<!-- example: docs/issuer_example_test.go/Example_issuerRoutes -->
+```go
+func Example_issuerRoutes() {
+	issuer, err := oauthtest.NewServer(context.Background(), oauthtest.ServerOptions{Clock: time.Now})
+	if err != nil {
+		panic(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/token", issuer)
+	mux.Handle("/.well-known/oauth-authorization-server", issuer)
+	mux.HandleFunc("/health", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	for _, path := range []string{"/.well-known/oauth-authorization-server", "/token", "/health"} {
+		req := httptest.NewRequest(http.MethodGet, "https://issuer.example"+path, nil)
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		fmt.Println(path, rec.Code, rec.Header().Values("Allow"))
+	}
+	// Output:
+	// /.well-known/oauth-authorization-server 200 []
+	// /token 405 [POST]
+	// /health 204 []
+}
+```
+
+The 405 with `Allow: POST` tells you the token handler received the
+request. A 404 there calls for a route check. Compare the public token
+URL with the path that reaches the handler. For example, registering
+only `/oauth2/` leaves root discovery outside that handler. If you
+move the endpoints, [check discovery](../../README.md#try-a-go-oauth2-server-in-20-lines)
+and use the returned token URL.
+
+This probe covers only metadata and token routing. Register the rest
+of the endpoints your issuer advertises before using it with clients.
+Use persistent services for those endpoints in production.
+
 ## Get a token
 
 <!-- example: docs/examples_test.go/ExampleNewAuthorizationServer -->
