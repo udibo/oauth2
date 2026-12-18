@@ -7,7 +7,13 @@ a dev-dependency:
 
 ```toml
 [dev-dependencies]
-udibo-oauth2-testing = { version = "0.1", features = ["bff"] }
+udibo-oauth2-testing = { version = "0.6", features = ["bff", "tenant"] }
+udibo-oauth2 = { version = "0.6", features = ["authorization", "bff", "resource"] }
+udibo-oauth2-axum = { version = "0.6", features = ["resource"] }
+axum = "0.8"
+http = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }
 ```
 
 | Feature    | Adds                                                              |
