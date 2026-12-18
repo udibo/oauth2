@@ -79,6 +79,76 @@ Pass `Approve` in `ServerOptions` to test consent screens or refusals. `Grants` 
 
 If you write your own stores, run the shared behavioral contracts from `contracttest` against them. For example, `contracttest.AuthorizationCodes` checks single use and expiry, and `contracttest.BFFSessions` checks session rotation. The same contracts run against the TypeScript and Rust stores. `contracttest.ClientAuthentication` checks a `ServerClients` implementation.
 
+## Resume a sign-in on another client
+
+A Go service can start [a PKCE exchange](add-sign-in.md#test-server-side-pkce-in-go)
+on one instance and receive the callback on another. Use
+`AuthorizeStoredWithOptions` to save the verifier and a server-chosen
+return path. On the callback, restore the initiating browser's binding
+from its session and use `CallbackStoredResult` to claim the request.
+
+This test uses two `DirectClient` instances with matching settings and
+one shared in-memory store. The second client must recover the original
+destination and finish the exchange. The randomly generated binding
+stands in for a private session value. Keep it out of URLs and logs.
+
+With Go 1.26, run `go test -v ./docs -run '^Example_storedPKCE$'` from
+the repository's `go/` directory. The [test file](../pkce_example_test.go)
+includes the imports and the single-client example.
+
+<!-- example: docs/pkce_example_test.go/Example_storedPKCE -->
+```go
+func Example_storedPKCE() {
+	const issuer = "https://issuer.example"
+	const callback = "https://app.example/callback"
+	ctx := context.Background()
+	must := func(err error) {
+		if err != nil {
+			panic(err)
+		}
+	}
+	provider, err := tenant.New(ctx, tenant.Options{Issuer: issuer, Clock: time.Now})
+	must(err)
+	must(provider.AddClient(ctx, tenant.Client{ID: "web", RedirectURIs: []string{callback}}))
+	must(provider.AddUser(ctx, tenant.User{ID: "42", Username: "ada"}))
+	must(provider.SignInAs("42", tenant.SignIn{}))
+	transport := provider.HTTPClient()
+	options := oauth2.DirectClientOptions{
+		Issuer: issuer, ClientID: "web", Clock: time.Now, HTTPClient: transport,
+	}
+	first, err := oauth2.NewDirectClient(options)
+	must(err)
+	second, err := oauth2.NewDirectClient(options)
+	must(err)
+	pending, err := oauth2.NewMemoryAuthRequestStorage(time.Now, 10)
+	must(err)
+	scope, err := oauth2.NewScope("openid")
+	must(err)
+	binding := oauth2.NewVerifier()
+	login, err := first.AuthorizeStoredWithOptions(ctx, pending, binding, callback,
+		oauth2.StoredAuthorizationOptions{Scope: scope, ReturnTo: "/reports"})
+	must(err)
+
+	response, err := transport.Get(login)
+	must(err)
+	defer response.Body.Close()
+	location := response.Header.Get("Location")
+	exchange, err := second.CallbackStoredResult(ctx, pending, binding, callback, location)
+	must(err)
+	if exchange.ReturnTo != "/reports" || exchange.Token.IDToken.IsEmpty() {
+		panic("incomplete sign-in")
+	}
+	fmt.Println("Resumed", exchange.ReturnTo)
+	// Output: Resumed /reports
+}
+```
+
+Go checks the output against `Resumed /reports`. This test shares state
+within one process. For separate workers use a shared store with atomic
+consumption and expiry. Check the implementation with
+`contracttest.AuthRequests` and rate-limit sign-in starts. An in-memory
+store at capacity can evict a request before its callback arrives.
+
 ## Test against a browser
 
 The [BFF example](../../bff/example_test.go) drives sign-in with a cookie jar and the test issuer over HTTPS, then calls protected routes with and without the CSRF header. Copy its `exerciseBrowser` helper for end-to-end tests of your own routes.
