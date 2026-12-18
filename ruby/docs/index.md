@@ -11,6 +11,7 @@ checkout.
 - [Protect an API](guides/protect-an-api.md)
 - [Add sign-in](guides/add-sign-in.md)
 - [Host an authorization server](guides/host-an-authorization-server.md)
+- [Mount an OAuth2 server in Rails](guides/rails.md)
 
 ## Accounts and authentication
 

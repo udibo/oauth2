@@ -11,6 +11,7 @@ checkout.
 - [Protect an API](docs/guides/protect-an-api.md): accept access tokens and check scopes on each route
 - [Add sign-in](docs/guides/add-sign-in.md): sign users in through your backend and keep tokens on the server
 - [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service
+- [Mount an OAuth2 server in Rails](docs/guides/rails.md)
 - [Add password login](docs/guides/add-login.md): sign-up, sign-in, verification and reset over your database
 - [Add MFA](docs/guides/add-mfa.md): TOTP and recovery codes
 - [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in

@@ -102,3 +102,76 @@ client the trusted request's wrapped header with the `cookie:` keyword.
 Read `client.session` to render the signed-in view. For API calls use
 `client.request` with an absolute URL on the configured origin. After a
 logout POST, expose the returned redirect only at the navigation boundary.
+
+## Test authorization code flow with PKCE in Ruby
+
+`udibo-oauth2` supports the authorization code flow with PKCE on
+both sides. The server-side `DirectClient` stores a verifier and
+sends its [S256 challenge](https://www.rfc-editor.org/rfc/rfc7636#section-4.2)
+to the issuer. `AuthorizationServer` checks the verifier at the
+token endpoint. Keep pending requests separate for each browser session.
+
+This example uses the in-memory issuer from `udibo-oauth2-testing`.
+It registers a public client and simulates a user who has already
+signed in and approved the request. The approval callback is for
+this local test only.
+
+In an empty directory with Ruby 3.4 or later, run `bundle init` and
+`bundle add udibo-oauth2-testing --version "~> 0.1.0"`.
+Save this as `pkce.rb` and run `bundle exec ruby pkce.rb`.
+
+```ruby
+require "udibo/oauth2/testing"
+
+oauth = Udibo::OAuth2
+origin = "https://issuer.example"
+redirect = "https://app.example/callback"
+user = Data.define(:id).new("demo")
+registration = Data.define(
+  :id, :grant_types, :token_endpoint_auth_method, :redirect_uris,
+  :post_logout_redirect_uris, :id_token_signed_response_alg,
+  :access_token_format, :dpop_bound_access_tokens
+).new("notes", ["authorization_code"], "none", [redirect], [], nil, "opaque", false)
+
+issuer = oauth::Testing::MemoryAuthorizationServer.new(
+  issuer: origin, require_pkce: true,
+  users: [{ user: user }], clients: [{ client: registration }],
+  login: ->(_, _) { { "user" => user.id, "approve" => "requested" } }
+)
+pending = oauth::MemoryAuthRequestStorage.new
+client = oauth::DirectClient.new(
+  issuer: origin, client_id: registration.id, redirect_uri: redirect,
+  auth_request_storage: pending,
+  refresh_token_storage: oauth::MemoryRefreshTokenStorage.new,
+  transport: issuer
+)
+target = client.authorize(scope: "notes:read")
+params = URI.decode_www_form(URI.parse(target).query).to_h
+raise unless params.fetch("code_challenge_method") == "S256"
+raise if params.key?("code_verifier")
+state = oauth::Secret.new(params.fetch("state"))
+verifier = pending.get(state).fetch(:code_verifier)
+raise unless oauth::Crypto.challenge(verifier) == params.fetch("code_challenge")
+
+request = oauth::Request.new(method: "GET", url: target)
+callback = issuer.call(request).header("location")
+tokens = client.callback(callback)
+raise unless tokens.fetch("token_type") == "Bearer"
+raise unless pending.get(state).nil?
+puts "S256 exchange complete"
+```
+
+Expect `S256 exchange complete`. The test checks that the challenge
+matches the stored verifier, that the verifier stayed out of the
+browser URL and that the callback consumed the pending state. It
+prints no tokens, codes or verifier.
+
+In an application, let the client manage the verifier. Send the
+browser to `target`. At the registered callback, rebuild the URL
+from the configured public origin, callback path and original query.
+Use the client for the initiating session. A missing or already
+consumed state calls for a new sign-in. Avoid logging either URL.
+
+For the issuer side, [connect login and consent](host-an-authorization-server.md#enable-the-browser-flow)
+and [check the Rails mount](rails.md). For OpenID Connect, configure
+signing keys and request the `openid` scope.

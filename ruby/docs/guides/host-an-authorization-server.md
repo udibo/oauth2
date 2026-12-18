@@ -45,7 +45,12 @@ status, _, _ = app.call("REQUEST_METHOD" => "GET", "HTTP_HOST" => "issuer.exampl
 raise unless status == 200
 ```
 
+For Rails, [test discovery through the router](rails.md).
+
 ## Enable the browser flow
+
+[Test an authorization code exchange with S256 PKCE](add-sign-in.md#test-authorization-code-flow-with-pkce-in-ruby)
+using an in-memory issuer and a server-side client.
 
 Register exact callbacks. Authenticate the user, bind the pending request
 to the initiating browser and require consent before returning a login
