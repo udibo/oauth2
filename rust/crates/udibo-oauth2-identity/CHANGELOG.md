@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.6.1...udibo-oauth2-identity-v0.6.2) - 2026-12-18
+
+### Fixed
+
+- *(identity)* record an attempt when no sign-in code is active ([#1541](https://github.com/udibo/oauth2/pull/1541))
+
 ## [0.6.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.6.0...udibo-oauth2-identity-v0.6.1) - 2026-12-18
 
 ### Fixed
