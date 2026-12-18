@@ -2,7 +2,7 @@
 
 [![Go CI](https://github.com/udibo/oauth2/actions/workflows/go.yml/badge.svg?branch=main)](https://github.com/udibo/oauth2/actions/workflows/go.yml?query=branch%3Amain) [![Coverage](https://codecov.io/gh/udibo/oauth2/branch/main/graph/badge.svg?flag=go)](https://app.codecov.io/gh/udibo/oauth2?flags%5B0%5D=go)
 
-Build OAuth clients, protect HTTP resources, or host an authorization server with Go 1.26 or later. The root package uses `context.Context`, `net/http`, and a clock supplied by the application.
+Build OAuth 2.0 and OpenID Connect clients, protect HTTP resources, or host an authorization server with Go 1.26 or later. The root package uses `context.Context`, `net/http`, and a clock supplied by the application.
 
 ```sh
 go get github.com/udibo/oauth2/go@latest
@@ -14,22 +14,32 @@ The Go authorization server requires PKCE for every authorization-code client un
 
 Tokens, codes and secrets are `oauth2.Secret` values. Printing, logging or JSON-encoding one writes `[REDACTED]`; read the value with `Expose` only where it must leave the process, and wrap configuration with `oauth2.NewSecret` (for example `oauth2.NewSecret(os.Getenv("CLIENT_SECRET"))`). A store writes the plain values with the `Stored` forms and wraps them again with `Restore`. A `Secret` handed to a database driver fails instead of storing the placeholder. See [Secrets](PORTING.md#secrets).
 
-Start with the [documentation](docs/index.md): a [quick start](docs/quickstart.md), task guides whose code runs in CI, and an [index for coding agents](llms.txt).
+Run the [Go quickstart](https://www.udibo.com/docs/oauth2/go/quickstart)
+to test a token request and a protected route. The [documentation](docs/index.md)
+and [index for coding agents](llms.txt) list the other examples.
 
 ## Call an OAuth API from a service
 
-Create a `DirectClient` with the service's registered client ID and secret, the trusted issuer's token endpoint, and a clock. Request the scope the API requires. The [client credentials example](example_test.go) sends the request to a TLS server and checks the returned token type and scope.
+Create a `DirectClient` with the service's registered client ID and secret, the trusted issuer's token endpoint, and a clock. Request the scope the API requires. The
+[client credentials example on pkg.go.dev](https://pkg.go.dev/github.com/udibo/oauth2/go#example-DirectClient.ClientCredentialsToken)
+sends a form to a local TLS server. Its [test](example_test.go) expects
+`Bearer reports.read`.
 
 ## Protect a browser route with an external issuer
 
 Register a confidential client with an HTTPS callback at `/auth/callback` on your application's origin. Construct a `DirectClient` with the provider's issuer URL and the client's credentials. The client discovers the provider's endpoints. Mount a `bff.Handler` at `/auth/` and wrap the API route with `Handler.Protect`. Its `IntrospectionTokenReader` verifies the access token with the issuer, and the route reads the verified identity from `oauth2.RequestToken(r.Context())`.
 
-The browser starts sign-in at `/auth/login`. Once it returns, same-origin requests to a protected route send the session cookie and an `X-CSRF` header. The example uses a process-local session store. Instances serving the same application need shared sessions and shared atomic storage for pending authorization requests. [Runnable browser example](bff/example_test.go)
+The browser starts sign-in at `/auth/login`. Once it returns, same-origin requests to a protected route send the session cookie and an `X-CSRF` header. The example uses a process-local session store. Instances serving the same application need shared sessions and shared atomic storage for pending authorization requests.
 
-Run both examples from this directory.
+The [browser example on pkg.go.dev](https://pkg.go.dev/github.com/udibo/oauth2/go/bff#example-Handler.Protect)
+checks a complete sign-in. A request without a session gets 401. After
+sign-in, the [test](bff/example_test.go) reads a report successfully,
+then gets 403 on the admin route and 403 when it omits the CSRF header.
+
+Run both examples from the repository's `go/` directory.
 
 ```sh
-go test -run '^Example' -v . ./bff
+go test -run '^(ExampleDirectClient_ClientCredentialsToken|ExampleHandler_Protect)$' -v . ./bff
 ```
 
 Three runnable programs show whole applications: an API that accepts tokens, a web app that signs in at an outside identity provider, and a web app that is its own identity provider. See [examples](examples/README.md).

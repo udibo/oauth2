@@ -1,4 +1,12 @@
-// Package bff implements the browser-facing backend for an OAuth direct client.
+// Package bff connects browser sessions to an OAuth 2.0 client on a Go server.
+//
+// Mount a [Handler] at /auth/ and use [Handler.Protect] on your API routes.
+// The [sign-in guide] walks through the callback. The [protected route example]
+// checks that a signed-in user with the read scope can view a report but
+// cannot access the admin route.
+//
+// [sign-in guide]: https://www.udibo.com/docs/oauth2/go/guides/add-sign-in
+// [protected route example]: https://pkg.go.dev/github.com/udibo/oauth2/go/bff#example-Handler.Protect
 package bff
 
 import (
