@@ -79,7 +79,10 @@ before connecting your load balancer.
 
 ## Set it up
 
-Register a confidential client at your issuer with the callback `https://<your origin>/auth/callback`. This program signs a browser in against a test issuer, then calls two routes with different scope requirements:
+Register a confidential client at your issuer with the callback `https://<your origin>/auth/callback`. For a Udibo tenant, [gather the issuer, client ID and saved secret](https://www.udibo.com/docs/identity/get-started#2-gather-the-configuration)
+and check the callback URL against the one you registered.
+
+This program signs a browser in against a test issuer, then calls two routes with different scope requirements:
 
 <!-- example: bff/example_test.go/ExampleHandler_Protect -->
 ```go

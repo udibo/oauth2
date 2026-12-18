@@ -36,6 +36,9 @@ Check that each token is meant for your API.
 
 Register a confidential client with an HTTPS callback at `/auth/callback` on your application's origin. Construct a `DirectClient` with the provider's issuer URL and the client's credentials. The client discovers the provider's endpoints. Mount a `bff.Handler` at `/auth/` and wrap the API route with `Handler.Protect`. Its `IntrospectionTokenReader` verifies the access token with the issuer, and the route reads the verified identity from `oauth2.RequestToken(r.Context())`.
 
+If Udibo is the issuer, [register a server web app](https://www.udibo.com/docs/identity/get-started#1-register-the-application).
+Enter the complete callback URL and create a client secret after saving the application.
+
 The browser starts sign-in at `/auth/login`. Once it returns, same-origin requests to a protected route send the session cookie and an `X-CSRF` header. The example uses a process-local session store. Instances serving the same application need shared sessions and shared atomic storage for pending authorization requests.
 
 The [browser example on pkg.go.dev](https://pkg.go.dev/github.com/udibo/oauth2/go/bff#example-Handler.Protect)

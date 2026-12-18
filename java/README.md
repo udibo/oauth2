@@ -102,7 +102,10 @@ The [API guide](docs/guides/protect-an-api.md) and
 
 When another issuer signs people in, the application acts as a client.
 Use the [backend for frontend](docs/guides/add-sign-in.md) to keep tokens
-on the server. If your app issues tokens itself, start with the check below.
+on the server. If Udibo is your issuer, [register a server web app](https://www.udibo.com/docs/identity/get-started#1-register-the-application)
+with the exact callback URL your backend handles.
+
+If your app issues tokens itself, start with the check below.
 
 ## Check a Java OAuth2 server in 20 lines
 
