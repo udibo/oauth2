@@ -1,7 +1,7 @@
 [project]
 name = "udibo-oauth2"
 version = "0.3.0"
-description = "OAuth 2.0 and OpenID Connect for Python: resource server, client and authorization server."
+description = "OAuth 2.0 and OpenID Connect for Python. Client, authorization server and resource server with FastAPI, Django and Flask adapters."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -14,10 +14,13 @@ dependencies = [
   "typing-extensions>=4.12",
   "udibo-http-error>=0.1.0,<0.2",
 ]
-keywords = ["oauth2", "oauth", "openid-connect", "oidc", "dpop", "asgi", "fastapi", "authorization-server"]
+keywords = ["oauth2", "oauth", "openid-connect", "oidc", "dpop", "asgi", "fastapi", "django", "flask", "pkce", "authorization-server", "resource-server"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Framework :: AsyncIO",
+  "Framework :: Django",
+  "Framework :: FastAPI",
+  "Framework :: Flask",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
@@ -46,7 +49,9 @@ udibo-oauth2 = "udibo.oauth2.cli:main"
 udibo-oauth2 = "udibo.oauth2.testing.contract._plugin"
 
 [project.urls]
-Homepage = "https://github.com/udibo/oauth2"
+Homepage = "https://www.udibo.com/docs/oauth2/python"
+Documentation = "https://www.udibo.com/docs/oauth2/python/quickstart"
+Changelog = "https://github.com/udibo/oauth2/blob/main/python/CHANGELOG.md"
 Source = "https://github.com/udibo/oauth2/tree/main/python"
 Issues = "https://github.com/udibo/oauth2/issues"
 

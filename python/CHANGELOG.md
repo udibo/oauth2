@@ -4,6 +4,10 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+On 2026-12-18 the PyPI metadata in the source tree gained links to the
+Python guides and quickstart and classifiers for FastAPI, Django and Flask.
+These fields apply to builds after 0.3.0.
+
 ## [0.3.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.3.0) (2026-12-12)
 
 ### Features
