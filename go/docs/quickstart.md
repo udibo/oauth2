@@ -16,6 +16,7 @@ example that matches your integration.
 - `ExampleNewAuthorizationServer` hosts an authorization server and gets a client-credentials token from it. See [Host an authorization server](guides/host-an-authorization-server.md).
 - `Example_chiIssuer` checks that the token endpoint advertised by [an OAuth2 server in Chi](guides/run-a-local-identity-provider.md#mount-an-oauth2-server-in-chi) matches its mounted route.
 - `ExampleIntrospectionTokenReader` protects an API route. Requests without a valid token get a 401 with a Bearer challenge, and a token from the server reaches the route. See [Protect an API](guides/protect-an-api.md).
+- `Example_workerJWT` calls a [JWT-only API with client credentials](guides/testing.md#test-a-go-client-credentials-request). A fresh signed token works. An expired token and an opaque token each get a 401.
 - `Example_verifyJWTAccessTokens` checks a JWT's audience and the scope required for one route. See [JWT verification in Go](guides/protect-an-api.md#verify-a-jwt-access-token-in-go).
 - `Example_serverPKCE` checks an S256 challenge and a sign-in callback. See [Sign users in](guides/add-sign-in.md).
 - `ExampleHandler_Protect` signs a browser in through a backend-for-frontend, keeps its tokens on the server and calls two routes with different scopes. See [Sign users in](guides/add-sign-in.md).

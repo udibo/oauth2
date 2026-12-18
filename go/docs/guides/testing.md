@@ -71,6 +71,83 @@ func ExampleNewServer_signIn() {
 
 Pass `Approve` in `ServerOptions` to test consent screens or refusals. `Grants` limits the grants the fixture enables.
 
+## Test a Go client credentials request
+
+How do you know your API received a usable bearer JWT? Have the
+protected handler return the verified client ID in a test. A header
+check alone cannot tell you whether the API accepted the token.
+
+Run `go test ./docs -run '^Example_workerJWT$' -v` from the repository's
+`go/` directory. The [worker test](../worker_example_test.go) uses the
+[local issuer](host-an-authorization-server.md#how-do-i-issue-jwt-access-tokens-in-go)
+and a [JWT-only API](protect-an-api.md#verify-a-worker-without-a-signed-in-user).
+Each server runs on loopback with its own test credential. The request
+to the API stays in memory.
+
+<!-- example: docs/worker_example_test.go/Example_workerJWT -->
+```go
+func Example_workerJWT() {
+	for _, format := range []string{"jwt", "opaque"} {
+		clock := oauthtest.NewManualClock(time.Unix(1800000000, 0))
+		credential := oauth2.MustSecret(rand.Text())
+		issuer := workerIssuer(clock.Now, format, credential)
+		defer issuer.Close()
+		client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
+			Issuer: issuer.URL, ClientID: "reports-worker", ClientSecret: credential,
+			HTTPClient: issuer.Client(), Clock: clock.Now,
+		})
+		if err != nil {
+			panic(err)
+		}
+		scope, err := oauth2.NewScope("reports.read")
+		if err != nil {
+			panic(err)
+		}
+		token, err := client.ClientCredentialsToken(context.Background(), scope)
+		if err != nil {
+			panic(err)
+		}
+		if token.TokenType != "Bearer" {
+			panic("expected a bearer token")
+		}
+
+		api := workerAPI(issuer, clock.Now)
+		call := func() {
+			request := httptest.NewRequest(http.MethodGet, "https://reports.example/reports", nil)
+			request.Header.Set("Authorization", "Bearer "+token.AccessToken.Expose())
+			result := httptest.NewRecorder()
+			api.ServeHTTP(result, request)
+			if result.Code == http.StatusOK {
+				fmt.Println(format, result.Code, result.Body.String())
+				return
+			}
+			fmt.Println(format, result.Code)
+		}
+		call()
+		if format == "jwt" {
+			if err := clock.Advance(2 * time.Hour); err != nil {
+				panic(err)
+			}
+			call()
+		}
+	}
+	// Output:
+	// jwt 200 reports-worker
+	// jwt 401
+	// opaque 401
+}
+```
+
+| Output | What the test proved |
+| --- | --- |
+| `jwt 200 reports-worker` | The worker obtained a signed access token and the API identified the client. |
+| `jwt 401` | After the test advances the clock by two hours, the same token has expired. |
+| `opaque 401` | An opaque access token from a fresh issuer cannot pass a JWT-only check. |
+
+For an API that needs to accept opaque tokens, test
+[introspection](protect-an-api.md#protect-a-route) against the issuer.
+Keep access tokens and client secrets out of test output.
+
 ## Move time instead of sleeping
 
 `oauthtest.ManualClock` implements `oauth2.Clock` as `clock.Now`. `Advance` moves it forward and refuses to move backwards. Give the same clock to the server, the client and your code to test expiry, refresh and rate limits deterministically.

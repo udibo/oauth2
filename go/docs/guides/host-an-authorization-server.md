@@ -157,6 +157,87 @@ func ExampleNewAuthorizationServer() {
 
 `DirectClient` discovers the token endpoint from the issuer's metadata.
 
+## How do I issue JWT access tokens in Go?
+
+Choose the access token format on the registered client. In the example
+below, `workerIssuer` creates a test server for one worker and one API.
+Pass `"jwt"` to sign the worker's access tokens or `"opaque"` to issue
+opaque values. The worker sends the same client credentials grant in
+either case. Never let a token request choose the format.
+
+Use the [client registry](#register-clients) above. The model lookup
+recognizes just the registered worker. The example doesn't sign in a user.
+
+<!-- example: docs/worker_example_test.go/workerModels -->
+```go
+func workerModels() oauth2.ModelLookup {
+	return oauth2.ModelLookup{
+		Client: func(_ context.Context, id string) (oauth2.Client, error) {
+			if id == "reports-worker" {
+				return serviceClient(id), nil
+			}
+			return nil, nil
+		},
+		User: func(context.Context, string) (oauth2.User, error) { return nil, nil },
+	}
+}
+```
+
+The server and generator share signing keys so the server can publish
+the public key through its JWKS. Set the audience to the API's identifier.
+This example creates a fresh key for each test server. For deployment,
+[plan for rotation](../../../docs/production-deployment.md#signing-keys-and-rotation) before issuing tokens.
+
+<!-- example: docs/worker_example_test.go/workerIssuer -->
+```go
+func workerIssuer(clock oauth2.Clock, format string, credential oauth2.Secret) *httptest.Server {
+	registry := clientRegistry{clients: map[string]*oauth2.RegisteredClient{}, digests: map[string][32]byte{}}
+	registry.add("reports-worker", credential.Expose(), oauth2.ClientCredentialsGrantType)
+	registry.clients["reports-worker"].AccessTokenFormat = format
+	tokens, err := oauth2.NewMemoryTokenStore(clock, workerModels())
+	if err != nil {
+		panic(err)
+	}
+	key, err := oauth2.GenerateSigningKey("ES256")
+	if err != nil {
+		panic(err)
+	}
+	keys, err := oauth2.NewSigningKeys(key)
+	if err != nil {
+		panic(err)
+	}
+
+	server := httptest.NewUnstartedServer(nil)
+	issuer := "https://" + server.Listener.Addr().String()
+	generator, err := oauth2.NewJWTTokenGenerator(oauth2.JWTTokenGeneratorOptions{
+		Issuer: issuer, Audience: "https://reports.example", Clients: registry,
+		SigningKeys: keys, Clock: clock,
+	})
+	if err != nil {
+		panic(err)
+	}
+	server.Config.Handler, err = oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{
+		Issuer: issuer, SigningKeys: keys, Scopes: []string{"reports.read"},
+		ClientCredentials: &oauth2.ClientCredentialsGrant{},
+		Services:          oauth2.ServerServices{Clients: registry, Tokens: tokens, Generator: generator, Clock: clock},
+	})
+	if err != nil {
+		panic(err)
+	}
+	server.StartTLS()
+	return server
+}
+```
+
+Be explicit about both formats. When the registration omits
+`AccessTokenFormat`, the server's built-in generator defaults to
+opaque values. The standalone `NewJWTTokenGenerator` used here defaults
+to JWTs. It honors the registered format because we pass `Clients`.
+
+Run the [worker test](testing.md#test-a-go-client-credentials-request)
+to verify that a JWT reaches the intended API and that the API rejects
+an opaque token when configured for JWTs alone.
+
 ## Enable more
 
 - **Authorization code** (`AuthorizationCodeGrant`): you supply `Approve`, which signs the user in and asks for consent in your own pages. PKCE is required unless you set `PKCEOptional` for legacy clients.
