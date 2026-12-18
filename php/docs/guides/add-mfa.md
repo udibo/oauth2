@@ -26,6 +26,11 @@ assert($start->otpauthUri->expose() !== '');
    browser-bound record. Call verify and create the session only for
    MfaVerified. Handle refusal and throttling without revealing the factor.
 
+If the client requested an authorization code, [resume the pending
+authorization request](host-an-authorization-server.md#add-interactive-authorization)
+after verification. Ask for consent before granting the requested access.
+A refused factor must leave the client without a code.
+
 Use PdoMfaStore and a DefaultRateLimiter backed by PdoWindowStore in
 production. MfaService requires a limiter because an in-memory budget starts
 empty on every PHP-FPM request; MemoryRateLimitStore only suits one long-lived

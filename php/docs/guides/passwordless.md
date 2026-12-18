@@ -20,7 +20,8 @@ SignInLinkConsumed. A successful result is single use.
 Supply IdentityOtpOptions and codeDelivery. Call requestSignInCode and
 verifySignInCode with the same address. Preserve leading zeroes and wrap
 the entered string in Secret. Check the return type before proceeding to
-MFA or session creation. Failed and expired attempts must end the flow.
+[a required second factor](add-mfa.md) or session creation. Failed and
+expired attempts must end the flow.
 
 Install the token-flows, otp and windows schemas. Use PdoTokenFlowStore,
 PdoOtpStore and PdoWindowStore. Reuse the same OTP store for password
