@@ -194,8 +194,8 @@ func Example_verifyJWTAccessTokens() {
 
 | Result | Why it happened | What to check |
 | --- | --- | --- |
-| 401 `invalid_token` | The token names the billing API. | Request a token for the reports API. |
-| 403 `insufficient_scope` | The token grants export access only. | Request a grant that includes `reports:read`. |
+| 401 [`invalid_token`](https://www.udibo.com/tools/oauth-errors#invalid_token) | The token names the billing API. | Request a token for the reports API. |
+| 403 [`insufficient_scope`](https://www.udibo.com/tools/oauth-errors#insufficient_scope) | The token grants export access only. | Request a grant that includes `reports:read`. |
 | 200 `web` | The issuer, audience and scope checks passed. | Read the verified client from the request context. |
 
 For a deployed API, use your issuer's HTTPS endpoint and a trusted
