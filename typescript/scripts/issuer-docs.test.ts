@@ -2,7 +2,42 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { expect, it } from "vitest";
-import { extractMarkdownSnippets } from "./doc-check.ts";
+import { extractJsDocExamples, extractMarkdownSnippets } from "./doc-check.ts";
+
+function checkProgram(cwd: string, code: string, output: string): void {
+  const result = spawnSync(
+    process.execPath,
+    ["--input-type=module-typescript"],
+    {
+      cwd,
+      input: code,
+      encoding: "utf8",
+      timeout: 20_000,
+    },
+  );
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim()).toBe(output);
+}
+
+// These two module examples on JSR are complete programs for Node.js.
+it.each([
+  {
+    source: "src/server/authorization-server.ts",
+    output: "200 https://login.example/connect/token",
+  },
+  {
+    source: "src/adapters/hono/authorization-server.ts",
+    output: "401 200 reports",
+  },
+])("runs the module example in $source", ({ source, output }) => {
+  const path = resolve(import.meta.dirname, "..", source);
+  const header = readFileSync(path, "utf8").split("*/", 1)[0]!;
+  expect(header).toContain("@module");
+  const { snippets } = extractJsDocExamples(source, header);
+  expect(snippets).toHaveLength(1);
+  checkProgram(dirname(path), snippets[0]!.code, output);
+});
 
 // Run each program with imports resolved as if saved alongside the page.
 // The second README program sets up API middleware without logging anything.
@@ -83,19 +118,7 @@ it.each([
   const { snippets } = extractMarkdownSnippets(source, section);
   expect(snippets).toHaveLength(outputs.length);
   for (const [index, snippet] of snippets.entries()) {
-    const result = spawnSync(
-      process.execPath,
-      ["--input-type=module-typescript"],
-      {
-        cwd: dirname(path),
-        input: snippet.code,
-        encoding: "utf8",
-        timeout: 20_000,
-      },
-    );
-    expect(result.error).toBeUndefined();
-    expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout.trim()).toBe(outputs[index]);
+    checkProgram(dirname(path), snippet.code, outputs[index]!);
   }
 });
 

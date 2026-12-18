@@ -1,33 +1,55 @@
 /**
- * Hono adapter for the core {@link AuthorizationServer}.
+ * Mount OAuth 2.0 endpoints and protect API routes with Hono.
  *
- * Provides Hono handler factories for each OAuth2 endpoint and a convenience
- * `routes()` aggregator that mounts all standard endpoints at conventional
- * paths. Also inherits resource-server-shaped helpers (`protect`,
- * `authenticate`, `getContext`) so the same instance can protect API routes.
+ * Use `tokenHandler()` for the token endpoint alone. For a login flow,
+ * `routes({ authenticateUser })` mounts the standard endpoints together.
+ * See [the full Hono sign-in app](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth#running-it).
+ *
+ * Test a client credentials grant without a user or a listening socket.
+ * With Node.js 22.18 or later, run `npm install @udibo/oauth2 hono@4`,
+ * save this as `routes.mts` and run `node routes.mts`. Expect
+ * `401 200 reports`. The first API call lacks a token. The second sends
+ * a token issued to the reports client, so `getContext(c)` identifies
+ * that client. Use the in-memory services only for tests.
  *
  * @example
  * ```ts
  * import { Hono } from "hono";
  * import { HonoAuthorizationServer } from "@udibo/oauth2/hono/authorization-server";
+ * import { ClientCredentialsGrant } from "@udibo/oauth2/server/authorization";
+ * import { createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
  *
- * const issuer = "https://auth.example.com";
- * const authServer = new HonoAuthorizationServer({
- *   grants: { ...grants },
- *   resolve: () => ({
- *     services: { clientService, tokenService, authorizationCodeService },
- *     issuer,
- *     authorizationEndpoint: `${issuer}/oauth2/authorize`,
- *     tokenEndpoint: `${issuer}/oauth2/token`,
- *     revocationEndpoint: `${issuer}/oauth2/revoke`,
- *     introspectionEndpoint: `${issuer}/oauth2/introspect`,
- *   }),
+ * const issuer = "https://login.example";
+ * const secret = crypto.randomUUID();
+ * const { services } = await createMemoryAuthorizationServer({
+ *   clients: [{ client: { id: "reports", grants: ["client_credentials"] }, secret }],
  * });
- *
+ * const server = new HonoAuthorizationServer({
+ *   issuer,
+ *   tokenEndpoint: issuer + "/oauth2/token",
+ *   services,
+ *   grants: { clientCredentials: new ClientCredentialsGrant() },
+ * });
  * const app = new Hono();
- * app.route("/oauth2", authServer.routes({ authenticateUser }));
- * app.use("/api/*", authServer.protect());
- * app.get("/api/me", (c) => c.json(authServer.getContext(c).user));
+ * app.post("/oauth2/token", server.tokenHandler());
+ * app.use("/api/*", server.protect());
+ * app.get("/api/me", (c) => c.json({ client: server.getContext(c).client.id }));
+ *
+ * const denied = await app.request("/api/me");
+ * const token = await app.request("/oauth2/token", {
+ *   method: "POST",
+ *   headers: { Authorization: "Basic " + btoa("reports:" + secret) },
+ *   body: new URLSearchParams({ grant_type: "client_credentials" }),
+ * });
+ * if (token.status !== 200) throw new Error("Token request failed");
+ * const { access_token } = await token.json();
+ * const allowed = await app.request("/api/me", {
+ *   headers: { Authorization: "Bearer " + access_token },
+ * });
+ * if (denied.status !== 401 || allowed.status !== 200) {
+ *   throw new Error("Unexpected route access");
+ * }
+ * console.log(denied.status, allowed.status, (await allowed.json()).client);
  * ```
  *
  * @module

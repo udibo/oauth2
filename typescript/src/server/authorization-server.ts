@@ -1,21 +1,48 @@
 /**
- * Authorization Server implementation for issuing OAuth2 tokens.
+ * Issue OAuth 2.0 tokens and serve the authorization server's metadata.
  *
- * Implements the OAuth 2.0 Authorization Framework (RFC 6749) with support for:
- * - Token endpoint (RFC 6749 Section 3.2)
- * - Authorization endpoint (RFC 6749 Section 3.1)
- * - Token revocation (RFC 7009)
- * - Token introspection (RFC 7662)
- * - Server metadata (RFC 8414)
- * - Device authorization (RFC 8628)
+ * The server handles authorization and token requests (RFC 6749), revocation
+ * (RFC 7009), introspection (RFC 7662), discovery (RFC 8414) and the device
+ * flow (RFC 8628).
  *
- * **Configuration.** The only configuration seam is `resolve(request)`, which
- * returns the per-request configuration: the services the server's own
- * endpoints need (`{ clientService, tokenService }`) plus the issuer and
- * endpoint URLs. Because it runs per request, one server can serve the origins
- * or applications a business operates. Each grant resolves its own services
- * independently. For a single deployment, `resolve` is a constant function
- * (create the services once, outside it, and return them every time).
+ * For one issuer, pass `services`, `issuer` and any endpoint overrides
+ * together. For per-request settings, supply `resolve(request)` instead.
+ * Choose the issuer and public endpoint URLs from trusted configuration.
+ * The incoming host can be supplied by a caller.
+ *
+ * Check [the discovery document](https://www.udibo.com/docs/oauth2/typescript/guides/host-an-authorization-server#discovery-metadata)
+ * without opening a port. With Node.js 22.18 or later, run
+ * `npm install @udibo/oauth2`, save this as `metadata.mts` and run
+ * `node metadata.mts`. Expect `200 https://login.example/connect/token`.
+ * The request uses a different origin to check the configured public URLs.
+ * Use the in-memory services only for tests.
+ *
+ * @example
+ * ```ts
+ * import {
+ *   AuthorizationServer,
+ *   ClientCredentialsGrant,
+ * } from "@udibo/oauth2/server/authorization";
+ * import { createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
+ *
+ * const { services } = await createMemoryAuthorizationServer();
+ * const issuer = "https://login.example";
+ * const tokenEndpoint = issuer + "/connect/token";
+ * const server = new AuthorizationServer({
+ *   issuer,
+ *   tokenEndpoint,
+ *   services,
+ *   grants: { clientCredentials: new ClientCredentialsGrant() },
+ * });
+ *
+ * const request = new Request("https://app.example/.well-known/oauth-authorization-server");
+ * const metadata = await server.handleMetadataRequest(request);
+ * const document = await metadata.json();
+ * if (document.issuer !== issuer || document.token_endpoint !== tokenEndpoint) {
+ *   throw new Error("Unexpected public URLs");
+ * }
+ * console.log(metadata.status, document.token_endpoint);
+ * ```
  *
  * @see https://datatracker.ietf.org/doc/html/rfc6749
  * @module

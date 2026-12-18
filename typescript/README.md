@@ -42,8 +42,8 @@ npx jsr add @udibo/oauth2   # or, with Deno: deno add jsr:@udibo/oauth2
 
 `hono`, `react`, and `react-dom` are optional peer dependencies. Install the
 ones for the entrypoints you import: `hono` for the `/hono/*` adapters, `react`
-and `react-dom` for `/react` and `/react/components`. `vitest` is an optional
-peer dependency of the testing helpers. The `/express/*` adapters need no extra
+and `react-dom` for `/react` and `/react/components`. Install `vitest` for the
+`/testing/contract` and `/hono/bff/testing` suites. The `/express/*` adapters need no extra
 dependency: they accept the request and response of Express 4 or 5. Import the
 part you use; there is no root barrel or default export.
 
@@ -83,6 +83,7 @@ client needs an ID token. The test stores disappear when the process exits.
 | What you need | How to add it |
 | --- | --- |
 | An Express token endpoint | [Mount the handler before body parsers](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/express.md) |
+| A Passport.js OAuth2 client in Express | [Test callback state and PKCE](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/passport.md) |
 | An app with sign-in, consent and its own issuer | [Run the Hono example](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth) |
 | A TypeScript OpenID Connect provider | [Configure signing keys, discovery, JWKS and UserInfo](https://www.udibo.com/docs/oauth2/typescript/guides/host-an-authorization-server#turning-on-oidc-issuance) |
 | A client using your existing provider | [Keep your issuer and replace the client integration](https://www.udibo.com/docs/oauth2/typescript/guides/adopt-with-your-current-provider) |
@@ -221,7 +222,7 @@ and examples in the [reference](https://jsr.io/@udibo/oauth2/doc).
 | `/react/components`             | Optional forms for login, signup, password reset, and MFA                                       |
 | `/crypto`                       | Random tokens, hashing, encoding, authenticated encryption                                      |
 | `/url`                          | Safe return paths and login continuation                                                        |
-| `/testing`                      | In-memory fixtures and authorization-server test helpers                                        |
+| `/testing`                      | [Test app routes](https://www.udibo.com/docs/oauth2/typescript/guides/testing#application-routes) with an in-memory issuer |
 | `/testing/contract`             | Tests for app-owned service and storage implementations                                         |
 | `/hono/bff/testing`             | BFF session fixtures and session-store contract tests                                           |
 | `/react/testing`                | Mock clients and providers for component tests                                                  |
@@ -237,7 +238,8 @@ checks a consumer of every entrypoint, and imports each one on Node.
 | ---------------------------------------------------------------------- | --------------------- | ------------------------------------------- | ------------- |
 | `/client`, `/react`, `/react/components`                               | Tested, including SSR | Intended for client code; no secrets        | Not verified  |
 | `/server/*`, `/identity/*`, `/hono/*`, `/express/*`, `/crypto`, `/url` | Tested                | Server functionality belongs on the backend | Not verified  |
-| `/testing`, `/testing/contract`, `/hono/bff/testing`, `/react/testing` | Tested; need Vitest   | Not supported                               | Not verified  |
+| `/testing`, `/react/testing`                                            | Tested                | Not supported                               | Not verified  |
+| `/testing/contract`, `/hono/bff/testing`                                 | Tested with Vitest    | Not supported                               | Not verified  |
 | `udibo-oauth2` command (`bin`)                                         | Tested                | Not supported                               | Not supported |
 
 The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`),
