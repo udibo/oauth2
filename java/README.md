@@ -93,6 +93,63 @@ With Spring Boot, the starter builds the same reader from
 [guide](docs/guides/protect-an-api.md) and the
 [`api-service` example](examples/README.md#api-service).
 
+## Sign users in
+
+When another issuer signs people in, the application acts as a client.
+Use the [backend for frontend](docs/guides/add-sign-in.md) to keep tokens
+on the server. If your app issues tokens itself, start with the check below.
+
+## Check a Java OAuth2 server in 20 lines
+
+The OAuth2 and OpenID Connect discovery documents have different
+requirements. This example shows what a Java client can discover when
+the server has no OpenID Connect signing keys.
+
+In a Java 21 Gradle project with the dependencies above, save
+`IssuerCheck.java` under `src/test/java`.
+
+```java
+import com.udibo.oauth2.Client;
+import com.udibo.oauth2.User;
+import com.udibo.oauth2.http.HttpRequest;
+import com.udibo.oauth2.testing.MemoryAuthorizationServer;
+import java.net.URI;
+
+public final class IssuerCheck {
+  public static void main(String[] args) throws Exception {
+    String issuer = "https://issuer.example";
+    var fixture = MemoryAuthorizationServer.<Client, User>builder().issuer(issuer).build();
+    var server = fixture.server();
+    String base = issuer + "/.well-known/";
+    var oauth = server.handleMetadataRequest(
+        HttpRequest.get(URI.create(base + "oauth-authorization-server")));
+    var oidc = server.handleOidcMetadataRequest(
+        HttpRequest.get(URI.create(base + "openid-configuration")));
+    if (oauth.status() != 200 || oidc.status() != 404) throw new AssertionError();
+    System.out.println(oauth.status() + " " + oidc.status());
+  }
+}
+```
+
+Run the class from your IDE, or add this task to `build.gradle.kts`
+with the Java plugin and run `gradle checkIssuer`.
+
+```kotlin
+tasks.register<JavaExec>("checkIssuer") {
+  classpath = sourceSets["test"].runtimeClasspath
+  mainClass.set("IssuerCheck")
+}
+```
+
+Expect `200 404`. The in-memory server handles both requests without
+opening a port. To run a Java OpenID Connect provider,
+[configure signing keys](docs/guides/host-an-authorization-server.md#turn-on-openid-connect)
+and check OIDC discovery again.
+
+For HTTP routes, [check Spring Boot registration](docs/guides/spring-boot.md)
+or [mount a Jakarta servlet](docs/guides/jakarta-servlet.md).
+Replace the memory services with persistent stores before deployment.
+
 ## Artifacts
 
 All artifacts use the group id `com.udibo`. Each is a named Java module; the

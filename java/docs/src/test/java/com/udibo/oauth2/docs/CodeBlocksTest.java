@@ -1,10 +1,13 @@
 package com.udibo.oauth2.docs;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -59,6 +62,35 @@ class CodeBlocksTest {
       tests.add(DynamicTest.dynamicTest(block.name(), () -> compile(block, pkg, out)));
     }
     return tests.stream();
+  }
+
+  /** A removed or ignored program must fail its page just as a broken program does. */
+  @TestFactory
+  Stream<DynamicTest> issuerExamplesRun() {
+    return Stream.of(
+            "java/README.md",
+            "java/docs/guides/spring-boot.md",
+            "java/docs/guides/jakarta-servlet.md")
+        .map(path -> DynamicTest.dynamicTest(path, () -> runProgram(repository().resolve(path))));
+  }
+
+  private static void runProgram(Path file) throws Exception {
+    List<Block> programs =
+        blocks(file).stream()
+            .filter(block -> block.source().contains("public static void main("))
+            .toList();
+    assertEquals(1, programs.size(), "expected one runnable Java program in " + file);
+    Path out = Files.createTempDirectory("docs-example");
+    String name = compile(programs.getFirst(), "docs.example", out);
+    URL classes = out.resolve("classes").toUri().toURL();
+    Thread thread = Thread.currentThread();
+    ClassLoader parent = thread.getContextClassLoader();
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {classes}, parent)) {
+      thread.setContextClassLoader(loader);
+      loader.loadClass(name).getMethod("main", String[].class).invoke(null, (Object) new String[0]);
+    } finally {
+      thread.setContextClassLoader(parent);
+    }
   }
 
   /**
@@ -147,11 +179,12 @@ class CodeBlocksTest {
     return found;
   }
 
-  private static void compile(Block block, String pkg, Path out) throws IOException {
+  private static String compile(Block block, String pkg, Path out) throws IOException {
     Matcher type = TOP_LEVEL_TYPE.matcher(block.source());
     if (!type.find()) {
       fail(block.name() + ": a Java block needs a top-level type, not bare statements");
     }
+    String firstName = type.group(4);
     String publicName = null;
     type.reset();
     while (type.find()) {
@@ -190,5 +223,6 @@ class CodeBlocksTest {
                 + diagnostics);
       }
     }
+    return pkg + "." + (publicName == null ? firstName : publicName);
   }
 }
