@@ -797,9 +797,9 @@ public final class IdentityService<U extends IdentityUser> {
 
   /**
    * Checks a one-time sign-in code. An unknown email does the same hash work as a known one and
-   * answers plain {@code Invalid}. Invalid results are held to the failed-sign-in floor from account
-   * lookup through failure-event dispatch. Success spends the code without waiting for the floor
-   * and resets the flow's throttle window.
+   * answers plain {@code Invalid}. Invalid results are held to the failed-sign-in floor from
+   * account lookup through failure-event dispatch. Success spends the code without waiting for the
+   * floor and resets the flow's throttle window.
    *
    * @param email the address the requester typed
    * @param code the code as typed
@@ -1489,9 +1489,9 @@ public final class IdentityService<U extends IdentityUser> {
     }
 
     /**
-     * The least time a refused sign-in, every password reset, sign-in link and sign-in code request,
-     * and every invalid sign-in code check takes. Defaults to 250 ms. Set it above your slowest
-     * refusal. Zero turns the floor off; a negative value falls back to the default.
+     * The least time a refused sign-in, every password reset, sign-in link and sign-in code
+     * request, and every invalid sign-in code check takes. Defaults to 250 ms. Set it above your
+     * slowest refusal. Zero turns the floor off; a negative value falls back to the default.
      *
      * @param floor the floor
      * @return this builder

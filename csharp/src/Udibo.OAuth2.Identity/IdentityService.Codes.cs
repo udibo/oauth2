@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 namespace Udibo.OAuth2.Identity;
 
 /// <summary>A one-time sign-in code sent only to the account's stored address.</summary>
