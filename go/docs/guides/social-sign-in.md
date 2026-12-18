@@ -138,6 +138,17 @@ Linking on an unverified address, on either side, hands the account to anyone wh
 
 A resolved user has passed the first factor. Put them through your MFA gate before the session starts (see [Add MFA](add-mfa.md)).
 
+### What should a frontend read after sign-in?
+
+Once your server creates a session, redirect the browser to an
+application page. Let the frontend request a small account summary
+from the same origin. Keep the external provider's tokens and raw
+profile out of the redirect and the response.
+
+If you use the separate `bff.Handler` for an OAuth client, see
+[how a browser checks its session](add-sign-in.md#how-does-a-react-app-get-the-signed-in-user-from-go).
+The external sign-in flow here does not create a BFF session by itself.
+
 ## Trust only configured providers
 
 Configure providers in code or deployment settings. Never let a request choose an issuer, a profile endpoint or the linking rule.

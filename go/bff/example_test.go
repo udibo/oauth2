@@ -2,6 +2,7 @@ package bff_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/cookiejar"
@@ -87,7 +88,10 @@ func ExampleHandler_Protect() {
 
 	exerciseBrowser(mux, origin, issuer)
 	// Output:
+	// Signed in: false user is null: true
 	// Before sign-in: 401
+	// Signed in: true user is null: true
+	// Session without CSRF header: 403
 	// 200 alex
 	// Admin: 403
 	// Missing CSRF header: 403
@@ -120,6 +124,24 @@ func exampleIssuer(origin string, clock oauth2.Clock) *httptest.Server {
 	return server
 }
 
+func showSession(result *httptest.ResponseRecorder) {
+	if result.Code != http.StatusOK {
+		panic("expected a session response")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(result.Body.Bytes(), &fields); err != nil {
+		panic(err)
+	}
+	if len(fields) != 4 || fields["user"] == nil || fields["sessionExpiresIn"] == nil || fields["logoutUrl"] == nil {
+		panic("unexpected session fields")
+	}
+	var signedIn bool
+	if field := fields["isAuthenticated"]; string(field) == "null" || json.Unmarshal(field, &signedIn) != nil {
+		panic("expected an authentication flag")
+	}
+	fmt.Println("Signed in:", signedIn, "user is null:", string(fields["user"]) == "null")
+}
+
 func exerciseBrowser(mux http.Handler, origin string, issuer *httptest.Server) {
 	jar, _ := cookiejar.New(nil)
 	call := func(target string, csrf bool) *httptest.ResponseRecorder {
@@ -137,6 +159,7 @@ func exerciseBrowser(mux http.Handler, origin string, issuer *httptest.Server) {
 		jar.SetCookies(req.URL, res.Cookies())
 		return rec
 	}
+	showSession(call(origin+"/auth/session", true))
 	fmt.Println("Before sign-in:", call(origin+"/api/reports", true).Code)
 	login := call(origin+"/auth/login", false)
 	// The test issuer approves its seeded user and redirects to the app.
@@ -154,6 +177,8 @@ func exerciseBrowser(mux http.Handler, origin string, issuer *httptest.Server) {
 	}
 	call(callback.String(), false)
 
+	showSession(call(origin+"/auth/session", true))
+	fmt.Println("Session without CSRF header:", call(origin+"/auth/session", false).Code)
 	reports := call(origin+"/api/reports", true)
 	fmt.Print(reports.Code, " ", reports.Body.String())
 	fmt.Println("Admin:", call(origin+"/api/admin", true).Code)

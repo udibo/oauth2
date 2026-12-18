@@ -228,7 +228,50 @@ store at capacity can evict a request before its callback arrives.
 
 ## Test against a browser
 
-The [BFF example](../../bff/example_test.go) drives sign-in with a cookie jar and the test issuer over HTTPS, then calls protected routes with and without the CSRF header. Copy its `exerciseBrowser` helper for end-to-end tests of your own routes.
+The [BFF example](../../bff/example_test.go) uses a cookie jar and
+the test issuer over HTTPS. It exercises the HTTP exchange in Go
+without rendering a frontend. Start with `exerciseBrowser` to check
+your own routes.
+
+### Test the browser session
+
+Run `go test -count=1 -v ./bff -run '^ExampleHandler_Protect$'` from
+the repository's `go/` directory. The test calls `GET /auth/session`
+with `X-CSRF: 1` before and after sign-in. This helper checks the
+response fields without printing the user's claims.
+
+<!-- example: bff/example_test.go/showSession -->
+```go
+func showSession(result *httptest.ResponseRecorder) {
+	if result.Code != http.StatusOK {
+		panic("expected a session response")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(result.Body.Bytes(), &fields); err != nil {
+		panic(err)
+	}
+	if len(fields) != 4 || fields["user"] == nil || fields["sessionExpiresIn"] == nil || fields["logoutUrl"] == nil {
+		panic("unexpected session fields")
+	}
+	var signedIn bool
+	if field := fields["isAuthenticated"]; string(field) == "null" || json.Unmarshal(field, &signedIn) != nil {
+		panic("expected an authentication flag")
+	}
+	fmt.Println("Signed in:", signedIn, "user is null:", string(fields["user"]) == "null")
+}
+```
+
+| Request | Expected result |
+| --- | --- |
+| Fresh cookie jar | 200 with `isAuthenticated: false` |
+| Same jar after the callback | 200 with `isAuthenticated: true` |
+| Signed-in cookie without the header | 403 |
+| Signed-in cookie with the header at `/api/reports` | 200 with the verified user ID |
+| Same request at `/api/admin` | 403 because the session lacks the admin scope |
+
+The test expects `user` to be null in both session responses.
+[Check which claims the app requested](add-sign-in.md#how-does-a-react-app-get-the-signed-in-user-from-go)
+before treating a missing name as a failed sign-in.
 
 ## Test an app that signs in with Udibo
 
