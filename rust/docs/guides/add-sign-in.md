@@ -10,6 +10,8 @@ The provider can be Udibo, your own authorization server
 ([Host an authorization server](host-an-authorization-server.md)), or any
 provider that speaks OAuth 2.0 and OpenID Connect.
 
+For an Actix Web app, see the [Actix Web callback test](#test-an-openid-connect-oidc-login-callback-in-actix-web).
+
 ## What you need
 
 Already using an OpenID Connect provider? [Record the issuer, callback
@@ -311,3 +313,169 @@ by default, and forwards `/remote-api/*` to the
 [`api-service` example](../../examples/api-service/). To develop against a
 provider without running an app, use
 [the local identity provider](run-a-local-identity-provider.md).
+
+## Test an OpenID Connect (OIDC) login callback in Actix Web
+
+Pass the callback's original query and cookies to
+`Bff::handle_callback`. The authorization code reaches your app
+through the browser. The pending login cookie connects that response
+to the browser that requested it.
+
+The example exercises one Actix Web route. It starts the login directly
+on the BFF and lets a test issuer approve the
+signed-in user. It calls the callback twice with the same URL. The first
+request lacks the pending cookie. The second carries the cookie set
+at login.
+
+The handler uses a configured callback URL and passes the
+[raw query](https://docs.rs/actix-web/4.17.0/actix_web/struct.HttpRequest.html#method.query_string)
+through once. It [appends each response header](https://docs.rs/actix-web/4.17.0/actix_web/struct.HttpResponseBuilder.html#method.append_header)
+separately so the redirect can set a session cookie and clear the login
+cookie together.
+
+Create a separate Rust project for this test. Use these dependencies.
+
+```toml
+[dependencies]
+actix-web = { version = "=4.17.0", default-features = false }
+bytes = "1"
+http = "1"
+udibo-oauth2 = { version = "=0.6.0", features = ["bff"] }
+udibo-oauth2-testing = { version = "=0.6.0", features = ["tenant"] }
+url = "2"
+```
+
+Replace `src/main.rs` with this program and run `cargo run`.
+The test uses an in-process issuer, a public client and memory stores.
+
+```rust
+use actix_web::{App, HttpRequest, HttpResponse, test, web};
+use bytes::Bytes;
+use std::sync::Arc;
+use udibo_oauth2::bff::{Bff, MemoryAuthRequestStorageFactory, MemorySessionStore};
+use udibo_oauth2::client::{DirectClient, DirectClientOptions};
+use udibo_oauth2_testing::tenant::{
+    FakeTenant, FakeTenantClient, FakeTenantOptions, FakeTenantSignIn, FakeTenantUser,
+};
+use url::Url;
+
+const CALLBACK: &str = "https://app.example/auth/callback";
+
+async fn finish(req: HttpRequest, bff: web::Data<Bff>) -> actix_web::Result<HttpResponse> {
+    let mut callback = http::Request::get(format!("{CALLBACK}?{}", req.query_string()));
+    for pair in req.headers().get_all("cookie") {
+        callback = callback.header("cookie", pair.as_bytes());
+    }
+    let request = callback
+        .body(Bytes::new())
+        .map_err(|_| actix_web::error::ErrorBadRequest("invalid callback"))?;
+    let response = bff.handle_callback(&request).await;
+    let status = actix_web::http::StatusCode::from_u16(response.status().as_u16())
+        .map_err(|_| actix_web::error::ErrorInternalServerError("invalid status"))?;
+    let mut out = HttpResponse::build(status);
+    for (name, value) in response.headers() {
+        out.append_header((name.as_str(), value.as_bytes()));
+    }
+    Ok(out.body(response.into_body()))
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    actix_web::rt::System::new().block_on(run())
+}
+
+async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let tenant = Arc::new(FakeTenant::new(FakeTenantOptions::new(
+        "https://id.example",
+    ))?);
+    tenant.add_client(FakeTenantClient::new("web").with_redirect_uris([CALLBACK]))?;
+    tenant.add_user(FakeTenantUser::new("42", "alex"))?;
+    tenant.sign_in_as(Some("42"), FakeTenantSignIn::new());
+    let client = DirectClient::new(
+        DirectClientOptions::new("web", tenant.clone())
+            .with_issuer(tenant.issuer())
+            .with_redirect_uri(CALLBACK),
+    )?;
+    let login = web::Data::new(
+        Bff::builder(
+            Arc::new(client),
+            Arc::new(MemorySessionStore::new()),
+            Arc::new(MemoryAuthRequestStorageFactory::new()),
+        )
+        .spawn(Arc::new(|job| {
+            actix_web::rt::spawn(job);
+        }))
+        .scope("openid")
+        .default_return_to("/reports")
+        .build()?,
+    );
+    let service = test::init_service(
+        App::new()
+            .app_data(login.clone())
+            .route("/auth/callback", web::get().to(finish)),
+    )
+    .await;
+    let start = http::Request::get("https://app.example/auth/login").body(Bytes::new())?;
+    let pending = login.handle_login(&start).await?;
+    let cookie = pending
+        .headers()
+        .get("set-cookie")
+        .ok_or("expected login cookie")?
+        .to_str()?
+        .split(';')
+        .next()
+        .ok_or("missing cookie")?;
+    let issuer = pending
+        .headers()
+        .get("location")
+        .ok_or("expected authorization URL")?
+        .to_str()?;
+    let approval = tenant
+        .handle(http::Request::get(issuer).body(Bytes::new())?)
+        .await;
+    let target = Url::parse(
+        approval
+            .headers()
+            .get("location")
+            .ok_or("expected authorization response")?
+            .to_str()?,
+    )?;
+    let callback = &target[url::Position::BeforePath..url::Position::AfterQuery];
+    let missing = test::TestRequest::get().uri(callback).to_request();
+    let refused = test::call_service(&service, missing).await;
+    assert_eq!(refused.status().as_u16(), 400);
+    let complete = test::TestRequest::get()
+        .uri(callback)
+        .insert_header(("cookie", cookie))
+        .to_request();
+    let accepted = test::call_service(&service, complete).await;
+    assert_eq!(accepted.status().as_u16(), 302);
+    let prefix = format!("{}=", login.cookie_name());
+    let stored = accepted
+        .headers()
+        .get_all("set-cookie")
+        .filter_map(|v| v.to_str().ok())
+        .filter_map(|v| v.split(';').next())
+        .find(|v| v.starts_with(&prefix))
+        .ok_or("expected session cookie")?;
+    let probe = http::Request::get("https://app.example/reports")
+        .header("cookie", stored)
+        .body(Bytes::new())?;
+    let state = login.read_session(&probe).await?.state;
+    assert!(state.is_authenticated);
+    let claims = state.user.ok_or("expected user claims")?;
+    assert_eq!(claims.get("sub").and_then(|v| v.as_str()), Some("42"));
+    println!("400 302 verified");
+    Ok(())
+}
+```
+
+Expect `400 302 verified`. The first request fails the browser check.
+The second creates a session. Reading that session returns the verified
+subject `42`. The test checks the callback and session in one process.
+It does not start a production login server.
+
+Register the exact HTTPS callback URL. Set up login, session and logout
+routes for the browser too. Do not use a request header supplied by the
+browser as the issuer. Keep the [authorization request and session
+stores](#mount-the-bff) available to every instance that
+can receive the callback. The earlier setup uses Axum to mount its routes.

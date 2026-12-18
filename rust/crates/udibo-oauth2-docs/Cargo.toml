@@ -10,6 +10,7 @@ authors.workspace = true
 publish = false
 
 [dev-dependencies]
+actix-web.workspace = true
 axum = { workspace = true, features = ["http1", "json", "tokio"] }
 bytes.workspace = true
 http.workspace = true

@@ -13,6 +13,7 @@ authors = ["Udibo"]
 categories = ["authentication", "web-programming"]
 
 [workspace.dependencies]
+actix-web = { version = "=4.17.0", default-features = false }
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 async-trait = "0.1"
 aws-lc-rs = "1.19"
