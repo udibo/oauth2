@@ -4,11 +4,18 @@ An API checks each request's access token, then reads the verified client, user 
 
 ## Choose how tokens are verified
 
+Does a Bearer header mean the token is a JWT? No.
+[Bearer](https://www.rfc-editor.org/rfc/rfc6750.html#section-2.1)
+describes how the caller presents a token. The issuer might send an
+opaque value or a
+[JWT access token](https://www.rfc-editor.org/rfc/rfc9068.html#section-2.1).
+Choose a reader based on the issuer's token format.
+
 | Tokens your issuer sends | Reader |
 | --- | --- |
 | Opaque, verified by asking the issuer | `oauth2.IntrospectionTokenReader` |
 | Signed JWTs, verified locally with the issuer's keys | `oauth2.JWKSTokenReader` |
-| Either | `oauth2.CombinedTokenReader` |
+| Both formats from one issuer | [`oauth2.CombinedTokenReader`](adopt-with-your-current-provider.md#verify-jwt-and-opaque-bearer-tokens-together) |
 | Issued by an authorization server in the same process | The server's `TokenStore` |
 
 Introspection asks the issuer whether a token is active. Local JWT

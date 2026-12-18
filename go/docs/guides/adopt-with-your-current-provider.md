@@ -64,6 +64,73 @@ An API does not have to move in phase A. If it checks the provider's tokens with
 
 To move it, use a resource server with a token reader, as [Protect an API](protect-an-api.md) describes. `JWKSTokenReader` checks JWT access tokens against the issuer's published keys and by default accepts the RFC 9068 profile: a `typ` of `at+jwt`, and `client_id`, `jti` and `sub` claims. `JWKSOptions.Types` widens the accepted types for an issuer that sends another. If you widen them, give the API an audience that is not a client ID, since an ID token's `aud` is one. For opaque tokens, use `IntrospectionTokenReader`, or your own `TokenReader` over the token table.
 
+### Verify JWT and opaque bearer tokens together
+
+When one issuer sends both formats to a Go API, give each reader the same
+trusted issuer and API audience. A worker can present either format in
+the `Authorization: Bearer` header. Its token still needs the scope for
+the requested route.
+
+The [Go example](../combined_example_test.go) uses an in-memory issuer.
+Run it from the repository's `go/` directory with Go 1.26 or later.
+
+```sh
+go test ./docs -run '^Example_combinedReaders$' -count=1 -v
+```
+
+The test generates and stores four access tokens for a worker with
+`reports.read`. It sends each one to `GET /reports` and checks the HTTP
+status and the running count of `POST /introspect` requests.
+
+| Token | Audience | Status | Introspection requests so far |
+| --- | --- | --- | --- |
+| Signed JWT | Reports | 200 | 0 |
+| Signed JWT | Billing | 401 | 0 |
+| Opaque | Reports | 200 | 1 |
+| Opaque | Billing | 401 | 2 |
+
+The second row checks an important boundary. The combined reader uses
+the unverified `typ` header to select local JWT verification for
+`at+jwt`. A valid signature on a token for Billing still leaves the
+Reports API with the wrong audience. The API refuses that request
+without trying introspection. Fetching public signing keys is a separate
+request and doesn't count toward the total.
+
+Here is the reader from the test. The API's `DirectClient` authenticates
+to the issuer for introspection. The worker has its own registration.
+The model lookup resolves the verified client ID.
+
+<!-- example: docs/combined_example_test.go/mixedTokenReader -->
+```go
+func mixedTokenReader(issuer, audience string, httpClient *http.Client, api *oauth2.DirectClient, lookup oauth2.ModelLookup) (oauth2.TokenReader, error) {
+	jwt, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{
+		Issuer: issuer, Audience: audience, Lookup: lookup, Algorithms: []string{"ES256"},
+		HTTPClient: httpClient, Clock: time.Now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	remote := &oauth2.IntrospectionTokenReader{
+		Issuer: issuer, Audience: audience, Client: api, Lookup: lookup,
+	}
+	return oauth2.NewCombinedTokenReader(oauth2.CombinedTokenReaderOptions{
+		JWT: jwt, Introspection: remote,
+	})
+}
+```
+
+Pass the reader to `ResourceContext.Tokens` and require `reports.read`
+on the [resource handler](protect-an-api.md#protect-a-route). A successful
+request in this example identifies the worker and has no signed-in user.
+For the grant that a worker uses to obtain a token, see
+[client credentials in Go](testing.md#test-a-go-client-credentials-request).
+
+Before using both paths with your provider, confirm its JWT access token
+type and signing algorithm. The example expects ES256. Give only authorized
+clients access to introspection and check that an active response includes
+the issuer and audience. With the settings above, a missing `iss` or
+`aud` fails verification.
+
 ## Verify phase A
 
 Phase A is done when, against the current provider and with nothing changed there:

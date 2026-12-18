@@ -28,7 +28,9 @@ sends a form to a local TLS server. Its [test](example_test.go) expects
 To check what happens after the token request,
 [call a protected API with client credentials](docs/guides/testing.md#test-a-go-client-credentials-request).
 The test verifies a signed worker token, advances the clock past expiry
-and checks how the API handles an opaque token.
+and checks how the API handles an opaque token. If your issuer sends
+both formats, [accept JWT and opaque access tokens on the same route](docs/guides/adopt-with-your-current-provider.md#verify-jwt-and-opaque-bearer-tokens-together).
+Check that each token is meant for your API.
 
 ## Protect a browser route with an external issuer
 
