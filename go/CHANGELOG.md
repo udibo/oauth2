@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.19.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.2) (2026-12-18)
+
+### Bug fixes
+
+- record an attempt when no sign-in code is active (#1541) (3c945fbf)
+
 ## [v0.19.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.1) (2026-12-12)
 
 ### Bug fixes
