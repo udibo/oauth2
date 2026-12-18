@@ -73,6 +73,12 @@ on the wire.
 
 ## Testing and reference
 
+- [Angular and PKCE](guides/angular.md): check which request state has
+  to survive a full-page sign-in redirect.
+- [Vue 3 server rendering](guides/vue.md): render two sessions in
+  parallel and check that a 401 shows a signed-out page.
+- [Next.js App Router](guides/nextjs.md): mount session and login
+  endpoints and verify the PKCE redirect before connecting an issuer.
 - [React integration](guides/react.md): session state, rendering guards, and
   app-owned forms.
 - [Integration testing](guides/testing.md): route fixtures, persistent store

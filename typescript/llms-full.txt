@@ -425,6 +425,12 @@ on the wire.
 
 ## Testing and reference
 
+- [Angular and PKCE](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/angular.md): check which request state has
+  to survive a full-page sign-in redirect.
+- [Vue 3 server rendering](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/vue.md): render two sessions in
+  parallel and check that a 401 shows a signed-out page.
+- [Next.js App Router](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md): mount session and login
+  endpoints and verify the PKCE redirect before connecting an issuer.
 - [React integration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md): session state, rendering guards, and
   app-owned forms.
 - [Integration testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md): route fixtures, persistent store
@@ -5468,6 +5474,333 @@ and [JWT type, audience and key checks](https://github.com/udibo/oauth2/blob/mai
 
 ---
 
+<!-- llms-full:source=docs/guides/angular.md -->
+
+# Test authorization code with PKCE in Angular
+
+A browser-only Angular app is a public OAuth client. Register its exact
+callback URL, use the authorization code flow with S256 PKCE and leave
+the client secret out of the app. Anyone can inspect the JavaScript
+bundle, including configuration in an Angular environment file.
+
+If a backend owns the client registration, [start login and handle the
+callback there](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#put-the-bff-on-your-apps-origin). The backend
+keeps the verifier and tokens. Angular can read a session through
+`BffClient`. Give the callback to one component of your system so that
+only one client tries to exchange the code.
+
+## Test a new injector after the redirect
+
+A full-page redirect can rebuild the Angular app. The
+[injector](https://angular.dev/guide/di/defining-dependency-providers)
+can create another `DirectClient`, but the callback still needs the
+original pending request. This test makes that boundary visible.
+An empty store fails the callback. A new injector with the original
+store completes the exchange.
+
+In a clean directory with Node.js 26, install
+`@udibo/oauth2 @angular/core@22 rxjs@7` using your package manager.
+Save the program as `angular.mts` and run `node angular.mts`.
+It runs Angular's dependency injection and an in-memory issuer.
+It does not open a browser or start the Angular development server.
+
+```ts
+import assert from "node:assert/strict";
+import {
+  Injector,
+  InjectionToken,
+  inject,
+  runInInjectionContext,
+} from "@angular/core";
+import {
+  DirectClient,
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+  isOAuth2Error,
+} from "@udibo/oauth2/client";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://issuer.example";
+const callback = "https://app.example/callback";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "spa", redirectUris: [callback] });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
+
+const AUTH = new InjectionToken<DirectClient>("auth");
+function startApp(pending: MemoryAuthRequestStorage) {
+  const injector = Injector.create({
+    providers: [
+      {
+        provide: AUTH,
+        useFactory: () =>
+          new DirectClient({
+            issuer,
+            clientId: "spa",
+            redirectUri: callback,
+            authRequestStorage: pending,
+            refreshTokenStorage: new MemoryRefreshTokenStorage(),
+            fetch: (input, init) => tenant.fetch(new Request(input, init)),
+          }),
+      },
+    ],
+  });
+  return runInInjectionContext(injector, () => inject(AUTH));
+}
+
+const tab = new MemoryAuthRequestStorage();
+const login = await startApp(tab).login({ scope: "openid" });
+const query = new URL(login.url).searchParams;
+assert.equal(query.get("code_challenge_method"), "S256");
+assert.equal(query.has("code_verifier"), false);
+
+const redirect = await tenant.fetch(new Request(login.url));
+const location = redirect.headers.get("Location");
+assert.ok(location);
+const params = new URL(location).searchParams;
+
+const empty = startApp(new MemoryAuthRequestStorage());
+await assert.rejects(
+  empty.handleAuthorizationCallback(params),
+  (error: unknown) =>
+    isOAuth2Error(error) && error.extensions.error === "invalid_grant",
+);
+const result = await startApp(tab).handleAuthorizationCallback(params);
+assert.ok(result.tokens.idToken);
+assert.equal(tab.get(login.state), null);
+console.log("Missing state refused, S256 exchange complete");
+```
+
+Expect `Missing state refused, S256 exchange complete`.
+[`runInInjectionContext`](https://angular.dev/api/core/runInInjectionContext)
+provides a synchronous context for `inject`. The asynchronous login runs
+after the client has been resolved.
+
+## Connect the Angular app
+
+- Register the provider in the application injector. In a browser,
+  `DirectClient` uses session storage by default for the pending
+  authorization request. The example shares a memory store to simulate
+  that boundary. A memory store alone disappears on a page reload.
+- Navigate to `login.url` when the user chooses sign-in. The issuer
+  receives the [PKCE challenge](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2).
+  Keep the verifier in the pending request. Do not copy it into the URL.
+- Serve the callback route on a direct browser load. Give the original
+  query parameters to `handleAuthorizationCallback` once. On a state
+  mismatch, stop and restart login in the same tab. Clear the callback
+  query from browser history after handling it.
+- Allow the app's origin at the provider for the browser requests the
+  client makes, including the token exchange. If the provider requires
+  confidential credentials or cannot serve those requests, use a backend.
+- The ID token identifies the signed-in person to the client. Send the API
+  an access token issued for it. Have the [API verify the issuer,
+  audience and route scope](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md) before returning data.
+
+---
+
+<!-- llms-full:source=docs/guides/vue.md -->
+
+# Render a Vue 3 app from an OAuth session
+
+For Vue server-side rendering (SSR) with a Node backend, let the
+[backend handle the OAuth redirect and token exchange](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#put-the-bff-on-your-apps-origin).
+Create a Vue app for each HTTP request and provide the current session
+to that app. A shared session object at module scope can put one
+person's account details in another person's HTML.
+
+## Render two requests together
+
+Install `@udibo/oauth2` and `vue@3` in a clean directory. Save this
+example as `vue.mts` and run `node vue.mts` with Node.js 22.18 or later.
+The example uses Vue's [server renderer](https://vuejs.org/guide/scaling-up/ssr.html)
+and [provide and inject](https://vuejs.org/guide/components/provide-inject.html).
+The first session probe succeeds. The second receives a 401. The
+substitute transport keeps both requests in memory.
+
+```ts
+import { createSSRApp, h, inject, type InjectionKey } from "vue";
+import { renderToString } from "vue/server-renderer";
+import { BffClient, type SessionState } from "@udibo/oauth2/client";
+
+const sessionKey: InjectionKey<SessionState> = Symbol("session");
+const Account = {
+  setup() {
+    const session = inject(sessionKey);
+    if (!session) throw new Error("Missing request context");
+    const name = session.user?.name;
+    const label = typeof name === "string" ? name : "Account";
+    return () => h("span", session.isAuthenticated ? label : "Sign in");
+  },
+};
+
+async function page(reply: Response) {
+  let probe: Request | undefined;
+  const client = new BffClient({
+    endpoints: { baseUrl: "https://app.example" },
+    fetch: async (input, init) => {
+      probe = new Request(input, init);
+      return reply;
+    },
+  });
+  const session = await client.getSession();
+  if (
+    probe?.url !== "https://app.example/auth/session" ||
+    probe.headers.get("x-csrf") !== "1"
+  ) {
+    throw new Error("Unexpected session request");
+  }
+  const app = createSSRApp(Account);
+  app.provide(sessionKey, session);
+  return renderToString(app);
+}
+
+const pages = await Promise.all([
+  page(
+    Response.json({ isAuthenticated: true, user: { sub: "42", name: "Ada" } }),
+  ),
+  page(new Response(null, { status: 401 })),
+]);
+console.log(pages.join(" "));
+```
+
+Expect `<span>Ada</span> <span>Sign in</span>`. A 401 from the session
+endpoint gives `BffClient` a signed-out state. If either result is
+unexpected, check that the provider belongs to the current Vue app
+and the request reached the intended session endpoint. A failed session
+probe can also leave the UI signed out.
+
+## Forward the right session
+
+1. In the browser, `BffClient` sends credentials with the session probe.
+   A server-side fetch has no browser cookie jar. On a Node server,
+   read the incoming request's session locally when possible. With
+   `HonoBff`, use `bff.readSession(c)` in the request handler.
+2. If the backend is separate, forward only the required session cookie
+   to a fixed, trusted backend origin. Preserve its CSRF checks. Do not
+   derive that destination from a request header or a query parameter.
+3. Keep the same session fields for the first client render. Serialize
+   only the UI data you need with the framework's safe state serializer.
+   Keep tokens on the backend and send personalized HTML with
+   `Cache-Control: private, no-store`.
+4. [Enforce permissions in the API](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md). A Vue component
+   that hides a control cannot prevent a request to the API.
+
+---
+
+<!-- llms-full:source=docs/guides/nextjs.md -->
+
+# Start OAuth sign-in with the Next.js App Router
+
+Put the session, login and callback endpoints in
+`app/auth/[...path]/route.ts`. Export `GET` and `POST` from that file.
+The [Next.js Route Handler](https://nextjs.org/docs/app/api-reference/file-conventions/route)
+receives a Web `Request`. Pass it to the same Hono app for both methods.
+The backend for frontend (BFF) keeps the OAuth tokens on the server.
+
+Use a [catch-all segment](https://nextjs.org/docs/app/api-reference/file-conventions/dynamic-routes)
+because the BFF owns multiple paths under `/auth`. The prefix in
+`app.route("/auth", ...)` must agree with the public path. Placing this file
+in `app/api/auth/` or stripping `/auth` before forwarding changes which
+requests reach the handlers.
+
+## Check the two routes locally
+
+With Node.js 22.18 or later, install `@udibo/oauth2` and `hono`, save
+the example as `check.mts` and run `node check.mts`. It invokes the
+handlers in memory. No issuer account or running Next.js app is needed.
+The issuer URLs are fixed test inputs. The code stops before following
+the browser redirect.
+
+```ts
+import { Hono } from "hono";
+import { DirectClient } from "@udibo/oauth2/client";
+import {
+  HonoBff,
+  MemoryAuthRequestStorageFactory,
+  MemorySessionStore,
+} from "@udibo/oauth2/hono/bff";
+
+const bff = new HonoBff({
+  client: new DirectClient({
+    clientId: "web",
+    expectedIssuer: "https://issuer.example",
+    redirectUri: "https://app.example/auth/callback",
+    endpoints: {
+      authorization: "https://issuer.example/authorize",
+      token: "https://issuer.example/token",
+      jwks: "https://issuer.example/jwks",
+    },
+  }),
+  sessionStore: new MemorySessionStore(),
+  authRequestStorage: new MemoryAuthRequestStorageFactory(),
+  defaultReturnTo: "/",
+});
+const app = new Hono().route("/auth", bff.routes());
+
+export const runtime = "nodejs";
+export function GET(request: Request): Response | Promise<Response> {
+  return app.fetch(request);
+}
+export const POST = GET;
+
+// Test only. Keep these requests outside the route module.
+const session = await GET(new Request("https://app.example/auth/session"));
+const body = await session.json();
+if (body.isAuthenticated !== false || body.user !== null) {
+  throw new Error("Expected a signed-out session");
+}
+if (!session.headers.get("Cache-Control")?.includes("no-store")) {
+  throw new Error("Session responses must stay private");
+}
+const login = await POST(
+  new Request("https://app.example/auth/login", {
+    method: "POST",
+    headers: { Origin: "https://app.example" },
+  }),
+);
+const redirect = new URL(login.headers.get("Location") ?? "");
+if (
+  redirect.origin + redirect.pathname !== "https://issuer.example/authorize" ||
+  redirect.searchParams.get("redirect_uri") !==
+    "https://app.example/auth/callback" ||
+  redirect.searchParams.get("code_challenge_method") !== "S256"
+) {
+  throw new Error("Unexpected authorization redirect");
+}
+console.log(session.status, body.isAuthenticated, login.status);
+```
+
+Expect `200 false 302`. The session probe returns an anonymous result
+with caching disabled. The login request redirects to the issuer,
+including the exact callback URL and the S256 PKCE challenge method.
+A 404 on both requests points to a path mismatch. A 302 to a different
+callback points to the registered application or client configuration.
+
+## Deploy the route
+
+Use the exports above the test comment in your server route. Replace the
+test values and in-memory stores before serving users.
+
+1. [Register the callback](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#what-you-need) for each environment.
+   Configure the public HTTPS origin, including a port if needed. Set the
+   issuer and confidential client credentials on the server. Never give a
+   secret a [`NEXT_PUBLIC_` prefix](https://nextjs.org/docs/app/guides/environment-variables).
+   Next.js can inline those values in a browser bundle.
+2. [Configure the BFF](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#mount-the-bff) with persistent sessions and
+   encrypted pending sign-in cookies. Give all instances the same encryption
+   secret. With memory storage a callback on another instance loses the
+   pending PKCE verifier, and a restart loses every session.
+3. Forward cookies, query strings and `Set-Cookie` headers through your proxy.
+   Keep login, callback and session responses out of shared caches. Verify
+   the session changes after a real sign-in, then sign out and repeat the
+   probe from a new browser session.
+
+For a client component, [render React from the session](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md#test-the-first-server-render).
+[Authorize access to data on the server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md) even when the
+page hides signed-out controls.
+
+---
+
 <!-- llms-full:source=docs/guides/react.md -->
 
 # Use authentication in React
@@ -5637,6 +5970,68 @@ out immediately.
 A rendering guard does not protect data. Keep bearer/session validation,
 required scopes, and record-level authorization on the server. Use the same
 `BffClient.fetch` for credentialed API calls so the CSRF header is included.
+
+## Test the first server render
+
+A React server can render the right account on the first response by
+passing `OAuth2Provider` the session for that request. Test two renders
+in succession. If the second visitor sees the first visitor's name,
+check your session source, client lifetime and HTML cache policy.
+
+Install `@udibo/oauth2`, `react` and `react-dom`. Save this example as
+`render.mts` and run `node render.mts` with Node.js 22.18 or later.
+It uses React's [static markup renderer](https://react.dev/reference/react-dom/server/renderToStaticMarkup)
+to inspect the HTML before client effects run.
+
+```ts
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BffClient, type SessionState } from "@udibo/oauth2/client";
+import { OAuth2Provider, useOAuth2 } from "@udibo/oauth2/react";
+
+function Account() {
+  const { isAuthenticated, user } = useOAuth2();
+  const name = user?.name;
+  const label = typeof name === "string" ? name : "Account";
+  return createElement("span", null, isAuthenticated ? label : "Sign in");
+}
+
+function render(session: SessionState) {
+  return renderToStaticMarkup(
+    createElement(OAuth2Provider, {
+      client: new BffClient(),
+      initialState: session,
+      children: createElement(Account),
+    }),
+  );
+}
+
+const signedOut: SessionState = {
+  isAuthenticated: false,
+  user: null,
+  sessionExpiresIn: null,
+  logoutUrl: null,
+};
+const signedIn: SessionState = {
+  ...signedOut,
+  isAuthenticated: true,
+  user: { sub: "42", name: "Avery" },
+};
+console.log(render(signedIn));
+console.log(render(signedOut));
+```
+
+Expect `<span>Avery</span>` and then `<span>Sign in</span>`. This
+checks only what the server renders. Static markup cannot hydrate.
+For an interactive app, let the framework render and hydrate the page.
+Read each visitor's session from the incoming request and pass only the
+browser-safe session fields that the UI needs. Keep access tokens and
+refresh tokens in the BFF.
+
+The [React Router template](https://github.com/udibo/oauth2/blob/main/typescript/templates/react-router/README.md#check-a-protected-loader)
+reads the session before a loader can return a protected page.
+A [Next.js Route Handler](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md) can serve the same BFF endpoints.
+Send personalized HTML with `Cache-Control: private, no-store`.
 
 ## Forms for an app that hosts its own login
 

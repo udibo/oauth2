@@ -22,6 +22,28 @@ it.each([
     outputs: ["Expired token rejected"],
   },
   { source: "examples/hono/app-with-own-auth/README.md", outputs: ["200 401"] },
+  {
+    source: "docs/guides/angular.md",
+    outputs: ["Missing state refused, S256 exchange complete"],
+  },
+  {
+    source: "docs/guides/vue.md",
+    outputs: ["<span>Ada</span> <span>Sign in</span>"],
+  },
+  {
+    source: "docs/guides/nextjs.md",
+    outputs: ["200 false 302"],
+  },
+  {
+    source: "docs/guides/react.md",
+    heading: "Test the first server render",
+    outputs: ["<span>Avery</span>\n<span>Sign in</span>"],
+  },
+  {
+    source: "templates/react-router/README.md",
+    heading: "Check a protected loader",
+    outputs: ["302 /auth/login /dashboard?tab=billing"],
+  },
 ])("runs the examples in $source", ({ source, heading, outputs }) => {
   const path = resolve(import.meta.dirname, "..", source);
   const markdown = readFileSync(path, "utf8");
