@@ -89,6 +89,18 @@ class EmailOtpServiceTest {
   }
 
   @Test
+  void bindsAnAccountCodeToItsIssuanceTimeSubject() throws Exception {
+    EmailOtpService service = service();
+    service.request(
+        EMAIL,
+        PURPOSE,
+        "account-a",
+        (code, expiresAt, id) -> delivered.add(new Delivered(code, expiresAt, id)));
+    assertEquals(VerifyOtpResult.INVALID, service.verify(EMAIL, PURPOSE, "account-b", lastCode()));
+    assertEquals(VerifyOtpResult.SUCCESS, service.verify(EMAIL, PURPOSE, "account-a", lastCode()));
+  }
+
+  @Test
   void toleratesWhitespaceInTheSubmittedCode() throws Exception {
     EmailOtpService service = service();
     request(service, EMAIL, PURPOSE);

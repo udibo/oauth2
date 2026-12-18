@@ -160,6 +160,37 @@ fn verifies_the_right_code_once() {
 }
 
 #[test]
+fn binds_an_account_code_to_its_issuance_time_subject() {
+    let setup = Setup::new(|s| s);
+    block_on(setup.service.request_for_subject(
+        "a@b.co",
+        "signin",
+        Some("account-a"),
+        &setup.outbox,
+    ))
+    .unwrap();
+    let code = setup.outbox.code(0);
+    assert_eq!(
+        block_on(
+            setup
+                .service
+                .verify_for_subject("a@b.co", "signin", Some("account-b"), &code,)
+        )
+        .unwrap(),
+        VerifyOtpResult::Invalid
+    );
+    assert_eq!(
+        block_on(
+            setup
+                .service
+                .verify_for_subject("a@b.co", "signin", Some("account-a"), &code,)
+        )
+        .unwrap(),
+        VerifyOtpResult::Success
+    );
+}
+
+#[test]
 fn tolerates_whitespace_in_the_submitted_code() {
     let setup = Setup::new(|s| s);
     setup.request("a@b.co", "signin").unwrap();

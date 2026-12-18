@@ -35,7 +35,7 @@ final readonly class PdoOtpStore implements OtpStoreInterface
         $pair = self::pair($record->email, $record->purpose);
         $payload = json_encode([
             $record->id, $record->email, $record->purpose, $record->codeHash->expose(),
-            $record->expiresAt->format(self::TIME), $record->maxAttempts, $record->createdAt->format(self::TIME),
+            $record->expiresAt->format(self::TIME), $record->maxAttempts, $record->createdAt->format(self::TIME), $record->subject,
         ], JSON_THROW_ON_ERROR);
         $this->withPair($pair, function () use ($record, $pair, $payload): void {
             $write = $this->db->prepare('INSERT INTO udibo_otp (id_key, pair_key, sequence_no, issued_us, attempts, active, payload)
@@ -58,7 +58,7 @@ final readonly class PdoOtpStore implements OtpStoreInterface
             return null;
         }
         $data = is_string($row[3]) ? json_decode($row[3], depth: 4, flags: JSON_THROW_ON_ERROR) : null;
-        if (!is_array($data) || count($data) !== 7 || !is_string($data[0]) || hash('sha256', $data[0]) !== $row[0]
+        if (!is_array($data) || !in_array(count($data), [7, 8], true) || !is_string($data[0]) || hash('sha256', $data[0]) !== $row[0]
             || $data[1] !== $email || $data[2] !== $purpose || !is_string($data[3]) || !is_string($data[4]) || !is_int($data[5]) || !is_string($data[6])) {
             throw new \UnexpectedValueException('Inconsistent verification code');
         }
@@ -67,7 +67,11 @@ final readonly class PdoOtpStore implements OtpStoreInterface
         if ($created === null || $expiry === null || self::micros($created) !== self::integer($row[1])) {
             throw new \UnexpectedValueException('Inconsistent code lifetime');
         }
-        return new OtpRecord($data[0], $email, $purpose, new Secret($data[3]), $expiry, self::integer($row[2]), $data[5], $created);
+        $subject = $data[7] ?? null;
+        if ($subject !== null && !is_string($subject)) {
+            throw new \UnexpectedValueException('Inconsistent verification code subject');
+        }
+        return new OtpRecord($data[0], $email, $purpose, new Secret($data[3]), $expiry, self::integer($row[2]), $data[5], $created, $subject);
     }
 
     private static function integer(mixed $value): int
