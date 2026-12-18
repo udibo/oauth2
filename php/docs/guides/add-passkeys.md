@@ -28,6 +28,10 @@ For sign-in, call startAuthentication and finishAuthentication. Supply a
 stable rateLimitKey for the caller and establish the account only from
 PasskeyVerified. Require user verification when your policy needs it.
 
+For a browser sign-in, [rotate the session ID](add-login.md#connect-the-browser)
+after all required checks pass. Test a refused assertion in a signed-out
+browser and verify that it stays signed out.
+
 Limit both start endpoints before issuing challenges. The assertion
 limiter alone does not cap starts. Use PdoPasskeyStore,
 PdoPasskeyChallengeStore and a shared PdoWindowStore for multiple workers.

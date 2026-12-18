@@ -11,6 +11,10 @@ sign-in can replace the old credential with a hash from the current
 PasswordHasherInterface. Use a store that checks the previous credential
 atomically so a concurrent reset wins.
 
+After the upgrade, repeat the [password sign-in check](add-login.md)
+for the same account with the legacy verifier removed. Verify that the
+account ID stays the same and a wrong password still fails.
+
 | Imported format | Verifier |
 | --- | --- |
 | PBKDF2 from Django, Passlib or PHC | Pbkdf2Verifier |
