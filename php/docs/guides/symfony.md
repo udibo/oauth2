@@ -7,7 +7,9 @@ each [Symfony route](https://symfony.com/doc/current/routing.html).
 
 To accept access tokens in a Symfony API, start with
 [API protection](protect-an-api.md). To sign in through an existing
-provider, use [client sign-in](add-sign-in.md). For a client callback,
+provider, use [client sign-in](add-sign-in.md). If Symfony Security owns
+the login, follow [Symfony's OpenID Connect setup](https://symfony.com/doc/current/security/oidc_login.html)
+to configure its authenticator and callback routes. For a client callback,
 see [how to handle cancellation](symfony.md#handle-a-cancelled-authorization-in-symfony).
 
 ## Check the provider's public key URL

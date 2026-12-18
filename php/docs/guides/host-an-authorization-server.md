@@ -121,6 +121,66 @@ workers and load the credential from secret storage. Keep token
 responses and form bodies out of logs. To test the same grant through
 a client, [check a refused write scope](host-an-authorization-server.md#exercise-the-machine-grant).
 
+## Load a client registration from your own database
+
+A second PHP worker needs the same client registration as the first.
+`PdoClientService` stores the allowed grants and callback URLs in the
+application's database. This example registers one public client, closes
+the connection and looks up the client through a new connection.
+
+Use PHP 8.4 with `pdo_sqlite` and install `udibo/oauth2` with Composer.
+Save this as `clients.php` alongside `vendor/`. Run
+`php -d zend.assertions=1 clients.php` from that directory.
+
+```php
+<?php
+declare(strict_types=1);
+
+require_once 'vendor/autoload.php';
+
+use Composer\InstalledVersions;
+use Udibo\OAuth2\{ClientRegistration, GrantType};
+use Udibo\OAuth2\Store\{PdoClientService, PdoUserService};
+
+$schema = InstalledVersions::getInstallPath('udibo/oauth2') . '/schema/principals.sql';
+$databasePath = tempnam(sys_get_temp_dir(), 'clients-');
+if ($databasePath === false) {
+    throw new RuntimeException('Cannot create temporary database');
+}
+
+try {
+    $dsn = 'sqlite:' . $databasePath;
+    $db = new PDO($dsn);
+    $db->exec(file_get_contents($schema));
+    $clients = new PdoClientService($db, new PdoUserService($db));
+    $callback = 'https://reports.example/callback';
+    $clients->add(new ClientRegistration('reports', [GrantType::AuthorizationCode], [$callback]));
+    unset($clients, $db);
+
+    $other = new PDO($dsn);
+    $lookup = new PdoClientService($other, new PdoUserService($other));
+    assert($lookup->get('unknown') === null);
+    $client = $lookup->get('reports');
+    assert($client?->grants === [GrantType::AuthorizationCode]);
+    assert($client->redirectUris === [$callback]);
+    echo $client->redirectUris[0], PHP_EOL;
+} finally {
+    unset($db, $clients, $other, $lookup);
+    unlink($databasePath);
+}
+```
+
+Expect `https://reports.example/callback`. The lookup for the unknown
+client returns `null`. Using `sqlite::memory:` for each connection would
+give the second connection an empty database, with no registration table.
+
+The temporary file is only for the test. In an application, install the
+schema once and use separate connections to the same persistent database.
+Looking up a registration tells you what that client may request. It
+does not establish that a caller controls a confidential client.
+Check [storage behavior across workers](testing.md#check-your-own-implementation)
+before serving traffic.
+
 ## Add interactive authorization
 
 Register the exact redirect URI. Provide AuthorizationCodeGrant with
