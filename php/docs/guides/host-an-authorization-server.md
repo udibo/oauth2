@@ -5,6 +5,9 @@ to issue a credential and verify it at an API in the same process.
 The reports client can use only the client credentials grant. The server
 permits reports:read and the API requires it.
 
+For framework setup, [test a token request through Laravel](laravel.md)
+or [check OpenID discovery and public keys through Symfony](symfony.md).
+
 ## Wire the services
 
 Set ServerServices to the public HTTPS issuer. Pass a client registry,
