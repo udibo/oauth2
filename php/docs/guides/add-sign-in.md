@@ -17,6 +17,10 @@ issuer, a PSR-18 transport with redirects disabled, and a PSR-20 clock.
 5. Persist replacement tokens atomically after a refresh. Remove the local
    session on logout. Never put a refresh token in browser storage.
 
+After the callback, test what the signed-in user can do.
+The [PHP quickstart](../quickstart.md#test-sign-in-and-permissions-in-php)
+checks an allowed read and a refused write with the same access token.
+
 ## Browser applications
 
 Use a [backend for frontend](../../examples/bff.php) to keep OAuth tokens

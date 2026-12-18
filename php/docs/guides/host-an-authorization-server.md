@@ -3,7 +3,9 @@
 Run the [service account example](../../examples/app-with-own-auth/index.php)
 to issue a credential and verify it at an API in the same process.
 The reports client can use only the client credentials grant. The server
-permits reports:read and the API requires it.
+permits reports:read and the API requires it. Follow the
+[quickstart command](../quickstart.md#issue-tokens) to check that the
+API sees the service account without a signed-in user.
 
 For framework setup, [test a token request through Laravel](laravel.md)
 or [check OpenID discovery and public keys through Symfony](symfony.md).

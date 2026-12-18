@@ -3,6 +3,8 @@
 Start with the [reports API](../../examples/api-service/index.php).
 It mounts ResourceServer in front of a PSR-15 handler, requires reports:read
 and verifies the Bearer challenge when credentials are missing.
+[Run the two requests](../quickstart.md#protect-a-route) to check the
+status code and response for each case.
 
 Choose the reader for the credential your issuer provides.
 
