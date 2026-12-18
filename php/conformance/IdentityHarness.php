@@ -193,7 +193,7 @@ final class ScenarioCodes implements OtpStoreInterface
         foreach ($this->keys as $key) {
             $r = $this->store->findActive(...$key);
             if ($r !== null) {
-                $rows[] = [$r->id,$r->email,$r->purpose,$r->codeHash->expose(),$r->expiresAt,$r->attempts,$r->maxAttempts,$r->createdAt];
+                $rows[] = [$r->id,$r->email,$r->purpose,$r->codeHash->expose(),$r->expiresAt,$r->attempts,$r->maxAttempts,$r->createdAt,$r->subject];
             }
         }
         return [$this->h,$rows];
