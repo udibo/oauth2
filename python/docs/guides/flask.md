@@ -15,7 +15,8 @@ python -m pip install "udibo-oauth2[flask,testing]"
 
 Save this as `check_flask.py` and run `python check_flask.py`. It verifies
 the route and allowed method before requesting a token, then checks the
-token with introspection before and after revocation. Everything stays in process.
+token on an API route and through introspection before and after
+revocation. Everything stays in process.
 
 ```python
 import json
@@ -25,9 +26,13 @@ from flask import Flask
 
 from udibo.oauth2 import Client
 from udibo.oauth2.endpoints import Endpoint
-from udibo.oauth2.flask import authorization_server_blueprint, endpoint_view
+from udibo.oauth2.flask import authorization_server_blueprint, endpoint_view, get_context, protect
 from udibo.oauth2.http import Request
-from udibo.oauth2.server import AuthorizeAuthenticationRequest
+from udibo.oauth2.server import (
+    AuthorizeAuthenticationRequest,
+    ResourceServer,
+    ResourceServerServices,
+)
 from udibo.oauth2.sync import default_runner
 from udibo.oauth2.testing import (
     MemoryAuthorizationServerClientSeed,
@@ -60,6 +65,15 @@ app.register_blueprint(
 )
 discovery = "/.well-known/oauth-authorization-server"
 app.add_url_rule(discovery, view_func=endpoint_view(fixture.server, Endpoint.METADATA))
+api = ResourceServer(services=ResourceServerServices(token_service=fixture.services.token_service))
+
+
+@app.get("/reports")
+@protect(api)
+def reports() -> dict[str, str]:
+    return {"client": get_context().client.id}
+
+
 client = app.test_client()
 
 
@@ -88,6 +102,9 @@ try:
     assert token.status_code == 200
     access_token = json.loads(token.data)["access_token"]
     assert is_active(access_token)
+    headers = {"Authorization": f"Bearer {access_token}"}
+    allowed = client.get("/reports", base_url=origin, headers=headers)
+    assert allowed.status_code == 200 and allowed.json == {"client": "reports"}
     revoke = client.post(
         "/oauth2/revoke",
         base_url=origin,
@@ -96,16 +113,32 @@ try:
     )
     assert revoke.status_code == 200
     assert not is_active(access_token)
-    print(wrong.status_code, token.status_code, revoke.status_code)
+    refused = client.get("/reports", base_url=origin, headers=headers)
+    assert refused.status_code == 401
+    assert "invalid_token" in refused.headers["WWW-Authenticate"]
+    print(wrong.status_code, token.status_code, allowed.status_code, refused.status_code)
 finally:
     runner.close()
 ```
 
-The check prints `405 200 200`. A 405 with `Allow: POST` means Flask
+The check prints `405 200 200 401`. A 405 with `Allow: POST` means Flask
 found the endpoint. Use form-encoded POST requests to obtain or revoke
 a token. [Revocation can return 200 even for an unknown token](https://www.rfc-editor.org/rfc/rfc7009.html#section-2.2).
 The two introspection checks show that the same token changed from active
 to inactive.
+
+## Test access again after revocation
+
+Put `@app.get` above `@protect` so Flask registers the guarded function.
+The first call to `/reports` returns the client ID from `get_context()`.
+The second uses the same authorization header after revocation and gets
+a 401 with an `invalid_token` challenge.
+
+The issuer and API consult the same in-memory token store here. A separate
+API that verifies JWTs locally may still accept a token until it expires.
+If the API needs the issuer's current decision, [check opaque tokens by
+introspection](protect-an-api.md#check-opaque-tokens-by-introspection)
+and account for any cached responses.
 
 ## Move from the test to your application
 

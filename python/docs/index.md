@@ -17,6 +17,7 @@ protected API on your machine in a few minutes, from the
 | Issue tokens from your own app                      | [Host an authorization server](guides/host-an-authorization-server.md) |
 | Test discovery on a mounted ASGI app               | [FastAPI OAuth2 server](guides/fastapi.md)                        |
 | Keep an existing token URL and CSRF-protected forms | [Django token endpoint](guides/django.md)                         |
+| Require a scope on an APIView                       | [Django REST Framework](guides/django-rest-framework.md)          |
 | Issue and revoke a token on a blueprint             | [Flask OAuth2 server](guides/flask.md)                            |
 | Let users sign up and sign in with a password       | [Add login over your database](guides/add-login.md)               |
 | Add a second factor                                 | [Add MFA](guides/add-mfa.md)                                      |

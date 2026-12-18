@@ -61,6 +61,7 @@ checks what a client will see in your framework.
 | --- | --- |
 | Discovery and token requests on a mounted ASGI app | [FastAPI](https://github.com/udibo/oauth2/blob/main/python/docs/guides/fastapi.md) |
 | A token view alongside CSRF-protected forms | [Django](https://github.com/udibo/oauth2/blob/main/python/docs/guides/django.md) |
+| A protected APIView and a scope challenge | [Django REST Framework](https://github.com/udibo/oauth2/blob/main/python/docs/guides/django-rest-framework.md) |
 | Introspection before and after revocation | [Flask](https://github.com/udibo/oauth2/blob/main/python/docs/guides/flask.md) |
 
 To run an OpenID Connect provider in Python, configure signing keys for
