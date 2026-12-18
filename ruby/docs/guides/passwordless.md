@@ -26,7 +26,13 @@ raise unless result.fetch(:status) == "success"
 ```
 
 Keep the OTP store and the per-address limiter alive across requests.
-Accept a code only once and start a new application session on success.
+Accept a code only once. Complete any required second factor before
+starting the application session.
+
+If this sign-in started with an authorization request, [return to the pending browser flow](host-an-authorization-server.md#enable-the-browser-flow).
+The code verifies access to the mailbox. Ask separately which scopes the
+person wants to grant the client.
+
 For links, call `request_sign_in_link` with a browser binding, keep the
 nonce in the initiating session and set `require_binding: true` on
 `consume_sign_in_link`. Let the person confirm before consuming the link

@@ -21,6 +21,10 @@ Compare the expected native and legacy values in the same transaction
 that writes the replacement and removes the import. A concurrent reset
 must win over a stale upgrade.
 
+Adapt the [Active Record user service test](testing.md#verify-a-user-service-backed-by-active-record)
+to check that the same account can sign in with the import removed.
+Try a wrong password too. It must leave the new credential unchanged.
+
 Limit concurrent expensive checks and monitor the count of remaining
 imports. A capacity failure means the password was not checked. Do not
 count it as a wrong password. Require a reset for unsupported formats,

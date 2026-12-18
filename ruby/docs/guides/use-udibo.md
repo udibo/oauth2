@@ -1,8 +1,9 @@
 # Use Udibo with a Ruby app
 
 Udibo can manage sign-in and organization membership while your Ruby app
-decides which operations require a permission. Register a web application
-in your tenant with the exact callback URL `https://app.example/callback`.
+decides which operations require a permission.
+[Register a web application in your tenant](https://www.udibo.com/docs/identity/get-started#1-register-the-application)
+with the exact callback URL `https://app.example/callback`.
 Store the issued client secret in your deployment's secret manager.
 
 ## Sign in

@@ -32,6 +32,9 @@ accounts on an email match alone. For OpenID Connect, the flow validates
 the ID token signature and checks that UserInfo refers to the same subject.
 Treat provider failures as upstream failures and keep details private.
 
+If the account already requires a second factor, [check its enrollment after the callback](add-mfa.md#connect-the-second-step-to-sign-in).
+Keep the sign-in pending until the person completes that step.
+
 ## Configure Sign in with Apple
 
 Keep the P-256 private key in the application's secret store. Build a

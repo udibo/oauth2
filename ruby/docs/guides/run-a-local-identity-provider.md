@@ -27,3 +27,7 @@ using the disposable password `password`. The callback must use the exact
 registered loopback address. Stop the process to discard its state.
 For the complete self-contained flow see the [Rails example](../../examples/app-with-own-auth/README.md).
 Keep both development settings out of deployed configuration.
+
+When you [connect your deployed issuer](adopt-with-your-current-provider.md),
+register the deployed callback and use the issuer URL from that registration.
+Verify that the deployed client rejects a callback from the local flow.
