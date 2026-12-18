@@ -42,3 +42,5 @@ Use a trusted rate-limit key for an anonymous start. Check the result and
 require user verification when your policy calls for it. A consumed
 challenge cannot be retried. Start a new ceremony after a refusal.
 Replace both memory stores with durable atomic stores before deployment.
+[Open two connections to the same store](testing.md#check-a-store-implementation)
+and have both try to consume one challenge. Only one should succeed.

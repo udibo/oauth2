@@ -22,5 +22,8 @@ them. Do not log authorization codes or pending state.
 
 Use provider and subject together to locate the account. Never link
 accounts on matching email alone. Require the existing user to authorize
-linking. For OpenID Connect configure the expected issuer and trusted keys.
+linking. After linking, [check the local account ID](add-login.md#keep-account-ids-stable).
+Signing in through either method should still return the original account.
+
+For OpenID Connect configure the expected issuer and trusted keys.
 The ID token signature and subject must verify before using profile data.

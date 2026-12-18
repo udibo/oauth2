@@ -18,6 +18,11 @@ both an absent native credential and the exact imported hash originally
 read. Install the replacement and consume the import in one transaction.
 A concurrent password reset must win over an older sign-in attempt.
 
+[Test with two handles to the same database](testing.md#check-a-store-implementation).
+Pause the upgrade after it reads the imported hash. Reset the password
+through the second handle, then resume the upgrade. Verify that only the
+new password works and the account ID stays the same.
+
 Check only the native credential once one exists. Count remaining imports
 without logging passwords or hashes. Offer password reset for unsupported
 formats and remove the verifier once migration is complete.
