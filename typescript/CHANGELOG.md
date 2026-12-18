@@ -1,3 +1,10 @@
+## [0.125.1](https://github.com/udibo/oauth2/compare/0.125.0...0.125.1) (2026-12-18)
+
+### Bug Fixes
+
+* **identity:** bind sign-in codes to the account they were issued for ([#1542](https://github.com/udibo/oauth2/issues/1542)) ([b1dc08c](https://github.com/udibo/oauth2/commit/b1dc08c6061da51645642358c4fd4de45a87eea9))
+* **identity:** record an attempt when no sign-in code is active ([#1541](https://github.com/udibo/oauth2/issues/1541)) ([3c945fb](https://github.com/udibo/oauth2/commit/3c945fbf00932b79124432abea562b59af2202c6))
+
 ## [0.125.0](https://github.com/udibo/oauth2/compare/0.124.0...0.125.0) (2026-12-13)
 
 ### Features
