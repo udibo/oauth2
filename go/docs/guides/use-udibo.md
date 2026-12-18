@@ -1,6 +1,10 @@
 # Use Udibo's identity service
 
-Udibo runs sign-in and issues tokens for your application, and keeps that service patched. Your Go backend only completes the callback, keeps a session and protects its data. Everything here uses the same module as self-hosting, so moving from your own authorization server to Udibo, or back, changes configuration rather than code.
+Udibo handles sign-in and issues tokens. Your Go application handles the
+callback, keeps its session and checks access to its data. If you switch
+issuers, check the new client registration and the API's expected token
+format. Plan separately for account mapping and [active sessions](adopt-with-your-current-provider.md#before-you-change-code).
+Changing the client settings alone does not move users or sessions.
 
 You need a Udibo account to register your application. See [udibo.com](https://www.udibo.com/) for how to get one. To develop without one, use [the local identity provider](run-a-local-identity-provider.md).
 
@@ -20,7 +24,12 @@ Use separate registrations and secrets for development and production.
 
 ## Sign users in
 
-Mount the backend-for-frontend from [Sign users in](add-sign-in.md) with the tenant's issuer, your client ID and secret, and your callback URL. The client reads the tenant's endpoints from its discovery document, so the issuer is the only URL you configure.
+The [backend for frontend](add-sign-in.md) below discovers endpoints
+from `AUTH_ISSUER`. Set the registered client credentials and scopes.
+Set `APP_ORIGIN` to the public origin of your app. With the default
+paths, register that origin followed by `/auth/callback` as the redirect
+URI. For example, an app at `https://app.example` registers
+`https://app.example/auth/callback`.
 
 <!-- sample: sign-in -->
 <!-- example: docs/udibo_example_test.go/newSignInApp -->
@@ -65,6 +74,11 @@ The handler serves `/auth/login`, `/auth/callback`, `/auth/logout` and `/auth/se
 Check the tokens the tenant issues as in [Protect an API](protect-an-api.md): `JWKSTokenReader` with the tenant's issuer and your API's audience for JWT access tokens, or `IntrospectionTokenReader` at the tenant's introspection endpoint for opaque ones.
 
 Udibo tokens can carry an organization and the user's roles and permissions in it. Read them from the verified token's claims in your handler, without another call to the tenant.
+
+A user can be an editor in more than one organization.
+[Check the active organization alongside the role](protect-an-api.md#enforce-an-organization-role-in-go)
+before the handler changes a resource. An editor token for South
+must fail on a report owned by North.
 
 ## Ask about permissions the token cannot answer
 

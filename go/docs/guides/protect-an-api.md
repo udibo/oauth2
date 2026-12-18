@@ -254,6 +254,66 @@ route that needs a person, check for a user as well.
 
 `ScopeRequirement.Required` lists scopes the token must all hold. Give each route its own handler with its own requirement. A route that needs a user, not a machine client, checks `token.User != nil`.
 
+## Enforce an organization role in Go
+
+Suppose an editor works in two organizations. Can a token for South
+publish North's reports? Reject the request even if the same person
+can publish in both. Require the organization that owns the report,
+the delegated scope, the organization role and the permission for
+this operation.
+
+The [Go test](../organization_example_test.go) protects
+`POST /north/reports` with a bearer token. It passes a JWT reader
+configured for the API's issuer, audience and signing algorithm to
+this handler.
+
+<!-- example: docs/organization_example_test.go/publishReports -->
+```go
+func publishReports(reader oauth2.TokenReader, next http.Handler) (http.Handler, error) {
+	scope, err := oauth2.NewScope("reports:write")
+	if err != nil {
+		return nil, err
+	}
+	north := oauth2.OrganizationID("north")
+	policy := oauth2.RequireConditions{
+		Scope:        oauth2.ScopeRequirement{Required: scope},
+		Organization: &north,
+		OrgRoles:     []string{"editor"},
+		Permissions:  []string{"reports:publish"},
+	}
+	return policy.BearerHandler(reader, time.Now, next)
+}
+```
+
+`OrgRoles` checks the active organization's `org_roles` claim.
+`Roles` checks the separate `roles` claim. The example checks the
+`reports:publish` permission explicitly. It never assumes that the
+role name by itself implies that permission. If the operation also
+requires a signed-in person, check for a user on the verified token
+before writing.
+
+Run the example with Go 1.26 or later from the repository's `go/`
+directory. The [test issuer](testing.md#test-an-app-that-signs-in-with-udibo)
+signs a fresh token for each request.
+
+```sh
+go test ./docs -run '^Example_organizationPolicy$' -count=1 -v
+```
+
+| What changes from a valid request | Result | Publish calls so far |
+| --- | --- | --- |
+| Read scope only | 403 `insufficient_scope` | 0 |
+| Active organization is South | 403 `insufficient_permissions` | 0 |
+| Viewer role with publish permission | 403 `insufficient_permissions` | 0 |
+| Editor role without publish permission | 403 `insufficient_permissions` | 0 |
+| Editor in North with both scope and permission | 204 | 1 |
+
+For routes serving many organizations, resolve the report's owner
+from trusted application data. Check that ownership before writing.
+The role and permission in a JWT reflect the grant at issuance.
+For a decision that needs the latest membership, use
+[a current permission check](use-udibo.md#ask-about-permissions-the-token-cannot-answer).
+
 ## DPoP
 
 Set `Replay` on `ResourceServerOptions` to accept DPoP-bound tokens. The handler then verifies each proof and answers with a `DPoP` challenge next to the `Bearer` one. A token the issuer bound to a key only works with a proof from that key. Without `Replay` a bound token sent as `Bearer` is refused too; `AcceptBoundTokensAsBearer` turns that off for an API that cannot check proofs yet.
