@@ -7,7 +7,7 @@ use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Yaml\Yaml;
-use Udibo\OAuth2\{AuthenticationContext,AuthorizationCode,ClientRegistration,DefaultTokenPolicy,DeviceAuthorization,ErrorCode,ExtensionGrant,GrantType,OAuth2Error,RefreshToken,Scope,Secret,Token,User};
+use Udibo\OAuth2\{AuthenticationContext,AuthorizationCode,ClientRegistration,DefaultTokenPolicy,DeviceAuthorization,DeviceAuthorizationKey,ErrorCode,ExtensionGrant,GrantType,OAuth2Error,RefreshToken,Scope,ScopeDecision,Secret,Token,TokenGeneratorInterface,TokenPolicyInterface,User};
 use Udibo\OAuth2\Server\{AuthenticationOutcome,AuthorizationCodeGrant,AuthorizationServer,ClientTokenSizes,Endpoint,ExtensionGrantInterface,JwtTokenGenerator,RefreshTokenGrant,ServerServices,SigningKeys,TokenExchangeGrant};
 use Udibo\OAuth2\Store\{AuthorizationCodeServiceInterface,AuthorizationCodeTokenStoreInterface,Claimed,DeviceAuthorizationServiceInterface,DeviceCodeTokenStoreInterface,Exchanged,MemoryClientService,MemoryTokenStore,MemoryUserService,Refused,TokenStoreInterface};
 use Udibo\OAuth2\Testing\ManualClock;
@@ -48,6 +48,40 @@ final class ServerAdapterTest extends TestCase
         $request = new ServerRequest('POST', self::ISSUER . $path, ['Content-Type' => 'application/x-www-form-urlencoded'], http_build_query($fields + ['client_id' => 'app','client_secret' => 'test-only']));
         $response = $server->handle($request);
         return [$response->getStatusCode(),json_decode((string) $response->getBody())];
+    }
+
+    /** @param \Closure():ScopeDecision|Scope $afterApproval */
+    private function devicePolicy(int $calls, \Closure $afterApproval): TokenPolicyInterface
+    {
+        $policy = $this->createMock(TokenPolicyInterface::class);
+        $preapproved = false;
+        $policy->expects(self::exactly($calls))->method('acceptedScope')->willReturnCallback(function ($client, $user, $scope) use (&$preapproved, $afterApproval) {
+            self::assertSame($this->client, $client);
+            self::assertSame('read write', (string) $scope);
+            if ($user === null) {
+                self::assertFalse($preapproved);
+                $preapproved = true;
+                return ScopeDecision::Accept;
+            }
+            self::assertTrue($preapproved);
+            self::assertSame($this->user, $user);
+            return $afterApproval();
+        });
+        $policy->method('accessTokenExpiresAt')->willReturn(null);
+        $policy->method('refreshTokenExpiresAt')->willReturn(null);
+        $policy->method('refreshTokenFamilyExpiresAt')->willReturn(null);
+        return $policy;
+    }
+
+    private function approveDevice(ServerServices $services, DeviceAuthorizationServiceInterface $devices): stdClass
+    {
+        [$status,$issued] = $this->post($services, ['scope' => 'read write'], '/device_authorization');
+        self::assertSame(200, $status);
+        self::assertInstanceOf(stdClass::class, $issued);
+        self::assertObjectHasProperty('device_code', $issued);
+        self::assertObjectHasProperty('user_code', $issued);
+        $devices->approve(DeviceAuthorizationKey::user($issued->user_code), $this->user);
+        return $issued;
     }
 
     public static function outcomes(): iterable
@@ -145,6 +179,82 @@ final class ServerAdapterTest extends TestCase
         if (!$device) {
             self::assertSame($attempts, $calls);
         }
+    }
+
+    public static function deviceScopePolicyFailures(): iterable
+    {
+        yield 'user policy rejects scope' => [ScopeDecision::Reject];
+        yield 'user policy widens scope' => [new Scope('read write admin')];
+    }
+
+    #[DataProvider('deviceScopePolicyFailures')]
+    public function testDeviceScopePolicyFailureConsumesAuthorization(ScopeDecision|Scope $decision): void
+    {
+        $policy = $this->devicePolicy(2, static fn(): ScopeDecision|Scope => $decision);
+        $generator = $this->createMock(TokenGeneratorInterface::class);
+        $generator->expects(self::never())->method('generateAccessToken');
+        $generator->expects(self::never())->method('generateRefreshToken');
+        $devices = $this->tokens->devices();
+        $services = $this->services(
+            refreshToken: new RefreshTokenGrant(),
+            generator: $generator,
+            policy: $policy,
+            devices: $devices,
+        );
+        $issued = $this->approveDevice($services, $devices);
+
+        [$status,$answer] = $this->post($services, ['grant_type' => GrantType::DeviceCode->value,'device_code' => $issued->device_code]);
+
+        self::assertSame(400, $status);
+        self::assertSame('invalid_scope', $answer->error);
+        self::assertObjectNotHasProperty('access_token', $answer);
+        self::assertObjectNotHasProperty('refresh_token', $answer);
+        self::assertNull($devices->getByDeviceCode($issued->device_code));
+    }
+
+    public function testDeviceScopePolicyCanNarrowAuthorization(): void
+    {
+        $policy = $this->devicePolicy(2, static fn(): Scope => new Scope('read'));
+        $devices = $this->tokens->devices();
+        $services = $this->services(refreshToken: new RefreshTokenGrant(), policy: $policy, devices: $devices);
+        $issued = $this->approveDevice($services, $devices);
+
+        [$status,$answer] = $this->post($services, ['grant_type' => GrantType::DeviceCode->value,'device_code' => $issued->device_code]);
+
+        self::assertSame(200, $status);
+        self::assertSame('read', $answer->scope);
+        $access = $this->tokens->getToken($answer->access_token);
+        $refresh = $this->tokens->getRefreshToken($answer->refresh_token);
+        self::assertSame(['read'], $access?->scope?->tokens);
+        self::assertSame(['read'], $refresh?->token->scope?->tokens);
+        self::assertNull($devices->getByDeviceCode($issued->device_code));
+    }
+
+    public function testDeviceScopePolicyFailureRemainsRetryable(): void
+    {
+        $attempts = 0;
+        $policy = $this->devicePolicy(3, static function () use (&$attempts): Scope {
+            if (++$attempts === 1) {
+                throw new RuntimeException('temporary policy failure');
+            }
+            return new Scope('read');
+        });
+        $devices = $this->tokens->devices();
+        $services = $this->services(refreshToken: new RefreshTokenGrant(), policy: $policy, devices: $devices);
+        $issued = $this->approveDevice($services, $devices);
+        $fields = ['grant_type' => GrantType::DeviceCode->value,'device_code' => $issued->device_code];
+
+        [$status,$answer] = $this->post($services, $fields);
+        self::assertSame(500, $status);
+        self::assertSame('server_error', $answer->error);
+        self::assertObjectNotHasProperty('access_token', $answer);
+        self::assertNotNull($devices->getByDeviceCode($issued->device_code));
+
+        $this->clock->advance(5);
+        [$status,$answer] = $this->post($services, $fields);
+        self::assertSame(200, $status);
+        self::assertSame('read', $answer->scope);
+        self::assertNull($devices->getByDeviceCode($issued->device_code));
     }
 
     public function testIssuerPathWithOAuthMetadataOnly(): void
