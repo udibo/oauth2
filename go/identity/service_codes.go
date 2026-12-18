@@ -75,7 +75,9 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 }
 
 // VerifySignInCode returns an empty user ID for every public refusal, including
-// expiry and exhausted attempts. Successful verification spends the code.
+// expiry and exhausted attempts. Refusals are held to the failed-sign-in floor
+// from account lookup through event dispatch. Successful verification spends
+// the code without waiting for the floor.
 func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string) (string, error) {
 	m, err := s.codeOptions()
 	if err != nil {
@@ -88,6 +90,7 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 			return "", err
 		}
 	}
+	start := time.Now()
 	u, found, err := s.o.Users.FindByEmail(ctx, email)
 	if err != nil {
 		return "", err
@@ -114,7 +117,7 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 			reason = UnknownEmail
 		}
 		s.emit(ctx, IdentityEvent{Kind: "signin_code.failed", Email: email, Reason: reason})
-		return "", nil
+		return "", s.holdToFloor(ctx, start, nil)
 	}
 	if l := m.SignInCodeLimiter; l != nil {
 		_ = l.Store.Reset(ctx, key)

@@ -1,5 +1,12 @@
 # Changes
 
+## [0.1.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.1.1) (2026-12-18)
+
+### Bug fixes
+
+- bind sign-in codes to the account they were issued for (#1542) (b1dc08c6)
+- reapply the token policy to approved device codes (#1538) (6571d58f)
+
 ## 0.1.0 (2026-12-17)
 
 - Protect local PSR-15 routes with a browser session or a bearer token and enforce required scopes.

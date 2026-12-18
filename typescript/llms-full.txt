@@ -13958,7 +13958,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   may remain outstanding.
 - Uniform response bodies do not by themselves make request timing uniform.
   Account lookup, persistence, and email delivery can still expose differences.
-  Throttle requests and avoid synchronously waiting for network mail delivery.
+  Enumeration-sensitive refusals and mail requests wait out the failed-sign-in
+  floor, but work that exceeds it remains visible. Set the floor above the
+  slowest account-store and synchronous event-hook path, throttle requests, and
+  avoid synchronously waiting for network mail delivery.
 - The built-in PBKDF2 verifier checks a credential at its stored work factor,
   then performs a second derivation sized so credentials at or below the current
   policy consume its cost plus one iteration across two derivations. Unknown

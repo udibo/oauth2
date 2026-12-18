@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- fix(identity): record an attempt when no sign-in code is active (#1541)
+- docs(ruby): link gems to executable guides (#1504)
+- docs(ruby): test Rails and server-side PKCE (#1490)
+
 ## 0.1.0
 
 - ci(ruby): switch to published udibo-http_error and allow manual release runs (#1475)

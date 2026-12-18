@@ -154,7 +154,8 @@ module Udibo
           request("signin_code", email, nil)
         end
 
-        # Count each guess before checking the code. Every refusal has the same public status.
+        # Count each guess before checking the code. Every refusal has the same public status and
+        # waits out the failed-sign-in floor from account lookup through failure-event dispatch.
         # @example
         #   users = Object.new
         #   def users.find_by_email(email) = nil
@@ -167,6 +168,7 @@ module Udibo
           address = Text.identifier(email).first
           key = "otp:#{Text.email_fold(address)}"
           throttle(@mail_limiter, key, "signin_code.rate_limited", email: address)
+          start = @elapsed_clock.monotonic_seconds
           user = @accounts.find_by_email(address)
           stored = user && @accounts.email_of(user.id)
           response = service.verify(email: stored || address, purpose: "signin", code: code, subject: user&.id)
@@ -174,6 +176,7 @@ module Udibo
           reason = "unknown_email" if stored.to_s.empty?
           unless user && !reason
             emit("signin_code.failed", email: address, reason: reason)
+            hold(start)
             return { status: "invalid" }.freeze
           end
           begin

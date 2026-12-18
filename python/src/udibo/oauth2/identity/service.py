@@ -659,9 +659,9 @@ class IdentityService(Generic[U]):
             passwords: Hashes passwords; PBKDF2-SHA256 by default.
             legacy_verifiers: Verify imported password hashes, which sign-in
                 upgrades to native credentials.
-            failed_sign_in_floor: The least time a refused sign-in or a
-                mailed-link request takes, so its timing does not say
-                whether the account exists.
+            failed_sign_in_floor: The least time a refused sign-in, a
+                mailed-link request, or an invalid sign-in code check takes,
+                so its timing does not say whether the account exists.
             sleep: Waits out the floor; ``asyncio.sleep`` by default.
             normalize_identifier: Canonicalizes a trimmed sign-in identifier;
                 without it, the sign-in throttle key is lower-cased.
@@ -1281,7 +1281,12 @@ class IdentityService(Generic[U]):
             async def deliver(code: Secret, expires_at: datetime, code_id: str) -> None:
                 await self._deliver_code(to, code, found.id, expires_at, code_id)
 
-            await otp.request(email=to, purpose=TokenPurpose.SIGN_IN, on_deliver=deliver)
+            await otp.request(
+                email=to,
+                purpose=TokenPurpose.SIGN_IN,
+                on_deliver=deliver,
+                subject=found.id,
+            )
             await self._emit(SignInCodeRequestedEvent(email=normalized, user_id=found.id))
 
         await self._hold_to_floor(started_at, self._trap_mint_failure("signin_code", mint))
@@ -1291,8 +1296,10 @@ class IdentityService(Generic[U]):
 
         An unknown address does the same work and answers ``None``, as does
         an expired code or one whose wrong-guess budget ran out, so the answer
-        does not say which accounts exist. A success spends the code and
-        resets the throttle; a throttle reset that raises is logged.
+        does not say which accounts exist. Every invalid result is held to the
+        failed-sign-in floor from account lookup through failure-event dispatch.
+        A success spends the code without waiting for the floor and resets the
+        throttle; a throttle reset that raises is logged.
 
         Raises:
             IdentityError: ``rate_limited`` when the address is throttled.
@@ -1309,15 +1316,18 @@ class IdentityService(Generic[U]):
                 email=normalized, retry_after=retry_after, enforced=enforced
             ),
         )
+        started_at = time.monotonic()
         user = await self._users.find_by_email(normalized)
         address = None if user is None else await self._code_address(user)
         result = await otp.verify(
             email=normalized if address is None else address,
             purpose=TokenPurpose.SIGN_IN,
             code=code,
+            subject=None if user is None else user.id,
         )
         if user is None or address is None:
             await self._emit(SignInCodeFailedEvent(email=normalized, reason="unknown_email"))
+            await self._wait_out_floor(started_at)
             return None
         if result is not VerifyOtpResult.SUCCESS:
             reason: Literal["invalid", "expired", "locked"] = (
@@ -1328,6 +1338,7 @@ class IdentityService(Generic[U]):
                 else "invalid"
             )
             await self._emit(SignInCodeFailedEvent(email=normalized, reason=reason))
+            await self._wait_out_floor(started_at)
             return None
         try:
             await self._reset_throttle(

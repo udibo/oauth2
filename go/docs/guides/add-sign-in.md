@@ -2,6 +2,8 @@
 
 A backend-for-frontend (BFF) runs sign-in on your server and keeps the tokens there. The browser only holds an HttpOnly session cookie. Your API routes on the same origin read the user from the session. The `bff` package provides the handler.
 
+For an Echo server, see the [Echo login test](#test-openid-connect-oidc-login-in-echo).
+
 ## How it works
 
 1. The browser opens `/auth/login`. The handler starts the authorization code flow with PKCE and redirects to the issuer.
@@ -194,6 +196,118 @@ browser. Keep access and refresh tokens on the server.
 
 [Check the session response](testing.md#test-the-browser-session)
 before and after a callback. Keep authorization decisions on the API.
+
+## Test OpenID Connect (OIDC) login in Echo
+
+Use [`echo.WrapHandler`](https://pkg.go.dev/github.com/labstack/echo/v5@v5.5.0#WrapHandler) to route `/auth/*` to the Go BFF.
+Preserve the prefix. The handler expects its login, callback and
+session requests under `/auth/`. Register
+`https://app.example/auth/callback` with the issuer for this example.
+
+This test starts a login at `/auth/login`, follows the authorization
+redirect to a test issuer and sends its response back through Echo. The
+cookie jar represents one browser. The `openid` scope asks for an ID
+token. The handler verifies that token before exposing claims in the
+session.
+
+With Go 1.26, copy the [complete test](../testdata/echo/echo_oidc_test.go)
+into an empty module, then run
+`go get github.com/udibo/oauth2/go/oauthtest/tenant@v0.19.1 github.com/labstack/echo/v5@v5.5.0`
+and `go test -v -run '^Example_echoLogin$' .`. The fixture has one
+signed-in user and a public client. The test needs no network listener.
+
+<!-- example: docs/testdata/echo/echo_oidc_test.go/Example_echoLogin -->
+```go
+func Example_echoLogin() {
+	const origin = "https://app.example"
+	const issuer = "https://id.example"
+	ctx := context.Background()
+	must := func(err error) {
+		if err != nil {
+			panic(err)
+		}
+	}
+	idp, err := tenant.New(ctx, tenant.Options{Issuer: issuer, Clock: time.Now})
+	must(err)
+	must(idp.AddClient(ctx, tenant.Client{ID: "web", RedirectURIs: []string{origin + "/auth/callback"}}))
+	must(idp.AddUser(ctx, tenant.User{ID: "42", Username: "alex"}))
+	must(idp.SignInAs("42", tenant.SignIn{}))
+	transport := idp.HTTPClient()
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
+		ClientID: "web", Issuer: issuer, HTTPClient: transport, Clock: time.Now,
+	})
+	must(err)
+	sessions, err := bff.NewMemorySessionStore(time.Now, time.Hour)
+	must(err)
+	scope, err := oauth2.NewScope("openid")
+	must(err)
+	login, err := bff.New(bff.Options{Origin: origin, Client: client, Sessions: sessions, Clock: time.Now, Scope: scope})
+	must(err)
+
+	app := echo.New()
+	app.Any("/auth/*", echo.WrapHandler(login))
+	jar, err := cookiejar.New(nil)
+	must(err)
+	get := func(target string, csrf bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		for _, cookie := range jar.Cookies(req.URL) {
+			req.AddCookie(cookie)
+		}
+		if csrf {
+			req.Header.Set("X-CSRF", "1")
+		}
+		out := httptest.NewRecorder()
+		app.ServeHTTP(out, req)
+		res := out.Result()
+		defer res.Body.Close()
+		jar.SetCookies(req.URL, res.Cookies())
+		return out
+	}
+	start := get(origin+"/auth/login?return_to=%2Freports", false)
+	if start.Code != http.StatusFound {
+		panic("expected issuer redirect")
+	}
+	approval, err := transport.Get(start.Header().Get("Location"))
+	must(err)
+	defer approval.Body.Close()
+	callback, err := approval.Location()
+	must(err)
+	result := get(callback.String(), false)
+	fmt.Println(result.Code, result.Header().Get("Location"))
+	fmt.Println(get(origin+"/auth/session", false).Code)
+	session := get(origin+"/auth/session", true)
+	var view struct {
+		IsAuthenticated bool
+		User            struct {
+			Iss string
+			Sub string
+		}
+	}
+	must(json.Unmarshal(session.Body.Bytes(), &view))
+	fmt.Println(session.Code, view.IsAuthenticated, view.User.Iss == issuer, view.User.Sub)
+	// Output:
+	// 302 https://app.example/reports
+	// 403
+	// 200 true true 42
+}
+```
+
+The callback redirects to `https://app.example/reports`. The first
+session check gets 403 because it sends the session cookie without
+the CSRF header. With `X-CSRF: 1`, the probe returns the signed-in flag,
+the expected issuer and subject `42`.
+
+**If the session is missing**
+
+- A 404 at login can mean the route did not preserve `/auth/`.
+- If the callback fails, check the registered URL and confirm the same
+  browser brought its pending login cookie back to the app.
+- A token issued only for API scopes can leave `user` empty. Request
+  `openid` for login and key accounts by both issuer and subject.
+
+For a confidential registration and persistent sessions, follow the
+[backend setup](#set-it-up). To enforce scopes on an API
+route, [test access with and without the session cookie](testing.md#test-the-browser-session).
 
 ## Production
 

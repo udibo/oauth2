@@ -547,12 +547,12 @@ final readonly class IdentityService
                         $this->log($invalidated ? 'Code delivery failed' : 'Code delivery and cleanup failed');
                         $this->emit(new IdentityEvent(IdentityEventType::DeliveryFailed, hook: 'sendSignInCode', invalidated: $invalidated, error: 'Delivery failed'));
                     }
-                });
+                }, $id);
                 $this->emit($requested);
             },
         );
     }
-    /** Return the verified account ID only to the successful claimant. */
+    /** Return the verified account ID only to the successful claimant; hold every refusal to the failed-sign-in floor. */
     public function verifySignInCode(string $email, #[\SensitiveParameter] Secret $code): ?SignInCodeVerified
     {
         $otp = $this->codes();
@@ -561,6 +561,7 @@ final readonly class IdentityService
         $key = EmailOtpService::rateKey($purpose, $email);
         $limiter = $this->mailLimiter($this->rateLimiters->signInCode);
         $this->throttle($limiter, $key, IdentityEventType::SignInCodeRateLimited, email: $email);
+        $start = hrtime(true);
         $user = $this->users->findByEmail($email);
         try {
             $stored = $user === null ? null : $this->users->emailOf($user);
@@ -571,7 +572,7 @@ final readonly class IdentityService
         if ($stored !== null && Text::trim($stored) === '') {
             $stored = null;
         }
-        $result = $otp->verify($stored ?? $email, $purpose, $code);
+        $result = $otp->verify($stored ?? $email, $purpose, $code, $user?->id());
         if ($user === null || $stored === null || $result !== VerifyOtpResult::Success) {
             $reason = $user === null || $stored === null ? SignInCodeFailureReason::UnknownEmail : match ($result) {
                 VerifyOtpResult::Expired => SignInCodeFailureReason::Expired,
@@ -579,6 +580,7 @@ final readonly class IdentityService
                 default => SignInCodeFailureReason::Invalid,
             };
             $this->emit(new IdentityEvent(IdentityEventType::SignInCodeFailed, reason: $reason, email: $email));
+            $this->hold($start);
             return null;
         }
         try {

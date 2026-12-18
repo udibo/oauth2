@@ -74,6 +74,36 @@ describe("EmailOtpService", () => {
     ).toStrictEqual({ status: "invalid" });
   });
 
+  it("binds an account code to its issuance-time subject", async () => {
+    const { service } = makeService();
+    let code = "";
+    await service.request({
+      email: "a@b.co",
+      purpose: "signin",
+      subject: "account-a",
+      onDeliver: (delivered) => {
+        code = delivered.expose();
+      },
+    });
+
+    expect(
+      await service.verify({
+        email: "a@b.co",
+        purpose: "signin",
+        subject: "account-b",
+        code,
+      }),
+    ).toStrictEqual({ status: "invalid" });
+    expect(
+      await service.verify({
+        email: "a@b.co",
+        purpose: "signin",
+        subject: "account-a",
+        code,
+      }),
+    ).toStrictEqual({ status: "success" });
+  });
+
   it("tolerates whitespace in the submitted code", async () => {
     const { service, delivered, request } = makeService();
     await request("a@b.co");
@@ -109,6 +139,53 @@ describe("EmailOtpService", () => {
         code: "123456",
       }),
     ).toStrictEqual({ status: "invalid" });
+  });
+
+  it("records one store attempt for missing and live records without spending a real budget", async () => {
+    const backing = new MemoryOtpStore();
+    const attempted: string[] = [];
+    const store: OtpStore = {
+      create: (record) => backing.create(record),
+      findActive: (email, purpose) => backing.findActive(email, purpose),
+      recordAttempt: async (id) => {
+        attempted.push(id);
+        return await backing.recordAttempt(id);
+      },
+      consume: (id) => backing.consume(id),
+      invalidateById: (id) => backing.invalidateById(id),
+      invalidate: (email, purpose) => backing.invalidate(email, purpose),
+    };
+    const service = new EmailOtpService({ store });
+    let code = "";
+    const requested = await service.request({
+      email: "a@b.co",
+      purpose: "signin",
+      onDeliver: (delivered) => {
+        code = delivered.expose();
+      },
+    });
+
+    expect(
+      await service.verify({
+        email: "ghost@b.co",
+        purpose: "signin",
+        code: "123456",
+      }),
+    ).toStrictEqual({ status: "invalid" });
+    expect(attempted).toHaveLength(1);
+    expect(attempted[0]).not.toStrictEqual(requested.id);
+    expect((await backing.findActive("a@b.co", "signin"))?.attempts).toBe(0);
+
+    const wrong = code === "000000" ? "111111" : "000000";
+    expect(
+      await service.verify({ email: "a@b.co", purpose: "signin", code: wrong }),
+    ).toStrictEqual({ status: "invalid" });
+    expect(attempted).toHaveLength(2);
+    expect(attempted[1]).toStrictEqual(requested.id);
+    expect((await backing.findActive("a@b.co", "signin"))?.attempts).toBe(1);
+    expect(
+      await service.verify({ email: "a@b.co", purpose: "signin", code }),
+    ).toStrictEqual({ status: "success" });
   });
 
   it("scopes codes by purpose", async () => {

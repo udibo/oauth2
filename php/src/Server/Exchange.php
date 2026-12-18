@@ -537,6 +537,27 @@ final readonly class Exchange
         return $updated;
     }
 
+    /**
+     * @param TClient $client
+     * @param DeviceAuthorization<TClient,TUser> $device
+     */
+    private function acceptedDevice(ClientInterface $client, #[\SensitiveParameter] DeviceAuthorization $device): ?Scope
+    {
+        $devices = $this->s->devices ?? throw new \LogicException('Missing device authorization service');
+        try {
+            $scope = $this->accepted($client, $device->user, $device->scope);
+            if ($scope !== null && !$scope->satisfiedBy($device->scope)) {
+                throw new OAuth2Error(ErrorCode::InvalidScope, 'accepted scope exceeds the approved scope');
+            }
+            return $scope;
+        } catch (OAuth2Error $error) {
+            if ($error->error === ErrorCode::InvalidScope) {
+                $devices->revoke($device->key());
+            }
+            throw $error;
+        }
+    }
+
     /** @return array<string,mixed> */
     public function token(): array
     {
@@ -604,7 +625,7 @@ final readonly class Exchange
         if ($grant === GrantType::DeviceCode) {
             $device = $this->poll($client, Parameters::required($fields, 'device_code'));
             $user = $device->user;
-            $scope = $device->scope;
+            $scope = $this->acceptedDevice($client, $device);
         } elseif ($grant === GrantType::Password) {
             $username = Parameters::required($fields, 'username');
             $password = Parameters::required($fields, 'password');

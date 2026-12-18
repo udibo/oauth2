@@ -19,10 +19,10 @@ import org.jspecify.annotations.Nullable;
  * Build one with your dependencies and call its methods from your routes; the forms, copy and
  * session creation stay in the application.
  *
- * <p>Every refusal of {@link #signIn}, and every password reset, sign-in link and sign-in code
- * request, is held to the failed-sign-in floor (250 ms by default) measured in real monotonic time
- * from the call's start, so an unknown account and a known one take the same time while their work
- * finishes under it.
+ * <p>Every refusal of {@link #signIn}, every password reset, sign-in link and sign-in code request,
+ * and every invalid sign-in code check is held to the failed-sign-in floor (250 ms by default)
+ * measured in real monotonic time from the sensitive lookup, so an unknown account and a known one
+ * take the same time while their work finishes under it.
  *
  * @param <U> the application's user type
  */
@@ -789,6 +789,7 @@ public final class IdentityService<U extends IdentityUser> {
                   codes.request(
                       to,
                       TokenPurpose.SIGN_IN,
+                      found.id(),
                       (code, expiresAt, codeId) ->
                           deliverCode(codes, to, code, found.id(), expiresAt, codeId));
                   emit(new IdentityEvent.SignInCodeRequested(normalized, found.id()));
@@ -797,7 +798,9 @@ public final class IdentityService<U extends IdentityUser> {
 
   /**
    * Checks a one-time sign-in code. An unknown email does the same hash work as a known one and
-   * answers plain {@code Invalid}. Success spends the code and resets the flow's throttle window.
+   * answers plain {@code Invalid}. Invalid results are held to the failed-sign-in floor from
+   * account lookup through failure-event dispatch. Success spends the code without waiting for the
+   * floor and resets the flow's throttle window.
    *
    * @param email the address the requester typed
    * @param code the code as typed
@@ -816,12 +819,22 @@ public final class IdentityService<U extends IdentityUser> {
         "too many sign-in code attempts",
         (retryAfter, enforced) ->
             new IdentityEvent.SignInCodeRateLimited(normalized, retryAfter, enforced));
+    long startedAt = System.nanoTime();
     Optional<U> user = users.findByEmail(normalized);
     String codeAddress = user.isPresent() ? codeAddress(user.get()) : null;
     VerifyOtpResult result =
-        codes.verify(codeAddress != null ? codeAddress : normalized, TokenPurpose.SIGN_IN, code);
+        codes.verify(
+            codeAddress != null ? codeAddress : normalized,
+            TokenPurpose.SIGN_IN,
+            user.map(IdentityUser::id).orElse(null),
+            code);
     if (user.isEmpty() || codeAddress == null) {
-      emit(new IdentityEvent.SignInCodeFailed(normalized, SignInCodeFailureReason.UNKNOWN_EMAIL));
+      holdToFloor(
+          startedAt,
+          () ->
+              emit(
+                  new IdentityEvent.SignInCodeFailed(
+                      normalized, SignInCodeFailureReason.UNKNOWN_EMAIL)));
       return new VerifySignInCodeResult.Invalid();
     }
     if (result != VerifyOtpResult.SUCCESS) {
@@ -831,7 +844,7 @@ public final class IdentityService<U extends IdentityUser> {
             case LOCKED -> SignInCodeFailureReason.LOCKED;
             default -> SignInCodeFailureReason.INVALID;
           };
-      emit(new IdentityEvent.SignInCodeFailed(normalized, reason));
+      holdToFloor(startedAt, () -> emit(new IdentityEvent.SignInCodeFailed(normalized, reason)));
       return new VerifySignInCodeResult.Invalid();
     }
     try {
@@ -1481,9 +1494,9 @@ public final class IdentityService<U extends IdentityUser> {
     }
 
     /**
-     * The least time a refused sign-in, and every password reset, sign-in link and sign-in code
-     * request, takes. Defaults to 250 ms. Set it above your slowest legacy verifier plus one
-     * password hash. Zero turns the floor off; a negative value falls back to the default.
+     * The least time a refused sign-in, every password reset, sign-in link and sign-in code
+     * request, and every invalid sign-in code check takes. Defaults to 250 ms. Set it above your
+     * slowest refusal. Zero turns the floor off; a negative value falls back to the default.
      *
      * @param floor the floor
      * @return this builder

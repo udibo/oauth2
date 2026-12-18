@@ -10,6 +10,16 @@ import (
 	"github.com/udibo/oauth2/go/identity"
 )
 
+type recordingOTPStore struct {
+	*identity.MemoryOTPStore
+	attempted []string
+}
+
+func (s *recordingOTPStore) RecordAttempt(ctx context.Context, id string) (int, error) {
+	s.attempted = append(s.attempted, id)
+	return s.MemoryOTPStore.RecordAttempt(ctx, id)
+}
+
 func TestPasswordPolicyLimitsAndValidators(t *testing.T) {
 	ctx := t.Context()
 	four, six := 4, 6
@@ -95,6 +105,53 @@ func TestEmailOTPRefusesInvalidSetupAndRequests(t *testing.T) {
 	}
 	if _, err := otp.Request(ctx, "limited@example.com", "sign_in", deliver); !errors.Is(err, limited) {
 		t.Error("rate limit", err)
+	}
+}
+
+func TestEmailOTPMissingAndLiveRecordsEachReserveOneStoreAttempt(t *testing.T) {
+	ctx := t.Context()
+	clock := func() time.Time { return time.Unix(1_800_000_000, 0) }
+	store := &recordingOTPStore{MemoryOTPStore: identity.NewMemoryOTPStore()}
+	otp, err := identity.NewEmailOTP(identity.EmailOTPOptions{Store: store, Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var code string
+	issued, err := otp.Request(ctx, "a@example.com", "sign_in", func(_ context.Context, delivered string, _ identity.IssuedOTP) error {
+		code = delivered
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if status, err := otp.Verify(ctx, "missing@example.com", "sign_in", "123456"); err != nil || status != identity.OTPInvalid {
+		t.Fatal("missing record", status, err)
+	}
+	if len(store.attempted) != 1 || store.attempted[0] == issued.ID {
+		t.Fatal("missing record did not reserve a distinct attempt", store.attempted)
+	}
+	record, err := store.FindActive(ctx, "a@example.com", "sign_in")
+	if err != nil || record == nil || record.Attempts != 0 {
+		t.Fatal("missing record spent the live budget", record, err)
+	}
+
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	if status, err := otp.Verify(ctx, "a@example.com", "sign_in", wrong); err != nil || status != identity.OTPInvalid {
+		t.Fatal("live wrong code", status, err)
+	}
+	if len(store.attempted) != 2 || store.attempted[1] != issued.ID {
+		t.Fatal("live record did not reserve its attempt", store.attempted)
+	}
+	record, err = store.FindActive(ctx, "a@example.com", "sign_in")
+	if err != nil || record == nil || record.Attempts != 1 {
+		t.Fatal("live budget was not charged once", record, err)
+	}
+	if status, err := otp.Verify(ctx, "a@example.com", "sign_in", code); err != nil || status != identity.OTPSuccess {
+		t.Fatal("legitimate code", status, err)
 	}
 }
 

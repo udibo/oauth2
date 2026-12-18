@@ -20,6 +20,10 @@ use crate::encoding::{add_span, is_js_whitespace, js_trim, random_uuid};
 use crate::error::IdentityError;
 use crate::rate_limit::{ProtectionMode, RateLimiter, enforce_rate_limit};
 
+// `random_uuid` issues UUIDv4 values, so the nil UUID cannot identify a real
+// service-issued code and is safe for equalizing an unknown-record attempt.
+const DUMMY_ATTEMPT_ID: &str = "00000000-0000-0000-0000-000000000000";
+
 pub(crate) fn fold_email(email: &str) -> String {
     js_trim(email).to_lowercase()
 }
@@ -41,6 +45,9 @@ pub struct OtpRecord {
     pub email: String,
     /// What the code authorizes, such as `signin`.
     pub purpose: String,
+    /// The account id this code was issued for, when account-bound. Stores
+    /// persist it: a code verifies only for the subject it was issued with.
+    pub subject: Option<String>,
     /// The code's hash, opaque to the store.
     pub code_hash: String,
     /// When the code expires.
@@ -69,6 +76,7 @@ impl OtpRecord {
             id: id.into(),
             email: email.into(),
             purpose: purpose.into(),
+            subject: None,
             code_hash: code_hash.into(),
             expires_at,
             attempts: 0,
@@ -104,7 +112,10 @@ pub trait OtpStore: Send + Sync {
     ) -> Result<Option<OtpRecord>, IdentityError>;
 
     /// Increments the record's attempt count in one atomic operation and
-    /// answers the new count, or 0 for an unknown id.
+    /// answers the new count, or 0 for an unknown id. Unknown ids must take
+    /// the same atomic persistence path, not an in-process pre-check, because
+    /// verification uses one to equalize missing-record and live-record
+    /// failures.
     ///
     /// # Errors
     ///
@@ -313,6 +324,17 @@ impl EmailOtpService {
         purpose: &str,
         delivery: &dyn OtpDelivery,
     ) -> Result<RequestedOtp, IdentityError> {
+        self.request_for_subject(email, purpose, None, delivery)
+            .await
+    }
+
+    pub(crate) async fn request_for_subject(
+        &self,
+        email: &str,
+        purpose: &str,
+        subject: Option<&str>,
+        delivery: &dyn OtpDelivery,
+    ) -> Result<RequestedOtp, IdentityError> {
         let email = fold_email(email);
         enforce_rate_limit(
             self.rate_limiter.as_deref(),
@@ -327,17 +349,17 @@ impl EmailOtpService {
         let now = self.clock.now();
         let expires_at = add_span(now, self.ttl);
         let id = random_uuid();
-        self.store
-            .create(OtpRecord::new(
-                id.clone(),
-                email.clone(),
-                purpose,
-                hash_otp_code(&email, purpose, code.expose_secret()),
-                expires_at,
-                self.max_attempts,
-                now,
-            ))
-            .await?;
+        let mut record = OtpRecord::new(
+            id.clone(),
+            email.clone(),
+            purpose,
+            hash_otp_code(&email, purpose, code.expose_secret()),
+            expires_at,
+            self.max_attempts,
+            now,
+        );
+        record.subject = subject.map(str::to_owned);
+        self.store.create(record).await?;
         delivery.deliver(&code, expires_at, &id).await?;
         Ok(RequestedOtp { expires_at, id })
     }
@@ -363,9 +385,11 @@ impl EmailOtpService {
     }
 
     /// Checks a submitted code, whitespace ignored, against the active
-    /// record for `(email, purpose)`. The attempt is counted before the
-    /// compare, so at most the budget's worth of guesses ever reach it;
-    /// spending the budget invalidates the code, and success consumes it.
+    /// record for `(email, purpose)`. A missing record reserves an attempt on
+    /// a sentinel unknown id, equalizing persistence work without touching a
+    /// real budget. A live attempt is counted before the compare, so at most
+    /// the budget's worth of guesses ever reach it; spending the budget
+    /// invalidates the code, and success consumes it.
     ///
     /// # Errors
     ///
@@ -376,13 +400,29 @@ impl EmailOtpService {
         purpose: &str,
         code: &str,
     ) -> Result<VerifyOtpResult, IdentityError> {
+        self.verify_for_subject(email, purpose, None, code).await
+    }
+
+    pub(crate) async fn verify_for_subject(
+        &self,
+        email: &str,
+        purpose: &str,
+        subject: Option<&str>,
+        code: &str,
+    ) -> Result<VerifyOtpResult, IdentityError> {
         let email = fold_email(email);
         let code: String = code.chars().filter(|c| !is_js_whitespace(*c)).collect();
         let submitted = hash_otp_code(&email, purpose, &code);
         let Some(record) = self.store.find_active(&email, purpose).await? else {
+            self.store.record_attempt(DUMMY_ATTEMPT_ID).await?;
             timing_safe_equal_string(&submitted, &submitted);
             return Ok(VerifyOtpResult::Invalid);
         };
+        if record.subject.as_deref() != subject {
+            self.store.record_attempt(DUMMY_ATTEMPT_ID).await?;
+            timing_safe_equal_string(&submitted, &submitted);
+            return Ok(VerifyOtpResult::Invalid);
+        }
         if record.expires_at <= self.clock.now() {
             return Ok(VerifyOtpResult::Expired);
         }

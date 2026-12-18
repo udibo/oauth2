@@ -541,6 +541,8 @@ Udibo.OAuth2.Identity.OtpRecord.MaxAttempts.init -> void
 Udibo.OAuth2.Identity.OtpRecord.OtpRecord() -> void
 Udibo.OAuth2.Identity.OtpRecord.Purpose.get -> Udibo.OAuth2.Identity.TokenPurpose
 Udibo.OAuth2.Identity.OtpRecord.Purpose.init -> void
+Udibo.OAuth2.Identity.OtpRecord.Subject.get -> string?
+Udibo.OAuth2.Identity.OtpRecord.Subject.init -> void
 Udibo.OAuth2.Identity.RequestedOtp
 Udibo.OAuth2.Identity.RequestedOtp.<Clone>$() -> Udibo.OAuth2.Identity.RequestedOtp!
 Udibo.OAuth2.Identity.RequestedOtp.Deconstruct(out string! Id, out System.DateTimeOffset ExpiresAt) -> void

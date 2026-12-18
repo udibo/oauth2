@@ -1,25 +1,25 @@
 PATH
   remote: udibo-oauth2-identity
   specs:
-    udibo-oauth2-identity (0.1.0)
-      udibo-oauth2 (= 0.1.0)
+    udibo-oauth2-identity (0.1.1)
+      udibo-oauth2 (= 0.1.1)
 
 PATH
   remote: udibo-oauth2-rails
   specs:
-    udibo-oauth2-rails (0.1.0)
-      udibo-oauth2 (= 0.1.0)
+    udibo-oauth2-rails (0.1.1)
+      udibo-oauth2 (= 0.1.1)
 
 PATH
   remote: udibo-oauth2-testing
   specs:
-    udibo-oauth2-testing (0.1.0)
-      udibo-oauth2 (= 0.1.0)
+    udibo-oauth2-testing (0.1.1)
+      udibo-oauth2 (= 0.1.1)
 
 PATH
   remote: udibo-oauth2
   specs:
-    udibo-oauth2 (0.1.0)
+    udibo-oauth2 (0.1.1)
       simpleidn (~> 0.3.0)
       udibo-http_error (~> 0.1.0)
 
@@ -79,7 +79,7 @@ GEM
       thor (~> 1.0)
     concurrent-ruby (1.3.8)
     connection_pool (3.0.3)
-    crass (1.0.9)
+    crass (1.0.10)
     csv (3.3.7)
     diff-lcs (1.6.2)
     drb (2.3.0)
@@ -344,7 +344,7 @@ CHECKSUMS
   bundler-audit (0.9.3) sha256=81c8766c71e47d0d28a0f98c7eed028539f21a6ea3cd8f685eb6f42333c9b4e9
   concurrent-ruby (1.3.8) sha256=b2f1be836e968ccc78ccfce277ea79c72a88633f22306782c16ff23fb415d1e1
   connection_pool (3.0.3) sha256=e0f8ee3ee0039396753e06e8a2dde0ef028e40f7df29e97f57da7577c489cb5e
-  crass (1.0.9) sha256=5d39d4246b0b2d42abf3af08dde783c0d1015d3e7dbec0e764bbf0c61baa215c
+  crass (1.0.10) sha256=2265b74cc2ed5ebce23a0253fc51041ed37049bd48ad9669d330fd1b036306f1
   csv (3.3.7) sha256=15a3f16f6628da8664d455eb634e7f22031bcf53044923caf56975109e71b9f8
   diff-lcs (1.6.2) sha256=9ae0d2cba7d4df3075fe8cd8602a8604993efc0dfa934cff568969efb1909962
   drb (2.3.0) sha256=f9565086a6f73af41499c3ccc051dc5211a8e085816eaae61802105cb42e6118
@@ -447,10 +447,10 @@ CHECKSUMS
   tsort (0.2.0) sha256=9650a793f6859a43b6641671278f79cfead60ac714148aabe4e3f0060480089f
   tzinfo (2.0.6) sha256=8daf828cc77bcf7d63b0e3bdb6caa47e2272dcfaf4fbfe46f8c3a9df087a829b
   udibo-http_error (0.1.0) sha256=be28e507c1861ca6a79b8003a98e273cef60bae9e0c30d0a4b85a1b7e71461e4
-  udibo-oauth2 (0.1.0)
-  udibo-oauth2-identity (0.1.0)
-  udibo-oauth2-rails (0.1.0)
-  udibo-oauth2-testing (0.1.0)
+  udibo-oauth2 (0.1.1)
+  udibo-oauth2-identity (0.1.1)
+  udibo-oauth2-rails (0.1.1)
+  udibo-oauth2-testing (0.1.1)
   unicode-display_width (3.3.0) sha256=4b7aa66a4b11db50f6f7e98411215cd0dd10eaecb665d36eec5bcacb3fa0b613
   unicode-emoji (4.3.0) sha256=11c02fa73290378c066bb0562cd4c87d8e1b706fbbe0059ca12746a4244de8ce
   uri (1.1.2) sha256=89292e98eabbef6248b0a0ed5e7e398e152f83f17560023a6d94a7f492b169fb

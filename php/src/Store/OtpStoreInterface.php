@@ -13,7 +13,11 @@ interface OtpStoreInterface
     /** Return the most recently issued active record even if expired. The last insertion wins ties. */
     public function findActive(string $email, string $purpose): ?OtpRecord;
 
-    /** Charge an attempt atomically and return the new count or zero for an unknown record. */
+    /**
+     * Charge an attempt atomically and return the new count or zero for an unknown record.
+     * Unknown IDs must take the same persistence path, not an in-process pre-check, because verification uses one
+     * to equalize missing-record and live-record failures.
+     */
     public function recordAttempt(string $id): int;
 
     /** Atomically spend one record and retire all earlier or simultaneous codes for this pair. A failed claim changes nothing. */
