@@ -302,6 +302,14 @@ For deployment, keep the worker credential in secret storage and
 To test the HTTP route itself, [send a request to a Spring Boot
 issuer](spring-boot.md).
 
+A worker can receive a successful token response and still fail on a
+provider-specific field. Check the standard grant first. If the worker
+needs extra data, find out whether the issuer returns it in the token
+response or in a separate API call. A token response field does not
+automatically become a claim in the access token.
+[Check a custom token response field in Spring Boot](spring-boot.md#check-a-custom-token-response-field)
+for an example with a default and a rejected value.
+
 ## Turn on OpenID Connect
 
 Give the server signing keys and it issues ID tokens, serves UserInfo and
