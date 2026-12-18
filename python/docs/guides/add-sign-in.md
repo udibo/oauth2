@@ -36,6 +36,26 @@ pip install "udibo-oauth2[fastapi]"
 4. Later requests carry the cookie. `Bff.protect` resolves it to the access
    token, refreshing it near expiry, and checks it like any bearer token.
 
+## Connect a React frontend to the Python callback
+
+For a React app and Python backend on one origin, register the Python
+callback, such as `https://app.example.com/auth/callback`. Route that
+path to the BFF before the fallback that serves the React app.
+
+1. Submit the [sign-in form](#call-it-from-the-browser) as a page
+   navigation. Python generates the challenge and keeps the verifier.
+2. Let the provider redirect the browser directly to Python. If the
+   callback renders the React app, fix the route. Copying the code into
+   a second API request loses the BFF's normal callback handling.
+3. After the BFF finishes sign-in, load the UI and read `/auth/session`
+   with `x-csrf`. Render the returned user. Keep the client secret and
+   tokens out of React state, URLs and web storage.
+
+For more than one provider, first
+[check the two registrations](adopt-with-your-current-provider.md#use-two-openid-connect-providers-in-python).
+For a redirect loop, [test the callback](testing.md#test-a-server-side-callback)
+before changing frontend state management.
+
 ## Test server-side PKCE in Python
 
 `udibo-oauth2` implements the OAuth 2.0 authorization code flow with S256
@@ -99,6 +119,8 @@ async def main() -> None:
     result = await client.handle_authorization_callback(returned.query)
     assert result.tokens.id_token is not None
     assert await pending.get(login.state) is None
+    profile = await client.get_user_info()
+    assert profile["sub"] == "42"
     print("S256 exchange complete")
 
 
@@ -110,6 +132,12 @@ out of the URL and that the pending record disappears after sign-in.
 The callback method accepts the original query string or ordered pairs.
 Pass the query from the registered callback route, preserving duplicates.
 Keep the full URL and the token response out of logs.
+
+The final `get_user_info()` makes an authorized GET to this issuer's
+UserInfo endpoint using the access token. With an ID token present,
+the client checks that the returned subject matches it. To call your
+own notes API, request its scopes and use the
+[separate service example](#when-the-api-is-a-separate-service).
 
 Give each browser its own pending requests. This test uses memory for a
 single process. A real app needs a refresh token store that survives
