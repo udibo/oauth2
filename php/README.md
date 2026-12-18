@@ -49,7 +49,7 @@ root. Change both the advertised URL and the route if you move it.
 | --- | --- |
 | Issue a service token in Laravel | [Exercise the token route](docs/guides/laravel.md) |
 | Run a PHP OpenID Connect provider in Symfony | [Test discovery and public keys](docs/guides/symfony.md) |
-| Serve requests through a PSR-15 handler | [Configure the issuer and persistent stores](docs/guides/host-an-authorization-server.md) |
+| Embed an OAuth2 server in a PHP app | [Test discovery and token routes under a path](docs/guides/host-an-authorization-server.md#mount-a-php-oauth2-server-under-a-path) |
 
 Browse the [PHP guides](https://www.udibo.com/docs/oauth2/php)
 or [compare who runs the issuer and stores accounts](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).

@@ -23,6 +23,104 @@ For signed tokens, configure SigningKeys and publish only public keys.
 Introduce the next verification key before signing with it and retain the
 previous public key while issued tokens remain valid.
 
+## Mount a PHP OAuth2 server under a path
+
+If your issuer is `https://issuer.example/accounts`, where should a
+client fetch OAuth metadata? [RFC 8414, Section 3.1](https://www.rfc-editor.org/rfc/rfc8414.html#section-3.1)
+puts the well-known path **before** `/accounts`. The token endpoint
+can still be under `/accounts`. Read its URL from the metadata.
+
+This example embeds the PSR-15 `AuthorizationServer` in a PHP process.
+It calls the dispatcher with PSR-7 requests and checks both paths
+without starting a listener. The worker can request a client credentials
+token for reading reports.
+
+In an empty directory with 64-bit PHP 8.4 and Composer, run
+`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+Save this as `mounted.php` and run `php -d zend.assertions=1 mounted.php`.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Nyholm\Psr7\{Factory\Psr17Factory, ServerRequest};
+use Udibo\OAuth2\{ClientRegistration, GrantType, Scope, Secret};
+use Udibo\OAuth2\Server\{AuthorizationServer, ServerServices};
+use Udibo\OAuth2\Store\{MemoryClientService, MemoryTokenStore, MemoryUserService};
+use Udibo\OAuth2\Testing\ManualClock;
+
+$issuer = 'https://issuer.example/accounts';
+$clock = new ManualClock(new DateTimeImmutable());
+$users = new MemoryUserService();
+$clients = new MemoryClientService($users);
+$credential = Secret::randomToken();
+$clients->add(new ClientRegistration('worker', [GrantType::ClientCredentials]), $credential);
+$services = new ServerServices(
+    $issuer, $clients, new MemoryTokenStore($clients, $users, $clock), $clock,
+    clientCredentials: true, scopes: new Scope('reports:read'),
+);
+$factory = new Psr17Factory();
+$server = new AuthorizationServer($services, $factory, $factory);
+
+$wrong = $server->handle(new ServerRequest(
+    'GET', $issuer . '/.well-known/oauth-authorization-server',
+));
+assert($wrong->getStatusCode() === 404);
+
+$metadata = $server->handle(new ServerRequest(
+    'GET', 'https://issuer.example/.well-known/oauth-authorization-server/accounts',
+));
+assert($metadata->getStatusCode() === 200);
+$document = json_decode((string) $metadata->getBody(), flags: JSON_THROW_ON_ERROR);
+assert($document->issuer === $issuer);
+assert($document->grant_types_supported === ['client_credentials']);
+assert($document->token_endpoint === $issuer . '/token');
+
+$get = $server->handle(new ServerRequest('GET', $document->token_endpoint));
+assert($get->getStatusCode() === 405);
+assert($get->getHeaderLine('Allow') === 'POST');
+
+$post = $server->handle(new ServerRequest(
+    'POST', $document->token_endpoint,
+    ['Content-Type' => 'application/x-www-form-urlencoded'],
+    http_build_query([
+        'grant_type' => 'client_credentials',
+        'client_id' => 'worker',
+        'client_secret' => $credential->expose(),
+        'scope' => 'reports:read',
+    ]),
+));
+assert($post->getStatusCode() === 200);
+$issued = json_decode((string) $post->getBody(), flags: JSON_THROW_ON_ERROR);
+assert($issued->scope === 'reports:read');
+assert(is_string($issued->access_token) && $issued->access_token !== '');
+foreach ([$wrong, $metadata, $get, $post] as $response) {
+    echo $response->getStatusCode(), PHP_EOL;
+}
+```
+
+Expect four status codes, one per line.
+
+| Request | Result | What it tells you |
+| --- | --- | --- |
+| GET `/accounts/.well-known/oauth-authorization-server` | 404 | Appending the metadata path to this issuer misses the route. |
+| GET `/.well-known/oauth-authorization-server/accounts` | 200 | The document names the issuer and advertises `/accounts/token`. |
+| GET `/accounts/token` | 405 | The route exists. The `Allow` header calls for POST. |
+| POST `/accounts/token` | 200 | The form request gets a token with the read scope. |
+
+If the metadata request works in the test but gets a 404 in your app,
+check the path reaching the dispatcher. Forwarding only requests under
+`/accounts/` misses the metadata route. Stripping `/accounts` before
+the token request reaches the dispatcher also breaks this configuration.
+Check the public origin at your HTTP boundary. The dispatcher selects
+its route by path.
+
+The test uses in-memory stores and generates a temporary worker
+credential. For a deployed service, share durable storage across
+workers and load the credential from secret storage. Keep token
+responses and form bodies out of logs. To test the same grant through
+a client, [check a refused write scope](host-an-authorization-server.md#exercise-the-machine-grant).
+
 ## Add interactive authorization
 
 Register the exact redirect URI. Provide AuthorizationCodeGrant with
