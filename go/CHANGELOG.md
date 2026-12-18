@@ -1,5 +1,15 @@
 # Changelog
 
+## [v0.20.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.20.0) (2026-12-18)
+
+### Features
+
+- expose subject-bound sign-in codes in Go, Rust and C# (#1546) (2fd16a87)
+
+### Bug fixes
+
+- spend the same PBKDF2 work on legacy and current password checks (#1540) (872dd340)
+
 ## [v0.19.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.3) (2026-12-18)
 
 ### Bug fixes
