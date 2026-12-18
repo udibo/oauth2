@@ -14,10 +14,15 @@ mkdir "$work/src"
 cp -R "$source/src" "$work/src/core"
 cp -R "$source/laravel/src" "$work/src/laravel"
 cp -R "$source/symfony/src" "$work/src/symfony"
+mkdir -p "$work/.phpdoc/template"
+cp "$(dirname "$(realpath "$0")")/../reference/index.html.twig" "$work/.phpdoc/template/"
 rm -rf "$output"
-php -d memory_limit=2G "$work/phpDocumentor.phar" run --no-interaction \
-  -d "$work/src" -t "$output" --cache-folder "$work/cache" \
-  --title "Udibo OAuth2 for PHP" --visibility=public
+(cd "$work" && php -d memory_limit=2G phpDocumentor.phar run --no-interaction \
+  -d src -t "$output" --cache-folder cache \
+  --title "Udibo OAuth2 for PHP" --visibility=public)
+grep -q "Framework integrations" "$output/index.html"
+grep -o 'href="\(namespaces\|classes\)/[^"]*"' "$output/index.html" | cut -d'"' -f2 |
+  while read -r page; do test -s "$output/$page" || { echo "Landing page links missing $page" >&2; exit 1; }; done
 for page in index classes/Udibo-OAuth2-{Resource-ResourceServer,Client-DirectClient,Bff-Bff,Server-AuthorizationServer,Laravel-OAuth2Routes,Symfony-OAuth2Routes}; do
   test -s "$output/$page.html"
 done
