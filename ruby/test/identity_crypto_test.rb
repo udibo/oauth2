@@ -21,6 +21,19 @@ class IdentityCryptoTest < Minitest::Test
     assert_raises(ArgumentError) { hasher.create(Secret.new("")) }
   end
 
+  def test_lower_cost_verification_uses_the_current_work_budget
+    calls = []
+    hasher = Identity::PasswordHasher.new(iterations: 10)
+    hasher.define_singleton_method(:derive) do |_password, salt:, iterations:|
+      calls << [salt, iterations]
+      Secret.new("x" * 32)
+    end
+    credential = Identity::PasswordCredential.new(salt: "stored", digest: Secret.new("x" * 32), iterations: 2)
+
+    assert hasher.verify?(Secret.new("example"), credential)
+    assert_equal [2, 9], calls.map(&:last)
+  end
+
   def test_verifier_capacity
     verifier = Identity::LegacyVerifier.new(:pbkdf2, max_concurrent: 1)
     slots = verifier.instance_variable_get(:@slots)

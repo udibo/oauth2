@@ -47,7 +47,7 @@ public interface IPasswordHasher
     bool NeedsRehash(PasswordCredential credential);
 }
 
-/// <summary>PBKDF2-HMAC-SHA-256 password service. Use one instance per policy and authenticate only trusted stored records.</summary>
+/// <summary>PBKDF2-HMAC-SHA-256 password service with equal two-derivation hash and verification budgets. Use one instance per policy and authenticate only trusted stored records.</summary>
 /// <example><code>
 /// static Task&lt;PasswordCredential&gt; HashAsync(Secret password)
 /// {
@@ -57,6 +57,7 @@ public interface IPasswordHasher
 /// </code></example>
 public sealed class PasswordIdentityService : IPasswordHasher
 {
+    private const string EqualizationSalt = "00000000000000000000000000000000";
     /// <summary>PBKDF2 cost for new credentials.</summary>
     public const int DefaultIterations = 600000;
     /// <summary>Cost of credentials created before work factors were stored.</summary>
@@ -89,6 +90,17 @@ public sealed class PasswordIdentityService : IPasswordHasher
         }
         finally { Slots.Release(); }
     }
+    internal static int RemainingIterations(int currentIterations, int completedIterations)
+    {
+        if (completedIterations <= 0) return currentIterations;
+        if (completedIterations > currentIterations) return 0;
+        return currentIterations - completedIterations + 1;
+    }
+    private async Task SpendRemainingWorkAsync(Secret password, int completedIterations, CancellationToken cancellationToken)
+    {
+        var remainingIterations = RemainingIterations(Iterations, completedIterations);
+        if (remainingIterations > 0) _ = await DeriveAsync(password, EqualizationSalt, remainingIterations, cancellationToken).ConfigureAwait(false);
+    }
     /// <inheritdoc/>
     public async Task<PasswordCredential> HashAsync(Secret password, CancellationToken cancellationToken = default)
     {
@@ -96,7 +108,9 @@ public sealed class PasswordIdentityService : IPasswordHasher
         if (password.Expose().Length == 0) throw new IdentityException(IdentityErrorCode.WeakPassword);
         cancellationToken.ThrowIfCancellationRequested();
         var salt = GenerateSalt();
-        return new() { Hash = await DeriveAsync(password, salt, Iterations, cancellationToken).ConfigureAwait(false), Salt = salt, Parameters = new(Algorithm, Iterations) };
+        var hash = await DeriveAsync(password, salt, Iterations, cancellationToken).ConfigureAwait(false);
+        await SpendRemainingWorkAsync(password, Iterations, cancellationToken).ConfigureAwait(false);
+        return new() { Hash = hash, Salt = salt, Parameters = new(Algorithm, Iterations) };
     }
     /// <inheritdoc/>
     public async Task<bool> VerifyAsync(Secret password, PasswordCredential credential, CancellationToken cancellationToken = default)
@@ -104,13 +118,25 @@ public sealed class PasswordIdentityService : IPasswordHasher
         ArgumentNullException.ThrowIfNull(password);
         ArgumentNullException.ThrowIfNull(credential);
         cancellationToken.ThrowIfCancellationRequested();
-        if (credential.Hash is null || credential.Salt is null || password.Expose().Length == 0 || credential.Parameters is { } p && (p.Algorithm != Algorithm || p.Iterations < 1)) return false;
+        if (credential.Hash is null || credential.Salt is null || password.Expose().Length == 0) return false;
+        if (credential.Parameters is { } p && (p.Algorithm != Algorithm || p.Iterations < 1))
+        {
+            await SpendRemainingWorkAsync(password, 0, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+        var completedIterations = credential.Parameters?.Iterations ?? LegacyIterations;
         try
         {
-            var computed = await DeriveAsync(password, credential.Salt, credential.Parameters?.Iterations ?? LegacyIterations, cancellationToken).ConfigureAwait(false);
-            return computed.Matches(credential.Hash);
+            var computed = await DeriveAsync(password, credential.Salt, completedIterations, cancellationToken).ConfigureAwait(false);
+            var verified = computed.Matches(credential.Hash);
+            await SpendRemainingWorkAsync(password, completedIterations, cancellationToken).ConfigureAwait(false);
+            return verified;
         }
-        catch (System.Text.EncoderFallbackException) { return false; }
+        catch (System.Text.EncoderFallbackException)
+        {
+            await SpendRemainingWorkAsync(password, 0, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
     }
     /// <inheritdoc/>
     public bool NeedsRehash(PasswordCredential credential)

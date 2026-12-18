@@ -19,6 +19,7 @@ from udibo.oauth2.text import TEXT_WHITESPACE, utf8_encode
 DEFAULT_PBKDF2_ITERATIONS: Final = 600_000
 LEGACY_PBKDF2_ITERATIONS: Final = 100_000
 PBKDF2_SHA256: Final = "pbkdf2-sha256"
+_PBKDF2_EQUALIZATION_SALT: Final = "00000000000000000000000000000000"
 
 
 def generate_salt(length: int = 16) -> str:
@@ -39,6 +40,38 @@ def verify_password(
     """Whether ``password`` hashes to ``expected``, compared in constant time."""
     computed = hash_password(password, salt, iterations)
     return hmac.compare_digest(utf8_encode(computed), utf8_encode(expected))
+
+
+def _verify_with_current_work_budget(
+    password: str, credential: PasswordCredential, current_iterations: int
+) -> bool:
+    params = credential.params
+    if params is not None and params.algorithm != PBKDF2_SHA256:
+        verified = False
+        completed_iterations = 0
+    else:
+        completed_iterations = (
+            params.iterations if params is not None else LEGACY_PBKDF2_ITERATIONS
+        )
+        verified = verify_password(
+            password, credential.salt, credential.hash, completed_iterations
+        )
+    remaining_iterations = (
+        current_iterations
+        if completed_iterations <= 0
+        else max(0, current_iterations - completed_iterations + 1)
+    )
+    if remaining_iterations:
+        hash_password(password, _PBKDF2_EQUALIZATION_SALT, remaining_iterations)
+    return verified
+
+
+def _hash_with_current_work_budget(
+    password: str, salt: str, current_iterations: int
+) -> str:
+    digest = hash_password(password, salt, current_iterations)
+    hash_password(password, _PBKDF2_EQUALIZATION_SALT, 1)
+    return digest
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,7 +184,7 @@ class PasswordHasher(Protocol):
     """Hashes and verifies passwords."""
 
     async def hash(self, password: str, /) -> PasswordCredential:
-        """Hash ``password`` with a fresh salt."""
+        """Hash ``password`` with a fresh salt and the verification work budget."""
         ...
 
     async def verify(self, password: str, credential: PasswordCredential, /) -> bool:
@@ -181,7 +214,9 @@ class Pbkdf2PasswordHasher:
     async def hash(self, password: str, /) -> PasswordCredential:
         """Hash ``password`` with a fresh salt."""
         salt = generate_salt()
-        digest = await asyncio.to_thread(hash_password, password, salt, self._iterations)
+        digest = await asyncio.to_thread(
+            _hash_with_current_work_budget, password, salt, self._iterations
+        )
         return PasswordCredential(
             hash=digest,
             salt=salt,
@@ -189,13 +224,9 @@ class Pbkdf2PasswordHasher:
         )
 
     async def verify(self, password: str, credential: PasswordCredential, /) -> bool:
-        """Whether ``password`` matches ``credential``; another algorithm never matches."""
-        params = credential.params
-        if params is not None and params.algorithm != PBKDF2_SHA256:
-            return False
-        iterations = params.iterations if params is not None else LEGACY_PBKDF2_ITERATIONS
+        """Verify at the stored cost, then fill to the current two-derivation budget."""
         return await asyncio.to_thread(
-            verify_password, password, credential.salt, credential.hash, iterations
+            _verify_with_current_work_budget, password, credential, self._iterations
         )
 
     def needs_rehash(self, credential: PasswordCredential, /) -> bool:

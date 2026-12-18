@@ -25,6 +25,8 @@ pub const LEGACY_PBKDF2_ITERATIONS: u32 = 100_000;
 /// The algorithm identifier [`PasswordIdentityService`] records and accepts.
 pub const PBKDF2_SHA256: &str = "pbkdf2-sha256";
 
+const PBKDF2_EQUALIZATION_SALT: &str = "00000000000000000000000000000000";
+
 /// The work factor a stored credential was produced with.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
@@ -232,26 +234,67 @@ impl PasswordIdentityService {
     pub fn iterations(&self) -> u32 {
         self.iterations
     }
+
+    fn remaining_iterations(&self, completed_iterations: u32) -> u32 {
+        if completed_iterations == 0 {
+            return self.iterations;
+        }
+        if completed_iterations > self.iterations {
+            return 0;
+        }
+        self.iterations - completed_iterations + 1
+    }
+
+    fn spend_remaining_work(&self, password: &str, completed_iterations: u32) {
+        let remaining_iterations = self.remaining_iterations(completed_iterations);
+        if remaining_iterations == 0 {
+            return;
+        }
+        std::hint::black_box(hash_password(
+            password,
+            PBKDF2_EQUALIZATION_SALT,
+            remaining_iterations,
+        ));
+    }
 }
 
 #[async_trait]
 impl PasswordHasher for PasswordIdentityService {
     async fn hash(&self, password: &str) -> PasswordCredential {
         let salt = generate_salt(16);
-        PasswordCredential {
+        let credential = PasswordCredential {
             hash: hash_password(password, &salt, self.iterations),
             salt,
             params: Some(PasswordHashParams::new(PBKDF2_SHA256, self.iterations)),
-        }
+        };
+        self.spend_remaining_work(password, self.iterations);
+        credential
     }
 
     async fn verify(&self, password: &str, credential: &PasswordCredential) -> bool {
-        let iterations = match &credential.params {
-            Some(params) if params.algorithm != PBKDF2_SHA256 => return false,
-            Some(params) => params.iterations,
-            None => LEGACY_PBKDF2_ITERATIONS,
+        let (verified, completed_iterations) = match &credential.params {
+            Some(params) if params.algorithm != PBKDF2_SHA256 => (false, 0),
+            Some(params) => (
+                verify_password(
+                    password,
+                    &credential.salt,
+                    &credential.hash,
+                    params.iterations,
+                ),
+                params.iterations,
+            ),
+            None => (
+                verify_password(
+                    password,
+                    &credential.salt,
+                    &credential.hash,
+                    LEGACY_PBKDF2_ITERATIONS,
+                ),
+                LEGACY_PBKDF2_ITERATIONS,
+            ),
         };
-        verify_password(password, &credential.salt, &credential.hash, iterations)
+        self.spend_remaining_work(password, completed_iterations);
+        verified
     }
 
     fn needs_rehash(&self, credential: &PasswordCredential) -> bool {
@@ -349,6 +392,14 @@ mod tests {
         let passwords = fast();
         assert!(block_on(passwords.verify("hunter2hunter2", &legacy)));
         assert!(!block_on(passwords.verify("wrong-password", &legacy)));
+    }
+
+    #[test]
+    fn fills_lower_cost_verification_to_the_current_work_budget() {
+        let passwords = fast();
+        assert_eq!(passwords.remaining_iterations(250), 751);
+        assert_eq!(passwords.remaining_iterations(1_000), 1);
+        assert_eq!(passwords.remaining_iterations(2_000), 0);
     }
 
     #[test]

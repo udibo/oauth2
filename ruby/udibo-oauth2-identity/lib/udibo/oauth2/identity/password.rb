@@ -44,6 +44,9 @@ module Udibo
 
       # Native PBKDF2-HMAC-SHA-256 hashing with per-password parameters.
       class PasswordHasher
+        EQUALIZATION_SALT = "00000000000000000000000000000000"
+        private_constant :EQUALIZATION_SALT
+
         # Set the work factor for new credentials.
         # @example
         #   Udibo::OAuth2::Identity::PasswordHasher.new
@@ -61,17 +64,19 @@ module Udibo
                                                                hash: "SHA256"))
         end
 
-        # Store a fresh random salt with the hash.
+        # Store a fresh random salt with the hash and spend the verification work budget.
         # @example
         #   Udibo::OAuth2::Identity::PasswordHasher.new.create(Udibo::OAuth2::Secret.new("sample"))
         def create(password)
           raise ArgumentError, "empty password" if password.expose.empty?
 
           salt = Identity.generate_salt
-          PasswordCredential.new(salt: salt, iterations: @iterations, digest: derive(password, salt: salt))
+          digest = derive(password, salt: salt)
+          spend_remaining_work(password, @iterations)
+          PasswordCredential.new(salt: salt, iterations: @iterations, digest: digest)
         end
 
-        # Authenticate against the saved work factor.
+        # Authenticate against the saved work factor, then fill to the current work budget.
         # @example
         #   h = Udibo::OAuth2::Identity::PasswordHasher.new
         #   password = Udibo::OAuth2::Secret.new("sample")
@@ -80,7 +85,9 @@ module Udibo
           return false if password.expose.empty?
 
           iterations = credential.iterations || LEGACY_PBKDF2_ITERATIONS
-          credential.digest.matches?(derive(password, salt: credential.salt, iterations: iterations).expose)
+          verified = credential.digest.matches?(derive(password, salt: credential.salt, iterations: iterations).expose)
+          spend_remaining_work(password, iterations)
+          verified
         end
 
         # Decide whether a successful sign-in should update a credential.
@@ -90,6 +97,19 @@ module Udibo
         def needs_rehash?(credential)
           iterations = credential.iterations
           iterations.nil? || iterations < @iterations
+        end
+
+        private
+
+        def spend_remaining_work(password, completed_iterations)
+          remaining_iterations = if completed_iterations <= 0
+                                   @iterations
+                                 elsif completed_iterations > @iterations
+                                   0
+                                 else
+                                   @iterations - completed_iterations + 1
+                                 end
+          derive(password, salt: EQUALIZATION_SALT, iterations: remaining_iterations) if remaining_iterations.positive?
         end
       end
     end

@@ -133,7 +133,8 @@ module Udibo
         end
 
         def dummy(password)
-          @passwords.derive(password, salt: "unmatched")
+          padding = password.expose.empty? ? Secret.new("timing padding") : password
+          @passwords.create(padding)
           nil
         end
 
@@ -209,7 +210,7 @@ module Udibo
         end
 
         def verify(user_id, password, native, legacy)
-          return false if password.expose.empty?
+          return dummy(password) if password.expose.empty?
 
           if native
             return false unless @passwords.verify?(password, native) == true

@@ -13,6 +13,7 @@ final readonly class Pbkdf2PasswordHasher implements PasswordHasherInterface
     private \Random\Randomizer $random;
     private const string ALGORITHM = 'pbkdf2-sha256';
     private const int HISTORICAL = 100000;
+    private const string EQUALIZATION_SALT = '00000000000000000000000000000000';
     /** Configure the work factor for new passwords. */
     public function __construct(
         /** Number of SHA-256 iterations per derivation. */
@@ -33,24 +34,47 @@ final readonly class Pbkdf2PasswordHasher implements PasswordHasherInterface
         return bin2hex($this->random->getBytes($length));
     }
 
-    /** Derive a credential with explicit parameters. */
+    /** Derive a credential with explicit parameters and the verification work budget. */
     public function hash(#[\SensitiveParameter] Secret $password): PasswordCredential
     {
         if ($password->expose() === '') {
             throw new \InvalidArgumentException('Empty password');
         }
         $salt = $this->generateSalt();
-        return new PasswordCredential(Password::pbkdf2($password, $salt, $this->iterations), $salt, new PasswordHashParams(self::ALGORITHM, $this->iterations));
+        $hash = Password::pbkdf2($password, $salt, $this->iterations);
+        $this->spendRemainingWork($password, $this->iterations);
+        return new PasswordCredential($hash, $salt, new PasswordHashParams(self::ALGORITHM, $this->iterations));
     }
-    /** Accept historical records without parameters at their original work factor. */
+    /** Accept historical records at their original work factor, then fill to the current budget. */
     public function verify(#[\SensitiveParameter] Secret $password, #[\SensitiveParameter] PasswordCredential $credential): bool
     {
         $params = $credential->params;
         if ($params !== null && $params->algorithm !== self::ALGORITHM) {
+            $this->spendRemainingWork($password, 0);
             return false;
         }
-        $hash = Password::pbkdf2($password, $credential->salt, $params->iterations ?? self::HISTORICAL);
-        return $hash->matches($credential->hash->expose()) && $password->expose() !== '';
+        $completedIterations = $params->iterations ?? self::HISTORICAL;
+        $hash = Password::pbkdf2($password, $credential->salt, $completedIterations);
+        $verified = $hash->matches($credential->hash->expose()) && $password->expose() !== '';
+        $this->spendRemainingWork($password, $completedIterations);
+        return $verified;
+    }
+    private function remainingIterations(int $completedIterations): int
+    {
+        if ($completedIterations <= 0) {
+            return $this->iterations;
+        }
+        if ($completedIterations > $this->iterations) {
+            return 0;
+        }
+        return $this->iterations - $completedIterations + 1;
+    }
+    private function spendRemainingWork(#[\SensitiveParameter] Secret $password, int $completedIterations): void
+    {
+        $remainingIterations = $this->remainingIterations($completedIterations);
+        if ($remainingIterations > 0) {
+            Password::pbkdf2($password, self::EQUALIZATION_SALT, $remainingIterations);
+        }
     }
     /** Upgrade weaker work factors without reducing stronger ones. */
     public function needsRehash(#[\SensitiveParameter] PasswordCredential $credential): bool

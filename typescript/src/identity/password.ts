@@ -32,6 +32,7 @@ export function generateSalt(length = 16): string {
 }
 
 const encoder = new TextEncoder();
+const PBKDF2_EQUALIZATION_SALT = "00000000000000000000000000000000";
 
 /**
  * The PBKDF2-SHA-256 iteration count new credentials are minted at, matching
@@ -219,12 +220,14 @@ export class PasswordIdentityService implements PasswordHasher {
     return this.#iterations;
   }
 
-  /** Hashes a new password, generating a fresh random salt. */
+  /** Hashes a new password and spends the same two-derivation budget as verification. */
   async hash(password: string): Promise<PasswordCredential> {
     const salt = generateSalt();
+    const hash = await hashPassword(password, salt, this.#iterations);
+    await this.#spendRemainingWork(password, this.#iterations);
     return {
       salt,
-      hash: await hashPassword(password, salt, this.#iterations),
+      hash,
       params: { algorithm: PBKDF2_SHA256, iterations: this.#iterations },
     };
   }
@@ -233,18 +236,44 @@ export class PasswordIdentityService implements PasswordHasher {
    * Verifies a password against a stored credential at the credential's own
    * recorded work factor, comparing digests in constant time. Resolves `false`
    * for a credential recorded under an algorithm this service does not
-   * implement.
+   * implement. A second derivation fills lower work factors to the current
+   * policy budget without changing the stored-factor comparison.
    */
-  verify(password: string, credential: PasswordCredential): Promise<boolean> {
+  async verify(
+    password: string,
+    credential: PasswordCredential,
+  ): Promise<boolean> {
     const params = credential.params;
     if (params && params.algorithm !== PBKDF2_SHA256) {
-      return Promise.resolve(false);
+      await this.#spendRemainingWork(password, 0);
+      return false;
     }
-    return verifyPassword(
+    const iterations = params?.iterations ?? LEGACY_PBKDF2_ITERATIONS;
+    const verified = await verifyPassword(
       password,
       credential.salt,
       credential.hash,
-      params?.iterations ?? LEGACY_PBKDF2_ITERATIONS,
+      iterations,
+    );
+    await this.#spendRemainingWork(password, iterations);
+    return verified;
+  }
+
+  async #spendRemainingWork(
+    password: string,
+    completedIterations: number,
+  ): Promise<void> {
+    const remainingIterations =
+      completedIterations <= 0
+        ? this.#iterations
+        : completedIterations > this.#iterations
+          ? 0
+          : this.#iterations - completedIterations + 1;
+    if (remainingIterations <= 0) return;
+    await hashPassword(
+      password,
+      PBKDF2_EQUALIZATION_SALT,
+      remainingIterations,
     );
   }
 
