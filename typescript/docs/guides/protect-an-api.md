@@ -371,6 +371,90 @@ token table — no HTTP and no JWT parsing. The
 [`app-with-own-auth`](https://github.com/udibo/oauth2/tree/main/typescript/examples/hono/app-with-own-auth)
 example uses this in-process shape.
 
+## Test opaque and JWT access tokens together
+
+An API accepting both formats should reject a signed access token meant for
+another audience. Check that rejection and count introspection calls. A
+valid opaque token should reach the introspection endpoint once. Neither
+JWT should reach it, even when the JWT check fails.
+
+Run `npm install @udibo/oauth2` with Node.js 22.18 or later. Save the
+example as `tokens.mts` and run `node tokens.mts`. The test issuer handles
+discovery, public keys and introspection in memory.
+
+```ts
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import {
+  CombinedTokenReader,
+  IntrospectionTokenReader,
+  JwksTokenReader,
+} from "@udibo/oauth2/server/resource";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const audience = "https://reports.example";
+const secret = randomUUID();
+const tenant = await createFakeTenant({ issuer });
+await tenant.addUser({ id: "42", username: "ada" });
+await tenant.addClient({ id: "legacy", secret });
+await tenant.addClient({ id: "web", audience, accessTokenFormat: "jwt" });
+await tenant.addClient({
+  id: "other",
+  audience: "https://billing.example",
+  accessTokenFormat: "jwt",
+});
+
+const introspectionEndpoint = issuer + "/api/oauth2/introspect";
+let calls = 0;
+const send: typeof fetch = (input, init) => {
+  const request = new Request(input, init);
+  if (request.url === introspectionEndpoint) calls++;
+  return tenant.fetch(request);
+};
+const reader = new CombinedTokenReader({
+  jwt: new JwksTokenReader({
+    issuer,
+    audience,
+    algorithms: ["ES256"],
+    fetch: send,
+    getClient: (claims) => ({ id: String(claims.client_id) }),
+  }),
+  introspection: new IntrospectionTokenReader({
+    introspectionEndpoint,
+    clientId: "legacy",
+    clientSecret: secret,
+    fetch: send,
+    getClient(data) {
+      assert.equal(data.client_id, "legacy");
+      return { id: "legacy" };
+    },
+  }),
+});
+
+async function check(clientId: string) {
+  const token = await tenant.issueAccessToken({ clientId, userId: "42" });
+  return (await reader.getToken(token))?.client.id;
+}
+
+assert.equal(await check("web"), "web");
+assert.equal(await check("other"), undefined);
+assert.equal(calls, 0);
+assert.equal(await check("legacy"), "legacy");
+assert.equal(calls, 1);
+console.log("Three tokens, one introspection");
+```
+
+Expect `Three tokens, one introspection`. The reader accepts the web token
+for the reports API, rejects the billing token and asks about the legacy
+client's opaque token. The test tenant lets a confidential client
+introspect only its own tokens. In your API, verify which clients and
+resources each active introspection response represents.
+
+The token header helps select a reader. An accepted token still has to
+pass the route's permission checks. See [the Fastify API example](fastify.md)
+for the difference between a wrong audience and insufficient scope.
+
 ## A minimal protected API
 
 With a token reader in hand, construct the Hono resource server and mount its

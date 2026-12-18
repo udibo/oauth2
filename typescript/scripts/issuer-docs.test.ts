@@ -27,6 +27,7 @@ it.each([
   },
   {
     source: "docs/guides/vue.md",
+    heading: "Render two requests together",
     outputs: ["<span>Ada</span> <span>Sign in</span>"],
   },
   {
@@ -37,6 +38,40 @@ it.each([
     source: "docs/guides/react.md",
     heading: "Test the first server render",
     outputs: ["<span>Avery</span>\n<span>Sign in</span>"],
+  },
+  {
+    source: "docs/guides/host-an-authorization-server.md",
+    heading: "Test OIDC discovery and key rotation in Node.js",
+    outputs: ["200 200 2"],
+  },
+  {
+    source: "docs/guides/protect-an-api.md",
+    heading: "Test opaque and JWT access tokens together",
+    outputs: ["Three tokens, one introspection"],
+  },
+  {
+    source: "docs/quickstart.md",
+    heading: "Call an API from a Node.js worker",
+    outputs: ["403 200"],
+  },
+  {
+    source: "docs/guides/passport.md",
+    outputs: ["Missing state refused, reports grant accepted"],
+  },
+  {
+    source: "docs/guides/react.md",
+    heading: "Choose the callback route in React",
+    outputs: ["React received the subject and the return path"],
+  },
+  {
+    source: "docs/guides/vue.md",
+    heading: "Start OpenID Connect sign-in from a Vue page",
+    outputs: ["/auth/login 302 /authorize"],
+  },
+  {
+    source: "docs/guides/adopt-with-your-current-provider.md",
+    heading: "Choose between two OpenID Connect providers",
+    outputs: ["Same subject, two accounts"],
   },
 ])("runs the examples in $source", ({ source, heading, outputs }) => {
   const path = resolve(import.meta.dirname, "..", source);

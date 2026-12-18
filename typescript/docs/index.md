@@ -73,6 +73,8 @@ on the wire.
 
 ## Testing and reference
 
+- [Passport.js OAuth2 callback](guides/passport.md): check state and PKCE
+  with an Express client and a local issuer.
 - [Angular and PKCE](guides/angular.md): check which request state has
   to survive a full-page sign-in redirect.
 - [Vue 3 server rendering](guides/vue.md): render two sessions in

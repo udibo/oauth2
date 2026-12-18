@@ -15,6 +15,9 @@ snippets below show how to replace its development configuration with your
 application's services. `declare const` marks an implementation your app
 supplies.
 
+To test the public metadata first, [check discovery and key rotation in
+Node.js](#test-oidc-discovery-and-key-rotation-in-nodejs).
+
 ## The seams: your entities, your storage
 
 The framework owns the protocol; you own the data. Every server and grant is
@@ -1503,6 +1506,110 @@ to confidential clients, so a request for it that presents no secret is refused
 with `invalid_client`. Clients that discover — including this package's
 `DirectClient` via `discover()` — configure themselves from it, so keep the
 advertised endpoints matching where you actually mounted the routes.
+
+## Test OIDC discovery and key rotation in Node.js
+
+After a signing key change, a client that fetches your public keys still
+needs to find the key that signed its existing token. The signing key
+provider can keep both public keys available while selecting only the
+new key for signing.
+
+This Node.js server exposes just two read-only routes, the OpenID Connect
+discovery document and the JSON Web Key Set (JWKS). It uses the configured
+public issuer even though requests arrive over a loopback listener.
+The test creates two temporary ES256 keys in memory.
+
+With Node.js 22.18 or later, run `npm install @udibo/oauth2`. Save the
+example as `keys.mts` and run `node keys.mts`.
+
+```ts
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import {
+  AuthorizationCodeGrant,
+  AuthorizationServer,
+  generateSigningKey,
+  RotatingSigningKeyProvider,
+} from "@udibo/oauth2/server/authorization";
+import { createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const discovery = "/.well-known/openid-configuration";
+const current = await generateSigningKey();
+const previous = await generateSigningKey();
+const signingKeys = new RotatingSigningKeyProvider({
+  current: [current],
+  previous: [previous],
+});
+const { services } = await createMemoryAuthorizationServer({ issuer });
+const provider = new AuthorizationServer({
+  issuer,
+  services,
+  grants: { authorizationCode: new AuthorizationCodeGrant() },
+  scopesSupported: ["openid"],
+  signingKeys,
+  requireOidc: true,
+});
+
+const server = createServer(async (req, res) => {
+  if (req.url !== discovery && req.url !== "/jwks") {
+    res.writeHead(404).end();
+    return;
+  }
+  if (req.method !== "GET") {
+    res.writeHead(405, { Allow: "GET" }).end();
+    return;
+  }
+  try {
+    const request = new Request(issuer + req.url);
+    const answer = req.url === discovery
+      ? await provider.handleOidcMetadataRequest(request)
+      : await provider.handleJwksRequest(request);
+    const body = await answer.text();
+    res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(body);
+  } catch {
+    res.writeHead(500).end();
+  }
+});
+
+server.listen(0, "127.0.0.1");
+try {
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address === "object");
+  const local = "http://127.0.0.1:" + address.port;
+  const response = await fetch(local + discovery);
+  assert.equal(response.status, 200);
+  const metadata = await response.json();
+  assert.equal(metadata.issuer, issuer);
+  assert.equal(metadata.jwks_uri, issuer + "/jwks");
+  const jwks = await fetch(local + "/jwks");
+  assert.equal(jwks.status, 200);
+  const keys: { kid: string }[] = (await jwks.json()).keys;
+  assert.equal(keys.length, 2);
+  assert(keys.every((key) => !("d" in key)));
+  const ids = new Set(keys.map((key) => key.kid));
+  assert(ids.has(current.kid) && ids.has(previous.kid));
+  assert.equal((await signingKeys.getSigningKey()).kid, current.kid);
+  console.log(response.status, jwks.status, keys.length);
+} finally {
+  server.close();
+}
+```
+
+Expect `200 200 2`. Both public key IDs appear in the JWKS. The signing
+provider selects the current key, and neither published key contains the
+private EC parameter `d`. Remove the previous key from the fixture and the
+key count check fails.
+
+For a planned rotation, keep the old public key available until tokens
+signed with it have expired. Account for how long clients cache your
+JWKS when introducing the new key. Keep the same key set across replicas.
+This check covers key publication and selection. A working provider also
+needs the [authorization and token routes](#mount-the-endpoints) and a login flow.
+[Check the API's token reader](protect-an-api.md#test-opaque-and-jwt-access-tokens-together)
+before switching a client to JWT access tokens.
 
 ## Turning on OIDC issuance
 

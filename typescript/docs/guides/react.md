@@ -91,6 +91,113 @@ callback, and again before `onNavigate` receives it. `DirectClient.login`
 stores the value as given, so a `HonoBff` in front applies only its own
 `maxReturnToLength` and `defaultReturnTo`.
 
+## Choose the callback route in React
+
+The component that finishes sign-in depends on who started it.
+
+| Client | Start sign-in | Registered callback |
+| --- | --- | --- |
+| `BffClient` | Navigate to the backend login route, usually `/auth/login` | Let the backend serve `/auth/callback`. Load the resulting session in React. |
+| Browser `DirectClient` | Navigate to the authorization URL returned by `login()` | Mount `OAuth2Callback` under `OAuth2Provider` on the registered route. |
+
+Keep the callback reachable before sign-in completes. A route guard on
+that page can start another redirect before the first exchange finishes.
+The account page you want after sign-in goes in `returnTo`. Keep it on
+the application origin.
+
+Test the browser client with Node.js 24.15+ on the 24.x line or Node.js 26.
+Run `npm install @udibo/oauth2 react@19 react-dom@19 jsdom@30`, save
+this program as `callback.mts` and run `node callback.mts`. A local test
+issuer supplies an authorization response. [React's act helper](https://react.dev/reference/react/act)
+flushes the component updates in a simulated document.
+
+```ts
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+import { act, createElement } from "react";
+import {
+  DirectClient,
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+} from "@udibo/oauth2/client";
+import { OAuth2Callback, OAuth2Provider, useOAuth2 } from "@udibo/oauth2/react";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const callback = "https://app.example/callback";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "spa", redirectUris: [callback] });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
+const client = new DirectClient({
+  issuer,
+  clientId: "spa",
+  redirectUri: callback,
+  authRequestStorage: new MemoryAuthRequestStorage(),
+  refreshTokenStorage: new MemoryRefreshTokenStorage(),
+  fetch: (input, init) => tenant.fetch(new Request(input, init)),
+});
+const login = await client.login({ scope: "openid", returnTo: "/reports" });
+const target = new URL(login.url);
+assert.equal(target.origin, issuer);
+assert.equal(target.searchParams.get("redirect_uri"), callback);
+const redirect = await tenant.fetch(new Request(target));
+const location = redirect.headers.get("Location");
+assert.ok(location);
+
+const dom = new JSDOM('<div id="root"></div>', { url: location });
+Object.assign(globalThis, {
+  window: dom.window,
+  document: dom.window.document,
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
+const { createRoot } = await import("react-dom/client");
+const container = document.getElementById("root")!;
+const root = createRoot(container);
+const navigation = Promise.withResolvers<string>();
+
+function Page() {
+  const { user } = useOAuth2();
+  return createElement("main", null,
+    createElement(OAuth2Callback, {
+      onNavigate: navigation.resolve,
+      fallback: (error) => {
+        navigation.reject(error);
+        return "Sign-in failed";
+      },
+    }),
+    createElement("span", null, typeof user?.sub === "string" ? user.sub : "Loading"),
+  );
+}
+
+try {
+  await act(async () => {
+    root.render(createElement(OAuth2Provider, { client, children: createElement(Page) }));
+  });
+  await act(async () => {
+    assert.equal(await navigation.promise, "/reports");
+  });
+  assert.equal(container.textContent, "42");
+  console.log("React received the subject and the return path");
+} finally {
+  await act(async () => root.unmount());
+  dom.window.close();
+}
+```
+
+Expect `React received the subject and the return path`. The component
+finds subject `42` through `useOAuth2()`. The navigation hook receives
+`/reports`. In the app, have your router replace the callback URL with
+that path so the code leaves the address bar.
+
+This process keeps the same client for both steps. A real browser reloads
+the app after a redirect. Persist the pending request for that tab across
+the reload. If a callback fails, check the registered redirect first,
+then check [which client owns the pending request](angular.md#test-a-new-injector-after-the-redirect).
+If the callback succeeds but the page stays signed out, check that the
+callback and the page use the same provider. With a backend, check the
+session request after the browser returns.
+
 ## Show or hide by permission
 
 `useAuthorization()` returns the signed-in user's roles, permissions and active

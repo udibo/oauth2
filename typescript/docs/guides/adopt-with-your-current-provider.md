@@ -164,6 +164,91 @@ differences the example met; compare each with your inventory:
   explicit `endpoints`, set `endpoints.jwks` and `expectedIssuer`. Check a
   token that reached you any other way with `client.verifyIdToken`.
 
+## Choose between two OpenID Connect providers
+
+For two providers, register one callback path per issuer and look up
+the configuration by a fixed name. Route a callback only to the client
+that started its sign-in. Use the issuer and subject together as the
+[account identifier](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability).
+
+With Node.js 22.18 or later, run `npm install @udibo/oauth2`,
+save the program as `providers.mts` and run `node providers.mts`.
+Both in-memory issuers use the same subject value.
+
+```ts
+import assert from "node:assert/strict";
+import {
+  DirectClient,
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+} from "@udibo/oauth2/client";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const app = "https://app.example";
+const providers = new Map([
+  ["work", "https://work.example"],
+  ["community", "https://community.example"],
+]);
+
+function registration(name: string) {
+  const issuer = providers.get(name);
+  if (!issuer) throw new Error("Unknown provider");
+  return { issuer, redirectUri: app + "/callback/" + name, clientId: name };
+}
+
+async function login(name: string) {
+  const config = registration(name);
+  const tenant = await createFakeTenant({ issuer: config.issuer });
+  await tenant.addClient({ id: config.clientId, redirectUris: [config.redirectUri] });
+  await tenant.addUser({ id: "42", username: "ada" });
+  tenant.signInAs("42");
+
+  const client = new DirectClient({
+    ...config,
+    authRequestStorage: new MemoryAuthRequestStorage(),
+    refreshTokenStorage: new MemoryRefreshTokenStorage(),
+    fetch: (input, init) => tenant.fetch(new Request(input, init)),
+  });
+  const start = await client.login({ scope: "openid" });
+  const target = new URL(start.url);
+  assert.equal(target.origin, config.issuer);
+  assert.equal(target.searchParams.get("redirect_uri"), config.redirectUri);
+  const response = await tenant.fetch(new Request(target));
+  const location = response.headers.get("location");
+  assert.ok(location);
+  const callback = new URL(location);
+  assert.equal(callback.origin + callback.pathname, config.redirectUri);
+
+  const result = await client.handleAuthorizationCallback(callback.searchParams);
+  assert.ok(result.tokens.idToken);
+  const user = await client.getUser();
+  assert.ok(user?.sub);
+  return [config.issuer, user.sub] as const;
+}
+
+assert.throws(() => registration("other"), /Unknown provider/);
+const work = await login("work");
+const community = await login("community");
+assert.equal(work[1], community[1]);
+assert.notDeepEqual(work, community);
+console.log("Same subject, two accounts");
+```
+
+Expect `Same subject, two accounts`. The two clients send different
+callback URLs. They verify their ID tokens against different issuers.
+Using the subject by itself would join unrelated accounts.
+
+For a React app with a Spring backend, the frontend can send a fixed
+provider name to the backend. Have one side own the callback and keep
+the pending request bound to that browser. Keep the issuer configuration
+on that side. Reject unknown names before discovery. Never accept an issuer
+URL from the callback to choose a client.
+
+The test uses fresh stores for two separate sign-ins. When callbacks can
+reach a different server process, use shared storage for pending requests.
+[Choose the React callback route](react.md#choose-the-callback-route-in-react)
+before changing the registered URLs.
+
 ## An authorization server built on another library
 
 When your app is its own authorization server, built on a library such as
