@@ -39,6 +39,9 @@
 - [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions and protected routes
 - [Use Udibo's identity service](docs/guides/use-udibo.md): point the same code at a Udibo tenant
 - [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service
+- [Run an OAuth2 server in FastAPI](docs/guides/fastapi.md): test discovery at the issuer root and a token request on a mounted ASGI app
+- [Add an OAuth2 server endpoint to Django](docs/guides/django.md): check the token route and a CSRF-protected form in one URLconf
+- [Mount an OAuth2 server in Flask](docs/guides/flask.md): register a blueprint, request a token and revoke it with the Flask test client
 - [Add login over your database](docs/guides/add-login.md): sign-up, sign-in, verification and reset
 - [Add MFA](docs/guides/add-mfa.md): TOTP and recovery codes
 - [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in

@@ -23,6 +23,50 @@ contract kit), for example `pip install "udibo-oauth2[fastapi]"`. Each
 release lists what it contains in the
 [changelog](https://github.com/udibo/oauth2/blob/main/python/CHANGELOG.md).
 
+## Try a Python OAuth2 server in 20 lines
+
+Save this as `issuer.py` and run `python issuer.py`. It checks the metadata
+that a client reads to find the token endpoint. The in-memory authorization
+server handles the request directly, so the check needs no listener,
+account or network access.
+
+```python
+import asyncio
+import json
+
+from udibo.oauth2.http import Request
+from udibo.oauth2.testing import create_memory_authorization_server
+
+
+async def main() -> None:
+    issuer = "https://issuer.example"
+    oauth = await create_memory_authorization_server(issuer=issuer)
+    url = issuer + "/.well-known/oauth-authorization-server"
+    response = await oauth.server.handle_metadata_request(Request(method="GET", url=url))
+    assert response.status == 200
+    metadata = json.loads(response.body)
+    assert metadata["issuer"] == issuer
+    assert metadata["token_endpoint"] == issuer + "/oauth2/token"
+    print(metadata["token_endpoint"])
+
+
+asyncio.run(main())
+```
+
+Expect `https://issuer.example/oauth2/token`. The test fixture advertises a
+URL. Your application must also serve that route. Choose the example that
+checks what a client will see in your framework.
+
+| What to check | Guide |
+| --- | --- |
+| Discovery and token requests on a mounted ASGI app | [FastAPI](https://github.com/udibo/oauth2/blob/main/python/docs/guides/fastapi.md) |
+| A token view alongside CSRF-protected forms | [Django](https://github.com/udibo/oauth2/blob/main/python/docs/guides/django.md) |
+| Introspection before and after revocation | [Flask](https://github.com/udibo/oauth2/blob/main/python/docs/guides/flask.md) |
+
+To run an OpenID Connect provider in Python, configure signing keys for
+ID tokens and choose persistent storage. See
+[Host an authorization server](https://github.com/udibo/oauth2/blob/main/python/docs/guides/host-an-authorization-server.md).
+
 ## Protect an API
 
 A resource server checks the access token on each request. Verify JWT access
