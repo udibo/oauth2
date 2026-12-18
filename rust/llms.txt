@@ -35,6 +35,7 @@
 - [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions, protected routes and a proxy
 - [Use Udibo's identity service](docs/guides/use-udibo.md): connect to a Udibo tenant
 - [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own app
+- [Mount an OAuth2 server in Axum](docs/guides/axum.md): check a custom token route against discovery
 - [Add login](docs/guides/add-login.md): sign-up, sign-in, verification and reset over your database
 - [Add MFA](docs/guides/add-mfa.md): TOTP and recovery codes
 - [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in

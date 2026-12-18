@@ -32,6 +32,55 @@ a minor release may change the API before 1.0.
 [Quick start](docs/quickstart.md) · [Documentation index](docs/index.md) ·
 [Examples](#examples) · [TypeScript to Rust map](EXPORTS.md)
 
+## Test a Rust OAuth2 server in 20 lines
+
+A Rust OpenID Connect provider needs an issuer URL and signing keys.
+Check the metadata before mounting any routes. Start a binary project
+with `cargo new issuer-check`, enter its directory and replace the
+dependencies section of `Cargo.toml`.
+
+```toml
+[dependencies]
+udibo-oauth2 = { version = "0.6", features = ["authorization"] }
+udibo-oauth2-testing = { version = "0.6", features = ["tenant"] }
+```
+
+Save this as `src/main.rs` and run `cargo run`.
+
+```rust
+use std::sync::Arc;
+use udibo_oauth2::authorization::signing_keys::{SigningKey, StaticSigningKeyProvider};
+use udibo_oauth2::models::SigningAlgorithm;
+use udibo_oauth2_testing::server::MemoryAuthorizationServer;
+use udibo_oauth2_testing::tenant::FakeTenantTypes;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let key = SigningKey::generate(SigningAlgorithm::Es256)?;
+    let keys = Arc::new(StaticSigningKeyProvider::new([key])?);
+    let fixture = MemoryAuthorizationServer::<FakeTenantTypes>::builder()
+        .issuer("https://issuer.example")
+        .configure(move |server| server.signing_keys(keys).require_oidc())
+        .build()?;
+    let metadata = fixture.server().metadata(fixture.context())?;
+    assert_eq!(metadata.issuer, "https://issuer.example");
+    assert_eq!(metadata.token_endpoint.as_deref(), Some("https://issuer.example/token"));
+    assert_eq!(metadata.jwks_uri.as_deref(), Some("https://issuer.example/jwks"));
+    println!("Verified issuer {}", metadata.issuer);
+    Ok(())
+}
+```
+
+Expect `Verified issuer https://issuer.example`. This checks the URLs
+the server advertises. It opens no socket and prints no key material.
+`FakeTenantTypes` supplies test client and user types. Keep the generated
+key and in-memory stores for tests. A deployed issuer needs persistent
+storage and a plan for rotating keys.
+
+For an HTTP check, [mount the server in Axum](docs/guides/axum.md)
+and compare the token URL with the route clients reach. For sign-in,
+[configure the authorization endpoint](docs/guides/host-an-authorization-server.md)
+or [compare who hosts and maintains the issuer](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+
 ## Protect an API
 
 This axum route accepts JWT access tokens from your issuer and requires the
@@ -85,10 +134,10 @@ let app = Router::new()
 
 ```toml
 # A server
-udibo-oauth2 = { version = "0.1", features = ["authorization", "resource"] }
+udibo-oauth2 = { version = "0.6", features = ["authorization", "resource"] }
 
 # A resource server on Cloudflare Workers
-udibo-oauth2 = { version = "0.1", default-features = false, features = ["rust-crypto", "resource"] }
+udibo-oauth2 = { version = "0.6", default-features = false, features = ["rust-crypto", "resource"] }
 ```
 
 ## Standards
