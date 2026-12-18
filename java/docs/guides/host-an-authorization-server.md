@@ -210,7 +210,9 @@ public final class OAuth2Endpoints {
 
 With Spring Boot, declare the `AuthorizationServer` and `UserAuthenticator`
 (and, if you have one, `ConsentHandler`) as beans; the starter registers the
-servlet at the same paths.
+servlet at the same paths. Run the [Spring Boot registration check](spring-boot.md)
+to verify the mapping. In a servlet container without the starter, use the
+[Jakarta Servlet routing check](jakarta-servlet.md).
 
 The client credentials, device authorization (RFC 8628), password and token
 exchange (RFC 8693) grants turn on the same way, each with its own builder.

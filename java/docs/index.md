@@ -3,7 +3,8 @@
 Guides for the Java artifacts. Every Java code block in them compiles in CI
 (`./gradlew :docs:test` from `java/`), so they stay in step with the code.
 [`EXPORTS.md`](../EXPORTS.md) names the Java type for each concept the
-TypeScript and Rust guides use.
+TypeScript and Rust guides use. The docs test also runs the issuer checks
+in the package overview and the two framework guides.
 
 New here? The [quick start](quickstart.md) runs sign-in, a BFF and a
 protected API on your machine in a few minutes.
@@ -13,6 +14,8 @@ protected API on your machine in a few minutes.
 | Accept access tokens in an API                      | [Protect an API](guides/protect-an-api.md)                        |
 | Sign users in to a browser app, tokens on the server | [Sign users in with a backend-for-frontend](guides/add-sign-in.md) |
 | Issue tokens from your own app                      | [Host an authorization server](guides/host-an-authorization-server.md) |
+| Check the automatic servlet registration | [Spring Boot OAuth2 server](guides/spring-boot.md) |
+| Test routing with an explicit servlet mapping | [Jakarta Servlet OAuth2 server](guides/jakarta-servlet.md) |
 | Let users sign up and sign in with a password       | [Add login over your database](guides/add-login.md)               |
 | Add a second factor                                 | [Add MFA](guides/add-mfa.md)                                      |
 | Sign in with passkeys                               | [Add passkeys](guides/add-passkeys.md)                            |

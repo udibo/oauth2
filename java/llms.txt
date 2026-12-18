@@ -43,6 +43,8 @@
 - [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions and protected routes
 - [Use Udibo's identity service](docs/guides/use-udibo.md): point the same code at a Udibo tenant
 - [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service
+- [Spring Boot OAuth2 server](docs/guides/spring-boot.md): check the starter's servlet registration on a local server
+- [Jakarta Servlet OAuth2 server](docs/guides/jakarta-servlet.md): test prefix dispatch and a method check with embedded Tomcat
 - [Add login over your database](docs/guides/add-login.md): sign-up, sign-in, verification and reset
 - [Add MFA](docs/guides/add-mfa.md): TOTP and recovery codes
 - [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in
