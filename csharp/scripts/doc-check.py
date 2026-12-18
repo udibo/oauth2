@@ -16,13 +16,15 @@ classes = []
 calls = []
 
 
-def emit(origin, code, run=False):
+def emit(origin, code, run=False, supporting=""):
     if not code.strip():
         raise ValueError(f"Empty example in {origin}")
     name = f"Sample{len(classes)}"
     if run:
         calls.append(f"await {name}.RunAsync();")
         code = "internal static async Task RunAsync() {\nawait Task.CompletedTask;\n" + code + "\n}"
+        if supporting:
+            code += "\n" + supporting
     classes.append(f'internal static class {name} {{\n#line 1 "{origin}"\n{code}\n#line default\n}}')
 
 
@@ -34,7 +36,18 @@ def emit_markdown(path, required=False):
     if required and not blocks:
         raise ValueError(f"Missing C# example in {path}")
     for number, code in enumerate(blocks, 1):
-        emit(f"{path.relative_to(root.parent)}-{number}", code, True)
+        origin = f"{path.relative_to(root.parent)}-{number}"
+        # A complete Program.cs can declare types after its top-level statements.
+        # Keep them in the sample class, outside RunAsync, so examples stay isolated.
+        marker = "// Supporting types"
+        body, split, supporting = code.partition(f"\n{marker}\n")
+        if marker in code:
+            if code.count(marker) != 1 or not split or not supporting.strip():
+                raise ValueError(f"Invalid supporting types in {origin}")
+            # Only remove leading imports already supplied by the consumer.
+            while body.partition("\n")[0] in preamble.splitlines():
+                body = body.partition("\n")[2]
+        emit(origin, body, True, supporting)
 
 
 for folder in (root / "docs", root.parent / "docs", root / "skills"):

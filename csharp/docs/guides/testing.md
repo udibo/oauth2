@@ -6,12 +6,18 @@ and a user, and give the resource server the issuer's `Tokens` store. This
 lets you check scopes and expiry with the same credential the client received.
 Advance the clock instead of sleeping.
 
+To test a signed access token through ASP.NET Core,
+[compare wrong audience and missing scope](protect-an-api.md#test-jwt-audience-and-scope-in-aspnet-core).
+The first fails during authentication. The second reaches the route policy.
+
 For sign-in, pass the result of `CreateHttpClient()` to the direct client's
 `TrustedHttpClient` option and dispose it after the test. Call `LoginAsync`,
 pass the returned URL to the issuer's `AuthorizeAsync`, then pass the redirect
 location to `HandleAuthorizationCallbackAsync`. The transport refuses requests
 outside the issuer's origin. Only the explicit browser step approves consent.
 See the [in-process example](../../tests/LocalIssuer.cs).
+For a real browser redirect, [run the development provider](run-a-local-identity-provider.md)
+and register the exact loopback callback.
 
 For a browser backend, create `BffTestSessions` with the application's
 `BffOptions`. Use `CreateAuthenticatedAsync` to issue a bearer credential
