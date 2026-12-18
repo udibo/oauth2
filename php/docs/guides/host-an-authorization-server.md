@@ -42,15 +42,25 @@ to a parent domain you control and keep the registered path fixed.
 
 ## Exercise the machine grant
 
-This fixture registers a confidential reporting service and sends a
-request through the server with a single scope. The transport stays
-in process. Keep production client credentials in secret storage.
+Use the [OAuth 2.0 client credentials grant](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4)
+for service-to-service authentication in PHP when a confidential worker
+acts on its own behalf. `DirectClient::getClientCredentialsToken` needs
+a client ID, a client credential and a token endpoint. Pass `null` for
+the pending browser requests and redirect URI.
+
+This in-process issuer supports `reports:read`. Test a request for that
+scope and another for `reports:write`, which the issuer does not support.
+In an empty directory with 64-bit PHP 8.4 and Composer, run
+`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+Save the code as `service.php` and run
+`php -d zend.assertions=1 service.php`.
 
 ```php
 <?php
+require_once 'vendor/autoload.php';
+
 use Udibo\OAuth2\Client\{ClientHttp, DirectClient};
-use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
-use Udibo\OAuth2\{ClientRegistration, GrantType, Scope, Secret};
+use Udibo\OAuth2\{ClientRegistration, ErrorCode, GrantType, OAuth2Error, Scope, Secret};
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Udibo\OAuth2\Testing\{ManualClock, MemoryAuthorizationServer};
 
@@ -65,9 +75,27 @@ $issuer = new MemoryAuthorizationServer(
 );
 $client = new DirectClient(
     new ClientHttp($issuer->transport, $factory, $factory),
-    $clock, new MemoryAuthRequestStorage($clock),
-    $issuer->transport->issuer, 'reports', 'https://app.example/callback', $secret,
+    $clock, null,
+    $issuer->transport->issuer, 'reports', null, $secret,
 );
 $tokens = $client->getClientCredentialsToken(new Scope('reports:read'));
 assert($tokens->scope === 'reports:read');
+
+try {
+    $client->getClientCredentialsToken(new Scope('reports:write'));
+    throw new LogicException('Unexpected write grant');
+} catch (OAuth2Error $error) {
+    assert($error->upstream && $error->error === ErrorCode::InvalidScope);
+}
+echo "Read granted. Write refused.\n";
 ```
+
+Expect `Read granted. Write refused.` The second call must return
+`invalid_scope`. This checks the issuer's scope vocabulary. If your
+issuer also supports write, enforce the narrower grant for this worker
+and test that policy separately.
+
+The fixture generates a temporary credential. For a deployed service,
+load the credential from secret storage and [require the right scope
+at the API](protect-an-api.md). Use [authorization code with PKCE](add-sign-in.md)
+for browser sign-in.

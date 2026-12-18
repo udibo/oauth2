@@ -157,6 +157,77 @@ Run a check in your framework before pointing another application at the server.
   needs a CSRF token.
 - [Flask](flask.md) issues and revokes a token on the same blueprint.
 
+## Test client credentials in Python
+
+Use the [client credentials grant](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4)
+for service-to-service authentication when a worker acts on its own
+behalf. A reporting job might need to read organizations. It should
+receive no permission to change them. Register a confidential client
+for that job and restrict its allowed scopes at the issuer.
+
+Test both decisions before connecting a live worker. This example uses
+`DirectClient.get_client_credentials_token` with an
+[in-process tenant](testing.md#test-an-app-that-signs-in-with-udibo).
+The fixture recognizes both scopes but only grants read to this client.
+
+Install `python -m pip install "udibo-oauth2[testing]==0.3.0"` in a
+Python 3.11+ environment. Save this as `service.py` and run
+`python service.py`.
+
+```python
+import asyncio
+from secrets import token_urlsafe
+
+from udibo.oauth2 import OAuth2Error
+from udibo.oauth2.client import DirectClient
+from udibo.oauth2.testing import FakeTenantClient, create_fake_tenant
+
+
+async def main() -> None:
+    tenant = await create_fake_tenant(issuer="https://issuer.example")
+    secret = token_urlsafe(32)
+    read = "identity:organizations:read"
+    write = "identity:organizations:write"
+    await tenant.add_client(
+        FakeTenantClient(
+            id="reports",
+            secret=secret,
+            grants=("client_credentials",),
+            scopes=(read,),
+        )
+    )
+
+    async with DirectClient(
+        issuer=tenant.issuer,
+        client_id="reports",
+        client_secret=secret,
+        transport=tenant.transport,
+    ) as worker:
+        token = await worker.get_client_credentials_token(scope=read)
+        assert token.scope == read
+        try:
+            await worker.get_client_credentials_token(scope=write)
+        except OAuth2Error as error:
+            assert error.is_upstream and error.code == "invalid_scope"
+        else:
+            raise AssertionError("Unexpected write grant")
+    print("Read granted. Write refused.")
+
+
+asyncio.run(main())
+```
+
+Expect `Read granted. Write refused.` The second request has valid
+credentials but asks for an unapproved scope. The test requires
+`invalid_scope`. An authentication error or network failure also fails
+the test.
+
+The temporary secret exists only in this process. Load a deployed
+worker's credential from secret storage. The [API](protect-an-api.md)
+still needs to validate the token and require the scope for each route.
+For a task that acts on behalf of a signed-in user, start with
+[browser sign-in](add-sign-in.md).
+
 ## Turn on OpenID Connect
 
 Give the server signing keys and it issues ID tokens, serves UserInfo and
