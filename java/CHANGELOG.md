@@ -7,6 +7,12 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.2.1](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.2.1) (2026-12-18)
+
+### Bug fixes
+
+- bind sign-in codes to the account they were issued for (#1542) (b1dc08c6)
+
 ## [0.2.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.2.0) (2026-12-12)
 
 ### Features

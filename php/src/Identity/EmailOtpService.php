@@ -11,6 +11,8 @@ use Psr\Clock\ClockInterface;
 /** Mailbox and purpose-bound codes with atomic attempt counting. */
 final readonly class EmailOtpService
 {
+    /** UUIDv4 ids cannot equal the nil UUID used to equalize a missing-record attempt. */
+    private const string DUMMY_ATTEMPT_ID = '00000000-0000-0000-0000-000000000000';
     private \Random\Randomizer $random;
     /** Use a shared store and limiter in multi-worker applications. */
     public function __construct(private OtpStoreInterface $store, private ClockInterface $clock, private int $digits = 6, private int $ttlMs = 600000, private int $maxAttempts = 5, private ?RateLimiterInterface $rateLimiter = null, private ProtectionMode $protectionMode = ProtectionMode::Enforce, \Random\CryptoSafeEngine $engine = new \Random\Engine\Secure(), private ?\Psr\Log\LoggerInterface $logger = null)
@@ -32,8 +34,9 @@ final readonly class EmailOtpService
     /**
      * Issue a code. A throwing callback can invalidate its own delivery by ID.
      * @param \Closure(Secret,\DateTimeImmutable,string):void $onDeliver
+     * @param ?string $subject Immutable account ID, or null for a purpose-generic code.
      */
-    public function request(string $email, string $purpose, \Closure $onDeliver): RequestedOtp
+    public function request(string $email, string $purpose, \Closure $onDeliver, ?string $subject = null): RequestedOtp
     {
         $email = Text::emailKey($email);
         if ($this->rateLimiter !== null) {
@@ -67,7 +70,7 @@ final readonly class EmailOtpService
         }
         $expires = Database::instant(Database::ms($now) + $this->ttlMs);
         $id = OpaqueCredential::generate($this->random)->expose();
-        $this->store->create(new OtpRecord($id, $email, $purpose, self::digest($email, $purpose, $code), $expires, 0, $this->maxAttempts, $now));
+        $this->store->create(new OtpRecord($id, $email, $purpose, self::digest($email, $purpose, $code), $expires, 0, $this->maxAttempts, $now, $subject));
         $onDeliver(new Secret($code), $expires, $id);
         return new RequestedOtp($id, $expires);
     }
@@ -81,14 +84,15 @@ final readonly class EmailOtpService
     {
         $this->store->invalidateById($id);
     }
-    /** Charge an attempt before comparing digits and claim the record atomically. */
-    public function verify(string $email, string $purpose, #[\SensitiveParameter] Secret $code): VerifyOtpResult
+    /** Refuse a code issued for another subject, charge an attempt before comparing digits, and claim the record atomically. */
+    public function verify(string $email, string $purpose, #[\SensitiveParameter] Secret $code, ?string $subject = null): VerifyOtpResult
     {
         $email = Text::emailKey($email);
         $digits = Text::withoutWhitespace($code->expose());
         $hash = self::digest($email, $purpose, $digits);
         $record = $this->store->findActive($email, $purpose);
-        if ($record === null) {
+        if ($record === null || $record->subject !== $subject) {
+            $this->store->recordAttempt(self::DUMMY_ATTEMPT_ID);
             $hash->matches($hash->expose());
             return VerifyOtpResult::Invalid;
         }

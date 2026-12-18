@@ -28,6 +28,8 @@ final readonly class OtpRecord
         public int $maxAttempts,
         /** Issuance time used to order overlapping deliveries. */
         public \DateTimeImmutable $createdAt,
+        /** Immutable account identifier this code was issued for, when account-bound. */
+        public ?string $subject = null,
     ) {
         if ($id === '' || $codeHash->expose() === '' || $maxAttempts < 1 || $attempts < 0) {
             throw new \InvalidArgumentException('Invalid one-time code record');
@@ -37,6 +39,6 @@ final readonly class OtpRecord
     /** @internal Return a detached snapshot. */
     public function withAttempts(int $attempts): self
     {
-        return new self($this->id, $this->email, $this->purpose, $this->codeHash, $this->expiresAt, $attempts, $this->maxAttempts, $this->createdAt);
+        return new self($this->id, $this->email, $this->purpose, $this->codeHash, $this->expiresAt, $attempts, $this->maxAttempts, $this->createdAt, $this->subject);
     }
 }

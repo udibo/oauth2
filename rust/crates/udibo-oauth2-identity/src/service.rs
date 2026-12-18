@@ -1824,7 +1824,8 @@ impl<S: IdentityUserStore> IdentityService<S> {
                     to: &to,
                     subject: &id,
                 };
-                otp.request(&to, TokenPurpose::SIGN_IN, &sender).await?;
+                otp.request_for_subject(&to, TokenPurpose::SIGN_IN, Some(&id), &sender)
+                    .await?;
                 self.emit(IdentityEvent::SigninCodeRequested {
                     email: normalized.clone(),
                     user_id: Some(id.clone()),
@@ -1875,10 +1876,12 @@ impl<S: IdentityUserStore> IdentityService<S> {
             Some(user) => self.code_address(user).await,
             None => None,
         };
+        let subject = user.as_ref().map(user_id);
         let result = otp
-            .verify(
+            .verify_for_subject(
                 code_address.as_deref().unwrap_or(&email),
                 TokenPurpose::SIGN_IN,
+                subject.as_deref(),
                 code,
             )
             .await?;

@@ -32,6 +32,8 @@ public final class EmailOtpService {
   public static final int DEFAULT_MAX_ATTEMPTS = 5;
 
   private static final SecureRandom RANDOM = new SecureRandom();
+  // UUIDv4 always has version and variant bits, so the nil UUID cannot identify a real code.
+  private static final String DUMMY_ATTEMPT_ID = "00000000-0000-0000-0000-000000000000";
 
   private final OtpStore store;
   private final int digits;
@@ -89,6 +91,22 @@ public final class EmailOtpService {
    * @throws Exception when the store or the delivery fails
    */
   public RequestedOtp request(String email, String purpose, OtpDelivery delivery) throws Exception {
+    return request(email, purpose, null, delivery);
+  }
+
+  /**
+   * Mints a code bound to an immutable account subject.
+   *
+   * @param email the address
+   * @param purpose what the code authorizes
+   * @param subject the account id, or null for a purpose-generic code
+   * @param delivery sends the raw code
+   * @return when the code expires and its record id
+   * @throws Exception when the store or delivery fails
+   */
+  public RequestedOtp request(
+      String email, String purpose, @Nullable String subject, OtpDelivery delivery)
+      throws Exception {
     Objects.requireNonNull(purpose, "purpose");
     Objects.requireNonNull(delivery, "delivery");
     String folded = Identifiers.foldEmail(email);
@@ -108,7 +126,8 @@ public final class EmailOtpService {
             expiresAt,
             0,
             maxAttempts,
-            now));
+            now,
+            subject));
     delivery.deliver(Secret.of(code), expiresAt, id);
     return new RequestedOtp(expiresAt, id);
   }
@@ -138,10 +157,12 @@ public final class EmailOtpService {
   }
 
   /**
-   * Checks a submitted code against the active record for {@code (email, purpose)}. The attempt is
-   * reserved through the store's atomic count before the compare, so at most {@code maxAttempts}
-   * guesses ever reach it. Spending the budget ends the code; success consumes it and, through
-   * {@link OtpStore#consume}, retires any older code for the pair.
+   * Checks a submitted code against the active record for {@code (email, purpose)}. A missing
+   * record reserves an attempt on a sentinel unknown id, equalizing persistence work without
+   * touching a real budget. A live attempt is reserved through the store's atomic count before the
+   * compare, so at most {@code maxAttempts} guesses ever reach it. Spending the budget ends the
+   * code; success consumes it and, through {@link OtpStore#consume}, retires any older code for the
+   * pair.
    *
    * @param email the address; any casing matches
    * @param purpose the purpose the code was issued for
@@ -150,11 +171,27 @@ public final class EmailOtpService {
    * @throws Exception when the store fails
    */
   public VerifyOtpResult verify(String email, String purpose, Secret code) throws Exception {
+    return verify(email, purpose, null, code);
+  }
+
+  /**
+   * Checks a code only for the immutable account subject selected by the caller.
+   *
+   * @param email the address
+   * @param purpose the purpose
+   * @param subject the expected account id, or null for a purpose-generic code
+   * @param code the submitted code
+   * @return the outcome
+   * @throws Exception when the store fails
+   */
+  public VerifyOtpResult verify(String email, String purpose, @Nullable String subject, Secret code)
+      throws Exception {
     Objects.requireNonNull(purpose, "purpose");
     String folded = Identifiers.foldEmail(email);
     String submitted = hash(folded, purpose, stripWhitespace(code.expose()));
     Optional<OtpRecord> found = store.findActive(folded, purpose);
-    if (found.isEmpty()) {
+    if (found.isEmpty() || !Objects.equals(found.get().subject(), subject)) {
+      store.recordAttempt(DUMMY_ATTEMPT_ID);
       Crypto.timingSafeEqual(submitted, submitted);
       return VerifyOtpResult.INVALID;
     }

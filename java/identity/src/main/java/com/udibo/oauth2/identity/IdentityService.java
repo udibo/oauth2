@@ -789,6 +789,7 @@ public final class IdentityService<U extends IdentityUser> {
                   codes.request(
                       to,
                       TokenPurpose.SIGN_IN,
+                      found.id(),
                       (code, expiresAt, codeId) ->
                           deliverCode(codes, to, code, found.id(), expiresAt, codeId));
                   emit(new IdentityEvent.SignInCodeRequested(normalized, found.id()));
@@ -822,7 +823,11 @@ public final class IdentityService<U extends IdentityUser> {
     Optional<U> user = users.findByEmail(normalized);
     String codeAddress = user.isPresent() ? codeAddress(user.get()) : null;
     VerifyOtpResult result =
-        codes.verify(codeAddress != null ? codeAddress : normalized, TokenPurpose.SIGN_IN, code);
+        codes.verify(
+            codeAddress != null ? codeAddress : normalized,
+            TokenPurpose.SIGN_IN,
+            user.map(IdentityUser::id).orElse(null),
+            code);
     if (user.isEmpty() || codeAddress == null) {
       holdToFloor(
           startedAt,

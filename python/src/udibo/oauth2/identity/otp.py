@@ -50,6 +50,9 @@ DEFAULT_OTP_MAX_ATTEMPTS: Final = 5
 """How many checks an :class:`EmailOtpService` code allows."""
 
 _MAX_DIGITS: Final = 64
+# uuid4 always carries version and variant bits, so the nil UUID is reserved
+# for equalizing a missing-record attempt without touching a real code.
+_DUMMY_ATTEMPT_ID: Final = "00000000-0000-0000-0000-000000000000"
 _MISSING_STORE: Final = (
     "EmailOtpService requires store. Pass an OtpStore every instance shares, or "
     "MemoryOtpStore for a single process, tests and local development."
@@ -91,6 +94,11 @@ class OtpRecord:
     """Attempt budget; a wrong code on the attempt that reaches it invalidates the code."""
     created_at: datetime
     """Created."""
+    subject: str | None = None
+    """Account id the code was issued for, when account-bound.
+
+    Stores persist it: a code verifies only for the subject it was issued with.
+    """
 
 
 class OtpStore(Protocol):
@@ -115,7 +123,12 @@ class OtpStore(Protocol):
         ...
 
     async def record_attempt(self, code_id: str, /) -> int:
-        """Count one guess on the code, in one step; return the count, or 0 for an unknown id."""
+        """Count one guess on the code, in one step; return the count, or 0 if unknown.
+
+        Unknown ids must take the same atomic persistence path, not an
+        in-process pre-check, because verification uses one to equalize
+        missing-record and live-record failures.
+        """
         ...
 
     async def consume(self, code_id: str, /) -> bool:
@@ -343,7 +356,14 @@ class EmailOtpService:
         self._enforce = ProtectionMode(protection_mode) is ProtectionMode.ENFORCE
         self._clock = clock
 
-    async def request(self, *, email: str, purpose: str, on_deliver: OtpDeliver) -> RequestedOtp:
+    async def request(
+        self,
+        *,
+        email: str,
+        purpose: str,
+        on_deliver: OtpDeliver,
+        subject: str | None = None,
+    ) -> RequestedOtp:
         """Retire the pair's codes, store a new one and hand it to ``on_deliver``.
 
         The email is folded, so its casing need not match later. A refused
@@ -378,6 +398,7 @@ class EmailOtpService:
                 attempts=0,
                 max_attempts=self._max_attempts,
                 created_at=now,
+                subject=subject,
             )
         )
         delivered = on_deliver(Secret(code), expires_at, code_id)
@@ -398,21 +419,30 @@ class EmailOtpService:
         """Retire the one code ``code_id``, such as one whose send failed."""
         await self._store.invalidate_by_id(code_id)
 
-    async def verify(self, *, email: str, purpose: str, code: str) -> VerifyOtpResult:
+    async def verify(
+        self,
+        *,
+        email: str,
+        purpose: str,
+        code: str,
+        subject: str | None = None,
+    ) -> VerifyOtpResult:
         """Check ``code`` against the pair's newest active code, spending one guess.
 
         Whitespace in ``code`` is ignored and the email is folded. The
         submitted code is hashed and compared in constant time even when no
-        code is active, but timing is not fully uniform: an expired code
-        answers before a guess is counted, and a live code adds the
-        ``record_attempt`` write. The guess is counted before the compare, so
-        at most ``max_attempts`` guesses reach it. A store that counts no
-        guess (answers below 1) gets ``INVALID`` without a compare.
+        code is active. That path records an attempt against a reserved,
+        unknown id so it performs the same persistence operation as a live
+        wrong code without spending a real budget. A live guess is counted
+        before the compare, so at most ``max_attempts`` guesses reach it. A
+        store that counts no live guess (answers below 1) gets ``INVALID``
+        without a compare.
         """
         email = fold_email(email)
         submitted = _code_hash(email, purpose, _without_whitespace(code))
         record = await self._store.find_active(email, purpose)
-        if record is None:
+        if record is None or record.subject != subject:
+            await self._store.record_attempt(_DUMMY_ATTEMPT_ID)
             timing_safe_equal_string(submitted, submitted)
             return VerifyOtpResult.INVALID
         if record.expires_at <= self._clock.now():
