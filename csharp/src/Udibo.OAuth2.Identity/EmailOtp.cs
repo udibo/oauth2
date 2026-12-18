@@ -202,7 +202,8 @@ public sealed class EmailOtpService
     /// <summary>Replace earlier codes and deliver the plaintext only through the supplied callback.</summary>
     public Task<RequestedOtp> RequestAsync(string email, TokenPurpose purpose, Func<Secret, RequestedOtp, CancellationToken, Task> deliverAsync, CancellationToken cancellationToken = default)
         => RequestForSubjectAsync(email, purpose, null, deliverAsync, cancellationToken);
-    internal async Task<RequestedOtp> RequestForSubjectAsync(string email, TokenPurpose purpose, string? subject, Func<Secret, RequestedOtp, CancellationToken, Task> deliverAsync, CancellationToken cancellationToken = default)
+    /// <summary>Issue a code bound to <paramref name="subject"/>, the local account it is meant for. <see cref="VerifyForSubjectAsync"/> accepts it only with the same subject, and <see cref="VerifyAsync"/> only when <paramref name="subject"/> is null. Stores must persist <see cref="OtpRecord.Subject"/>.</summary>
+    public async Task<RequestedOtp> RequestForSubjectAsync(string email, TokenPurpose purpose, string? subject, Func<Secret, RequestedOtp, CancellationToken, Task> deliverAsync, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(deliverAsync);
         ArgumentException.ThrowIfNullOrEmpty(purpose.Value);
@@ -236,7 +237,8 @@ public sealed class EmailOtpService
     /// <summary>Check a presented code and consume it exactly once after an atomic attempt reservation.</summary>
     public Task<VerifyOtpResult> VerifyAsync(string email, TokenPurpose purpose, Secret code, CancellationToken cancellationToken = default)
         => VerifyForSubjectAsync(email, purpose, null, code, cancellationToken);
-    internal async Task<VerifyOtpResult> VerifyForSubjectAsync(string email, TokenPurpose purpose, string? subject, Secret code, CancellationToken cancellationToken = default)
+    /// <summary>Check a code issued by <see cref="RequestForSubjectAsync"/>. A code issued for another subject is refused as <see cref="VerifyOtpResult.Invalid"/>, recording the same attempt as a missing code.</summary>
+    public async Task<VerifyOtpResult> VerifyForSubjectAsync(string email, TokenPurpose purpose, string? subject, Secret code, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentException.ThrowIfNullOrEmpty(purpose.Value);

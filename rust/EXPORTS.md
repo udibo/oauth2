@@ -417,8 +417,8 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `OtpRecord` | `udibo_oauth2_identity::otp::OtpRecord` |  |  |
 | `OtpStore` | `udibo_oauth2_identity::otp::OtpStore` |  |  |
 | `RequestedOtp` | `udibo_oauth2_identity::otp::RequestedOtp` |  |  |
-| `RequestOtpOptions` |  |  | Not ported: `EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments; `OtpDelivery` replaces `onDeliver`. |
-| `VerifyOtpOptions` |  |  | Not ported: `EmailOtpService::verify(email, purpose, code)` takes the fields as arguments. |
+| `RequestOtpOptions` |  |  | Not ported: `EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments, and `request_for_subject` adds `subject`; `OtpDelivery` replaces `onDeliver`. |
+| `VerifyOtpOptions` |  |  | Not ported: `EmailOtpService::verify(email, purpose, code)` takes the fields as arguments, and `verify_for_subject` adds `subject`. |
 | `VerifyOtpResult` | `udibo_oauth2_identity::otp::VerifyOtpResult` |  |  |
 | `DefaultAccountLockout` | `udibo_oauth2_identity::lockout::DefaultAccountLockout` |  | The store-backed implementation of the `AccountLockout` trait. |
 | `AccountLockout` | `udibo_oauth2_identity::lockout::AccountLockout` |  | Trait. |

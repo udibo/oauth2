@@ -328,7 +328,16 @@ impl EmailOtpService {
             .await
     }
 
-    pub(crate) async fn request_for_subject(
+    /// Issues a code bound to `subject`, the local account it is meant for.
+    ///
+    /// [`verify_for_subject`](Self::verify_for_subject) accepts the code only
+    /// with the same subject, and [`verify`](Self::verify) only when `subject`
+    /// is `None`. Stores must persist [`OtpRecord::subject`].
+    ///
+    /// # Errors
+    ///
+    /// The same as [`request`](Self::request).
+    pub async fn request_for_subject(
         &self,
         email: &str,
         purpose: &str,
@@ -403,7 +412,17 @@ impl EmailOtpService {
         self.verify_for_subject(email, purpose, None, code).await
     }
 
-    pub(crate) async fn verify_for_subject(
+    /// Verifies a code issued by
+    /// [`request_for_subject`](Self::request_for_subject).
+    ///
+    /// A code issued for another subject is refused as
+    /// [`VerifyOtpResult::Invalid`], recording the same attempt as a missing
+    /// code.
+    ///
+    /// # Errors
+    ///
+    /// A store failure.
+    pub async fn verify_for_subject(
         &self,
         email: &str,
         purpose: &str,

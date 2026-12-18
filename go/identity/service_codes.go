@@ -59,7 +59,7 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 		s.emit(ctx, unmailed)
 		return ctx.Err()
 	}
-	_, err = m.OTP.request(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
+	_, err = m.OTP.RequestForSubject(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
 		return m.DeliverCode(ctx, CodeDeliveryMessage{To: address, Subject: u.UserID(), Code: oauth2.MustSecret(code), ExpiresAt: issued.ExpiresAt})
 	})
 	if err != nil {
@@ -104,7 +104,7 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 	if found {
 		subject = u.UserID()
 	}
-	status, err := m.OTP.verify(ctx, lookup, PurposeSignIn, subject, code)
+	status, err := m.OTP.VerifyForSubject(ctx, lookup, PurposeSignIn, subject, code)
 	if err != nil {
 		return "", err
 	}
