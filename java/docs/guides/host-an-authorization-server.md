@@ -217,6 +217,91 @@ to verify the mapping. In a servlet container without the starter, use the
 The client credentials, device authorization (RFC 8628), password and token
 exchange (RFC 8693) grants turn on the same way, each with its own builder.
 
+## Test client credentials in Java
+
+A service-to-service call can use the
+[client credentials grant](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4)
+when the caller is a confidential application acting on its own behalf.
+Register a distinct client for a reporting worker and allow only the
+scope it needs. `DirectClient.clientCredentialsToken` submits the
+request to the issuer's token endpoint without a browser.
+
+Check the worker with an [in-process issuer](testing.md#test-an-app-that-signs-in-with-udibo).
+This fixture knows both the read and write scopes. Only read is
+registered for the worker. It generates a temporary credential for
+the test.
+
+In an empty Java 21 project with Gradle 9, create an empty
+`settings.gradle.kts` and save this as `build.gradle.kts`.
+
+```kotlin
+plugins { java }
+repositories { mavenCentral() }
+dependencies {
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.2.0"))
+  implementation("com.udibo:udibo-oauth2")
+  testImplementation("com.udibo:udibo-oauth2-testing")
+}
+
+tasks.register<JavaExec>("checkService") {
+  classpath = sourceSets["test"].runtimeClasspath
+  mainClass.set("ServiceCheck")
+}
+```
+
+Save this as `src/test/java/ServiceCheck.java`. Run `gradle checkService`.
+
+```java
+import com.udibo.oauth2.DirectClient;
+import com.udibo.oauth2.ErrorCode;
+import com.udibo.oauth2.GrantType;
+import com.udibo.oauth2.Scope;
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.UpstreamOAuth2Exception;
+import com.udibo.oauth2.crypto.Crypto;
+import com.udibo.oauth2.testing.FakeTenant;
+import com.udibo.oauth2.testing.FakeTenantClient;
+import java.util.List;
+
+public final class ServiceCheck {
+  public static void main(String[] args) throws Exception {
+    var tenant = FakeTenant.builder("https://issuer.example").build();
+    var secret = Secret.of(Crypto.randomToken());
+    String read = "identity:organizations:read";
+    String write = "identity:organizations:write";
+    tenant.addClient(FakeTenantClient.builder("reports")
+        .secret(secret)
+        .grants(GrantType.Standard.CLIENT_CREDENTIALS)
+        .scopes(List.of(read))
+        .build());
+
+    var client = DirectClient.builder("reports")
+        .issuer(tenant.issuer())
+        .clientSecret(secret)
+        .transport(tenant.transport())
+        .build();
+    var token = client.clientCredentialsToken(Scope.of(read));
+    if (!Scope.of(read).equals(token.scope())) throw new AssertionError("Wrong scope");
+    try {
+      client.clientCredentialsToken(Scope.of(write));
+      throw new AssertionError("Unexpected write grant");
+    } catch (UpstreamOAuth2Exception error) {
+      if (error.code() != ErrorCode.Standard.INVALID_SCOPE) throw error;
+    }
+    System.out.println("Read granted. Write refused.");
+  }
+}
+```
+
+Expect `Read granted. Write refused.` The first call checks the scope
+in the response. The second must fail with `invalid_scope`. A missing
+credential or an unreachable endpoint would fail the test.
+
+For deployment, keep the worker credential in secret storage and
+[check the token and scope on each API route](protect-an-api.md).
+To test the HTTP route itself, [send a request to a Spring Boot
+issuer](spring-boot.md).
+
 ## Turn on OpenID Connect
 
 Give the server signing keys and it issues ID tokens, serves UserInfo and

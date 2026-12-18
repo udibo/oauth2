@@ -109,6 +109,21 @@ Expect `200`. The sample uses HTTP only on loopback. Its configured issuer
 is the public origin a client would use in deployment. The memory fixture
 advertises token URLs under `/oauth2`.
 
+## What does the client receive?
+
+The route test discards the response body. It proves the request
+reached the token endpoint and returned HTTP 200. To check a grant
+from the caller's side, [test the Java client with read and write
+scopes](host-an-authorization-server.md#test-client-credentials-in-java).
+
+For a standard [OAuth token response](https://www.rfc-editor.org/rfc/rfc6749.html#section-5.1),
+`DirectClient.clientCredentialsToken` returns a
+[`ClientToken`](../../core/src/main/java/com/udibo/oauth2/ClientToken.java).
+The type exposes the access token, token type, optional refresh and ID
+tokens, scope and expiry. It has no field for arbitrary response
+parameters. If a provider supplies custom fields your worker depends
+on, verify that contract separately. Never log the complete response.
+
 ## Why does the token route give a 404?
 
 Check the two bean types and the servlet path. The default mapping serves
