@@ -22,5 +22,5 @@ nonce, offer another request.
 
 For a code that can be entered on a different device use
 `RequestSignInCodeAsync` and `VerifySignInCodeAsync`. Bound attempts and
-delivery volume. Establish a fresh session only after the service returns
-a verified subject.
+delivery volume. When the service returns a verified subject, complete
+[any required second factor](add-mfa.md) before starting a fresh session.

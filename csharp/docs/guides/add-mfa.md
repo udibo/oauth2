@@ -38,3 +38,7 @@ At login, pass the submitted `Secret` to `VerifyAsync`. Continue only for a
 TOTP success or consumed recovery code. A replay is a refusal. Keep the
 pending sign-in separate from the authenticated session. Require fresh
 authentication to replace factors or regenerate recovery codes.
+
+When you [add MFA to password login](add-login.md), start in a signed-out
+browser. Enter a correct password followed by a reused code. Verify that
+the browser still cannot open the account.
