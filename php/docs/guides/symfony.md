@@ -7,7 +7,8 @@ each [Symfony route](https://symfony.com/doc/current/routing.html).
 
 To accept access tokens in a Symfony API, start with
 [API protection](protect-an-api.md). To sign in through an existing
-provider, use [client sign-in](add-sign-in.md).
+provider, use [client sign-in](add-sign-in.md). For a client callback,
+see [how to handle cancellation](symfony.md#handle-a-cancelled-authorization-in-symfony).
 
 ## Check the provider's public key URL
 
@@ -95,3 +96,83 @@ generates a key per test. For a persistent issuer, protect signing keys
 across restarts and keep prior verification keys available until the
 tokens they signed expire. [Configure the other issuer endpoints](host-an-authorization-server.md)
 before you connect clients.
+
+## Handle a cancelled authorization in Symfony
+
+An OAuth2 client can receive an `access_denied` response when the user
+declines consent. Pass the callback through the client before showing
+a cancellation page. The client checks the pending request and issuer
+for both approval and denial.
+
+Use the packages from the Symfony example above. Save this separate
+program as `client.php` and run `php -d zend.assertions=1 client.php`.
+It assigns a controller directly to the request and runs Symfony's
+HTTP kernel in memory. It tests two independent authorization attempts.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\HttpFoundation\{RedirectResponse, Request, Response};
+use Symfony\Component\HttpKernel\Controller\ControllerResolver;
+use Symfony\Component\HttpKernel\HttpKernel;
+use Udibo\OAuth2\{ClientRegistration, ErrorCode, GrantType, OAuth2Error, Scope, Secret, User};
+use Udibo\OAuth2\Client\{ClientHttp, DirectClient};
+use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
+use Udibo\OAuth2\Testing\{ManualClock, MemoryAuthorizationServer};
+
+$origin = 'https://app.example';
+$callback = $origin . '/oauth/callback';
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+$app = new ClientRegistration('web', [GrantType::AuthorizationCode], [$callback]);
+$issuer = new MemoryAuthorizationServer(
+    $factory, $clock, 'https://login.example',
+    users: [[new User('42', 'alice'), Secret::randomToken()]],
+    clients: [[$app]], scopes: new Scope('read'),
+);
+$client = new DirectClient(
+    new ClientHttp($issuer->transport, $factory, $factory),
+    $clock, new MemoryAuthRequestStorage($clock),
+    $issuer->transport->issuer, 'web', $callback,
+);
+$controller = static function (Request $request) use ($origin, $client): Response {
+    try {
+        $result = $client->exchangeAuthorizationCode($origin . $request->getRequestUri());
+    } catch (OAuth2Error $error) {
+        if ($error->error !== ErrorCode::AccessDenied) {
+            throw $error;
+        }
+        return new RedirectResponse('/connect/cancelled');
+    }
+    assert($result->tokens->scope === 'read');
+    return new RedirectResponse('/connect/done');
+};
+
+$kernel = new HttpKernel(new EventDispatcher(), new ControllerResolver());
+foreach ([false, true] as $approved) {
+    $start = $client->login(new Scope('read'));
+    $redirect = $issuer->authorize($start->url, approve: $approved);
+    $request = Request::create($redirect->getHeaderLine('Location'));
+    $request->attributes->set('_controller', $controller);
+    $response = $kernel->handle($request);
+    $path = $response->headers->get('Location');
+    assert($response->getStatusCode() === 302);
+    assert($path === ($approved ? '/connect/done' : '/connect/cancelled'));
+    echo $path, PHP_EOL;
+}
+```
+
+Expect `/connect/cancelled` followed by `/connect/done`. These are the
+application's own redirects. The successful request grants `read`.
+This OAuth example requests API access. For an authenticated account,
+use [OpenID Connect](add-sign-in.md#match-a-userinfo-response-to-a-php-sign-in).
+
+In your application, register a GET route for `/oauth/callback` and
+restore the pending request store for the initiating browser.
+Use the original request URI with the configured public origin.
+Keep the default error page generic and avoid logging the callback URL.
+Only treat `access_denied` as a refusal. A failed exchange or missing
+pending request needs a separate error path.

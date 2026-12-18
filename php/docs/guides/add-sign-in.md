@@ -21,6 +21,10 @@ After the callback, test what the signed-in user can do.
 The [PHP quickstart](../quickstart.md#test-sign-in-and-permissions-in-php)
 checks an allowed read and a refused write with the same access token.
 
+For an OpenID Connect client, [verify the identity and fetch a profile](add-sign-in.md#match-a-userinfo-response-to-a-php-sign-in).
+For framework examples, [route the callback in Laravel](laravel.md#return-to-a-laravel-page-after-sign-in)
+or [handle a cancelled authorization in Symfony](symfony.md#handle-a-cancelled-authorization-in-symfony).
+
 ## Browser applications
 
 Use a [backend for frontend](../../examples/bff.php) to keep OAuth tokens
@@ -117,3 +121,67 @@ initial view. Keep pages showing that state private and vary them by
 Cookie. Like GET /auth/session, the method reads the browser session
 without refreshing credentials. A zero expiry hint means the access
 token has expired or has less than half a second left. Use `Bff::protect()` to authorize an API call.
+
+## Match a UserInfo response to a PHP sign-in
+
+Request `openid` for sign-in and `profile` for profile fields. Store the
+issuer and the verified subject together as the account key. A display
+name can change, and two issuers can use the same subject for different
+people.
+
+This PHP OpenID Connect client uses an in-memory issuer. In an empty
+directory with 64-bit PHP 8.4, run
+`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+Save this as `account.php` and run
+`php -d zend.assertions=1 account.php`.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Udibo\OAuth2\{Scope, Secret};
+use Udibo\OAuth2\Client\{ClientHttp, DirectClient};
+use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
+use Udibo\OAuth2\Testing\{FakeTenant, ManualClock};
+
+$origin = 'https://login.example';
+$callback = 'https://app.example/callback';
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+$tenant = new FakeTenant($origin, $factory, $clock);
+$secret = Secret::randomToken();
+$tenant->addApplication('web', [$callback], $secret);
+$tenant->addUser('42', 'alice', name: 'Alice');
+$tenant->signInAs('42');
+$client = new DirectClient(
+    new ClientHttp($tenant, $factory, $factory),
+    $clock, new MemoryAuthRequestStorage($clock),
+    $origin, 'web', $callback, clientSecret: $secret,
+);
+
+$start = $client->login(new Scope('openid profile'));
+$redirect = $tenant->sendRequest($factory->createRequest('GET', $start->url->expose()));
+$tokens = $client->callback($redirect->getHeaderLine('Location'));
+if ($tokens->idToken === null || $tokens->subject === null) {
+    throw new RuntimeException('Expected a verified identity');
+}
+$account = [$origin, $tokens->subject];
+$profile = $client->getUserInfo($tokens);
+assert($account === ['https://login.example', '42']);
+assert($profile->sub === $tokens->subject);
+assert($profile->name === 'Alice');
+echo "Profile matched\n";
+```
+
+Expect `Profile matched`. The callback verifies the returned ID token
+against the configured issuer, client and signing keys. The code stops
+if the provider omitted the ID token or no subject was verified.
+`getUserInfo` sends the access token to the provider and checks that
+the [returned subject matches](https://openid.net/specs/openid-connect-core-1_0.html#UserInfoResponse).
+The test expects a name because it seeded one. Real providers may
+omit optional profile fields even when you request them.
+
+In a web application, restore the initiating browser's pending request
+store before calling `callback`. Keep tokens on the server. Send only
+the fields your interface needs to the browser.
