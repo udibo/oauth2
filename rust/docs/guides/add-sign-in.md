@@ -328,16 +328,18 @@ request lacks the pending cookie. The second carries the cookie set
 at login.
 
 The handler uses a configured callback URL and passes the
-[raw query](https://docs.rs/actix-web/4.17.0/actix_web/struct.HttpRequest.html#method.query_string)
-through once. It [appends each response header](https://docs.rs/actix-web/4.17.0/actix_web/struct.HttpResponseBuilder.html#method.append_header)
+[raw query](https://docs.rs/actix-web/4.23.1/actix_web/struct.HttpRequest.html#method.query_string)
+through once. It [appends each response header](https://docs.rs/actix-web/4.23.1/actix_web/struct.HttpResponseBuilder.html#method.append_header)
 separately so the redirect can set a session cookie and clear the login
 cookie together.
 
-Create a separate Rust project for this test. Use these dependencies.
+Actix Web 4.23.1 requires Rust 1.89 or later. The SDK still supports
+Rust 1.88. Create a separate project for this example and add these
+dependencies.
 
 ```toml
 [dependencies]
-actix-web = { version = "=4.17.0", default-features = false }
+actix-web = { version = "=4.23.1", default-features = false }
 bytes = "1"
 http = "1"
 udibo-oauth2 = { version = "=0.6.0", features = ["bff"] }
