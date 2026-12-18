@@ -9,6 +9,22 @@ routes with it, and forwards calls to a separate API.
 The provider can be Udibo, your own authorization server, or any provider
 that speaks OAuth 2.0 and OpenID Connect.
 
+## Which Spring Boot OAuth2 client do I need?
+
+Decide which component will own the browser redirect and callback.
+An app using [Spring Security OAuth2 Login](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/index.html)
+can keep that login flow. Its
+[OAuth2 client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/index.html)
+manages authorized clients for outbound calls. If you choose the Udibo
+BFF instead, route the sign-in requests to `BffServlet`. Register the
+callback with the issuer and make sure only one handler receives it.
+
+The Udibo Spring Boot starter configures API protection and can serve
+authorization endpoints. Browser sign-in in this guide uses the servlet
+adapter. A separate API should
+[check its own audience and scopes](protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot)
+even when the client has already checked the ID token.
+
 ## What you need
 
 Register your backend at the provider as a confidential client:
@@ -108,6 +124,9 @@ public final class SignInCheck {
     var location = response.headers().first("Location").orElseThrow();
     var result = client.callback(pending, browser, callback, location);
     if (result.token().idToken() == null) throw new AssertionError("Missing ID token");
+    if (!"42".equals(client.userInfo(result.token(), null).get("sub"))) {
+      throw new AssertionError("Wrong subject");
+    }
     System.out.println("S256 exchange complete");
   }
 }
@@ -116,6 +135,12 @@ public final class SignInCheck {
 Expect `S256 exchange complete`. The example checks the challenge method,
 the challenge length and the absence of a verifier in the authorization
 URL. It then requires an ID token from the exchange.
+
+The UserInfo request sends the access token. When an ID token is
+present, `userInfo` verifies it and compares the two subjects. This
+example passed no nonce at authorization, so the second argument is
+`null`. If your app sends a nonce, pass the original value from the
+pending request.
 
 The browser binding and registered callback must match across both calls.
 The variable `browser` stands in for a secret tied to one browser session.
