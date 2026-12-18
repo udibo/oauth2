@@ -19,6 +19,12 @@ with assertions enabled using `php -d zend.assertions=1 examples/testing.php`.
    tests. To register a bearer credential with a protected API as well,
    use BffSessionFixture::authenticated.
 
+If you mount the issuer under a path, first
+[test both routes through the PSR-15 dispatcher](host-an-authorization-server.md#mount-a-php-oauth2-server-under-a-path).
+Then send the same requests through your application router. Compare the
+status codes and the advertised token URL. A passing in-process check
+alone cannot tell you whether a reverse proxy preserves the path.
+
 ## Check your own implementation
 
 Install PHPUnit 12 or 13 in the test project. The
