@@ -67,6 +67,11 @@ To run an OpenID Connect provider in Python, configure signing keys for
 ID tokens and choose persistent storage. See
 [Host an authorization server](https://github.com/udibo/oauth2/blob/main/python/docs/guides/host-an-authorization-server.md).
 
+The [Python quickstart](https://www.udibo.com/docs/oauth2/python/quickstart)
+runs a sign-in flow and a protected API locally. If you have yet to choose
+where to store user accounts, [compare who operates the authorization
+server](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+
 ## Protect an API
 
 A resource server checks the access token on each request. Verify JWT access
