@@ -122,9 +122,13 @@ impl OtpStore for YieldingOtp {
         self.0.record_attempt(id).await
     }
 
-    async fn consume(&self, id: &str) -> Result<bool, IdentityError> {
+    async fn consume(
+        &self,
+        id: &str,
+        subject: Option<&str>,
+    ) -> Result<bool, IdentityError> {
         pause(1).await;
-        self.0.consume(id).await
+        self.0.consume(id, subject).await
     }
 
     async fn invalidate_by_id(&self, id: &str) -> Result<(), IdentityError> {

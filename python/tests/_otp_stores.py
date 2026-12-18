@@ -26,15 +26,18 @@ class OneCodeOtpStore:
                 return record.attempts + 1
         return 0
 
-    async def consume(self, code_id: str, /) -> bool:
+    async def consume(self, code_id: str, subject: str | None, /) -> bool:
         for key, record in self._codes.items():
-            if record.id == code_id:
+            if record.id == code_id and record.subject == subject:
                 del self._codes[key]
                 return True
         return False
 
     async def invalidate_by_id(self, code_id: str, /) -> None:
-        await self.consume(code_id)
+        for key, record in self._codes.items():
+            if record.id == code_id:
+                del self._codes[key]
+                return
 
     async def invalidate(self, email: str, purpose: str, /) -> None:
         self._codes.pop((email, purpose), None)

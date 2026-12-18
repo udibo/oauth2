@@ -781,9 +781,9 @@ class State {
         await hit("otp_store.record_attempt"),
         inner.recordAttempt(id)
       ),
-      consume: async (id) => (
+      consume: async (id, subject) => (
         await hit("otp_store.consume"),
-        inner.consume(id)
+        inner.consume(id, subject)
       ),
       invalidateById: async (id) => (
         await hit("otp_store.invalidate_by_id"),

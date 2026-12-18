@@ -33,9 +33,9 @@ final class AlternativeStoreTest extends TestCase
             {
                 return $this->inner->findActive($email, $purpose);
             }
-            public function consume(string $id): bool
+            public function consume(string $id, ?string $subject = null): bool
             {
-                return $this->inner->consume($id);
+                return $this->inner->consume($id, $subject);
             }
             public function invalidateById(string $id): void
             {

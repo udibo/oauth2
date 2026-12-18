@@ -35,7 +35,7 @@ final readonly class PdoOtpStore implements OtpStoreInterface
         $pair = self::pair($record->email, $record->purpose);
         $payload = json_encode([
             $record->id, $record->email, $record->purpose, $record->codeHash->expose(),
-            $record->expiresAt->format(self::TIME), $record->maxAttempts, $record->createdAt->format(self::TIME),
+            $record->expiresAt->format(self::TIME), $record->maxAttempts, $record->createdAt->format(self::TIME), $record->subject,
         ], JSON_THROW_ON_ERROR);
         $this->withPair($pair, function () use ($record, $pair, $payload): void {
             $write = $this->db->prepare('INSERT INTO udibo_otp (id_key, pair_key, sequence_no, issued_us, attempts, active, payload)
@@ -58,16 +58,20 @@ final readonly class PdoOtpStore implements OtpStoreInterface
             return null;
         }
         $data = is_string($row[3]) ? json_decode($row[3], depth: 4, flags: JSON_THROW_ON_ERROR) : null;
-        if (!is_array($data) || count($data) !== 7 || !is_string($data[0]) || hash('sha256', $data[0]) !== $row[0]
+        if (!is_array($data) || !in_array(count($data), [7, 8], true) || !is_string($data[0]) || hash('sha256', $data[0]) !== $row[0]
             || $data[1] !== $email || $data[2] !== $purpose || !is_string($data[3]) || !is_string($data[4]) || !is_int($data[5]) || !is_string($data[6])) {
             throw new \UnexpectedValueException('Inconsistent verification code');
+        }
+        $subject = $data[7] ?? null;
+        if ($subject !== null && !is_string($subject)) {
+            throw new \UnexpectedValueException('Inconsistent verification code subject');
         }
         $created = StoredToken::time($data[6]);
         $expiry = StoredToken::time($data[4]);
         if ($created === null || $expiry === null || self::micros($created) !== self::integer($row[1])) {
             throw new \UnexpectedValueException('Inconsistent code lifetime');
         }
-        return new OtpRecord($data[0], $email, $purpose, new Secret($data[3]), $expiry, self::integer($row[2]), $data[5], $created);
+        return new OtpRecord($data[0], $email, $purpose, new Secret($data[3]), $expiry, self::integer($row[2]), $data[5], $created, $subject);
     }
 
     private static function integer(mixed $value): int
@@ -105,11 +109,11 @@ final readonly class PdoOtpStore implements OtpStoreInterface
     }
 
     /** Claim a live code and retire its predecessors without affecting a newer delivery. */
-    public function consume(string $id): bool
+    public function consume(string $id, ?string $subject = null): bool
     {
         Database::check($this->db);
         $key = hash('sha256', $id);
-        $query = $this->db->prepare('SELECT pair_key, issued_us FROM udibo_otp WHERE id_key = ? AND active = 1');
+        $query = $this->db->prepare('SELECT pair_key FROM udibo_otp WHERE id_key = ? AND active = 1');
         $query->execute([$key]);
         $row = $query->fetch(\PDO::FETCH_NUM);
         $query->closeCursor();
@@ -120,8 +124,26 @@ final readonly class PdoOtpStore implements OtpStoreInterface
             throw new \UnexpectedValueException('Invalid code pair');
         }
         $pair = $row[0];
-        $issued = self::integer($row[1]);
-        return $this->withPair($pair, function () use ($key, $pair, $issued): bool {
+        return $this->withPair($pair, function () use ($key, $pair, $subject): bool {
+            $read = $this->db->prepare('SELECT issued_us, payload FROM udibo_otp WHERE id_key = ? AND pair_key = ? AND active = 1');
+            $read->execute([$key, $pair]);
+            $current = $read->fetch(\PDO::FETCH_NUM);
+            $read->closeCursor();
+            if ($current === false) {
+                return false;
+            }
+            if (!isset($current[1]) || !is_string($current[1])) {
+                throw new \UnexpectedValueException('Inconsistent verification code');
+            }
+            $data = json_decode($current[1], depth: 4, flags: JSON_THROW_ON_ERROR);
+            if (!is_array($data) || !in_array(count($data), [7, 8], true)) {
+                throw new \UnexpectedValueException('Inconsistent verification code');
+            }
+            $storedSubject = $data[7] ?? null;
+            if (($storedSubject !== null && !is_string($storedSubject)) || $storedSubject !== $subject) {
+                return false;
+            }
+            $issued = self::integer($current[0]);
             $claim = $this->db->prepare('UPDATE udibo_otp SET active = 0 WHERE id_key = ? AND pair_key = ? AND issued_us = ? AND active = 1');
             $claim->execute([$key, $pair, $issued]);
             if ($claim->rowCount() !== 1) {

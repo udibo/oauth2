@@ -20,10 +20,10 @@ internal sealed partial class IdentityControl
             await HitAsync("otp_store.find_active", cancellationToken).ConfigureAwait(false);
             return await codesStore.FindActiveAsync(email, purpose, cancellationToken).ConfigureAwait(false);
         }
-        public async Task<bool> ConsumeAsync(string id, CancellationToken cancellationToken = default)
+        public async Task<bool> ConsumeAsync(string id, string? subject, CancellationToken cancellationToken = default)
         {
             await HitAsync("otp_store.consume", cancellationToken).ConfigureAwait(false);
-            return await codesStore.ConsumeAsync(id, cancellationToken).ConfigureAwait(false);
+            return await codesStore.ConsumeAsync(id, subject, cancellationToken).ConfigureAwait(false);
         }
         public async Task<int> RecordAttemptAsync(string id, CancellationToken cancellationToken = default)
         {

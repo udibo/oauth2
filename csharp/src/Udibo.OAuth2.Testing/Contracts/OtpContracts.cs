@@ -241,7 +241,7 @@ public static class OtpContracts
         public Task CreateAsync(OtpRecord record, CancellationToken cancellationToken = default) => store.CreateAsync(record, cancellationToken);
         public Task<OtpRecord?> FindActiveAsync(string email, TokenPurpose purpose, CancellationToken cancellationToken = default) => store.FindActiveAsync(email, purpose, cancellationToken);
         public Task<int> RecordAttemptAsync(string id, CancellationToken cancellationToken = default) => store.RecordAttemptAsync(id, cancellationToken);
-        public Task<bool> ConsumeAsync(string id, CancellationToken cancellationToken = default) => store.ConsumeAsync(id, cancellationToken);
+        public Task<bool> ConsumeAsync(string id, string? subject, CancellationToken cancellationToken = default) => store.ConsumeAsync(id, subject, cancellationToken);
         public Task InvalidateByIdAsync(string id, CancellationToken cancellationToken = default) => store.InvalidateByIdAsync(id, cancellationToken);
         public Task InvalidateAsync(string email, TokenPurpose purpose, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }

@@ -49,13 +49,16 @@ final class MemoryOtpStore implements OtpStoreInterface
     }
 
     /** Only the first successful claim can retire earlier deliveries. */
-    public function consume(string $id): bool
+    public function consume(string $id, ?string $subject = null): bool
     {
         $slot = ':' . $id;
         if (!isset($this->active[$slot])) {
             return false;
         }
         $target = $this->records[$slot];
+        if ($target->subject !== $subject) {
+            return false;
+        }
         foreach ($this->active as $key => $_) {
             $record = $this->records[$key];
             if ($record->email === $target->email && $record->purpose === $target->purpose && $record->createdAt <= $target->createdAt) {

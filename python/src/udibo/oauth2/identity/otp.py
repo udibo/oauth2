@@ -91,6 +91,8 @@ class OtpRecord:
     """Attempt budget; a wrong code on the attempt that reaches it invalidates the code."""
     created_at: datetime
     """Created."""
+    subject: str | None = None
+    """Immutable account id the code was issued for, when account-bound."""
 
 
 class OtpStore(Protocol):
@@ -118,11 +120,11 @@ class OtpStore(Protocol):
         """Count one guess on the code, in one step; return the count, or 0 for an unknown id."""
         ...
 
-    async def consume(self, code_id: str, /) -> bool:
-        """Claim an active code, in one step, and retire the pair's codes no newer than it.
+    async def consume(self, code_id: str, subject: str | None, /) -> bool:
+        """Atomically claim a code whose stored subject equals ``subject``.
 
-        Answer ``True`` only to the call that claimed it. A failed claim
-        retires nothing.
+        Retire the pair's codes no newer than it. Answer ``True`` only to the
+        call that claimed it. A failed or subject-mismatched claim retires nothing.
         """
         ...
 
@@ -172,10 +174,10 @@ class MemoryOtpStore:
         self._records[code_id] = counted
         return counted.attempts
 
-    async def consume(self, code_id: str, /) -> bool:
+    async def consume(self, code_id: str, subject: str | None, /) -> bool:
         """Claim the code and retire the pair's older ones in one step."""
         claimed = self._records.get(code_id)
-        if claimed is None or code_id not in self._active:
+        if claimed is None or claimed.subject != subject or code_id not in self._active:
             return False
         self._active.pop(code_id, None)
         for record in self._active_for(claimed.email, claimed.purpose):
@@ -343,7 +345,14 @@ class EmailOtpService:
         self._enforce = ProtectionMode(protection_mode) is ProtectionMode.ENFORCE
         self._clock = clock
 
-    async def request(self, *, email: str, purpose: str, on_deliver: OtpDeliver) -> RequestedOtp:
+    async def request(
+        self,
+        *,
+        email: str,
+        purpose: str,
+        on_deliver: OtpDeliver,
+        subject: str | None = None,
+    ) -> RequestedOtp:
         """Retire the pair's codes, store a new one and hand it to ``on_deliver``.
 
         The email is folded, so its casing need not match later. A refused
@@ -378,6 +387,7 @@ class EmailOtpService:
                 attempts=0,
                 max_attempts=self._max_attempts,
                 created_at=now,
+                subject=subject,
             )
         )
         delivered = on_deliver(Secret(code), expires_at, code_id)
@@ -398,7 +408,14 @@ class EmailOtpService:
         """Retire the one code ``code_id``, such as one whose send failed."""
         await self._store.invalidate_by_id(code_id)
 
-    async def verify(self, *, email: str, purpose: str, code: str) -> VerifyOtpResult:
+    async def verify(
+        self,
+        *,
+        email: str,
+        purpose: str,
+        code: str,
+        subject: str | None = None,
+    ) -> VerifyOtpResult:
         """Check ``code`` against the pair's newest active code, spending one guess.
 
         Whitespace in ``code`` is ignored and the email is folded. The
@@ -412,15 +429,20 @@ class EmailOtpService:
         email = fold_email(email)
         submitted = _code_hash(email, purpose, _without_whitespace(code))
         record = await self._store.find_active(email, purpose)
-        if record is None:
+        if record is None or record.subject != subject:
             timing_safe_equal_string(submitted, submitted)
             return VerifyOtpResult.INVALID
         if record.expires_at <= self._clock.now():
             return VerifyOtpResult.EXPIRED
-        return await self._spend_guess(record, email, purpose, submitted)
+        return await self._spend_guess(record, email, purpose, submitted, subject)
 
     async def _spend_guess(
-        self, record: OtpRecord, email: str, purpose: str, submitted: str
+        self,
+        record: OtpRecord,
+        email: str,
+        purpose: str,
+        submitted: str,
+        subject: str | None,
     ) -> VerifyOtpResult:
         attempts = await self._store.record_attempt(record.id)
         if isinstance(attempts, bool) or not isinstance(attempts, int) or attempts < 1:  # pyright: ignore[reportUnnecessaryIsInstance]
@@ -429,7 +451,7 @@ class EmailOtpService:
             await self._store.invalidate(email, purpose)
             return VerifyOtpResult.LOCKED
         if timing_safe_equal_string(record.code_hash, submitted):
-            claimed = await self._store.consume(record.id)
+            claimed = await self._store.consume(record.id, subject)
             return VerifyOtpResult.SUCCESS if claimed is True else VerifyOtpResult.INVALID
         if attempts == record.max_attempts:
             await self._store.invalidate(email, purpose)

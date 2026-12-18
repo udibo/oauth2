@@ -44,9 +44,10 @@ export class ManyCodeOtpStore implements OtpStore {
     return Promise.resolve(record.attempts);
   }
 
-  consume(id: string): Promise<boolean> {
-    const claimed = this.#active.delete(id);
+  consume(id: string, subject?: string): Promise<boolean> {
     const record = this.#records.get(id);
+    if (!record || record.subject !== subject) return Promise.resolve(false);
+    const claimed = this.#active.delete(id);
     const retires =
       this.#fault !== "consume-keeps-older" &&
       (claimed || this.#fault === "failed-consume-retires");
@@ -125,15 +126,17 @@ export class OneCodeOtpStore implements OtpStore {
     return Promise.resolve(record.attempts);
   }
 
-  consume(id: string): Promise<boolean> {
+  consume(id: string, subject?: string): Promise<boolean> {
     const record = this.#byId(id);
-    if (!record) return Promise.resolve(false);
+    if (!record || record.subject !== subject) return Promise.resolve(false);
     this.#codes.delete(pairKey(record.email, record.purpose));
     return Promise.resolve(true);
   }
 
-  async invalidateById(id: string): Promise<void> {
-    await this.consume(id);
+  invalidateById(id: string): Promise<void> {
+    const record = this.#byId(id);
+    if (record) this.#codes.delete(pairKey(record.email, record.purpose));
+    return Promise.resolve();
   }
 
   invalidate(email: string, purpose: string): Promise<void> {

@@ -4393,7 +4393,7 @@ describe("IdentityService passwordless", () => {
               : otpBacking.create(record),
           findActive: (email, purpose) => otpBacking.findActive(email, purpose),
           recordAttempt: (id) => otpBacking.recordAttempt(id),
-          consume: (id) => otpBacking.consume(id),
+          consume: (id, subject) => otpBacking.consume(id, subject),
           invalidate: (email, purpose) => otpBacking.invalidate(email, purpose),
           invalidateById: (id) => otpBacking.invalidateById(id),
         },

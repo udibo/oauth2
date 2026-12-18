@@ -723,9 +723,9 @@ class _OtpStore:
         await self._hit("otp_store.record_attempt")
         return await self._inner.record_attempt(code_id)
 
-    async def consume(self, code_id: str, /) -> bool:
+    async def consume(self, code_id: str, subject: str | None, /) -> bool:
         await self._hit("otp_store.consume")
-        return await self._inner.consume(code_id)
+        return await self._inner.consume(code_id, subject)
 
     async def invalidate_by_id(self, code_id: str, /) -> None:
         await self._hit("otp_store.invalidate_by_id")

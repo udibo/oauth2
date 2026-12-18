@@ -1408,7 +1408,7 @@ def test_fails_an_otp_store_that_reads_then_writes(pytester: pytest.Pytester) ->
                 self._records[code_id] = replace(record, attempts=record.attempts + 1)
                 return record.attempts + 1
 
-            async def consume(self, code_id, /):
+            async def consume(self, code_id, subject, /):
                 active = code_id in self._active
                 await asyncio.sleep(0)
                 if not active:

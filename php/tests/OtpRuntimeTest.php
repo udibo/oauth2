@@ -74,6 +74,18 @@ final class OtpRuntimeTest extends TestCase
         $this->expectException(InvalidArgumentException::class);
         new IdentityService(new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock)), mailLimiter: new \Udibo\OAuth2\Identity\DefaultRateLimiter(new \Udibo\OAuth2\Store\MemoryRateLimitStore()), otpStore: $store, otp: $options);
     }
+    public function testAccountCodeKeepsItsIssuanceSubject(): void
+    {
+        $codes = new EmailOtpService(new MemoryOtpStore(), new ManualClock(new DateTimeImmutable()));
+        /** @var ?Secret $delivered */
+        $delivered = null;
+        $codes->request('alice@example.org', 'signin', static function (#[SensitiveParameter] Secret $code) use (&$delivered): void {
+            $delivered = $code;
+        }, 'account-a');
+        self::assertInstanceOf(Secret::class, $delivered);
+        self::assertSame(\Udibo\OAuth2\Identity\VerifyOtpResult::Invalid, $codes->verify('alice@example.org', 'signin', $delivered, 'account-b'));
+        self::assertSame(\Udibo\OAuth2\Identity\VerifyOtpResult::Success, $codes->verify('alice@example.org', 'signin', $delivered, 'account-a'));
+    }
     public function testCustomLinkLifetimeIsCheckedBeforeDelivery(): void
     {
         $clock = new ManualClock(new DateTimeImmutable());

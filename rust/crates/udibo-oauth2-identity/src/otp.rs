@@ -41,6 +41,8 @@ pub struct OtpRecord {
     pub email: String,
     /// What the code authorizes, such as `signin`.
     pub purpose: String,
+    /// The immutable account id this code was issued for, when account-bound.
+    pub subject: Option<String>,
     /// The code's hash, opaque to the store.
     pub code_hash: String,
     /// When the code expires.
@@ -69,6 +71,7 @@ impl OtpRecord {
             id: id.into(),
             email: email.into(),
             purpose: purpose.into(),
+            subject: None,
             code_hash: code_hash.into(),
             expires_at,
             attempts: 0,
@@ -111,15 +114,19 @@ pub trait OtpStore: Send + Sync {
     /// A store failure.
     async fn record_attempt(&self, id: &str) -> Result<u32, IdentityError>;
 
-    /// Claims an active code: `true` only to the caller that removed it from
-    /// the active set. A successful claim also deactivates every other
-    /// active record for the pair created no later than it, in the same
-    /// atomic operation.
+    /// Claims an active code only when its stored subject equals `subject`:
+    /// `true` only to the caller that removed it from the active set. A
+    /// successful claim also deactivates every other active record for the
+    /// pair created no later than it, in the same atomic operation.
     ///
     /// # Errors
     ///
     /// A store failure.
-    async fn consume(&self, id: &str) -> Result<bool, IdentityError>;
+    async fn consume(
+        &self,
+        id: &str,
+        subject: Option<&str>,
+    ) -> Result<bool, IdentityError>;
 
     /// Deactivates the one record with this id, for a code whose send failed.
     /// A no-op for an unknown id.
@@ -313,6 +320,16 @@ impl EmailOtpService {
         purpose: &str,
         delivery: &dyn OtpDelivery,
     ) -> Result<RequestedOtp, IdentityError> {
+        self.request_for_subject(email, purpose, None, delivery).await
+    }
+
+    pub(crate) async fn request_for_subject(
+        &self,
+        email: &str,
+        purpose: &str,
+        subject: Option<&str>,
+        delivery: &dyn OtpDelivery,
+    ) -> Result<RequestedOtp, IdentityError> {
         let email = fold_email(email);
         enforce_rate_limit(
             self.rate_limiter.as_deref(),
@@ -327,17 +344,17 @@ impl EmailOtpService {
         let now = self.clock.now();
         let expires_at = add_span(now, self.ttl);
         let id = random_uuid();
-        self.store
-            .create(OtpRecord::new(
-                id.clone(),
-                email.clone(),
-                purpose,
-                hash_otp_code(&email, purpose, code.expose_secret()),
-                expires_at,
-                self.max_attempts,
-                now,
-            ))
-            .await?;
+        let mut record = OtpRecord::new(
+            id.clone(),
+            email.clone(),
+            purpose,
+            hash_otp_code(&email, purpose, code.expose_secret()),
+            expires_at,
+            self.max_attempts,
+            now,
+        );
+        record.subject = subject.map(str::to_owned);
+        self.store.create(record).await?;
         delivery.deliver(&code, expires_at, &id).await?;
         Ok(RequestedOtp { expires_at, id })
     }
@@ -376,6 +393,16 @@ impl EmailOtpService {
         purpose: &str,
         code: &str,
     ) -> Result<VerifyOtpResult, IdentityError> {
+        self.verify_for_subject(email, purpose, None, code).await
+    }
+
+    pub(crate) async fn verify_for_subject(
+        &self,
+        email: &str,
+        purpose: &str,
+        subject: Option<&str>,
+        code: &str,
+    ) -> Result<VerifyOtpResult, IdentityError> {
         let email = fold_email(email);
         let code: String = code.chars().filter(|c| !is_js_whitespace(*c)).collect();
         let submitted = hash_otp_code(&email, purpose, &code);
@@ -383,6 +410,10 @@ impl EmailOtpService {
             timing_safe_equal_string(&submitted, &submitted);
             return Ok(VerifyOtpResult::Invalid);
         };
+        if record.subject.as_deref() != subject {
+            timing_safe_equal_string(&submitted, &submitted);
+            return Ok(VerifyOtpResult::Invalid);
+        }
         if record.expires_at <= self.clock.now() {
             return Ok(VerifyOtpResult::Expired);
         }
@@ -392,7 +423,7 @@ impl EmailOtpService {
             return Ok(VerifyOtpResult::Locked);
         }
         if timing_safe_equal_string(&record.code_hash, &submitted) {
-            return Ok(if self.store.consume(&record.id).await? {
+            return Ok(if self.store.consume(&record.id, subject).await? {
                 VerifyOtpResult::Success
             } else {
                 VerifyOtpResult::Invalid
@@ -464,11 +495,18 @@ impl OtpStore for MemoryOtpStore {
         }))
     }
 
-    async fn consume(&self, id: &str) -> Result<bool, IdentityError> {
+    async fn consume(
+        &self,
+        id: &str,
+        subject: Option<&str>,
+    ) -> Result<bool, IdentityError> {
         let mut state = self.lock();
         let Some(claimed) = state.records.get(id).cloned() else {
             return Ok(false);
         };
+        if claimed.subject.as_deref() != subject {
+            return Ok(false);
+        }
         if !state.active.shift_remove(id) {
             return Ok(false);
         }

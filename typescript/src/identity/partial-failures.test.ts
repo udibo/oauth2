@@ -137,7 +137,7 @@ function harness(options?: { withoutSessions?: boolean }) {
     create: (record) => otpBacking.create(record),
     findActive: (email, purpose) => otpBacking.findActive(email, purpose),
     recordAttempt: (id) => otpBacking.recordAttempt(id),
-    consume: (id) => otpBacking.consume(id),
+    consume: (id, subject) => otpBacking.consume(id, subject),
     invalidate: (email, purpose) =>
       faults.has("voidSignInCode")
         ? fail("voidSignInCode")

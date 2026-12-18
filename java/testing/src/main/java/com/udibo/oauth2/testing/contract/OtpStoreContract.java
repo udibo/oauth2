@@ -688,8 +688,8 @@ public interface OtpStoreContract {
           }
 
           @Override
-          public boolean consume(String id) throws Exception {
-            return store.consume(id);
+          public boolean consume(String id, @Nullable String subject) throws Exception {
+            return store.consume(id, subject);
           }
 
           @Override

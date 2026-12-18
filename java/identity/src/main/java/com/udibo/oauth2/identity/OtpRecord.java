@@ -3,6 +3,7 @@ package com.udibo.oauth2.identity;
 import com.udibo.oauth2.Secret;
 import java.time.Instant;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A stored one-time code. It holds the code's hash, never the code, so a leaked record cannot be
@@ -16,6 +17,7 @@ import java.util.Objects;
  * @param attempts verification attempts recorded so far, every checked attempt included
  * @param maxAttempts the attempt budget; a wrong code on the attempt that reaches it ends the code
  * @param createdAt when the code was created
+ * @param subject immutable account id the code was issued for, when account-bound
  */
 public record OtpRecord(
     String id,
@@ -25,7 +27,32 @@ public record OtpRecord(
     Instant expiresAt,
     int attempts,
     int maxAttempts,
-    Instant createdAt) {
+    Instant createdAt,
+    @Nullable String subject) {
+  /**
+   * Creates a purpose-generic record with no account subject.
+   *
+   * @param id opaque unique id
+   * @param email the address, case-folded
+   * @param purpose what the code authorizes
+   * @param codeHash the code's hash
+   * @param expiresAt when the code expires
+   * @param attempts attempts recorded so far
+   * @param maxAttempts the attempt budget
+   * @param createdAt when the code was created
+   */
+  public OtpRecord(
+      String id,
+      String email,
+      String purpose,
+      Secret codeHash,
+      Instant expiresAt,
+      int attempts,
+      int maxAttempts,
+      Instant createdAt) {
+    this(id, email, purpose, codeHash, expiresAt, attempts, maxAttempts, createdAt, null);
+  }
+
   /**
    * Checks the fields.
    *
@@ -37,6 +64,7 @@ public record OtpRecord(
    * @param attempts attempts recorded so far; not negative
    * @param maxAttempts the attempt budget; at least 1
    * @param createdAt when the code was created
+   * @param subject immutable account id, or null for a purpose-generic code
    */
   public OtpRecord {
     Objects.requireNonNull(id, "id");
@@ -60,6 +88,7 @@ public record OtpRecord(
    * @return the copy
    */
   public OtpRecord withAttempts(int attempts) {
-    return new OtpRecord(id, email, purpose, codeHash, expiresAt, attempts, maxAttempts, createdAt);
+    return new OtpRecord(
+        id, email, purpose, codeHash, expiresAt, attempts, maxAttempts, createdAt, subject);
   }
 }

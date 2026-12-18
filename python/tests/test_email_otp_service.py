@@ -38,19 +38,29 @@ class _Harness:
         default_factory=list[tuple[str, datetime, str]]
     )
 
-    async def request(self, email: str, purpose: str = "signin") -> RequestedOtp:
+    async def request(
+        self, email: str, purpose: str = "signin", subject: str | None = None
+    ) -> RequestedOtp:
         def deliver(code: Secret, expires_at: datetime, code_id: str) -> None:
             self.delivered.append((code.expose(), expires_at, code_id))
 
-        return await self.service.request(email=email, purpose=purpose, on_deliver=deliver)
+        return await self.service.request(
+            email=email, purpose=purpose, on_deliver=deliver, subject=subject
+        )
 
     def code(self, index: int = 0) -> str:
         return self.delivered[index][0]
 
     async def verify(
-        self, code: str, email: str = "a@b.co", purpose: str = "signin"
+        self,
+        code: str,
+        email: str = "a@b.co",
+        purpose: str = "signin",
+        subject: str | None = None,
     ) -> VerifyOtpResult:
-        return await self.service.verify(email=email, purpose=purpose, code=code)
+        return await self.service.verify(
+            email=email, purpose=purpose, code=code, subject=subject
+        )
 
 
 def _harness(store: MemoryOtpStore | None = None, **options: Any) -> _Harness:
@@ -90,6 +100,13 @@ async def test_verifies_the_right_code_once() -> None:
     await h.request("a@b.co")
     assert await h.verify(h.code()) is VerifyOtpResult.SUCCESS
     assert await h.verify(h.code()) is VerifyOtpResult.INVALID
+
+
+async def test_binds_an_account_code_to_its_issuance_time_subject() -> None:
+    h = _harness()
+    await h.request("a@b.co", subject="account-a")
+    assert await h.verify(h.code(), subject="account-b") is VerifyOtpResult.INVALID
+    assert await h.verify(h.code(), subject="account-a") is VerifyOtpResult.SUCCESS
 
 
 async def test_tolerates_whitespace_in_the_submitted_code() -> None:
@@ -389,8 +406,8 @@ async def test_lets_a_failing_limiter_through_in_log_only_mode() -> None:
 
 
 class _LosingClaim(MemoryOtpStore):
-    async def consume(self, code_id: str, /) -> bool:
-        await super().consume(code_id)
+    async def consume(self, code_id: str, subject: str | None, /) -> bool:
+        await super().consume(code_id, subject)
         return False
 
 
@@ -401,8 +418,8 @@ async def test_a_lost_claim_reports_invalid() -> None:
 
 
 class _TruthyClaim(MemoryOtpStore):
-    async def consume(self, code_id: str, /) -> bool:
-        await super().consume(code_id)
+    async def consume(self, code_id: str, subject: str | None, /) -> bool:
+        await super().consume(code_id, subject)
         return cast("bool", 1)
 
 
