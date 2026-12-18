@@ -15,6 +15,18 @@ struct AddSignIn;
 struct HostAnAuthorizationServer;
 
 #[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../README.md")]
+struct RustOverview;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../udibo-oauth2/README.md")]
+struct CrateOverview;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
+#[doc = include_str!("../../../docs/guides/axum.md")]
+struct Axum;
+
+#[cfg(all(doctest, feature = "aws-lc-rs"))]
 #[doc = include_str!("../../../docs/guides/testing.md")]
 struct Testing;
 
