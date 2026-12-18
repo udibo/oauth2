@@ -35,3 +35,10 @@ passwords. Keep the failed sign-in delay enabled. Preserve throttling and
 its retry interval. After a successful password check, complete required
 [MFA](add-mfa.md) before starting a session. Renew the session identifier
 and record the authentication time.
+
+## Keep account IDs stable
+
+When moving an existing account, [upgrade the imported hash](migrate-passwords.md)
+after successful verification. Keep the same account ID when a person adds
+a [passkey](add-passkeys.md) or uses an [email sign-in link](passwordless.md).
+Bind each passkey ceremony or link to the browser that requested it.

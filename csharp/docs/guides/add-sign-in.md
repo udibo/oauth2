@@ -5,6 +5,17 @@ Register the exact callback and allow authorization code with PKCE.
 Select an HTTPS application origin from configuration. Never construct a
 callback from an untrusted Host header.
 
+If your application already signs people in,
+[check its current provider](adopt-with-your-current-provider.md) for the
+issuer, callback and audience before changing the handler. To connect an
+external identity to an existing local account,
+[match the provider and subject together](social-sign-in.md).
+
+These examples test the backend. For the browser UI in a Blazor Web App,
+see Microsoft's [OpenID Connect setup for Blazor](https://learn.microsoft.com/en-us/aspnet/core/blazor/security/blazor-web-app-with-oidc?view=aspnetcore-10.0).
+If your app verifies passwords itself, start with
+[sign-up and password login](add-login.md).
+
 ```csharp
 var backend = new Bff(new()
 {
