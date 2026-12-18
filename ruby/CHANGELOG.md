@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.3
+
+- fix(identity): spend the same PBKDF2 work on legacy and current password checks (#1540)
+
 ## 0.1.2
 
 - fix(identity): hold invalid sign-in code checks to the failed sign-in floor (#1539)
