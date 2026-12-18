@@ -166,6 +166,68 @@ A rendering guard does not protect data. Keep bearer/session validation,
 required scopes, and record-level authorization on the server. Use the same
 `BffClient.fetch` for credentialed API calls so the CSRF header is included.
 
+## Test the first server render
+
+A React server can render the right account on the first response by
+passing `OAuth2Provider` the session for that request. Test two renders
+in succession. If the second visitor sees the first visitor's name,
+check your session source, client lifetime and HTML cache policy.
+
+Install `@udibo/oauth2`, `react` and `react-dom`. Save this example as
+`render.mts` and run `node render.mts` with Node.js 22.18 or later.
+It uses React's [static markup renderer](https://react.dev/reference/react-dom/server/renderToStaticMarkup)
+to inspect the HTML before client effects run.
+
+```ts
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BffClient, type SessionState } from "@udibo/oauth2/client";
+import { OAuth2Provider, useOAuth2 } from "@udibo/oauth2/react";
+
+function Account() {
+  const { isAuthenticated, user } = useOAuth2();
+  const name = user?.name;
+  const label = typeof name === "string" ? name : "Account";
+  return createElement("span", null, isAuthenticated ? label : "Sign in");
+}
+
+function render(session: SessionState) {
+  return renderToStaticMarkup(
+    createElement(OAuth2Provider, {
+      client: new BffClient(),
+      initialState: session,
+      children: createElement(Account),
+    }),
+  );
+}
+
+const signedOut: SessionState = {
+  isAuthenticated: false,
+  user: null,
+  sessionExpiresIn: null,
+  logoutUrl: null,
+};
+const signedIn: SessionState = {
+  ...signedOut,
+  isAuthenticated: true,
+  user: { sub: "42", name: "Avery" },
+};
+console.log(render(signedIn));
+console.log(render(signedOut));
+```
+
+Expect `<span>Avery</span>` and then `<span>Sign in</span>`. This
+checks only what the server renders. Static markup cannot hydrate.
+For an interactive app, let the framework render and hydrate the page.
+Read each visitor's session from the incoming request and pass only the
+browser-safe session fields that the UI needs. Keep access tokens and
+refresh tokens in the BFF.
+
+The [React Router template](../../templates/react-router/README.md#check-a-protected-loader)
+reads the session before a loader can return a protected page.
+A [Next.js Route Handler](nextjs.md) can serve the same BFF endpoints.
+Send personalized HTML with `Cache-Control: private, no-store`.
+
 ## Forms for an app that hosts its own login
 
 Applications using Udibo redirect to hosted sign-in. Use the optional components

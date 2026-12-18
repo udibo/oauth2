@@ -65,6 +65,9 @@
 - [Add login](docs/guides/add-login.md): app-owned user/credential storage, sessions, mail, protections, and a CAPTCHA route example
 - [Protect an API](docs/guides/protect-an-api.md): introspection/JWKS, scopes, and BFF proxying
 - [Fastify JWT validation](docs/guides/fastify.md): distinguish the wrong API audience from a missing route scope
+- [Angular and PKCE](docs/guides/angular.md): test a public client's callback after rebuilding the injector
+- [Vue 3 server rendering](docs/guides/vue.md): check separate BFF sessions in concurrent SSR requests
+- [Next.js App Router](docs/guides/nextjs.md): test GET and POST session routes, the callback URL and an S256 redirect
 - [React integration](docs/guides/react.md): session state, guards, and forms for app-owned login
 - [Integration testing](docs/guides/testing.md): route fixtures, persistent store contracts, and browser checks
 - [MFA](docs/guides/add-mfa.md): enrollment, pending login, challenge, and recovery
