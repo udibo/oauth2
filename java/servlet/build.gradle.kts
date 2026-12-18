@@ -1,4 +1,4 @@
-description = "OAuth 2.0 resource server filter for Jakarta Servlet"
+description = "OAuth 2.0 resource server filter and authorization server for Jakarta Servlet"
 
 dependencies {
     api(project(":core"))

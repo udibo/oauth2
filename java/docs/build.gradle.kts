@@ -14,6 +14,10 @@ dependencies {
 }
 
 tasks.named<Test>("test") {
+    // Verify the POMs generated for Central without publishing or signing.
+    val publications = rootProject.subprojects.filter { it.plugins.hasPlugin("maven-publish") }
+    inputs.files(publications.map { it.tasks.named("generatePomFileForMavenPublication") })
+    systemProperty("docs.version", project.version)
     val compileClasspath = sourceSets["test"].compileClasspath
     inputs.files(compileClasspath)
     jvmArgumentProviders.add(CommandLineArgumentProvider {

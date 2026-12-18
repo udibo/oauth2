@@ -31,6 +31,16 @@ val bom = "bom" to "udibo-oauth2-bom"
 fun Project.udiboPublishing(artifact: String, component: String) {
     apply(plugin = "maven-publish")
     apply(plugin = "signing")
+    val guide = when (name) {
+        "core" -> ""
+        "bom" -> "#install"
+        "servlet" -> "/guides/protect-an-api#without-spring"
+        "spring-boot-starter" -> "/guides/protect-an-api#with-spring-boot"
+        "identity" -> "/guides/add-login"
+        "testing" -> "/guides/testing"
+        "cli" -> "/guides/run-a-local-identity-provider"
+        else -> error("Missing Java guide for $artifact")
+    }
     val publishing = extensions.getByType<PublishingExtension>()
     publishing.publications.create<MavenPublication>("maven") {
         artifactId = artifact
@@ -38,7 +48,7 @@ fun Project.udiboPublishing(artifact: String, component: String) {
         pom {
             this.name = artifact
             description = provider { project.description }
-            url = "https://github.com/udibo/oauth2"
+            url = "https://www.udibo.com/docs/oauth2/java$guide"
             licenses {
                 license {
                     this.name = "MIT"
