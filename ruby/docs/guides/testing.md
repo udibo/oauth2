@@ -6,6 +6,12 @@ authorization server can serve as a DirectClient transport. The
 [Use Udibo example](use-udibo.md) exercises a hosted-service integration
 without an account.
 
+Use the [client credentials test](host-an-authorization-server.md#test-a-client-credentials-grant-in-ruby)
+to check a refused scope and inspect the granted token in memory.
+For a real browser redirect, [run the local identity provider](run-a-local-identity-provider.md)
+on loopback. It approves consent automatically, so test consent decisions
+separately.
+
 ## Verify a user service backed by Active Record
 
 This example runs the shared user-service cases against a private SQLite

@@ -29,6 +29,10 @@ Use a shared session store for multiple workers. Keep each cookie secret
 private and separate from the OAuth client secret. The [external app](../../examples/app-with-external-auth/README.md)
 shows the browser code.
 
+Already have an issuer? [Keep your current provider](adopt-with-your-current-provider.md)
+and check its PKCE support. If you change the callback URL, register both
+exact URLs until pending requests to the old one have finished or expired.
+
 ## A server-side client
 
 For an application managing callbacks itself, create one DirectClient per

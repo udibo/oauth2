@@ -47,6 +47,71 @@ raise unless status == 200
 
 For Rails, [test discovery through the router](rails.md).
 
+## Test a client credentials grant in Ruby
+
+What happens when a worker asks for more access than your issuer allows?
+This separate in-process test registers a confidential client for the
+client credentials grant. The issuer supports only `notes:read`. The
+worker asks for write access first, then retries with read access.
+
+With Ruby 3.4 or later, run `bundle init` in an empty directory and
+`bundle add udibo-oauth2-testing --version "~> 0.1.0"`. Save this file as
+`worker.rb` and run `bundle exec ruby worker.rb`.
+
+```ruby
+require "json"
+require "securerandom"
+require "udibo/oauth2/testing"
+
+oauth = Udibo::OAuth2
+origin = "https://issuer.example"
+secret = oauth::Secret.new(SecureRandom.hex(32))
+worker = Data.define(
+  :id, :grant_types, :token_endpoint_auth_method,
+  :access_token_format, :dpop_bound_access_tokens
+).new("worker", ["client_credentials"], "client_secret_basic", "opaque", false)
+
+issuer = oauth::Testing::MemoryAuthorizationServer.new(
+  issuer: origin, clients: [{ client: worker, secret: secret }],
+  client_credentials: true, authorization_code: false,
+  refresh_token: false, device_code: false,
+  scopes: oauth::Scope.parse("notes:read")
+)
+request_token = lambda do |scope|
+  request = oauth::Request.new(
+    method: "POST", url: "#{origin}/token",
+    headers: [
+      ["authorization", oauth::Basic.encode(worker.id, secret)],
+      ["content-type", "application/x-www-form-urlencoded"]
+    ],
+    body: URI.encode_www_form(grant_type: "client_credentials", scope: scope)
+  )
+  issuer.call(request)
+end
+
+write = request_token.call("notes:write")
+raise unless write.status == 400 && JSON.parse(write.body).fetch("error") == "invalid_scope"
+read = request_token.call("notes:read")
+raise unless read.status == 200
+result = JSON.parse(read.body)
+raise unless result.fetch("token_type") == "Bearer" && result.fetch("scope") == "notes:read"
+saved = issuer.services.fetch(:tokens).get_token(result.fetch("access_token"))
+raise unless saved.client.id == worker.id && saved.user.nil?
+raise unless saved.scope.to_s == "notes:read"
+puts [write.status, read.status, saved.scope].join(" ")
+```
+
+Expect `400 200 notes:read`. The first request authenticates the worker,
+but the token endpoint rejects the unknown scope with `invalid_scope`.
+The second succeeds. The test looks up the opaque token in the issuing
+store and checks the client ID, granted scope and absence of a user.
+The worker has no service account attached in this example.
+
+The `scopes:` option sets the issuer's vocabulary. To restrict which
+clients can use a supported scope, enforce that decision in your token
+policy. At the API, [check the scope on each route](protect-an-api.md).
+Keep the authorization header and token response out of logs.
+
 ## Enable the browser flow
 
 [Test an authorization code exchange with S256 PKCE](add-sign-in.md#test-authorization-code-flow-with-pkce-in-ruby)
@@ -57,6 +122,13 @@ to the initiating browser and require consent before returning a login
 decision. Never derive the subject or approval from query fields. Provide
 persistent signing keys to issue ID tokens. Keep old verification keys
 available through the last token lifetime and discovery cache window.
+
+Choose how to authenticate the person before asking for consent.
+The [password example](add-login.md) checks that a returning user has the
+same account ID.
+For a passwordless flow, [verify a passkey](add-passkeys.md) or
+[confirm an emailed code](passwordless.md). A successful sign-in alone
+does not authorize the client to read the person's notes.
 
 The [Rails example](../../examples/app-with-own-auth/README.md) demonstrates
 a one-client approval form. Before deployment replace memory state with
