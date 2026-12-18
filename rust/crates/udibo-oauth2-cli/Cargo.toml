@@ -1,15 +1,17 @@
 [package]
 name = "udibo-oauth2-cli"
-description = "The udibo-oauth2 command line: generate and rotate OpenID Connect signing keys."
+description = "Run a local OpenID Connect provider for development and CI, generate signing keys and rotate them for an OAuth 2.0 issuer."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://www.udibo.com/docs/oauth2/rust/guides/run-a-local-identity-provider"
 authors.workspace = true
 categories.workspace = true
-keywords.workspace = true
+keywords = ["oauth2", "oidc", "cli", "jwk", "openid-connect"]
 
 [dependencies]
 async-trait.workspace = true

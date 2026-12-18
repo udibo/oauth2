@@ -8,9 +8,9 @@ edition = "2024"
 rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/udibo/oauth2"
+homepage = "https://www.udibo.com/docs/oauth2/rust"
 authors = ["Udibo"]
 categories = ["authentication", "web-programming"]
-keywords = ["oauth2", "oidc", "authorization", "jwt"]
 
 [workspace.dependencies]
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
