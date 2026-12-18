@@ -1,6 +1,13 @@
 {
     "name": "udibo/oauth2-symfony",
-    "description": "Symfony routes and resource server authenticator for udibo/oauth2",
+    "description": "Symfony bundle for OAuth 2.0 server routes and bearer token authentication",
+    "homepage": "https://www.udibo.com/docs/oauth2/php",
+    "keywords": ["symfony", "oauth2", "openid-connect", "security", "authenticator"],
+    "support": {
+        "docs": "https://www.udibo.com/docs/oauth2/php/guides/host-an-authorization-server",
+        "source": "https://github.com/udibo/oauth2/tree/main/php/symfony",
+        "issues": "https://github.com/udibo/oauth2/issues"
+    },
     "license": "MIT",
     "require": {
         "php": "^8.3",
