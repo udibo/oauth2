@@ -4,6 +4,10 @@
 application. Choose who hosts sign-in first; that determines which parts of the
 package you need.
 
+To try the TypeScript OAuth 2.0 client,
+[install the npm package and sign in to a local Hono app](https://www.udibo.com/docs/oauth2/typescript/quickstart#start-from-npm-no-account).
+The app uses `DirectClient` to discover the local issuer's endpoints.
+
 ## Use Udibo's identity service
 
 Udibo hosts the sign-in flow and issues tokens. Your app handles its callback,
@@ -31,7 +35,7 @@ provides OAuth2 protocol handling and optional identity flows.
 3. [Add login over your database](guides/add-login.md).
 4. [Prepare the application for deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md).
 
-[Try a 20-line issuer check](../README.md#try-a-typescript-oauth2-server-in-20-lines)
+[Issue a token to a worker in memory](../README.md#issue-a-token-to-a-worker-in-typescript)
 before choosing storage. For an HTTP endpoint, see the
 [Express token route](guides/express.md),
 [NestJS issuer and discovery check](guides/nestjs.md) or

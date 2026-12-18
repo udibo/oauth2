@@ -47,7 +47,7 @@ and `react-dom` for `/react` and `/react/components`. Install `vitest` for the
 dependency: they accept the request and response of Express 4 or 5. Import the
 part you use; there is no root barrel or default export.
 
-## Try a TypeScript OAuth2 server in 20 lines
+## Issue a token to a worker in TypeScript
 
 With Node.js 22.18 or later, save this as `issuer.mts` and run `node issuer.mts`. It registers a worker
 with a temporary secret and submits a client credentials request directly
@@ -79,6 +79,11 @@ console.log(response.status, token.token_type);
 Expect `200 Bearer`. This token identifies the worker. For a person signing
 in, use authorization code with PKCE and enable OpenID Connect when the
 client needs an ID token. The test stores disappear when the process exits.
+
+To use your own database, [implement the authorization server's storage interfaces](https://www.udibo.com/docs/oauth2/typescript/guides/host-an-authorization-server#the-seams-your-entities-your-storage).
+Run the [Vitest storage contracts](https://www.udibo.com/docs/oauth2/typescript/guides/testing#persistent-storage-contracts)
+against an isolated database. The token suite calls `revoke` eight times
+concurrently for one refresh token. Exactly one call should return `true`.
 
 | What you need | How to add it |
 | --- | --- |

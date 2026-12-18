@@ -44,7 +44,11 @@ it.each([
 it.each([
   { source: "README.md", outputs: ["200 Bearer", ""] },
   { source: "docs/guides/express.md", outputs: ["200 200"] },
-  { source: "docs/guides/nestjs.md", outputs: ["404 200 200 200"] },
+  {
+    source: "docs/guides/nestjs.md",
+    heading: "Test discovery, keys and the token endpoint",
+    outputs: ["404 200 200 200"],
+  },
   { source: "docs/guides/fastify.md", outputs: ["401 403 200"] },
   {
     source: "docs/guides/use-udibo.md",
@@ -58,6 +62,7 @@ it.each([
   },
   {
     source: "docs/guides/angular.md",
+    heading: "Test a new injector after the redirect",
     outputs: ["Missing state refused, S256 exchange complete"],
   },
   {
@@ -107,6 +112,21 @@ it.each([
     source: "docs/guides/adopt-with-your-current-provider.md",
     heading: "Choose between two OpenID Connect providers",
     outputs: ["Same subject, two accounts"],
+  },
+  {
+    source: "docs/guides/angular.md",
+    heading: "Load OpenID Connect metadata at startup",
+    outputs: ["Issuer corrected, two callers shared discovery"],
+  },
+  {
+    source: "docs/guides/nestjs.md",
+    heading: "Verify a JWT before a NestJS controller runs",
+    outputs: ["401 403 200 1"],
+  },
+  {
+    source: "docs/guides/protect-an-api.md",
+    heading: "Test Hono JWT scopes and permissions",
+    outputs: ["403 403 200"],
   },
 ])("runs the examples in $source", ({ source, heading, outputs }) => {
   const path = resolve(import.meta.dirname, "..", source);

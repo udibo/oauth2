@@ -161,6 +161,10 @@ When the authorization server issues **signed JWT access tokens** (RFC 9068
 validate tokens offline: fetch the public keys from the server's JWKS endpoint
 once, then verify signatures locally with no per-request network call.
 
+For a NestJS API using the Express adapter, [check the JWT before the
+controller runs](nestjs.md#verify-a-jwt-before-a-nestjs-controller-runs).
+Mount the middleware at the full route, including the global prefix.
+
 `JwksTokenReader` is the shipped implementation. It takes the same `getClient` /
 `getUser` mappers as the introspection reader — the claims replace the
 introspection response — so swapping strategies is a constructor change and
@@ -761,6 +765,101 @@ comes back `false`. That applies to either strategy, because an introspected
 claim carries the same organization-granted half. One cost of echoing: an
 `org_id` signed into a token can name an organization deleted since, which
 answers 404 and reaches you as a thrown `ServerError`.
+
+## Test Hono JWT scopes and permissions
+
+Why can a valid JWT get a 403 in Hono? The token may lack the scope
+delegated to the client, or the person may lack a permission in the
+active organization. Check both before publishing a report.
+
+With Node.js 22.18 or later, run `npm install @udibo/oauth2 hono@4`.
+Save this as `publish.mts` and run `node publish.mts`. The
+[Hono test requests](https://hono.dev/docs/guides/testing) stay in memory.
+The same person belongs to two organizations and can publish in only one.
+
+```ts
+import assert from "node:assert/strict";
+import { Hono } from "hono";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+import { Scope } from "@udibo/oauth2/server";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const audience = "https://reports.example";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "web", audience, accessTokenFormat: "jwt" });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.addOrganization({ id: "north", slug: "north" });
+tenant.addOrganization({ id: "south", slug: "south" });
+tenant.addMember("north", "42", { permissions: ["reports:publish"] });
+tenant.addMember("south", "42");
+
+type App = { client: { id: string }; user: { id: string } };
+const tokenService = new JwksTokenReader<App>({
+  issuer,
+  audience,
+  fetch: (input, init) => tenant.fetch(new Request(input, init)),
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) => (claims.sub === "42" ? { id: claims.sub } : undefined),
+});
+const server = new HonoResourceServer<App>({ services: { tokenService } });
+const app = new Hono();
+app.use("/api/*", server.protect());
+app.post(
+  "/api/publish",
+  server.require({
+    scope: new Scope("reports:write"),
+    permission: ["reports:publish"],
+  }),
+  (c) => {
+    const { user } = server.getContext(c);
+    if (!user) return c.text("User required", 403);
+    return c.json({ user: user.id });
+  },
+);
+
+async function publish(organizationId: string, scope: string) {
+  const token = await tenant.issueAccessToken({
+    clientId: "web",
+    userId: "42",
+    organizationId,
+    scope,
+  });
+  return app.request("/api/publish", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token },
+  });
+}
+
+const readOnly = await publish("north", "reports:read");
+assert.equal(readOnly.status, 403);
+assert.match(readOnly.headers.get("www-authenticate") ?? "", /insufficient_scope/);
+const denied = await publish("south", "reports:write");
+assert.equal(denied.status, 403);
+assert.equal((await denied.json()).error, "insufficient_permissions");
+const allowed = await publish("north", "reports:write");
+assert.equal(allowed.status, 200);
+assert.deepEqual(await allowed.json(), { user: "42" });
+console.log(readOnly.status, denied.status, allowed.status);
+```
+
+Expect `403 403 200`. Each request carries a signed JWT for the same API.
+
+| Active organization | Scope | Result |
+| --- | --- | --- |
+| North | `reports:read` | 403 with `insufficient_scope` in the bearer challenge. |
+| South | `reports:write` | 403 with `insufficient_permissions` in the JSON body. |
+| North | `reports:write` | 200 with the verified user ID. |
+
+Here `getUser` recognizes one test account. In your app, look up real
+users for this issuer. A machine token can name the client in `sub`.
+
+For a real report, check that its organization matches the active
+organization before applying the change. A permission in North alone
+cannot authorize a write to a report in South. Use an issuer that puts
+the expected permission claims into the access token, and remove the test
+`fetch` so the reader can retrieve the issuer's keys over HTTPS.
 
 ## What failures look like on the wire
 
