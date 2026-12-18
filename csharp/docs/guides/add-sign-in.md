@@ -26,6 +26,68 @@ share the pending store, refresh leases and binding secret. A successful
 refresh can replace the cookie even if the API later refuses access.
 See [Use Udibo](use-udibo.md) for a complete DirectClient round trip.
 
+## Test server-side PKCE
+
+`Udibo.OAuth2` supports the OAuth 2.0 authorization code flow with S256
+PKCE in a C# server application. `DirectClient.LoginAsync` stores the
+verifier in the pending request and sends a challenge in the browser
+URL. `HandleAuthorizationCallbackAsync` takes that request once and
+uses the verifier to exchange the code. See [RFC 7636, section 4](https://www.rfc-editor.org/rfc/rfc7636.html#section-4).
+
+Use `Udibo.OAuth2.Testing` to run both redirects against an in-process
+issuer. This example registers a public client to exercise PKCE without
+a client secret. For a confidential registration, configure client
+authentication as well.
+
+```sh
+dotnet new web -n SignInCheck --framework net10.0
+cd SignInCheck
+dotnet add package Udibo.OAuth2.Testing --version 0.1.0
+```
+
+Replace `Program.cs` with the following code. Put `using Udibo.OAuth2;`
+and `using Udibo.OAuth2.Testing;` at the top. Run
+`dotnet run --no-launch-profile`.
+
+```csharp
+using var tenant = new FakeTenant();
+using var http = tenant.CreateHttpClient();
+var callback = new Uri("https://app.example/callback");
+var app = tenant.AddClient(callback, confidential: false);
+tenant.SignInAs(tenant.AddUser(["posts:read"]));
+var pending = new MemoryAuthRequestStorage();
+var client = new DirectClient(new()
+{
+    Issuer = tenant.Issuer,
+    ClientId = app.Id,
+    RedirectUri = callback,
+    Scope = Scope.Parse("openid"),
+    AuthRequestStorage = pending,
+    TrustedHttpClient = http
+});
+var login = await client.LoginAsync();
+var query = System.Web.HttpUtility.ParseQueryString(login.Url.Query);
+if (query["code_challenge_method"] != "S256" ||
+    query["code_challenge"]?.Length != 43 ||
+    query["code_verifier"] != null)
+    throw new InvalidOperationException("Unexpected authorization URL.");
+
+using var browser = await http.GetAsync(login.Url);
+var location = browser.Headers.Location
+    ?? throw new InvalidOperationException("Missing callback.");
+var result = await client.HandleAuthorizationCallbackAsync(location);
+if (result.Tokens.IdToken is null)
+    throw new InvalidOperationException("Incomplete callback.");
+Console.WriteLine("S256 exchange complete");
+```
+
+Expect `S256 exchange complete`. The test checks for a 43-character
+challenge and no verifier in the URL. It then requires an ID token after
+the exchange. Keep the same client for the two steps of this test. A
+new client creates a different binding for pending requests. In an app
+with multiple users, keep one user's tokens separate from another's
+and bind each callback to the browser that started sign-in.
+
 ## Attach tokens to an existing application session
 
 Choose `BffSessionMode.Shared` only if your app manages the session and

@@ -12,6 +12,79 @@ only the grants the app needs. Register the server with
 `MapUdiboOAuth2AuthorizationServer`. Keep the published issuer and endpoint
 URLs consistent with the route group, including any external proxy prefix.
 
+## Check ASP.NET Core routes
+
+Before connecting storage, verify that the URL clients discover matches
+the route Kestrel serves. This test starts an OAuth 2.0 server on a free
+loopback port. It uses the public HTTPS origin for metadata and the local
+listener for requests. The fixture sets the token endpoint to `/token`
+to match the route at the application root.
+
+Create a .NET 10 Web project and install both packages.
+
+```sh
+dotnet new web -n RouteCheck --framework net10.0
+cd RouteCheck
+dotnet add package Udibo.OAuth2.Testing --version 0.1.0
+dotnet add package Udibo.OAuth2.AspNetCore --version 0.1.0
+```
+
+Replace `Program.cs` with the following code. Put `using Udibo.OAuth2;`,
+`using Udibo.OAuth2.AspNetCore;` and `using Udibo.OAuth2.Testing;` at the top.
+Run `dotnet run --no-launch-profile`.
+
+```csharp
+var origin = new Uri("https://issuer.example");
+var fixture = new MemoryAuthorizationServer<IClient, IUser>(new()
+{
+    Issuer = origin,
+    DeviceCode = false,
+    Endpoints = new()
+    {
+        Authorization = new(origin, "/authorize"),
+        Token = new(origin, "/token"),
+        Introspection = new(origin, "/introspect"),
+        Revocation = new(origin, "/revoke")
+    }
+});
+var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
+builder.WebHost.UseKestrelCore().ConfigureKestrel(options =>
+    options.Listen(System.Net.IPAddress.Loopback, 0));
+builder.Services.AddRouting();
+builder.Services.AddUdiboOAuth2AuthorizationServer(fixture.Server);
+await using var app = builder.Build();
+app.MapUdiboOAuth2AuthorizationServer<IClient, IUser>();
+await app.StartAsync();
+try
+{
+    using var transport = new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false };
+    using var client = new HttpClient(transport) { BaseAddress = new Uri(app.Urls.Single()) };
+    using var discovery = await client.GetAsync("/.well-known/oauth-authorization-server");
+    discovery.EnsureSuccessStatusCode();
+    using var document = System.Text.Json.JsonDocument.Parse(
+        await discovery.Content.ReadAsStringAsync());
+    var token = document.RootElement.GetProperty("token_endpoint").GetString();
+    if (token != "https://issuer.example/token")
+        throw new InvalidOperationException("Unexpected token URL.");
+
+    using var probe = await client.GetAsync(new Uri(token).AbsolutePath);
+    if (probe.StatusCode != System.Net.HttpStatusCode.MethodNotAllowed)
+        throw new InvalidOperationException("Unexpected token route.");
+    Console.WriteLine($"{(int)discovery.StatusCode} {(int)probe.StatusCode}");
+}
+finally
+{
+    await app.StopAsync();
+}
+```
+
+Expect `200 405`. Discovery returns the configured token URL. A GET to
+its path reaches the POST-only endpoint, so the server rejects the method.
+A 404 instead suggests a path mismatch. Check the prefix and route group
+before changing the client's issuer URL.
+
+## Issue a token in process
+
 Try the token endpoint in process with the [guide types](../../examples/GuideAccounts.cs).
 The worker has a generated secret and can use only the client credentials
 grant. The request goes through the same handler as the ASP.NET Core route.
