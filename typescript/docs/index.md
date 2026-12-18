@@ -14,6 +14,10 @@ You need a Udibo account; see [udibo.com](https://www.udibo.com/) for how to get
 one. If you already have an account, start with
 [the integration guide](guides/use-udibo.md).
 
+To verify the client without an account,
+[test server-side PKCE](guides/use-udibo.md#test-server-side-pkce-in-typescript)
+against a local fixture.
+
 Then read [API protection](guides/protect-an-api.md) and
 [environment configuration](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md).
 
@@ -26,6 +30,15 @@ provides OAuth2 protocol handling and optional identity flows.
 2. [Configure your authorization server](guides/host-an-authorization-server.md).
 3. [Add login over your database](guides/add-login.md).
 4. [Prepare the application for deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md).
+
+[Try a 20-line issuer check](../README.md#try-a-typescript-oauth2-server-in-20-lines)
+before choosing storage. For an HTTP endpoint, see the
+[Express token route](guides/express.md),
+[NestJS issuer and discovery check](guides/nestjs.md) or
+[Hono sign-in example](../examples/hono/app-with-own-auth/README.md).
+
+For a separate API, [validate JWT access tokens in Fastify](guides/fastify.md)
+and check how audience and scope affect the response.
 
 Add only the features your application needs:
 

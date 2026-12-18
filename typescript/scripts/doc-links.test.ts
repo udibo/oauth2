@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createTree, type TestTree } from "./_test_tree.ts";
@@ -110,4 +111,17 @@ describe("findProblems", () => {
       problemsFor({ "examples/hono/x/README.md": "[gone](nope.md)\n" }),
     ).toEqual(["examples/hono/x/README.md: missing file nope.md"]);
   });
+});
+
+// JSR resolves relative paths from the repository root, one directory
+// above this package. Same-page links still resolve within the README.
+it("uses absolute links from the package README to other pages", () => {
+  const source = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+  const targets = Array.from(
+    source.matchAll(/\]\(([^)]+)\)/g),
+    (match) => match[1]!,
+  );
+  expect(targets.filter((target) => !/^(?:https:\/\/|#)/.test(target))).toEqual(
+    [],
+  );
 });
