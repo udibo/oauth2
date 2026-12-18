@@ -181,3 +181,33 @@ func TestMemoryOTPStoreRefusesInvalidRecords(t *testing.T) {
 		t.Error("cancelled create", err)
 	}
 }
+
+func TestEmailOTPCodeVerifiesOnlyForTheSubjectItWasIssuedFor(t *testing.T) {
+	ctx := t.Context()
+	store := &recordingOTPStore{MemoryOTPStore: identity.NewMemoryOTPStore()}
+	clock := func() time.Time { return time.Unix(1_800_000_000, 0) }
+	otp, err := identity.NewEmailOTP(identity.EmailOTPOptions{Store: store, Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var code string
+	issued, err := otp.RequestForSubject(ctx, "a@example.com", "sign_in", "account-a", func(_ context.Context, delivered string, _ identity.IssuedOTP) error {
+		code = delivered
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, err := otp.VerifyForSubject(ctx, "a@example.com", "sign_in", "account-b", code); err != nil || status != identity.OTPInvalid {
+		t.Fatal("other subject", status, err)
+	}
+	if status, err := otp.Verify(ctx, "a@example.com", "sign_in", code); err != nil || status != identity.OTPInvalid {
+		t.Fatal("unbound verify", status, err)
+	}
+	if slices.Contains(store.attempted, issued.ID) {
+		t.Fatal("a refused subject spent the live budget", store.attempted)
+	}
+	if status, err := otp.VerifyForSubject(ctx, "a@example.com", "sign_in", "account-a", code); err != nil || status != identity.OTPSuccess {
+		t.Fatal("issuing subject", status, err)
+	}
+}

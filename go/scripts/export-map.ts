@@ -218,7 +218,7 @@ const implemented: Record<string, string> = {
   IdentityError: "identity.AccountError", IdentityErrorCode: "identity.AccountError.Code", IdentityErrorOptions: "identity.AccountError fields and Unwrap",
   IdentityErrorStatus: "HTTP status returned by identity.AccountError.HTTPStatus", identityErrorStatus: "identity.AccountError.HTTPStatus",
   isIdentityError: "errors.As with *identity.AccountError", generateSalt: "identity.NewPasswordSalt",
-  RequestOtpOptions: "arguments to identity.EmailOTP.Request", VerifyOtpOptions: "arguments to identity.EmailOTP.Verify",
+  RequestOtpOptions: "arguments to identity.EmailOTP.Request and RequestForSubject", VerifyOtpOptions: "arguments to identity.EmailOTP.Verify and VerifyForSubject",
   DefaultAccountLockout:"identity.AccountLockout", AccountLockoutOptions:"identity.AccountLockout",
   LockoutStore:"identity.LockoutStore",LockoutRecord:"identity.LockoutRecord",LockoutStatus:"identity.LockoutStatus",
   LockoutFailureResult:"identity.LockoutStatus",MemoryLockoutStore:"identity.MemoryLockoutStore",MemoryLockoutStoreOptions:"identity.MemoryLockoutOptions",

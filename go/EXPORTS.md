@@ -429,8 +429,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OtpRecord` | identity.OTPRecord | Available |
 | `OtpStore` | identity.OTPStore | Available |
 | `RequestedOtp` | identity.IssuedOTP | Available |
-| `RequestOtpOptions` | arguments to identity.EmailOTP.Request | Available |
-| `VerifyOtpOptions` | arguments to identity.EmailOTP.Verify | Available |
+| `RequestOtpOptions` | arguments to identity.EmailOTP.Request and RequestForSubject | Available |
+| `VerifyOtpOptions` | arguments to identity.EmailOTP.Verify and VerifyForSubject | Available |
 | `VerifyOtpResult` | identity.OTPStatus | Available |
 | `DefaultAccountLockout` | identity.AccountLockout | Available |
 | `AccountLockout` | identity.AccountLockoutPolicy | Available |
