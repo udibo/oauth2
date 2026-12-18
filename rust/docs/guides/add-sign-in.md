@@ -23,8 +23,8 @@ Register your backend at the provider as a confidential client:
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.1", features = ["bff", "resource", "reqwest"] }
-udibo-oauth2-axum = { version = "0.1", features = ["bff", "resource"] }
+udibo-oauth2 = { version = "0.6", features = ["bff", "resource", "reqwest"] }
+udibo-oauth2-axum = { version = "0.6", features = ["bff", "resource", "reqwest"] }
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
@@ -286,7 +286,8 @@ Ok(bff.mount(axum::Router::new().route("/remote-api/{*rest}", api)))
 # }
 ```
 
-`ReqwestProxyClient` needs the axum crate's `reqwest` feature.
+If the API runs in the same process, you can omit the `reqwest` feature of
+`udibo-oauth2-axum`. The proxy example above uses it for `ReqwestProxyClient`.
 
 ## Sign out
 
