@@ -8,6 +8,9 @@ starter and test helpers. It is the Java port of
 proven by the shared [conformance suite](../conformance/).
 
 It needs Java 21 or later; ML-DSA signing keys need Java 24 or later.
+The [Java OAuth2 guides](https://www.udibo.com/docs/oauth2/java) start with
+installation. To try the server in memory, [check OAuth and OpenID Connect
+discovery](#check-a-java-oauth2-server-in-20-lines).
 
 ## Install
 
@@ -89,9 +92,11 @@ public final class ProtectedApi {
 ```
 
 With Spring Boot, the starter builds the same reader from
-`udibo.oauth2.resource-server.issuer` and `audience`; see the
-[guide](docs/guides/protect-an-api.md) and the
-[`api-service` example](examples/README.md#api-service).
+`udibo.oauth2.resource-server.issuer` and `audience`. Follow the
+[Spring Boot configuration](https://www.udibo.com/docs/oauth2/java/guides/protect-an-api#with-spring-boot)
+or [register the Jakarta Servlet filter](https://www.udibo.com/docs/oauth2/java/guides/protect-an-api#without-spring).
+The [API guide](docs/guides/protect-an-api.md) and
+[`api-service` example](examples/README.md#api-service) follow the code in this checkout.
 
 ## Sign users in
 
@@ -143,12 +148,14 @@ tasks.register<JavaExec>("checkIssuer") {
 
 Expect `200 404`. The in-memory server handles both requests without
 opening a port. To run a Java OpenID Connect provider,
-[configure signing keys](docs/guides/host-an-authorization-server.md#turn-on-openid-connect)
+[configure signing keys](https://www.udibo.com/docs/oauth2/java/guides/host-an-authorization-server#turn-on-openid-connect)
 and check OIDC discovery again.
 
 For HTTP routes, [check Spring Boot registration](docs/guides/spring-boot.md)
 or [mount a Jakarta servlet](docs/guides/jakarta-servlet.md).
 Replace the memory services with persistent stores before deployment.
+If you are still deciding who should operate the issuer,
+[compare ways to run identity](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
 
 ## Artifacts
 
