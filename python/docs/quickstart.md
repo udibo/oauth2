@@ -1,12 +1,92 @@
-# Quick start
+# OAuth 2.0 quickstart
 
-See sign-in, a protected API and a backend-for-frontend working on your
-machine in a few minutes, with no account anywhere. You need
-[uv](https://docs.astral.sh/uv/) and a checkout of this repository.
+Try an OAuth 2.0 authorization code flow in Python 3.11 or later.
+The first example runs in one process with the package from PyPI.
+To use a browser and inspect real HTTP requests, [run the repository
+examples](#run-the-examples).
+
+## Test a Python sign-in and a permission check
+
+Install the package in a fresh virtual environment.
+
+```sh
+python -m pip install "udibo-oauth2==0.3.0"
+```
+
+Save this as `sign_in.py` and run `python sign_in.py`. The test
+issuer handles requests in memory. It supplies a test user, Ada, who
+can read notes. The application asks which actions Ada can perform.
+
+```python
+import asyncio
+from urllib.parse import urlsplit
+
+from udibo.oauth2.client import (
+    DirectClient,
+    MemoryAuthRequestStorage,
+    MemoryRefreshTokenStorage,
+    check_permissions,
+)
+from udibo.oauth2.http import Request
+from udibo.oauth2.testing import FakeTenantClient, FakeTenantUser, create_fake_tenant
+
+
+async def main() -> None:
+    tenant = await create_fake_tenant(issuer="https://login.example")
+    callback = "https://app.example/callback"
+    await tenant.add_client(FakeTenantClient(id="web", redirect_uris=(callback,)))
+    await tenant.add_user(FakeTenantUser(id="42", username="ada", permissions=("notes:read",)))
+    tenant.sign_in_as("42")
+
+    async with DirectClient(
+        issuer=tenant.issuer,
+        transport=tenant.transport,
+        client_id="web",
+        redirect_uri=callback,
+        auth_request_storage=MemoryAuthRequestStorage(),
+        refresh_token_storage=MemoryRefreshTokenStorage(),
+    ) as client:
+        start = await client.login(scope="openid")
+        redirect = await tenant.handle(Request(method="GET", url=start.url))
+        location = redirect.header("location")
+        assert location is not None
+        returned = urlsplit(location)
+        assert returned._replace(query="").geturl() == callback
+        result = await client.handle_authorization_callback(returned.query)
+        assert result.tokens.id_token is not None
+        answer = await check_permissions(
+            tenant.issuer + "/api/check",
+            result.tokens.access_token,
+            ["notes:read", "notes:write"],
+            transport=tenant.transport,
+        )
+        assert answer.subject == "42"
+        assert answer.results == {"notes:read": True, "notes:write": False}
+        print("Read granted. Write refused.")
+
+
+asyncio.run(main())
+```
+
+Expect `Read granted. Write refused.`. The client starts a sign-in with
+[PKCE](guides/add-sign-in.md#test-server-side-pkce-in-python) and exchanges
+the code for tokens. The `openid` scope requests an ID token for sign-in.
+The access token goes to the permission endpoint. The test issuer
+provides `/api/check` for this purpose. Other providers can use different
+endpoints or claims to communicate permissions.
+
+Use a [Django callback](guides/django.md#test-sign-in-through-django) to
+return a browser to a page. To check a JWT access token at the API,
+[require a scope and a permission in FastAPI](guides/fastapi.md#require-a-scope-and-a-permission-in-fastapi).
+
+The temporary stores belong to one sign-in. A deployed application
+needs to bind pending requests to the initiating browser and keep token
+storage separate for each session.
 
 ## Run the examples
 
-From `python/`:
+Install [uv](https://docs.astral.sh/uv/) and check out this repository.
+From its `python/` directory, run
 
 ```sh
 uv sync

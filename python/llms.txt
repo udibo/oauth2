@@ -32,7 +32,7 @@
 
 ## Docs
 
-- [Quick start](docs/quickstart.md): run sign-in, a BFF and a protected API locally
+- [OAuth 2.0 quickstart](docs/quickstart.md): test sign-in and permissions in one file, then run a browser app and API locally
 - [Examples](examples/README.md): an API service, an app with external sign-in and an app that is its own provider
 - [Documentation index](docs/index.md): every Python guide by task
 - [Protect an API](docs/guides/protect-an-api.md): accept access tokens on FastAPI or any ASGI app

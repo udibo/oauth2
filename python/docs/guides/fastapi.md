@@ -7,7 +7,8 @@ to find the token URL before it knows about your mount. A working
 `POST /oauth2/token` alone will miss a broken discovery route.
 
 Use this setup when your FastAPI app issues access tokens. If it only checks
-tokens another service issues, [protect the API](protect-an-api.md) instead.
+tokens another service issues, [protect the API](protect-an-api.md) or
+[try the permission example](#require-a-scope-and-a-permission-in-fastapi).
 
 ## Check the route a client will take
 
@@ -154,3 +155,102 @@ issuer.
 For an app with people signing in, use the [full FastAPI example](../../examples/README.md).
 Before deployment, [build the server with your own stores](host-an-authorization-server.md),
 choose the grants you need and set the issuer from trusted configuration.
+
+## Require a scope and a permission in FastAPI
+
+Use `require` when the API needs both an OAuth scope and an application
+permission. In this example the scope `reports` lets the client request
+reports. The account also needs `reports:read`.
+
+Install the FastAPI packages above. Save this separate program as
+`permissions.py` and run `python permissions.py`. The in-memory issuer
+creates signed JWT access tokens for two users. The API verifies tokens
+for its own audience using the configured issuer's public keys.
+
+```python
+import asyncio
+from typing import Annotated
+
+import httpx
+from fastapi import Depends, FastAPI
+
+from udibo.oauth2 import Client, RequireConditions, Scope, User
+from udibo.oauth2.fastapi import install_error_handler, require
+from udibo.oauth2.models import AccessTokenFormat
+from udibo.oauth2.server import (
+    AuthenticatedContext,
+    JwksTokenReader,
+    JwtAccessTokenClaims,
+    ResourceServer,
+    ResourceServerServices,
+)
+from udibo.oauth2.testing import (
+    FakeTenantClient,
+    FakeTenantTokenRequest,
+    FakeTenantUser,
+    create_fake_tenant,
+)
+
+
+def client_for(claims: JwtAccessTokenClaims) -> Client:
+    client_id = claims.get("client_id")
+    if not client_id:
+        raise ValueError("Expected a client ID")
+    return Client(id=client_id)
+
+
+async def main() -> None:
+    audience = "https://reports.example"
+    tenant = await create_fake_tenant(issuer="https://login.example")
+    await tenant.add_client(
+        FakeTenantClient(id="web", access_token_format=AccessTokenFormat.JWT, audience=audience)
+    )
+    await tenant.add_user(FakeTenantUser(id="1", username="eli"))
+    await tenant.add_user(FakeTenantUser(id="2", username="jo", permissions=("reports:read",)))
+    reader = JwksTokenReader[Client, User](
+        issuer=tenant.issuer,
+        audience=audience,
+        transport=tenant.transport,
+        get_client=client_for,
+    )
+    server = ResourceServer(services=ResourceServerServices(token_service=reader))
+    rule = RequireConditions(scope=Scope("reports"), permission=("reports:read",))
+    app = FastAPI()
+    install_error_handler(app)
+
+    @app.get("/reports")
+    async def reports(
+        auth: Annotated[AuthenticatedContext[Client, User], Depends(require(server, rule))],
+    ) -> dict[str, str]:
+        return {"client": auth.client.id}
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=audience) as http:
+
+        async def read(user: str, scope: str) -> httpx.Response:
+            token = await tenant.issue_access_token(
+                FakeTenantTokenRequest(client_id="web", user_id=user, scope=scope)
+            )
+            return await http.get("/reports", headers={"Authorization": f"Bearer {token}"})
+
+        missing_permission = await read("1", "reports")
+        missing_scope = await read("2", "profile")
+        allowed = await read("2", "reports")
+        assert missing_permission.status_code == 403
+        assert missing_scope.status_code == 403
+        assert "insufficient_scope" in missing_scope.headers["www-authenticate"]
+        assert allowed.status_code == 200 and allowed.json() == {"client": "web"}
+        print(missing_permission.status_code, missing_scope.status_code, allowed.status_code)
+
+
+asyncio.run(main())
+```
+
+Expect `403 403 200`. Eli's token has the scope and lacks the permission.
+Jo's first token has the permission and lacks the scope. Only Jo's
+second token has both.
+
+The fixture sets the claims explicitly. A different issuer may represent
+permissions differently. Check the claims your API actually verifies.
+A signed access token preserves the permissions it carried when issued.
+If you need a fresh decision, [ask the provider](../quickstart.md#test-a-python-sign-in-and-a-permission-check)
+when the user acts.

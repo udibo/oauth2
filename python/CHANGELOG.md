@@ -4,6 +4,10 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+On 2026-12-18 the Python quickstart gained a sign-in example that runs
+in one file. The Django and FastAPI guides now test a browser callback
+and an API permission check.
+
 On 2026-12-18 the Python guides added a two-provider sign-in exercise,
 a UserInfo check and a React callback routing checklist.
 
