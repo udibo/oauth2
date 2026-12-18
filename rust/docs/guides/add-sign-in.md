@@ -40,6 +40,100 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 4. Later requests carry the cookie. `protect` resolves it to the access
    token, refreshing it near expiry, and checks it like any bearer token.
 
+## Test server-side PKCE in Rust
+
+Enable the `client` feature of `udibo-oauth2` for the authorization code
+flow with [S256 PKCE](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2).
+`DirectClient::login` stores the verifier in the pending request and sends
+the challenge to the browser. `handle_authorization_callback` reads the
+callback query and exchanges the code using that verifier.
+
+Test the client against a local `FakeTenant` before configuring Axum.
+This example uses a public client. A confidential backend also
+authenticates the client. Run `cargo new check-pkce` and add these
+entries under `[dependencies]` in `check-pkce/Cargo.toml`.
+
+```toml
+bytes = "1"
+http = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+udibo-oauth2 = { version = "0.6", features = ["client"] }
+udibo-oauth2-testing = { version = "0.6", features = ["tenant"] }
+url = "2"
+```
+
+Replace `src/main.rs` in the project with the following code. Run
+`cargo run` from `check-pkce`. The issuer handles requests in process
+without a listener or an external account.
+
+```rust
+use std::sync::Arc;
+use udibo_oauth2::client::{
+    DirectClient, DirectClientOptions, LoginOptions, MemoryAuthRequestStorage,
+    MemoryRefreshTokenStorage, VerifyIssuerOptions,
+};
+use udibo_oauth2_testing::tenant::{
+    FakeTenant, FakeTenantClient, FakeTenantOptions, FakeTenantSignIn, FakeTenantUser,
+};
+use url::Url;
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let callback = "https://app.example/callback";
+    let tenant = Arc::new(FakeTenant::new(FakeTenantOptions::new(
+        "https://issuer.example",
+    ))?);
+    tenant.add_client(FakeTenantClient::new("web").with_redirect_uris([callback]))?;
+    tenant.add_user(FakeTenantUser::new("42", "ada"))?;
+    tenant.sign_in_as(Some("42"), FakeTenantSignIn::new());
+
+    let client = DirectClient::new(
+        DirectClientOptions::new("web", tenant.clone())
+            .with_issuer(tenant.issuer())
+            .with_redirect_uri(callback)
+            .with_auth_request_storage(Arc::new(MemoryAuthRequestStorage::new()))
+            .with_refresh_token_storage(Arc::new(MemoryRefreshTokenStorage::new())),
+    )?;
+    let login = client
+        .login(LoginOptions::new().with_scope("openid"))
+        .await?;
+    let url = Url::parse(&login.url)?;
+    let field = |name: &str| {
+        url.query_pairs()
+            .find(|(key, _)| key == name)
+            .map(|(_, value)| value)
+    };
+    assert_eq!(field("code_challenge_method").as_deref(), Some("S256"));
+    assert_eq!(
+        field("code_challenge").ok_or("missing challenge")?.len(),
+        43
+    );
+    assert!(field("code_verifier").is_none());
+
+    let request = http::Request::get(&login.url).body(bytes::Bytes::new())?;
+    let redirect = tenant.handle(request).await;
+    let location = redirect
+        .headers()
+        .get("location")
+        .ok_or("missing callback")?;
+    let returned = Url::parse(location.to_str()?)?;
+    let query = returned.query().ok_or("missing callback query")?;
+    let exchange = client
+        .handle_authorization_callback(query, &VerifyIssuerOptions::new())
+        .await?;
+    assert!(exchange.tokens.id_token.is_some());
+    println!("S256 exchange complete");
+    Ok(())
+}
+```
+
+Expect `S256 exchange complete`. The test checks the challenge method,
+the challenge length and the absence of the verifier in the browser URL.
+It then checks that sign-in returned an ID token. In an application,
+accept the query only at the registered callback and bind the pending
+request to the browser that started sign-in. Keep each user's tokens
+in a separate store.
+
 ## Mount the BFF
 
 `Bff::builder` takes the client, a session store and a store for pending

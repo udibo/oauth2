@@ -9,6 +9,74 @@ A backend-for-frontend (BFF) runs sign-in on your server and keeps the tokens th
 3. Browser code calls your API on the same origin with the cookie and an `X-CSRF` header. `Handler.Protect` loads the session, refreshes the access token when needed and verifies it like any API would.
 4. `/auth/logout` ends the session and, when the issuer supports it, signs the user out there.
 
+## Test server-side PKCE in Go
+
+`github.com/udibo/oauth2/go` supports the authorization code flow with
+[S256 PKCE](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2).
+`DirectClient.Authorize` keeps the verifier on a single-use request and
+puts a challenge in the URL. The request's `Callback` method checks the
+returned URL and sends the verifier to the token endpoint.
+
+Use this test to check the exchange without a browser. The fixture uses
+a public client. The confidential backend below also authenticates the
+client. The provider and HTTP transport stay inside the test process.
+
+With Go 1.26, run `go test -v ./docs -run '^Example_serverPKCE$'` from
+the repository's `go/` directory. For a separate module, run
+`go get github.com/udibo/oauth2/go/oauthtest/tenant@v0.19.1`, copy the
+[complete test file](../pkce_example_test.go) and run `go test -v .`.
+
+<!-- example: docs/pkce_example_test.go/Example_serverPKCE -->
+```go
+func Example_serverPKCE() {
+	const issuer = "https://issuer.example"
+	const callback = "https://app.example/callback"
+	ctx := context.Background()
+	must := func(err error) {
+		if err != nil {
+			panic(err)
+		}
+	}
+	provider, err := tenant.New(ctx, tenant.Options{Issuer: issuer, Clock: time.Now})
+	must(err)
+	must(provider.AddClient(ctx, tenant.Client{ID: "web", RedirectURIs: []string{callback}}))
+	must(provider.AddUser(ctx, tenant.User{ID: "42", Username: "ada"}))
+	must(provider.SignInAs("42", tenant.SignIn{}))
+	transport := provider.HTTPClient()
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
+		Issuer: issuer, ClientID: "web", Clock: time.Now, HTTPClient: transport,
+	})
+	must(err)
+	scope, err := oauth2.NewScope("openid")
+	must(err)
+	login, err := client.Authorize(ctx, callback, scope)
+	must(err)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, login.URL, nil)
+	must(err)
+	query := request.URL.Query()
+	if query.Get("code_challenge_method") != "S256" ||
+		len(query.Get("code_challenge")) != 43 || query.Has("code_verifier") {
+		panic("unexpected authorization URL")
+	}
+	response, err := transport.Do(request)
+	must(err)
+	defer response.Body.Close()
+	token, err := login.Callback(ctx, response.Header.Get("Location"))
+	must(err)
+	if token.IDToken.IsEmpty() {
+		panic("missing ID token")
+	}
+	fmt.Println("S256 exchange complete")
+	// Output: S256 exchange complete
+}
+```
+
+The example passes when the browser receives a 43-character challenge
+and no verifier, and the client receives an ID token. Keep the request
+private to the initiating browser. If the callback can reach a different
+instance, [test stored requests](testing.md#resume-a-sign-in-on-another-client)
+before connecting your load balancer.
+
 ## Set it up
 
 Register a confidential client at your issuer with the callback `https://<your origin>/auth/callback`. This program signs a browser in against a test issuer, then calls two routes with different scope requirements:
