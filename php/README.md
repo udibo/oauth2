@@ -6,6 +6,50 @@ PHP 8.3 and later.
 
 See the [documentation index](docs/index.md) and [PHP decisions](PORTING.md).
 
+## Test a PHP OAuth2 server in 20 lines
+
+In an empty directory, run
+`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+Use PHP 8.3 or later with 64-bit integers. Save the following code
+as `issuer.php` and run `php -d zend.assertions=1 issuer.php` from
+that directory. It sends a discovery request in memory.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Udibo\OAuth2\Testing\{ManualClock, MemoryAuthorizationServer};
+
+$origin = 'https://issuer.example';
+$factory = new Psr17Factory();
+$issuer = new MemoryAuthorizationServer(
+    $factory, new ManualClock(new DateTimeImmutable()), $origin,
+);
+$request = $factory->createServerRequest(
+    'GET', $origin . '/.well-known/oauth-authorization-server',
+);
+$response = $issuer->server->handle($request);
+assert($response->getStatusCode() === 200);
+$metadata = json_decode((string) $response->getBody(), flags: JSON_THROW_ON_ERROR);
+assert($metadata->issuer === $origin);
+assert($metadata->token_endpoint === $origin . '/oauth2/token');
+echo $metadata->token_endpoint, PHP_EOL;
+```
+
+Expect `https://issuer.example/oauth2/token`. This fixture mounts
+the token endpoint under `/oauth2` and serves discovery at the issuer
+root. Change both the advertised URL and the route if you move it.
+
+| Task | Start here |
+| --- | --- |
+| Issue a service token in Laravel | [Exercise the token route](docs/guides/laravel.md) |
+| Run a PHP OpenID Connect provider in Symfony | [Test discovery and public keys](docs/guides/symfony.md) |
+| Serve requests through a PSR-15 handler | [Configure the issuer and persistent stores](docs/guides/host-an-authorization-server.md) |
+
+Browse the [PHP guides](https://www.udibo.com/docs/oauth2/php)
+or [compare who runs the issuer and stores accounts](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+
 ## Protecting an API
 
 See the [runnable resource server](examples/resource.php) for a verified

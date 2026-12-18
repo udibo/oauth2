@@ -7,6 +7,8 @@ The examples run in a source checkout.
 - [Protect an API](guides/protect-an-api.md)
 - [Add sign-in to a PHP application](guides/add-sign-in.md)
 - [Host an authorization server for your application](guides/host-an-authorization-server.md)
+- [Issue an OAuth2 token through Laravel](guides/laravel.md)
+- [Test OpenID discovery in Symfony](guides/symfony.md)
 - [Sign in with Udibo](guides/use-udibo.md)
 - [Add password sign-in](guides/add-login.md)
 - [Add a second factor](guides/add-mfa.md)
