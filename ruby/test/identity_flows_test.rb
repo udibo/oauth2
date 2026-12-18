@@ -69,15 +69,15 @@ class IdentityFlowsTest < Minitest::Test
     code = nil
     requested = service.request(**options) { |delivered, _, _| code = delivered }
 
-    missing = service.verify(
-      **options.merge(email: "ghost@example.org"), code: OAuth::Secret.new("123456")
-    )
+    missing = service.verify(**options, email: "ghost@example.org", code: OAuth::Secret.new("123456"))
+
     assert_equal "invalid", missing.fetch(:status)
     assert_equal 1, store.attempted.length
     refute_equal requested.fetch(:id), store.attempted.first
     assert_equal 0, store.find_active(options[:email], options[:purpose]).fetch(:attempts)
 
     wrong = code.expose == "000000" ? "111111" : "000000"
+
     assert_equal "invalid", service.verify(**options, code: OAuth::Secret.new(wrong)).fetch(:status)
     assert_equal 2, store.attempted.length
     assert_equal requested.fetch(:id), store.attempted.last

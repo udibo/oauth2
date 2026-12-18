@@ -119,8 +119,7 @@ class EmailOtpServiceTest {
     RequestedOtp requested = request(service, EMAIL, PURPOSE);
 
     assertEquals(
-        VerifyOtpResult.INVALID,
-        service.verify("ghost@b.co", PURPOSE, Secret.of("123456")));
+        VerifyOtpResult.INVALID, service.verify("ghost@b.co", PURPOSE, Secret.of("123456")));
     assertEquals(1, attempted.size());
     assertNotEquals(requested.id(), attempted.get(0));
     assertEquals(0, backing.findActive(EMAIL, PURPOSE).orElseThrow().attempts());

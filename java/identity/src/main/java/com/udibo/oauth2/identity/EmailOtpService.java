@@ -33,8 +33,7 @@ public final class EmailOtpService {
 
   private static final SecureRandom RANDOM = new SecureRandom();
   // UUIDv4 always has version and variant bits, so the nil UUID cannot identify a real code.
-  private static final String DUMMY_ATTEMPT_ID =
-      "00000000-0000-0000-0000-000000000000";
+  private static final String DUMMY_ATTEMPT_ID = "00000000-0000-0000-0000-000000000000";
 
   private final OtpStore store;
   private final int digits;
