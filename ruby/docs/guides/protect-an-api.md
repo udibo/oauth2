@@ -91,6 +91,78 @@ introspection: opaque)`. The header selects a verification path. A failed
 JWT verification stays failed. Keep the reader's `types` and the combined
 reader's `jwt_types` aligned when accepting custom token types.
 
+## Test JWT access tokens through Rack
+
+Check that a signed token for another API cannot reach the Rack app,
+even when it carries `notes:read`. The following program calls the middleware
+through [Rack::MockRequest](https://github.com/rack/rack/blob/main/lib/rack/mock_request.rb).
+The issuer generates an ephemeral key. The API's transport returns only its
+public JWK and refuses requests for any other key URL.
+
+Use Ruby 3.4 or later with the `udibo-oauth2` and `rack` 3 gems in your
+bundle. Save the code as `notes.rb` and run `bundle exec ruby notes.rb`.
+
+```ruby
+require "json"
+require "rack/mock"
+require "udibo/oauth2"
+
+oauth = Udibo::OAuth2
+issuer = "https://issuer.example"
+audience = "https://notes.example"
+key = oauth::SigningKey.generate(algorithm: "ES256")
+provider = oauth::StaticSigningKeyProvider.new([key])
+generator = oauth::JwtTokenGenerator.new(issuer: issuer, signing_keys: provider)
+client = Data.define(:id, :access_token_format, :access_token_signed_response_alg)
+             .new("worker", "jwt", "ES256")
+
+key_url = "#{issuer}/jwks"
+public_keys = JSON.generate(keys: [key.public_jwk])
+transport = lambda do |request, **|
+  raise unless request.url == key_url
+
+  oauth::Response.new(status: 200, body: public_keys)
+end
+reader = oauth::JwksTokenReader.new(
+  issuer: issuer, audience: audience, algorithms: ["ES256"],
+  jwks_uri: key_url, transport: transport,
+  get_client: ->(claims) { client if claims.fetch("client_id") == client.id }
+)
+api = oauth::ResourceServer.new(token_reader: reader)
+calls = []
+notes = lambda do |env|
+  token = env.fetch(oauth::Rack::Protection::TOKEN)
+  calls << token.client.id
+  [200, { "content-type" => "application/json" }, ["[]"]]
+end
+guard = oauth::Rack::Protection.new(notes, server: api, origin: audience, scope: "notes:read")
+http = Rack::MockRequest.new(guard)
+read = lambda do |resource, scope|
+  token = generator.generate_access_token(
+    client: client, resource: resource, scope: oauth::Scope.parse(scope)
+  )
+  http.get("/notes", "HTTP_AUTHORIZATION" => "Bearer #{token.expose}")
+end
+
+other = read.call("https://billing.example", "notes:read")
+raise unless other.status == 401 && other["www-authenticate"].include?("invalid_token")
+denied = read.call(audience, "notes:write")
+raise unless denied.status == 403 && denied["www-authenticate"].include?("insufficient_scope")
+ok = read.call(audience, "notes:read")
+raise unless ok.status == 200 && calls == ["worker"]
+puts [other.status, denied.status, ok.status].join(" ")
+```
+
+The output is `401 403 200`. The billing token fails the audience check.
+The write token names this API but lacks the read scope. Only the last
+request reaches the app, so `calls` contains the verified client ID once.
+This worker has no signed-in user.
+
+In a live Rack service, keep the signing key and token generator on the
+issuer. Give the reader the trusted issuer and API audience, and remove
+the example's transport to fetch the public keys over HTTPS. Keep a single
+reader for requests sharing the same trust settings.
+
 ## Check roles within an organization
 
 Take the organization ID from the record the user wants to change.

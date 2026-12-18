@@ -26,6 +26,85 @@ workers. Leave the default refusal of proof-bound tokens as Bearer in place.
 The [Laravel](../../laravel/README.md) and [Symfony](../../symfony/README.md)
 adapters bridge native requests to the same verifier.
 
+## Validate a JWT in PSR-15 middleware
+
+A valid signature alone cannot authorize a report download. Bind the
+reader to the trusted issuer, audience and public key URL. Then require
+`reports:read` before the [PSR-15 handler](https://www.php-fig.org/psr/psr-15/)
+runs. The handler reads the authenticated client from a request attribute.
+
+With PHP 8.4, run `composer require udibo/oauth2 nyholm/psr7`. Save this
+program beside `composer.json` as `reports.php` and run
+`php -d zend.assertions=1 reports.php` from that directory. The fixture
+signs JWT access tokens and serves the public keys in memory.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Nyholm\Psr7\{Factory\Psr17Factory, Response, ServerRequest};
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
+use Psr\Http\Server\RequestHandlerInterface;
+use Udibo\OAuth2\{AccessTokenFormat, ClientRegistration, Scope};
+use Udibo\OAuth2\Client\ClientHttp;
+use Udibo\OAuth2\Resource\{AuthenticatedContext, JwksTokenReader, ResourceServer, TokenProjection};
+use Udibo\OAuth2\Testing\{FakeTenant, ManualClock};
+
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+$issuer = 'https://issuer.example';
+$api = 'https://reports.example';
+$tenant = new FakeTenant($issuer, $factory, $clock);
+$client = new ClientRegistration('web', accessTokenFormat: AccessTokenFormat::Jwt);
+$tenant->addClient($client, audience: $api);
+$tenant->addUser('42', 'ada');
+
+$reader = new JwksTokenReader(
+    new ClientHttp($tenant, $factory, $factory),
+    $clock, $issuer, $api, $issuer . '/api/oauth2/jwks',
+    TokenProjection::standard(), ['ES256'],
+);
+$server = new ResourceServer(
+    $reader, $clock, $factory, $factory, requiredScope: new Scope('reports:read'),
+);
+$reports = new class implements RequestHandlerInterface {
+    public function handle(#[\SensitiveParameter] ServerRequestInterface $request): ResponseInterface
+    {
+        $context = $request->getAttribute(AuthenticatedContext::class);
+        $id = $context->token->client->registration()->id;
+        return new Response(200, ['Cache-Control' => 'no-store'], $id);
+    }
+};
+
+$request = new ServerRequest('GET', $api . '/reports');
+$export = $tenant->issueAccessToken('web', '42', scope: new Scope('reports:export'));
+$denied = $server->process($request->withHeader('Authorization', 'Bearer ' . $export->expose()), $reports);
+assert($denied->getStatusCode() === 403);
+assert(str_contains($denied->getHeaderLine('WWW-Authenticate'), 'insufficient_scope'));
+
+$read = $tenant->issueAccessToken('web', '42', scope: new Scope('reports:read'));
+$allowed = $request->withHeader('Authorization', 'Bearer ' . $read->expose());
+$ok = $server->process($allowed, $reports);
+assert($ok->getStatusCode() === 200 && (string) $ok->getBody() === 'web');
+
+$clock->advance(3660);
+$expired = $server->process($allowed, $reports);
+assert($expired->getStatusCode() === 401);
+assert(str_contains($expired->getHeaderLine('WWW-Authenticate'), 'invalid_token'));
+echo $denied->getStatusCode(), ' ', $ok->getStatusCode(), ' ', $expired->getStatusCode(), "\n";
+```
+
+The output is `403 200 401`. The export token fails the scope check.
+The read token reaches the handler and returns the client ID. After the
+[manual clock](testing.md#control-time-without-sleeping) advances 61 minutes,
+the same read token has passed its one-hour lifetime and the reader's
+default 30-second clock allowance. A fresh read token can resolve that
+401. The original 403 requires a grant that includes the read scope.
+
+Use a real clock and an HTTPS transport with a deadline in production.
+Keep the key URL in trusted issuer configuration. The path
+`/api/oauth2/jwks` belongs to this test fixture.
+
 ## Require an organization and permissions
 
 After authentication, pass the context and conditions to
