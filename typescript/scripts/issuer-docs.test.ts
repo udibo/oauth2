@@ -21,7 +21,6 @@ it.each([
     heading: "Control time",
     outputs: ["Expired token rejected"],
   },
-  { source: "examples/hono/app-with-own-auth/README.md", outputs: ["200 401"] },
   {
     source: "docs/guides/angular.md",
     outputs: ["Missing state refused, S256 exchange complete"],
@@ -38,11 +37,6 @@ it.each([
     source: "docs/guides/react.md",
     heading: "Test the first server render",
     outputs: ["<span>Avery</span>\n<span>Sign in</span>"],
-  },
-  {
-    source: "templates/react-router/README.md",
-    heading: "Check a protected loader",
-    outputs: ["302 /auth/login /dashboard?tab=billing"],
   },
 ])("runs the examples in $source", ({ source, heading, outputs }) => {
   const path = resolve(import.meta.dirname, "..", source);
@@ -68,4 +62,31 @@ it.each([
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout.trim()).toBe(outputs[index]);
   }
+});
+
+// Imports relative to an example app need that app's TypeScript project.
+it.each([
+  {
+    directory: "examples/hono/app-with-own-auth",
+    file: "check-routes.ts",
+    output: "200 401",
+  },
+  {
+    directory: "templates/react-router",
+    file: "check-loader.ts",
+    output: "302 /auth/login /dashboard?tab=billing",
+  },
+])("runs $file from $directory", ({ directory, file, output }) => {
+  const cwd = resolve(import.meta.dirname, "..", directory);
+  const readme = readFileSync(resolve(cwd, "README.md"), "utf8");
+  expect(readme).toContain(`](${file})`);
+  expect(readme).toContain(`node ${file}`);
+  const result = spawnSync(process.execPath, [file], {
+    cwd,
+    encoding: "utf8",
+    timeout: 20_000,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.status, result.stderr).toBe(0);
+  expect(result.stdout.trim()).toBe(output);
 });

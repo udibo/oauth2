@@ -107,26 +107,11 @@ on a free port.
 
 ## Check the Hono routes without a listener
 
-After the build, save this as `check.mts` next to `main.ts` and run
-`node check.mts` with Node.js 22.18 or later. It loads the same Hono app
-the server uses. [Hono's request helper](https://hono.dev/docs/guides/testing)
-lets the test read the authorization server metadata and try the protected
-profile route without a browser session.
-
-```ts
-import assert from "node:assert/strict";
-import app from "./main.ts";
-import { config } from "./config.ts";
-
-const metadata = await app.request("/oauth2/.well-known/oauth-authorization-server");
-assert.equal(metadata.status, 200);
-const document = await metadata.json();
-assert.equal(document.issuer, config.publicUrl);
-assert.equal(document.token_endpoint, config.publicUrl + "/oauth2/token");
-const profile = await app.request("/api/me");
-assert.equal(profile.status, 401);
-console.log(metadata.status, profile.status);
-```
+After the build, run `node check-routes.ts` from this example directory.
+The [route check](check-routes.ts) loads the same Hono app the server
+uses. It uses [Hono's request helper](https://hono.dev/docs/guides/testing)
+to read the metadata, check the public issuer and token endpoint, then
+request `/api/me` without a browser session.
 
 The expected output is `200 401`. Anyone can read the metadata. The BFF
 requires a session to return the user's profile.
