@@ -10,8 +10,8 @@ source checkout.
 - [Protect an API](docs/guides/protect-an-api.md): accept access tokens and check scopes on each route
 - [Add sign-in to a PHP application](docs/guides/add-sign-in.md): sign users in through your backend and keep tokens on the server
 - [Host an authorization server for your application](docs/guides/host-an-authorization-server.md): issue tokens from your own service
-- [Issue an OAuth2 token through Laravel](docs/guides/laravel.md)
-- [Test OpenID discovery in Symfony](docs/guides/symfony.md)
+- [Issue an OAuth2 token through Laravel](docs/guides/laravel.md): discover the token URL and send a client credentials request through the Laravel router
+- [Test OpenID discovery in Symfony](docs/guides/symfony.md): verify that OpenID Connect discovery points to the public keys served by Symfony
 - [Sign in with Udibo](docs/guides/use-udibo.md): point sign-in and permission checks at a Udibo tenant
 - [Add password sign-in](docs/guides/add-login.md): sign-up, sign-in, verification and reset over your database
 - [Add a second factor](docs/guides/add-mfa.md): TOTP and recovery codes
