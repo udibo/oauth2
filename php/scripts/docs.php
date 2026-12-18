@@ -21,7 +21,7 @@ function runGuide(string $path, bool $shared = false): void
 {
     $text = file_get_contents($path);
     preg_match_all('/^```php\R(.*?)^```/ms', $text, $samples);
-    if (!$shared && (substr_count($text, '```') !== count($samples[1]) * 2 || (($path === 'README.md' || str_starts_with($path, 'docs/guides/')) && $samples[1] === []))) {
+    if (!$shared && (substr_count($text, '```') !== count($samples[1]) * 2 || ((basename($path) === 'README.md' || str_starts_with($path, 'docs/guides/')) && $samples[1] === []))) {
         throw new LogicException("Untested code block in $path");
     }
     if (!$shared) {
@@ -95,7 +95,7 @@ foreach (['index', ...$manifest->guides] as $slug) {
         throw new LogicException("Missing guide or link to $path");
     }
 }
-foreach (['README.md', ...glob('docs/*.md'), ...glob('docs/guides/*.md')] as $path) {
+foreach (['README.md', 'laravel/README.md', 'symfony/README.md', ...glob('docs/*.md'), ...glob('docs/guides/*.md')] as $path) {
     runGuide($path);
 }
 foreach (glob('../docs/*.md') as $operatorGuide) {

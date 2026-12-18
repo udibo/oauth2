@@ -1,6 +1,13 @@
 {
     "name": "udibo/oauth2",
-    "description": "OAuth 2.0 and OpenID Connect for PHP",
+    "description": "OAuth 2.0 and OpenID Connect clients, authorization servers and PSR-15 API middleware for PHP",
+    "homepage": "https://www.udibo.com/docs/oauth2/php",
+    "keywords": ["oauth2", "openid-connect", "oidc", "pkce", "psr-15"],
+    "support": {
+        "docs": "https://www.udibo.com/docs/oauth2/php/quickstart",
+        "source": "https://github.com/udibo/oauth2/tree/main/php",
+        "issues": "https://github.com/udibo/oauth2/issues"
+    },
     "license": "MIT",
     "extra": {
         "release-version": "0.1.0"

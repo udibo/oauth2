@@ -6,6 +6,41 @@ Udibo\OAuth2\Symfony\UdiboOAuth2Bundle in config/bundles.php.
 Load the [example configuration](examples/config.php) under udibo_oauth2.
 Bind the factory service to a complete PSR-17 implementation.
 
+## Check the discovery route before starting Symfony
+
+In an empty directory with 64-bit PHP 8.4, run
+`composer require udibo/oauth2-symfony:^0.1`. Save this as `routes.php`
+and run `php -d zend.assertions=1 routes.php`.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Symfony\Component\Routing\Matcher\UrlMatcher;
+use Symfony\Component\Routing\{RequestContext, RouteCollection};
+use Udibo\OAuth2\Symfony\OAuth2Routes;
+
+$routes = new RouteCollection();
+$path = '/.well-known/openid-configuration';
+OAuth2Routes::mount($routes, 'discovery', $path, ['GET'], 'issuer');
+$matcher = new UrlMatcher($routes, new RequestContext());
+$match = $matcher->match($path);
+assert($match['_route'] === 'discovery');
+assert($match['_controller'] === 'udibo_oauth2.controller.issuer');
+echo $match['_controller'], PHP_EOL;
+```
+
+Expect `udibo_oauth2.controller.issuer`. The route name is
+`discovery`. The handler name `issuer` must match a key in the
+bundle's `handlers` configuration. Matching the path alone does
+not check whether the container can supply that controller.
+[Dispatch discovery and check the public keys](https://github.com/udibo/oauth2/blob/main/php/docs/guides/symfony.md)
+to test both together.
+
+See the [PHP server guide](https://www.udibo.com/docs/oauth2/php/guides/host-an-authorization-server)
+or [compare who runs the issuer](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+
+
 ## Protect an API
 
 Set resource_server to the service ID of your configured ResourceServer.
