@@ -150,6 +150,10 @@ async def read_notes() -> Response:
         return await client.fetch(Request(method="GET", url="https://api.example.com/notes"))
 ```
 
+If your worker uses Requests, [test the bearer header](https://github.com/udibo/oauth2/blob/main/python/docs/guides/testing.md#python-requests-example-with-oauth-20-client-credentials)
+on two calls through the same session. The example checks that the second
+call requires its own authorization and that read access excludes writes.
+
 To sign a user in, give the client a `redirect_uri` and stores that outlive
 one request: `login()` returns the authorize URL (with PKCE and `state`), and
 `handle_authorization_callback(query_string)` checks the response's `iss`,

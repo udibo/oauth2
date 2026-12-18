@@ -67,6 +67,116 @@ Seed users with `users=[MemoryAuthorizationServerUserSeed(...)]`, and drive
 the authorization code flow with `await oauth.authorize(url)`, which signs in
 the first seeded user unless you pass another.
 
+## Python Requests example with OAuth 2.0 client credentials
+
+Use Requests to prepare an API call once you have an access token. A
+[`requests.Session`](https://requests.readthedocs.io/en/latest/user/advanced/#session-objects)
+can keep cookies between calls. It does not generate a PKCE challenge,
+check a login callback or exchange a code for you.
+
+- **A person signs in.** Open the authorization URL in their browser.
+  Let your [registered callback](add-sign-in.md#test-server-side-pkce-in-python)
+  finish the exchange. Following redirects with Requests alone can leave
+  your code reading the provider's HTML sign-in page.
+- **A worker acts on its own behalf.** Use
+  [client credentials](host-an-authorization-server.md#test-client-credentials-in-python)
+  on a trusted backend. The worker can fetch reports
+  without a signed-in user.
+
+For the worker case, run
+`python -m pip install "udibo-oauth2[testing]==0.3.0" "requests>=2.34"`,
+save this as `reports.py` and run `python reports.py`. The issuer and
+API share an in-memory token store. Requests
+[prepares](https://requests.readthedocs.io/en/latest/user/advanced/#prepared-requests)
+two GETs. The test passes their authorization headers directly to the
+resource server. Nothing leaves your process.
+
+```python
+import asyncio
+from secrets import token_urlsafe
+
+import requests
+
+from udibo.oauth2 import AccessDeniedError, Client, InsufficientScopeError, Scope, User
+from udibo.oauth2.client import AuthorizationServerEndpoints, DirectClient
+from udibo.oauth2.http import Request
+from udibo.oauth2.server import ResourceServer, ResourceServerServices
+from udibo.oauth2.testing import (
+    MemoryAuthorizationServerClientSeed,
+    create_memory_authorization_server,
+)
+
+
+def prepare(session: requests.Session, headers: dict[str, str]) -> Request:
+    url = "https://api.example.com/reports"
+    outgoing = session.prepare_request(requests.Request("GET", url, headers=headers))
+    assert outgoing.url == url and outgoing.method == "GET"
+    assert "Cookie" not in outgoing.headers
+    authorization = outgoing.headers.get("Authorization")
+    if authorization is None:
+        return Request(method="GET", url=url)
+    assert isinstance(authorization, str)
+    return Request(method="GET", url=url, headers=(("authorization", authorization),))
+
+
+async def main() -> None:
+    secret = token_urlsafe(32)
+    issuer = await create_memory_authorization_server(
+        clients=[
+            MemoryAuthorizationServerClientSeed(
+                client=Client(id="worker", grants=("client_credentials",)), secret=secret
+            )
+        ]
+    )
+    async with DirectClient(
+        client_id="worker",
+        client_secret=secret,
+        endpoints=AuthorizationServerEndpoints(token="http://localhost/oauth2/token"),
+        transport=issuer.transport,
+    ) as client:
+        token = await client.get_client_credentials_token(scope="reports:read")
+    assert token.token_type == "Bearer"
+
+    with requests.Session() as session:
+        session.trust_env = False  # Ignore local .netrc credentials in this test.
+        auth = {"Authorization": f"Bearer {token.access_token.expose()}"}
+        report = prepare(session, auth)
+        another = prepare(session, {})
+
+    api: ResourceServer[Client, User] = ResourceServer(
+        services=ResourceServerServices(token_service=issuer.services.token_service)
+    )
+    reader = await api.authenticate(report, Scope("reports:read"))
+    assert reader.client.id == "worker" and reader.user is None
+    try:
+        await api.authenticate(report, Scope("reports:write"))
+    except InsufficientScopeError as error:
+        assert api.handle_auth_error(error).status == 403
+    else:
+        raise AssertionError("Unexpected write access")
+    try:
+        await api.authenticate(another, Scope("reports:read"))
+    except AccessDeniedError as error:
+        assert api.handle_auth_error(error).status == 401
+    else:
+        raise AssertionError("Unexpected access on the second request")
+    print("Worker read allowed. Write refused. Second request needs a token.")
+
+
+asyncio.run(main())
+```
+
+Expect `Worker read allowed. Write refused. Second request needs a token.`
+The first GET carries a [bearer token](https://www.rfc-editor.org/rfc/rfc6750.html#section-2.1)
+with read scope. Requiring write scope on the same request produces a
+403. Preparing a second GET through the same session without the header
+produces a 401 when the API checks it.
+
+In a deployed worker, restrict the credential to the trusted issuer
+and send each access token only to its intended API over HTTPS. Keep
+the header out of logs and session defaults. For a separate API, see
+[how to verify tokens](protect-an-api.md#check-jwt-access-tokens).
+
 ## Test a server-side callback
 
 If a manual token request works but browser sign-in fails, trace a fresh
