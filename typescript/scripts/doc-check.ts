@@ -253,7 +253,6 @@ export function importPreludeFor(
  * an entry whose file no longer needs it fails the gate.
  */
 export const UNDECLARED_BINDING_BASELINE: ReadonlySet<string> = new Set([
-  "adapters/hono/authorization-server.ts",
   "adapters/hono/bff/auth-request-store.ts",
   "adapters/hono/bff/bff.ts",
   "adapters/hono/bff/testing.ts",

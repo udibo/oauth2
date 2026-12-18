@@ -36,9 +36,10 @@ on Node 22, 24, and 26, and smoke-tests the packed npm tarball from a clean
 consumer: it type checks every entrypoint under NodeNext resolution and imports
 each one. On Node 22 it installs the tarball with the bundled npm 10, then runs
 that consumer on npm 11, because npm 10 can crash resolving a Vitest pin (see
-[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime)). The testing exports (`/testing`, `/testing/contract`,
-`/hono/bff/testing`, `/react/testing`) register tests through Vitest, an
-optional peer dependency. The `udibo-oauth2` command is Node-only.
+[Known Limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#typescript-runtime)).
+The `/testing/contract` and `/hono/bff/testing` suites require Vitest,
+an optional peer dependency. The fixtures in `/testing` and `/react/testing`
+work without Vitest. The `udibo-oauth2` command is Node-only.
 
 Client and React exports are intended for browser use. Server exports belong on
 the backend, where client secrets and token storage can remain private. Deno and

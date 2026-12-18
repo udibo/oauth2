@@ -21,7 +21,7 @@ Then [test the audience and scope checks in Fastify](fastify.md) or
 | Helper                                                            | Purpose                                                               |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `createMemoryAuthorizationServer` from `/testing`                 | Run the real protocol implementation with isolated in-memory services |
-| `createFakeTenant` from `/testing`                                | Stand in for a Udibo Identity tenant, served on a real socket         |
+| `createFakeTenant` from `/testing`                                | Test a tenant in memory or serve it on a loopback port                |
 | `createAuthenticatedTestSession` from `/hono/bff/testing`         | Register an access token and create a corresponding BFF session       |
 | `createTestSession` from `/hono/bff/testing`                      | Seed a session for BFF session-endpoint tests                         |
 | `createMockBffClient`, `MockOAuth2Provider` from `/react/testing` | Render React behavior with controlled auth state                      |
@@ -72,8 +72,10 @@ An app that signs in against a Udibo Identity tenant reads more than a token:
 the `permissions` claim, the organization the person picked at sign-in, the
 caller's `GET /api/memberships`, and the tenant's answers to `POST /api/check`.
 `createFakeTenant` answers all of them with the shapes a tenant uses, so the
-app's own routes can be tested without the identity service. Serve it on a
-loopback port, point the app's issuer at that origin, and decide who signs in:
+app's own routes can be tested without the identity service. For an in-process
+test, pass requests directly to `tenant.fetch(request)`. If the app needs
+a socket, serve the tenant on a loopback port and point the app's issuer
+at that origin. This example selects the user who signs in.
 
 ```ts
 import { once } from "node:events";

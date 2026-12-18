@@ -935,10 +935,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   the command, the library path is Web-standard apart from `node:crypto`
   (`timingSafeEqual`) in `/identity` and `/identity/migration`, and one feature
   check: the default `fetch` uses `Deno.createHttpClient` when it exists, as the
-  next item describes. The testing helpers (`/testing`, `/testing/contract`,
-  `/hono/bff/testing`, `/react/testing`) register suites through Vitest. The
-  full matrix is in [the README](../typescript/README.md#runtime-support); the support
-  boundary is in [the stability policy](../typescript/docs/stability.md#runtime-support).
+  next item describes. Install Vitest to run the suites in `/testing/contract`
+  and `/hono/bff/testing`. The `/testing` and `/react/testing` fixtures work
+  without it. See [the runtime matrix](../typescript/README.md#runtime-support)
+  and [the stability policy](../typescript/docs/stability.md#runtime-support).
 - **npm 10, the npm Node 22 bundles, can crash installing next to an older
   Vitest.** When a project pins `vitest` to a release older than Vitest's newest
   one, npm before 11.6.0 fails any install in that project with
@@ -950,8 +950,8 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   ([npm/cli#8448](https://github.com/npm/cli/pull/8448)) and no npm 10 release
   does. Run `npm install -g npm@11` on Node 22, or move `vitest` to its newest
   release. `--legacy-peer-deps` is not a fix: it avoids the crash by skipping
-  peer installation for the whole project. This package needs Vitest only for
-  its testing helpers.
+  peer installation for the whole project. Only the two test suites above
+  require Vitest.
 - **On Deno, a request that misses the package's own deadline moves later
   requests off the pooled connection.** Deno's global `fetch` sends every
   request to an origin over one pooled HTTP/2 connection, and aborting a request
