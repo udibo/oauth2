@@ -55,6 +55,11 @@ export interface OtpRecord {
   email: string;
   /** What the code authorizes (e.g. `"signin"`). */
   purpose: string;
+  /**
+   * Account id the code was issued for, when account-bound. Persist it: a
+   * code verifies only for the same subject it was issued with.
+   */
+  subject?: string;
   /** Hash of the raw code (opaque to the store; the service computes it). */
   codeHash: string;
   /** Expiry, epoch ms. */
@@ -162,6 +167,8 @@ export interface RequestOtpOptions {
   email: string;
   /** What the code authorizes (e.g. `"signin"`); free string. */
   purpose: string;
+  /** Immutable account id to bind this code to, when account-bound. */
+  subject?: string;
   /**
    * Receives the raw code for delivery — the only place it ever exists. Send
    * it via your transport; it is not stored or recoverable. `codeId` identifies
@@ -192,6 +199,8 @@ export interface VerifyOtpOptions {
   email: string;
   /** The purpose the code was issued for. */
   purpose: string;
+  /** Immutable account id that must match the issuance-time subject. */
+  subject?: string;
   /** The submitted code; whitespace is tolerated. */
   code: string;
 }
@@ -321,6 +330,7 @@ export class EmailOtpService {
       id,
       email,
       purpose,
+      subject: options.subject,
       codeHash: await hashOtpCode(email, purpose, code),
       expiresAt,
       attempts: 0,
@@ -373,7 +383,7 @@ export class EmailOtpService {
     const code = options.code.replaceAll(/\s+/g, "");
     const submittedHash = await hashOtpCode(email, purpose, code);
     const record = await this.#store.findActive(email, purpose);
-    if (!record) {
+    if (!record || record.subject !== options.subject) {
       timingSafeEqualString(submittedHash, submittedHash);
       return { status: "invalid" };
     }

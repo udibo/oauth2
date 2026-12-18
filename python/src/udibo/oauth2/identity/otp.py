@@ -91,6 +91,11 @@ class OtpRecord:
     """Attempt budget; a wrong code on the attempt that reaches it invalidates the code."""
     created_at: datetime
     """Created."""
+    subject: str | None = None
+    """Account id the code was issued for, when account-bound.
+
+    Stores persist it: a code verifies only for the subject it was issued with.
+    """
 
 
 class OtpStore(Protocol):
@@ -343,7 +348,14 @@ class EmailOtpService:
         self._enforce = ProtectionMode(protection_mode) is ProtectionMode.ENFORCE
         self._clock = clock
 
-    async def request(self, *, email: str, purpose: str, on_deliver: OtpDeliver) -> RequestedOtp:
+    async def request(
+        self,
+        *,
+        email: str,
+        purpose: str,
+        on_deliver: OtpDeliver,
+        subject: str | None = None,
+    ) -> RequestedOtp:
         """Retire the pair's codes, store a new one and hand it to ``on_deliver``.
 
         The email is folded, so its casing need not match later. A refused
@@ -378,6 +390,7 @@ class EmailOtpService:
                 attempts=0,
                 max_attempts=self._max_attempts,
                 created_at=now,
+                subject=subject,
             )
         )
         delivered = on_deliver(Secret(code), expires_at, code_id)
@@ -398,7 +411,14 @@ class EmailOtpService:
         """Retire the one code ``code_id``, such as one whose send failed."""
         await self._store.invalidate_by_id(code_id)
 
-    async def verify(self, *, email: str, purpose: str, code: str) -> VerifyOtpResult:
+    async def verify(
+        self,
+        *,
+        email: str,
+        purpose: str,
+        code: str,
+        subject: str | None = None,
+    ) -> VerifyOtpResult:
         """Check ``code`` against the pair's newest active code, spending one guess.
 
         Whitespace in ``code`` is ignored and the email is folded. The
@@ -412,7 +432,7 @@ class EmailOtpService:
         email = fold_email(email)
         submitted = _code_hash(email, purpose, _without_whitespace(code))
         record = await self._store.find_active(email, purpose)
-        if record is None:
+        if record is None or record.subject != subject:
             timing_safe_equal_string(submitted, submitted)
             return VerifyOtpResult.INVALID
         if record.expires_at <= self._clock.now():

@@ -547,7 +547,7 @@ final readonly class IdentityService
                         $this->log($invalidated ? 'Code delivery failed' : 'Code delivery and cleanup failed');
                         $this->emit(new IdentityEvent(IdentityEventType::DeliveryFailed, hook: 'sendSignInCode', invalidated: $invalidated, error: 'Delivery failed'));
                     }
-                });
+                }, $id);
                 $this->emit($requested);
             },
         );
@@ -571,7 +571,7 @@ final readonly class IdentityService
         if ($stored !== null && Text::trim($stored) === '') {
             $stored = null;
         }
-        $result = $otp->verify($stored ?? $email, $purpose, $code);
+        $result = $otp->verify($stored ?? $email, $purpose, $code, $user?->id());
         if ($user === null || $stored === null || $result !== VerifyOtpResult::Success) {
             $reason = $user === null || $stored === null ? SignInCodeFailureReason::UnknownEmail : match ($result) {
                 VerifyOtpResult::Expired => SignInCodeFailureReason::Expired,

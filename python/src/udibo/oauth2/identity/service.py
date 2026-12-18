@@ -1281,7 +1281,12 @@ class IdentityService(Generic[U]):
             async def deliver(code: Secret, expires_at: datetime, code_id: str) -> None:
                 await self._deliver_code(to, code, found.id, expires_at, code_id)
 
-            await otp.request(email=to, purpose=TokenPurpose.SIGN_IN, on_deliver=deliver)
+            await otp.request(
+                email=to,
+                purpose=TokenPurpose.SIGN_IN,
+                on_deliver=deliver,
+                subject=found.id,
+            )
             await self._emit(SignInCodeRequestedEvent(email=normalized, user_id=found.id))
 
         await self._hold_to_floor(started_at, self._trap_mint_failure("signin_code", mint))
@@ -1315,6 +1320,7 @@ class IdentityService(Generic[U]):
             email=normalized if address is None else address,
             purpose=TokenPurpose.SIGN_IN,
             code=code,
+            subject=None if user is None else user.id,
         )
         if user is None or address is None:
             await self._emit(SignInCodeFailedEvent(email=normalized, reason="unknown_email"))

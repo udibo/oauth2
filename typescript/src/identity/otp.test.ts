@@ -74,6 +74,36 @@ describe("EmailOtpService", () => {
     ).toStrictEqual({ status: "invalid" });
   });
 
+  it("binds an account code to its issuance-time subject", async () => {
+    const { service } = makeService();
+    let code = "";
+    await service.request({
+      email: "a@b.co",
+      purpose: "signin",
+      subject: "account-a",
+      onDeliver: (delivered) => {
+        code = delivered.expose();
+      },
+    });
+
+    expect(
+      await service.verify({
+        email: "a@b.co",
+        purpose: "signin",
+        subject: "account-b",
+        code,
+      }),
+    ).toStrictEqual({ status: "invalid" });
+    expect(
+      await service.verify({
+        email: "a@b.co",
+        purpose: "signin",
+        subject: "account-a",
+        code,
+      }),
+    ).toStrictEqual({ status: "success" });
+  });
+
   it("tolerates whitespace in the submitted code", async () => {
     const { service, delivered, request } = makeService();
     await request("a@b.co");

@@ -15,6 +15,8 @@ public sealed record OtpRecord
     public required string Email { get; init; }
     /// <summary>Operation authorized by this code.</summary>
     public required TokenPurpose Purpose { get; init; }
+    /// <summary>Account identifier this code was issued for, when account-bound. Stores persist it: a code verifies only for the subject it was issued with.</summary>
+    public string? Subject { get; init; }
     /// <summary>SHA-256 digest over purpose, address and code separated by line feeds.</summary>
     public required Secret CodeHash { get; init; }
     /// <summary>First invalid instant.</summary>
@@ -192,7 +194,9 @@ public sealed class EmailOtpService
         finally { CryptographicOperations.ZeroMemory(input); }
     }
     /// <summary>Replace earlier codes and deliver the plaintext only through the supplied callback.</summary>
-    public async Task<RequestedOtp> RequestAsync(string email, TokenPurpose purpose, Func<Secret, RequestedOtp, CancellationToken, Task> deliverAsync, CancellationToken cancellationToken = default)
+    public Task<RequestedOtp> RequestAsync(string email, TokenPurpose purpose, Func<Secret, RequestedOtp, CancellationToken, Task> deliverAsync, CancellationToken cancellationToken = default)
+        => RequestForSubjectAsync(email, purpose, null, deliverAsync, cancellationToken);
+    internal async Task<RequestedOtp> RequestForSubjectAsync(string email, TokenPurpose purpose, string? subject, Func<Secret, RequestedOtp, CancellationToken, Task> deliverAsync, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(deliverAsync);
         ArgumentException.ThrowIfNullOrEmpty(purpose.Value);
@@ -215,7 +219,7 @@ public sealed class EmailOtpService
         var code = new Secret(RandomNumberGenerator.GetString("0123456789", digits));
         var now = clock.GetUtcNow();
         var result = new RequestedOtp(Guid.NewGuid().ToString("D"), now + lifetime);
-        await store.CreateAsync(new() { Id = result.Id, Email = address, Purpose = purpose, CodeHash = Digest(address, purpose, code), ExpiresAt = result.ExpiresAt, MaxAttempts = maxAttempts, CreatedAt = now }, ct).ConfigureAwait(false);
+        await store.CreateAsync(new() { Id = result.Id, Email = address, Purpose = purpose, Subject = subject, CodeHash = Digest(address, purpose, code), ExpiresAt = result.ExpiresAt, MaxAttempts = maxAttempts, CreatedAt = now }, ct).ConfigureAwait(false);
         await deliverAsync(code, result, ct).ConfigureAwait(false);
         return result;
     }
@@ -224,7 +228,9 @@ public sealed class EmailOtpService
     /// <summary>Remove one specific delivery without affecting overlapping requests.</summary>
     public Task InvalidateCodeAsync(string id, CancellationToken cancellationToken = default) => store.InvalidateByIdAsync(id, cancellationToken);
     /// <summary>Check a presented code and consume it exactly once after an atomic attempt reservation.</summary>
-    public async Task<VerifyOtpResult> VerifyAsync(string email, TokenPurpose purpose, Secret code, CancellationToken cancellationToken = default)
+    public Task<VerifyOtpResult> VerifyAsync(string email, TokenPurpose purpose, Secret code, CancellationToken cancellationToken = default)
+        => VerifyForSubjectAsync(email, purpose, null, code, cancellationToken);
+    internal async Task<VerifyOtpResult> VerifyForSubjectAsync(string email, TokenPurpose purpose, string? subject, Secret code, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentException.ThrowIfNullOrEmpty(purpose.Value);
@@ -233,7 +239,7 @@ public sealed class EmailOtpService
         var submitted = Digest(address, purpose, text == Secret.Placeholder ? new Secret(string.Empty) : new Secret(text));
         var ct = cancellationToken;
         var record = await store.FindActiveAsync(address, purpose, ct).ConfigureAwait(false);
-        if (record == null || record.Email != address || record.Purpose != purpose)
+        if (record == null || record.Email != address || record.Purpose != purpose || !string.Equals(record.Subject, subject, StringComparison.Ordinal))
         {
             _ = submitted.Matches(submitted);
             return VerifyOtpResult.Invalid;

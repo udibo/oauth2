@@ -1563,6 +1563,7 @@ export class IdentityService<U extends IdentityUser> {
         await otp.request({
           email: to,
           purpose: TokenPurpose.SignIn,
+          subject: user.id,
           onDeliver: (code, expiresAt, codeId) =>
             this.#deliverCode(to, code, user.id, expiresAt, codeId),
         });
@@ -1604,6 +1605,7 @@ export class IdentityService<U extends IdentityUser> {
     const result = await otp.verify({
       email: codeAddress ?? email,
       purpose: TokenPurpose.SignIn,
+      subject: user?.id,
       code: input.code,
     });
     if (!user || codeAddress === undefined) {

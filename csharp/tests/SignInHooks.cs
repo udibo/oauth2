@@ -218,6 +218,21 @@ public sealed partial class SignInHooks
         Assert.Equal(IdentityErrorCode.RateLimited, error.Code);
     }
 
+    [Fact]
+    public async Task AccountCodeKeepsItsIssuanceSubject()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var codes = new EmailOtpService(new MemoryOtpStore());
+        Secret? delivered = null;
+        await codes.RequestForSubjectAsync("test@example.org", TokenPurpose.SignIn, "account-a", (code, _, _) =>
+        {
+            delivered = code;
+            return Task.CompletedTask;
+        }, ct);
+        Assert.Equal(VerifyOtpResult.Invalid, await codes.VerifyForSubjectAsync("test@example.org", TokenPurpose.SignIn, "account-b", delivered!, ct));
+        Assert.Equal(VerifyOtpResult.Success, await codes.VerifyForSubjectAsync("test@example.org", TokenPurpose.SignIn, "account-a", delivered!, ct));
+    }
+
     private sealed class ResetFailure : IRateLimiter
     {
         public Task<RateLimitResult> CheckAsync(string key, CancellationToken cancellationToken = default) => Task.FromResult(new RateLimitResult(true, 1, DateTimeOffset.MaxValue, TimeSpan.Zero));
