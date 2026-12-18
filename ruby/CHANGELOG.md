@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- fix(identity): hold invalid sign-in code checks to the failed sign-in floor (#1539)
+
 ## 0.1.1
 
 - fix(identity): record an attempt when no sign-in code is active (#1541)
