@@ -247,6 +247,18 @@ jobs:
         run: pnpm build
       - name: Prove the packed tarball installs from npm alone
         run: node scripts/npm-smoke.ts --release
+      # semantic-release publishes nothing while main is ahead of this commit,
+      # and other ports push release commits to main after every merge. Move
+      # up to main unless main changed typescript/, whose own run releases it.
+      - name: Catch up with main when it changed no TypeScript file
+        run: |
+          git fetch origin main
+          git merge-base --is-ancestor HEAD origin/main
+          if [ -n "$(git log --format=%H HEAD..origin/main -- .)" ]; then
+            echo "::notice::main has newer TypeScript changes; their run releases them"
+          else
+            git merge --ff-only origin/main
+          fi
       # No npm secret appears here: @semantic-release/npm exchanges this job's
       # OIDC token with the registry, and the JSR plugin does the same with JSR.
       - name: Compute the next version (dry run, publishes nothing)

@@ -254,6 +254,20 @@ describe("release workflow", () => {
     expect(smoke).toBeLessThan(dryRun);
   });
 
+  it("catches up with main after the smoke test and before computing the version", () => {
+    const smoke = release.steps.findIndex((step) =>
+      step.run?.includes("npm-smoke.ts --release"),
+    );
+    const catchUp = release.steps.findIndex((step) =>
+      step.run?.includes("git merge --ff-only origin/main"),
+    );
+    const dryRun = release.steps.findIndex((step) =>
+      step.run?.includes("semantic-release --dry-run"),
+    );
+    expect(catchUp).toBeGreaterThan(smoke);
+    expect(catchUp).toBeLessThan(dryRun);
+  });
+
   it("prints the computed version before the step that publishes it", () => {
     const dryRun = release.steps.findIndex((step) =>
       step.run?.includes("semantic-release --dry-run"),
