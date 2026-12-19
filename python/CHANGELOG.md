@@ -24,6 +24,12 @@ using Requests. Requests is a development dependency. The FastAPI
 guide now checks how the token endpoint handles a JSON body and a
 form with the same client credentials and scope.
 
+## [0.4.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.4.0) (2026-12-19)
+
+### Features
+
+- accept related passkey origins and *.localhost callbacks (#1547) (be46d39f)
+
 ## [0.3.4](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.3.4) (2026-12-18)
 
 ### Bug fixes
