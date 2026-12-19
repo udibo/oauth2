@@ -32,7 +32,7 @@ internal static class WebAuthn
         var bytes = Decode(value.Field("response"), "clientDataJSON");
         var data = JsonElement.Parse(bytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
         CheckUnicode(data);
-        if (data.Text("type") != (create ? "webauthn.create" : "webauthn.get") || data.Text("challenge") != challenge.Challenge || data.Text("origin") is not { } origin || !rp.Origins.Contains(origin)) throw new FormatException();
+        if (data.Text("type") != (create ? "webauthn.create" : "webauthn.get") || data.Text("challenge") != challenge.Challenge || data.Text("origin") is not { } origin || !rp.AllowsOrigin(origin)) throw new FormatException();
         bool cross = Truthy(data.Field("crossOrigin"));
         if ((cross || Truthy(data.Field("topOrigin"))) && !(cross && data.Text("topOrigin") is { } top && rp.TopOrigins.Contains(top))) throw new FormatException();
         var binding = data.Field("tokenBinding");

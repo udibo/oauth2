@@ -49,6 +49,11 @@ Keep the origin list narrow even if several sites share the parent domain.
 | `user_verification` | `"required"` | Require the authenticator to verify the person locally |
 | `challenge_ttl_ms` | `300_000` by default | Server lifetime of one ceremony |
 
+To sign in on a domain outside the relying party id, such as a customer's own
+domain, pass its origin in `related_origins` and serve the same origins in the
+`origins` array of `https://{rp_id}/.well-known/webauthn`. Browsers fetch that
+file before they allow the ceremony.
+
 Keep the user handle stable, opaque and between 1 and 64 bytes. Avoid
 email addresses because they can change and expose personal information.
 The service encodes the handle for WebAuthn. Supply the original string

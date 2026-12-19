@@ -35,6 +35,7 @@ pub(super) struct PasskeysConfig {
     rp_name: String,
     origins: Vec<String>,
     top_origins: Option<Vec<String>>,
+    related_origins: Option<Vec<String>>,
     user_verification: Option<String>,
     max_passkeys_per_user: Option<u32>,
     challenge_ttl_ms: Option<u64>,
@@ -57,6 +58,11 @@ pub(super) fn build(
 ) -> Result<PasskeysState, String> {
     let mut relying_party = PasskeyRelyingParty::new(config.rp_id, config.rp_name, config.origins)
         .map_err(|error| error.to_string())?;
+    if let Some(related) = config.related_origins {
+        relying_party = relying_party
+            .with_related_origins(related)
+            .map_err(|error| error.to_string())?;
+    }
     if let Some(top) = config.top_origins {
         relying_party = relying_party
             .with_top_origins(top)

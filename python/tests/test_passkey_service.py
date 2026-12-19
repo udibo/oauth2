@@ -366,7 +366,42 @@ def test_algorithm_cose_ids_round_trip() -> None:
     assert PasskeyAlgorithm.from_cose(None) is None
 
 
-@pytest.mark.parametrize("field", ["origins", "top_origins"])
+@pytest.mark.parametrize(
+    "related_origin",
+    [
+        "http://login.shop.example",
+        "https://login.shop.example/",
+        "https://login.shop.example:443",
+        "login.shop.example",
+    ],
+)
+def test_refuses_related_origins_that_are_not_secure_serialised_origins(
+    related_origin: str,
+) -> None:
+    with pytest.raises(ValueError, match="related_origins"):
+        PasskeyRelyingParty(
+            id=RP.id, name=RP.name, origins=(ORIGIN,), related_origins=(related_origin,)
+        )
+
+
+def test_accepts_related_origins_on_other_domains_and_localhost_subdomains() -> None:
+    relying_party = PasskeyRelyingParty(
+        id=RP.id,
+        name=RP.name,
+        origins=(ORIGIN,),
+        related_origins=["https://login.shop.example", "http://shop.localhost:3000"],  # type: ignore[arg-type]
+    )
+    assert relying_party.related_origins == (
+        "https://login.shop.example",
+        "http://shop.localhost:3000",
+    )
+    localhost = PasskeyRelyingParty(
+        id="app.localhost", name=RP.name, origins=("http://app.localhost:3000",)
+    )
+    assert localhost.origins == ("http://app.localhost:3000",)
+
+
+@pytest.mark.parametrize("field", ["origins", "top_origins", "related_origins"])
 def test_refuses_one_string_in_place_of_a_list_of_origins(field: str) -> None:
     options: dict[str, Any] = {"id": RP.id, "name": RP.name, "origins": RP.origins}
     options[field] = "https://portal.example.net"

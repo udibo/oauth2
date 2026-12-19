@@ -19,6 +19,7 @@ type passkeysConfig struct {
 	RPName             string   `json:"rp_name"`
 	Origins            []string `json:"origins"`
 	TopOrigins         []string `json:"top_origins"`
+	RelatedOrigins     []string `json:"related_origins"`
 	UserVerification   string   `json:"user_verification"`
 	MaxPasskeysPerUser int      `json:"max_passkeys_per_user"`
 	ChallengeTTLMS     int64    `json:"challenge_ttl_ms"`
@@ -46,6 +47,7 @@ func (h *Handler) buildPasskeys(st *state, c *passkeysConfig, limiter func(*limi
 		Name:             c.RPName,
 		Origins:          c.Origins,
 		TopOrigins:       c.TopOrigins,
+		RelatedOrigins:   c.RelatedOrigins,
 		UserVerification: passkey.UserVerification(c.UserVerification),
 		Limit:            c.MaxPasskeysPerUser,
 		TTL:              time.Duration(c.ChallengeTTLMS) * time.Millisecond,

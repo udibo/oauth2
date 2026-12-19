@@ -121,6 +121,39 @@ final class ExternalShared {
         && (lower.equals("localhost") || lower.equals("127.0.0.1") || lower.equals("[::1]"));
   }
 
+  private static final java.util.regex.Pattern LOCALHOST_SUBDOMAIN =
+      java.util.regex.Pattern.compile("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+localhost$");
+  private static final java.util.regex.Pattern LOCALHOST_SUBDOMAIN_PREFIX =
+      java.util.regex.Pattern.compile(
+          "^http://([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+localhost([:/?]|$)",
+          java.util.regex.Pattern.CASE_INSENSITIVE);
+
+  /**
+   * Whether {@code value} may be a callback URI: a {@linkplain #isProviderUrl provider URL}, or
+   * plain {@code http} on a subdomain of {@code localhost} (which resolves to loopback), with no
+   * user information or fragment.
+   */
+  static boolean isCallbackUri(String value) {
+    if (isProviderUrl(value)) {
+      return true;
+    }
+    if (value.indexOf('#') >= 0 || value.indexOf('\\') >= 0) {
+      return false;
+    }
+    java.net.URI url;
+    try {
+      url = new java.net.URI(value);
+    } catch (java.net.URISyntaxException e) {
+      return false;
+    }
+    String host = url.getHost();
+    return !url.isOpaque()
+        && url.getRawUserInfo() == null
+        && host != null
+        && LOCALHOST_SUBDOMAIN_PREFIX.matcher(value).find()
+        && LOCALHOST_SUBDOMAIN.matcher(host.toLowerCase(java.util.Locale.ROOT)).matches();
+  }
+
   /**
    * Refuses a callback whose {@code iss} (RFC 9207 section 2.4) is not exactly {@code issuer}, or
    * is absent while {@code required}. Call it before redeeming the code.

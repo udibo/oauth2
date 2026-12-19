@@ -12,8 +12,8 @@ internal sealed partial class IdentityControl
         private PasskeyService? passkeys;
         private void ConfigurePasskeys(JsonObject settings)
         {
-            Check(settings, "rp_id", "rp_name", "origins", "top_origins", "user_verification", "max_passkeys_per_user", "challenge_ttl_ms", "algorithms", "rate_limit", "log_only");
-            relyingParty = new(Text(settings["rp_id"]), Text(settings["rp_name"]), settings["origins"]!.AsArray().Select(Text), settings["top_origins"]?.AsArray().Select(Text));
+            Check(settings, "rp_id", "rp_name", "origins", "top_origins", "related_origins", "user_verification", "max_passkeys_per_user", "challenge_ttl_ms", "algorithms", "rate_limit", "log_only");
+            relyingParty = new(Text(settings["rp_id"]), Text(settings["rp_name"]), settings["origins"]!.AsArray().Select(Text), settings["top_origins"]?.AsArray().Select(Text)) { RelatedOrigins = [.. settings["related_origins"]?.AsArray().Select(Text) ?? []] };
             var rate = Settings(settings, "rate_limit");
             Check(rate, "limit", "window_ms");
             var options = new PasskeyServiceOptions

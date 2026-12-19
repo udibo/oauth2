@@ -56,6 +56,11 @@ An RP ID of `example.com` lets passkeys work on its subdomains too; list each
 subdomain's origin. A ceremony inside an iframe on another site is refused
 unless you name that site with `withTopOrigins`.
 
+To sign in on a domain outside the RP ID, such as a customer's own domain,
+name its origin with `withRelatedOrigins` and list the same origins in the
+`origins` array of `https://{rpId}/.well-known/webauthn`. Browsers check that
+file before they allow the ceremony.
+
 ## Implement the stores
 
 `MemoryPasskeyStore` and `MemoryPasskeyChallengeStore` from

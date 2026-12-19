@@ -71,11 +71,23 @@ export interface PasskeyRelyingParty {
    * Every origin a response may come from, such as
    * `https://login.example.com`. A response from any other origin is
    * refused — this check is what makes a passkey phishing-resistant. Each
-   * entry must be a serialised https origin (or `http://localhost` with any
-   * port, for development) whose host is the RP ID or a subdomain of it;
-   * any other entry throws a `TypeError` when a ceremony starts or finishes.
+   * entry must be a serialised https origin (or plain http on `localhost` or
+   * a `*.localhost` host, with any port, for development) whose host is the
+   * RP ID or a subdomain of it; any other entry throws a `TypeError` when a
+   * ceremony starts or finishes.
    */
   origins: readonly string[];
+  /**
+   * Origins on other domains that may use this RP ID through WebAuthn
+   * related origin requests, such as a customer's own domain
+   * `https://login.shop.example` for the RP ID `login.example.com`. A
+   * response from one of these is accepted like one from `origins`. Each
+   * entry must be a serialised https origin (or plain http on `localhost` or
+   * a `*.localhost` host), with any host. Browsers allow such a ceremony
+   * only when `https://{id}/.well-known/webauthn` lists the origin, so
+   * publish that document with the same list. Empty by default.
+   */
+  relatedOrigins?: readonly string[];
   /**
    * The top-level origins a cross-origin ceremony may run under. A response
    * from an iframe (`crossOrigin` true) is accepted only when its
@@ -680,7 +692,7 @@ export class PasskeyService {
       verified = await verifyRegistrationResponse({
         response: withoutAttestationStatement(options.response),
         expectedChallenge: challenge.challenge,
-        expectedOrigin: [...relyingParty.origins],
+        expectedOrigin: allowedOrigins(relyingParty),
         expectedRPID: relyingParty.id,
         requireUserPresence: true,
         requireUserVerification: this.#userVerification === "required",
@@ -845,7 +857,7 @@ export class PasskeyService {
       verified = await verifyAuthenticationResponse({
         response,
         expectedChallenge: challenge.challenge,
-        expectedOrigin: [...relyingParty.origins],
+        expectedOrigin: allowedOrigins(relyingParty),
         ...(relyingParty.topOrigins?.length
           ? { expectedTopOrigin: [...relyingParty.topOrigins] }
           : {}),
@@ -1374,22 +1386,39 @@ function assertRelyingParty(relyingParty: PasskeyRelyingParty): void {
   for (const origin of relyingParty.origins) {
     if (!isRelyingPartyOrigin(origin, relyingParty.id)) {
       throw new TypeError(
-        `relyingParty.origins must hold serialised https origins (or http://localhost) on the RP ID or a subdomain of it: ${origin}`,
+        `relyingParty.origins must hold serialised https origins (or http on localhost or *.localhost) on the RP ID or a subdomain of it: ${origin}`,
+      );
+    }
+  }
+  for (const origin of relyingParty.relatedOrigins ?? []) {
+    if (!isSecureOrigin(origin)) {
+      throw new TypeError(
+        `relyingParty.relatedOrigins must hold serialised https origins (or http on localhost or *.localhost): ${origin}`,
       );
     }
   }
   assertTopOrigins(relyingParty);
 }
 
+function allowedOrigins(relyingParty: PasskeyRelyingParty): string[] {
+  return [...relyingParty.origins, ...(relyingParty.relatedOrigins ?? [])];
+}
+
 function isRelyingPartyOrigin(origin: unknown, rpId: string): boolean {
+  if (!isSecureOrigin(origin)) return false;
+  const host = new URL(origin as string).hostname;
+  const id = rpId.toLowerCase();
+  return host === id || host.endsWith(`.${id}`);
+}
+
+function isSecureOrigin(origin: unknown): boolean {
   if (!isSerialisedOrigin(origin)) return false;
   const url = new URL(origin as string);
-  const host = url.hostname;
-  const id = rpId.toLowerCase();
-  return (
-    (url.protocol === "https:" || host === "localhost") &&
-    (host === id || host.endsWith(`.${id}`))
-  );
+  return url.protocol === "https:" || isLocalhostName(url.hostname);
+}
+
+function isLocalhostName(host: string): boolean {
+  return host === "localhost" || host.endsWith(".localhost");
 }
 
 function assertTopOrigins(relyingParty: PasskeyRelyingParty): void {

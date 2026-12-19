@@ -8093,6 +8093,12 @@ const embedded: PasskeyRelyingParty = {
 };
 ```
 
+To sign in on a domain outside the RP ID, such as a customer's own domain,
+list its origin in `relatedOrigins` and serve the same origins in the `origins` array of
+`https://{rpId}/.well-known/webauthn`. Browsers fetch that file before they
+allow the ceremony, and a related origin must still be https (or http on
+`localhost` or a `*.localhost` host).
+
 ## Implement the stores
 
 `PasskeyStore` holds one row per passkey. Nothing in it is secret — the public
@@ -15331,7 +15337,8 @@ Released in 0.120.0.
 `ExternalAuthFlow.start` refuses a `redirectUri` that is not an absolute
 https URL with `configuration`, before it builds the authorization URL. Plain
 http is allowed only on a host written exactly `localhost`, `127.0.0.1` or
-`[::1]`, for development. A callback URI with user information, a fragment or
+`[::1]`, or (since the next release) on a `*.localhost` host such as
+`http://tenant.app.localhost:3000`, for development. A callback URI with user information, a fragment or
 a backslash is refused too. The Rust and Go ports apply the same rule.
 
 **What to do:** register an https callback URI with each provider, or a
@@ -15344,15 +15351,18 @@ Released in 0.121.0.
 `PasskeyService` throws a `TypeError` from every start and finish call when
 an entry of `relyingParty.origins` is not a serialised https origin whose host
 is the RP ID or a subdomain of it, such as `https://login.example.com` for the
-RP ID `example.com`. Plain http is allowed only on `localhost`. A path, a
-trailing slash, a default port or upper-case letters are refused too. A
-browser never accepts a passkey for an RP ID from any other origin, so such a
-configuration could not have signed anyone in. The Rust port refuses it in
+RP ID `example.com`. Plain http is allowed only on `localhost` (and, since the
+next release, on a `*.localhost` host). A path, a trailing slash, a default
+port or upper-case letters are refused too. A browser accepts a passkey from
+an origin outside the RP ID only as a related origin, which goes in the
+`relatedOrigins` option added in the next release. The Rust port refuses it in
 `PasskeyRelyingParty::new` with `PasskeyConfigError::Origin`, and the Go port
 already refused it in `passkey.New`.
 
 **What to do:** list each origin exactly as the browser reports it, for
-example `https://login.example.com`, under an RP ID it belongs to.
+example `https://login.example.com`, under an RP ID it belongs to. Move an
+origin on another domain, such as a customer's own domain, to
+`relatedOrigins`, and list it in `https://{rpId}/.well-known/webauthn`.
 
 ## An `expires_in` of 0 means the token has expired
 

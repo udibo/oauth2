@@ -31,7 +31,7 @@ final readonly class ExternalAuthFlow
     public function start(string $redirectUri, ?array $scopes = null, ?string $prompt = null): ExternalAuthStartResult
     {
         $provider = $this->provider;
-        ExternalHttp::endpoint($provider->id(), $redirectUri);
+        ExternalHttp::callback($provider->id(), $redirectUri);
         $random = new \Random\Randomizer($this->engine);
         $state = new Secret(Jwk::encode($random->getBytes(32)));
         $verifier = $provider->usesPkce() ? Pkce::generateVerifier($random) : null;

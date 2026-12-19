@@ -61,7 +61,7 @@ func (s *Service) Handler(o HandlerOptions) (http.Handler, error) {
 			return
 		}
 		origins := r.Header.Values("Origin")
-		if len(origins) != 1 || !slices.Contains(s.opts.Origins, origins[0]) {
+		if len(origins) != 1 || !slices.Contains(s.origins, origins[0]) {
 			fail(403)
 			return
 		}

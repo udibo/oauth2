@@ -12,6 +12,25 @@ namespace Udibo.OAuth2.Tests;
 public sealed class PasskeyPlatform
 {
     [Fact]
+    public async Task RelatedOriginIsAcceptedOnlyWhenListedAsync()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string related = "https://login.shop.example";
+        Assert.Throws<ArgumentException>(() => new PasskeyRelyingParty("app.example", "App", [related]));
+        Assert.Throws<ArgumentException>(() => new PasskeyRelyingParty("app.example", "App", ["https://app.example"]) { RelatedOrigins = ["http://shop.example"] });
+        Assert.Throws<ArgumentException>(() => new PasskeyRelyingParty("app.example", "App", ["https://app.example"]) { RelatedOrigins = ["https://shop.example/"] });
+        Assert.Equal(["http://tenant.app.localhost:3000"], new PasskeyRelyingParty("app.example", "App", ["https://app.example"]) { RelatedOrigins = ["http://tenant.app.localhost:3000"] }.RelatedOrigins);
+        var service = new PasskeyService(new() { Store = new MemoryPasskeyStore(), Challenges = new MemoryPasskeyChallengeStore() });
+        using var device = new TestPasskeyAuthenticator(new() { Origin = related });
+        var plain = new PasskeyRelyingParty("app.example", "App", ["https://app.example"]);
+        var refused = await service.StartRegistrationAsync(plain, new("person", "name"), ct);
+        Assert.IsType<PasskeyResult.Refused>(await service.FinishRegistrationAsync(plain, refused.CeremonyId, "person", await device.RegisterAsync(refused.Options, cancellationToken: ct), cancellationToken: ct));
+        var rp = new PasskeyRelyingParty("app.example", "App", ["https://app.example"]) { RelatedOrigins = [related] };
+        var options = await service.StartRegistrationAsync(rp, new("person", "name"), ct);
+        Assert.IsType<PasskeyResult.Accepted>(await service.FinishRegistrationAsync(rp, options.CeremonyId, "person", await device.RegisterAsync(options.Options, cancellationToken: ct), cancellationToken: ct));
+    }
+
+    [Fact]
     public async Task GeneratedCredentialsRoundTripAsync()
     {
         var ct = TestContext.Current.CancellationToken;

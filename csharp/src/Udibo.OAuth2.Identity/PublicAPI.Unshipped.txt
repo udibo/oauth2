@@ -1287,6 +1287,8 @@ Udibo.OAuth2.Identity.PasskeyRelyingParty.Id.get -> string!
 Udibo.OAuth2.Identity.PasskeyRelyingParty.Name.get -> string!
 Udibo.OAuth2.Identity.PasskeyRelyingParty.Origins.get -> System.Collections.Immutable.ImmutableArray<string!>
 Udibo.OAuth2.Identity.PasskeyRelyingParty.PasskeyRelyingParty(string! id, string! name, System.Collections.Generic.IEnumerable<string!>! origins, System.Collections.Generic.IEnumerable<string!>? topOrigins = null) -> void
+Udibo.OAuth2.Identity.PasskeyRelyingParty.RelatedOrigins.get -> System.Collections.Immutable.ImmutableArray<string!>
+Udibo.OAuth2.Identity.PasskeyRelyingParty.RelatedOrigins.init -> void
 Udibo.OAuth2.Identity.PasskeyRelyingParty.TopOrigins.get -> System.Collections.Immutable.ImmutableArray<string!>
 Udibo.OAuth2.Identity.PasskeyResult
 Udibo.OAuth2.Identity.PasskeyResult.Accepted

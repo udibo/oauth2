@@ -12,8 +12,15 @@ final readonly class PasskeyRelyingParty
     /** @var list<string> Top-level origins allowed to embed this site. */
     public array $topOrigins;
     /**
+     * @var list<string> Origins on other domains accepted like $origins, such as a customer's own domain.
+     * Browsers allow them only when https://{id}/.well-known/webauthn lists them, so publish that document
+     * with the same list. Each is a serialized HTTPS origin, or HTTP on localhost or a *.localhost host.
+     */
+    public array $relatedOrigins;
+    /**
      * @param list<string> $origins
      * @param list<string> $topOrigins
+     * @param list<string> $relatedOrigins
      */
     public function __construct(
         /** Relying-party domain. */
@@ -22,17 +29,19 @@ final readonly class PasskeyRelyingParty
         public string $name,
         array $origins,
         array $topOrigins = [],
+        array $relatedOrigins = [],
     ) {
         if ($id === '' || $origins === []) {
             throw new \InvalidArgumentException('A relying party needs an ID and an origin');
         }
-        $this->origins = self::check($origins, strtolower($id));
-        $this->topOrigins = self::check($topOrigins, null);
+        $this->origins = self::check($origins, strtolower($id), true);
+        $this->topOrigins = self::check($topOrigins, null, false);
+        $this->relatedOrigins = self::check($relatedOrigins, null, true);
     }
     /** @param list<string> $values
      * @return list<string>
      */
-    private static function check(array $values, ?string $domain): array
+    private static function check(array $values, ?string $domain, bool $secure): array
     {
         $checked = (new IdentityCsrfOptions(allowedOrigins: $values))->allowedOrigins;
         foreach ($checked as $url) {
@@ -47,7 +56,10 @@ final readonly class PasskeyRelyingParty
                 || (preg_match('/(?:^|\.)(?:[0-9]+|0x[0-9a-f]*)\.?$/D', $host) === 1 && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false)) {
                 throw new \InvalidArgumentException('Invalid origin host');
             }
-            if ($domain !== null && ((str_starts_with($url, 'http:') && $host !== 'localhost') || ($host !== $domain && !str_ends_with($host, '.' . $domain)))) {
+            if ($secure && str_starts_with($url, 'http:') && $host !== 'localhost' && !str_ends_with($host, '.localhost')) {
+                throw new \InvalidArgumentException('Invalid relying-party origin');
+            }
+            if ($domain !== null && $host !== $domain && !str_ends_with($host, '.' . $domain)) {
                 throw new \InvalidArgumentException('Invalid relying-party origin');
             }
         }

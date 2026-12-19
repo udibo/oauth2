@@ -337,8 +337,11 @@ rules:
       unless its callback URI follows the endpoint rule of
       external-oauth2-endpoint-urls: an absolute https URL, or plain http
       only on a host written exactly localhost, 127.0.0.1 or [::1], with no
-      user information, fragment or backslash. The refusal is a
-      configuration error raised before any request.
+      user information, fragment or backslash. A callback URI may also be
+      plain http on a subdomain of localhost written as dot-separated
+      letters, digits and hyphens (tenant.localhost), since browsers resolve
+      every such name to loopback; provider endpoints may not. The refusal
+      is a configuration error raised before any request.
     scenarios:
       - identity.external_oauth2.loopback-http-callback
       - identity.external_oauth2.http-callback-refused

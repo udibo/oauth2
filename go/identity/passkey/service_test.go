@@ -375,11 +375,23 @@ func TestRelyingPartyOriginsAreHTTPSOnTheRPIDOrASubdomain(t *testing.T) {
 	}{
 		{"example.com", []string{"https://login.example.com", "https://example.com:8443"}},
 		{"localhost", []string{"http://localhost:3000", "https://localhost"}},
+		{"app.localhost", []string{"http://app.localhost:3000"}},
 	} {
 		opts.RPID, opts.Origins = tc.id, tc.origins
 		if _, err := passkey.New(opts); err != nil {
 			t.Errorf("refused %v under %s: %v", tc.origins, tc.id, err)
 		}
+	}
+	opts.RPID, opts.Origins = rp, []string{origin}
+	for _, raw := range []string{"http://login.shop.example", "https://login.shop.example/", "https://login.shop.example:443", "login.shop.example"} {
+		opts.RelatedOrigins = []string{raw}
+		if _, err := passkey.New(opts); err == nil {
+			t.Errorf("accepted related origin %s", raw)
+		}
+	}
+	opts.RelatedOrigins = []string{"https://login.shop.example", "http://shop.localhost:3000"}
+	if _, err := passkey.New(opts); err != nil {
+		t.Errorf("refused related origins: %v", err)
 	}
 }
 

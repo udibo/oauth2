@@ -576,7 +576,7 @@ only in the library's stored form and answers a handle to it.
 
 ### Passkeys
 
-`configure.passkeys` (`rp_id`, `rp_name`, `origins`, `top_origins`?,
+`configure.passkeys` (`rp_id`, `rp_name`, `origins`, `top_origins`?, `related_origins`?,
 `user_verification`? (`preferred` or `required`), `max_passkeys_per_user`?,
 `challenge_ttl_ms`?, `algorithms`? (names such as `ES256`), `rate_limit`?,
 `log_only`?) builds the library's passkey service over a memory passkey store

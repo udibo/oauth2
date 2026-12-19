@@ -672,7 +672,7 @@ mod registration {
         }
         assert_eq!(
             PasskeyConfigError::Origin("https://example.com".into()).to_string(),
-            "relyingParty.origins must hold serialised https origins (or http://localhost) on the RP ID or a subdomain of it: https://example.com"
+            "relyingParty.origins must hold serialised https origins (or http on localhost or *.localhost) on the RP ID or a subdomain of it: https://example.com"
         );
     }
 
@@ -1998,9 +1998,39 @@ mod spec {
                 for (id, accepted) in [
                     ("example.com", "https://login.example.com"),
                     ("localhost", "http://localhost:3000"),
+                    ("app.localhost", "http://app.localhost:3000"),
                 ] {
                     assert!(PasskeyRelyingParty::new(id, "Example", [accepted]).is_ok());
                 }
+                let party = || {
+                    PasskeyRelyingParty::new(
+                        "login.example.com",
+                        "Example",
+                        ["https://login.example.com"],
+                    )
+                    .unwrap()
+                };
+                for refused in [
+                    "http://login.shop.example",
+                    "https://login.shop.example/",
+                    "https://login.shop.example:443",
+                    "login.shop.example",
+                ] {
+                    assert_eq!(
+                        party().with_related_origins([refused]),
+                        Err(PasskeyConfigError::RelatedOrigin(refused.to_owned()))
+                    );
+                }
+                let related = party()
+                    .with_related_origins([
+                        "https://login.shop.example",
+                        "http://shop.localhost:3000",
+                    ])
+                    .unwrap();
+                assert_eq!(
+                    related.related_origins(),
+                    ["https://login.shop.example", "http://shop.localhost:3000"]
+                );
             }
             "rsa-key-size" => {
                 let modulus = |bytes: usize, leading_zeros: usize| {

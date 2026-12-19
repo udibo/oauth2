@@ -201,6 +201,29 @@ export function isProviderUrl(value: string): boolean {
 const LOOPBACK_PREFIX = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/?]|$)/i;
 
 /**
+ * Whether `value` may be the callback URI of an external sign-in: any URL
+ * {@link isProviderUrl} accepts, or plain `http` on a subdomain of
+ * `localhost` written as dot-separated letters, digits and hyphens (such as
+ * `http://tenant.localhost:8000/callback`), for development, since browsers
+ * resolve every `*.localhost` name to loopback.
+ */
+export function isCallbackUri(value: string): boolean {
+  if (isProviderUrl(value)) return true;
+  if (/[#\\]/.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (
+    url.username === "" &&
+    url.password === "" &&
+    LOCALHOST_SUBDOMAIN_PREFIX.test(value) &&
+    LOCALHOST_SUBDOMAIN.test(url.hostname)
+  );
+}
+
+const LOCALHOST_SUBDOMAIN = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+localhost$/;
+const LOCALHOST_SUBDOMAIN_PREFIX =
+  /^http:\/\/([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+localhost([:/?]|$)/i;
+
+/**
  * Drops one trailing `"/"` so issuer URLs compare and concatenate consistently
  * (`"https://x/"` and `"https://x"` identify the same issuer).
  */

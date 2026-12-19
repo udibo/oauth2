@@ -480,7 +480,7 @@ public final class PasskeyService {
 
   private static WebAuthn.Expected expected(PasskeyRelyingParty relyingParty, String challenge) {
     return new WebAuthn.Expected(
-        challenge, relyingParty.origins(), relyingParty.topOrigins(), relyingParty.id());
+        challenge, relyingParty.allowedOrigins(), relyingParty.topOrigins(), relyingParty.id());
   }
 
   private String putChallenge(

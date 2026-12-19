@@ -113,17 +113,25 @@ def _is_serialised_origin(origin: object) -> bool:
     return url is not None and url.protocol in ("https:", "http:") and url.origin == origin
 
 
-def _is_relying_party_origin(origin: object, rp_id: str) -> bool:
+def _is_secure_origin(origin: object) -> bool:
     if not _is_serialised_origin(origin):
         return False
     url = parse_url(str(origin))
     if url is None:
         return False
     host = url.hostname
+    return url.protocol == "https:" or host == "localhost" or host.endswith(".localhost")
+
+
+def _is_relying_party_origin(origin: object, rp_id: str) -> bool:
+    if not _is_secure_origin(origin):
+        return False
+    url = parse_url(str(origin))
+    if url is None:
+        return False
+    host = url.hostname
     rp = rp_id.lower()
-    return (url.protocol == "https:" or host == "localhost") and (
-        host == rp or host.endswith(f".{rp}")
-    )
+    return host == rp or host.endswith(f".{rp}")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -137,6 +145,13 @@ class PasskeyRelyingParty:
             ``https://login.example.com``.
         top_origins: The top-level origins allowed to embed a cross-origin
             ceremony; none by default, so a cross-origin ceremony is refused.
+        related_origins: Origins on other domains that use this id through
+            WebAuthn related origin requests, such as
+            ``https://login.shop.example`` for the id ``login.example.com``. A
+            response from one is accepted like one from ``origins``. Browsers
+            allow it only when ``https://{id}/.well-known/webauthn`` lists the
+            origin, so publish that document with the same list. None by
+            default.
 
     """
 
@@ -144,6 +159,7 @@ class PasskeyRelyingParty:
     name: str
     origins: tuple[str, ...]
     top_origins: tuple[str, ...] = ()
+    related_origins: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Freeze the origin lists and check them.
@@ -151,22 +167,37 @@ class PasskeyRelyingParty:
         Raises:
             ValueError: Without an id or an origin, given one string in place
                 of a list of origins, when an origin is not a serialised https
-                origin (or http on ``localhost``) on the id or a subdomain of
-                it, or when a top origin is not a serialised http or https
-                origin.
+                origin (or http on ``localhost`` or a ``*.localhost`` host) on
+                the id or a subdomain of it, when a related origin is not a
+                serialised https origin (or http on ``localhost`` or a
+                ``*.localhost`` host), or when a top origin is not a
+                serialised http or https origin.
 
         """
-        if isinstance(self.origins, str) or isinstance(self.top_origins, str):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise ValueError("relying_party origins and top_origins take a list of origins")
+        if (
+            isinstance(self.origins, str)  # pyright: ignore[reportUnnecessaryIsInstance]
+            or isinstance(self.top_origins, str)  # pyright: ignore[reportUnnecessaryIsInstance]
+            or isinstance(self.related_origins, str)  # pyright: ignore[reportUnnecessaryIsInstance]
+        ):
+            raise ValueError(
+                "relying_party origins, top_origins and related_origins take a list of origins"
+            )
         object.__setattr__(self, "origins", tuple(self.origins))
         object.__setattr__(self, "top_origins", tuple(self.top_origins))
+        object.__setattr__(self, "related_origins", tuple(self.related_origins))
         if not self.id or not self.origins:
             raise ValueError("relying_party needs an id and at least one origin")
         for origin in self.origins:
             if not _is_relying_party_origin(origin, self.id):
                 raise ValueError(
                     "relying_party.origins must hold serialised https origins (or "
-                    f"http://localhost) on the id or a subdomain of it: {origin!r}"
+                    f"http on localhost or *.localhost) on the id or a subdomain of it: {origin!r}"
+                )
+        for origin in self.related_origins:
+            if not _is_secure_origin(origin):
+                raise ValueError(
+                    "relying_party.related_origins must hold serialised https origins (or "
+                    f"http on localhost or *.localhost): {origin!r}"
                 )
         for origin in self.top_origins:
             if not _is_serialised_origin(origin):
@@ -882,7 +913,7 @@ class PasskeyService:
     def _expected(self, challenge: str, relying_party: PasskeyRelyingParty) -> _webauthn.Expected:
         return _webauthn.Expected(
             challenge=challenge,
-            origins=relying_party.origins,
+            origins=relying_party.origins + relying_party.related_origins,
             top_origins=relying_party.top_origins,
             rp_id=relying_party.id,
             require_user_verification=self._user_verification is PasskeyUserVerification.REQUIRED,

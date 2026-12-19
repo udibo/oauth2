@@ -153,6 +153,7 @@ interface Passkeys {
   rp_name: string;
   origins: string[];
   top_origins?: string[];
+  related_origins?: string[];
   user_verification?: "preferred" | "required";
   max_passkeys_per_user?: number;
   challenge_ttl_ms?: number;
@@ -205,6 +206,7 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "rp_name",
     "origins",
     "top_origins",
+    "related_origins",
     "user_verification",
     "max_passkeys_per_user",
     "challenge_ttl_ms",
@@ -474,6 +476,9 @@ class State {
         name: pk.rp_name,
         origins: pk.origins,
         ...(pk.top_origins === undefined ? {} : { topOrigins: pk.top_origins }),
+        ...(pk.related_origins === undefined
+          ? {}
+          : { relatedOrigins: pk.related_origins }),
       };
       const passkeyOptions: PasskeyServiceOptions = {
         store: this.#passkeyStore(),

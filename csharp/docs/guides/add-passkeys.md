@@ -3,6 +3,9 @@
 Choose a stable relying-party ID and a short, explicit list of permitted
 HTTPS origins. A change to this ID can strand existing credentials.
 Keep ceremony state and credentials in separate stores.
+To sign in on a domain outside the RP ID, such as a customer's own domain,
+set `RelatedOrigins` and serve the same origins in the `origins` array of
+`https://{Id}/.well-known/webauthn`; browsers fetch that file first.
 
 This example uses a software authenticator from Udibo.OAuth2.Testing.
 In an app, replace the device calls with browser credential creation and

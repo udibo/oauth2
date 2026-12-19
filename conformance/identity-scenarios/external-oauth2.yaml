@@ -488,7 +488,7 @@ scenarios:
         expect: { error: { code: provider_error }, events: [], upstream: [*token-request, *userinfo-request] }
 
   - id: identity.external_oauth2.loopback-http-callback
-    title: A callback URI may be plain http when its host is written exactly localhost, 127.0.0.1 or [::1]
+    title: A callback URI may be plain http when its host is written exactly localhost, 127.0.0.1 or [::1], or is a subdomain of localhost
     configure: *oauth2
     steps:
       - call: external.start
@@ -500,6 +500,9 @@ scenarios:
       - call: external.start
         args: { redirect_uri: "http://[::1]:3000/callback", scopes: null, prompt: null }
         expect: { ok: { url: { query: { redirect_uri: "http://[::1]:3000/callback" } } }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: "http://tenant-1.app.localhost:3000/callback", scopes: null, prompt: null }
+        expect: { ok: { url: { query: { redirect_uri: "http://tenant-1.app.localhost:3000/callback" } } }, events: [], upstream: [] }
 
   - id: identity.external_oauth2.http-callback-refused
     title: A plain http callback URI on any other host is refused before the sign-in starts
@@ -513,6 +516,12 @@ scenarios:
         expect: { error: { code: configuration }, events: [], upstream: [] }
       - call: external.start
         args: { redirect_uri: http://127.1/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: http://app.localhost.test/callback, scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: "http://-app.localhost/callback", scopes: null, prompt: null }
         expect: { error: { code: configuration }, events: [], upstream: [] }
 
   - id: identity.external_oauth2.callback-with-fragment-refused
