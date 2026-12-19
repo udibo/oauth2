@@ -583,16 +583,18 @@ begins:
    moves to `@udibo/oauth2` and still signs in where it does today.
    [Adopt the package with your current provider](adopt-with-your-current-provider.md)
    covers it.
-2. **Phase B: change the issuer and move the users.** After phase A the
-   application reads its issuer, client and audience from configuration, so
-   pointing it at the new authorization server is a settings change. The users
-   move by the import described above, or by the destination's own import.
+2. **Phase B: change the issuer and move the users.** Register the client
+   with the new issuer. Verify the callback, API audience and scopes before
+   switching traffic. Map accounts separately and plan how to end old
+   sessions and handle outstanding refresh tokens.
 
 In the public example
 [`udibo/migrate-from-auth0-react`](https://github.com/udibo/migrate-from-auth0-react),
 the
 [step 1 to step 2 comparison](https://github.com/udibo/migrate-from-auth0-react/compare/step-1-udibo-package...step-2-udibo-idp)
-changes the issuer without editing the app or its API, and the later steps
+changes the issuer, client ID and audience in settings. The React app
+reads all three from configuration, and its API reads the issuer and
+audience. Other applications may need code changes. The later steps
 move the users.
 
 ### Switch clients over
