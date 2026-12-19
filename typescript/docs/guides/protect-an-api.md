@@ -70,10 +70,16 @@ const tokenReader = new IntrospectionTokenReader<{ client: Client; user: User }>
 });
 ```
 
-A machine token — one issued by the client-credentials grant, which has no
-resource owner — carries no `sub`; its `client_id` identifies the caller. So
-`data.sub` is present only when a person is behind the token, and a machine
-caller resolves to no user (RFC 9700 §4.15.1).
+This mapper assumes the introspection behavior of this package's
+authorization server. For a token with no user, that server returns
+`client_id` and omits `sub`. Another issuer may put the client's ID in
+`sub` for a machine token. Check the issuer's rules before treating a
+subject as a person (RFC 9700 §4.15.1).
+
+Test both a user grant and a client credentials grant against the same
+API. The machine call must fail on a route reserved for people, even if
+the client has the required scope. If the issuer gives you no reliable
+way to tell them apart, leave `getUser` out and refuse user-only actions.
 
 The reader distinguishes failure modes so your API doesn't misreport them: an
 inactive token resolves to `undefined` (the caller gets `invalid_token`), an
@@ -161,11 +167,17 @@ When the authorization server issues **signed JWT access tokens** (RFC 9068
 validate tokens offline: fetch the public keys from the server's JWKS endpoint
 once, then verify signatures locally with no per-request network call.
 
-`JwksTokenReader` is the shipped implementation. It takes the same `getClient` /
-`getUser` mappers as the introspection reader — the claims replace the
-introspection response — so swapping strategies is a constructor change and
-nothing else (or use both, as in
-[Strategy 3](#strategy-3-accept-both-formats-with-combinedtokenreader)):
+For a NestJS API using the Express adapter, [check the JWT before the
+controller runs](nestjs.md#verify-a-jwt-before-a-nestjs-controller-runs).
+Mount the middleware at the full route, including the global prefix.
+
+`JwksTokenReader` passes verified claims to the mappers. This API needs
+only the client, so the example omits `getUser`. An RFC 9068 access token
+must have a subject even when the client acts alone. For a route that
+needs a person, check how the issuer identifies delegated access before
+mapping the subject to a local account. See
+[Strategy 3](#strategy-3-accept-both-formats-with-combinedtokenreader)
+if you need both formats.
 
 ```ts
 import { JwksTokenReader } from "@udibo/oauth2/server/resource";
@@ -183,7 +195,6 @@ const tokenReader = new JwksTokenReader<{ client: Client; user: User }>({
   issuer: "https://auth.example.com",
   audience: "https://api.example.com",
   getClient: (claims) => ({ id: String(claims.client_id) }),
-  getUser: (claims) => (claims.sub ? { id: claims.sub } : undefined),
 });
 ```
 
@@ -208,15 +219,13 @@ discovery.
 A token is accepted only when all of these hold:
 
 - its `typ` header is `at+jwt`,
-- it carries a client-id claim — `client_id`, which RFC 9068 §2.2 makes
-  REQUIRED. Point `clientIdClaim` at the vendor claim for issuers that deviate
-  (Okta's `cid`, Azure AD v1's `appid`). The requirement cannot be turned off,
-  but pointing it at a claim every token carries defeats it,
-- it carries the rest of the claims RFC 9068 §2.2 makes REQUIRED: `sub` and
-  `jti` as non-empty strings and `iat` as a number. Point `tokenIdClaim` at the
-  vendor claim for an issuer that names its token identifier differently
-  (Microsoft Entra ID's `uti`). The requirement cannot be turned off, but
-  pointing it at a claim every token carries defeats it,
+- it identifies the client in `client_id` and the token in `jti`. If your
+  issuer uses different names, set `clientIdClaim` and `tokenIdClaim`
+  to the corresponding claims. Check their meaning with the issuer and
+  update `getClient` to read the same client ID field. Renaming a claim
+  cannot make an ID token valid for an API,
+- it carries the client ID, token ID and `sub` as non-empty strings and
+  `iat` as a number (RFC 9068 §2.2),
 - it carries no `id_token`-only claim (`nonce`, `at_hash`, `c_hash`, `s_hash`)
   and no `crit` header (RFC 7515 §4.1.11 — this reader implements no JWS
   extensions, so it must reject any token that requires one). `auth_time`, `acr`
@@ -328,17 +337,21 @@ const tokenReader = new CombinedTokenReader<{ client: Client; user: User }>({
     issuer: "https://auth.example.com",
     audience: "https://api.example.com",
     getClient: (claims) => ({ id: String(claims.client_id) }),
-    getUser: (claims) => (claims.sub ? { id: claims.sub } : undefined),
   }),
   introspection: new IntrospectionTokenReader({
     introspectionEndpoint: "https://auth.example.com/introspect",
     clientId: "my-api",
     clientSecret: "my-api-secret",
     getClient: (data) => ({ id: String(data.client_id) }),
-    getUser: (data) => (data.sub ? { id: data.sub } : undefined),
   }),
 });
 ```
+
+The introspection examples assume that every active access token has
+a nonempty `client_id`. RFC 7662 makes this field optional. If your issuer
+omits it, require another verified client identifier or refuse the call.
+Converting a missing value to the string `"undefined"` would give unrelated
+callers the same identity.
 
 A JWT the JWT reader refuses is refused outright; it is never retried through
 introspection. A JWT with no `typ` or another one, such as an ID token, goes
@@ -733,11 +746,11 @@ authorization.inOrganization({ kind: "slug", slug: "acme" }); // or its slug (or
 authorization.hasScope("posts:read"); // client delegation
 ```
 
-Predicates never throw; they return booleans. A machine token (client
-credentials — no resource owner) has empty roles and permissions and no
-organization, so every non-scope condition refuses it. A token whose reader
-supplied no claims (a plain DB-backed token store) behaves the same: only its
-scope answers.
+The predicates read the granted scope and the verified claims. With
+scope alone, the role, permission and organization checks all fail.
+An issuer can grant a service a permission too. A successful `can`
+check alone therefore cannot establish that a person signed in.
+For a user-only action, require a verified user as well as the permission.
 
 What the credential's own claims cannot answer stays behind a network call — an
 organization the credential was not issued in, and any resource-level question,
@@ -761,6 +774,101 @@ comes back `false`. That applies to either strategy, because an introspected
 claim carries the same organization-granted half. One cost of echoing: an
 `org_id` signed into a token can name an organization deleted since, which
 answers 404 and reaches you as a thrown `ServerError`.
+
+## Test Hono JWT scopes and permissions
+
+Why can a valid JWT get a 403 in Hono? The token may lack the scope
+delegated to the client, or the person may lack a permission in the
+active organization. Check both before publishing a report.
+
+With Node.js 22.18 or later, run `npm install @udibo/oauth2 hono@4`.
+Save this as `publish.mts` and run `node publish.mts`. The
+[Hono test requests](https://hono.dev/docs/guides/testing) stay in memory.
+The same person belongs to two organizations and can publish in only one.
+
+```ts
+import assert from "node:assert/strict";
+import { Hono } from "hono";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+import { Scope } from "@udibo/oauth2/server";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const audience = "https://reports.example";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "web", audience, accessTokenFormat: "jwt" });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.addOrganization({ id: "north", slug: "north" });
+tenant.addOrganization({ id: "south", slug: "south" });
+tenant.addMember("north", "42", { permissions: ["reports:publish"] });
+tenant.addMember("south", "42");
+
+type App = { client: { id: string }; user: { id: string } };
+const tokenService = new JwksTokenReader<App>({
+  issuer,
+  audience,
+  fetch: (input, init) => tenant.fetch(new Request(input, init)),
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) => (claims.sub === "42" ? { id: claims.sub } : undefined),
+});
+const server = new HonoResourceServer<App>({ services: { tokenService } });
+const app = new Hono();
+app.use("/api/*", server.protect());
+app.post(
+  "/api/publish",
+  server.require({
+    scope: new Scope("reports:write"),
+    permission: ["reports:publish"],
+  }),
+  (c) => {
+    const { user } = server.getContext(c);
+    if (!user) return c.text("User required", 403);
+    return c.json({ user: user.id });
+  },
+);
+
+async function publish(organizationId: string, scope: string) {
+  const token = await tenant.issueAccessToken({
+    clientId: "web",
+    userId: "42",
+    organizationId,
+    scope,
+  });
+  return app.request("/api/publish", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token },
+  });
+}
+
+const readOnly = await publish("north", "reports:read");
+assert.equal(readOnly.status, 403);
+assert.match(readOnly.headers.get("www-authenticate") ?? "", /insufficient_scope/);
+const denied = await publish("south", "reports:write");
+assert.equal(denied.status, 403);
+assert.equal((await denied.json()).error, "insufficient_permissions");
+const allowed = await publish("north", "reports:write");
+assert.equal(allowed.status, 200);
+assert.deepEqual(await allowed.json(), { user: "42" });
+console.log(readOnly.status, denied.status, allowed.status);
+```
+
+Expect `403 403 200`. Each request carries a signed JWT for the same API.
+
+| Active organization | Scope | Result |
+| --- | --- | --- |
+| North | `reports:read` | 403 with `insufficient_scope` in the bearer challenge. |
+| South | `reports:write` | 403 with `insufficient_permissions` in the JSON body. |
+| North | `reports:write` | 200 with the verified user ID. |
+
+Here `getUser` recognizes one test account. In your app, look up real
+users for this issuer. A machine token can name the client in `sub`.
+
+For a real report, check that its organization matches the active
+organization before applying the change. A permission in North alone
+cannot authorize a write to a report in South. Use an issuer that puts
+the expected permission claims into the access token, and remove the test
+`fetch` so the reader can retrieve the issuer's keys over HTTPS.
 
 ## What failures look like on the wire
 
@@ -996,13 +1104,12 @@ request, so middleware ordering doesn't matter.
 Bearer …` is authenticated by _that_ token: `protect()` validates it directly,
 and `attachToken()` passes it on untouched for the guard behind it. So one guard
 serves both the BFF's own frontend (session cookie, no header) and
-machine-to-machine callers. Neither choice keeps `client_credentials` callers
-out: a mount that must act only for a signed-in user checks for
-`resourceServer.getContext(c).user`, or requires a scope those clients are not
-granted. The session path is never attacker-forceable from a browser — the
-package writes no `Access-Control-*` header anywhere, so a cross-origin page
-cannot put an `Authorization` header on a credentialed request, and the CSRF
-header check runs before the session is read.
+machine-to-machine callers. For a user-only route, first check that the issuer and
+your `getUser` mapper distinguish a person from a service account.
+Require that user in `resourceServer.getContext(c)` and check the action
+against that user's permissions. Test a valid machine token on the same
+route and expect a refusal. Keep the BFF's CSRF check enabled for
+cookie requests and review the app's cross-origin policy.
 
 Both BFF examples
 ([`app-with-own-auth`](https://github.com/udibo/oauth2/tree/main/typescript/examples/hono/app-with-own-auth),

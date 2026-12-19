@@ -9,7 +9,9 @@ If a backend owns the client registration, [start login and handle the
 callback there](use-udibo.md#put-the-bff-on-your-apps-origin). The backend
 keeps the verifier and tokens. Angular can read a session through
 `BffClient`. Give the callback to one component of your system so that
-only one client tries to exchange the code.
+only one client tries to exchange the code. To see what the backend
+receives, [trace the login redirect in a Vue and Hono app](vue.md#start-openid-connect-sign-in-from-a-vue-page).
+In Angular, call `login()` on your `BffClient` to get the same kind of URL.
 
 ## Test a new injector after the redirect
 
@@ -97,6 +99,90 @@ Expect `Missing state refused, S256 exchange complete`.
 [`runInInjectionContext`](https://angular.dev/api/core/runInInjectionContext)
 provides a synchronous context for `inject`. The asynchronous login runs
 after the client has been resolved.
+
+## Load OpenID Connect metadata at startup
+
+Use one `DirectClient` per application injector for the same issuer and
+client ID. The constructor makes no request. If a route needs the
+authorization URL at startup, await `client.discover()` before reading
+`client.authorizationEndpoint`. When you just need to start sign-in,
+`login()` can discover the endpoints itself.
+
+What happens when the provider returns the wrong issuer? The client
+refuses the document. Two callers retrying together can share one
+discovery operation on the same client. That operation may include two
+HTTP requests. Here the OAuth metadata route answers 404 and the
+OpenID Connect discovery route supplies the document.
+
+Use the same Node.js 26 project and dependencies as above. Save this as
+`discover.mts` and run `node discover.mts`. The test uses Angular's
+[injection context](https://angular.dev/api/core/runInInjectionContext)
+and an in-memory response for each URL.
+
+```ts
+import assert from "node:assert/strict";
+import { Injector, InjectionToken, inject, runInInjectionContext } from "@angular/core";
+import { DirectClient } from "@udibo/oauth2/client";
+
+const issuer = "https://login.example";
+const AUTH = new InjectionToken<DirectClient>("auth");
+const paths: string[] = [];
+let publishedIssuer = issuer + "/other";
+const injector = Injector.create({
+  providers: [{
+    provide: AUTH,
+    useFactory: () => new DirectClient({
+      issuer,
+      clientId: "spa",
+      fetch: async (input, init) => {
+        const url = new URL(new Request(input, init).url);
+        assert.equal(url.origin, issuer);
+        paths.push(url.pathname);
+        if (url.pathname !== "/.well-known/openid-configuration") {
+          return new Response(null, { status: 404 });
+        }
+        return Response.json({
+          issuer: publishedIssuer,
+          authorization_endpoint: issuer + "/authorize",
+          token_endpoint: issuer + "/token",
+          jwks_uri: issuer + "/jwks",
+        });
+      },
+    }),
+  }],
+});
+
+function loadConfiguration() {
+  const client = inject(AUTH);
+  return client.discover();
+}
+
+const client = injector.get(AUTH);
+assert.equal(client.authorizationEndpoint, undefined);
+assert.equal(paths.length, 0);
+await assert.rejects(runInInjectionContext(injector, loadConfiguration), /issuer/i);
+assert.equal(client.authorizationEndpoint, undefined);
+publishedIssuer = issuer;
+await Promise.all([
+  runInInjectionContext(injector, loadConfiguration),
+  runInInjectionContext(injector, loadConfiguration),
+]);
+const attempts = [
+  "/.well-known/oauth-authorization-server",
+  "/.well-known/openid-configuration",
+];
+assert.deepEqual(paths, [...attempts, ...attempts]);
+assert.equal(client.authorizationEndpoint, issuer + "/authorize");
+console.log("Issuer corrected, two callers shared discovery");
+```
+
+Expect `Issuer corrected, two callers shared discovery`. The array records
+four requests, two for the failed attempt and two for the successful retry.
+In an Angular [app initializer](https://angular.dev/api/core/provideAppInitializer),
+resolve the client with `inject` synchronously and return the discovery
+promise. Remove the fake `fetch` and configure a trusted issuer over HTTPS.
+If startup fails, check which issuer the document reports before retrying.
+Keep the configured issuer fixed.
 
 ## Connect the Angular app
 
