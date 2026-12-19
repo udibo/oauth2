@@ -2020,6 +2020,15 @@ mod spec {
                         party().with_related_origins([refused]),
                         Err(PasskeyConfigError::RelatedOrigin(refused.to_owned()))
                     );
+                    assert_eq!(
+                        party()
+                            .with_related_origins([refused])
+                            .unwrap_err()
+                            .to_string(),
+                        format!(
+                            "relyingParty.relatedOrigins must hold serialised https origins (or http on localhost or *.localhost): {refused}"
+                        )
+                    );
                 }
                 let related = party()
                     .with_related_origins([

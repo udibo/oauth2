@@ -495,3 +495,30 @@ fn refuses_other_provider_urls() {
         assert!(!is_provider_url(value), "{value}");
     }
 }
+
+#[test]
+fn callback_urls_also_allow_http_on_localhost_subdomains() {
+    for value in [
+        "https://app.example/callback",
+        "http://localhost:3000/callback",
+        "http://tenant.localhost:3000/callback",
+        "http://Tenant-1.App.localhost/callback?x=1",
+    ] {
+        assert!(is_callback_url(value), "{value}");
+    }
+    for value in [
+        "http://app.localhost.test/callback",
+        "http://-app.localhost/callback",
+        "http://app-.localhost/callback",
+        "http://a..localhost/callback",
+        "http://user@tenant.localhost/callback",
+        "http://tenant.localhost/callback#fragment",
+        "http://tenant.localhost\\callback",
+        "http:tenant.localhost/callback",
+        "http://tenant.localhost:3000@idp.example/callback",
+        "ftp://tenant.localhost/callback",
+        "not a url",
+    ] {
+        assert!(!is_callback_url(value), "{value}");
+    }
+}
