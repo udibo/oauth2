@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.6.3...udibo-oauth2-identity-v0.7.0) - 2026-12-19
+
+### Added
+
+- *(identity)* accept related passkey origins and *.localhost callbacks ([#1547](https://github.com/udibo/oauth2/pull/1547))
+
 ## [0.6.3](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.6.2...udibo-oauth2-identity-v0.6.3) - 2026-12-18
 
 ### Fixed

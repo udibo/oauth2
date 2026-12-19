@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-axum-v0.6.3...udibo-oauth2-axum-v0.7.0) - 2026-12-19
+
+### Other
+
+- updated the following local packages: udibo-oauth2-identity, udibo-oauth2
+
 ## [0.6.3](https://github.com/udibo/oauth2/compare/udibo-oauth2-axum-v0.6.2...udibo-oauth2-axum-v0.6.3) - 2026-12-18
 
 ### Other
