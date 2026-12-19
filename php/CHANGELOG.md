@@ -1,5 +1,17 @@
 # Changes
 
+## [0.2.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.2.0) (2026-12-19)
+
+### Features
+
+- accept related passkey origins and *.localhost callbacks (#1547) (be46d39f)
+
+### Bug fixes
+
+- hold invalid sign-in code checks to the failed sign-in floor (#1539) (f5ae4486)
+- record an attempt when no sign-in code is active (#1541) (3c945fbf)
+- spend the same PBKDF2 work on legacy and current password checks (#1540) (872dd340)
+
 ## [0.1.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.1.1) (2026-12-18)
 
 ### Bug fixes
