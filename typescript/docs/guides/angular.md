@@ -184,12 +184,122 @@ promise. Remove the fake `fetch` and configure a trusted issuer over HTTPS.
 If startup fails, check which issuer the document reports before retrying.
 Keep the configured issuer fixed.
 
+## Choose the Angular client for each API
+
+If the issuer gives your Angular app two registrations, bind each
+registration to the API it can call. Give them separate callback URLs
+and token stores. Inject a service with a fixed destination for each
+API so components never have to pick a token from a shared store.
+
+The client ID identifies a registration. The audience identifies the
+API. Confirm how your issuer assigns an audience before choosing this
+layout. In this example, the issuer chooses the audience from the
+registration. A different issuer may let a single client request a
+token for each resource.
+
+| Angular injection token | Client ID | API audience |
+| --- | --- | --- |
+| `REPORTS` | `reports-web` | `https://reports.example` |
+| `BILLING` | `billing-web` | `https://billing.example` |
+
+With Node.js 26, run `npm install @udibo/oauth2 @angular/core@22 rxjs@7 hono@4`.
+Save the example as `clients.mts` and run `node clients.mts`. It sets up
+two [Angular injection tokens](https://angular.dev/api/core/InjectionToken)
+and signs in to a local test issuer through both registrations. Each
+in-memory Hono API checks its own audience and returns the client ID it
+verified.
+
+```ts
+import assert from "node:assert/strict";
+import { InjectionToken, Injector } from "@angular/core";
+import { Hono } from "hono";
+import {
+  DirectClient,
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+} from "@udibo/oauth2/client";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
+
+async function registration(name: "reports" | "billing") {
+  const audience = "https://" + name + ".example";
+  const id = name + "-web";
+  const redirectUri = "https://app.example/callback/" + name;
+  await tenant.addClient({
+    id, redirectUris: [redirectUri], audience, accessTokenFormat: "jwt",
+  });
+
+  const tokenService = new JwksTokenReader({
+    issuer,
+    audience,
+    fetch: (input, init) => tenant.fetch(new Request(input, init)),
+    getClient: (claims) => ({ id: String(claims.client_id) }),
+  });
+  const api = new HonoResourceServer({ services: { tokenService } });
+  const routes = new Hono().get("/client", api.protect(), (c) =>
+    c.text(api.getContext(c).client.id),
+  );
+
+  const client = new DirectClient({
+    issuer, clientId: id, redirectUri,
+    authRequestStorage: new MemoryAuthRequestStorage(),
+    refreshTokenStorage: new MemoryRefreshTokenStorage(),
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const origin = new URL(request.url).origin;
+      if (origin === issuer) return tenant.fetch(request);
+      assert.equal(origin, audience);
+      return routes.request(request);
+    },
+  });
+  const login = await client.login({ scope: "openid" });
+  const redirect = await tenant.fetch(new Request(login.url));
+  const back = redirect.headers.get("location");
+  assert.ok(back);
+  await client.handleAuthorizationCallback(new URL(back).searchParams);
+  return { clientId: () => client.fetch(audience + "/client") };
+}
+
+type Api = Awaited<ReturnType<typeof registration>>;
+const REPORTS = new InjectionToken<Api>("reports");
+const BILLING = new InjectionToken<Api>("billing");
+const injector = Injector.create({
+  providers: [
+    { provide: REPORTS, useValue: await registration("reports") },
+    { provide: BILLING, useValue: await registration("billing") },
+  ],
+});
+const reports = await injector.get(REPORTS).clientId();
+const billing = await injector.get(BILLING).clientId();
+assert.equal(reports.status, 200);
+assert.equal(billing.status, 200);
+assert.equal(await reports.text(), "reports-web");
+assert.equal(await billing.text(), "billing-web");
+console.log("Two clients reached their own APIs");
+```
+
+Expect `Two clients reached their own APIs`. The test runs the issuer,
+browser clients and APIs together in Node. In your app, keep the issuer
+and token readers on the server. Start sign-in from a user action and
+route the callback back to the client that started it. Configure the
+API origins in trusted settings and send requests only to those origins.
+
+Each API must also enforce the scopes and permissions for the requested
+operation. See [how to test API scope and permission checks](protect-an-api.md#test-hono-jwt-scopes-and-permissions).
+
 ## Connect the Angular app
 
 - Register the provider in the application injector. In a browser,
   `DirectClient` uses session storage by default for the pending
-  authorization request. The example shares a memory store to simulate
-  that boundary. A memory store alone disappears on a page reload.
+  authorization request. The [new injector test](#test-a-new-injector-after-the-redirect)
+  shares a memory store to simulate that boundary. A memory store alone
+  disappears on a page reload.
 - Navigate to `login.url` when the user chooses sign-in. The issuer
   receives the [PKCE challenge](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2).
   Keep the verifier in the pending request. Do not copy it into the URL.

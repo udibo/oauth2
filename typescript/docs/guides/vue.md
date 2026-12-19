@@ -74,17 +74,23 @@ the browser to the issuer. The issuer redirects to the backend callback
 after sign-in. The backend can then send the visitor to the Vue route
 they originally wanted.
 
-Try the link and the first redirect locally. Use Node.js 22.18 or later and run
-`npm install @udibo/oauth2 vue@3 hono@4`. Save the program as `start.mts`
-and run `node start.mts`. The app renders a normal link. A
-[Hono request in memory](https://hono.dev/docs/guides/testing)
-tests what the server returns when a visitor follows that link.
+Here the Node app connects to an issuer. If you need to issue tokens
+to other apps yourself, see [Host an authorization server](host-an-authorization-server.md).
+
+Try the complete trip from the Vue link to a signed-in page. Use
+Node.js 24.15+ on the 24.x line or Node.js 26. Run
+`npm install @udibo/oauth2 vue@3 hono@4 jsdom@30`, save this as
+`start.mts` and run `node start.mts`. A local test issuer stands in for
+the provider. The test uses [Hono requests in memory](https://hono.dev/docs/guides/testing)
+and a cookie jar to simulate one browser visiting the Node app.
 
 ```ts
 import assert from "node:assert/strict";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { Hono } from "hono";
+import { CookieJar } from "jsdom";
+import { createFakeTenant } from "@udibo/oauth2/testing";
 import { BffClient, DirectClient } from "@udibo/oauth2/client";
 import {
   HonoBff,
@@ -95,23 +101,40 @@ import {
 const app = "https://app.example";
 const issuer = "https://login.example";
 const callback = app + "/auth/callback";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "web", redirectUris: [callback] });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
+
 const server = new HonoBff({
   client: new DirectClient({
     clientId: "web",
-    expectedIssuer: issuer,
+    issuer,
     redirectUri: callback,
-    endpoints: {
-      authorization: issuer + "/authorize",
-      token: issuer + "/token",
-      jwks: issuer + "/jwks",
-    },
+    fetch: (input, init) => tenant.fetch(new Request(input, init)),
   }),
   scope: "openid",
   sessionStore: new MemorySessionStore(),
   authRequestStorage: new MemoryAuthRequestStorageFactory(),
 });
 const routes = new Hono().route("/auth", server.routes());
-const client = new BffClient({ endpoints: { baseUrl: app } });
+const jar = new CookieJar();
+async function visit(request: Request) {
+  assert.equal(new URL(request.url).origin, app);
+  const cookies = jar.getCookieStringSync(request.url);
+  if (cookies) request.headers.set("cookie", cookies);
+  const response = await routes.request(request);
+  for (const value of response.headers.getSetCookie()) {
+    jar.setCookieSync(value, request.url);
+  }
+  return response;
+}
+
+const client = new BffClient({
+  endpoints: { baseUrl: app },
+  fetch: (input, init) => visit(new Request(input, init)),
+});
+assert.equal((await client.getSession()).isAuthenticated, false);
 const returnTo = "/reports?view=daily";
 const { url } = await client.login({ returnTo });
 const anchor = await renderToString(createSSRApp({
@@ -120,21 +143,42 @@ const anchor = await renderToString(createSSRApp({
 assert.match(anchor, /href="https:\/\/app\.example\/auth\/login\?/);
 assert.equal(new URL(url).searchParams.get("return_to"), returnTo);
 
-const redirect = await routes.request(url);
+const redirect = await visit(new Request(url));
 assert.equal(redirect.status, 302);
 const location = redirect.headers.get("Location");
 assert.ok(location);
 const target = new URL(location);
-assert.equal(target.origin + target.pathname, issuer + "/authorize");
+assert.equal(target.origin + target.pathname, issuer + "/api/oauth2/authorize");
 assert.equal(target.searchParams.get("redirect_uri"), callback);
 assert.equal(target.searchParams.get("code_challenge_method"), "S256");
 assert.equal(target.searchParams.has("return_to"), false);
-console.log(new URL(url).pathname, redirect.status, target.pathname);
+const approved = await tenant.fetch(new Request(target));
+const back = approved.headers.get("Location");
+assert.ok(back);
+const next = await visit(new Request(back));
+assert.equal(next.status, 302);
+assert.equal(next.headers.get("Location"), returnTo);
+
+const session = await client.getSession();
+assert.equal(session.isAuthenticated, true);
+assert.equal(session.user?.sub, "42");
+const page = await renderToString(createSSRApp({
+  render: () => h("span", String(session.user?.sub)),
+}));
+assert.equal(page, "<span>42</span>");
+console.log("Vue rendered the signed-in subject after the callback");
 ```
 
-Expect `/auth/login 302 /authorize`. The app sends `return_to` to
-its own backend. Only the registered backend URL goes in `redirect_uri`.
-The test inspects the redirect and stops before contacting the issuer.
+Expect `Vue rendered the signed-in subject after the callback`. The
+backend receives `return_to` and remembers the reports page. The issuer
+receives the registered callback in `redirect_uri`. After the backend
+handles that callback, the same browser can load the session. The Vue
+component needs only the field it displays.
+
+The cookie jar and the two custom `fetch` functions belong to this test.
+In a browser, use `BffClient` on your app's origin and let the browser
+handle cookies. On the server, configure the real issuer and client
+registration and use the network transport.
 
 For deployment, use an ordinary link for the full-page navigation, keep
 the issuer and app origins in trusted configuration and preserve the
