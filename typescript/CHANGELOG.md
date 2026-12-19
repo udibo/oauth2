@@ -1,3 +1,14 @@
+## [0.126.0](https://github.com/udibo/oauth2/compare/0.125.1...0.126.0) (2026-12-19)
+
+### Features
+
+* **identity:** accept related passkey origins and *.localhost callbacks ([#1547](https://github.com/udibo/oauth2/issues/1547)) ([be46d39](https://github.com/udibo/oauth2/commit/be46d39f6e83b243c80f261ee058966a8c8f8fbf))
+
+### Bug Fixes
+
+* **identity:** hold invalid sign-in code checks to the failed sign-in floor ([#1539](https://github.com/udibo/oauth2/issues/1539)) ([f5ae448](https://github.com/udibo/oauth2/commit/f5ae44862e7d511b582405b87d61db0fbe3b8a30))
+* **identity:** spend the same PBKDF2 work on legacy and current password checks ([#1540](https://github.com/udibo/oauth2/issues/1540)) ([872dd34](https://github.com/udibo/oauth2/commit/872dd34022af004c3d8437eba872653ecb6db22b))
+
 ## [0.125.1](https://github.com/udibo/oauth2/compare/0.125.0...0.125.1) (2026-12-18)
 
 ### Bug Fixes
