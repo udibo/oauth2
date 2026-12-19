@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+
+- feat(identity): accept related passkey origins and *.localhost callbacks (#1547)
+
 ## 0.1.3
 
 - fix(identity): spend the same PBKDF2 work on legacy and current password checks (#1540)
