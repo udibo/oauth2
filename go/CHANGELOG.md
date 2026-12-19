@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.21.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.21.0) (2026-12-19)
+
+### Features
+
+- accept related passkey origins and *.localhost callbacks (#1547) (be46d39f)
+
 ## [v0.20.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.20.0) (2026-12-18)
 
 ### Features
