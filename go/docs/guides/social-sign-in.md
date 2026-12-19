@@ -16,7 +16,7 @@ This builds on [Add login over your database](add-login.md). External sign-in is
 
 ## Configure a provider
 
-Register your app with the provider first. You get a client ID and secret, and you register your callback URL, such as `https://example.com/auth/google/callback`.
+Register your app and its callback URL with the provider. For example, a Google callback might use `https://example.com/auth/google/callback`. Check which credentials the provider requires for the code exchange.
 
 | Provider | Constructor |
 | --- | --- |
@@ -31,7 +31,11 @@ The OpenID Connect provider reads the issuer's discovery document, verifies the 
 
 ### Sign in with Apple
 
-Apple signs the client secret with your developer key instead of issuing a fixed one. `AppleOptions` embeds `AppleClientSecretOptions` (Team ID, Key ID, Services ID and the `.p8` key) and signs a fresh secret as needed. Apple sends the user's name only on the first sign-in, so save it then.
+Your server signs a JWT with your Sign in with Apple private key. The connector sends that JWT to Apple as `client_secret` when it exchanges the authorization code. Keep the `.p8` key on your server.
+
+Set the Team ID, Key ID, Services ID (`ClientID`) and private key in `external.AppleClientSecretOptions`. Embed those options in `external.AppleOptions` for `external.NewAppleProvider`.
+
+With the default `name` and `email` scopes, the callback is a form POST. If Apple returns a name in the `user` field on first authorization, validate and save it then. Later sign-ins can omit this field.
 
 ## The two routes
 

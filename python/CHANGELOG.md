@@ -11,6 +11,9 @@ and an API permission check.
 On 2026-12-18 the Python guides added a two-provider sign-in exercise,
 a UserInfo check and a React callback routing checklist.
 
+On 2026-12-19 the social sign-in guide clarified how the server signs
+the client secret for Sign in with Apple and when to save a user's name.
+
 On 2026-12-18 the PyPI metadata in the source tree gained links to the
 Python guides and quickstart and classifiers for FastAPI, Django and Flask.
 These fields apply to builds after 0.3.0.
