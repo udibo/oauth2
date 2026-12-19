@@ -45,6 +45,10 @@ result itself as a boolean would accept a failed check. Consume the pending
 sign-in atomically on success, rotate the session ID and then resume the
 original request. Keep any return path local to the application.
 
+If your app issues OAuth tokens, [resume the browser flow](host-an-authorization-server.md#enable-the-browser-flow)
+with the authenticated account. Ask for consent before granting the client
+access. A valid second factor only completes the authentication step.
+
 ## Offer recovery codes
 
 Give the person a separate recovery form. Wrap their input in
