@@ -26,9 +26,9 @@ and a 64 KiB response cap.
 
 ## Configure a provider
 
-Register your app with the provider first. You get a client id and secret,
-and you register your callback URL, such as
-`https://example.com/auth/google/callback`.
+Register your app and its callback URL with the provider. For example,
+a Google callback might use `https://example.com/auth/google/callback`.
+Check which credentials the provider requires for the code exchange.
 
 ```python no_run
 import os
@@ -73,13 +73,18 @@ each provider a distinct `id`; the id is how you key identities.
 
 ### Sign in with Apple
 
-Apple signs the client secret with your developer key instead of issuing a
-fixed one. `apple_provider` takes the key material (`team_id`, `key_id`, the
-Services ID as `client_id`, and the `.p8` key as `private_key`) and signs a
-fresh secret as needed. Apple answers with a `form_post`: its callback is a
-cross-site `POST`, so pass the form body to `finish(params=...)`. Apple sends
-the user's name only on the first sign-in, in the `user` field of that body
-and not in the `ExternalProfile`, so read and save it then.
+Your server signs a JWT with your Sign in with Apple private key.
+The connector sends that JWT to Apple as `client_secret` when it
+exchanges the authorization code. Keep the `.p8` key on your server.
+
+Pass `apple_provider` the Team ID as `team_id`, the Key ID as `key_id`,
+the Services ID as `client_id` and the key contents as `private_key`.
+
+With the default `name` and `email` scopes, Apple uses `form_post`.
+Pass the form body to `finish(params=..., transient=...)`. If Apple
+returns a name on first authorization, read it from the form's `user`
+field. The name is outside `ExternalProfile`. After the callback
+succeeds, validate and save the name. Later sign-ins can omit it.
 
 ### Discord, and other plain OAuth 2.0 providers
 

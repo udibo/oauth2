@@ -24,9 +24,9 @@ Every connector sends its requests through an `HttpClient` you pass, such as
 
 ## Configure a provider
 
-Register your app with the provider first. You get a client id and secret,
-and you register your callback URL, such as
-`https://example.com/auth/google/callback`.
+Register your app and its callback URL with the provider. For example,
+a Google callback might use `https://example.com/auth/google/callback`.
+Check which credentials the provider requires for the code exchange.
 
 ```rust
 # fn providers() -> Result<(), Box<dyn std::error::Error>> {
@@ -74,11 +74,16 @@ provider a distinct `with_id`; the id is how you key identities.
 
 ### Sign in with Apple
 
-Apple signs the client secret with your developer key instead of issuing a
-fixed one. `AppleProvider::new` takes the key material
-(`AppleClientSecretOptions`: Team ID, Key ID, Services ID and the `.p8` key)
-and signs a fresh secret as needed. Apple sends the user's name only on the
-first sign-in, so save it then.
+Your server signs a JWT with your Sign in with Apple private key.
+The connector sends that JWT to Apple as `client_secret` when it
+exchanges the authorization code. Keep the `.p8` key on your server.
+
+Set the Team ID, Key ID, Services ID (client ID) and private key in
+`AppleClientSecretOptions`. Pass the options to `AppleProvider::new`.
+
+With the default `name` and `email` scopes, the callback is a form
+POST. If Apple returns a name in the `user` field on first authorization,
+validate and save it then. Later sign-ins can omit this field.
 
 ### Discord, and other plain OAuth 2.0 providers
 
