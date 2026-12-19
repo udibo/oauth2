@@ -1,10 +1,13 @@
 # `api-service` example
 
-A standalone backend service whose API routes are gated by OAuth2 bearer tokens
-issued by an **external** identity provider.
+Use this Hono service when a separate issuer supplies bearer tokens and
+your API has no sign-in screen. The service asks the issuer to validate a
+token, then checks the scope required by the route.
 
-Use this shape when you have a backend (microservice, M2M API, worker-fronting
-endpoint) that needs to accept tokens but has no frontend of its own.
+Start with two requests. Call `GET /api/private` without a token and
+expect 401. Then call `GET /api/write` with an active read-only token
+and expect 403. [Compare the bearer challenges](../../../docs/guides/protect-an-api.md#what-failures-look-like-on-the-wire)
+before deciding whether to sign in again or request another scope.
 
 ## What this example includes
 
@@ -15,9 +18,10 @@ endpoint) that needs to accept tokens but has no frontend of its own.
   - `GET /api/private` — any valid token
   - `GET /api/write` — token must carry `write` scope
   - `GET /api/admin` — token must carry `admin` scope
-- An interactive `GET /` walkthrough page that drives every OAuth2 grant type
-  against the companion `app-with-own-auth/` example and tests the resulting
-  token against `/api/*`.
+- An interactive `GET /` walkthrough for the four grants enabled by the
+  companion `app-with-own-auth/` example. Try authorization code, client
+  credentials, refresh token or device code, then test the resulting
+  access token against `/api/*`.
 - A dev-only `/dev/callback` redirect target and `/dev/token` proxy so the
   homepage can exercise the auth-code flow with server-side client credentials.
   They attach the client secret to whatever the caller posts and need no
@@ -86,26 +90,28 @@ readable. When you copy this to a real project:
   `CLIENT_SECRET` fall back to the demo client so the example stands up without
   setup; a real deployment sets them from your secret store and drops the
   fallbacks so a missing value fails at startup.
-- **Register this service as a client with the external IDP** (e.g. Udibo,
-  Auth0, Cognito). The `CLIENT_ID` / `CLIENT_SECRET` here authenticate the
-  _introspection request_ — the IDP gates who can introspect tokens.
+- **Register the service for introspection.** Confirm that the issuer
+  allows this client to check the intended access tokens. The example
+  authenticates the introspection request with `CLIENT_ID` and
+  `CLIENT_SECRET` at `/oauth2/introspect`. If the issuer advertises a
+  different path, update the endpoint in `oauth2/server.ts`.
 - **Drop the demo `/` walkthrough, the `/dev/*` mount and `dev.env`.** Token
   acquisition is a client-app concern; this service shouldn't host it.
-- **Decide whether to cache introspection answers.** The example calls
-  introspection on every request, so a revoked token stops working at once.
-  `IntrospectionTokenReader`'s `cacheTtlMs` option (at most five minutes)
-  reuses active answers in memory to save calls, at the cost of that much
-  revocation lag.
+- **Choose how long an active answer can be reused.** This example
+  disables caching by leaving `cacheTtlMs` unset. The next lookup can
+  see a revocation once the issuer reports the token as inactive.
+  Caching can delay that result until the entry expires.
 - **Add rate limiting and logging** on `/api/*` — both standard hardening,
   neither shown here.
 - **Wire OpenTelemetry / your tracing system** through the resource server's
   `getContext(c)` so you can correlate API calls back to the client and user
   that made them.
-- **If you need user data beyond `sub` and `username`**, enrich it in
-  `getUser(data)` by joining against your own user table on `data.sub` (the
-  IDP's stable user identifier), or by calling the IDP's `/userinfo` endpoint
-  (OIDC). A machine token (client credentials) carries no `sub`, so `data.sub`
-  is present only when there is a real user to join against.
+- **Check how the issuer identifies people.** The example maps `sub`
+  to a user because the paired development server omits it for tokens
+  without a user. Another issuer may put a client ID in `sub`. Check
+  both grant types before using this mapper. For an API that only
+  needs client identity, omit `getUser`. For user-only actions, refuse
+  requests without a verified user.
 
 The introspection wire format itself is covered by
 `@udibo/oauth2/server/resource`'s `IntrospectionTokenReader` — you do not write

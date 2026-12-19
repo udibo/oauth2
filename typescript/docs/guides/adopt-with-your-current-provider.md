@@ -5,22 +5,21 @@ sign in. Replace the provider's SDK, or the OAuth library your own server is
 built on, and leave the issuer, the users and the client registrations as they
 are. Changing the authorization server then becomes a second, separate change.
 
-| Phase | What changes                                                | What stays                                        |
-| ----- | ----------------------------------------------------------- | ------------------------------------------------- |
-| A     | The code that speaks OAuth2 and OpenID Connect              | The issuer, users and client registrations; a hosted provider's sessions |
-| B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                                        |
+| Phase | Change | Verify before continuing |
+| ----- | ------ | ------------------------ |
+| A | Replace the OAuth library. | Users can still sign in with the current issuer. The API accepts the expected access tokens. |
+| B | Register the app with the new issuer. | Callbacks, scopes, token validation and account mapping work with the new registration. |
 
 This guide covers phase A. Phase B is in
 [Move to another authorization server](migrate-passwords.md#move-to-another-authorization-server).
 
-Doing phase A first keeps each change small enough to verify and to undo. If
-sign-in breaks against a hosted provider, the cause is the new code, because
-nothing at the provider moved. When the provider is your own server, phase A
-replaces that server's protocol handling too, and changes some behavior on
-purpose; see
+If sign-in fails in phase A, compare the callback, requested scopes and
+session handling with the previous deployment. When you run the
+authorization server yourself, check the server’s protocol behavior too.
+See
 [An authorization server built on another library](#an-authorization-server-built-on-another-library).
-When you later change issuers, the app is already tested on the code it
-will keep.
+Run the sign-in and API checks again with the new issuer in phase B.
+Different token formats or claims may require application changes.
 
 - **[Before you change code](#before-you-change-code)**
 - **[An app that signs in through a hosted provider](#an-app-that-signs-in-through-a-hosted-provider)**

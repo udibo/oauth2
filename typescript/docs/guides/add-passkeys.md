@@ -63,9 +63,9 @@ forms (`@udibo/oauth2/react/components`) and the test authenticator
 
 ## Choose the relying party
 
-A passkey is bound forever to its **RP ID**, the host your sign-in page is
-served on. Pass it as configuration; never derive it from a request's `Host`
-header, which a client controls.
+Each passkey is bound to the **RP ID** used at registration. Set the RP ID
+in configuration. Never derive it from a request's `Host` header, which a
+client controls.
 
 ```ts
 import type { PasskeyRelyingParty } from "@udibo/oauth2/identity/passkeys";
@@ -77,11 +77,12 @@ const relyingParty: PasskeyRelyingParty = {
 };
 ```
 
-The RP ID may be the page's host or a parent domain (`example.com` would also
-cover `app.example.com`), and a passkey works only on hosts under it. Pick the
-narrowest host that serves your sign-in page: moving sign-in to a different
-domain later means people add new passkeys there. Development hosts such as
-`localhost` are a separate set of passkeys from production.
+By default, the RP ID must be the page's host or a registrable domain
+suffix of that host. For example, `app.example.com` can use
+`app.example.com` or `example.com`. Pick the narrowest domain that covers
+your sign-in pages. Changing the RP ID requires users to register new
+passkeys. Development hosts such as `localhost` use separate passkeys
+from production.
 
 If your sign-in form is embedded in an iframe on a page you own on another
 origin, list that page's origin in `topOrigins`, written exactly as the
@@ -99,11 +100,12 @@ const embedded: PasskeyRelyingParty = {
 };
 ```
 
-To sign in on a domain outside the RP ID, such as a customer's own domain,
-list its origin in `relatedOrigins` and serve the same origins in the `origins` array of
-`https://{rpId}/.well-known/webauthn`. Browsers fetch that file before they
-allow the ceremony, and a related origin must still be https (or http on
-`localhost` or a `*.localhost` host).
+To keep the same RP ID on a domain outside it, such as a customer's own
+domain, list that origin in `relatedOrigins`. Serve the same origins in
+the `origins` array of `https://{rpId}/.well-known/webauthn`. Browsers
+that support related origin requests check that file before allowing
+the ceremony. Use HTTPS for related origins. The service also accepts
+HTTP on `localhost` or a `*.localhost` host for development.
 
 ## Implement the stores
 
@@ -494,7 +496,10 @@ Options such as `userVerified: false`, `synced: false`, and
 `countSignatures: true` model a security key; `authenticate(options, { origin })`
 models a phishing page. `algorithms: ["ML-DSA-44", "ES256"]` models an
 authenticator that can create post-quantum passkeys; it picks from the
-relying party's list the way a real one does. Real browser behavior — autofill, the cross-device QR
-flow, platform prompts — still needs a browser test; Chromium's DevTools
-protocol offers a virtual authenticator (`WebAuthn.addVirtualAuthenticator`) for
-that.
+relying party's list the way a real one does. For [browser verification](testing.md#browser-verification),
+test the session that starts the ceremony as well as the credential.
+Start registration in one browser, sign out, then check that a second
+account cannot finish that registration. Chromium's virtual authenticator
+(`WebAuthn.addVirtualAuthenticator`) can exercise the browser flow.
+Check autofill, cross-device QR prompts and platform dialogs on the
+devices you support.
