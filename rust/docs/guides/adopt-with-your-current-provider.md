@@ -5,17 +5,22 @@ users sign in. Replace the OAuth library it uses today, and leave the issuer,
 the users and the client registrations as they are. Changing the authorization
 server then becomes a second, separate change.
 
-| Phase | What changes                                                | What stays                                        |
-| ----- | ----------------------------------------------------------- | ------------------------------------------------- |
-| A     | The code that speaks OAuth 2.0 and OpenID Connect           | The issuer, users and client registrations        |
-| B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                 |
+| Phase | Change | Verify before continuing |
+| --- | --- | --- |
+| A | Replace the OAuth client library. | The existing issuer still handles sign-in, and the API accepts tokens meant for it. |
+| B | Register the application at the new issuer. | The callback returns to your app and your API checks the required scopes. |
 
-Doing phase A first keeps each change small enough to verify and to undo. If
-sign-in breaks against a hosted provider, the cause is the new code, because
-nothing at the provider moved. Phase B, such as moving to Udibo or to your own
-server, is described in
-[Move to another authorization server](../../../typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server);
-it changes configuration, not code.
+If your Rust client already reads its issuer and registration from settings,
+you may be able to reuse the sign-in code with a compatible provider.
+[Test the JWT issuer and audience](protect-an-api.md#test-a-jwt-issuer-and-audience-offline)
+before changing which tokens your API accepts. If the new issuer sends
+opaque tokens, verify that the API can introspect them and check the
+issuer, audience and scopes in the response.
+
+When [moving to another authorization server](../../../typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server),
+map each external account to the right local account. Decide how to end
+old sessions and retire outstanding refresh tokens. Changing the issuer
+setting does none of those things. Your app may need changes.
 
 ## Before you change code
 

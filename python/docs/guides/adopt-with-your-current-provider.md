@@ -5,17 +5,21 @@ its users sign in. Replace the OAuth library it uses today, and leave the
 issuer, the users and the client registrations as they are. Changing the
 authorization server then becomes a second, separate change.
 
-| Phase | What changes                                                | What stays                                        |
-| ----- | ----------------------------------------------------------- | ------------------------------------------------- |
-| A     | The code that speaks OAuth 2.0 and OpenID Connect           | The issuer, users and client registrations        |
-| B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                 |
+| Phase | Change | Verify before continuing |
+| --- | --- | --- |
+| A | Replace the OAuth client library. | The existing issuer still handles sign-in and the API accepts the expected access tokens. |
+| B | Register the app at the new issuer. | Callbacks, scopes, token validation and account mapping work with the new registration. |
 
-Doing phase A first keeps each change small enough to verify and to undo. If
-sign-in breaks against a hosted provider, the cause is the new code, because
-nothing at the provider moved. Phase B, such as moving to Udibo or to your own
-server, is described in
-[Move to another authorization server](../../../typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server);
-it changes configuration, not code.
+If your app configures `DirectClient` from settings, a compatible provider
+may let you reuse the callback code. Check that the API validates the
+new issuer and expected audience. Check how the app identifies users. In the [two-provider example](#use-two-openid-connect-providers-in-python),
+both issuers return subject `42` for different accounts. Keep the issuer
+and subject together when looking up an account.
+
+When [moving to another authorization server](../../../typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server),
+plan how to map accounts, end old sessions and handle outstanding refresh
+tokens. Changing the issuer setting does none of those things. Your app
+may need changes, and users may need to sign in again.
 
 ## Before you change code
 
