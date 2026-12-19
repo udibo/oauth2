@@ -55,7 +55,7 @@ module Udibo::OAuth2::Identity
     def now_ms: () -> Integer
     def random: () -> String
     def scope_list: (Array[String]) -> Array[String]
-    def endpoint: (untyped, ?secure: bool) -> String
+    def endpoint: (untyped, ?secure: bool, ?callback: bool) -> String
     def fixed: (untyped, untyped, String?, ?required: bool, ?jwks: String?) -> void
     def validate_query: (String) -> void
     def restore: (secret) -> data

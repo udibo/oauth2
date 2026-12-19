@@ -85,12 +85,12 @@ public final class ExternalAuthFlow {
       throws Exception {
     Objects.requireNonNull(redirectUri, "redirectUri");
     Objects.requireNonNull(options, "options");
-    if (!ExternalShared.isProviderUrl(redirectUri)) {
+    if (!ExternalShared.isCallbackUri(redirectUri)) {
       throw new ExternalAuthException(
           provider.id(),
           ExternalAuthErrorCode.CONFIGURATION,
-          "the callback URI must be https, or plain http on localhost, 127.0.0.1 or [::1], with no"
-              + " user information or fragment.");
+          "the callback URI must be https, or plain http on localhost, a *.localhost host,"
+              + " 127.0.0.1 or [::1], with no user information or fragment.");
     }
     String state = Pkce.generateState();
     Secret codeVerifier = provider.usesPkce() ? Pkce.generateCodeVerifier() : null;

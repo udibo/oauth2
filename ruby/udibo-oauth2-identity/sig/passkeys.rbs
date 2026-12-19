@@ -74,7 +74,8 @@ module Udibo::OAuth2::Identity
     @clock: untyped
     @limiter: _Limiter
     def initialize: (rp_id: String, rp_name: String, origins: Array[String], ?top_origins: Array[String],
-                     ?user_verification: String, ?max_passkeys_per_user: Integer, ?challenge_ttl_ms: Integer,
+                     ?related_origins: Array[String], ?user_verification: String, ?max_passkeys_per_user: Integer,
+                     ?challenge_ttl_ms: Integer,
                      ?algorithms: Array[String], ?store: _Passkeys, ?challenges: _Challenges, ?clock: untyped,
                      ?rate_limiter: _Limiter?, ?log_only: bool, ?events: untyped) -> void
     def start_registration: (user_id: String, name: String, ?display_name: String?) -> result
@@ -87,7 +88,7 @@ module Udibo::OAuth2::Identity
     private
     def now_ms: () -> Integer
     def host?: (String) -> bool
-    def origin: (String, bool) -> String
+    def origin: (String, Symbol) -> String
     def bucket: (String?, String?) -> String
     def limit_start: (String, String?, ?String?) -> void
     def reset_limit: (String) -> void

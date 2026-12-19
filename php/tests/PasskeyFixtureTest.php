@@ -41,6 +41,29 @@ final class PasskeyFixtureTest extends TestCase
         }
     }
 
+    public function testRelatedOriginIsAcceptedOnlyWhenListed(): void
+    {
+        $related = 'https://login.shop.example';
+        foreach ([[[$related], []], [[self::ORIGIN], ['http://shop.example']], [[self::ORIGIN], ['https://shop.example/']]] as [$origins, $relatedOrigins]) {
+            try {
+                new PasskeyRelyingParty('example.test', 'Test', $origins, [], $relatedOrigins);
+                self::fail('Accepted ' . json_encode([$origins, $relatedOrigins]));
+            } catch (InvalidArgumentException) {
+            }
+        }
+        self::assertSame(['http://tenant.app.localhost:3000'], (new PasskeyRelyingParty('example.test', 'Test', [self::ORIGIN], [], ['http://tenant.app.localhost:3000']))->relatedOrigins);
+        $clock = new ManualClock(new DateTimeImmutable());
+        $service = new PasskeyService(new MemoryPasskeyStore(), new MemoryPasskeyChallengeStore($clock), $clock);
+        $browser = new TestPasskeyAuthenticator($related);
+        $user = new PasskeyUser('alice', 'Alice');
+        $plain = new PasskeyRelyingParty('example.test', 'Test', [self::ORIGIN]);
+        $start = $service->startRegistration($plain, $user);
+        self::assertNotInstanceOf(PasskeyRegistered::class, $service->finishRegistration($plain, $start->ceremonyId, $user->id, $browser->register($start->options)));
+        $rp = new PasskeyRelyingParty('example.test', 'Test', [self::ORIGIN], [], [$related]);
+        $start = $service->startRegistration($rp, $user);
+        self::assertInstanceOf(PasskeyRegistered::class, $service->finishRegistration($rp, $start->ceremonyId, $user->id, $browser->register($start->options)));
+    }
+
     public function testRejectsSerialization(): void
     {
         $this->expectException(LogicException::class);

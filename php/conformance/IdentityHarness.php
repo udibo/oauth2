@@ -441,7 +441,7 @@ final class IdentityHarness implements LockoutStoreInterface
     private function passkeys(string $op, stdClass $args): array
     {
         $c = $this->config->passkeys;
-        $rp = new PasskeyRelyingParty($c->rp_id, $c->rp_name, $c->origins, $c->top_origins ?? []);
+        $rp = new PasskeyRelyingParty($c->rp_id, $c->rp_name, $c->origins, $c->top_origins ?? [], $c->related_origins ?? []);
         $known = [];
         foreach (PasskeyAlgorithm::cases() as $alg) {
             $known[$alg->algorithm()] = $alg;
@@ -591,7 +591,7 @@ final class IdentityHarness implements LockoutStoreInterface
         if (isset($input->mfa->totp->period_ms) && $input->mfa->totp->period_ms % 1000 !== 0) {
             throw new InvalidArgumentException();
         }
-        self::options($input->passkeys ?? new stdClass(), ['rp_id','rp_name','origins','top_origins','user_verification','max_passkeys_per_user','challenge_ttl_ms','algorithms','rate_limit','log_only']);
+        self::options($input->passkeys ?? new stdClass(), ['rp_id','rp_name','origins','top_origins','related_origins','user_verification','max_passkeys_per_user','challenge_ttl_ms','algorithms','rate_limit','log_only']);
         self::options($input->passkeys->rate_limit ?? new stdClass(), ['limit','window_ms']);
         $this->keys = new ScenarioPasskeys($this, $this->clock);
         $this->factors = new ScenarioMfa($this);

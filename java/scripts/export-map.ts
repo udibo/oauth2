@@ -529,7 +529,7 @@ const implemented: Record<string, string> = {
   PasskeyRegistrationFailureReason: "identity.PasskeyRegistrationFailureReason (enum; value() is the TypeScript string)",
   PasskeyRegistrationOptions: "identity.PasskeyRegistrationOptions (record; toJson() is the W3C JSON form)",
   PasskeyRegistrationResponse: "identity.PasskeyRegistrationResponse (record; fromJson(json))",
-  PasskeyRelyingParty: "identity.PasskeyRelyingParty (record; of(id, name, origins), withTopOrigins(list))",
+  PasskeyRelyingParty: "identity.PasskeyRelyingParty (record; of(id, name, origins), withTopOrigins(list), withRelatedOrigins(list))",
   PasskeyService: "identity.PasskeyService (PasskeyService.builder(store, challenges)...build())",
   PasskeyServiceOptions: "identity.PasskeyService.Builder",
   PasskeyUser: "identity.PasskeyUser (record; of(id, name))",

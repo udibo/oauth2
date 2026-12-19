@@ -173,7 +173,7 @@ module Udibo
         #                                                        client_secret: Udibo::OAuth2::Secret.new("example"))
         #   flow.start(redirect_uri: "https://app.example.org/callback").keys
         def start(redirect_uri:, scopes: nil, prompt: nil)
-          callback = endpoint(redirect_uri)
+          callback = endpoint(redirect_uri, callback: true)
           chosen = scope_list(scopes || @scopes)
           settings = metadata
           uri = URI.parse(settings.fetch("authorization_endpoint"))
@@ -267,13 +267,15 @@ module Udibo
           values.map { |item| item.dup.freeze }.freeze
         end
 
-        def endpoint(value, secure: false)
+        def endpoint(value, secure: false, callback: false)
           raise ExternalError, "configuration" unless text?(value) && !value.match?(/[\\[:cntrl:]]/)
 
           uri = URI.parse(value)
           raise ExternalError, "configuration" unless uri.is_a?(URI::HTTP) && uri.hostname && !uri.fragment && !uri.userinfo
 
-          local = %w[localhost 127.0.0.1 ::1].include?(uri.hostname.to_s.downcase)
+          host = uri.hostname.to_s.downcase
+          local = %w[localhost 127.0.0.1 ::1].include?(host) ||
+                  (callback && /\A(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+localhost\z/.match?(host))
           raise ExternalError, "configuration" unless uri.scheme == "https" || (!secure && local)
 
           value.dup.freeze
@@ -304,7 +306,7 @@ module Udibo
 
             raise ExternalError, "configuration" unless text?(row[key]) && !Secret.placeholder?(row[key])
           end
-          endpoint(row["redirectUri"])
+          endpoint(row["redirectUri"], callback: true)
           created = row["createdAt"]
           unless created.is_a?(Integer) && (now_ms - created).between?(0, @max_age - 1)
             raise ExternalError, "transient_expired"

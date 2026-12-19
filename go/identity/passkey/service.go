@@ -99,12 +99,18 @@ type Options struct {
 	// Existing credentials remain usable on toolchains able to verify them.
 	Algorithms []Algorithm
 	RPID, Name string
-	Origins    []string
-	Store      Store
-	Challenges ChallengeStore
-	Clock      func() time.Time
-	TTL        time.Duration
-	Limit      int
+	// Origins lists the serialized origins a ceremony may come from, each on
+	// the RP ID or a subdomain of it.
+	Origins []string
+	// RelatedOrigins lists serialized origins on other domains that use the
+	// RP ID through WebAuthn related origin requests. A browser allows them
+	// only when https://{RPID}/.well-known/webauthn lists them. Empty by default.
+	RelatedOrigins []string
+	Store          Store
+	Challenges     ChallengeStore
+	Clock          func() time.Time
+	TTL            time.Duration
+	Limit          int
 }
 
 // Service registers passkeys and verifies passkey sign-ins. Create one with
@@ -112,12 +118,15 @@ type Options struct {
 type Service struct {
 	opts    Options
 	decoder cbor.DecMode
+	origins []string
 }
 
 // webOrigin reports whether raw is a serialized https origin, or plain http
-// on localhost, the one host WebAuthn treats as a secure context without TLS.
+// on localhost or a subdomain of it, the hosts WebAuthn treats as a secure
+// context without TLS.
 func webOrigin(raw string, u *url.URL) bool {
-	return serializedTopOrigin(raw) && (u.Scheme == "https" || u.Hostname() == "localhost")
+	host := u.Hostname()
+	return serializedTopOrigin(raw) && (u.Scheme == "https" || host == "localhost" || strings.HasSuffix(host, ".localhost"))
 }
 
 // New checks o and applies its defaults.
@@ -132,6 +141,13 @@ func New(o Options) (*Service, error) {
 		}
 	}
 	o.Origins = slices.Clone(o.Origins)
+	o.RelatedOrigins = slices.Clone(o.RelatedOrigins)
+	for _, raw := range o.RelatedOrigins {
+		u, err := url.Parse(raw)
+		if err != nil || !webOrigin(raw, u) {
+			return nil, errors.New("invalid relying party related origin")
+		}
+	}
 	if o.UserVerification == "" {
 		o.UserVerification = VerificationPreferred
 	}
@@ -179,7 +195,7 @@ func New(o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{o, dec}, nil
+	return &Service{o, dec, slices.Concat(o.Origins, o.RelatedOrigins)}, nil
 }
 
 // Ceremony is a started registration or authentication: send ID and Options to
@@ -350,7 +366,7 @@ func (s *Service) finishRegistration(ctx context.Context, ceremony, session, use
 		return nil, ErrInvalid
 	}
 	var client protocol.CollectedClientData
-	if !strictJSON(raw) || json.Unmarshal(raw, &client) != nil || !s.allowedClient(client) || client.Verify(c.Value, protocol.CreateCeremony, s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin) != nil {
+	if !strictJSON(raw) || json.Unmarshal(raw, &client) != nil || !s.allowedClient(client) || client.Verify(c.Value, protocol.CreateCeremony, s.origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin) != nil {
 		return nil, ErrInvalid
 	}
 	raw, err = enc.DecodeString(reply.Response.Attestation)
@@ -488,7 +504,7 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 	if !s.allowedClient(client) {
 		return nil, ErrInvalid
 	}
-	if err = p.Verify(c.Value, c.RPID, "", s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin, s.opts.UserVerification == VerificationRequired, true, cred.PublicKey, protocol.SignaturePolicy{}); err != nil {
+	if err = p.Verify(c.Value, c.RPID, "", s.origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin, s.opts.UserVerification == VerificationRequired, true, cred.PublicKey, protocol.SignaturePolicy{}); err != nil {
 		return nil, ErrInvalid
 	}
 	if (data.Counter != 0 || cred.Counter != 0) && data.Counter <= cred.Counter {

@@ -99,6 +99,12 @@ const embedded: PasskeyRelyingParty = {
 };
 ```
 
+To sign in on a domain outside the RP ID, such as a customer's own domain,
+list its origin in `relatedOrigins` and serve the same origins in the `origins` array of
+`https://{rpId}/.well-known/webauthn`. Browsers fetch that file before they
+allow the ceremony, and a related origin must still be https (or http on
+`localhost` or a `*.localhost` host).
+
 ## Implement the stores
 
 `PasskeyStore` holds one row per passkey. Nothing in it is secret — the public

@@ -66,7 +66,7 @@ final readonly class WebAuthn
             throw new \InvalidArgumentException("Expected client data object");
         }
         self::checkMembers($json);
-        self::check(($client->type ?? null) === ($creating ? 'webauthn.create' : 'webauthn.get') && ($client->challenge ?? null) === $this->challenge->challenge && in_array($client->origin ?? null, $this->rp->origins, true));
+        self::check(($client->type ?? null) === ($creating ? 'webauthn.create' : 'webauthn.get') && ($client->challenge ?? null) === $this->challenge->challenge && in_array($client->origin ?? null, [...$this->rp->origins, ...$this->rp->relatedOrigins], true));
         $cross = self::truthy($client->crossOrigin ?? null);
         $top = $client->topOrigin ?? null;
         if ($cross || self::truthy($top)) {

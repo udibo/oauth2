@@ -44,9 +44,11 @@ public sealed class PasskeyRelyingParty
         if (Origins.IsEmpty || Origins.Any(s => !Valid(s, id))) throw new ArgumentException("Invalid relying party origin.", nameof(origins));
         if (TopOrigins.Any(s => !Valid(s, null))) throw new ArgumentException("Invalid top origin.", nameof(topOrigins));
     }
-    private static bool Valid(string text, string? id) => Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" &&
-        text == uri.GetLeftPart(UriPartial.Authority) && uri.UserInfo.Length == 0 && uri.IdnHost == uri.Host.Trim('[', ']') &&
-        (id == null || (uri.Scheme == "https" || uri.Host == "localhost") && (uri.Host.Equals(id, StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith("." + id, StringComparison.OrdinalIgnoreCase)));
+    private static bool Valid(string text, string? id) => Serialized(text, out var uri) &&
+        (id == null || Secure(uri) && (uri.Host.Equals(id, StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith("." + id, StringComparison.OrdinalIgnoreCase)));
+    private static bool Serialized(string text, out Uri uri) => Uri.TryCreate(text, UriKind.Absolute, out uri!) && uri.Scheme is "http" or "https" &&
+        text == uri.GetLeftPart(UriPartial.Authority) && uri.UserInfo.Length == 0 && uri.IdnHost == uri.Host.Trim('[', ']');
+    private static bool Secure(Uri uri) => uri.Scheme == "https" || uri.Host == "localhost" || uri.Host.EndsWith(".localhost", StringComparison.Ordinal);
     /// <summary>Relying party domain.</summary>
     public string Id { get; }
     /// <summary>Display name.</summary>
@@ -55,6 +57,27 @@ public sealed class PasskeyRelyingParty
     public ImmutableArray<string> Origins { get; }
     /// <summary>Permitted embedding origins.</summary>
     public ImmutableArray<string> TopOrigins { get; }
+    /// <summary>
+    /// Origins on other domains whose responses are accepted like <see cref="Origins"/>, such as a customer's own
+    /// domain. Browsers allow them only when <c>https://{Id}/.well-known/webauthn</c> lists them, so publish that
+    /// document with the same list. Each must be a serialized https origin, or http on localhost or a *.localhost host.
+    /// </summary>
+    /// <exception cref="ArgumentException">A related origin is not a serialized secure origin.</exception>
+    /// <example><code>
+    /// static PasskeyRelyingParty Site() =&gt;
+    ///     new("app.example", "Notes", ["https://app.example"]) { RelatedOrigins = ["https://login.shop.example"] };
+    /// </code></example>
+    public ImmutableArray<string> RelatedOrigins
+    {
+        get => relatedOrigins;
+        init
+        {
+            if (value.IsDefault || value.Any(s => !Serialized(s, out var uri) || !Secure(uri))) throw new ArgumentException("Invalid related origin.", nameof(value));
+            relatedOrigins = value;
+        }
+    }
+    private readonly ImmutableArray<string> relatedOrigins = [];
+    internal bool AllowsOrigin(string origin) => Origins.Contains(origin) || relatedOrigins.Contains(origin);
 }
 
 /// <summary>Account for registration.</summary>

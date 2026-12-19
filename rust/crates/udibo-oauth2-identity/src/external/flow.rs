@@ -9,7 +9,7 @@ use udibo_oauth2::crypto::timing_safe_equal_string;
 use udibo_oauth2::pkce::{generate_code_verifier, generate_state};
 use udibo_oauth2::secret::SecretString;
 
-use super::shared::{DUPLICATE_ISS_PROBLEM, is_provider_url, sanitize_provider_text};
+use super::shared::{DUPLICATE_ISS_PROBLEM, is_callback_url, sanitize_provider_text};
 use super::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthTransient, ExternalAuthorizationUrlInput,
     ExternalProfile, ExternalProfileInput, ExternalProvider,
@@ -121,12 +121,12 @@ impl ExternalAuthFlow {
         redirect_uri: &str,
         options: ExternalAuthStart,
     ) -> Result<ExternalAuthStartResult, ExternalAuthError> {
-        if !is_provider_url(redirect_uri) {
+        if !is_callback_url(redirect_uri) {
             return Err(ExternalAuthError::new(
                 self.provider.id(),
                 ExternalAuthErrorCode::Configuration,
-                "the callback URI must be https, or plain http on localhost, 127.0.0.1 or [::1], \
-                 with no user information or fragment.",
+                "the callback URI must be https, or plain http on localhost, a *.localhost host, \
+                 127.0.0.1 or [::1], with no user information or fragment.",
             ));
         }
         let state = generate_state();

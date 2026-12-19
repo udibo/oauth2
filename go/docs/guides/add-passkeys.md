@@ -46,6 +46,8 @@ func newPasskeys(store *passkey.MemoryStore) (*passkey.Service, error) {
 
 An RP ID of `example.com` lets passkeys work on its subdomains too; list each subdomain's origin. A ceremony inside an iframe on another site is refused unless you name that site in `TopOrigins`.
 
+To sign in on a domain outside the RP ID, such as a customer's own domain, list its origin in `RelatedOrigins` and serve the same origins in the `origins` array of `https://{rpId}/.well-known/webauthn`. Browsers fetch that file before they allow the ceremony, and a related origin must still be https (or http on `localhost` or a `*.localhost` host).
+
 ## Implement the stores
 
 `passkey.NewMemoryStore` is for development and tests and serves as both stores. In production, implement `passkey.Store` over your database and `passkey.ChallengeStore` over a store with expiry, such as Redis. These operations must be atomic:

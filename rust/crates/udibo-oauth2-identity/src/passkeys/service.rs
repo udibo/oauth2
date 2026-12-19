@@ -123,9 +123,12 @@ pub enum PasskeyConfigError {
     /// A top origin is not a serialised http or https origin, such as
     /// `https://app.example.net` with no path or trailing slash.
     TopOrigin(String),
-    /// An origin is not a serialised https origin (or http on `localhost`)
-    /// whose host is the RP ID or a subdomain of it.
+    /// An origin is not a serialised https origin (or http on `localhost` or
+    /// a `*.localhost` host) whose host is the RP ID or a subdomain of it.
     Origin(String),
+    /// A related origin is not a serialised https origin (or http on
+    /// `localhost` or a `*.localhost` host).
+    RelatedOrigin(String),
 }
 
 impl fmt::Display for PasskeyConfigError {
@@ -138,7 +141,11 @@ impl fmt::Display for PasskeyConfigError {
             }
             Self::Origin(origin) => write!(
                 f,
-                "relyingParty.origins must hold serialised https origins (or http://localhost) on the RP ID or a subdomain of it: {origin}"
+                "relyingParty.origins must hold serialised https origins (or http on localhost or *.localhost) on the RP ID or a subdomain of it: {origin}"
+            ),
+            Self::RelatedOrigin(origin) => write!(
+                f,
+                "relyingParty.relatedOrigins must hold serialised https origins (or http on localhost or *.localhost): {origin}"
             ),
             Self::TopOrigin(origin) => write!(
                 f,
@@ -160,6 +167,8 @@ pub struct PasskeyRelyingParty {
     id: String,
     name: String,
     origins: Vec<String>,
+    related_origins: Vec<String>,
+    allowed_origins: Vec<String>,
     top_origins: Vec<String>,
 }
 
@@ -173,8 +182,8 @@ impl PasskeyRelyingParty {
     ///
     /// [`PasskeyConfigError::RelyingParty`] for an empty id or no origins;
     /// [`PasskeyConfigError::Origin`] for an origin that is not a serialised
-    /// https origin (or http on `localhost`) whose host is the RP ID or a
-    /// subdomain of it, such as `https://login.example.com` for the RP ID
+    /// https origin (or http on `localhost` or a `*.localhost` host) whose
+    /// host is the RP ID or a subdomain of it, such as `https://login.example.com` for the RP ID
     /// `example.com`.
     pub fn new(
         id: impl Into<String>,
@@ -195,9 +204,45 @@ impl PasskeyRelyingParty {
         Ok(Self {
             id,
             name: name.into(),
+            allowed_origins: origins.clone(),
             origins,
+            related_origins: Vec::new(),
             top_origins: Vec::new(),
         })
+    }
+
+    /// Origins on other domains that may use this RP ID through WebAuthn
+    /// related origin requests, such as a customer's own domain
+    /// `https://login.shop.example` for the RP ID `login.example.com`. A
+    /// response from one of these is accepted like one from the origins.
+    /// Browsers allow such a ceremony only when
+    /// `https://{id}/.well-known/webauthn` lists the origin, so publish that
+    /// document with the same list. None by default.
+    ///
+    /// # Errors
+    ///
+    /// [`PasskeyConfigError::RelatedOrigin`] for an entry that is not a
+    /// serialised https origin (or http on `localhost` or a `*.localhost`
+    /// host).
+    pub fn with_related_origins(
+        mut self,
+        related_origins: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Result<Self, PasskeyConfigError> {
+        let related_origins: Vec<String> = related_origins.into_iter().map(Into::into).collect();
+        if let Some(bad) = related_origins
+            .iter()
+            .find(|origin| !is_secure_origin(origin))
+        {
+            return Err(PasskeyConfigError::RelatedOrigin(bad.clone()));
+        }
+        self.allowed_origins = self
+            .origins
+            .iter()
+            .chain(&related_origins)
+            .cloned()
+            .collect();
+        self.related_origins = related_origins;
+        Ok(self)
     }
 
     /// The top-level origins a cross-origin ceremony may run under: a
@@ -243,6 +288,11 @@ impl PasskeyRelyingParty {
         &self.origins
     }
 
+    /// The related origins on other domains.
+    pub fn related_origins(&self) -> &[String] {
+        &self.related_origins
+    }
+
     /// The top-level origins a cross-origin ceremony may run under.
     pub fn top_origins(&self) -> &[String] {
         &self.top_origins
@@ -251,7 +301,7 @@ impl PasskeyRelyingParty {
     fn expect<'a>(&'a self, challenge: &'a str) -> Expected<'a> {
         Expected {
             challenge,
-            origins: &self.origins,
+            origins: &self.allowed_origins,
             top_origins: &self.top_origins,
             rp_id: &self.id,
         }
@@ -1087,14 +1137,23 @@ fn is_serialised_origin(origin: &str) -> bool {
     })
 }
 
+fn is_secure_origin(origin: &str) -> bool {
+    let Ok(url) = url::Url::parse(origin) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or_default();
+    url.origin().ascii_serialization() == origin
+        && (url.scheme() == "https"
+            || (url.scheme() == "http" && (host == "localhost" || host.ends_with(".localhost"))))
+}
+
 fn is_relying_party_origin(origin: &str, rp_id: &str) -> bool {
     let Ok(url) = url::Url::parse(origin) else {
         return false;
     };
     let host = url.host_str().unwrap_or_default();
     let id = rp_id.to_ascii_lowercase();
-    url.origin().ascii_serialization() == origin
-        && (url.scheme() == "https" || (url.scheme() == "http" && host == "localhost"))
+    is_secure_origin(origin)
         && (host == id
             || host
                 .strip_suffix(id.as_str())

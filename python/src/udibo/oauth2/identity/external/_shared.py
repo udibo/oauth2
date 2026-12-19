@@ -129,6 +129,35 @@ def is_provider_url(value: str) -> bool:
     )
 
 
+_LOCALHOST_SUBDOMAIN: Final = re.compile(r"([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+localhost")
+_LOCALHOST_SUBDOMAIN_PREFIX: Final = re.compile(
+    r"http://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+localhost([:/?]|\Z)", re.IGNORECASE
+)
+
+
+def is_callback_url(value: str) -> bool:
+    """Whether ``value`` may be the callback URI of an external sign-in.
+
+    Any URL :func:`is_provider_url` accepts, or plain ``http`` on a subdomain
+    of ``localhost`` written as dot-separated letters, digits and hyphens
+    (such as ``http://tenant.localhost:8000/callback``), for development,
+    since browsers resolve every ``*.localhost`` name to loopback.
+    """
+    if is_provider_url(value):
+        return True
+    if "#" in value or "\\" in value:
+        return False
+    url = parse_url(value)
+    return (
+        url is not None
+        and url.protocol == "http:"
+        and not url.username
+        and not url.password
+        and _LOCALHOST_SUBDOMAIN_PREFIX.match(value) is not None
+        and _LOCALHOST_SUBDOMAIN.fullmatch(url.hostname) is not None
+    )
+
+
 def strip_trailing_slash(value: str) -> str:
     """Drop one trailing ``/``, so ``https://x/`` and ``https://x`` compare equal."""
     return value.removesuffix("/")

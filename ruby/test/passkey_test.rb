@@ -141,6 +141,11 @@ class WebAuthnAdapterTest < Minitest::Test
       assert_raises(ArgumentError, origin) { Id::PasskeyService.new(**SETTINGS, origins: [origin]) }
     end
     assert_raises(ArgumentError) { Id::PasskeyService.new(**SETTINGS, top_origins: ["https://other.org/"]) }
+    %w[https://shop.example/ http://shop.example].each do |origin|
+      assert_raises(ArgumentError, origin) { Id::PasskeyService.new(**SETTINGS, related_origins: [origin]) }
+    end
+    assert_raises(ArgumentError) { Id::PasskeyService.new(**SETTINGS, origins: ["https://shop.example"]) }
+    Id::PasskeyService.new(**SETTINGS, related_origins: %w[https://shop.example http://tenant.app.localhost:3000])
     assert_raises(ArgumentError) { Id::PasskeyService.new(**SETTINGS, algorithms: ["unknown"]) }
     assert_raises(ArgumentError) { Id::PasskeyService.new(**SETTINGS, origins: "https://example.org") }
     assert_raises(ArgumentError) { Id::PasskeyService.new(**SETTINGS, user_verification: :required) }

@@ -218,6 +218,46 @@ pub(crate) fn is_provider_url(value: &str) -> bool {
     }
 }
 
+/// Whether `value` may be the callback URI of an external sign-in: any URL
+/// [`is_provider_url`] accepts, or plain `http` on a subdomain of `localhost`
+/// written as dot-separated letters, digits and hyphens (such as
+/// `http://tenant.localhost:8000/callback`), for development, since browsers
+/// resolve every `*.localhost` name to loopback.
+pub(crate) fn is_callback_url(value: &str) -> bool {
+    if is_provider_url(value) {
+        return true;
+    }
+    if value.contains(['#', '\\']) {
+        return false;
+    }
+    let Ok(url) = url::Url::parse(value) else {
+        return false;
+    };
+    if url.scheme() != "http" || !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(authority) = strip_prefix_ignore_case(value, "http://") else {
+        return false;
+    };
+    let end = authority.find([':', '/', '?']).unwrap_or(authority.len());
+    let written = authority[..end].to_ascii_lowercase();
+    url.host_str() == Some(written.as_str()) && is_localhost_subdomain(&written)
+}
+
+fn is_localhost_subdomain(host: &str) -> bool {
+    let Some(labels) = host.strip_suffix(".localhost") else {
+        return false;
+    };
+    labels.split('.').all(|label| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
+}
+
 fn written_loopback(value: &str) -> bool {
     let Some(authority) = strip_prefix_ignore_case(value, "http://") else {
         return false;

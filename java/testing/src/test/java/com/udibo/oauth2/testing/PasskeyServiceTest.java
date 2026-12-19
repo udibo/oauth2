@@ -972,6 +972,20 @@ class PasskeyServiceTest {
         List.of("https://app.example.net", "http://localhost:8080"),
         RP.withTopOrigins(List.of("https://app.example.net", "http://localhost:8080"))
             .topOrigins());
+    for (String bad :
+        List.of("https://login.example.com/", "http://shop.example", "not an origin")) {
+      assertThrows(IllegalArgumentException.class, () -> RP.withRelatedOrigins(List.of(bad)), bad);
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            PasskeyRelyingParty.of(
+                "login.example.com", "Example", List.of("https://login.shop.example")));
+    assertEquals(
+        List.of("https://login.shop.example", "http://tenant.app.localhost:3000"),
+        RP.withRelatedOrigins(
+                List.of("https://login.shop.example", "http://tenant.app.localhost:3000"))
+            .relatedOrigins());
     assertThrows(IllegalArgumentException.class, () -> PasskeyUser.of("", "a"));
     assertThrows(IllegalArgumentException.class, () -> PasskeyUser.of("é".repeat(33), "a"));
     PasskeyUser.of("x".repeat(64), "a");
@@ -995,6 +1009,24 @@ class PasskeyServiceTest {
         PasskeyRegistration.Registered.class,
         service.finishRegistration(
             embedded, ceremony.ceremonyId(), USER, authenticator.register(ceremony.options())));
+  }
+
+  @Test
+  void acceptsACeremonyFromARelatedOriginOnlyWhenListed() throws Exception {
+    PasskeyService service = builder().build();
+    authenticator.origin = "https://login.shop.example";
+    PasskeyCeremony<PasskeyRegistrationOptions> ceremony =
+        service.startRegistration(RP, PasskeyUser.of(USER, "a"));
+    assertEquals(
+        new PasskeyRegistration.Failed(PasskeyRegistrationFailureReason.INVALID),
+        service.finishRegistration(
+            RP, ceremony.ceremonyId(), USER, authenticator.register(ceremony.options())));
+    PasskeyRelyingParty related = RP.withRelatedOrigins(List.of("https://login.shop.example"));
+    ceremony = service.startRegistration(related, PasskeyUser.of(USER, "a"));
+    assertInstanceOf(
+        PasskeyRegistration.Registered.class,
+        service.finishRegistration(
+            related, ceremony.ceremonyId(), USER, authenticator.register(ceremony.options())));
   }
 
   // JSON forms

@@ -306,6 +306,35 @@ scenarios:
       - *start-sign-in
       - *sign-in
 
+  - id: identity.passkeys.related-origin-signs-in
+    title: A related origin on another domain registers and signs in with the RP ID, and an unlisted one is still refused
+    configure:
+      passkeys: { rp_id: login.example.com, rp_name: Example, origins: ["https://login.example.com"], related_origins: ["https://login.shop.example"] }
+    steps:
+      - *start-registration
+      - call: passkeys.finish_registration
+        args:
+          ceremony_id: "${reg_id}"
+          user_id: ada
+          name: null
+          response: { $webauthn: { create: "${reg}", key: k1, origin: "https://login.shop.example" } }
+        capture: { cred: ok.passkey.credential_id }
+        expect:
+          ok: { status: registered }
+          events: [{ type: passkey.registered, user_id: ada, credential_id: "${cred}", multi_device: false }]
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, origin: "https://login.shop.example" } } }
+        expect:
+          ok: { status: verified, user_id: ada }
+          events: [{ type: passkey.verify.succeeded, user_id: ada, credential_id: "${cred}", user_verified: true }]
+      - *start-sign-in
+      - call: passkeys.finish_authentication
+        args: { ceremony_id: "${auth_id}", user_id: null, response: { $webauthn: { get: "${auth}", key: k1, origin: "https://other.shop.example" } } }
+        expect: { ok: { status: refused, reason: invalid }, events: [{ type: passkey.verify.failed, reason: invalid, credential_id: { $credential_id: k1 }, user_id: ada }] }
+      - *start-sign-in
+      - *sign-in
+
   - id: identity.passkeys.sign-in-client-data-is-checked
     title: A sign-in is refused when its client data names the registration type, another challenge, or a cross-origin frame, or its authenticator data another relying party
     configure: *rp

@@ -149,8 +149,8 @@ class IdentityHarness < ServerHarness
     challenges = Id::MemoryPasskeyChallengeStore.new
     wrap(store, "passkey_store", %i[list find add record_use rename remove])
     wrap(challenges, "challenge_store", %i[put take])
-    fields = %w[rp_id rp_name origins top_origins user_verification max_passkeys_per_user challenge_ttl_ms algorithms
-                log_only]
+    fields = %w[rp_id rp_name origins top_origins related_origins user_verification max_passkeys_per_user
+                challenge_ttl_ms algorithms log_only]
     config = options(data.except("rate_limit"), fields)
     config[:rate_limiter] = limiter(data["rate_limit"]) if data["rate_limit"]
     Id::PasskeyService.new(**config, store: store, challenges: challenges, clock: @clock, events: method(:capture_event))

@@ -19,6 +19,16 @@ final readonly class ExternalHttp
             throw new ExternalAuthError($provider, ExternalAuthErrorCode::Configuration);
         }
     }
+    public static function callback(string $provider, string $url): void
+    {
+        $parts = parse_url($url);
+        if (is_array($parts) && isset($parts['host'], $parts['scheme']) && !isset($parts['user']) && !isset($parts['fragment'])
+            && strtolower($parts['scheme']) === 'http' && preg_match('/[\x00-\x20\x7f\\\\#]/D', $url) === 0
+            && preg_match('/^http:\/\/(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+localhost(?:[:\/?]|$)/iD', $url) === 1) {
+            return;
+        }
+        self::endpoint($provider, $url);
+    }
     /** @param array<string,string> $extra */
     public static function redirect(string $url, string $clientId, #[\SensitiveParameter] ExternalAuthorizationUrlInput $request, array $extra = [], string $separator = ' ', bool $github = false): Secret
     {

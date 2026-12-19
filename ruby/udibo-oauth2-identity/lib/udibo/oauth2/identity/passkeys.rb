@@ -12,7 +12,7 @@ module Udibo
         # @example
         #   Udibo::OAuth2::Identity::PasskeyService.new(rp_id: "example.org", rp_name: "Example",
         #                                               origins: ["https://example.org"])
-        def initialize(rp_id:, rp_name:, origins:, top_origins: [], user_verification: "preferred",
+        def initialize(rp_id:, rp_name:, origins:, top_origins: [], related_origins: [], user_verification: "preferred",
                        max_passkeys_per_user: 25, challenge_ttl_ms: 300_000, algorithms: DEFAULT_PASSKEY_ALGORITHMS,
                        store: MemoryPasskeyStore.new, challenges: MemoryPasskeyChallengeStore.new,
                        clock: Clock.new, rate_limiter: nil, log_only: false, events: nil)
@@ -22,6 +22,7 @@ module Udibo
           raise ArgumentError unless rp_name.is_a?(String) && !rp_name.empty? && host?(rp_id)
           raise ArgumentError unless rp_id == "localhost" || !PublicSuffix.public_suffix?(rp_id)
           raise ArgumentError unless origins.is_a?(Array) && !origins.empty? && top_origins.is_a?(Array)
+          raise ArgumentError unless related_origins.is_a?(Array)
 
           @rp = rp_id.dup.freeze
           @name = rp_name.dup.freeze
@@ -34,7 +35,8 @@ module Udibo
             SigningKey.generate(algorithm: name) if name.start_with?("ML-DSA-")
             name.dup.freeze
           end.freeze
-          @verifier = WebAuthn.new(@rp, origins.map { |v| origin(v, false) }, top_origins.map { |v| origin(v, true) },
+          allowed = origins.map { |v| origin(v, :rp) } + related_origins.map { |v| origin(v, :related) }
+          @verifier = WebAuthn.new(@rp, allowed, top_origins.map { |v| origin(v, :top) },
                                    @verification, @algorithms)
           @clock = clock
           @store = store
@@ -204,7 +206,7 @@ module Udibo
           false
         end
 
-        def origin(value, top)
+        def origin(value, kind)
           raise ArgumentError unless value.is_a?(String) && %r{\Ahttps?://[a-z0-9.-]+(?::[0-9]+)?\z}.match?(value)
 
           uri = URI.parse(value)
@@ -213,9 +215,9 @@ module Udibo
           host = uri.host.to_s
           raise ArgumentError unless host?(host) && uri.port.to_i.between?(1, 65_535) && uri.origin == value
 
-          unless top
-            raise ArgumentError unless uri.scheme == "https" || host == "localhost"
-            raise ArgumentError unless host == @rp || host.end_with?(".#{@rp}")
+          unless kind == :top
+            raise ArgumentError unless uri.scheme == "https" || host == "localhost" || host.end_with?(".localhost")
+            raise ArgumentError unless kind == :related || host == @rp || host.end_with?(".#{@rp}")
           end
           value.dup.freeze
         rescue URI::Error

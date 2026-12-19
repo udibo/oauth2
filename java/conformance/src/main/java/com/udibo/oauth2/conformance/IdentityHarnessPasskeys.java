@@ -52,6 +52,7 @@ final class IdentityHarnessPasskeys {
           "rp_name",
           "origins",
           "top_origins",
+          "related_origins",
           "user_verification",
           "max_passkeys_per_user",
           "challenge_ttl_ms",
@@ -83,7 +84,8 @@ final class IdentityHarnessPasskeys {
             configText(config, "rp_id"),
             configText(config, "rp_name"),
             texts(config, "origins"),
-            texts(config, "top_origins"));
+            texts(config, "top_origins"),
+            texts(config, "related_origins"));
     PasskeyService.Builder builder =
         PasskeyService.builder(
                 store(new MemoryPasskeyStore(), hit),

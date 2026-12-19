@@ -152,6 +152,7 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "rp_name",
         "origins",
         "top_origins",
+        "related_origins",
         "user_verification",
         "max_passkeys_per_user",
         "challenge_ttl_ms",
@@ -990,6 +991,7 @@ class State:
             name=_str(config.get("rp_name")),
             origins=tuple(_str(origin) for origin in config.get("origins") or ()),
             top_origins=tuple(_str(origin) for origin in config.get("top_origins") or ()),
+            related_origins=tuple(_str(origin) for origin in config.get("related_origins") or ()),
         )
         clock = self.harness.clock
         options: JsonObject = {

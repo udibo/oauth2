@@ -170,12 +170,15 @@ public sealed class ExternalAuthFlow
     }
     /// <summary>Provider that owns these transactions.</summary>
     public IExternalProvider Provider { get; }
-    internal static Uri Endpoint(string id, string value)
+    private static bool IsLocalhostSubdomain(string host) =>
+        host.EndsWith(".localhost", StringComparison.Ordinal) &&
+        host[..^".localhost".Length].Split('.').All(label => label.Length > 0 && label[0] != '-' && label[^1] != '-' && label.All(c => c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-'));
+    internal static Uri Endpoint(string id, string value, bool callback = false)
     {
         if (Uri.TryCreate(value, UriKind.Absolute, out var url) && url.Host.Length != 0 && url.UserInfo.Length == 0 && !value.Contains('#', StringComparison.Ordinal) && !value.Contains('\\', StringComparison.Ordinal) && !value.Any(char.IsControl))
         {
             if (url.Scheme == "https") return url;
-            if (url.Scheme == "http" && value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && url.Host is "localhost" or "127.0.0.1" or "[::1]")
+            if (url.Scheme == "http" && value.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && (url.Host is "localhost" or "127.0.0.1" or "[::1]" || callback && IsLocalhostSubdomain(url.Host)))
             {
                 var authority = value.AsSpan(7);
                 if (authority.StartsWith(url.Host, StringComparison.OrdinalIgnoreCase) && (authority.Length == url.Host.Length || authority[url.Host.Length] is ':' or '/' or '?')) return url;
@@ -187,14 +190,14 @@ public sealed class ExternalAuthFlow
     {
         ArgumentNullException.ThrowIfNull(transient);
         if (string.IsNullOrEmpty(transient.State?.Expose()) || transient.Provider != provider.Id || provider.UsesPkce && (transient.CodeVerifier is not { } verifier || !Pkce.IsValidVerifier(verifier.Expose())) || provider.UsesNonce && string.IsNullOrEmpty(transient.Nonce?.Expose())) throw new ExternalAuthException(provider.Id, ExternalAuthErrorCode.Configuration);
-        Endpoint(provider.Id, transient.RedirectUri);
+        Endpoint(provider.Id, transient.RedirectUri, callback: true);
     }
     /// <summary>Generate independent bindings for this sign-in.</summary>
     public async Task<ExternalAuthStartResult> StartAsync(string redirectUri, Scope? scopes = null, string? prompt = null, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(redirectUri);
-        Endpoint(Provider.Id, redirectUri);
+        Endpoint(Provider.Id, redirectUri, callback: true);
         var transient = new ExternalAuthTransient { Provider = Provider.Id, RedirectUri = redirectUri, State = Pkce.GenerateVerifier(), CreatedAt = default, CodeVerifier = Provider.UsesPkce ? Pkce.GenerateVerifier() : null, Nonce = Provider.UsesNonce ? Pkce.GenerateVerifier() : null };
         var url = await Provider.BuildAuthorizationUrlAsync(transient, scopes ?? Provider.DefaultScopes, prompt, cancellationToken).ConfigureAwait(false);
         return new(url, transient with { CreatedAt = DateTimeOffset.FromUnixTimeMilliseconds(clock.GetUtcNow().ToUnixTimeMilliseconds()) });

@@ -4,6 +4,11 @@ Choose the relying-party ID and allowed origins from trusted configuration.
 Bind registration to a recently authenticated user. Use a stable, opaque
 handle of at most 64 bytes. The example starts a single registration.
 
+To sign in on a domain outside the relying-party ID, such as a customer's own
+domain, pass its origin in `relatedOrigins` and serve the same origins in the
+`origins` array of `https://{id}/.well-known/webauthn`; browsers fetch that
+file first.
+
 
 ```php
 <?php

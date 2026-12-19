@@ -1309,6 +1309,7 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
       for (const [id, accepted] of [
         ["example.com", "https://login.example.com"],
         ["localhost", "http://localhost:3000"],
+        ["app.localhost", "http://app.localhost:3000"],
       ] as const) {
         await expect(
           passkeys.startAuthentication({
@@ -1316,6 +1317,36 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
           }),
         ).resolves.toMatchObject({ ceremonyId: expect.any(String) });
       }
+      for (const refused of [
+        "http://login.shop.example",
+        "https://login.shop.example/",
+        "https://login.shop.example:443",
+        "login.shop.example",
+      ]) {
+        await expect(
+          passkeys.startAuthentication({
+            relyingParty: {
+              id: "login.example.com",
+              name: "Example",
+              origins: ["https://login.example.com"],
+              relatedOrigins: [refused],
+            },
+          }),
+        ).rejects.toThrow(TypeError);
+      }
+      await expect(
+        passkeys.startAuthentication({
+          relyingParty: {
+            id: "login.example.com",
+            name: "Example",
+            origins: ["https://login.example.com"],
+            relatedOrigins: [
+              "https://login.shop.example",
+              "http://shop.localhost:3000",
+            ],
+          },
+        }),
+      ).resolves.toMatchObject({ ceremonyId: expect.any(String) });
     },
     "rsa-key-size": async () => {
       const modulus = (bytes: number, leadingZeros = 0) => {

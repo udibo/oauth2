@@ -569,7 +569,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `PasskeyRegistrationFailureReason` | identity.PasskeyRegistrationFailureReason (enum; value() is the TypeScript string) | Available |
 | `PasskeyRegistrationOptions` | identity.PasskeyRegistrationOptions (record; toJson() is the W3C JSON form) | Available |
 | `PasskeyRegistrationResponse` | identity.PasskeyRegistrationResponse (record; fromJson(json)) | Available |
-| `PasskeyRelyingParty` | identity.PasskeyRelyingParty (record; of(id, name, origins), withTopOrigins(list)) | Available |
+| `PasskeyRelyingParty` | identity.PasskeyRelyingParty (record; of(id, name, origins), withTopOrigins(list), withRelatedOrigins(list)) | Available |
 | `PasskeyService` | identity.PasskeyService (PasskeyService.builder(store, challenges)...build()) | Available |
 | `PasskeyServiceOptions` | identity.PasskeyService.Builder | Available |
 | `PasskeyStore` | identity.PasskeyStore (interface; findPasskey answers Optional) | Available |
