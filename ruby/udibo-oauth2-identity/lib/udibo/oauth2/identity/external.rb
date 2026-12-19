@@ -306,7 +306,7 @@ module Udibo
 
             raise ExternalError, "configuration" unless text?(row[key]) && !Secret.placeholder?(row[key])
           end
-          endpoint(row["redirectUri"])
+          endpoint(row["redirectUri"], callback: true)
           created = row["createdAt"]
           unless created.is_a?(Integer) && (now_ms - created).between?(0, @max_age - 1)
             raise ExternalError, "transient_expired"

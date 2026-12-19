@@ -190,7 +190,7 @@ public sealed class ExternalAuthFlow
     {
         ArgumentNullException.ThrowIfNull(transient);
         if (string.IsNullOrEmpty(transient.State?.Expose()) || transient.Provider != provider.Id || provider.UsesPkce && (transient.CodeVerifier is not { } verifier || !Pkce.IsValidVerifier(verifier.Expose())) || provider.UsesNonce && string.IsNullOrEmpty(transient.Nonce?.Expose())) throw new ExternalAuthException(provider.Id, ExternalAuthErrorCode.Configuration);
-        Endpoint(provider.Id, transient.RedirectUri);
+        Endpoint(provider.Id, transient.RedirectUri, callback: true);
     }
     /// <summary>Generate independent bindings for this sign-in.</summary>
     public async Task<ExternalAuthStartResult> StartAsync(string redirectUri, Scope? scopes = null, string? prompt = null, CancellationToken cancellationToken = default)
