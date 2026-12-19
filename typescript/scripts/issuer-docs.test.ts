@@ -106,7 +106,7 @@ it.each([
   {
     source: "docs/guides/vue.md",
     heading: "Start OpenID Connect sign-in from a Vue page",
-    outputs: ["/auth/login 302 /authorize"],
+    outputs: ["Vue rendered the signed-in subject after the callback"],
   },
   {
     source: "docs/guides/adopt-with-your-current-provider.md",
@@ -117,6 +117,11 @@ it.each([
     source: "docs/guides/angular.md",
     heading: "Load OpenID Connect metadata at startup",
     outputs: ["Issuer corrected, two callers shared discovery"],
+  },
+  {
+    source: "docs/guides/angular.md",
+    heading: "Choose the Angular client for each API",
+    outputs: ["Two clients reached their own APIs"],
   },
   {
     source: "docs/guides/nestjs.md",

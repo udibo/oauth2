@@ -6296,12 +6296,122 @@ promise. Remove the fake `fetch` and configure a trusted issuer over HTTPS.
 If startup fails, check which issuer the document reports before retrying.
 Keep the configured issuer fixed.
 
+## Choose the Angular client for each API
+
+If the issuer gives your Angular app two registrations, bind each
+registration to the API it can call. Give them separate callback URLs
+and token stores. Inject a service with a fixed destination for each
+API so components never have to pick a token from a shared store.
+
+The client ID identifies a registration. The audience identifies the
+API. Confirm how your issuer assigns an audience before choosing this
+layout. In this example, the issuer chooses the audience from the
+registration. A different issuer may let a single client request a
+token for each resource.
+
+| Angular injection token | Client ID | API audience |
+| --- | --- | --- |
+| `REPORTS` | `reports-web` | `https://reports.example` |
+| `BILLING` | `billing-web` | `https://billing.example` |
+
+With Node.js 26, run `npm install @udibo/oauth2 @angular/core@22 rxjs@7 hono@4`.
+Save the example as `clients.mts` and run `node clients.mts`. It sets up
+two [Angular injection tokens](https://angular.dev/api/core/InjectionToken)
+and signs in to a local test issuer through both registrations. Each
+in-memory Hono API checks its own audience and returns the client ID it
+verified.
+
+```ts
+import assert from "node:assert/strict";
+import { InjectionToken, Injector } from "@angular/core";
+import { Hono } from "hono";
+import {
+  DirectClient,
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+} from "@udibo/oauth2/client";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
+
+async function registration(name: "reports" | "billing") {
+  const audience = "https://" + name + ".example";
+  const id = name + "-web";
+  const redirectUri = "https://app.example/callback/" + name;
+  await tenant.addClient({
+    id, redirectUris: [redirectUri], audience, accessTokenFormat: "jwt",
+  });
+
+  const tokenService = new JwksTokenReader({
+    issuer,
+    audience,
+    fetch: (input, init) => tenant.fetch(new Request(input, init)),
+    getClient: (claims) => ({ id: String(claims.client_id) }),
+  });
+  const api = new HonoResourceServer({ services: { tokenService } });
+  const routes = new Hono().get("/client", api.protect(), (c) =>
+    c.text(api.getContext(c).client.id),
+  );
+
+  const client = new DirectClient({
+    issuer, clientId: id, redirectUri,
+    authRequestStorage: new MemoryAuthRequestStorage(),
+    refreshTokenStorage: new MemoryRefreshTokenStorage(),
+    fetch: async (input, init) => {
+      const request = new Request(input, init);
+      const origin = new URL(request.url).origin;
+      if (origin === issuer) return tenant.fetch(request);
+      assert.equal(origin, audience);
+      return routes.request(request);
+    },
+  });
+  const login = await client.login({ scope: "openid" });
+  const redirect = await tenant.fetch(new Request(login.url));
+  const back = redirect.headers.get("location");
+  assert.ok(back);
+  await client.handleAuthorizationCallback(new URL(back).searchParams);
+  return { clientId: () => client.fetch(audience + "/client") };
+}
+
+type Api = Awaited<ReturnType<typeof registration>>;
+const REPORTS = new InjectionToken<Api>("reports");
+const BILLING = new InjectionToken<Api>("billing");
+const injector = Injector.create({
+  providers: [
+    { provide: REPORTS, useValue: await registration("reports") },
+    { provide: BILLING, useValue: await registration("billing") },
+  ],
+});
+const reports = await injector.get(REPORTS).clientId();
+const billing = await injector.get(BILLING).clientId();
+assert.equal(reports.status, 200);
+assert.equal(billing.status, 200);
+assert.equal(await reports.text(), "reports-web");
+assert.equal(await billing.text(), "billing-web");
+console.log("Two clients reached their own APIs");
+```
+
+Expect `Two clients reached their own APIs`. The test runs the issuer,
+browser clients and APIs together in Node. In your app, keep the issuer
+and token readers on the server. Start sign-in from a user action and
+route the callback back to the client that started it. Configure the
+API origins in trusted settings and send requests only to those origins.
+
+Each API must also enforce the scopes and permissions for the requested
+operation. See [how to test API scope and permission checks](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#test-hono-jwt-scopes-and-permissions).
+
 ## Connect the Angular app
 
 - Register the provider in the application injector. In a browser,
   `DirectClient` uses session storage by default for the pending
-  authorization request. The example shares a memory store to simulate
-  that boundary. A memory store alone disappears on a page reload.
+  authorization request. The [new injector test](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/angular.md#test-a-new-injector-after-the-redirect)
+  shares a memory store to simulate that boundary. A memory store alone
+  disappears on a page reload.
 - Navigate to `login.url` when the user chooses sign-in. The issuer
   receives the [PKCE challenge](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2).
   Keep the verifier in the pending request. Do not copy it into the URL.
@@ -6396,17 +6506,23 @@ the browser to the issuer. The issuer redirects to the backend callback
 after sign-in. The backend can then send the visitor to the Vue route
 they originally wanted.
 
-Try the link and the first redirect locally. Use Node.js 22.18 or later and run
-`npm install @udibo/oauth2 vue@3 hono@4`. Save the program as `start.mts`
-and run `node start.mts`. The app renders a normal link. A
-[Hono request in memory](https://hono.dev/docs/guides/testing)
-tests what the server returns when a visitor follows that link.
+Here the Node app connects to an issuer. If you need to issue tokens
+to other apps yourself, see [Host an authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md).
+
+Try the complete trip from the Vue link to a signed-in page. Use
+Node.js 24.15+ on the 24.x line or Node.js 26. Run
+`npm install @udibo/oauth2 vue@3 hono@4 jsdom@30`, save this as
+`start.mts` and run `node start.mts`. A local test issuer stands in for
+the provider. The test uses [Hono requests in memory](https://hono.dev/docs/guides/testing)
+and a cookie jar to simulate one browser visiting the Node app.
 
 ```ts
 import assert from "node:assert/strict";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { Hono } from "hono";
+import { CookieJar } from "jsdom";
+import { createFakeTenant } from "@udibo/oauth2/testing";
 import { BffClient, DirectClient } from "@udibo/oauth2/client";
 import {
   HonoBff,
@@ -6417,23 +6533,40 @@ import {
 const app = "https://app.example";
 const issuer = "https://login.example";
 const callback = app + "/auth/callback";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "web", redirectUris: [callback] });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
+
 const server = new HonoBff({
   client: new DirectClient({
     clientId: "web",
-    expectedIssuer: issuer,
+    issuer,
     redirectUri: callback,
-    endpoints: {
-      authorization: issuer + "/authorize",
-      token: issuer + "/token",
-      jwks: issuer + "/jwks",
-    },
+    fetch: (input, init) => tenant.fetch(new Request(input, init)),
   }),
   scope: "openid",
   sessionStore: new MemorySessionStore(),
   authRequestStorage: new MemoryAuthRequestStorageFactory(),
 });
 const routes = new Hono().route("/auth", server.routes());
-const client = new BffClient({ endpoints: { baseUrl: app } });
+const jar = new CookieJar();
+async function visit(request: Request) {
+  assert.equal(new URL(request.url).origin, app);
+  const cookies = jar.getCookieStringSync(request.url);
+  if (cookies) request.headers.set("cookie", cookies);
+  const response = await routes.request(request);
+  for (const value of response.headers.getSetCookie()) {
+    jar.setCookieSync(value, request.url);
+  }
+  return response;
+}
+
+const client = new BffClient({
+  endpoints: { baseUrl: app },
+  fetch: (input, init) => visit(new Request(input, init)),
+});
+assert.equal((await client.getSession()).isAuthenticated, false);
 const returnTo = "/reports?view=daily";
 const { url } = await client.login({ returnTo });
 const anchor = await renderToString(createSSRApp({
@@ -6442,21 +6575,42 @@ const anchor = await renderToString(createSSRApp({
 assert.match(anchor, /href="https:\/\/app\.example\/auth\/login\?/);
 assert.equal(new URL(url).searchParams.get("return_to"), returnTo);
 
-const redirect = await routes.request(url);
+const redirect = await visit(new Request(url));
 assert.equal(redirect.status, 302);
 const location = redirect.headers.get("Location");
 assert.ok(location);
 const target = new URL(location);
-assert.equal(target.origin + target.pathname, issuer + "/authorize");
+assert.equal(target.origin + target.pathname, issuer + "/api/oauth2/authorize");
 assert.equal(target.searchParams.get("redirect_uri"), callback);
 assert.equal(target.searchParams.get("code_challenge_method"), "S256");
 assert.equal(target.searchParams.has("return_to"), false);
-console.log(new URL(url).pathname, redirect.status, target.pathname);
+const approved = await tenant.fetch(new Request(target));
+const back = approved.headers.get("Location");
+assert.ok(back);
+const next = await visit(new Request(back));
+assert.equal(next.status, 302);
+assert.equal(next.headers.get("Location"), returnTo);
+
+const session = await client.getSession();
+assert.equal(session.isAuthenticated, true);
+assert.equal(session.user?.sub, "42");
+const page = await renderToString(createSSRApp({
+  render: () => h("span", String(session.user?.sub)),
+}));
+assert.equal(page, "<span>42</span>");
+console.log("Vue rendered the signed-in subject after the callback");
 ```
 
-Expect `/auth/login 302 /authorize`. The app sends `return_to` to
-its own backend. Only the registered backend URL goes in `redirect_uri`.
-The test inspects the redirect and stops before contacting the issuer.
+Expect `Vue rendered the signed-in subject after the callback`. The
+backend receives `return_to` and remembers the reports page. The issuer
+receives the registered callback in `redirect_uri`. After the backend
+handles that callback, the same browser can load the session. The Vue
+component needs only the field it displays.
+
+The cookie jar and the two custom `fetch` functions belong to this test.
+In a browser, use `BffClient` on your app's origin and let the browser
+handle cookies. On the server, configure the real issuer and client
+registration and use the network transport.
 
 For deployment, use an ordinary link for the full-page navigation, keep
 the issuer and app origins in trusted configuration and preserve the
@@ -6601,10 +6755,13 @@ page hides signed-out controls.
 
 # Use authentication in React
 
-Use `@udibo/oauth2/react` to share session state and sign-in actions with your
-components. For a browser app with a backend, connect it to `BffClient` so
-tokens stay on the server. First mount your BFF using
-[the integration guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md) or the
+For OpenID Connect (OIDC) sign-in in React, put `OAuth2Provider` above
+your routes. Components read the current user through `useOAuth2()`.
+[Choose where the callback runs](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md#choose-the-callback-route-in-react)
+before protecting any routes.
+
+If you have a backend, use `BffClient` to keep tokens on the server.
+Mount the backend using [the integration guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md) or the
 [app-owned authorization example](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-own-auth/README.md).
 
 ## Provide the client once
@@ -6694,7 +6851,11 @@ stores the value as given, so a `HonoBff` in front applies only its own
 
 ## Choose the callback route in React
 
-The component that finishes sign-in depends on who started it.
+In a React component, `useOAuth2()` gives you a `login` function that
+navigates for you. If you call `client.login()` directly, navigate to the
+URL it returns with `window.location.assign(url)`. The provider sends
+the browser back to your registered callback URL. Use `returnTo` for
+the page the user wanted, such as `/reports`.
 
 | Client | Start sign-in | Registered callback |
 | --- | --- | --- |
@@ -6703,10 +6864,17 @@ The component that finishes sign-in depends on who started it.
 
 Keep the callback reachable before sign-in completes. A route guard on
 that page can start another redirect before the first exchange finishes.
-The account page you want after sign-in goes in `returnTo`. Keep it on
-the application origin.
+Keep `returnTo` on your application origin.
 
-Test the browser client with Node.js 24.15+ on the 24.x line or Node.js 26.
+### Test a React OIDC callback after a redirect
+
+Your app may create a new client when the browser returns. That client
+needs the pending sign-in request from the original tab. This test
+creates one client to start sign-in and another to handle the callback.
+It checks that the sign-in URL starts at the authorization endpoint
+from discovery and keeps the same tab's `sessionStorage` between steps.
+
+Use Node.js 24.15+ on the 24.x line or Node.js 26.
 Run `npm install @udibo/oauth2 react@19 react-dom@19 jsdom@30`, save
 this program as `callback.mts` and run `node callback.mts`. A local test
 issuer supplies an authorization response. [React's act helper](https://react.dev/reference/react/act)
@@ -6718,8 +6886,7 @@ import { JSDOM } from "jsdom";
 import { act, createElement } from "react";
 import {
   DirectClient,
-  MemoryAuthRequestStorage,
-  MemoryRefreshTokenStorage,
+  SessionStorageAuthRequestStorage,
 } from "@udibo/oauth2/client";
 import { OAuth2Callback, OAuth2Provider, useOAuth2 } from "@udibo/oauth2/react";
 import { createFakeTenant } from "@udibo/oauth2/testing";
@@ -6730,28 +6897,47 @@ const tenant = await createFakeTenant({ issuer });
 await tenant.addClient({ id: "spa", redirectUris: [callback] });
 await tenant.addUser({ id: "42", username: "ada" });
 tenant.signInAs("42");
-const client = new DirectClient({
-  issuer,
-  clientId: "spa",
-  redirectUri: callback,
-  authRequestStorage: new MemoryAuthRequestStorage(),
-  refreshTokenStorage: new MemoryRefreshTokenStorage(),
-  fetch: (input, init) => tenant.fetch(new Request(input, init)),
-});
-const login = await client.login({ scope: "openid", returnTo: "/reports" });
-const target = new URL(login.url);
-assert.equal(target.origin, issuer);
-assert.equal(target.searchParams.get("redirect_uri"), callback);
-const redirect = await tenant.fetch(new Request(target));
-const location = redirect.headers.get("Location");
-assert.ok(location);
-
-const dom = new JSDOM('<div id="root"></div>', { url: location });
+const dom = new JSDOM('<div id="root"></div>', { url: "https://app.example/reports" });
 Object.assign(globalThis, {
   window: dom.window,
   document: dom.window.document,
   IS_REACT_ACT_ENVIRONMENT: true,
 });
+Object.defineProperty(globalThis, "sessionStorage", {
+  value: dom.window.sessionStorage,
+  configurable: true,
+});
+
+function startApp() {
+  return new DirectClient({
+    issuer,
+    clientId: "spa",
+    redirectUri: callback,
+    fetch: (input, init) => tenant.fetch(new Request(input, init)),
+  });
+}
+
+const initial = startApp();
+const metadata = await initial.discover();
+assert.ok(metadata.authorization_endpoint);
+const endpoint = new URL(metadata.authorization_endpoint);
+const login = await initial.login({ scope: "openid", returnTo: "/reports" });
+const target = new URL(login.url);
+assert.equal(target.origin, endpoint.origin);
+assert.equal(target.pathname, endpoint.pathname);
+assert.equal(target.searchParams.get("scope"), "openid");
+assert.equal(target.searchParams.get("redirect_uri"), callback);
+const state = target.searchParams.get("state");
+assert.ok(state);
+const pending = new SessionStorageAuthRequestStorage();
+assert.ok(pending.get(state));
+
+const redirect = await tenant.fetch(new Request(target));
+const location = redirect.headers.get("Location");
+assert.ok(location);
+
+dom.reconfigure({ url: location });
+const client = startApp();
 const { createRoot } = await import("react-dom/client");
 const container = document.getElementById("root")!;
 const root = createRoot(container);
@@ -6779,6 +6965,7 @@ try {
     assert.equal(await navigation.promise, "/reports");
   });
   assert.equal(container.textContent, "42");
+  assert.equal(pending.get(state), null);
   console.log("React received the subject and the return path");
 } finally {
   await act(async () => root.unmount());
@@ -6791,13 +6978,18 @@ finds subject `42` through `useOAuth2()`. The navigation hook receives
 `/reports`. In the app, have your router replace the callback URL with
 that path so the code leaves the address bar.
 
-This process keeps the same client for both steps. A real browser reloads
-the app after a redirect. Persist the pending request for that tab across
-the reload. If a callback fails, check the registered redirect first,
-then check [which client owns the pending request](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/angular.md#test-a-new-injector-after-the-redirect).
-If the callback succeeds but the page stays signed out, check that the
-callback and the page use the same provider. With a backend, check the
-session request after the browser returns.
+The test changes the simulated URL and creates a new client. Only the
+test needs to expose JSDOM's storage to Node. In a browser, `DirectClient`
+uses `sessionStorage` by default for the pending request. The last
+assertion checks that the callback consumed the request.
+
+If the callback fails, check the registered redirect and confirm it
+returns to the same origin in the same tab. A new in-memory store loses
+the pending request on reload. [Test that failure](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/angular.md#test-a-new-injector-after-the-redirect)
+before changing the route guard. If the callback succeeds but the page
+stays signed out, check that the callback and the page use the same
+provider. With a backend, check the session request after the browser
+returns.
 
 ## Show or hide by permission
 
