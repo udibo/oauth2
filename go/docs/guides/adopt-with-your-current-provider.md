@@ -2,12 +2,22 @@
 
 You can move a Go application onto this module without changing where its users sign in. Replace the OAuth library it uses today, and leave the issuer, the users and the client registrations as they are. Changing the authorization server then becomes a second, separate change.
 
-| Phase | What changes | What stays |
+| Phase | Change | Verify before continuing |
 | --- | --- | --- |
-| A | The code that speaks OAuth 2.0 and OpenID Connect | The issuer, users and client registrations |
-| B | The issuer the app trusts, its clients, and where users are | The application code from phase A |
+| A | Replace the OAuth client library. | The existing issuer still handles sign-in and the API accepts the expected access tokens. |
+| B | Register the app at the new issuer. | Callbacks, scopes, token validation and account mapping work with the new registration. |
 
-Doing phase A first keeps each change small enough to verify and to undo. If sign-in breaks against a hosted provider, the cause is the new code, because nothing at the provider moved. Phase B, such as moving to Udibo or to your own server, is described in [Move to another authorization server](../../../typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server). It changes configuration, not code.
+If your Go client already reads its issuer and registration from settings,
+you may be able to reuse the sign-in code with a compatible provider.
+Check that the API accepts tokens from the new issuer for its own
+audience and rejects tokens for other APIs. A local JWT reader alone
+cannot validate an opaque token. [Try both token formats](#verify-jwt-and-opaque-bearer-tokens-together)
+before deciding which reader to deploy.
+
+When [moving to another authorization server](../../../typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server),
+plan how to map accounts, end old sessions and handle outstanding refresh
+tokens. Changing the issuer setting does none of those things. Your app
+may need changes, and users may need to sign in again.
 
 ## Before you change code
 
