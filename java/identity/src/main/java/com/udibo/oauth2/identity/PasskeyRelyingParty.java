@@ -23,9 +23,9 @@ import java.util.Objects;
  * @param relatedOrigins origins on other domains that use this RP ID through WebAuthn related
  *     origin requests, such as {@code https://login.shop.example} for the RP ID {@code
  *     login.example.com}; a response from one is accepted like one from {@code origins}. Browsers
- *     allow it only when {@code https://{id}/.well-known/webauthn} lists the origin, so publish that
- *     document with the same list. Empty by default. Each must be a serialised https origin (or http
- *     on {@code localhost} or a {@code *.localhost} host)
+ *     allow it only when {@code https://{id}/.well-known/webauthn} lists the origin, so publish
+ *     that document with the same list. Empty by default. Each must be a serialised https origin
+ *     (or http on {@code localhost} or a {@code *.localhost} host)
  */
 public record PasskeyRelyingParty(
     String id,
@@ -91,7 +91,8 @@ public record PasskeyRelyingParty(
    * @param topOrigins the allowed top origins
    * @throws IllegalArgumentException as the canonical constructor does
    */
-  public PasskeyRelyingParty(String id, String name, List<String> origins, List<String> topOrigins) {
+  public PasskeyRelyingParty(
+      String id, String name, List<String> origins, List<String> topOrigins) {
     this(id, name, origins, topOrigins, List.of());
   }
 
