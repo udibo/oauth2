@@ -113,25 +113,25 @@ def _is_serialised_origin(origin: object) -> bool:
     return url is not None and url.protocol in ("https:", "http:") and url.origin == origin
 
 
-def _is_secure_origin(origin: object) -> bool:
-    if not _is_serialised_origin(origin):
-        return False
-    url = parse_url(str(origin))
-    if url is None:
-        return False
+def _secure_origin_host(origin: object) -> str | None:
+    url = parse_url(origin) if isinstance(origin, str) else None
+    if url is None or url.origin != origin:
+        return None
     host = url.hostname
-    return url.protocol == "https:" or host == "localhost" or host.endswith(".localhost")
+    secure = url.protocol == "https:" or (
+        url.protocol == "http:" and (host == "localhost" or host.endswith(".localhost"))
+    )
+    return host if secure else None
+
+
+def _is_secure_origin(origin: object) -> bool:
+    return _secure_origin_host(origin) is not None
 
 
 def _is_relying_party_origin(origin: object, rp_id: str) -> bool:
-    if not _is_secure_origin(origin):
-        return False
-    url = parse_url(str(origin))
-    if url is None:
-        return False
-    host = url.hostname
+    host = _secure_origin_host(origin)
     rp = rp_id.lower()
-    return host == rp or host.endswith(f".{rp}")
+    return host is not None and (host == rp or host.endswith(f".{rp}"))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
