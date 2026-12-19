@@ -166,6 +166,10 @@ user and times; `forceTokenExpiry` makes the next request refresh, and
 
 ## Check your own stores
 
+[Look up the storage interface](../extension-points.md) your grant uses.
+For example, `RefreshTokenStore.rotate` must claim the current token and
+save its successor in one atomic step.
+
 Every store interface has a contract suite: a JUnit interface whose default
 `@Test` methods are the shared cases from `conformance/contracts/`. Implement
 it in a test class that builds a fresh store per test, and the cases run in

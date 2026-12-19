@@ -6,9 +6,16 @@ sign-up, password sign-in, password reset, email verification and account
 unlock, over a user table you already have. You keep your users, your pages
 and your sessions.
 
-This guide builds the password flows. MFA, passkeys, email codes and sign-in
-links, external providers and imported password hashes add to the same
-service.
+This guide builds the password flows. To give someone a second way to
+reach the same account, choose what the sign-in page should ask them to do.
+
+| User action | What to check before starting the session |
+| --- | --- |
+| [Sign in with a passkey](add-passkeys.md#register-and-sign-in) | Finish the ceremony started in this browser and use the account identified by the credential. |
+| [Open a sign-in link or enter an email code](passwordless.md#which-one-and-when) | Bind the link to the requesting browser. For someone reading mail on another device, offer a code they can enter in the original browser. |
+| [Sign in with an external provider](social-sign-in.md#resolve-the-profile-to-an-account) | Look up the provider and subject together. An email address alone cannot identify the account. |
+
+MFA and imported password hashes can also use the same service.
 
 Add `com.udibo:udibo-oauth2-identity`, and `com.udibo:udibo-oauth2-servlet`
 for the routes.

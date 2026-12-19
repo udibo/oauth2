@@ -19,6 +19,11 @@ manages authorized clients for outbound calls. If you choose the Udibo
 BFF instead, route the sign-in requests to `BffServlet`. Register the
 callback with the issuer and make sure only one handler receives it.
 
+Replacing a client in an existing app? First
+[record what the current provider expects](adopt-with-your-current-provider.md#before-you-change-code).
+Run the callback and API checks against that issuer before changing where
+users sign in.
+
 The Udibo Spring Boot starter configures API protection and can serve
 authorization endpoints. Browser sign-in in this guide uses the servlet
 adapter. A separate API should
