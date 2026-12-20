@@ -712,7 +712,7 @@ const notPorted: Record<string, string> = {
   isIdentityError: "Use isinstance(error, IdentityError).",
   isExternalAuthError: "Use isinstance(error, ExternalAuthError).",
   encryptedCookieAuthRequestStorage: "Construct EncryptedCookieAuthRequestStorage(...) directly.",
-  ResourceServerConstructor: "A Python class is its own constructor: ResourceServer[ClientT, UserT](...).",
+  ResourceServerConstructor: "Call the Python class `udibo.oauth2.server.ResourceServer[ClientT, UserT]` directly.",
   OAuth2ErrorClass: "Python names an error class as type[OAuth2Error].",
   OAuth2Types:
     "Python parameterizes generics directly (AuthorizationServer[ClientT, UserT]); udibo.oauth2.ClientT and UserT are the type variables.",
@@ -720,7 +720,7 @@ const notPorted: Record<string, string> = {
   SecretInput: "A parameter that takes a secret accepts a str or a Secret; no alias is needed.",
   toArrayBuffer: "Python uses bytes throughout.",
   BaseOptions: "A Python client takes an HttpTransport (`transport=`) in place of a fetch function.",
-  AuthorizationServerConstructor: "A Python class is its own constructor: AuthorizationServer[ClientT, UserT](...).",
+  AuthorizationServerConstructor: "Call the Python class `udibo.oauth2.server.AuthorizationServer[ClientT, UserT]` directly.",
   grantSettings:
     "Each grant class takes its settings as keyword arguments and keeps them as attributes; no settings helper is needed.",
   UncheckedServices:
