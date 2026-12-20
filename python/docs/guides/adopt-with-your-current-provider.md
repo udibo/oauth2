@@ -222,6 +222,19 @@ change first:
 - **Rollback.** Keep the previous deployment and a backup until the new one
   has run through a full refresh-token lifetime.
 
+### Check routing before you migrate from Authlib
+
+Compare the token URL your clients use with the path you mount. If you
+use Django, [run the token and form checks](django.md#test-a-token-request-with-csrf-checks-enabled).
+The command `python check_django.py` should print `403 200`. Django
+refuses the profile form without its CSRF token and accepts the worker's
+token request.
+
+For FastAPI, [check the URL in discovery](fastapi.md#check-the-route-a-client-will-take).
+The command `python check_fastapi.py` should print the token URL followed
+by `403 200`. Both form requests for a token succeed. The two status codes
+come from `/reports`, which requires the `reports:read` scope.
+
 ## An API that checks access tokens
 
 An API does not have to move in phase A. If it checks the provider's tokens
