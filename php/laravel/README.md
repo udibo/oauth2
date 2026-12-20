@@ -9,7 +9,7 @@ factory interfaces.
 ## Check which requests reach the token endpoint
 
 In an empty directory with 64-bit PHP 8.4, run
-`composer require udibo/oauth2-laravel:^0.1 illuminate/events:^13.0`.
+`composer require udibo/oauth2-laravel:^0.2 illuminate/events:^13.0`.
 Save this as `routes.php` and run `php -d zend.assertions=1 routes.php`.
 
 ```php

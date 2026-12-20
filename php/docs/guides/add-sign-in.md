@@ -22,8 +22,12 @@ The [PHP quickstart](../quickstart.md#test-sign-in-and-permissions-in-php)
 checks an allowed read and a refused write with the same access token.
 
 For an OpenID Connect client, [verify the identity and fetch a profile](add-sign-in.md#match-a-userinfo-response-to-a-php-sign-in).
-For framework examples, [route the callback in Laravel](laravel.md#return-to-a-laravel-page-after-sign-in)
-or [handle a cancelled authorization in Symfony](symfony.md#handle-a-cancelled-authorization-in-symfony).
+
+- In Laravel, [serve the authorization endpoint](laravel.md#test-an-oauth2-authorization-endpoint-in-laravel)
+  as the issuer or [handle the callback](laravel.md#return-to-a-laravel-page-after-sign-in)
+  as the client.
+- In Symfony, [match an OpenID Connect identity to an account](symfony.md#test-openid-connect-login-in-symfony)
+  or [handle a cancelled authorization](symfony.md#handle-a-cancelled-authorization-in-symfony).
 
 ## Browser applications
 
