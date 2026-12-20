@@ -64,8 +64,10 @@ provider. Check how your provider represents permissions.
 
 For a browser flow, [keep the pending request across the redirect](guides/add-sign-in.md).
 Use a registered HTTPS callback and keep the client secret on the PHP
-server. For a service acting without a user, try the client credentials
-example below.
+server. If Udibo handles sign-in, [register your PHP application](guides/use-udibo.md).
+
+For a service acting without a user, try the client credentials example
+below.
 
 ## Run the repository examples
 
@@ -96,4 +98,4 @@ The [local application](../examples/app-with-own-auth/index.php) requests
 a token with the client credentials grant. The API checks that it identifies
 the `reports` client and has no user. See
 [hosting a server](guides/host-an-authorization-server.md) for deployment
-choices or [Use Udibo](guides/use-udibo.md) for managed sign-in.
+choices.

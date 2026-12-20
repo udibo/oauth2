@@ -2,9 +2,10 @@
 
 With [Udibo](https://www.udibo.com/), the service hosts sign-in and issues
 tokens. Your PHP backend completes the callback and enforces permission
-checks. Register a confidential application with an exact HTTPS callback
-URL. Record its issuer, client ID and permitted scopes. Keep the client
-secret on the server and use a separate registration for development.
+checks. [Register a confidential application](https://www.udibo.com/docs/identity/get-started#1-register-the-application)
+with the exact HTTPS callback URL. Record its issuer, client ID and
+permitted scopes. Keep the client secret on the server and use a separate
+registration for development.
 
 ## Start a sign-in
 
