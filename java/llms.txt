@@ -39,7 +39,7 @@
 - [Quick start](docs/quickstart.md): run sign-in, a BFF and a protected API locally
 - [Examples](examples/README.md): an API service, an app with external sign-in and an app that is its own provider
 - [Documentation index](docs/index.md): every Java guide by task
-- [Protect an API](docs/guides/protect-an-api.md): accept access tokens on Spring Boot or any servlet container
+- [Protect an API](docs/guides/protect-an-api.md): build a resource server with Spring Boot and Spring Security or accept access tokens in a Jakarta Servlet container
 - [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions and protected routes
 - [Use Udibo's identity service](docs/guides/use-udibo.md): point the same code at a Udibo tenant
 - [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service

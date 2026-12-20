@@ -6,6 +6,9 @@ issuer, requires a scope per route, and reads who called. The same server
 works without Spring through the `OAuth2Filter` servlet filter, or without
 any framework through `ResourceServer.authenticate`.
 
+For browser sign-in, [choose the client that handles the callback](add-sign-in.md#which-spring-boot-oauth2-client-do-i-need).
+To issue tokens to a worker, [test the Spring Boot authorization server](spring-boot.md#set-up-a-local-token-request).
+
 You need the issuer's URL and the audience your API's tokens carry. With
 Udibo, the issuer is your tenant's issuer and the audience is the API's
 identifier; with your own authorization server, they are what you configured
