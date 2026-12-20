@@ -17,6 +17,8 @@ the client secret for Sign in with Apple and when to save a user's name.
 On 2026-12-18 the PyPI metadata in the source tree gained links to the
 Python guides and quickstart and classifiers for FastAPI, Django and Flask.
 These fields apply to builds after 0.3.0.
+On 2026-12-20 the social sign-in guide added separate offline checks
+for Google, GitHub and a custom OpenID Connect provider.
 
 On 2026-12-19 the provider adoption guide added account mapping and
 session checks for applications that change OpenID Connect issuers.
