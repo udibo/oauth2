@@ -1,8 +1,9 @@
 # Udibo OAuth2
 
-Udibo OAuth2 is an [MIT-licensed](../LICENSE) OAuth 2.0 and OpenID Connect
-library for eight languages. You can build a client, protect an API or run
-your own authorization server. Start by deciding who issues the tokens.
+Udibo OAuth2 provides eight [MIT-licensed](../LICENSE) implementations of
+OAuth 2.0 and OpenID Connect. JavaScript and TypeScript share one npm
+package. You can build a client, protect an API or run your own
+authorization server. Start by deciding who issues the tokens.
 
 - **Another service issues them.** Your web application can sign users in
   through a backend that keeps tokens out of the browser. Your API checks
@@ -19,16 +20,16 @@ has its own guides.
 
 ## Choose your language
 
-| Language   | Install                                    | Guides                                 | API reference                                                   |
-| ---------- | ------------------------------------------ | -------------------------------------- | --------------------------------------------------------------- |
-| TypeScript | `npm install @udibo/oauth2`                | [TypeScript](../typescript/README.md)  | [JSR](https://jsr.io/@udibo/oauth2/doc)                         |
-| Rust       | `cargo add udibo-oauth2`                   | [Rust](../rust/README.md)              | [docs.rs](https://docs.rs/udibo-oauth2)                         |
-| Go         | `go get github.com/udibo/oauth2/go@latest` | [Go](../go/README.md)                  | [pkg.go.dev](https://pkg.go.dev/github.com/udibo/oauth2/go)     |
-| Python     | `pip install udibo-oauth2`                 | [Python](../python/README.md)          | [Read the Docs](https://udibo-oauth2.readthedocs.io/)           |
-| Java       | `com.udibo:udibo-oauth2` (Maven Central)   | [Java](../java/README.md)              | [javadoc.io](https://javadoc.io/doc/com.udibo/udibo-oauth2)     |
-| C#         | `dotnet add package Udibo.OAuth2`          | [C#](../csharp/README.md)              | [GitHub Pages](https://udibo.github.io/oauth2/csharp/)          |
-| PHP        | `composer require udibo/oauth2`            | [PHP](../php/README.md)                | [GitHub Pages](https://udibo.github.io/oauth2/php/)             |
-| Ruby       | `bundle add udibo-oauth2`                  | [Ruby](../ruby/README.md)              | [RubyDoc.info](https://www.rubydoc.info/gems/udibo-oauth2)      |
+| Language                  | Install                                    | Guides                                               | API reference                                               |
+| ------------------------- | ------------------------------------------ | ---------------------------------------------------- | ----------------------------------------------------------- |
+| TypeScript and JavaScript | `npm install @udibo/oauth2`                | [TypeScript and JavaScript](../typescript/README.md) | [JSR](https://jsr.io/@udibo/oauth2/doc)                     |
+| Rust                      | `cargo add udibo-oauth2`                   | [Rust](../rust/README.md)                            | [docs.rs](https://docs.rs/udibo-oauth2)                     |
+| Go                        | `go get github.com/udibo/oauth2/go@latest` | [Go](../go/README.md)                                | [pkg.go.dev](https://pkg.go.dev/github.com/udibo/oauth2/go) |
+| Python                    | `pip install udibo-oauth2`                 | [Python](../python/README.md)                        | [Read the Docs](https://udibo-oauth2.readthedocs.io/)       |
+| Java                      | `com.udibo:udibo-oauth2` (Maven Central)   | [Java](../java/README.md)                            | [javadoc.io](https://javadoc.io/doc/com.udibo/udibo-oauth2) |
+| C#                        | `dotnet add package Udibo.OAuth2`          | [C#](../csharp/README.md)                            | [GitHub Pages](https://udibo.github.io/oauth2/csharp/)      |
+| PHP                       | `composer require udibo/oauth2`            | [PHP](../php/README.md)                              | [GitHub Pages](https://udibo.github.io/oauth2/php/)         |
+| Ruby                      | `bundle add udibo-oauth2`                  | [Ruby](../ruby/README.md)                            | [RubyDoc.info](https://www.rubydoc.info/gems/udibo-oauth2)  |
 
 ## Start with what your application needs
 
