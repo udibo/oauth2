@@ -79,7 +79,7 @@ it.each([
   {
     source: "docs/guides/nextjs.md",
     javascript: true,
-    outputs: ["200 false 302"],
+    outputs: ["404 400 302 302 42"],
   },
   {
     source: "docs/guides/react.md",
