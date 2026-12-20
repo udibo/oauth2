@@ -12,11 +12,13 @@ Use Node.js 22.18 or later. Install Express and the OAuth2 package.
 npm install express@5 @udibo/oauth2
 ```
 
-Save the following as `check.mts` and run `node check.mts`. The listener
-uses a free loopback port. A temporary worker requests an access token,
-then the same server checks an ordinary form through Express's parser.
+For JavaScript, save this as `check.mjs` and run `node check.mjs`.
+For TypeScript, save the same program as `check.mts` and run `node check.mts`.
+The listener uses a free loopback port. A temporary worker requests an
+access token, then the same server checks an ordinary form through the
+Express parser.
 
-```ts
+```js
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";

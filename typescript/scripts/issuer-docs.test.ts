@@ -44,13 +44,18 @@ it.each([
 // The second README program sets up API middleware without logging anything.
 it.each([
   { source: "README.md", outputs: ["200 Bearer", ""] },
-  { source: "docs/guides/express.md", outputs: ["200 200"] },
+  { source: "docs/guides/express.md", javascript: true, outputs: ["200 200"] },
   {
     source: "docs/guides/nestjs.md",
     heading: "Test discovery, keys and the token endpoint",
+    javascript: true,
     outputs: ["404 200 200 200"],
   },
-  { source: "docs/guides/fastify.md", outputs: ["401 403 200"] },
+  {
+    source: "docs/guides/fastify.md",
+    javascript: true,
+    outputs: ["401 403 200"],
+  },
   {
     source: "docs/guides/use-udibo.md",
     heading: "Test server-side PKCE in TypeScript",
@@ -73,6 +78,7 @@ it.each([
   },
   {
     source: "docs/guides/nextjs.md",
+    javascript: true,
     outputs: ["200 false 302"],
   },
   {
@@ -128,6 +134,7 @@ it.each([
   {
     source: "docs/guides/nestjs.md",
     heading: "Verify a JWT before a NestJS controller runs",
+    javascript: true,
     outputs: ["401 403 200 1"],
   },
   {
@@ -147,7 +154,24 @@ it.each([
     const { snippets } = extractMarkdownSnippets(source, section);
     expect(snippets).toHaveLength(outputs.length);
     for (const [index, snippet] of snippets.entries()) {
-      if (javascript) expect(snippet.lang).toBe("js");
+      if (javascript) {
+        expect(snippet.lang).toBe("js");
+        // Run the same program as TypeScript, including the one signature
+        // the Next.js guide asks a strict TypeScript project to change.
+        let typed = snippet.code;
+        if (source === "docs/guides/nextjs.md") {
+          const signature = section.match(
+            /`(export function GET\([^`\n]+\{)`/,
+          )?.[1];
+          expect(signature).toBe(
+            "export function GET(request: Request): Response | Promise<Response> {",
+          );
+          const declaration = "export function GET(request) {";
+          expect(typed).toContain(declaration);
+          typed = typed.replace(declaration, signature!);
+        }
+        checkProgram(dirname(path), typed, outputs[index]!);
+      }
       checkProgram(
         dirname(path),
         snippet.code,

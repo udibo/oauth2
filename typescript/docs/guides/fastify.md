@@ -14,12 +14,15 @@ Use Node.js 22.18 or later and Fastify 5.
 npm install fastify@5 @udibo/oauth2
 ```
 
-Save this as `check.mts` and run `node check.mts`. A local test tenant signs
-three access tokens. It answers discovery and key requests in memory.
+For JavaScript, save this as `check.mjs` and run `node check.mjs`.
+For TypeScript, save the same program as `check.mts` and run `node check.mts`.
+
+A local test tenant signs three access tokens. It answers discovery and
+key requests in memory.
 [Fastify injection](https://fastify.dev/docs/latest/Guides/Testing/) exercises
 the route without opening a port.
 
-```ts
+```js
 import assert from "node:assert/strict";
 import Fastify from "fastify";
 import { Scope } from "@udibo/oauth2/server";
@@ -61,25 +64,28 @@ app.get("/reports", async (request, reply) => {
   }
 });
 
-async function read(clientId: string, scope: string) {
-  const token = await tenant.issueAccessToken({ clientId, userId: "42", scope });
-  return app.inject({
-    url: "/reports",
-    headers: { authorization: "Bearer " + token },
-  });
-}
-
 try {
-  const wrongApi = await read("other", "reports:read");
-  assert.equal(wrongApi.statusCode, 401);
-  assert.match(String(wrongApi.headers["www-authenticate"]), /invalid_token/);
-  const wrongScope = await read("web", "reports:export");
-  assert.equal(wrongScope.statusCode, 403);
-  assert.match(String(wrongScope.headers["www-authenticate"]), /insufficient_scope/);
-  const ok = await read("web", "reports:read");
-  assert.equal(ok.statusCode, 200);
-  assert.equal(ok.json().clientId, "web");
-  console.log(wrongApi.statusCode, wrongScope.statusCode, ok.statusCode);
+  const checks = [
+    { clientId: "other", scope: "reports:read", status: 401, error: /invalid_token/ },
+    { clientId: "web", scope: "reports:export", status: 403, error: /insufficient_scope/ },
+    { clientId: "web", scope: "reports:read", status: 200 },
+  ];
+  const results = [];
+  for (const { clientId, scope, status, error } of checks) {
+    const token = await tenant.issueAccessToken({ clientId, userId: "42", scope });
+    const response = await app.inject({
+      url: "/reports",
+      headers: { authorization: "Bearer " + token },
+    });
+    assert.equal(response.statusCode, status);
+    if (error) {
+      assert.match(String(response.headers["www-authenticate"]), error);
+    } else {
+      assert.equal(response.json().clientId, "web");
+    }
+    results.push(response.statusCode);
+  }
+  console.log(...results);
 } finally {
   await app.close();
 }
