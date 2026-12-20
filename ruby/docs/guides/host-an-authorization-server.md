@@ -115,7 +115,9 @@ Keep the authorization header and token response out of logs.
 ## Enable the browser flow
 
 [Test an authorization code exchange with S256 PKCE](add-sign-in.md#test-authorization-code-flow-with-pkce-in-ruby)
-using an in-memory issuer and a server-side client.
+using an in-memory issuer and a server-side client. In Rails,
+[test the authorization endpoint](rails.md#test-the-oauth-authorization-endpoint-in-rails)
+with both a refusal and an approval.
 
 Register exact callbacks. Authenticate the user, bind the pending request
 to the initiating browser and require consent before returning a login
