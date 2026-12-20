@@ -369,6 +369,25 @@ public final class Hello {
 }
 ```
 
+## Check an MCP access token in Java
+
+For a remote MCP endpoint, use `JwksTokenReader` to verify a JWT access
+token and `ResourceServer` to require the scope for that request.
+Configure the reader with the trusted issuer and the complete resource
+URL. A token for `https://notes.example.com` alone must fail at
+`https://notes.example.com/mcp`.
+
+Your application publishes [protected resource metadata](https://www.rfc-editor.org/rfc/rfc9728.html#section-3.1)
+and adds its URL to the Bearer challenge. The metadata document's
+`resource` must be the same URL the client called. [Run the Java HTTP check](testing.md#test-an-mcp-endpoint-with-oauth-in-java)
+to see what a client receives before sign-in and why an authenticated
+user can still be refused.
+
+Pass the verified identity to your MCP implementation. Check that user’s
+permission for each tool and team before dispatch. Use the
+[MCP discovery guide](https://www.udibo.com/docs/identity/mcp-oauth-discovery#check-the-challenge-and-metadata-without-credentials)
+for a separate client-side check.
+
 ## Test it
 
 Build the server over a `TokenReader` of your own in tests, so no issuer is
