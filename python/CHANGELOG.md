@@ -25,6 +25,9 @@ On 2026-12-18 the guides added runnable checks for a Django REST Framework
 view, a FastAPI route with a scope requirement and a Flask API after
 token revocation. Django REST Framework is a development dependency.
 
+On 2026-12-19 the hosting guide linked to an in-memory check for the
+token endpoint advertised by discovery.
+
 On 2026-12-18 the testing guide added an in-process worker example
 using Requests. Requests is a development dependency. The FastAPI
 guide now checks how the token endpoint handles a JSON body and a
