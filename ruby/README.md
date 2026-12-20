@@ -11,6 +11,11 @@ own application. Ruby 3.4 and later are supported. Install with
 3. [Host an authorization server](docs/guides/host-an-authorization-server.md)
    with application-owned users, clients and atomic token storage.
 
+The core gem uses the [MIT license](https://github.com/udibo/oauth2/blob/7804a8e401a4c2cb6621a46b3283dd5c598e91f8/ruby/udibo-oauth2/LICENSE).
+Review the [0.2.0 release from December 19, 2026](https://github.com/udibo/oauth2/commit/7804a8e401a4c2cb6621a46b3283dd5c598e91f8)
+and [test a worker’s token request](docs/guides/host-an-authorization-server.md#test-a-client-credentials-grant-in-ruby)
+with the versions in your bundle.
+
 From this directory run `bundle install`, then `bundle exec ruby examples/test.rb`
 for the three application flows. The [quickstart](docs/quickstart.md)
 runs offline. See the [guide index](docs/index.md), [Rails example](examples/app-with-own-auth/README.md),
