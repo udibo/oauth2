@@ -154,9 +154,12 @@ Run the [Vitest storage contracts](https://www.udibo.com/docs/oauth2/typescript/
 against an isolated database. The token suite calls `revoke` eight times
 concurrently for one refresh token. Exactly one call should return `true`.
 
+## Choose an integration
+
 | What you need | How to add it |
 | --- | --- |
 | An Express token endpoint | [Mount the handler before body parsers](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/express.md) |
+| A Node.js OAuth2 client | [Call an API from a JavaScript worker](https://www.udibo.com/docs/oauth2/typescript/quickstart#call-an-api-from-a-nodejs-worker) or [test a simulated PKCE callback](https://www.udibo.com/docs/oauth2/typescript/guides/use-udibo#test-server-side-pkce-in-typescript) |
 | A Passport.js OAuth2 client in Express | [Test callback state and PKCE](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/passport.md) |
 | An app with sign-in, consent and its own issuer | [Run the Hono example](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth) |
 | A TypeScript OpenID Connect provider | [Configure signing keys, discovery, JWKS and UserInfo](https://www.udibo.com/docs/oauth2/typescript/guides/host-an-authorization-server#turning-on-oidc-issuance) |
@@ -684,22 +687,26 @@ configure and verify that behavior for your application if you need it.
 
 ## Test server-side PKCE in TypeScript
 
+This Node.js example runs in plain JavaScript and TypeScript.
 `DirectClient` from `@udibo/oauth2/client` supports the authorization
 code flow with [S256 PKCE](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2)
 on a Node.js server. Its `login` method stores a verifier and sends a
 challenge in the browser URL. `handleAuthorizationCallback` takes the
 pending record once and exchanges the code with the verifier.
 
-Test the client before setting up a browser session. The
+### Run the Node.js client with PKCE
+
+This test runs locally without a hosted account. The
 [fake tenant](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md#an-app-built-on-a-udibo-identity-tenant) handles
 discovery and both redirects in memory. This example registers a public
 client to isolate the PKCE check. A confidential backend also authenticates
 the client.
 
-With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.125.0`.
-Save the following as `pkce.mts` and run `node pkce.mts`.
+With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.126.0`.
+For JavaScript, save the program as `pkce.mjs` and run `node pkce.mjs`.
+For TypeScript, save the same program as `pkce.mts` and run `node pkce.mts`.
 
-```ts
+```js
 import assert from "node:assert/strict";
 import {
   DirectClient,
@@ -1164,6 +1171,11 @@ For an existing Hono app, use
 [host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md) and
 [add login](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md). They explain which interfaces your database
 must implement and how to connect your existing session and login pages.
+
+For an Express server, [test the OAuth2 token
+endpoint](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/express.md#test-the-express-token-endpoint).
+Register the token handler before `express.urlencoded()` so it can
+read the original form body.
 
 For a new React app, start with the
 [React Router template](https://github.com/udibo/oauth2/blob/main/typescript/templates/react-router/README.md). For an API without
@@ -1682,6 +1694,8 @@ supplies.
 
 To test the public metadata first, [check discovery and key rotation in
 Node.js](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#test-oidc-discovery-and-key-rotation-in-nodejs).
+If another issuer signs users in, [test a Node.js OAuth2 client
+with PKCE](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#test-server-side-pkce-in-typescript) locally.
 
 ## The seams: your entities, your storage
 
@@ -7474,6 +7488,12 @@ client/reader constructor or run the
 For an API, [choose how to validate access tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md).
 Then [test the audience and scope checks in Fastify](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/fastify.md) or
 [check expiry with a shared clock](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md#control-time).
+
+With JavaScript enabled, open the [JWT decoder](https://www.udibo.com/tools/jwt).
+Choose **Use example**, then **Decode and verify**. Compare the claims
+with the Fastify example. The signature matches the sample key and
+the scope includes `reports:read`, but `aud` is `reports`. The route
+requires `https://reports.example` and must reject the sample.
 
 | Helper                                                            | Purpose                                                               |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -14912,6 +14932,10 @@ semantic-release from Conventional Commits (see
   `{ "breaking": true, "release": "minor" }`, so a `feat!:` commit cuts a minor
   rather than a major, and a packaging test pins that mapping. Moving to 1.0 is
   a deliberate decision, not a side effect of a breaking commit.
+
+Upgrading from 0.104 or later? [Check which changes affect your
+application](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md). For 0.103 or earlier, start with
+[the cross-language upgrade guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md).
 
 ### From 1.0
 

@@ -59,6 +59,7 @@ it.each([
   {
     source: "docs/guides/use-udibo.md",
     heading: "Test server-side PKCE in TypeScript",
+    javascript: true,
     outputs: ["S256 exchange complete"],
   },
   {
