@@ -10,8 +10,8 @@ two paths share the BFF and resource server, so you can move between them.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.6", features = ["authorization"] }
-udibo-oauth2-axum = { version = "0.6", features = ["authorization"] }
+udibo-oauth2 = { version = "0.7", features = ["authorization"] }
+udibo-oauth2-axum = { version = "0.7", features = ["authorization"] }
 ```
 
 ## The pieces

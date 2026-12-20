@@ -12,8 +12,8 @@ there.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.6", features = ["resource", "reqwest"] }
-udibo-oauth2-axum = { version = "0.6", features = ["resource"] }
+udibo-oauth2 = { version = "0.7", features = ["resource", "reqwest"] }
+udibo-oauth2-axum = { version = "0.7", features = ["resource"] }
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
@@ -170,8 +170,8 @@ Run `cargo new api-trust` and put these dependencies in
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.6", features = ["resource"] }
-udibo-oauth2-testing = { version = "0.6", features = ["tenant"] }
+udibo-oauth2 = { version = "0.7", features = ["resource"] }
+udibo-oauth2-testing = { version = "0.7", features = ["tenant"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
