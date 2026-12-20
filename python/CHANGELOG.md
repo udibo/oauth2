@@ -24,6 +24,8 @@ session checks for applications that change OpenID Connect issuers.
 On 2026-12-18 the guides added runnable checks for a Django REST Framework
 view, a FastAPI route with a scope requirement and a Flask API after
 token revocation. Django REST Framework is a development dependency.
+On 2026-12-20 the Flask guide added a JWT access token check with
+separate issuers, two API audiences and a required scope.
 
 On 2026-12-18 the testing guide added an in-process worker example
 using Requests. Requests is a development dependency. The FastAPI
