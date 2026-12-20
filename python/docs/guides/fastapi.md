@@ -9,6 +9,8 @@ to find the token URL before it knows about your mount. A working
 Use this setup when your FastAPI app issues access tokens. If it only checks
 tokens another service issues, [protect the API](protect-an-api.md) or
 [try the permission example](#require-a-scope-and-a-permission-in-fastapi).
+If another provider signs users in, [test an OpenID Connect callback
+in FastAPI](#test-an-openid-connect-callback-in-fastapi).
 
 ## Check the route a client will take
 
@@ -175,6 +177,93 @@ issuer.
 For an app with people signing in, use the [full FastAPI example](../../examples/README.md).
 Before deployment, [build the server with your own stores](host-an-authorization-server.md),
 choose the grants you need and set the issuer from trusted configuration.
+
+## Test an OpenID Connect callback in FastAPI
+
+When another issuer signs people in, your FastAPI app acts as an OpenID
+Connect client. The backend for frontend (BFF) handles the redirect and
+keeps tokens on the server. The browser carries a session cookie.
+
+With the FastAPI packages above, save this as `signin.py` and run
+`python signin.py`. One HTTPX client keeps the cookies across the
+redirects. A test issuer approves the sign-in in memory. No browser,
+listener or external account is needed.
+
+```python
+import asyncio
+from secrets import token_urlsafe
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import FastAPI
+
+from udibo.oauth2.bff import Bff, MemoryAuthRequestStorageFactory, MemorySessionStore
+from udibo.oauth2.client import DirectClient
+from udibo.oauth2.http import Request
+from udibo.oauth2.testing import FakeTenantClient, FakeTenantUser, create_fake_tenant
+
+
+async def main() -> None:
+    site = FastAPI()
+
+    @site.get("/")
+    async def home() -> dict[str, str]:
+        return {"page": "home"}
+
+    origin = "https://app.example"
+    callback = origin + "/auth/callback"
+    tenant = await create_fake_tenant(issuer="https://login.example")
+    secret = token_urlsafe(32)
+    await tenant.add_client(FakeTenantClient(id="web", secret=secret, redirect_uris=(callback,)))
+    await tenant.add_user(FakeTenantUser(id="42", username="ada"))
+    tenant.sign_in_as("42")
+
+    async with DirectClient(
+        issuer=tenant.issuer,
+        client_id="web",
+        client_secret=secret,
+        redirect_uri=callback,
+        transport=tenant.transport,
+    ) as client:
+        bff = Bff(
+            client=client,
+            scope="openid",
+            session_store=MemorySessionStore(),
+            auth_request_storage=MemoryAuthRequestStorageFactory(),
+        )
+        transport = httpx.ASGITransport(app=bff.asgi(site))
+        async with httpx.AsyncClient(transport=transport, base_url=origin) as browser:
+            login = await browser.get("/auth/login")
+            assert login.status_code == 302
+            approval = await tenant.handle(Request(method="GET", url=login.headers["location"]))
+            location = approval.header("location")
+            assert location is not None
+            assert urlsplit(location)._replace(query="").geturl() == callback
+            result = await browser.get(location)
+            assert result.status_code == 302 and result.headers["location"] == "/"
+            page = await browser.get("/")
+            assert page.json() == {"page": "home"}
+            session = await browser.get("/auth/session", headers={"X-CSRF": "1"})
+            session.raise_for_status()
+            account = session.json()
+            assert account["isAuthenticated"] is True and account["user"]["sub"] == "42"
+            print(login.status_code, result.status_code, session.status_code)
+
+
+asyncio.run(main())
+```
+
+Expect `302 302 200` from the login, callback and session routes. Login
+redirects to the issuer. After approval, the callback redirects to the
+FastAPI home page. The session should identify the expected user. Anyone can
+open the home page in this test. [Protect private API routes](protect-an-api.md)
+separately.
+
+If the issuer redirects to a 404, check that you served the result of
+`bff.asgi(site)` and registered the exact callback URL. Keep the
+`X-CSRF` header on the session request. Before deploying, [configure
+the BFF for your app](add-sign-in.md#mount-the-bff) and check real
+cookie settings in a browser.
 
 ## Require a scope and a permission in FastAPI
 

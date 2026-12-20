@@ -190,6 +190,7 @@ out of test logs.
 | Browser return | Python receives the callback with the browser's pending state. | Check routing and cookie scope. Confirm that a different worker can retrieve the pending request. |
 | Token request | The server uses the same client and redirect URI, with the saved PKCE verifier. | Compare the request parameters with the registration. Start a new sign-in after a failed attempt. |
 | UserInfo | The GET succeeds and its subject matches the verified ID token. | Keep the user signed out on a mismatch. Check the issuer and which browser owns the session. |
+| BFF session | The browser that signed in sees its own user at `/auth/session`. A new browser sees a signed-out state. | [Compare the two Django clients](django.md#test-sign-in-through-django). On a 403, check the CSRF header. On a 200, inspect `isAuthenticated`. |
 
 Run the [PKCE example](add-sign-in.md#test-server-side-pkce-in-python)
 to check one sign-in and a UserInfo request. Then run the

@@ -269,22 +269,34 @@ check ownership in the route.
 
 ## Call it from the browser
 
-CSRF protection is on by default: a request that carries the session cookie
-must also carry the `x-csrf` header, which a page on another site cannot send
-without a CORS preflight. Sign-in is a form post, so it needs no header.
+On the same origin, read the session with a GET after the callback.
+A request to `/auth/session` that carries a session cookie must include
+the BFF's CSRF header by default. A cross-origin page needs a CORS
+preflight to send the custom header. The sign-in form needs no such
+header.
 
 ```html
 <form action="/auth/login" method="post"><button>Sign in</button></form>
-<script>
-  const csrf = { "x-csrf": "1" };
-  const session = await (await fetch("/auth/session", { headers: csrf })).json();
-  const messages = await fetch("/api/messages", { headers: csrf });
-  await fetch("/auth/logout", { method: "POST", headers: csrf });
+<output id="session">Checking sign-in…</output>
+<script type="module">
+  const status = document.getElementById("session");
+  try {
+    const response = await fetch("/auth/session", { headers: { "X-CSRF": "1" } });
+    if (!response.ok) throw new Error("Session check failed");
+    const { isAuthenticated } = await response.json();
+    if (typeof isAuthenticated !== "boolean") throw new Error("Invalid session");
+    status.textContent = isAuthenticated ? "Signed in" : "Signed out";
+  } catch {
+    status.textContent = "Could not check sign-in";
+  }
 </script>
 ```
 
-`/auth/session` answers `{ "isAuthenticated": false, "user": null }` when
-signed out, and the user's claims and session expiry when signed in.
+A signed-out visitor gets `{ "isAuthenticated": false, "user": null }`.
+A failed request leaves the session state unknown. Use the same header
+when you call a route protected by the BFF and when the user chooses to
+[sign out](#sign-out). Check authorization on the server for every
+protected operation.
 
 ## When the API is a separate service
 
