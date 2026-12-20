@@ -20,6 +20,8 @@ These fields apply to builds after 0.3.0.
 
 On 2026-12-19 the provider adoption guide added account mapping and
 session checks for applications that change OpenID Connect issuers.
+On 2026-12-20 the Udibo guide clarified what to check when switching
+issuers and how to set the callback URL.
 
 On 2026-12-18 the guides added runnable checks for a Django REST Framework
 view, a FastAPI route with a scope requirement and a Flask API after
