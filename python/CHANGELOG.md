@@ -11,6 +11,9 @@ and an API permission check.
 On 2026-12-18 the Python guides added a two-provider sign-in exercise,
 a UserInfo check and a React callback routing checklist.
 
+On 2026-12-20 the FastAPI guide added an in-memory HTTP test of the
+MCP resource metadata, token audience, scope and permission.
+
 On 2026-12-19 the social sign-in guide clarified how the server signs
 the client secret for Sign in with Apple and when to save a user's name.
 
