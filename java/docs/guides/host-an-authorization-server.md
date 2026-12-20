@@ -297,6 +297,9 @@ Expect `Read granted. Write refused.` The first call checks the scope
 in the response. The second must fail with `invalid_scope`. A missing
 credential or an unreachable endpoint would fail the test.
 
+When evaluating an upgrade, [check the Java release](../stability.md#check-a-java-release)
+and rerun `gradle checkService` with the new BOM. Check both outcomes again.
+
 For deployment, keep the worker credential in secret storage and
 [check the token and scope on each API route](protect-an-api.md).
 To test the HTTP route itself, [send a request to a Spring Boot
