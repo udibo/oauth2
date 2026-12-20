@@ -4,6 +4,12 @@ Register the callback URL with the provider. Bind the transient record
 to the initiating session and keep it out of the browser. This example
 constructs a GitHub authorization request without contacting the provider.
 
+With Ruby 3.4 or later and Bundler, run `bundle init` in an empty
+directory, then `bundle add udibo-oauth2-identity --version "~> 0.2.0"`.
+Save the first example as `provider.rb` and run
+`bundle exec ruby provider.rb`. It exits silently after checking the
+GitHub redirect host and the type of the saved sign-in state.
+
 ```ruby
 require "udibo/oauth2/identity"
 
