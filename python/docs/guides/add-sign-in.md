@@ -144,6 +144,10 @@ the client checks that the returned subject matches it. To call your
 own notes API, request its scopes and use the
 [separate service example](#when-the-api-is-a-separate-service).
 
+If you also use Requests, [compare the user and worker GETs](testing.md#can-i-establish-an-oauth-session-with-python-requests).
+The sign-in here does not set an authorization header on a separate
+`requests.Session`.
+
 Give each browser its own pending requests. This test uses memory for a
 single process. A real app needs a refresh token store that survives
 restarts, even when sign-in and the next request reach different workers.
