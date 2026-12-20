@@ -4,9 +4,10 @@
 application. Choose who hosts sign-in first; that determines which parts of the
 package you need.
 
-To try the TypeScript OAuth 2.0 client,
+To try the OAuth 2.0 client in JavaScript or TypeScript,
 [install the npm package and sign in to a local Hono app](https://www.udibo.com/docs/oauth2/typescript/quickstart#start-from-npm-no-account).
 The app uses `DirectClient` to discover the local issuer's endpoints.
+For a service without a browser, [call an API from a Node.js worker](quickstart.md#call-an-api-from-a-nodejs-worker).
 
 ## Use Udibo's identity service
 

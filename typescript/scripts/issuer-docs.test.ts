@@ -4,17 +4,18 @@ import { dirname, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { extractJsDocExamples, extractMarkdownSnippets } from "./doc-check.ts";
 
-function checkProgram(cwd: string, code: string, output: string): void {
-  const result = spawnSync(
-    process.execPath,
-    ["--input-type=module-typescript"],
-    {
-      cwd,
-      input: code,
-      encoding: "utf8",
-      timeout: 20_000,
-    },
-  );
+function checkProgram(
+  cwd: string,
+  code: string,
+  output: string,
+  inputType: "module" | "module-typescript" = "module-typescript",
+): void {
+  const result = spawnSync(process.execPath, [`--input-type=${inputType}`], {
+    cwd,
+    input: code,
+    encoding: "utf8",
+    timeout: 20_000,
+  });
   expect(result.error).toBeUndefined();
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout.trim()).toBe(output);
@@ -92,6 +93,7 @@ it.each([
   {
     source: "docs/quickstart.md",
     heading: "Call an API from a Node.js worker",
+    javascript: true,
     outputs: ["403 200"],
   },
   {
@@ -133,19 +135,28 @@ it.each([
     heading: "Test Hono JWT scopes and permissions",
     outputs: ["403 403 200"],
   },
-])("runs the examples in $source", ({ source, heading, outputs }) => {
-  const path = resolve(import.meta.dirname, "..", source);
-  const markdown = readFileSync(path, "utf8");
-  // Other sections of these guides require application configuration.
-  const section = heading
-    ? (markdown.split(`## ${heading}\n`)[1]?.split("\n## ")[0] ?? "")
-    : markdown;
-  const { snippets } = extractMarkdownSnippets(source, section);
-  expect(snippets).toHaveLength(outputs.length);
-  for (const [index, snippet] of snippets.entries()) {
-    checkProgram(dirname(path), snippet.code, outputs[index]!);
-  }
-});
+])(
+  "runs the examples in $source",
+  ({ source, heading, outputs, javascript }) => {
+    const path = resolve(import.meta.dirname, "..", source);
+    const markdown = readFileSync(path, "utf8");
+    // Other sections of these guides require application configuration.
+    const section = heading
+      ? (markdown.split(`## ${heading}\n`)[1]?.split("\n## ")[0] ?? "")
+      : markdown;
+    const { snippets } = extractMarkdownSnippets(source, section);
+    expect(snippets).toHaveLength(outputs.length);
+    for (const [index, snippet] of snippets.entries()) {
+      if (javascript) expect(snippet.lang).toBe("js");
+      checkProgram(
+        dirname(path),
+        snippet.code,
+        outputs[index]!,
+        snippet.lang === "js" ? "module" : "module-typescript",
+      );
+    }
+  },
+);
 
 // Imports relative to an example app need that app's TypeScript project.
 it.each([

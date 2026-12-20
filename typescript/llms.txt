@@ -1,6 +1,6 @@
 # @udibo/oauth2
 
-> OAuth2/OIDC integration tools for TypeScript applications. Two paths:
+> OAuth2/OIDC integration tools for JavaScript and TypeScript applications. Two paths:
 > connect an app to Udibo's managed identity service, or host authorization
 > for the app's own users and API. The managed service requires a Udibo account;
 > https://www.udibo.com/ describes how to get one. Do not assume immediate
@@ -58,7 +58,7 @@
 - [README](README.md): package overview, runtime boundaries, and entrypoints
 - [Documentation index](docs/index.md): choose managed or app-hosted integration
 - [Use Udibo](docs/guides/use-udibo.md): hosted-service configuration values, BFF wiring, server-side PKCE test, troubleshooting
-- [Quickstart](docs/quickstart.md): run and inspect a complete local application
+- [Quickstart](docs/quickstart.md): run a Node.js worker and test OIDC login in plain JavaScript or TypeScript
 - [Express authorization server](docs/guides/express.md): test a token endpoint alongside an application body parser
 - [Passport.js OAuth2 callback](docs/guides/passport.md): test state and PKCE in an Express client with a local issuer
 - [NestJS OAuth2 server](docs/guides/nestjs.md): test provider discovery, JWKS and machine tokens with a global prefix

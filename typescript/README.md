@@ -2,11 +2,15 @@
 
 [![npm version](https://img.shields.io/npm/v/@udibo/oauth2)](https://www.npmjs.com/package/@udibo/oauth2) [![JSR version](https://jsr.io/badges/@udibo/oauth2)](https://jsr.io/@udibo/oauth2) [![CI](https://github.com/udibo/oauth2/actions/workflows/ci-cd.yml/badge.svg?branch=main)](https://github.com/udibo/oauth2/actions/workflows/ci-cd.yml?query=branch%3Amain) [![Coverage](https://codecov.io/gh/udibo/oauth2/branch/main/graph/badge.svg)](https://codecov.io/gh/udibo/oauth2) [![License: MIT](https://img.shields.io/npm/l/@udibo/oauth2)](https://github.com/udibo/oauth2/blob/main/typescript/LICENSE) [![npm downloads](https://img.shields.io/npm/dw/@udibo/oauth2)](https://www.npmjs.com/package/@udibo/oauth2) [![Node.js version](https://img.shields.io/node/v/@udibo/oauth2)](https://www.npmjs.com/package/@udibo/oauth2)
 
-OAuth2 and OpenID Connect tools for TypeScript applications: clients,
-authorization and resource servers, Hono middleware, React bindings, and
-optional login flows over your own database. It runs standalone in your own app:
-host an authorization server, protect an API, or sign users in through an
-OAuth2 or OpenID Connect issuer.
+Add OAuth 2.0 and OpenID Connect to JavaScript and TypeScript applications.
+Use `@udibo/oauth2` to sign users in, call or protect an API, or host an
+authorization server. The package includes Hono middleware, React bindings
+and optional login flows over your own database.
+
+On Node.js, run `npm install @udibo/oauth2` and
+[save the JavaScript worker example as `worker.mjs`](https://www.udibo.com/docs/oauth2/typescript/quickstart#call-an-api-from-a-nodejs-worker).
+Run `node worker.mjs` to call an API in memory. The example needs no
+TypeScript compiler or external account.
 
 The package also connects your app to Udibo's managed identity service, which
 requires a Udibo account; see [udibo.com](https://www.udibo.com/) for how to get
