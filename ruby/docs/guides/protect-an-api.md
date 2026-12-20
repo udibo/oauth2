@@ -5,6 +5,9 @@ Its reader must return a token trusted for this resource or nil. If the
 reader validates signed tokens, pin the issuer, audience, algorithm and
 trusted key source. If it reads opaque credentials, look them up by digest.
 
+To see when the API returns `401`, `403` or `200`,
+[run the Ruby quickstart](../quickstart.md) before adding Rack.
+
 ## A Rack boundary
 
 Pass the fixed public origin from deployment configuration. The adapter
