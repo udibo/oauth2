@@ -34,6 +34,11 @@ Capture one code in memory to exercise a round trip. In your application
 deliver the message to the address in the message and read the submitted
 code from the confirmation form.
 
+Use 64-bit PHP 8.4. In an empty directory, run
+`composer require udibo/oauth2:^0.2`. Save the code as `mail.php`
+and run `php -d zend.assertions=1 mail.php`. It exits silently when the
+captured code signs in the user who requested it.
+
 ```php
 <?php
 use Udibo\OAuth2\Identity\{CodeDeliveryMessage, IdentityOtpOptions};
@@ -43,6 +48,8 @@ use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore};
 use Udibo\OAuth2\Testing\ManualClock;
 use Udibo\OAuth2\Identity\{DefaultAccountLockout, DefaultRateLimiter, IdentityService};
 use Udibo\OAuth2\Store\{MemoryLockoutStore, MemoryRateLimitStore};
+
+require_once 'vendor/autoload.php';
 
 $clock = new ManualClock(new DateTimeImmutable());
 $users = new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock));
