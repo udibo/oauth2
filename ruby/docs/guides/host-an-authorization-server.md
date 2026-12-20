@@ -55,7 +55,7 @@ client credentials grant. The issuer supports only `notes:read`. The
 worker asks for write access first, then retries with read access.
 
 With Ruby 3.4 or later, run `bundle init` in an empty directory and
-`bundle add udibo-oauth2-testing --version "~> 0.1.0"`. Save this file as
+`bundle add udibo-oauth2-testing --version "~> 0.2.0"`. Save this file as
 `worker.rb` and run `bundle exec ruby worker.rb`.
 
 ```ruby

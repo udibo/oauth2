@@ -11,7 +11,7 @@ look up the public key set URL. This example uses the testing gem's
 in-memory server and a key that lasts for one run.
 
 In a new directory with Ruby 3.4 or later, run `bundle init` and
-`bundle add udibo-oauth2-testing --version "~> 0.1.0"`. Save the code
+`bundle add udibo-oauth2-testing --version "~> 0.2.0"`. Save the code
 as `issuer.rb` and run `bundle exec ruby issuer.rb`.
 
 ```ruby

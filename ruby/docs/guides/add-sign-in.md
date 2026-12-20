@@ -121,7 +121,7 @@ signed in and approved the request. The approval callback is for
 this local test only.
 
 In an empty directory with Ruby 3.4 or later, run `bundle init` and
-`bundle add udibo-oauth2-testing --version "~> 0.1.0"`.
+`bundle add udibo-oauth2-testing --version "~> 0.2.0"`.
 Save this as `pkce.rb` and run `bundle exec ruby pkce.rb`.
 
 ```ruby

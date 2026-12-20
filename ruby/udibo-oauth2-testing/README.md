@@ -7,7 +7,7 @@ Ruby 3.4 or later is required. Keep all Udibo OAuth2 gems on the same version.
 ## Test a one-minute expiry without sleeping
 
 In a new directory, run `bundle init` and
-`bundle add udibo-oauth2-testing --version "~> 0.1.0"`.
+`bundle add udibo-oauth2-testing --version "~> 0.2.0"`.
 Save this as `expiry.rb` and run `bundle exec ruby expiry.rb`.
 
 ```ruby
