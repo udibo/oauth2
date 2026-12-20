@@ -67,6 +67,10 @@ someone acts as a user.
 A consent step is a second coroutine, `handle_consent`. Leave it out for your
 own first-party clients; add it before third-party clients can ask for access.
 
+In Django, [mount the authorization endpoint](django.md#implement-an-oauth-authorization-endpoint-in-django)
+with `endpoint_view` and pass your sign-in callback. Check that the URL in
+issuer metadata reaches the same view.
+
 ## Build and mount the server
 
 Turn on the grants you use and serve the app. `asgi_app` serves `/authorize`,
