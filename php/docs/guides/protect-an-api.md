@@ -111,6 +111,147 @@ Use a real clock and an HTTPS transport with a deadline in production.
 Keep the key URL in trusted issuer configuration. The path
 `/api/oauth2/jwks` belongs to this test fixture.
 
+## Check an MCP route with OAuth in PHP
+
+Put `ResourceServer` in front of your HTTP handler for a remote MCP
+server. Set the expected audience to the full resource URL, including
+`/mcp`. Your application serves [protected resource metadata](https://www.rfc-editor.org/rfc/rfc9728)
+at `/.well-known/oauth-protected-resource/mcp` and adds that URL to the
+Bearer challenge.
+
+Use PHP 8.4 with `composer require udibo/oauth2:^0.2 nyholm/psr7`.
+Save this separate program as `mcp.php` beside `composer.json` and run
+`php -d zend.assertions=1 mcp.php`. The issuer and requests stay in
+memory. The test accepts only `POST` with `application/json` at `/mcp`
+and uses one application scope, `reports:read`.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Nyholm\Psr7\{Factory\Psr17Factory, Response, ServerRequest};
+use Psr\Http\Message\{ResponseInterface, ServerRequestInterface};
+use Psr\Http\Server\RequestHandlerInterface;
+use Udibo\OAuth2\{AccessTokenFormat, ClientRegistration, Scope};
+use Udibo\OAuth2\Client\ClientHttp;
+use Udibo\OAuth2\Resource\{AuthenticatedContext, JwksTokenReader, ResourceServer, TokenProjection};
+use Udibo\OAuth2\Testing\{FakeTenant, ManualClock};
+
+$origin = 'https://reports.example';
+$resource = $origin . '/mcp';
+$metadata = $origin . '/.well-known/oauth-protected-resource/mcp';
+$issuer = 'https://issuer.example';
+$scope = 'reports:read';
+
+// In-memory test issuer.
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+$tenant = new FakeTenant($issuer, $factory, $clock);
+$tenant->addUser('42', 'ada');
+foreach (['app' => $resource, 'site' => $origin] as $id => $audience) {
+    $client = new ClientRegistration($id, accessTokenFormat: AccessTokenFormat::Jwt);
+    $tenant->addClient($client, audience: $audience);
+}
+
+$reader = new JwksTokenReader(
+    new ClientHttp($tenant, $factory, $factory),
+    $clock, $issuer, $resource, $issuer . '/api/oauth2/jwks',
+    TokenProjection::standard(), ['ES256'],
+);
+$guard = new ResourceServer(
+    $reader, $clock, $factory, $factory, requiredScope: new Scope($scope),
+);
+$next = new class implements RequestHandlerInterface {
+    public array $calls = [];
+
+    public function handle(#[\SensitiveParameter] ServerRequestInterface $request): ResponseInterface
+    {
+        $context = $request->getAttribute(AuthenticatedContext::class);
+        $this->calls[] = $context->token->client->registration()->id;
+        return new Response(204);
+    }
+};
+$route = static function (ServerRequestInterface $request) use (
+    $resource, $metadata, $issuer, $scope, $guard, $next,
+): ResponseInterface {
+    $method = $request->getMethod();
+    $uri = (string) $request->getUri();
+    if ($method === 'GET' && $uri === $metadata) {
+        return new Response(200, ['Content-Type' => 'application/json'], json_encode([
+            'resource' => $resource, 'authorization_servers' => [$issuer],
+            'scopes_supported' => [$scope], 'bearer_methods_supported' => ['header'],
+        ], JSON_THROW_ON_ERROR));
+    }
+    if ($method !== 'POST' || $uri !== $resource) {
+        return new Response(404);
+    }
+    if ($request->getHeaderLine('Content-Type') !== 'application/json') {
+        return new Response(415);
+    }
+    $response = $guard->process($request, $next);
+    $status = $response->getStatusCode();
+    if ($status !== 401 && $status !== 403) {
+        return $response;
+    }
+    $fields = $response->getHeader('WWW-Authenticate');
+    if (count($fields) !== 1 || !str_starts_with($fields[0], 'Bearer ')) {
+        return $response;
+    }
+    $challenge = $fields[0];
+    if (str_contains($challenge, 'resource_metadata=')) {
+        return $response;
+    }
+    $challenge .= ', resource_metadata="' . $metadata . '"';
+    if ($status === 401 && !str_contains($challenge, 'scope=')) {
+        $challenge .= ', scope="' . $scope . '"';
+    }
+    return $response->withHeader('WWW-Authenticate', $challenge);
+};
+
+$post = new ServerRequest('POST', $resource, ['Content-Type' => 'application/json']);
+assert($route($post->withoutHeader('Content-Type'))->getStatusCode() === 415);
+$missing = $route($post);
+assert($missing->getStatusCode() === 401);
+$header = $missing->getHeaderLine('WWW-Authenticate');
+assert(str_starts_with($header, 'Bearer '));
+assert(str_contains($header, 'resource_metadata="' . $metadata . '"'));
+assert(str_contains($header, 'scope="reports:read"'));
+$info = $route(new ServerRequest('GET', $metadata));
+assert($info->getStatusCode() === 200);
+$doc = json_decode((string) $info->getBody(), true, flags: JSON_THROW_ON_ERROR);
+assert($doc['resource'] === $resource && $doc['authorization_servers'] === [$issuer]);
+assert($doc['scopes_supported'] === [$scope] && $doc['bearer_methods_supported'] === ['header']);
+
+$call = static function (string $client, string $grant) use ($tenant, $route, $post) {
+    $token = $tenant->issueAccessToken($client, '42', scope: new Scope($grant));
+    return $route($post->withHeader('Authorization', 'Bearer ' . $token->expose()));
+};
+$other = $call('site', $scope);
+assert($other->getStatusCode() === 401);
+assert(str_contains($other->getHeaderLine('WWW-Authenticate'), 'invalid_token'));
+$denied = $call('app', 'reports:write');
+assert($denied->getStatusCode() === 403);
+$challenge = $denied->getHeaderLine('WWW-Authenticate');
+assert(str_contains($challenge, 'insufficient_scope') && str_contains($challenge, 'scope="reports:read"'));
+$ok = $call('app', $scope);
+assert($ok->getStatusCode() === 204 && $next->calls === ['app']);
+$responses = [$missing, $info, $other, $denied, $ok];
+echo implode(' ', array_map(fn ($r) => $r->getStatusCode(), $responses)), PHP_EOL;
+```
+
+Expect `401 200 401 403 204`. The first request has no token. Its
+`401` points to the public metadata, which returns `200`. A token for
+`https://reports.example` lacks the `/mcp` audience and gets `401`.
+A token for the right audience with only `reports:write` gets `403`.
+Only the token with the full audience and `reports:read` reaches the
+test handler.
+
+The `204` stops at HTTP authorization. Connect your MCP implementation
+there. Check each tool and record against the verified caller before
+returning data. Protect every MCP method you expose and keep the token
+at this resource. For the client side, [check the challenge and metadata](https://www.udibo.com/docs/identity/mcp-oauth-discovery#check-the-challenge-and-metadata-without-credentials)
+before signing in.
+
 ## Require an organization and permissions
 
 After authentication, pass the context and conditions to

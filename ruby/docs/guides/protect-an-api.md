@@ -163,6 +163,108 @@ issuer. Give the reader the trusted issuer and API audience, and remove
 the example's transport to fetch the public keys over HTTPS. Keep a single
 reader for requests sharing the same trust settings.
 
+## Check an MCP route with OAuth in Ruby
+
+For a remote MCP server, pass `https://notes.example` as the Rack
+origin. Use `https://notes.example/mcp` as the token audience and the
+`resource` in [protected resource metadata](https://www.rfc-editor.org/rfc/rfc9728).
+The application publishes the metadata and points to it in the Bearer
+challenge. `Rack::Protection` checks the token and the scope before
+calling the app.
+
+Append this to [`notes.rb`](#test-jwt-access-tokens-through-rack) and
+run `bundle exec ruby notes.rb` again. It reuses the in-memory issuer,
+test client and public key transport. The test accepts only `POST`
+with `application/json` at `/mcp`. The worker needs `notes:read`.
+
+```ruby
+origin = "https://notes.example"
+resource = "#{origin}/mcp"
+metadata = "/.well-known/oauth-protected-resource/mcp"
+read_scope = "notes:read"
+reader = oauth::JwksTokenReader.new(
+  issuer: issuer, audience: resource, algorithms: ["ES256"],
+  jwks_uri: key_url, transport: transport,
+  get_client: ->(claims) { client if claims.fetch("client_id") == client.id }
+)
+
+calls = []
+endpoint = lambda do |env|
+  verified = env.fetch(oauth::Rack::Protection::TOKEN)
+  calls << verified.client.id
+  [204, {}, []]
+end
+api = oauth::ResourceServer.new(token_reader: reader)
+guard = oauth::Rack::Protection.new(endpoint, server: api, origin: origin, scope: read_scope)
+router = lambda do |env|
+  case [env.fetch("REQUEST_METHOD"), env.fetch("PATH_INFO")]
+  when ["GET", metadata]
+    doc = {
+      resource: resource, authorization_servers: [issuer],
+      scopes_supported: [read_scope], bearer_methods_supported: ["header"]
+    }
+    [200, {"content-type" => "application/json"}, [JSON.generate(doc)]]
+  when ["POST", "/mcp"]
+    next [415, {}, []] unless env["CONTENT_TYPE"] == "application/json"
+
+    status, headers, body = guard.call(env)
+    challenge = headers["www-authenticate"]
+    if [401, 403].include?(status) && challenge.is_a?(String) &&
+       challenge.start_with?("Bearer ") && !challenge.include?("resource_metadata=")
+      challenge += %(, resource_metadata="#{origin}#{metadata}")
+      challenge += %(, scope="#{read_scope}") if status == 401 && !challenge.include?("scope=")
+      headers = headers.merge("www-authenticate" => challenge)
+    end
+    [status, headers, body]
+  else
+    [404, {}, []]
+  end
+end
+
+http = Rack::MockRequest.new(router)
+raise unless http.post("/mcp", "CONTENT_TYPE" => "text/plain").status == 415
+json = { "CONTENT_TYPE" => "application/json" }
+missing = http.post("/mcp", json)
+raise unless missing.status == 401
+challenge = missing["www-authenticate"]
+raise unless challenge.start_with?("Bearer ") && challenge.include?(%(scope="#{read_scope}"))
+raise unless challenge.include?(%(resource_metadata="#{origin}#{metadata}"))
+
+info = http.get(metadata)
+doc = JSON.parse(info.body)
+raise unless info.status == 200 && doc.fetch("resource") == resource
+raise unless doc.fetch("authorization_servers") == [issuer]
+raise unless doc.fetch("scopes_supported") == [read_scope]
+raise unless doc.fetch("bearer_methods_supported") == ["header"]
+
+post_to_mcp = lambda do |audience, grant|
+  token = generator.generate_access_token(
+    client: client, resource: audience, scope: oauth::Scope.parse(grant)
+  )
+  http.post("/mcp", json.merge("HTTP_AUTHORIZATION" => "Bearer #{token.expose}"))
+end
+other = post_to_mcp.call(origin, read_scope)
+raise unless other.status == 401 && other["www-authenticate"].include?("invalid_token")
+denied = post_to_mcp.call(resource, "notes:write")
+raise unless denied.status == 403 && denied["www-authenticate"].include?("insufficient_scope")
+raise unless denied["www-authenticate"].include?(%(scope="#{read_scope}"))
+ok = post_to_mcp.call(resource, read_scope)
+raise unless ok.status == 204 && calls == ["worker"]
+puts [missing, info, other, denied, ok].map(&:status).join(" ")
+```
+
+The new line is `401 200 401 403 204`. An anonymous POST gets a
+`401` challenge. The metadata URL it advertises returns `200`.
+A token for the origin alone gets `401`. With the full audience,
+`notes:write` gets `403` and `notes:read` reaches the test handler once.
+
+The handler returns `204` before any MCP messages are processed. In a
+real service, pass the verified identity to your MCP implementation,
+authorize each tool and record, and protect any other MCP methods you
+expose. Keep the token at this resource. On the client side, [verify
+the advertised metadata](https://www.udibo.com/docs/identity/mcp-oauth-discovery#check-the-challenge-and-metadata-without-credentials)
+before requesting a token.
+
 ## Check roles within an organization
 
 Take the organization ID from the record the user wants to change.

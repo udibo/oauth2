@@ -92,6 +92,10 @@ and `signInAs` to choose who signs in. Send the browser request to the
 fixture and pass its Location header to `DirectClient::callback`. For API
 tests, `issueAccessToken` supplies a credential without a browser session.
 
+For a remote MCP server, [test the OAuth checks in PSR-15](protect-an-api.md#check-an-mcp-route-with-oauth-in-php).
+Compare a token for the origin alone with one for the full resource
+URL. Give both the same read scope to isolate the audience check.
+
 ### Run the tenant contract in PHPUnit
 
 Install PHPUnit 12 or 13. Mix `Udibo\OAuth2\Testing\Contract\TenantContract`
