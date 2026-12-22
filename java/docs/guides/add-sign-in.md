@@ -77,7 +77,7 @@ In an empty Java 21 project with Gradle 9, create an empty
 plugins { java }
 repositories { mavenCentral() }
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.2.0"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.3.0"))
   implementation("com.udibo:udibo-oauth2")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }
