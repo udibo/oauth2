@@ -37,6 +37,8 @@ Python server classes as code.
 On 2026-12-18 the PyPI metadata in the source tree gained links to the
 Python guides and quickstart and classifiers for FastAPI, Django and Flask.
 These fields apply to builds after 0.3.0.
+On 2026-12-20 the social sign-in guide added separate offline checks
+for Google, GitHub and a custom OpenID Connect provider.
 
 On 2026-12-19 the hosting and adoption guides linked the storage
 Protocols to their Python imports and grant requirements.
