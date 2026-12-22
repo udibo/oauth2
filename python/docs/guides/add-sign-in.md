@@ -76,7 +76,7 @@ A confidential backend also authenticates the client. Install the testing
 extra in a Python 3.11+ environment.
 
 ```sh
-python -m pip install "udibo-oauth2[testing]==0.3.0"
+python -m pip install "udibo-oauth2[testing]==0.4.0"
 ```
 
 Save this as `check_pkce.py` and run `python check_pkce.py`.

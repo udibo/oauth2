@@ -197,7 +197,7 @@ check a login callback or exchange a code for you.
   without a signed-in user.
 
 For the worker case, run
-`python -m pip install "udibo-oauth2[testing]==0.3.0" "requests>=2.34"`,
+`python -m pip install "udibo-oauth2[testing]==0.4.0" "requests>=2.34"`,
 save this as `reports.py` and run `python reports.py`. The issuer and
 API share an in-memory token store. Requests
 [prepares](https://requests.readthedocs.io/en/latest/user/advanced/#prepared-requests)

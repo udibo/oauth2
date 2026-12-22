@@ -91,7 +91,7 @@ Both providers run in memory. Each sign-in has its own client, temporary
 secret and stores.
 
 ```sh
-python -m pip install "udibo-oauth2[testing]==0.3.0"
+python -m pip install "udibo-oauth2[testing]==0.4.0"
 python providers.py
 ```
 
