@@ -25,6 +25,9 @@ previous public key while issued tokens remain valid.
 
 ## Mount a PHP OAuth2 server under a path
 
+If your issuer runs at the origin with no path prefix, start with
+[discovery at the issuer root](../../README.md#test-a-php-oauth2-server-in-20-lines).
+
 If your issuer is `https://issuer.example/accounts`, where should a
 client fetch OAuth metadata? [RFC 8414, Section 3.1](https://www.rfc-editor.org/rfc/rfc8414.html#section-3.1)
 puts the well-known path **before** `/accounts`. The token endpoint

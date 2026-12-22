@@ -12,6 +12,10 @@ two paths share the BFF and resource server, so you can move between them.
 pip install udibo-oauth2
 ```
 
+Before connecting your stores, [find the token endpoint in Python](../../README.md#try-a-python-oauth2-server-in-20-lines)
+with an in-memory issuer. Then check that your ASGI app serves the
+token URL its own metadata advertises.
+
 ## The pieces
 
 | Piece | What it does |

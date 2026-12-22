@@ -5,6 +5,9 @@ clients may access its API. Start with the grants you need. A code flow
 requires a login decision, registered redirects, a code store and atomic
 exchange support. Refresh rotation needs its own store operations.
 
+For OpenID Connect, [test discovery with a signing key](../../README.md#test-a-ruby-oauth2-server-in-20-lines)
+and check the public key set URL before mounting the issuer in Rails.
+
 ## Wire the services
 
 This example enables only client credentials. It uses the memory services
