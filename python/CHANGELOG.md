@@ -45,6 +45,8 @@ Protocols to their Python imports and grant requirements.
 
 On 2026-12-19 the provider adoption guide added account mapping and
 session checks for applications that change OpenID Connect issuers.
+On 2026-12-20 the Udibo guide clarified what to check when switching
+issuers and how to set the callback URL.
 
 On 2026-12-20 the quickstart distinguished its in-memory test
 transport from a deployed client and added issuer compatibility checks.
