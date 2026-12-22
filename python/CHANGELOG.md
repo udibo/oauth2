@@ -55,6 +55,8 @@ On 2026-12-18 the testing guide added an in-process worker example
 using Requests. Requests is a development dependency. The FastAPI
 guide now checks how the token endpoint handles a JSON body and a
 form with the same client credentials and scope.
+On 2026-12-20 the Requests guide distinguished a worker API call from a
+UserInfo request after a person signs in.
 
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.

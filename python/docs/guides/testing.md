@@ -186,19 +186,9 @@ and inspect the callback without following it.
 
 ## Python Requests example with OAuth 2.0 client credentials
 
-Use Requests to prepare an API call once you have an access token. A
-[`requests.Session`](https://requests.readthedocs.io/en/latest/user/advanced/#session-objects)
-can keep cookies between calls. It does not generate a PKCE challenge,
-check a login callback or exchange a code for you.
-
-- **A person signs in.** Open the authorization URL in their browser.
-  Let your [registered callback](add-sign-in.md#test-server-side-pkce-in-python)
-  finish the exchange. Following redirects with Requests alone can leave
-  your code reading the provider's HTML sign-in page.
-- **A worker acts on its own behalf.** Use
-  [client credentials](host-an-authorization-server.md#test-client-credentials-in-python)
-  on a trusted backend. The worker can fetch reports
-  without a signed-in user.
+On a trusted backend, a worker without a signed-in user can get an access
+token with [client credentials](host-an-authorization-server.md#test-client-credentials-in-python).
+If a person needs to sign in, [compare the user and worker requests](#can-i-establish-an-oauth-session-with-python-requests).
 
 For the worker case, run
 `python -m pip install "udibo-oauth2[testing]==0.4.0" "requests>=2.34"`,
@@ -293,6 +283,23 @@ In a deployed worker, restrict the credential to the trusted issuer
 and send each access token only to its intended API over HTTPS. Keep
 the header out of logs and session defaults. For a separate API, see
 [how to verify tokens](protect-an-api.md#check-jwt-access-tokens).
+
+### Can I establish an OAuth session with Python Requests?
+
+A [`requests.Session`](https://requests.readthedocs.io/en/latest/user/advanced/#session-objects)
+can keep cookies it receives. It starts without the user's browser cookies
+and does not manage PKCE or exchange a code. Following an authorization
+redirect with Requests can return an HTML sign-in page instead of JSON.
+
+Open the authorization URL in the person's browser and let your registered
+callback finish the exchange. [Run the PKCE check](add-sign-in.md#test-server-side-pkce-in-python)
+to see how the client sends its access token on a GET to
+the issuer's UserInfo endpoint. The test checks for subject `42`.
+Compare that with `reports.py` above. Its token identifies the worker,
+and the next GET prepared through the same session has no authorization
+header.
+
+For a separate API, request a token for that API and the scopes it requires.
 
 ## Test a server-side callback
 
