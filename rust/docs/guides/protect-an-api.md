@@ -373,6 +373,23 @@ where
 }
 ```
 
+## Check MCP access tokens in Rust with Axum
+
+Mount `Protect` on the remote MCP route and leave its resource metadata
+public. Configure `JwksTokenReader` with a trusted issuer and the full
+endpoint URL as the expected audience. A JWT for `https://notes.example.com`
+alone must fail at `https://notes.example.com/mcp`.
+
+Your application publishes the [resource metadata](https://www.rfc-editor.org/rfc/rfc9728.html#section-3.1)
+and adds its URL to the Bearer challenge. For `/mcp`, put the document
+at `/.well-known/oauth-protected-resource/mcp`. The `resource` field
+identifies the endpoint, including its path.
+
+[Run the Axum router in memory](testing.md#test-an-mcp-route-with-oauth-in-rust)
+to see which requests reach a protected handler. Use the verified caller
+to check permission for each tool and organization before you perform
+any work.
+
 ## Test it
 
 Build the server over a `TokenReader` of your own in tests, so no issuer is

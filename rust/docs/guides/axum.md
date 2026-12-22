@@ -11,6 +11,11 @@ If your app only needs to check tokens, [protect an API](protect-an-api.md).
 If it signs users in with an existing provider, [use a backend for
 frontend](add-sign-in.md).
 
+For a remote MCP endpoint, the resource server publishes its own
+metadata, separate from the issuer’s discovery document.
+[Check an MCP request in Axum](testing.md#test-an-mcp-route-with-oauth-in-rust)
+to see where each URL belongs.
+
 ## Keep discovery at the issuer root
 
 This example reserves `/oauth/token` for a service using client
