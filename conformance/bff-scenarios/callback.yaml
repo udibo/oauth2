@@ -215,3 +215,58 @@ scenarios:
         expect:
           sent_cookies: { __Host-oauth2_session: { $not: attacker-chosen } }
           json: { isAuthenticated: true }
+
+  - id: bff.callback.session-held-at-sign-in-ends
+    title: With a SameSite=Strict session cookie, which stays off the callback, signing in again ends the session the browser held when that sign-in started
+    configure: { cookie: { same_site: Strict } }
+    steps:
+      - *tokens
+      - *login
+      - browser: GET /auth/callback?code=c-1&state=${state}&iss=${issuer}
+        initiator: cross-site
+        capture: { first: jar.__Host-oauth2_session }
+      - *login
+      - browser: GET /auth/callback?code=c-2&state=${state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          sent_cookies: { __Host-oauth2_session: { $absent: true } }
+          jar: { __Host-oauth2_session: { $not: "${first}" } }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: true } }
+      - plant: { name: __Host-oauth2_session, value: "${first}", jar: earlier }
+      - browser: GET /auth/session
+        jar: earlier
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: false } }
+
+  - id: bff.callback.parallel-strict-sign-ins-leave-one-session
+    title: With a SameSite=Strict session cookie, of two sign-ins pending in one browser the later callback ends the session the earlier one opened
+    configure: { cookie: { same_site: Strict } }
+    steps:
+      - *tokens
+      - browser: GET /auth/login
+        capture: { first_state: location.query.state }
+      - browser: GET /auth/login
+        capture: { second_state: location.query.state }
+      - browser: GET /auth/callback?code=c-1&state=${first_state}&iss=${issuer}
+        initiator: cross-site
+        capture: { first: jar.__Host-oauth2_session }
+      - browser: GET /auth/callback?code=c-2&state=${second_state}&iss=${issuer}
+        initiator: cross-site
+        expect:
+          status: 302
+          sent_cookies: { __Host-oauth2_session: { $absent: true } }
+          jar: { __Host-oauth2_session: { $not: "${first}" } }
+      - browser: GET /auth/session
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: true } }
+      - plant: { name: __Host-oauth2_session, value: "${first}", jar: earlier }
+      - browser: GET /auth/session
+        jar: earlier
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { json: { isAuthenticated: false } }

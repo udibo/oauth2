@@ -61,6 +61,29 @@ class BrowserTest < Minitest::Test
     assert_equal [%w[x-test value]], bff.send(:filtered, request)
   end
 
+  def test_upstream_cors_headers_are_dropped
+    bff = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
+    reply = OAuth::Response.new(status: 200, headers: [%w[Access-Control-Allow-Origin https://other.example],
+                                                       %w[access-control-allow-credentials true], %w[x-up 1]])
+
+    assert_equal [%w[x-up 1]], bff.send(:filtered, reply)
+  end
+
+  def test_login_state_carries_a_recorded_session
+    bff = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
+                         same_site: "Strict")
+    session = OAuth::Secret.new("a.s~b/é")
+    key, recorded = bff.send(:login_state, bff.send(:with_recorded, "browser.s~key", session))
+
+    assert_equal "browser.s~key", key
+    assert_equal session.expose, recorded.expose
+    assert_equal ["browser", nil], bff.send(:login_state, "browser")
+    assert_equal ["browser.s~!", nil], bff.send(:login_state, "browser.s~!")
+    [OAuth::Crypto.base64url("x" * 513), OAuth::Crypto.base64url("\xff".b), ""].each do |ignored|
+      assert_equal ["browser", nil], bff.send(:login_state, "browser.s~#{ignored}")
+    end
+  end
+
   def test_cookie_header
     SharedInputs.vector("bff-cookie-header").fetch("cases").each do |row|
       value = Browser.cookie(row["cookie"], row["cookie_name"])

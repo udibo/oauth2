@@ -129,8 +129,16 @@ rules:
       after the upstream refuses the access token, as for any other.
     checked_by: [bff.id-token.refresh-another-subject, bff.id-token.retry-refresh-another-subject]
   - id: fresh-session-id
-    rule: A session cookie present before sign-in is replaced by a new one.
-    checked_by: [bff.callback.fixation]
+    rule: >-
+      A session cookie present before sign-in is replaced by a new one, and
+      the session it named ends. A SameSite=Strict session cookie stays off
+      the cross-site callback, so the BFF records at sign-in which session the
+      browser held, and after a callback which session it opened while other
+      sign-ins are pending, and ends that session when the next one opens.
+    checked_by:
+      - bff.callback.fixation
+      - bff.callback.session-held-at-sign-in-ends
+      - bff.callback.parallel-strict-sign-ins-leave-one-session
   - id: return-to-same-origin
     rule: >-
       return_to is honoured only as a path on the BFF's origin; anything
@@ -196,7 +204,11 @@ rules:
       back under the prefix, and refuses a path whose encoded slashes hide a dot segment.
       An upstream redirect is passed back unfollowed, its Location mapped the
       same way. The response varies on Cookie: the upstream's Vary fields are
-      kept and Cookie is added unless they already name it or are "*".
+      kept and Cookie is added unless they already name it or are "*". It is
+      marked private unless the upstream's Cache-Control has a bare private or
+      no-store, and loses public and s-maxage. The upstream's
+      Access-Control-* headers are dropped, so the BFF's origin alone decides
+      which other origins may read the proxy.
       Without a session it answers 401 and calls nothing.
     checked_by:
       - bff.proxy.forwards-bearer
@@ -210,6 +222,8 @@ rules:
       - bff.proxy.upstream-redirect-passes-through
       - bff.proxy.upstream-vary-gains-cookie
       - bff.proxy.upstream-vary-cookie-kept
+      - bff.proxy.response-kept-out-of-shared-caches
+      - bff.proxy.upstream-cors-headers-dropped
   - id: session-max-age
     rule: >-
       The session cookie's Max-Age is 14 days (1209600 seconds), and a
@@ -223,6 +237,9 @@ rules:
       requests. A refresh that fails for a temporary reason answers an error
       and leaves the session for the next request to refresh again; a
       refresh refused with invalid_grant answers 401 and ends the session.
+      An upstream 401 whose Bearer challenge carries error="invalid_token"
+      makes one refresh and one retry; the same text in another scheme's
+      challenge or inside a quoted value does not.
     checked_by:
       - bff.proxy.refreshes-near-expiry
       - bff.proxy.no-refresh-outside-skew
@@ -231,6 +248,8 @@ rules:
       - bff.proxy.single-refresh
       - bff.proxy.refresh-failure-retried
       - bff.proxy.refresh-invalid-grant
+      - bff.proxy.invalid-token-challenge-refreshes-once
+      - bff.proxy.no-refresh-on-unrelated-challenge
       - bff.cookie-store.refresh-rewrites-cookie
   - id: logout
     rule: >-

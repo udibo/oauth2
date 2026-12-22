@@ -17,7 +17,9 @@ module Udibo
                   account_selection_required request_not_supported request_uri_not_supported invalid_target].freeze
       HOP = %w[connection keep-alive proxy-authenticate proxy-authorization te trailer transfer-encoding upgrade
                host content-length cookie set-cookie authorization dpop x-csrf forwarded via].freeze
-      private_constant :CONFIG, :ROUTES, :Session, :ERRORS, :HOP
+      MAX_RECORDED_SESSION_ID_LENGTH = 512
+      RECORDED_SESSION = ".s~"
+      private_constant :CONFIG, :ROUTES, :Session, :ERRORS, :HOP, :MAX_RECORDED_SESSION_ID_LENGTH, :RECORDED_SESSION
 
       # Use a fixed public origin for callback URLs, cookie keys and logout checks.
       # @example
@@ -191,7 +193,7 @@ module Udibo
         reply = resource_server.protect(local, required_scope: required_scope, &)
         return reply unless session && @cookies
 
-        updated = cookie("session", save(session, id), @session_age)
+        updated = cookie("session", save(session), @session_age)
         Response.new(status: reply.status, headers: reply.headers + [updated], body: reply.body)
       rescue StandardError => e
         return signed_out if e.is_a?(Error) && e.upstream? && e.code == "invalid_grant"
@@ -214,7 +216,7 @@ module Udibo
         header = request.values("cookie").join("; ")
         id = Browser.cookie(header, cookie_name("session"))
         pending = Browser.cookie(header, cookie_name("login_state"))
-        return login(request, params, pending) if path == @paths.fetch(:login) && request.method == "GET"
+        return login(request, params, pending, id) if path == @paths.fetch(:login) && request.method == "GET"
         return callback(request, params, pending, id) if path == @paths.fetch(:callback) && request.method == "GET"
         return backchannel(request) if path == @paths.fetch(:backchannel) && @back && request.method == "POST"
 
@@ -302,7 +304,8 @@ module Udibo
         OAuth2.safe_return_to(params["return_to"], @default, max_length: @max_return_to_length)
       end
 
-      def login(request, params, key)
+      def login(request, params, value, id)
+        key, recorded = login_state(value)
         client = new_client
         url, state, record = client.begin_login(@scope, return_to(params))
         if (cookies = @cookies)
@@ -313,9 +316,32 @@ module Udibo
           pending = { created_at: Time.at(Rational(record.fetch("createdAt"), 1000)),
                       code_verifier: Secret.new(record.fetch("codeVerifier")),
                       return_to: record["returnTo"], max_age: record["maxAge"] }
+          replaced = recordable(id)
+          pending[:replaces_session] = replaced if replaced
           key = @pending.call(request).save(key && Secret.new(key), Secret.new(state), pending).expose
         end
-        redirect(url, [cookie("login_state", key.to_s, 600)])
+        redirect(url, [cookie("login_state", with_recorded(key.to_s, recorded), 600)])
+      end
+
+      def recordable(id)
+        return unless id&.valid_encoding? && id.size.between?(1, MAX_RECORDED_SESSION_ID_LENGTH)
+
+        Secret.new(id) unless Secret.placeholder?(id)
+      end
+
+      # The browser keeps a Strict session cookie off the cross-site callback. While other sign-ins are
+      # pending, the login-state cookie names the session the last callback opened, for the next to replace.
+      def login_state(value)
+        key, mark, encoded = value.to_s.rpartition(RECORDED_SESSION)
+        return [value, nil] if mark.empty?
+
+        [key, recordable(Crypto.decode(encoded).force_encoding("UTF-8"))]
+      rescue ArgumentError
+        [value, nil]
+      end
+
+      def with_recorded(key, session)
+        session ? "#{key}#{RECORDED_SESSION}#{Crypto.base64url(session.expose)}" : key
       end
 
       def consume(request, key, state)
@@ -335,7 +361,8 @@ module Udibo
         pending, remaining = result
         row = { "createdAt" => (pending.fetch(:created_at).to_r * 1000).to_i,
                 "codeVerifier" => pending.fetch(:code_verifier).expose,
-                "returnTo" => pending[:return_to], "maxAge" => pending[:max_age] }
+                "returnTo" => pending[:return_to], "maxAge" => pending[:max_age],
+                "replacesSession" => pending[:replaces_session] }
         [row, remaining ? key : ""]
       end
 
@@ -349,7 +376,8 @@ module Udibo
         HttpBoundary.json({ "error" => outcome.code }, status: outcome.code == "server_error" ? 500 : 400)
       end
 
-      def complete_callback(request, params, key, old_id)
+      def complete_callback(request, params, value, old_id)
+        key, recorded = login_state(value)
         state = params["state"]
         record, remaining = consume(request, key, state)
         return Error.upstream(code: "invalid_request") unless record && remaining
@@ -373,9 +401,11 @@ module Udibo
         end
         user = @resolver ? @resolver.call(claims) : claims
         session = Session.new(client, user, claims["sub"], claims["sid"], @clock.now)
-        id = save(session, old_id)
+        id = replace([old_id, record["replacesSession"]&.expose, recorded&.expose], session)
+        opened = recordable(id) if @site == "Strict" && !@cookies && !remaining.empty?
         redirect(@origin + OAuth2.safe_return_to(record["returnTo"], @default, max_length: @max_return_to_length),
-                 [cookie("login_state", remaining, remaining.empty? ? 0 : 600), cookie("session", id, @session_age)])
+                 [cookie("login_state", with_recorded(remaining, opened), remaining.empty? ? 0 : 600),
+                  cookie("session", id, @session_age)])
       rescue Error => e
         code = e.upstream? && %w[invalid_grant login_required].include?(e.code) ? e.code : "server_error"
         Error.upstream(code: code, cause: e)
@@ -383,12 +413,17 @@ module Udibo
         Error.upstream(code: "server_error", cause: e)
       end
 
-      def save(session, old_id)
+      def replace(ids, session)
+        replaced = ids.compact.reject(&:empty?).uniq
+        replaced.each { |old| @sessions.destroy(Secret.new(old)) } unless @cookies
+        save(session)
+      end
+
+      def save(session)
         row = session.client.snapshot.merge(created_at: session.created, user: session.user, sid: session.sid)
         cookies = @cookies
         return cookies.create(row).expose if cookies
 
-        @sessions.destroy(Secret.new(old_id)) if old_id && !old_id.empty?
         @sessions.create(row).expose
       end
 
@@ -463,8 +498,10 @@ module Udibo
 
       def filtered(message)
         names = message.values("connection").join(",").downcase.split(",").map(&:strip)
+        # The BFF's origin decides its own CORS policy, not an upstream that reflects an origin.
+        prefixes = message.is_a?(Request) ? ["x-forwarded-"] : %w[x-forwarded- access-control-]
         message.headers.reject do |name, _|
-          HOP.include?(name) || names.include?(name) || name.start_with?("x-forwarded-") ||
+          HOP.include?(name) || names.include?(name) || name.start_with?(*prefixes) ||
             (message.is_a?(Request) &&
              (name == @csrf_header || !@forward.include?(name) || %w[accept-encoding cookie2].include?(name)))
         end
@@ -513,7 +550,7 @@ module Udibo
             end
           end
         end
-        headers << cookie("session", save(session, id), @session_age) if @cookies
+        headers << cookie("session", save(session), @session_age) if @cookies
         Response.new(status: reply.status, headers: headers, body: reply.body)
       rescue Error => e
         raise unless e.upstream? && e.code == "invalid_grant"
