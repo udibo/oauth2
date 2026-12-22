@@ -11,6 +11,11 @@ On 2026-12-18 the Python quickstart gained a sign-in example that runs
 in one file. The Django and FastAPI guides now test a browser callback
 and an API permission check.
 
+On 2026-12-19 the Django guide started checking the advertised token
+URL and a second browser's session. The FastAPI guide now tests an
+OpenID Connect callback. The browser example reads the session
+without signing out.
+
 On 2026-12-18 the Python guides added a two-provider sign-in exercise,
 a UserInfo check and a React callback routing checklist.
 

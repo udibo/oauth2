@@ -160,8 +160,9 @@ Run a check in your framework before pointing another application at the server.
 
 - [FastAPI](fastapi.md) checks discovery at the issuer root and uses the
   advertised token endpoint on a mounted ASGI app.
-- [Django](django.md) serves one token view alongside a form that still
-  needs a CSRF token.
+- [Django](django.md#test-a-token-request-with-csrf-checks-enabled) reads
+  the token URL from OAuth metadata and tests it alongside a form
+  that still needs a CSRF token.
 - [Flask](flask.md) issues and revokes a token on the same blueprint.
 
 ## Test client credentials in Python
