@@ -43,13 +43,15 @@ trailing slash the provider includes matters to an API.
 
 ## An app that uses Spring Security's OAuth2 client, Nimbus or ScribeJava
 
-Replace the client with `DirectClient`, configured with the same issuer,
-client ID, secret and callback. It discovers the endpoints, sends PKCE and
-`state`, checks the `iss` in the callback, and refreshes tokens. A Spring
-Security `oauth2Login()` app keeps its `SecurityFilterChain` for everything
-else; the sign-in routes move to the [BFF](add-sign-in.md), which holds the
-tokens on the server so the browser only ever sees a session cookie. That can
-come after phase A.
+Before testing `DirectClient` with an existing registration, check the
+callback URL, client authentication method and PKCE requirements.
+If you also try the [servlet backend](add-sign-in.md), give `BffServlet`
+a distinct callback. Make sure only one handler receives each redirect.
+
+In a Spring application, check which `SecurityFilterChain` matches each
+login, callback and API route. If you declare a chain for browser
+sign-in, the resource server starter skips its default chain. Add the
+resource server to the chain that handles your API routes.
 
 Check these against the old code:
 
@@ -67,10 +69,10 @@ Check these against the old code:
 
 ## Keep the existing login while testing the API
 
-A Java app can keep its browser login while a separate Spring Boot API
-starts checking JWT access tokens. Start with the
-[local audience and scope test](protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot).
-Then compare that test with your issuer's access token profile.
+Use the [local Spring Boot test](protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot)
+to see when a client should receive a bearer challenge and when a
+browser should receive a login redirect. Repeat these checks for your
+own routes and issuer.
 
 1. Record which issuer signs access tokens, which audience identifies
    the API and which scope permits one read. Check the client ID and
@@ -79,11 +81,9 @@ Then compare that test with your issuer's access token profile.
    For opaque access tokens, use
    [introspection](protect-an-api.md#check-opaque-tokens-by-introspection).
    Keep the ID token at the client.
-3. Exercise the same 401, 403 and 200 cases against the deployed route.
-   If the API and UI share a Spring application, verify which security
-   chain handles each path. A redirect to the login form on an API call
-   indicates that the request did not get the expected bearer challenge.
-   Keep CSRF protection on routes that use browser cookies.
+3. Test the 401, 403 and 200 cases against the deployed API. Confirm that
+   browser pages still require sign-in and that actions using a session
+   cookie still require CSRF protection.
 
 If you later replace the login handler, check the
 [callback and UserInfo result](add-sign-in.md#test-server-side-pkce-in-java)

@@ -12,23 +12,26 @@ that speaks OAuth 2.0 and OpenID Connect.
 ## Which Spring Boot OAuth2 client do I need?
 
 Decide which component will own the browser redirect and callback.
-An app using [Spring Security OAuth2 Login](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/index.html)
-can keep that login flow. Its
-[OAuth2 client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/index.html)
-manages authorized clients for outbound calls. If you choose the Udibo
-BFF instead, route the sign-in requests to `BffServlet`. Register the
-callback with the issuer and make sure only one handler receives it.
+For [Spring Security OAuth2 Login](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/index.html),
+check which filter chain handles the login and callback. Check separately
+how the [OAuth2 client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/index.html)
+obtains access tokens for outbound calls.
+
+To try the servlet backend in this guide, give `BffServlet` a registered
+callback URL of its own. Check that the request reaches that servlet,
+the browser session belongs to the signed-in user and logout clears
+the session.
 
 Replacing a client in an existing app? First
 [record what the current provider expects](adopt-with-your-current-provider.md#before-you-change-code).
 Run the callback and API checks against that issuer before changing where
 users sign in.
 
-The Udibo Spring Boot starter configures API protection and can serve
-authorization endpoints. Browser sign-in in this guide uses the servlet
-adapter. A separate API should
-[check its own audience and scopes](protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot)
-even when the client has already checked the ID token.
+This guide uses the servlet adapter for browser sign-in. If you also
+serve a bearer API from the same Spring Boot app,
+[test the API and browser routes together](protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot).
+The API must check the access token's audience and scopes even after
+the client has verified the ID token.
 
 ## What you need
 
