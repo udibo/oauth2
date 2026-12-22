@@ -22,12 +22,15 @@ function jsdoc(source: string): ReturnType<typeof extractJsDocExamples> {
 }
 
 describe("extractMarkdownSnippets", () => {
-  it("returns ts and tsx blocks and skips other languages", () => {
+  it("returns js, ts and tsx blocks and skips other languages", () => {
     const { snippets } = extractMarkdownSnippets(
       "README.md",
       [
         "```ts",
         "const a = 1;",
+        "```",
+        "```js",
+        "const js = 2;",
         "```",
         "```sh",
         "deno task test",
@@ -37,7 +40,7 @@ describe("extractMarkdownSnippets", () => {
         "```",
       ].join("\n"),
     );
-    expect(snippets.map((s) => s.lang)).toEqual(["ts", "tsx"]);
+    expect(snippets.map((s) => s.lang)).toEqual(["ts", "js", "tsx"]);
     expect(snippets[0].origin).toEqual("markdown");
   });
 
@@ -474,6 +477,19 @@ describe("parseDiagnostics", () => {
     ]);
   });
 
+  it("keeps the filename for a failing JavaScript example", () => {
+    expect(
+      parseDiagnostics(
+        "scripts/doc-check/docs-quickstart-line75.js(2,4): error TS2304: Cannot find name 'app'.",
+      ),
+    ).toEqual([
+      {
+        file: "docs-quickstart-line75.js",
+        text: "TS2304: Cannot find name 'app'.",
+      },
+    ]);
+  });
+
   it("reports a diagnostic with no file as a failure the gate cannot excuse", () => {
     expect(parseDiagnostics("error TS5083: Cannot read file 'x'.")).toEqual([
       { file: null, text: "TS5083: Cannot read file 'x'." },
@@ -496,6 +512,13 @@ describe("snippetTsconfig", () => {
     expect(config.compilerOptions.paths).toEqual({
       "@udibo/oauth2/server": ["../../src/server/mod.ts"],
       "@udibo/oauth2/hono/bff": ["../../src/adapters/hono/bff/mod.ts"],
+    });
+  });
+
+  it("checks plain JavaScript alongside TypeScript", () => {
+    expect(config).toMatchObject({
+      compilerOptions: { allowJs: true, checkJs: true },
+      include: expect.arrayContaining(["*.js"]),
     });
   });
 
