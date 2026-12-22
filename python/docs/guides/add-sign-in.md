@@ -53,8 +53,9 @@ path to the BFF before the fallback that serves the React app.
    callback renders the React app, fix the route. Copying the code into
    a second API request loses the BFF's normal callback handling.
 3. After the BFF finishes sign-in, load the UI and read `/auth/session`
-   with `x-csrf`. Render the returned user. Keep the client secret and
-   tokens out of React state, URLs and web storage.
+   with `X-CSRF: 1`. Check `isAuthenticated` before rendering the user.
+   Keep the client secret and tokens out of React state, URLs and web
+   storage. For Django, [test two browsers](django.md#can-react-use-the-django-sign-in-session).
 
 For more than one provider, first
 [check the two registrations](adopt-with-your-current-provider.md#use-two-openid-connect-providers-in-python).
@@ -75,7 +76,7 @@ A confidential backend also authenticates the client. Install the testing
 extra in a Python 3.11+ environment.
 
 ```sh
-python -m pip install "udibo-oauth2[testing]==0.3.0"
+python -m pip install "udibo-oauth2[testing]==0.4.0"
 ```
 
 Save this as `check_pkce.py` and run `python check_pkce.py`.
@@ -144,11 +145,20 @@ the client checks that the returned subject matches it. To call your
 own notes API, request its scopes and use the
 [separate service example](#when-the-api-is-a-separate-service).
 
+If you also use Requests, [compare the user and worker GETs](testing.md#can-i-establish-an-oauth-session-with-python-requests).
+The sign-in here does not set an authorization header on a separate
+`requests.Session`.
+
 Give each browser its own pending requests. This test uses memory for a
 single process. A real app needs a refresh token store that survives
 restarts, even when sign-in and the next request reach different workers.
 
 ## Mount the BFF
+
+If Udibo handles sign-in, [register the backend as a confidential
+client](use-udibo.md#what-you-need). Set `redirect_uri` to the full URL
+of your app's `/auth/callback` route. The public client test above uses
+`/callback`.
 
 `Bff` takes a `DirectClient`, a session store and a store for pending
 sign-ins. `bff.asgi(app)` serves `/auth/login`, `/auth/callback`,
@@ -201,7 +211,8 @@ app = bff.asgi(site)  # serve this, e.g. `uvicorn main:app`
 ```
 
 Close the client at shutdown with `await client.aclose()`, for example in the
-FastAPI lifespan.
+FastAPI lifespan. To check the redirect and session cookie locally,
+[run the FastAPI callback test](fastapi.md#test-an-openid-connect-callback-in-fastapi).
 
 ## Protect your routes
 
@@ -255,22 +266,34 @@ other request.
 
 ## Call it from the browser
 
-CSRF protection is on by default: a request that carries the session cookie
-must also carry the `x-csrf` header, which a page on another site cannot send
-without a CORS preflight. Sign-in is a form post, so it needs no header.
+On the same origin, read the session with a GET after the callback.
+A request to `/auth/session` that carries a session cookie must include
+the BFF's CSRF header by default. A cross-origin page needs a CORS
+preflight to send the custom header. The sign-in form needs no such
+header.
 
 ```html
 <form action="/auth/login" method="post"><button>Sign in</button></form>
-<script>
-  const csrf = { "x-csrf": "1" };
-  const session = await (await fetch("/auth/session", { headers: csrf })).json();
-  const notes = await fetch("/api/notes", { headers: csrf });
-  await fetch("/auth/logout", { method: "POST", headers: csrf });
+<output id="session">Checking sign-in…</output>
+<script type="module">
+  const status = document.getElementById("session");
+  try {
+    const response = await fetch("/auth/session", { headers: { "X-CSRF": "1" } });
+    if (!response.ok) throw new Error("Session check failed");
+    const { isAuthenticated } = await response.json();
+    if (typeof isAuthenticated !== "boolean") throw new Error("Invalid session");
+    status.textContent = isAuthenticated ? "Signed in" : "Signed out";
+  } catch {
+    status.textContent = "Could not check sign-in";
+  }
 </script>
 ```
 
-`/auth/session` answers `{ "isAuthenticated": false, "user": null }` when
-signed out, and the user's claims and session expiry when signed in.
+A signed-out visitor gets `{ "isAuthenticated": false, "user": null }`.
+A failed request leaves the session state unknown. Use the same header
+when you call `/api/notes` and when the user chooses to
+[sign out](#sign-out). Check authorization on the server for every
+protected operation.
 
 ## When the API is a separate service
 

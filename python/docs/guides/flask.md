@@ -153,3 +153,117 @@ The blueprint prefix puts metadata under `/oauth2` too. The separate
 metadata view lets clients discover the issuer at the origin.
 See [the discovery check in FastAPI](fastapi.md) for the sequence a
 client follows.
+
+## Check JWT access tokens from a separate issuer in Flask
+
+When a separate issuer signs access tokens, your Flask API can check
+them without hosting the issuer or sharing its token store. Configure
+the issuer you trust and the audience that identifies your API.
+Pass the required scope as the second positional argument to
+`@protect`. Keep `@app.get` above it so Flask registers the guarded view.
+
+Use the [Flask installation](#exercise-the-blueprint-from-a-flask-test-client)
+above. Save this as `check_reports.py` and run `python check_reports.py`.
+Two test issuers sign JWTs in memory. The reader gets discovery metadata
+and signing keys from the trusted issuer through its test transport.
+The API and the fixtures share one event loop.
+
+```python
+from flask import Flask
+
+from udibo.oauth2 import Client, User
+from udibo.oauth2.flask import get_context, protect
+from udibo.oauth2.models import AccessTokenFormat
+from udibo.oauth2.server import (
+    JwksTokenReader,
+    JwtAccessTokenClaims,
+    ResourceServer,
+    ResourceServerServices,
+)
+from udibo.oauth2.sync import LoopRunner
+from udibo.oauth2.testing import (
+    FakeTenant,
+    FakeTenantClient,
+    FakeTenantTokenRequest,
+    FakeTenantUser,
+    create_fake_tenant,
+)
+
+
+def client_for(claims: JwtAccessTokenClaims) -> Client:
+    client_id = claims.get("client_id")
+    if not client_id:
+        raise ValueError("Expected a client ID")
+    return Client(id=client_id)
+
+
+audience = "https://reports.example"
+issuer = "https://login.example"
+runner = LoopRunner()
+
+
+async def fixture(origin: str) -> FakeTenant:
+    tenant = await create_fake_tenant(issuer=origin)
+    await tenant.add_user(FakeTenantUser(id="42", username="ada"))
+    for name, target in (("reports", audience), ("billing", "https://billing.example")):
+        await tenant.add_client(
+            FakeTenantClient(id=name, access_token_format=AccessTokenFormat.JWT, audience=target)
+        )
+    return tenant
+
+
+trusted = runner.run(fixture(issuer))
+other = runner.run(fixture("https://other.example"))
+reader = JwksTokenReader[Client, User](
+    issuer=issuer, audience=audience, get_client=client_for, transport=trusted.transport
+)
+api = ResourceServer(services=ResourceServerServices(token_service=reader))
+app = Flask(__name__)
+
+
+@app.get("/reports")
+@protect(api, "reports:read", runner=runner)
+def reports() -> dict[str, str]:
+    return {"client": get_context().client.id}
+
+
+client = app.test_client()
+
+
+def read(tenant: FakeTenant, name: str, scope: str) -> int:
+    request = FakeTenantTokenRequest(client_id=name, user_id="42", scope=scope)
+    token = runner.run(tenant.issue_access_token(request))
+    headers = {"Authorization": f"Bearer {token}"}
+    response = client.get("/reports", base_url=audience, headers=headers)
+    if response.status_code == 200:
+        assert response.get_json() == {"client": "reports"}
+    return response.status_code
+
+
+try:
+    missing = client.get("/reports", base_url=audience).status_code
+    untrusted = read(other, "reports", "reports:read")
+    wrong_api = read(trusted, "billing", "reports:read")
+    denied = read(trusted, "reports", "reports:write")
+    allowed = read(trusted, "reports", "reports:read")
+    assert (missing, untrusted, wrong_api, denied, allowed) == (401, 401, 401, 403, 200)
+    print(missing, untrusted, wrong_api, denied, allowed)
+finally:
+    runner.run(reader.aclose())
+    runner.close()
+```
+
+Expect `401 401 401 403 200`.
+
+| Request | Result |
+| --- | --- |
+| No token | 401 |
+| Another issuer, correct audience and scope | 401 |
+| Trusted issuer, billing audience and read scope | 401 |
+| Trusted issuer, reports audience and only the write scope | 403 |
+| Trusted issuer, reports audience and read scope | 200 with client ID `reports` |
+
+For a deployed API, [check the issuer's token format and signing keys](protect-an-api.md#check-jwt-access-tokens)
+and use HTTPS for discovery and key retrieval. Keep the runner open
+across requests. The example identifies the calling client. Your view
+still needs to check access to individual reports.

@@ -9,6 +9,8 @@ to find the token URL before it knows about your mount. A working
 Use this setup when your FastAPI app issues access tokens. If it only checks
 tokens another service issues, [protect the API](protect-an-api.md) or
 [try the permission example](#require-a-scope-and-a-permission-in-fastapi).
+If another provider signs users in, [test an OpenID Connect callback
+in FastAPI](#test-an-openid-connect-callback-in-fastapi).
 
 ## Check the route a client will take
 
@@ -176,6 +178,93 @@ For an app with people signing in, use the [full FastAPI example](../../examples
 Before deployment, [build the server with your own stores](host-an-authorization-server.md),
 choose the grants you need and set the issuer from trusted configuration.
 
+## Test an OpenID Connect callback in FastAPI
+
+When another issuer signs people in, your FastAPI app acts as an OpenID
+Connect client. The backend for frontend (BFF) handles the redirect and
+keeps tokens on the server. The browser carries a session cookie.
+
+With the FastAPI packages above, save this as `signin.py` and run
+`python signin.py`. One HTTPX client keeps the cookies across the
+redirects. A test issuer approves the sign-in in memory. No browser,
+listener or external account is needed.
+
+```python
+import asyncio
+from secrets import token_urlsafe
+from urllib.parse import urlsplit
+
+import httpx
+from fastapi import FastAPI
+
+from udibo.oauth2.bff import Bff, MemoryAuthRequestStorageFactory, MemorySessionStore
+from udibo.oauth2.client import DirectClient
+from udibo.oauth2.http import Request
+from udibo.oauth2.testing import FakeTenantClient, FakeTenantUser, create_fake_tenant
+
+
+async def main() -> None:
+    site = FastAPI()
+
+    @site.get("/")
+    async def home() -> dict[str, str]:
+        return {"page": "home"}
+
+    origin = "https://app.example"
+    callback = origin + "/auth/callback"
+    tenant = await create_fake_tenant(issuer="https://login.example")
+    secret = token_urlsafe(32)
+    await tenant.add_client(FakeTenantClient(id="web", secret=secret, redirect_uris=(callback,)))
+    await tenant.add_user(FakeTenantUser(id="42", username="ada"))
+    tenant.sign_in_as("42")
+
+    async with DirectClient(
+        issuer=tenant.issuer,
+        client_id="web",
+        client_secret=secret,
+        redirect_uri=callback,
+        transport=tenant.transport,
+    ) as client:
+        bff = Bff(
+            client=client,
+            scope="openid",
+            session_store=MemorySessionStore(),
+            auth_request_storage=MemoryAuthRequestStorageFactory(),
+        )
+        transport = httpx.ASGITransport(app=bff.asgi(site))
+        async with httpx.AsyncClient(transport=transport, base_url=origin) as browser:
+            login = await browser.get("/auth/login")
+            assert login.status_code == 302
+            approval = await tenant.handle(Request(method="GET", url=login.headers["location"]))
+            location = approval.header("location")
+            assert location is not None
+            assert urlsplit(location)._replace(query="").geturl() == callback
+            result = await browser.get(location)
+            assert result.status_code == 302 and result.headers["location"] == "/"
+            page = await browser.get("/")
+            assert page.json() == {"page": "home"}
+            session = await browser.get("/auth/session", headers={"X-CSRF": "1"})
+            session.raise_for_status()
+            account = session.json()
+            assert account["isAuthenticated"] is True and account["user"]["sub"] == "42"
+            print(login.status_code, result.status_code, session.status_code)
+
+
+asyncio.run(main())
+```
+
+Expect `302 302 200` from the login, callback and session routes. Login
+redirects to the issuer. After approval, the callback redirects to the
+FastAPI home page. The session should identify the expected user. Anyone can
+open the home page in this test. [Protect private API routes](protect-an-api.md)
+separately.
+
+If the issuer redirects to a 404, check that you served the result of
+`bff.asgi(site)` and registered the exact callback URL. Keep the
+`X-CSRF` header on the session request. Before deploying, [configure
+the BFF for your app](add-sign-in.md#mount-the-bff) and check real
+cookie settings in a browser.
+
 ## Require a scope and a permission in FastAPI
 
 Use `require` when the API needs both an OAuth scope and an application
@@ -274,3 +363,175 @@ permissions differently. Check the claims your API actually verifies.
 A signed access token preserves the permissions it carried when issued.
 If you need a fresh decision, [ask the provider](../quickstart.md#test-a-python-sign-in-and-a-permission-check)
 when the user acts.
+
+## Check MCP authentication in FastAPI
+
+When FastAPI protects an HTTP endpoint at `https://notes.example/mcp`,
+check the full URL as the token audience. A token for
+`https://notes.example` alone should fail. Publish
+[protected resource metadata](https://www.rfc-editor.org/rfc/rfc9728)
+that names the same resource. Tell the client where to find it in the
+`WWW-Authenticate` challenge.
+
+With the FastAPI packages above, save this as `check_mcp.py` and run
+`python check_mcp.py`. HTTPX calls the app in memory. For this test, send
+`Content-Type: application/json` exactly. The route accepts the access
+token through the Authorization header and rejects form submissions.
+The handler records one authorized request and returns 204 in place of
+an MCP implementation.
+
+```python
+import asyncio
+from collections.abc import Awaitable, Callable
+from typing import Annotated
+
+import httpx
+from fastapi import Depends, FastAPI, Request, Response
+
+from udibo.oauth2 import Client, RequireConditions, Scope, User
+from udibo.oauth2.fastapi import install_error_handler, require
+from udibo.oauth2.models import AccessTokenFormat
+from udibo.oauth2.server import (
+    AuthenticatedContext,
+    JwksTokenReader,
+    JwtAccessTokenClaims,
+    ResourceServer,
+    ResourceServerServices,
+)
+from udibo.oauth2.testing import (
+    FakeTenantClient,
+    FakeTenantTokenRequest,
+    FakeTenantUser,
+    create_fake_tenant,
+)
+
+
+def client_for(claims: JwtAccessTokenClaims) -> Client:
+    client_id = claims.get("client_id")
+    if not client_id:
+        raise ValueError("Expected a client ID")
+    return Client(id=client_id)
+
+
+async def main() -> None:
+    origin = "https://notes.example"
+    resource = origin + "/mcp"
+    metadata = "/.well-known/oauth-protected-resource/mcp"
+    tenant = await create_fake_tenant(issuer="https://login.example")
+    for client, audience in [("notes", resource), ("other", origin)]:
+        await tenant.add_client(
+            FakeTenantClient(
+                id=client,
+                access_token_format=AccessTokenFormat.JWT,
+                audience=audience,
+            )
+        )
+    await tenant.add_user(FakeTenantUser(id="1", username="eli"))
+    await tenant.add_user(FakeTenantUser(id="2", username="jo", permissions=("notes:read",)))
+    reader = JwksTokenReader[Client, User](
+        issuer=tenant.issuer,
+        audience=resource,
+        transport=tenant.transport,
+        get_client=client_for,
+    )
+    server = ResourceServer(services=ResourceServerServices(token_service=reader))
+    rule = RequireConditions(scope=Scope("notes"), permission=("notes:read",))
+    app = FastAPI()
+    install_error_handler(app)
+    seen: list[str] = []
+
+    @app.get(metadata)
+    async def document() -> dict[str, str | list[str]]:
+        return {
+            "resource": resource,
+            "authorization_servers": [tenant.issuer],
+            "scopes_supported": ["notes"],
+            "bearer_methods_supported": ["header"],
+        }
+
+    @app.middleware("http")
+    async def challenge(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        if request.url.path != "/mcp":
+            return await call_next(request)
+        if request.headers.get("content-type") != "application/json":
+            return Response(status_code=415)
+        response = await call_next(request)
+        if response.status_code in (401, 403):
+            original = response.headers.get("www-authenticate", "")
+            if original.startswith("Bearer "):
+                response.headers["WWW-Authenticate"] = (
+                    original + f', resource_metadata="{origin}{metadata}"'
+                )
+        return response
+
+    @app.post("/mcp", status_code=204)
+    async def accept(
+        auth: Annotated[AuthenticatedContext[Client, User], Depends(require(server, rule))],
+    ) -> Response:
+        seen.append(auth.client.id)
+        return Response(status_code=204)
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=origin) as http:
+        first = await http.post("/mcp", json={})
+        assert first.status_code == 401
+        header = first.headers["www-authenticate"]
+        assert header.startswith("Bearer ")
+        assert (
+            'resource_metadata="https://notes.example/.well-known/oauth-protected-resource/mcp"'
+            in header
+        )
+        reply = await http.get("/.well-known/oauth-protected-resource/mcp")
+        assert reply.status_code == 200
+        assert reply.json() == {
+            "resource": "https://notes.example/mcp",
+            "authorization_servers": ["https://login.example"],
+            "scopes_supported": ["notes"],
+            "bearer_methods_supported": ["header"],
+        }
+
+        async def read(client: str, user: str, scope: str) -> httpx.Response:
+            token = await tenant.issue_access_token(
+                FakeTenantTokenRequest(client_id=client, user_id=user, scope=scope)
+            )
+            return await http.post("/mcp", json={}, headers={"Authorization": f"Bearer {token}"})
+
+        origin_only = await read("other", "2", "notes")
+        missing_permission = await read("notes", "1", "notes")
+        missing_scope = await read("notes", "2", "profile")
+        assert origin_only.status_code == 401
+        assert "invalid_token" in origin_only.headers["www-authenticate"]
+        assert missing_permission.status_code == 403
+        assert missing_scope.status_code == 403
+        assert "insufficient_scope" in missing_scope.headers["www-authenticate"]
+        assert (await http.post("/mcp", data={"message": "wrong format"})).status_code == 415
+        assert not seen
+        allowed = await read("notes", "2", "notes")
+        assert allowed.status_code == 204
+        assert seen == ["notes"]
+        replies = (first, reply, origin_only, missing_permission, missing_scope, allowed)
+        print(*(r.status_code for r in replies))
+
+
+asyncio.run(main())
+```
+
+Expect `401 200 401 403 403 204`.
+
+| Check | Expected result |
+| --- | --- |
+| No token, then a GET at the advertised metadata URL | 401 with the challenge, then 200 with the resource and issuer |
+| Valid token for the origin alone | 401 with `invalid_token` |
+| Correct audience and scope, missing `notes:read` | 403 |
+| Correct audience and permission, missing the `notes` scope | 403 with `insufficient_scope` |
+| Full URL, scope and permission | 204 and exactly one handler call |
+
+The app adds `resource_metadata` to the Bearer challenge. The FastAPI
+dependency checks the token, scope and permission. The `notes` scope and
+`notes:read` permission belong to this example.
+
+In a real deployment, validate the request origin, handle the MCP
+protocol and check access to each tool and record. For a separate
+[Python SDK exercise](https://www.udibo.com/docs/identity/mcp-sdk-python#how-the-python-mcp-client-tests-a-refused-call),
+call a write tool as a reader and check that the data stays unchanged.

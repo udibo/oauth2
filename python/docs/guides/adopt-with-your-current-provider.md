@@ -91,7 +91,7 @@ Both providers run in memory. Each sign-in has its own client, temporary
 secret and stores.
 
 ```sh
-python -m pip install "udibo-oauth2[testing]==0.3.0"
+python -m pip install "udibo-oauth2[testing]==0.4.0"
 python providers.py
 ```
 
@@ -196,6 +196,10 @@ storage becomes separate Protocols over the same tables:
 | Refresh                     | `RefreshTokenStore` (`rotate`)                                                           |
 | Scope decisions             | `TokenPolicy` (`accepted_scope`)                                                         |
 
+Import `AuthorizationCodeTokenStore` and `RefreshTokenStore` from
+`udibo.oauth2.server`. The [Python import map](../../EXPORTS.md#udibooauth2serverauthorization)
+lists the other storage and policy types alongside their TypeScript names.
+
 `exchange_code` and `rotate` each make a code exchange or a refresh one atomic
 step: the claim of the old code or token and the save of the new one succeed or
 fail together. Run each implementation through its contract suite in
@@ -221,6 +225,19 @@ change first:
   [Migrate passwords](migrate-passwords.md) shows.
 - **Rollback.** Keep the previous deployment and a backup until the new one
   has run through a full refresh-token lifetime.
+
+### Check routing before you migrate from Authlib
+
+Compare the token URL your clients use with the path you mount. If you
+use Django, [run the token and form checks](django.md#test-a-token-request-with-csrf-checks-enabled).
+The command `python check_django.py` should print `403 200`. Django
+refuses the profile form without its CSRF token and accepts the worker's
+token request.
+
+For FastAPI, [check the URL in discovery](fastapi.md#check-the-route-a-client-will-take).
+The command `python check_fastapi.py` should print the token URL followed
+by `403 200`. Both form requests for a token succeed. The two status codes
+come from `/reports`, which requires the `reports:read` scope.
 
 ## An API that checks access tokens
 

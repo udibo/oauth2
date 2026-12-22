@@ -1,6 +1,6 @@
 # @udibo/oauth2
 
-> OAuth2/OIDC integration tools for TypeScript applications. Two paths:
+> OAuth2/OIDC integration tools for JavaScript and TypeScript applications. Two paths:
 > connect an app to Udibo's managed identity service, or host authorization
 > for the app's own users and API. The managed service requires a Udibo account;
 > https://www.udibo.com/ describes how to get one. Do not assume immediate
@@ -67,11 +67,15 @@ Every page linked from the `## Docs` section of `llms.txt`, concatenated in inde
 
 [![npm version](https://img.shields.io/npm/v/@udibo/oauth2)](https://www.npmjs.com/package/@udibo/oauth2) [![JSR version](https://jsr.io/badges/@udibo/oauth2)](https://jsr.io/@udibo/oauth2) [![CI](https://github.com/udibo/oauth2/actions/workflows/ci-cd.yml/badge.svg?branch=main)](https://github.com/udibo/oauth2/actions/workflows/ci-cd.yml?query=branch%3Amain) [![Coverage](https://codecov.io/gh/udibo/oauth2/branch/main/graph/badge.svg)](https://codecov.io/gh/udibo/oauth2) [![License: MIT](https://img.shields.io/npm/l/@udibo/oauth2)](https://github.com/udibo/oauth2/blob/main/typescript/LICENSE) [![npm downloads](https://img.shields.io/npm/dw/@udibo/oauth2)](https://www.npmjs.com/package/@udibo/oauth2) [![Node.js version](https://img.shields.io/node/v/@udibo/oauth2)](https://www.npmjs.com/package/@udibo/oauth2)
 
-OAuth2 and OpenID Connect tools for TypeScript applications: clients,
-authorization and resource servers, Hono middleware, React bindings, and
-optional login flows over your own database. It runs standalone in your own app:
-host an authorization server, protect an API, or sign users in through an
-OAuth2 or OpenID Connect issuer.
+Add OAuth 2.0 and OpenID Connect to JavaScript and TypeScript applications.
+Use `@udibo/oauth2` to sign users in, call or protect an API, or host an
+authorization server. The package includes Hono middleware, React bindings
+and optional login flows over your own database.
+
+On Node.js, run `npm install @udibo/oauth2` and
+[save the JavaScript worker example as `worker.mjs`](https://www.udibo.com/docs/oauth2/typescript/quickstart#call-an-api-from-a-nodejs-worker).
+Run `node worker.mjs` to call an API in memory. The example needs no
+TypeScript compiler or external account.
 
 The package also connects your app to Udibo's managed identity service, which
 requires a Udibo account; see [udibo.com](https://www.udibo.com/) for how to get
@@ -363,9 +367,10 @@ Run `pnpm check` and `pnpm test` before proposing changes. See
 application. Choose who hosts sign-in first; that determines which parts of the
 package you need.
 
-To try the TypeScript OAuth 2.0 client,
+To try the OAuth 2.0 client in JavaScript or TypeScript,
 [install the npm package and sign in to a local Hono app](https://www.udibo.com/docs/oauth2/typescript/quickstart#start-from-npm-no-account).
 The app uses `DirectClient` to discover the local issuer's endpoints.
+For a service without a browser, [call an API from a Node.js worker](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#call-an-api-from-a-nodejs-worker).
 
 ## Use Udibo's identity service
 
@@ -779,9 +784,13 @@ webhooks — is covered in the
 
 # Quickstart: run auth for your application
 
-Two ways to see sign-in working, neither needing a Udibo account, an external
-database, or an email service:
+Use `@udibo/oauth2` from JavaScript or TypeScript on Node.js. The npm
+examples below run as plain JavaScript. They use local test data and need no
+Udibo account, external database or email service.
 
+- **[Call an API from a Node.js worker](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#call-an-api-from-a-nodejs-worker)**
+  uses client credentials. Run one file to see an API reject a token with
+  the wrong scope and accept one with the right scope.
 - **[Start from npm](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#start-from-npm-no-account)** installs the published
   package, runs a local development identity provider, and signs a user in to a
   small Hono app you write. It takes a few minutes and uses nothing from this
@@ -790,20 +799,16 @@ database, or an email service:
   repository and runs a larger workspace example with its own login pages, an
   authorization server, a BFF, and a protected API.
 
-For service-to-service access, [try a Node.js worker](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#call-an-api-from-a-nodejs-worker)
-with client credentials.
-
 If you want Udibo to host sign-in, use
 [the managed-service guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md). It requires a Udibo account;
 see [udibo.com](https://www.udibo.com/) for how to get one.
 
 ## Start from npm, no account
 
-You need Node.js 22.18 or later, which runs the TypeScript app file directly,
-and npm. The local identity provider is for development and CI only: its users,
-sessions, and tokens live in memory and vanish when it exits, its config file
-holds plaintext passwords, and it has no persistence. It is not a way to
-self-host a production identity service. To host authorization in production,
+Use Node.js 22 or later and npm. The local identity provider is for
+development and CI only. It keeps users, sessions and tokens in memory
+and loses them on exit. Its config file contains plaintext passwords.
+To host authorization in production,
 see [host authorization for your app](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md).
 
 ### Install
@@ -847,16 +852,15 @@ app below reads this same file, so the two cannot drift apart.
 
 ### Write the app
 
-Save this as `app.ts`. It reads `idp.json` from the directory you start it in and builds the `DirectClient`
-settings (`issuer`, `clientId`, `clientSecret`, `redirectUri`) from the issuer
-and the first client the provider declares, so changing the issuer or the client
-in one place changes it for both. Environment variables override each value,
-which is how the same code later points at a hosted issuer, and `DirectClient`
-discovers the provider's endpoints from the issuer. The values in `idp.json` are
-local demo values: never commit a real client secret, and set
-`AUTH_CLIENT_SECRET` from your secret store when you use a real registration.
+Save this as `app.js`. It runs on the server. Keep `idp.json` and the
+client secret out of the browser. The app reads `idp.json` from the
+current directory. It takes the issuer and the first client's ID, secret
+and callback URL from that file to configure `DirectClient`. Environment
+variables can override these values for a compatible issuer. The client
+discovers the issuer's endpoints. For a real registration, load
+`AUTH_CLIENT_SECRET` from your secret store. Never commit the secret.
 
-```ts
+```js
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { html } from "hono/html";
@@ -868,12 +872,8 @@ import {
   MemorySessionStore,
 } from "@udibo/oauth2/hono/bff";
 
-interface ProviderConfig {
-  issuer: string;
-  clients: { id: string; secret: string; redirectUris: string[] }[];
-}
-
-const idp: ProviderConfig = JSON.parse(readFileSync("idp.json", "utf8"));
+/** @type {{ issuer: string, clients: { id: string, secret: string, redirectUris: string[] }[] }} */
+const idp = JSON.parse(readFileSync("idp.json", "utf8"));
 const registered = idp.clients[0];
 
 const client = new DirectClient({
@@ -944,8 +944,11 @@ Start the provider in one terminal and the app in another:
 
 ```sh
 npx udibo-oauth2 idp dev --config idp.json
-node app.ts
+node app.js
 ```
+
+For TypeScript, save the same example as `app.ts` and run `node app.ts`
+with Node.js 22.18 or later. The project uses ES modules in both cases.
 
 Open <http://127.0.0.1:3100/>, select **Sign in**, and enter
 `alice@example.com` / `password` on the provider's page. You land on
@@ -979,8 +982,9 @@ Register a confidential web application with the hosted issuer. To try it with
 the app still running locally, register the callback
 `http://127.0.0.1:3100/auth/callback` and open the app at
 `http://127.0.0.1:3100/`. Set the four environment variables below and restart
-`node app.ts`. Select **Sign in** and sign in as a user of that issuer. On the
-first return, the app opens `/dashboard` and greets the signed-in user.
+the app with `node app.js` or `node app.ts`. Select **Sign in** and sign in as a
+user of that issuer. On the first return, the app opens `/dashboard` and
+greets the signed-in user.
 
 | Setting              | Local provider                        | Hosted issuer                                          |
 | -------------------- | ------------------------------------- | ------------------------------------------------------ |
@@ -1076,12 +1080,19 @@ For a service that calls another service without a signed-in person,
 try client credentials. This Node.js example gives a worker two different
 tokens. The API requires `reports:read` on both requests.
 
-With Node.js 22.18 or later, run `npm install @udibo/oauth2`, save the
-program as `worker.mts` and run `node worker.mts`. The custom fetch
-function routes requests to the API or the test issuer in memory.
-The issuer and API share a token store.
+Use Node.js 22 or later and npm. In an empty directory, install the
+package for this JavaScript example.
 
-```ts
+```sh
+npm init -y
+npm install @udibo/oauth2
+```
+
+Save the program as `worker.mjs`. Node treats `.mjs` files as ES modules.
+The custom fetch function routes requests to the API or the test issuer
+in memory. The issuer and API share a token store.
+
+```js
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { DirectClient } from "@udibo/oauth2/client";
@@ -1129,9 +1140,18 @@ assert.deepEqual(await answer.json(), { caller: "worker" });
 console.log(denied.status, answer.status);
 ```
 
+Run the worker from the same directory.
+
+```sh
+node worker.mjs
+```
+
 Expect `403 200`. The first token allows exports only. The second allows
 reading reports. `client.fetch` supplies the access token on each request
 and the API returns the authenticated client ID.
+
+For TypeScript, save the same file as `worker.mts` and run
+`node worker.mts` with Node.js 22.18 or later.
 
 Keep the client secret on the worker. In a deployed system, restrict the
 scopes each client can request at the issuer. For an API with a separate
@@ -4967,8 +4987,9 @@ check.
 When the authorization server issues **signed JWT access tokens** (RFC 9068
 `at+jwt`, enabled server-side via `jwtTokenGenerator` — see
 [Become an OAuth Provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md)), your API can
-validate tokens offline: fetch the public keys from the server's JWKS endpoint
-once, then verify signatures locally with no per-request network call.
+verify signatures locally. The reader fetches and caches public keys,
+then refreshes them as needed. You can [trace the key lookup in
+Node.js](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#where-does-a-nodejs-api-get-the-public-key-for-a-jwt).
 
 For a NestJS API using the Express adapter, [check the JWT before the
 controller runs](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nestjs.md#verify-a-jwt-before-a-nestjs-controller-runs).
@@ -5014,10 +5035,9 @@ before combining that with a relaxed `types`.
 `jwksUri` is optional: omit it and the reader discovers the key set from
 `issuer`, trying `/.well-known/oauth-authorization-server` and then
 `/.well-known/openid-configuration` inserted ahead of the issuer's path
-component (RFC 8414 §3.1), then the OIDC Core form with
-`/.well-known/openid-configuration` appended. Issuers without a path component —
-the common case — only cost one extra request. Pass `jwksUri` explicitly to skip
-discovery.
+component (RFC 8414 §3.1), then the OIDC Discovery form with
+`/.well-known/openid-configuration` appended. Pass `jwksUri` explicitly
+to skip discovery.
 
 A token is accepted only when all of these hold:
 
@@ -5186,6 +5206,75 @@ authorization server, implement `TokenReader` directly against that
 token table — no HTTP and no JWT parsing. The
 [`app-with-own-auth`](https://github.com/udibo/oauth2/tree/main/typescript/examples/hono/app-with-own-auth)
 example uses this in-process shape.
+
+## Where does a Node.js API get the public key for a JWT?
+
+For a JWT access token signed with an asymmetric key, start with the
+issuer you configured for the API. The issuer keeps its private key.
+Its [metadata](https://www.rfc-editor.org/rfc/rfc8414#section-2) can
+publish a `jwks_uri` that points to a JSON Web Key Set (JWKS). The token's
+[`kid` header](https://www.rfc-editor.org/rfc/rfc7517#section-4.5) can help
+the reader pick a key from that set. Never let a token tell your API
+which issuer or key URL to trust.
+
+Trace the two requests a new reader makes to this test issuer on its
+first check. Run `npm install @udibo/oauth2` with Node.js 22.18 or later,
+save this as `keys.mts` and run `node keys.mts`. Both requests stay
+inside the test issuer.
+
+```ts
+import assert from "node:assert/strict";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const audience = "https://reports.example";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addUser({ id: "42", username: "ada" });
+await tenant.addClient({ id: "web", audience, accessTokenFormat: "jwt" });
+
+const requests: string[] = [];
+const reader = new JwksTokenReader({
+  issuer,
+  audience,
+  algorithms: ["ES256"],
+  fetch(input, init) {
+    const request = new Request(input, init);
+    requests.push(request.url);
+    return tenant.fetch(request);
+  },
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+});
+
+async function check() {
+  const token = await tenant.issueAccessToken({ clientId: "web", userId: "42" });
+  assert.equal((await reader.getToken(token))?.client.id, "web");
+}
+
+await check();
+assert.deepEqual(requests, [
+  issuer + "/.well-known/oauth-authorization-server",
+  issuer + "/api/oauth2/jwks",
+]);
+await check();
+assert.equal(requests.length, 2);
+console.log(requests.join("\n"));
+```
+
+The first URL returns the issuer metadata. The reader checks that its
+[`issuer` matches your configuration](https://www.rfc-editor.org/rfc/rfc8414#section-3.3).
+The second URL is the `jwks_uri` that this test issuer advertises.
+Other issuers can use a different path.
+
+The reader checks a second token using its cached keys.
+It still [validates the signature and claims](https://www.rfc-editor.org/rfc/rfc9068#section-4)
+each time.
+
+In your API, remove the test `fetch` and reuse the reader. Set the
+issuer, audience and signing algorithms from your configuration. If
+your issuer publishes no metadata, set `jwksUri` to the HTTPS URL it
+documents for the key set. Check scopes and permissions before
+returning data.
 
 ## Test opaque and JWT access tokens together
 
@@ -7477,6 +7566,8 @@ a custom persistent session store, seed through that store's test setup. Also
 cover no session, insufficient scope, and a user trying to access another user's
 record. Keep the CSRF guard enabled in tests that claim to exercise browser
 credential handling.
+When replacing a client library, [repeat the sign-in and API checks
+against the same issuer](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/adopt-with-your-current-provider.md#verify-phase-a).
 
 ## An app built on a Udibo Identity tenant
 
@@ -7527,6 +7618,10 @@ tenant's JWKS. `issueAccessToken` mints a token directly, for an API test that
 does not need the browser flow. Introspection answers a confidential client, one
 registered with a `secret`, only about the tokens issued to it; any other caller
 gets `active: false`, as from a tenant.
+
+To see which URLs the reader calls, [trace discovery and key lookup
+in Node.js](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#where-does-a-nodejs-api-get-the-public-key-for-a-jwt).
+The example checks two tokens without starting an HTTP server.
 
 Before testing sign-in against a real tenant,
 [register your application and its exact callback URL](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#what-you-need).
@@ -8036,7 +8131,8 @@ refusal case. Test production cookie/proxy settings on HTTPS and repeat with
 requests reaching different app instances. The
 [external-auth example](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-external-auth/README.md)
 and [local provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md) support this without a
-hosted account.
+hosted account. To test an app with its own sign-in pages,
+[run the full TypeScript example](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#run-the-full-example-from-a-clone).
 
 ## Package contributor checks
 

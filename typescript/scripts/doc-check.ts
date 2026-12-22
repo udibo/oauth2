@@ -4,7 +4,7 @@
  * Two sources feed one `tsc` run, so a snippet that no longer compiles
  * against the package fails CI the same way a broken source file does:
  *
- * - Every fenced `ts` / `tsx` block in `README.md`, `docs/**\/*.md` and the
+ * - Every fenced `js` / `ts` / `tsx` block in `README.md`, `docs/**\/*.md` and the
  *   repository's language-neutral `../docs/*.md`. These are whole programs
  *   and are held to the compiler's full strictness.
  * - Every `@example` block on the JSDoc of a file that is part of the API
@@ -81,7 +81,7 @@ export interface Snippet {
   /** 1-based line of the opening fence, for the failure message. */
   fence: number;
   /** Fence language, which becomes the generated file's extension. */
-  lang: "ts" | "tsx";
+  lang: "js" | "ts" | "tsx";
   /** The block's contents, with JSDoc comment markers already stripped. */
   code: string;
   /** Which of the two extractors produced it. */
@@ -103,7 +103,7 @@ function langOf(info: string[]): "ts" | "tsx" | null {
 }
 
 /**
- * Lifts the fenced `ts`/`tsx` blocks out of a markdown document. Blocks whose
+ * Lifts the fenced `js`/`ts`/`tsx` blocks out of a markdown document. Blocks whose
  * info string contains `ignore` are counted, not returned.
  */
 export function extractMarkdownSnippets(
@@ -121,7 +121,7 @@ export function extractMarkdownSnippets(
       continue;
     }
     const info = opening[1]!.trim().split(/\s+/);
-    const lang = langOf(info);
+    const lang = info[0] === "js" ? "js" : langOf(info);
     const start = index + 1;
     let end = start;
     while (end < lines.length && !FENCE.test(lines[end]!)) end++;
@@ -336,12 +336,14 @@ export function snippetTsconfig(
     extends: "../../tsconfig.json",
     compilerOptions: {
       noEmit: true,
+      allowJs: true,
+      checkJs: true,
       declaration: false,
       isolatedDeclarations: false,
       verbatimModuleSyntax: false,
       paths,
     },
-    include: ["*.ts", "*.tsx"],
+    include: ["*.js", "*.ts", "*.tsx"],
   };
 }
 
@@ -362,7 +364,7 @@ export function parseDiagnostics(output: string): Diagnostic[] {
       /^error (TS\d+): (.*)$/.exec(line);
     if (match && match.length === 6) {
       const file =
-        /doc-check[\\/]([\w.-]+\.tsx?)$/.exec(match[1]!)?.[1] ?? null;
+        /doc-check[\\/]([\w.-]+\.(?:js|tsx?))$/.exec(match[1]!)?.[1] ?? null;
       found.push({ file, text: `${match[4]}: ${match[5]}` });
     } else if (match) {
       found.push({ file: null, text: `${match[1]}: ${match[2]}` });

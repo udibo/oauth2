@@ -12,23 +12,26 @@ that speaks OAuth 2.0 and OpenID Connect.
 ## Which Spring Boot OAuth2 client do I need?
 
 Decide which component will own the browser redirect and callback.
-An app using [Spring Security OAuth2 Login](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/index.html)
-can keep that login flow. Its
-[OAuth2 client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/index.html)
-manages authorized clients for outbound calls. If you choose the Udibo
-BFF instead, route the sign-in requests to `BffServlet`. Register the
-callback with the issuer and make sure only one handler receives it.
+For [Spring Security OAuth2 Login](https://docs.spring.io/spring-security/reference/servlet/oauth2/login/index.html),
+check which filter chain handles the login and callback. Check separately
+how the [OAuth2 client](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/index.html)
+obtains access tokens for outbound calls.
+
+To try the servlet backend in this guide, give `BffServlet` a registered
+callback URL of its own. Check that the request reaches that servlet,
+the browser session belongs to the signed-in user and logout clears
+the session.
 
 Replacing a client in an existing app? First
 [record what the current provider expects](adopt-with-your-current-provider.md#before-you-change-code).
 Run the callback and API checks against that issuer before changing where
 users sign in.
 
-The Udibo Spring Boot starter configures API protection and can serve
-authorization endpoints. Browser sign-in in this guide uses the servlet
-adapter. A separate API should
-[check its own audience and scopes](protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot)
-even when the client has already checked the ID token.
+This guide uses the servlet adapter for browser sign-in. If you also
+serve a bearer API from the same Spring Boot app,
+[test the API and browser routes together](protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot).
+The API must check the access token's audience and scopes even after
+the client has verified the ID token.
 
 ## What you need
 
@@ -74,7 +77,7 @@ In an empty Java 21 project with Gradle 9, create an empty
 plugins { java }
 repositories { mavenCentral() }
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.2.0"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.3.0"))
   implementation("com.udibo:udibo-oauth2")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }
@@ -153,6 +156,11 @@ Preserve it across redirects and load it from that same session on return.
 Keep the binding, authorization URL and callback query out of logs.
 
 ## Serve the BFF
+
+If Udibo handles sign-in, [register the backend as a confidential
+client](use-udibo.md#what-you-need). Set `AUTH_CALLBACK_URL` to the full
+URL of the servlet's `/auth/callback` route. The public client test above
+uses `/callback`.
 
 `Bff.builder` takes the client, the callback URL, a session store and a store
 for pending sign-ins. `BffServlet` serves `/auth/login`, `/auth/callback`,
@@ -269,22 +277,34 @@ check ownership in the route.
 
 ## Call it from the browser
 
-CSRF protection is on by default: a request that carries the session cookie
-must also carry the `x-csrf` header, which a page on another site cannot send
-without a CORS preflight. Sign-in is a form post, so it needs no header.
+On the same origin, read the session with a GET after the callback.
+A request to `/auth/session` that carries a session cookie must include
+the BFF's CSRF header by default. A cross-origin page needs a CORS
+preflight to send the custom header. The sign-in form needs no such
+header.
 
 ```html
 <form action="/auth/login" method="post"><button>Sign in</button></form>
-<script>
-  const csrf = { "x-csrf": "1" };
-  const session = await (await fetch("/auth/session", { headers: csrf })).json();
-  const messages = await fetch("/api/messages", { headers: csrf });
-  await fetch("/auth/logout", { method: "POST", headers: csrf });
+<output id="session">Checking sign-in…</output>
+<script type="module">
+  const status = document.getElementById("session");
+  try {
+    const response = await fetch("/auth/session", { headers: { "X-CSRF": "1" } });
+    if (!response.ok) throw new Error("Session check failed");
+    const { isAuthenticated } = await response.json();
+    if (typeof isAuthenticated !== "boolean") throw new Error("Invalid session");
+    status.textContent = isAuthenticated ? "Signed in" : "Signed out";
+  } catch {
+    status.textContent = "Could not check sign-in";
+  }
 </script>
 ```
 
-`/auth/session` answers `{ "isAuthenticated": false, "user": null }` when
-signed out, and the user's claims and session expiry when signed in.
+A signed-out visitor gets `{ "isAuthenticated": false, "user": null }`.
+A failed request leaves the session state unknown. Use the same header
+when you call a route protected by the BFF and when the user chooses to
+[sign out](#sign-out). Check authorization on the server for every
+protected operation.
 
 ## When the API is a separate service
 

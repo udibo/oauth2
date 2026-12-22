@@ -6,11 +6,15 @@ authorization server can serve as a DirectClient transport. The
 [Use Udibo example](use-udibo.md) exercises a hosted-service integration
 without an account.
 
+For a remote MCP server, [test the OAuth checks through Rack](protect-an-api.md#check-an-mcp-route-with-oauth-in-ruby).
+Use a token for the origin alone and one for the full resource URL.
+Only the latter should reach the handler with the required scope.
+
 Use the [client credentials test](host-an-authorization-server.md#test-a-client-credentials-grant-in-ruby)
 to check a refused scope and inspect the granted token in memory.
 For a real browser redirect, [run the local identity provider](run-a-local-identity-provider.md)
-on loopback. It approves consent automatically, so test consent decisions
-separately.
+on loopback. It grants consent automatically. To check both outcomes,
+[test consent through the Rails router](rails.md#test-the-oauth-authorization-endpoint-in-rails).
 
 ## Verify a user service backed by Active Record
 

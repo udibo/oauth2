@@ -6,14 +6,25 @@ when you do.
 
 ## Versioning
 
-The artifacts follow [semantic versioning](https://semver.org/) and release
-together under one version, so `udibo-oauth2`, `udibo-oauth2-identity`,
-`udibo-oauth2-servlet`, `udibo-oauth2-spring-boot-starter` and
-`udibo-oauth2-testing` always match. Releases will be cut from Conventional
-Commits, as the other ports' are, so nobody picks version numbers by hand.
+The Java artifacts follow [semantic versioning](https://semver.org/) and
+ship together on Maven Central. [Import the bill of materials](../README.md#install)
+(`com.udibo:udibo-oauth2-bom`) and leave the version off each module it manages.
 
-The Java artifacts are not on Maven Central yet. Until they are, build them
-from a checkout as [the README](../README.md) describes.
+### Check a Java release
+
+Find the `java/vX.Y.Z` tag for the version you plan to use. In the
+[Java changelog](https://github.com/udibo/oauth2/blob/main/java/CHANGELOG.md),
+read the entries since your installed version for changes that affect your app.
+
+For example, `java/v0.3.0` was released on December 19, 2026. Check the
+[release notes](https://github.com/udibo/oauth2/blob/2764f33182103688ff9d740f6004cf5d3df4fc20/java/CHANGELOG.md)
+and [MIT license](https://github.com/udibo/oauth2/blob/2764f33182103688ff9d740f6004cf5d3df4fc20/LICENSE)
+at that tag. The [0.3.0 BOM on Maven Central](https://repo.maven.apache.org/maven2/com/udibo/udibo-oauth2-bom/0.3.0/udibo-oauth2-bom-0.3.0.pom)
+selects 0.3.0 for both `udibo-oauth2` and `udibo-oauth2-testing`.
+
+If you issue tokens, run the [client credentials check](guides/host-an-authorization-server.md#test-client-credentials-in-java)
+with your chosen BOM. The worker should get the read scope and fail to get
+the write scope.
 
 ### While 0.x
 

@@ -26,50 +26,74 @@ and a 64 KiB response cap.
 
 ## Configure a provider
 
-Register your app and its callback URL with the provider. For example,
-a Google callback might use `https://example.com/auth/google/callback`.
-Check which credentials the provider requires for the code exchange.
+Use a virtual environment with Python 3.11 or newer. Run
+`python -m pip install udibo-oauth2`. Save one example below as
+`connector.py` and run `python connector.py`. Each example checks the
+connector's settings and prints its ID. It uses a disposable secret and
+makes no request to the provider.
 
-```python no_run
-import os
+**Google.** The Google preset uses OpenID Connect (OIDC) with
+`https://accounts.google.com` as the issuer. It discovers the endpoints
+when you start sign-in. Expect `google`.
 
-from udibo.oauth2.identity.external import (
-    ExternalAuthFlow,
-    github_provider,
-    google_provider,
-    oidc_provider,
-)
+```python
+from secrets import token_urlsafe
+
+from udibo.oauth2.identity.external import ExternalAuthFlow, google_provider
 
 google = ExternalAuthFlow(
-    provider=google_provider(
-        client_id=os.environ["GOOGLE_CLIENT_ID"],
-        client_secret=os.environ["GOOGLE_CLIENT_SECRET"],
-    )
+    provider=google_provider(client_id="demo-web", client_secret=token_urlsafe(32))
 )
+assert google.provider.uses_pkce and google.provider.uses_nonce
+print(google.provider.id)
+```
+
+**GitHub.** The GitHub connector uses PKCE without an OIDC nonce.
+Expect `github`.
+
+```python
+from secrets import token_urlsafe
+
+from udibo.oauth2.identity.external import ExternalAuthFlow, github_provider
 
 github = ExternalAuthFlow(
-    provider=github_provider(
-        client_id=os.environ["GITHUB_CLIENT_ID"],
-        client_secret=os.environ["GITHUB_CLIENT_SECRET"],
-    )
+    provider=github_provider(client_id="demo-web", client_secret=token_urlsafe(32))
 )
+assert github.provider.uses_pkce and not github.provider.uses_nonce
+print(github.provider.id)
+```
 
-# Any OpenID Connect provider, by its issuer: your company's identity
-# provider, Microsoft Entra ID, Okta, Keycloak.
+**Another OpenID Connect provider.** Choose a distinct ID for each
+trusted issuer. Expect `corp`.
+
+```python
+from secrets import token_urlsafe
+
+from udibo.oauth2.identity.external import ExternalAuthFlow, oidc_provider
+
 company = ExternalAuthFlow(
     provider=oidc_provider(
-        issuer="https://login.example-corp.com",
-        client_id=os.environ["CORP_CLIENT_ID"],
-        client_secret=os.environ["CORP_CLIENT_SECRET"],
+        issuer="https://login.example",
+        client_id="demo-web",
+        client_secret=token_urlsafe(32),
         id="corp",
         display_name="Example Corp",
     )
 )
+assert company.provider.uses_pkce and company.provider.uses_nonce
+print(company.provider.id)
 ```
 
-`oidc_provider` reads the issuer's discovery document, verifies the ID
-token's signature, issuer, audience, expiry and nonce, and uses PKCE. Give
-each provider a distinct `id`; the id is how you key identities.
+For a real sign-in, register the app and its exact callback URL with
+the provider. Load that registration's client ID and secret from your
+server's configuration in place of the demo values. For a custom OIDC
+connector, set the trusted issuer too. The [two routes](#the-two-routes)
+below use `https://example.com/auth/google/callback` as an example.
+
+`oidc_provider` reads the issuer's discovery document and verifies the
+ID token's signature, issuer, audience, expiry and nonce. To see why
+two providers can return the same subject for different people, run
+the [two-issuer example](adopt-with-your-current-provider.md#use-two-openid-connect-providers-in-python).
 
 ### Sign in with Apple
 

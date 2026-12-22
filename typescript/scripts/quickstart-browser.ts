@@ -20,14 +20,20 @@ export async function checkHostedQuickstart(
     new URL("../docs/quickstart.md", import.meta.url),
     "utf8",
   );
-  const app = /^```ts\r?\n([\s\S]*?)\r?\n```$/m.exec(guide)?.[1];
+  const section = guide.split(/^### Write the app\r?$/m)[1]?.split(/^### /m)[0];
+  const app = /^```js\r?\n([\s\S]*?)\r?\n```$/m.exec(section ?? "")?.[1];
   const config = /^```json\r?\n([\s\S]*?)\r?\n```$/m.exec(guide)?.[1];
   if (!app || !config)
-    throw new Error("Missing app.ts or idp.json in the quickstart");
-  writeFileSync(join(consumerDir, "app.ts"), app);
+    throw new Error("Missing app.js or idp.json in the quickstart");
   writeFileSync(join(consumerDir, "idp.json"), config);
+  for (const file of ["app.js", "app.ts"]) {
+    writeFileSync(join(consumerDir, file), app);
+    await runQuickstart(consumerDir, file);
+  }
+}
 
-  // Reserve the callback origin before registering the client and starting app.ts.
+async function runQuickstart(consumerDir: string, file: string): Promise<void> {
+  // Reserve the callback origin before registering the client and starting the app.
   let appPort: number;
   await using front = createServer((socket) => {
     const upstream = connect(appPort, "127.0.0.1");
@@ -61,7 +67,7 @@ export async function checkHostedQuickstart(
   });
 
   try {
-    const child = spawn(process.execPath, ["app.ts"], {
+    const child = spawn(process.execPath, [file], {
       cwd: consumerDir,
       env: {
         ...process.env,

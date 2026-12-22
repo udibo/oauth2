@@ -121,7 +121,7 @@ signed in and approved the request. The approval callback is for
 this local test only.
 
 In an empty directory with Ruby 3.4 or later, run `bundle init` and
-`bundle add udibo-oauth2-testing --version "~> 0.1.0"`.
+`bundle add udibo-oauth2-testing --version "~> 0.2.0"`.
 Save this as `pkce.rb` and run `bundle exec ruby pkce.rb`.
 
 ```ruby
@@ -179,3 +179,98 @@ consumed state calls for a new sign-in. Avoid logging either URL.
 For the issuer side, [connect login and consent](host-an-authorization-server.md#enable-the-browser-flow)
 and [check the Rails mount](rails.md). For OpenID Connect, configure
 signing keys and request the `openid` scope.
+
+## Test OpenID Connect (OIDC) login in Sinatra
+
+Use `DirectClient` on the Sinatra server. Redirect the browser from
+`GET /login` and send the original query from `GET /callback` to
+`client.callback`. Request `openid`, require an ID token and identify
+the account by its verified issuer and subject.
+
+This test calls both Sinatra routes through Rack without starting a
+listener. A local issuer simulates a signed-in user who declines access
+in the first run and grants it in the second. Each run has one browser
+and a separate public client with its own in-memory stores.
+
+With Ruby 3.4 or later and Bundler, run `bundle init` in an empty
+directory. Run `bundle add sinatra --version "4.2.2"` and
+`bundle add udibo-oauth2-testing --version "~> 0.2.0"`. Save the code
+as `sign_in.rb` and run `bundle exec ruby sign_in.rb`.
+
+```ruby
+require "json"
+require "rack/mock"
+require "sinatra/base"
+require "udibo/oauth2/testing"
+
+oauth = Udibo::OAuth2
+origin = "https://issuer.example"
+host = "https://app.example"
+callback = "#{host}/callback"
+user = Data.define(:id).new("alex")
+registration = Data.define(
+  :id, :grant_types, :token_endpoint_auth_method, :redirect_uris,
+  :post_logout_redirect_uris, :id_token_signed_response_alg,
+  :access_token_format, :dpop_bound_access_tokens
+).new("notes", ["authorization_code"], "none", [callback], [], nil, "opaque", false)
+
+[nil, "requested"].each do |approval|
+  issuer = oauth::Testing::MemoryAuthorizationServer.new(
+    issuer: origin, require_oidc: true, require_pkce: true,
+    signing_keys: [oauth::SigningKey.generate],
+    users: [{ user: user }], clients: [{ client: registration }],
+    login: ->(_, _) { { "user" => user.id, "approve" => approval } }
+  )
+  client = oauth::DirectClient.new(
+    issuer: origin, client_id: registration.id, redirect_uri: callback,
+    auth_request_storage: oauth::MemoryAuthRequestStorage.new,
+    refresh_token_storage: oauth::MemoryRefreshTokenStorage.new,
+    transport: issuer
+  )
+
+  app = Class.new(Sinatra::Base) do
+    set :environment, :test
+    set :host_authorization, permitted_hosts: ["app.example"]
+
+    get("/login") { redirect client.authorize(scope: "openid"), 302 }
+
+    get "/callback" do
+      tokens = client.callback("#{callback}?#{request().query_string}")
+      halt 401 unless tokens["id_token"]
+
+      claims = client.user
+      content_type :json
+      JSON.generate(issuer: claims.fetch("iss"), subject: claims.fetch("sub"))
+    rescue Udibo::OAuth2::Error => error
+      raise unless error.code == "access_denied"
+
+      halt 403, "Sign-in cancelled"
+    end
+  end
+
+  browser = Rack::MockRequest.new(app)
+  login = browser.get("#{host}/login", "HTTP_HOST" => "app.example")
+  raise unless login.status == 302
+  consent = issuer.call(oauth::Request.new(method: "GET", url: login["location"]))
+  raise unless consent.status == 302
+  result = browser.get(consent.header("location"), "HTTP_HOST" => "app.example")
+  if approval
+    raise unless result.status == 200
+    raise unless JSON.parse(result.body) == { "issuer" => origin, "subject" => user.id }
+  else
+    raise unless result.status == 403 && result.body == "Sign-in cancelled"
+    raise if client.user
+  end
+  puts result.status
+end
+```
+
+Expect `403` and then `200` on separate lines. The first callback
+reports cancellation. The second checks that the ID token identifies
+`alex` at `https://issuer.example`. Only the test prints the statuses.
+
+For a real application, register the exact callback with your issuer.
+Use a configured public origin and keep each browser’s pending requests
+and tokens separate on the server. The test returns the verified identity
+as JSON. Create your own application session only after mapping the
+account and completing any additional checks.
