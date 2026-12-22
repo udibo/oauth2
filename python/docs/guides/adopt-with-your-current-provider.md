@@ -196,6 +196,10 @@ storage becomes separate Protocols over the same tables:
 | Refresh                     | `RefreshTokenStore` (`rotate`)                                                           |
 | Scope decisions             | `TokenPolicy` (`accepted_scope`)                                                         |
 
+Import `AuthorizationCodeTokenStore` and `RefreshTokenStore` from
+`udibo.oauth2.server`. The [Python import map](../../EXPORTS.md#udibooauth2serverauthorization)
+lists the other storage and policy types alongside their TypeScript names.
+
 `exchange_code` and `rotate` each make a code exchange or a refresh one atomic
 step: the claim of the old code or token and the save of the new one succeed or
 fail together. Run each implementation through its contract suite in

@@ -38,6 +38,10 @@ Replace the policy constructor with your implementation. For persistent
 storage, use the durable contracts and open a separate connection for each
 worker. Start every test with an empty store.
 
+Before deploying a schema change, [rehearse the storage upgrade](../stability.md)
+on a test database. Check refresh and rollback with the persistent
+stores your workers use.
+
 For a private client, use AuthRequestStorageContract. If clear only prunes
 expired entries, use ScopedAuthRequestStorageContract and provide the
 lifetime in seconds. Both contracts require an atomic take. For PDO, pair either with

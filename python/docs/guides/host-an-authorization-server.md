@@ -39,6 +39,9 @@ Each service is a `typing.Protocol`, so any class with the right async
 methods fits. Development can start on the in-memory services from
 `udibo.oauth2.testing`; production replaces each with one over your database.
 
+For each grant you enable, [check which storage Protocols it needs](../extension-points.md#authorization-server-udibooauth2server).
+For example, a refresh token store must rotate tokens atomically.
+
 Check each of your own services with the matching contract suite (see
 [Test your integration](testing.md)). The suites cover the races and edge
 cases a store must get right, such as a code redeemed twice at once.

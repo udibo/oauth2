@@ -15,6 +15,10 @@ Choose the reader for the credential your issuer provides.
 | Both formats | CombinedTokenReader with explicit JWT and introspection readers |
 | Same application issues and verifies tokens | The token store's reader |
 
+For an existing token database, implement [the token reader interface](../extension-points.md).
+Return the matching token with its client and optional user, or `null`
+for an unrecognized credential.
+
 Build the verifier with a PSR-20 clock, response and stream factories.
 Pass requests through process so OAuth refusals reach the caller with
 their challenge. The inner handler gets AuthenticatedContext::class on
