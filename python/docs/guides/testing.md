@@ -180,6 +180,10 @@ Seed users with `users=[MemoryAuthorizationServerUserSeed(...)]`, and drive
 the authorization code flow with `await oauth.authorize(url)`, which signs in
 the first seeded user unless you pass another.
 
+That helper handles the request inside the fixture. To check your URLconf,
+[send the authorization request through Django](django.md#implement-an-oauth-authorization-endpoint-in-django)
+and inspect the callback without following it.
+
 ## Python Requests example with OAuth 2.0 client credentials
 
 Use Requests to prepare an API call once you have an access token. A

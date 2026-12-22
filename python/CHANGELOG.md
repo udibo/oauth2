@@ -28,6 +28,8 @@ MCP resource metadata, token audience, scope and permission.
 
 On 2026-12-19 the social sign-in guide clarified how the server signs
 the client secret for Sign in with Apple and when to save a user's name.
+On 2026-12-20 the Django guide added an in-process test of the
+issuer's authorization endpoint and registered callback.
 
 On 2026-12-20 the export map fixed two broken links by formatting the
 Python server classes as code.

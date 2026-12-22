@@ -123,6 +123,114 @@ covers the callback, client records and grants. Run the [store contracts](testin
 before replacing the in-memory services. Close the shared runner only
 when the process has finished using it.
 
+## Implement an OAuth authorization endpoint in Django
+
+When Django is the issuer, mount `Endpoint.AUTHORIZATION` at the path
+clients find in your issuer metadata. Supply an `authenticate_user`
+callback to identify the person signing in.
+
+Save this separate program as `check_authorize.py` and run
+`python check_authorize.py` in the environment above. The test simulates
+an existing sign-in for a single user. Never use the fixed identity in
+a deployed view.
+
+```python
+from secrets import token_urlsafe
+from urllib.parse import parse_qs, urlsplit
+
+import django
+from django.conf import settings
+from django.test import Client as Browser
+from django.urls import path
+
+from udibo.oauth2 import Client, User, pkce
+from udibo.oauth2.django import endpoint_view
+from udibo.oauth2.endpoints import Endpoint
+from udibo.oauth2.http import Request
+from udibo.oauth2.server import AuthenticatedUser, AuthorizeAuthenticationRequest
+from udibo.oauth2.sync import default_runner
+from udibo.oauth2.testing import (
+    MemoryAuthorizationServerClientSeed,
+    MemoryAuthorizationServerUserSeed,
+    create_memory_authorization_server,
+)
+
+settings.configure(
+    ROOT_URLCONF=__name__,
+    ALLOWED_HOSTS=["testserver"],
+    SECRET_KEY=token_urlsafe(32),
+    MIDDLEWARE=["django.middleware.csrf.CsrfViewMiddleware"],
+)
+django.setup()
+
+callback = "https://app.example/callback"
+app = Client(id="web", grants=("authorization_code",), redirect_uris=(callback,))
+user = User(id="1", username="ada")
+
+
+async def signed_in_fixture(
+    request: Request, flow: AuthorizeAuthenticationRequest[Client], /
+) -> AuthenticatedUser[User]:
+    assert flow.client.id == app.id
+    return AuthenticatedUser(user=user)  # Test fixture only.
+
+
+runner = default_runner()
+fixture = runner.run(
+    create_memory_authorization_server(
+        issuer="https://testserver",
+        clients=[MemoryAuthorizationServerClientSeed(client=app)],
+        users=[MemoryAuthorizationServerUserSeed(user=user, password=token_urlsafe(32))],
+    )
+)
+authorize = endpoint_view(
+    fixture.server, Endpoint.AUTHORIZATION, authenticate_user=signed_in_fixture
+)
+metadata = endpoint_view(fixture.server, Endpoint.METADATA)
+urlpatterns = [
+    path(".well-known/oauth-authorization-server", metadata),
+    path("oauth2/authorize", authorize),
+]
+browser = Browser(enforce_csrf_checks=True)
+try:
+    discovery = browser.get("/.well-known/oauth-authorization-server", secure=True)
+    assert discovery.status_code == 200
+    url = discovery.json()["authorization_endpoint"]
+    assert url == "https://testserver/oauth2/authorize"
+    state = pkce.generate_state()
+    verifier = pkce.generate_code_verifier()
+    result = browser.get(
+        urlsplit(url).path,
+        {
+            "client_id": app.id,
+            "redirect_uri": callback,
+            "response_type": "code",
+            "state": state,
+            "code_challenge_method": "S256",
+            "code_challenge": pkce.s256_challenge(verifier),
+        },
+        secure=True,
+    )
+    assert result.status_code == 302
+    returned = urlsplit(result["Location"])
+    assert returned._replace(query="").geturl() == callback
+    query = parse_qs(returned.query)
+    assert query["state"] == [state] and query["code"][0]
+    print(discovery.status_code, result.status_code, returned.path)
+finally:
+    runner.close()
+```
+
+Expect `200 302 /callback`. The Django test client reads the authorization
+URL from metadata and sends it a request with an S256 PKCE challenge.
+The issuer redirects to the registered callback with a code and the
+original state. The example stops before following the redirect or
+exchanging the code. It mounts only the two routes it tests.
+
+In an application, [check the user's session and consent](host-an-authorization-server.md#sign-users-in-for-authorize)
+before issuing a code. Keep CSRF protection on the login and consent
+forms.
+
 ## Test sign-in through Django
 
 Use `bff_urls` to let a Django application act as an OpenID Connect
