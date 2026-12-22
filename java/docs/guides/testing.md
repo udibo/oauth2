@@ -79,6 +79,172 @@ In a Spring Boot test, declare the same `TokenReader` as a bean; the starter
 builds the `ResourceServer` over it, and `MockMvc` calls your controllers
 through the real security chain.
 
+## Test an MCP endpoint with OAuth in Java
+
+Test the [resource server](protect-an-api.md#check-an-mcp-access-token-in-java)
+before connecting an MCP client. This in-memory exercise checks the HTTP
+authorization step. It stops before JSON-RPC dispatch and uses no MCP
+SDK. The example requires a custom `notes:read` scope. Only the test user
+`42` may read the note.
+
+In an empty Java 21 project with Gradle 9, create an empty
+`settings.gradle.kts`. Save this as `build.gradle.kts`.
+
+```kotlin
+plugins { application }
+repositories { mavenCentral() }
+dependencies {
+    implementation(platform("com.udibo:udibo-oauth2-bom:0.3.0"))
+    implementation("com.udibo:udibo-oauth2-testing")
+    implementation("tools.jackson.core:jackson-databind:3.3.0")
+}
+application { mainClass.set("McpCheck") }
+```
+
+Save this as `src/main/java/McpCheck.java` and run `gradle run`.
+
+```java
+import com.udibo.oauth2.AccessTokenFormat;
+import com.udibo.oauth2.Client;
+import com.udibo.oauth2.JwksTokenReader;
+import com.udibo.oauth2.OAuth2Exception;
+import com.udibo.oauth2.ResourceServer;
+import com.udibo.oauth2.Scope;
+import com.udibo.oauth2.User;
+import com.udibo.oauth2.http.HttpHeaders;
+import com.udibo.oauth2.http.HttpRequest;
+import com.udibo.oauth2.http.HttpResponse;
+import com.udibo.oauth2.testing.FakeTenant;
+import com.udibo.oauth2.testing.FakeTenantClient;
+import com.udibo.oauth2.testing.FakeTenantTokenRequest;
+import com.udibo.oauth2.testing.FakeTenantUser;
+import java.net.URI;
+import java.util.List;
+import java.util.Map;
+import tools.jackson.databind.json.JsonMapper;
+
+public class McpCheck {
+  record App(String id) implements Client {}
+  record Person(String id) implements User {}
+  static final URI RESOURCE = URI.create("https://notes.example.com/mcp");
+  static final URI METADATA = RESOURCE.resolve("/.well-known/oauth-protected-resource/mcp");
+  static final FakeTenant ID = FakeTenant.builder("https://identity.example.com").build();
+  static final String READ = "notes:read";
+  static final JsonMapper JSON = new JsonMapper();
+  static int calls;
+
+  static final ResourceServer<App, Person> API = ResourceServer.builder(
+      JwksTokenReader.<App, Person>builder(ID.issuer(), RESOURCE.toString())
+          .transport(ID.transport())
+          .client(c -> c.get("client_id") instanceof String id ? new App(id) : null)
+          .user(c -> c.get("sub") instanceof String sub ? new Person(sub) : null)
+          .build()).build();
+
+  static HttpResponse handle(HttpRequest request) throws Exception {
+    if (request.method().equals("GET") && request.uri().equals(METADATA)) {
+      var document = Map.of("resource", RESOURCE.toString(),
+          "authorization_servers", List.of(ID.issuer()), "scopes_supported", List.of(READ),
+          "bearer_methods_supported", List.of("header"));
+      return HttpResponse.of(200, HttpHeaders.of("Content-Type", "application/json"),
+          JSON.writeValueAsBytes(document));
+    }
+    if (!request.method().equals("POST") || !request.uri().equals(RESOURCE)) {
+      return HttpResponse.of(404, HttpHeaders.EMPTY, "");
+    }
+    if (!request.headers().all("Content-Type").equals(List.of("application/json"))) {
+      return HttpResponse.of(415, HttpHeaders.EMPTY, "");
+    }
+    try {
+      var token = API.authenticate(request, Scope.of(READ));
+      if (token.user() == null || !token.user().id().equals("42")) {
+        return HttpResponse.of(403, HttpHeaders.EMPTY, "");
+      }
+      calls++;
+      return HttpResponse.of(204, HttpHeaders.EMPTY, "");
+    } catch (OAuth2Exception e) {
+      var headers = HttpHeaders.of(e.headers().map());
+      String challenge = headers.first("WWW-Authenticate").orElse(null);
+      if (challenge != null) {
+        challenge += ", resource_metadata=\"" + METADATA + "\"";
+        if (e.status() == 401) challenge += ", scope=\"" + READ + "\"";
+        headers = headers.toBuilder().set("WWW-Authenticate", challenge).build();
+      }
+      return HttpResponse.of(e.status(), headers, "");
+    }
+  }
+
+  static HttpRequest post(String client, String audience, String scope, String user) throws Exception {
+    ID.addClient(FakeTenantClient.builder(client)
+        .accessTokenFormat(AccessTokenFormat.JWT).audience(audience).build());
+    var token = ID.issueAccessToken(new FakeTenantTokenRequest(client, user, null, scope));
+    return HttpRequest.builder("POST", RESOURCE).header("Content-Type", "application/json")
+        .header("Authorization", "Bearer " + token.expose()).build();
+  }
+
+  static void check(HttpRequest request, int expected, String reason) throws Exception {
+    HttpResponse response = handle(request);
+    if (response.status() != expected) throw new AssertionError("Expected " + expected);
+    if (reason != null) {
+      String h = response.headers().first("WWW-Authenticate").orElseThrow();
+      if (!h.startsWith("Bearer ") || !h.contains("resource_metadata=\"" + METADATA + "\"")
+          || !h.contains("scope=\"" + READ + "\"")) {
+        throw new AssertionError("Wrong challenge");
+      }
+      boolean wrongError = reason.isEmpty() ? h.contains("error=")
+          : !h.contains("error=\"" + reason + "\"");
+      if (wrongError) throw new AssertionError("Wrong challenge error");
+    } else if (response.headers().contains("WWW-Authenticate")) {
+      throw new AssertionError("Unexpected challenge");
+    }
+    System.out.println(expected);
+  }
+
+  public static void main(String[] args) throws Exception {
+    ID.addUser(FakeTenantUser.builder("42", "ada").build());
+    ID.addUser(FakeTenantUser.builder("43", "ben").build());
+    check(HttpRequest.builder("POST", RESOURCE).header("Content-Type", "application/json")
+        .build(), 401, "");
+    var reply = handle(HttpRequest.get(METADATA));
+    var metadata = JSON.readTree(reply.body());
+    String full = RESOURCE.toString();
+    if (reply.status() != 200
+        || !reply.headers().first("Content-Type").orElseThrow().equals("application/json")
+        || !metadata.path("resource").asString().equals(full)
+        || !metadata.path("authorization_servers").equals(JSON.valueToTree(List.of(ID.issuer())))
+        || !metadata.path("bearer_methods_supported").equals(JSON.valueToTree(List.of("header")))
+        || !metadata.path("scopes_supported").equals(JSON.valueToTree(List.of(READ)))) {
+      throw new AssertionError("Wrong metadata");
+    }
+    System.out.println(reply.status());
+    check(HttpRequest.builder("POST", RESOURCE)
+        .header("Content-Type", "application/x-www-form-urlencoded").build(), 415, null);
+    check(post("root", "https://notes.example.com", READ, "42"), 401, "invalid_token");
+    check(post("writer", full, "notes:write", "42"), 403, "insufficient_scope");
+    check(post("other", full, READ, "43"), 403, null);
+    check(post("reader", full, READ, "42"), 204, null);
+    if (calls != 1) throw new AssertionError("Expected one allowed call");
+  }
+}
+```
+
+Expect seven status codes, one per line.
+
+| Request | Status | Check |
+| --- | --- | --- |
+| POST without a token | 401 | The challenge gives the metadata URL and required scope. |
+| GET the metadata without a token | 200 | The resource includes `/mcp`. The issuer and supported scope match. |
+| POST a form | 415 | The test accepts only the exact `application/json` media type. |
+| Token for the origin alone | 401 | The challenge reports `invalid_token`. |
+| Token with only `notes:write` | 403 | The challenge reports `insufficient_scope` and asks for `notes:read`. |
+| User `43` with `notes:read` | 403 | The application refuses access to this note. |
+| User `42` with `notes:read` | 204 | The handler runs once. |
+
+Keep the issuer and resource in trusted configuration. Replace the
+test transport with the real issuer’s key discovery and the hard-coded
+user check with a permission check for each operation. The `204` marks
+the end of this test. An MCP server still needs its own transport,
+request validation and tool handlers.
+
 ## Run client code against a real server
 
 `MemoryAuthorizationServer` is a full `AuthorizationServer` over in-memory
