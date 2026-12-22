@@ -30,8 +30,8 @@ Register your backend at the provider as a confidential client:
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.6", features = ["bff", "resource", "reqwest"] }
-udibo-oauth2-axum = { version = "0.6", features = ["bff", "resource", "reqwest"] }
+udibo-oauth2 = { version = "0.7", features = ["bff", "resource", "reqwest"] }
+udibo-oauth2-axum = { version = "0.7", features = ["bff", "resource", "reqwest"] }
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
@@ -64,8 +64,8 @@ entries under `[dependencies]` in `check-pkce/Cargo.toml`.
 bytes = "1"
 http = "1"
 tokio = { version = "1", features = ["macros", "rt"] }
-udibo-oauth2 = { version = "0.6", features = ["client"] }
-udibo-oauth2-testing = { version = "0.6", features = ["tenant"] }
+udibo-oauth2 = { version = "0.7", features = ["client"] }
+udibo-oauth2-testing = { version = "0.7", features = ["tenant"] }
 url = "2"
 ```
 
@@ -142,6 +142,11 @@ request to the browser that started sign-in. Keep each user's tokens
 in a separate store.
 
 ## Mount the BFF
+
+If Udibo handles sign-in, [register the backend as a confidential
+client](use-udibo.md#what-you-need). Set `AUTH_CALLBACK_URL` to the full
+URL of the Axum app's `/auth/callback` route. The public client test
+above uses `/callback`.
 
 `Bff::builder` takes the client, a session store and a store for pending
 sign-ins. `BffRoutes::mount` adds `/auth/login`, `/auth/callback`,
@@ -354,8 +359,8 @@ dependencies.
 actix-web = { version = "=4.23.1", default-features = false }
 bytes = "1"
 http = "1"
-udibo-oauth2 = { version = "=0.6.0", features = ["bff"] }
-udibo-oauth2-testing = { version = "=0.6.0", features = ["tenant"] }
+udibo-oauth2 = { version = "=0.7.0", features = ["bff"] }
+udibo-oauth2-testing = { version = "=0.7.0", features = ["tenant"] }
 url = "2"
 ```
 
