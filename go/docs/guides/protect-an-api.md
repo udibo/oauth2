@@ -206,6 +206,98 @@ accounts, look up the client and user in those callbacks and reject
 unknown identifiers. Check access to the specific report before returning
 its contents.
 
+## Protect an MCP endpoint with OAuth in Go
+
+Use [Udibo OAuth2 for Go](../../README.md) to verify the access token
+on a remote MCP server. Your HTTP application publishes [protected
+resource metadata](https://www.rfc-editor.org/rfc/rfc9728) and adds
+`resource_metadata` to its Bearer challenge. The library checks the
+token's signature, issuer, audience, expiration and scope.
+
+For `https://notes.example/mcp`, use that full URL as the metadata
+`resource` and the expected token audience. A token for
+`https://notes.example` alone must fail. Put the metadata at
+`/.well-known/oauth-protected-resource/mcp`. Keep both URLs and the
+trusted issuer in server configuration.
+
+<!-- example: docs/mcp_example_test.go/mcpRoutes -->
+```go
+func mcpRoutes(keys *http.Client, lookup oauth2.ModelLookup,
+	next func(http.ResponseWriter, *http.Request, *oauth2.Token)) (http.Handler, error) {
+	const origin = "https://notes.example"
+	const resource = origin + "/mcp"
+	const issuer = "https://issuer.example"
+	const metadata = "/.well-known/oauth-protected-resource/mcp"
+	const challenge = `Bearer resource_metadata="` + origin + metadata + `", scope="notes:read"`
+
+	reader, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{
+		Issuer: issuer, Audience: resource, Algorithms: []string{"ES256"},
+		HTTPClient: keys, Clock: time.Now, Lookup: lookup,
+	})
+	if err != nil {
+		return nil, err
+	}
+	scope, err := oauth2.NewScope("notes:read")
+	if err != nil {
+		return nil, err
+	}
+	server, err := oauth2.NewResourceServer(oauth2.ResourceServerOptions{
+		Services: &oauth2.ResourceContext{Origin: origin, Tokens: reader},
+		Clock:    time.Now, Scope: oauth2.ScopeRequirement{Required: scope},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+metadata, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"resource": resource, "authorization_servers": []string{issuer},
+			"scopes_supported": []string{"notes:read"},
+		})
+	})
+	mux.HandleFunc("POST /mcp", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := oauth2.ParseBearerHeader(r.Header.Get("Authorization")); !ok {
+			w.Header().Set("WWW-Authenticate", challenge)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		token, err := server.Authenticate(r.Context(), r)
+		if err != nil {
+			failure := oauth2.ProtocolError(err)
+			switch failure.Code() {
+			case "invalid_token", "insufficient_scope":
+				w.Header().Set("WWW-Authenticate", challenge+`, error="`+failure.Code()+`"`)
+			}
+			w.WriteHeader(failure.StatusCode())
+			return
+		}
+		next(w, r, token)
+	})
+	return mux, nil
+}
+```
+
+Run `go test ./docs -run '^Example_mcpResource$' -v` from the repository's
+`go/` directory. The [example](../mcp_example_test.go) uses an in-memory
+issuer and HTTP recorder. No provider account or running MCP client is
+needed.
+
+| Request | Expected response |
+| --- | --- |
+| POST without a token | 401 with the metadata URL and required scope |
+| GET that metadata URL | 200 with the resource, issuer and supported scope |
+| Token for the origin alone | 401 `invalid_token` |
+| Token for the full URL with only `notes:write` | 403 `insufficient_scope` |
+| Token for the full URL with `notes:read` | The test handler runs once and returns 204 |
+
+The handler stops at HTTP authorization. Pass the verified caller to
+your MCP implementation and check access to each tool and record
+before returning data. Apply the same checks to any other MCP methods
+you expose. For the client side, [check the challenge and metadata](https://www.udibo.com/docs/identity/mcp-oauth-discovery#check-the-challenge-and-metadata-without-credentials)
+before starting sign-in.
+
 ## Verify a worker without a signed-in user
 
 For a scheduled job, authorize the verified client and require the
