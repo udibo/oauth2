@@ -253,7 +253,7 @@ issuer's in-process HTTP transport, then presents the token to Gin on
 
 With Go 1.26, copy the [complete test](../testdata/gin/gin_router_test.go)
 into an empty module, then run
-`go get github.com/udibo/oauth2/go/oauthtest/tenant@v0.19.1 github.com/gin-gonic/gin@v1.12.0`
+`go get github.com/udibo/oauth2/go/oauthtest/tenant@v0.21.0 github.com/gin-gonic/gin@v1.12.0`
 and `go test -v -run '^Example_ginAuthorization$' .`.
 The file includes the `appID` type that supplies the registered client ID.
 
