@@ -39,7 +39,7 @@ without starting a listener. The worker can request a client credentials
 token for reading reports.
 
 In an empty directory with 64-bit PHP 8.4 and Composer, run
-`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
 Save this as `mounted.php` and run `php -d zend.assertions=1 mounted.php`.
 
 ```php
@@ -191,6 +191,8 @@ one-time code storage, a callback to resolve the signed-in account and
 a consent decision. Verify PKCE and bind sign-in to the pending request.
 Require a fresh session or explicit consent when the request calls for
 it. Add [account login](add-login.md) before enabling browser sign-in.
+If the account requires MFA, [verify the second factor before issuing
+an authorization code](add-mfa.md#when-does-the-app-get-an-access-token).
 
 Run the [store contracts](testing.md) before deploying custom storage.
 
@@ -214,7 +216,7 @@ the pending browser requests and redirect URI.
 This in-process issuer supports `reports:read`. Test a request for that
 scope and another for `reports:write`, which the issuer does not support.
 In an empty directory with 64-bit PHP 8.4 and Composer, run
-`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
 Save the code as `service.php` and run
 `php -d zend.assertions=1 service.php`.
 

@@ -29,8 +29,8 @@ assert($verified?->id() === $account->id());
 
 Mount IdentityRoutes before a handler that consumes the request body.
 Use a trusted origin and the original form bytes. Configure onAuthenticated
-to check the required [second factor](add-mfa.md), rotate the session ID
-and establish the signed-in account. Supply sessionUserId to bind email
+to [check the required second factor](add-mfa.md#test-a-php-sign-in-with-an-authenticator-code)
+before rotating the session ID and signing in the user. Supply sessionUserId to bind email
 verification to the current user. Return the same public response for an
 unknown account and a bad password.
 

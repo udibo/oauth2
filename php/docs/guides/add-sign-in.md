@@ -63,7 +63,7 @@ once and submits the verifier with the code.
 
 Run this test in an empty directory with 64-bit PHP 8.4 and Composer.
 Install the library and a PSR-17 factory with
-`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
 Save the following as `pkce.php` and run
 `php -d zend.assertions=1 pkce.php`.
 
@@ -135,7 +135,7 @@ people.
 
 This PHP OpenID Connect client uses an in-memory issuer. In an empty
 directory with 64-bit PHP 8.4, run
-`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
 Save this as `account.php` and run
 `php -d zend.assertions=1 account.php`.
 
