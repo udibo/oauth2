@@ -303,6 +303,10 @@ the incoming token. Remove the fixture transport to let the reader contact
 the issuer over HTTPS. See [JWT verification](#check-jwt-access-tokens)
 for the client and user mapping callbacks.
 
+For two APIs with the same scope name, [test each token against both
+audiences](testing.md#can-two-apis-use-the-same-scope). Check which app
+may call the route after validating the token.
+
 ## Test it
 
 Build the server over a `TokenReader` of your own in tests, so no issuer is

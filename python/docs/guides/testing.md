@@ -24,6 +24,119 @@ call the app in-process with `httpx.ASGITransport`. Your routes, scope checks
 and error answers run as in production; only the token lookup is replaced.
 [Protect an API](protect-an-api.md#test-it) shows the whole test.
 
+## Can two APIs use the same scope?
+
+Yes. Reports and Billing can both call the permission to list records
+`read`. Each API must check its own audience before it trusts that scope.
+If only one registered app may call the route, check the client ID on the
+verified token too. A client ID is public. Trust the issuer’s statement
+about the client, never an ID supplied separately by the caller.
+
+This test gives two apps the same user, issuer and scope. Each gets a
+JWT with a single audience. Use Python 3.12 or later with
+`pip install udibo-oauth2`. Save the program as `check_api.py` and run
+`python check_api.py`. The fake issuer and both APIs run in one process.
+
+```python
+"""Check two API audiences, one shared scope and a per-API client policy."""
+
+import asyncio
+
+from udibo.oauth2 import Client, InsufficientScopeError, InvalidTokenError, User
+from udibo.oauth2.http import Request
+from udibo.oauth2.models import AccessTokenFormat
+from udibo.oauth2.scope import Scope
+from udibo.oauth2.server import (
+    JwksTokenReader,
+    JwtAccessTokenClaims,
+    ResourceServer,
+    ResourceServerServices,
+)
+from udibo.oauth2.testing import (
+    FakeTenantClient,
+    FakeTenantTokenRequest,
+    FakeTenantUser,
+    create_fake_tenant,
+)
+
+
+def client_of(claims: JwtAccessTokenClaims) -> Client:
+    """Read the client identity from verified claims."""
+    name = claims.get("client_id")
+    if not name:
+        raise InvalidTokenError("missing client identity", status=401)
+    return Client(id=name)
+
+
+async def main() -> None:
+    """Test API decisions using an in-process issuer."""
+    tenant = await create_fake_tenant(issuer="https://issuer.example")
+    await tenant.add_user(FakeTenantUser(id="42", username="ada"))
+    resources = {"dashboard": "https://reports.example", "invoices": "https://billing.example"}
+
+    async def issue(client: str, scope: str = "read") -> str:
+        return await tenant.issue_access_token(
+            FakeTenantTokenRequest(client_id=client, user_id="42", scope=scope)
+        )
+
+    for name, audience in resources.items():
+        await tenant.add_client(
+            FakeTenantClient(id=name, access_token_format=AccessTokenFormat.JWT, audience=audience)
+        )
+
+    dashboard = await issue("dashboard")
+    invoices = await issue("invoices")
+    export = await issue("dashboard", "export")
+
+    async def read(audience: str, token: str, allowed: str) -> int:
+        reader = JwksTokenReader[Client, User](
+            issuer=tenant.issuer,
+            audience=audience,
+            get_client=client_of,
+            transport=tenant.transport,
+        )
+        api = ResourceServer(services=ResourceServerServices(token_service=reader))
+        request = Request(
+            method="GET",
+            url=audience + "/records",
+            headers=(("authorization", f"Bearer {token}"),),
+        )
+        try:
+            auth = await api.authenticate(request, Scope("read"))
+        except (InvalidTokenError, InsufficientScopeError) as error:
+            return api.handle_auth_error(error).status
+        return 200 if auth.client.id == allowed else 403
+
+    reports = resources["dashboard"]
+    billing = resources["invoices"]
+    assert await read(reports, dashboard, "dashboard") == 200
+    assert await read(billing, dashboard, "invoices") == 401
+    assert await read(reports, invoices, "dashboard") == 401
+    assert await read(billing, invoices, "invoices") == 200
+    assert await read(reports, export, "dashboard") == 403
+    assert await read(reports, dashboard, "invoices") == 403
+    print("Reports and billing each accepted only their intended reader.")
+
+
+asyncio.run(main())
+```
+
+| Token with `read` | Reports API | Billing API |
+| --- | --- | --- |
+| Dashboard token for Reports | 200 | 401 |
+| Invoices token for Billing | 401 | 200 |
+
+A token for the wrong API fails the audience check even with the right
+scope. The last two checks isolate different reasons for a 403. The
+dashboard has only `export` in the first. In the second the dashboard has
+`read`, but the route has been changed to allow only the invoices client.
+
+In an application, configure the expected issuer, audience and allowed
+client on the server. Reuse the reader for requests to that API. The
+example uses a fixed audience per test client to generate the cases.
+It checks your API’s decisions on issued tokens. Authorization, consent
+and access to an individual record still need separate tests.
+
 ## Run client code against a real server
 
 `create_memory_authorization_server` builds the library's real authorization
