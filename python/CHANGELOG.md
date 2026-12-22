@@ -46,6 +46,9 @@ Protocols to their Python imports and grant requirements.
 On 2026-12-19 the provider adoption guide added account mapping and
 session checks for applications that change OpenID Connect issuers.
 
+On 2026-12-20 the quickstart distinguished its in-memory test
+transport from a deployed client and added issuer compatibility checks.
+
 On 2026-12-18 the guides added runnable checks for a Django REST Framework
 view, a FastAPI route with a scope requirement and a Flask API after
 token revocation. Django REST Framework is a development dependency.
