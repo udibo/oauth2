@@ -9,8 +9,8 @@ without an account.
 Use the [client credentials test](host-an-authorization-server.md#test-a-client-credentials-grant-in-ruby)
 to check a refused scope and inspect the granted token in memory.
 For a real browser redirect, [run the local identity provider](run-a-local-identity-provider.md)
-on loopback. It approves consent automatically, so test consent decisions
-separately.
+on loopback. It grants consent automatically. To check both outcomes,
+[test consent through the Rails router](rails.md#test-the-oauth-authorization-endpoint-in-rails).
 
 ## Verify a user service backed by Active Record
 
