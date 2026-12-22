@@ -7,6 +7,12 @@ permits reports:read and the API requires it. Follow the
 [quickstart command](../quickstart.md#issue-tokens) to check that the
 API sees the service account without a signed-in user.
 
+`udibo/oauth2` is [MIT licensed](https://github.com/udibo/oauth2/blob/3fb23bb47a7ef52ed2f3d4731010b247b3006110/php/LICENSE).
+Before choosing a release, compare [published versions on Packagist](https://packagist.org/packages/udibo/oauth2)
+with [the changelog through 0.2.0](https://github.com/udibo/oauth2/blob/3fb23bb47a7ef52ed2f3d4731010b247b3006110/php/CHANGELOG.md),
+released on December 19, 2026. Test the routes and scopes below with
+the version in your application's `composer.lock`.
+
 For framework setup, [test a token request through Laravel](laravel.md)
 or [check OpenID discovery and public keys through Symfony](symfony.md).
 

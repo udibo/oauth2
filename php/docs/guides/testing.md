@@ -25,6 +25,10 @@ Then send the same requests through your application router. Compare the
 status codes and the advertised token URL. A passing in-process check
 alone cannot tell you whether a reverse proxy preserves the path.
 
+Before and after a library upgrade, [run the machine grant test](host-an-authorization-server.md#exercise-the-machine-grant)
+with the dependencies from each lock file. The test issuer grants
+`reports:read` and rejects `reports:write` with `invalid_scope`.
+
 ## Check your own implementation
 
 First [open the same client registry through two PDO connections](host-an-authorization-server.md#load-a-client-registration-from-your-own-database).

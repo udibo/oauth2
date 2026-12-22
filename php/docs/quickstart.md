@@ -11,6 +11,11 @@ In an empty directory, run
 This installs the [PHP library](https://packagist.org/packages/udibo/oauth2)
 and a PSR-7 implementation with a request factory.
 
+For an existing project, [check the upgrade guidance](stability.md)
+before changing `composer.lock`. A minor release before 1.0 can include
+breaking changes. Keep the Laravel or Symfony adapter at the same
+version as `udibo/oauth2`.
+
 Save the code as `local.php`. Run `php -d zend.assertions=1 local.php`
 to enable the checks. The test tenant registers the callback URL and
 plays the part of the identity provider. It signs Alice in with permission
