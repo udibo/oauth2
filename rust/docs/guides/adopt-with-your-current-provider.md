@@ -111,6 +111,15 @@ change first:
 - **Rollback.** Keep the previous deployment and a backup until the new one
   has run through a full refresh-token lifetime.
 
+### Check routing before you migrate from oxide-auth
+
+Compare the token URL your clients use with the one the issuer advertises.
+If you use Axum, [run the in-memory routing check](axum.md#keep-discovery-at-the-issuer-root).
+In the example project, `cargo run` reads the token URL from discovery.
+A GET to the advertised `/oauth/token` path returns `405`. The test also
+checks that the old `/token` path returns `404`. Test a token request
+separately before switching clients.
+
 ## An API that checks access tokens
 
 An API does not have to move in phase A. If it checks the provider's tokens

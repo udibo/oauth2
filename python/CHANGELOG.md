@@ -20,6 +20,8 @@ without signing out.
 
 On 2026-12-18 the Python guides added a two-provider sign-in exercise,
 a UserInfo check and a React callback routing checklist.
+On 2026-12-20 the adoption guide linked two checks for token endpoint
+routing during an authorization server migration.
 
 On 2026-12-20 the FastAPI guide added an in-memory HTTP test of the
 MCP resource metadata, token audience, scope and permission.

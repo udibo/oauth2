@@ -131,6 +131,14 @@ change first:
 - **Rollback.** Keep the previous deployment and a backup until the new one
   has run through a full refresh-token lifetime.
 
+### Check routing before you migrate from Spring Authorization Server
+
+Compare the token URL your clients use with the servlet mapping. If you
+use Spring Boot, [run the local token request](spring-boot.md#set-up-a-local-token-request).
+From the example project, `gradle run` should print `200` for a token
+request to `/oauth2/token`. Check that the issuer advertises the same
+public path. The servlet mapping alone does not update discovery.
+
 ## An API that checks access tokens
 
 An API does not have to move in phase A. If it checks the provider's tokens
