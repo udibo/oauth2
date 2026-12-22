@@ -25,6 +25,10 @@ Then send the same requests through your application router. Compare the
 status codes and the advertised token URL. A passing in-process check
 alone cannot tell you whether a reverse proxy preserves the path.
 
+Before and after a library upgrade, [run the machine grant test](host-an-authorization-server.md#exercise-the-machine-grant)
+with the dependencies from each lock file. The test issuer grants
+`reports:read` and rejects `reports:write` with `invalid_scope`.
+
 ## Check your own implementation
 
 First [open the same client registry through two PDO connections](host-an-authorization-server.md#load-a-client-registration-from-your-own-database).
@@ -37,6 +41,10 @@ TokenPolicyContract trait. Run it with `vendor/bin/phpunit examples/PolicyTest.p
 Replace the policy constructor with your implementation. For persistent
 storage, use the durable contracts and open a separate connection for each
 worker. Start every test with an empty store.
+
+Before deploying a schema change, [rehearse the storage upgrade](../stability.md)
+on a test database. Check refresh and rollback with the persistent
+stores your workers use.
 
 For a private client, use AuthRequestStorageContract. If clear only prunes
 expired entries, use ScopedAuthRequestStorageContract and provide the
@@ -83,6 +91,10 @@ Use `addApplication` to register your callback, `addUser` to seed a profile,
 and `signInAs` to choose who signs in. Send the browser request to the
 fixture and pass its Location header to `DirectClient::callback`. For API
 tests, `issueAccessToken` supplies a credential without a browser session.
+
+For a remote MCP server, [test the OAuth checks in PSR-15](protect-an-api.md#check-an-mcp-route-with-oauth-in-php).
+Compare a token for the origin alone with one for the full resource
+URL. Give both the same read scope to isolate the audience check.
 
 ### Run the tenant contract in PHPUnit
 

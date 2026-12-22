@@ -4,6 +4,14 @@ Require a recent authenticated session to enroll a factor. Render the
 provisioning URI once on a private, uncached page. Confirmation consumes
 the current TOTP step, so the next sign-in must use a new code.
 
+With Ruby 3.4 or later and Bundler, run `bundle init` in an empty
+directory, then `bundle add udibo-oauth2-identity --version "~> 0.2.0"`.
+For the test clock, also run
+`bundle add udibo-oauth2-testing --version "~> 0.2.0"`.
+Save the example as `mfa.rb` and run `bundle exec ruby mfa.rb`. It exits
+silently when the code from the next time step passes. Append the later
+examples to the same file in order so they share the enrollment.
+
 ```ruby
 require "udibo/oauth2/identity"
 require "udibo/oauth2/testing"

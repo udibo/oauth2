@@ -9,12 +9,19 @@ domain, pass its origin in `relatedOrigins` and serve the same origins in the
 `origins` array of `https://{id}/.well-known/webauthn`; browsers fetch that
 file first.
 
+To run the example with 64-bit PHP 8.4, start in an empty directory
+and run `composer require udibo/oauth2:^0.2`. Save the code as
+`registration.php` and run `php -d zend.assertions=1 registration.php`.
+A silent exit means the service created a challenge. Completing
+registration still requires a response from an authenticator.
 
 ```php
 <?php
 use Udibo\OAuth2\Identity\{DefaultRateLimiter,PasskeyRelyingParty,PasskeyService,PasskeyUser};
 use Udibo\OAuth2\Store\{MemoryPasskeyStore,MemoryPasskeyChallengeStore,MemoryRateLimitStore};
 use Udibo\OAuth2\Testing\ManualClock;
+
+require_once 'vendor/autoload.php';
 
 $clock = new ManualClock(new DateTimeImmutable());
 $limits = new DefaultRateLimiter(new MemoryRateLimitStore());

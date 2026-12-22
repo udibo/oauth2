@@ -9,8 +9,9 @@ To accept access tokens in a Symfony API, start with
 [API protection](protect-an-api.md). To sign in through an existing
 provider, use [client sign-in](add-sign-in.md). If Symfony Security owns
 the login, follow [Symfony's OpenID Connect setup](https://symfony.com/doc/current/security/oidc_login.html)
-to configure its authenticator and callback routes. For a client callback,
-see [how to handle cancellation](symfony.md#handle-a-cancelled-authorization-in-symfony).
+to configure its authenticator and callback routes. If your own controller
+handles the callback, [test account matching](symfony.md#test-openid-connect-login-in-symfony)
+and [handle cancellation](symfony.md#handle-a-cancelled-authorization-in-symfony).
 
 ## Check the provider's public key URL
 
@@ -20,7 +21,7 @@ Test both routes together so you catch a mismatch between the URL
 the server advertises and the one Symfony serves.
 
 In an empty directory with 64-bit PHP 8.4 and Composer, run
-`composer require udibo/oauth2-symfony:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2-symfony:^0.2 nyholm/psr7:^1.8`.
 Save this as `issuer.php` and run `php -d zend.assertions=1 issuer.php`
 from that directory.
 
@@ -178,3 +179,85 @@ Use the original request URI with the configured public origin.
 Keep the default error page generic and avoid logging the callback URL.
 Only treat `access_denied` as a refusal. A failed exchange or missing
 pending request needs a separate error path.
+
+## Test OpenID Connect login in Symfony
+
+Use the configured issuer and verified subject together to find the
+local account. Two providers can assign the same subject to different
+people. This test sends two callbacks to a Symfony controller. Both
+identities are valid, but only one has an account.
+
+Use the packages from the Symfony example above. Save this separate
+program as `login.php` and run `php -d zend.assertions=1 login.php`.
+The [test issuer](testing.md) handles authorization, token exchange
+and UserInfo in memory.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Symfony\Component\EventDispatcher\EventDispatcher;
+use Symfony\Component\HttpFoundation\{RedirectResponse, Request, Response};
+use Symfony\Component\HttpKernel\Controller\ControllerResolver;
+use Symfony\Component\HttpKernel\HttpKernel;
+use Udibo\OAuth2\{Scope, Secret};
+use Udibo\OAuth2\Client\{ClientHttp, DirectClient};
+use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
+use Udibo\OAuth2\Testing\{FakeTenant, ManualClock};
+
+$origin = 'https://app.example';
+$callback = $origin . '/oidc/callback';
+$issuer = 'https://login.example';
+$factory = new Psr17Factory();
+$clock = new ManualClock(new DateTimeImmutable());
+$tenant = new FakeTenant($issuer, $factory, $clock);
+$secret = Secret::randomToken();
+$tenant->addApplication('web', [$callback], $secret);
+$tenant->addUser('42', 'alice', name: 'Alice');
+$tenant->addUser('43', 'bob', name: 'Bob');
+$client = new DirectClient(
+    new ClientHttp($tenant, $factory, $factory),
+    $clock, new MemoryAuthRequestStorage($clock),
+    $issuer, 'web', $callback, clientSecret: $secret,
+);
+
+$accounts = [$issuer => ['42' => 'local-17']];
+$controller = static function (Request $request) use ($origin, $issuer, $client, $accounts): Response {
+    $tokens = $client->callback($origin . $request->getRequestUri());
+    if ($tokens->idToken === null || $tokens->subject === null) {
+        throw new RuntimeException('Expected a verified identity');
+    }
+    $account = $accounts[$issuer][$tokens->subject] ?? null;
+    if ($account === null) {
+        return new Response('Unknown account', 403);
+    }
+    $profile = $client->getUserInfo($tokens);
+    assert($profile->sub === $tokens->subject);
+    assert($account === 'local-17');
+    return new RedirectResponse('/account');
+};
+
+$kernel = new HttpKernel(new EventDispatcher(), new ControllerResolver());
+foreach (['43', '42'] as $subject) {
+    $tenant->signInAs($subject);
+    $start = $client->login(new Scope('openid profile'));
+    $redirect = $tenant->sendRequest($factory->createRequest('GET', $start->url->expose()));
+    $request = Request::create($redirect->getHeaderLine('Location'));
+    $request->attributes->set('_controller', $controller);
+    $response = $kernel->handle($request);
+    assert($response->getStatusCode() === ($subject === '42' ? 302 : 403));
+    assert($response->headers->get('Location') === ($subject === '42' ? '/account' : null));
+    echo $response->getStatusCode(), PHP_EOL;
+}
+```
+
+Expect `403` followed by `302`. The controller refuses subject `43`.
+For subject `42`, the lookup finds `local-17` and the UserInfo subject
+matches the verified ID token. Symfony redirects to `/account`.
+
+This tests the controller through `HttpKernel`. It skips route matching
+and the Symfony Security authenticator, and creates no application
+session. In a live app, bind the pending request to the initiating
+browser. Establish a new session only after verifying the identity
+and matching the account.

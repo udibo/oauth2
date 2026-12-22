@@ -4,19 +4,44 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+On 2026-12-19 the testing guide added an example of two APIs checking
+JWT audiences, a shared scope and the calling application.
+
 On 2026-12-18 the Python quickstart gained a sign-in example that runs
 in one file. The Django and FastAPI guides now test a browser callback
 and an API permission check.
+On 2026-12-20 the sign-in guide linked the backend callback example
+to application registration for developers using Udibo.
+
+On 2026-12-19 the Django guide started checking the advertised token
+URL and a second browser's session. The FastAPI guide now tests an
+OpenID Connect callback. The browser example reads the session
+without signing out.
 
 On 2026-12-18 the Python guides added a two-provider sign-in exercise,
 a UserInfo check and a React callback routing checklist.
+On 2026-12-20 the adoption guide linked two checks for token endpoint
+routing during an authorization server migration.
+
+On 2026-12-20 the FastAPI guide added an in-memory HTTP test of the
+MCP resource metadata, token audience, scope and permission.
 
 On 2026-12-19 the social sign-in guide clarified how the server signs
 the client secret for Sign in with Apple and when to save a user's name.
+On 2026-12-20 the Django guide added an in-process test of the
+issuer's authorization endpoint and registered callback.
+
+On 2026-12-20 the export map fixed two broken links by formatting the
+Python server classes as code.
 
 On 2026-12-18 the PyPI metadata in the source tree gained links to the
 Python guides and quickstart and classifiers for FastAPI, Django and Flask.
 These fields apply to builds after 0.3.0.
+On 2026-12-20 the social sign-in guide added separate offline checks
+for Google, GitHub and a custom OpenID Connect provider.
+
+On 2026-12-19 the hosting and adoption guides linked the storage
+Protocols to their Python imports and grant requirements.
 
 On 2026-12-19 the provider adoption guide added account mapping and
 session checks for applications that change OpenID Connect issuers.
@@ -24,11 +49,21 @@ session checks for applications that change OpenID Connect issuers.
 On 2026-12-18 the guides added runnable checks for a Django REST Framework
 view, a FastAPI route with a scope requirement and a Flask API after
 token revocation. Django REST Framework is a development dependency.
+On 2026-12-20 the Flask guide added a JWT access token check with
+separate issuers, two API audiences and a required scope.
+
+On 2026-12-19 the hosting guide linked to an in-memory check for the
+token endpoint advertised by discovery.
 
 On 2026-12-18 the testing guide added an in-process worker example
 using Requests. Requests is a development dependency. The FastAPI
 guide now checks how the token endpoint handles a JSON body and a
 form with the same client credentials and scope.
+On 2026-12-20 the Requests guide distinguished a worker API call from a
+UserInfo request after a person signs in.
+
+On 2026-12-19 five examples in the quickstart and guides updated
+their install commands to use 0.4.0.
 
 ## [0.4.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.4.0) (2026-12-19)
 

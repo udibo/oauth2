@@ -184,6 +184,9 @@ dependencies {
 }
 ```
 
+Before changing the BOM, [check the release notes and license](docs/stability.md#check-a-java-release)
+and run your tests with the version you plan to deploy.
+
 Every Java code block in this README, in [`docs/`](docs/index.md) and in the
 shared [operator guides](../docs/README.md) compiles in CI
 (`./gradlew :docs:test`), so they stay in step with the code.
