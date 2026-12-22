@@ -10,6 +10,8 @@ JWT audiences, a shared scope and the calling application.
 On 2026-12-18 the Python quickstart gained a sign-in example that runs
 in one file. The Django and FastAPI guides now test a browser callback
 and an API permission check.
+On 2026-12-20 the sign-in guide linked the backend callback example
+to application registration for developers using Udibo.
 
 On 2026-12-19 the Django guide started checking the advertised token
 URL and a second browser's session. The FastAPI guide now tests an

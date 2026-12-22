@@ -151,6 +151,11 @@ restarts, even when sign-in and the next request reach different workers.
 
 ## Mount the BFF
 
+If Udibo handles sign-in, [register the backend as a confidential
+client](use-udibo.md#what-you-need). Set `redirect_uri` to the full URL
+of your app's `/auth/callback` route. The public client test above uses
+`/callback`.
+
 `Bff` takes a `DirectClient`, a session store and a store for pending
 sign-ins. `bff.asgi(app)` serves `/auth/login`, `/auth/callback`,
 `/auth/logout` and `/auth/session`, and passes every other request to `app`.

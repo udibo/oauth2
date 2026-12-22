@@ -157,6 +157,11 @@ Keep the binding, authorization URL and callback query out of logs.
 
 ## Serve the BFF
 
+If Udibo handles sign-in, [register the backend as a confidential
+client](use-udibo.md#what-you-need). Set `AUTH_CALLBACK_URL` to the full
+URL of the servlet's `/auth/callback` route. The public client test above
+uses `/callback`.
+
 `Bff.builder` takes the client, the callback URL, a session store and a store
 for pending sign-ins. `BffServlet` serves `/auth/login`, `/auth/callback`,
 `/auth/logout` and `/auth/session`; `BffServlet.urlPatterns` lists them for
