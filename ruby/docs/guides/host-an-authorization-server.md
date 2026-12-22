@@ -110,6 +110,11 @@ The second succeeds. The test looks up the opaque token in the issuing
 store and checks the client ID, granted scope and absence of a user.
 The worker has no service account attached in this example.
 
+Run `bundle info udibo-oauth2 --version` and
+`bundle info udibo-oauth2-testing --version` to see which versions
+produced this result. They should match. Keep `Gemfile.lock` to repeat
+the check with the same versions.
+
 The `scopes:` option sets the issuer's vocabulary. To restrict which
 clients can use a supported scope, enforce that decision in your token
 policy. At the API, [check the scope on each route](protect-an-api.md).
