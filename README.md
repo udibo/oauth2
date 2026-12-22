@@ -1,7 +1,8 @@
 # Udibo OAuth2
 
-Udibo OAuth2 provides OAuth 2.0 and OpenID Connect toolkits for eight
-languages. Each implementation runs the same conformance suite.
+Udibo OAuth2 provides eight implementations of OAuth 2.0 and OpenID Connect.
+Each runs the same conformance suite. JavaScript and TypeScript share
+the `@udibo/oauth2` package.
 
 Choose a language for its setup guide, a package for installation details
 or a directory for source code and examples. If you need an issuer,
@@ -9,7 +10,7 @@ or a directory for source code and examples. If you need an issuer,
 
 | Language | Package | Directory |
 | --- | --- | --- |
-| [TypeScript](https://www.udibo.com/docs/oauth2/typescript) | [`@udibo/oauth2`](https://www.npmjs.com/package/@udibo/oauth2) on npm and [JSR](https://jsr.io/@udibo/oauth2) | [`typescript/`](typescript/README.md) |
+| [TypeScript and JavaScript](https://www.udibo.com/docs/oauth2/typescript) | [`@udibo/oauth2`](https://www.npmjs.com/package/@udibo/oauth2) on npm and [JSR](https://jsr.io/@udibo/oauth2) | [`typescript/`](typescript/README.md) |
 | [Rust](https://www.udibo.com/docs/oauth2/rust) | [`udibo-oauth2`](https://crates.io/crates/udibo-oauth2), [`-axum`](https://crates.io/crates/udibo-oauth2-axum), [`-identity`](https://crates.io/crates/udibo-oauth2-identity), [`-testing`](https://crates.io/crates/udibo-oauth2-testing) and [`-cli`](https://crates.io/crates/udibo-oauth2-cli) on crates.io | [`rust/`](rust/README.md) |
 | [Go](https://www.udibo.com/docs/oauth2/go) | [`github.com/udibo/oauth2/go`](https://pkg.go.dev/github.com/udibo/oauth2/go), released as `go/vX.Y.Z` tags | [`go/`](go/README.md) |
 | [Python](https://www.udibo.com/docs/oauth2/python) | [`udibo-oauth2`](https://pypi.org/project/udibo-oauth2/) on PyPI | [`python/`](python/README.md) |
