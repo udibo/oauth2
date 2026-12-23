@@ -1133,6 +1133,125 @@ class BffTest {
     assertTrue(proxy.toString().contains("api.example"));
   }
 
+  private HttpHeaders proxied(String target, ProxyOptions options, String... upstreamHeaders)
+      throws Exception {
+    server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> {})));
+    Bff bff = builder().build();
+    Browser browser = new Browser();
+    signIn(bff, browser, null);
+    Upstream upstream = new Upstream();
+    upstream.answers.add(HttpResponse.of(200, HttpHeaders.of(upstreamHeaders), "{}"));
+    return bff.proxy(target, options.withTransport(upstream))
+        .handle(browser.request("GET", "/api/items?q=1", "x-csrf", "1"))
+        .headers();
+  }
+
+  @Test
+  void theProxyKeepsAnUpstreamUrlItsMountWouldTurnIntoAnotherSite() throws Exception {
+    for (String path : List.of("//other.example/x", "//")) {
+      HttpHeaders headers =
+          proxied(
+              "https://api.example",
+              ProxyOptions.DEFAULTS,
+              "location",
+              "https://api.example" + path,
+              "content-location",
+              "https://api.example" + path);
+      assertEquals("https://api.example" + path, headers.first("location").orElseThrow());
+      assertEquals("https://api.example" + path, headers.first("content-location").orElseThrow());
+    }
+    assertEquals(
+        "/next",
+        proxied(
+                "https://api.example",
+                ProxyOptions.DEFAULTS,
+                "location",
+                "https://api.example/next")
+            .first("location")
+            .orElseThrow());
+    assertEquals(
+        "/api//other.example/x",
+        proxied(
+                "https://api.example",
+                ProxyOptions.DEFAULTS.withStripPrefix("/api"),
+                "location",
+                "https://api.example//other.example/x")
+            .first("location")
+            .orElseThrow());
+  }
+
+  @Test
+  void theProxyResolvesAnUpstreamUrlAsABrowserWouldBeforeMappingIt() throws Exception {
+    Map<String, String> expected = new LinkedHashMap<>();
+    for (String outside :
+        List.of(
+            "https://api.example/v1/../auth/logout",
+            "https://api.example/v1/%2e%2E/auth/logout",
+            "https://api.example/v1/..",
+            "https://api.example/v10/x")) {
+      expected.put(outside, outside);
+    }
+    expected.put("https://api.example/v1/a/../b", "/api/b");
+    expected.put("https://api.example/v1/a/.", "/api/a/");
+    expected.put("https://api.example/../v1/a", "/api/a");
+    expected.put("next", "/api/next");
+    expected.put("?page=2", "/api/items?page=2");
+    expected.put("#part", "/api/items?q=1#part");
+    expected.put("", "/api/items?q=1");
+    for (Map.Entry<String, String> entry : expected.entrySet()) {
+      HttpHeaders headers =
+          proxied(
+              "https://api.example/v1",
+              ProxyOptions.DEFAULTS.withStripPrefix("/api"),
+              "location",
+              entry.getKey());
+      assertEquals(entry.getValue(), headers.first("location").orElseThrow(), entry.getKey());
+    }
+  }
+
+  @Test
+  void theProxyDropsTheUpstreamsCorsHeaders() throws Exception {
+    HttpHeaders headers =
+        proxied(
+            "https://api.example",
+            ProxyOptions.DEFAULTS,
+            "Access-Control-Allow-Origin",
+            "https://other.example",
+            "access-control-allow-credentials",
+            "true",
+            "x-up",
+            "1");
+    assertTrue(headers.first("access-control-allow-origin").isEmpty());
+    assertTrue(headers.first("access-control-allow-credentials").isEmpty());
+    assertEquals("1", headers.first("x-up").orElseThrow());
+  }
+
+  @Test
+  void theProxyKeepsResponsesOutOfSharedCaches() throws Exception {
+    Map<String, String> expected =
+        Map.of(
+            "public, max-age=60, s-maxage=600",
+            "private, max-age=60",
+            "Public, S-MaxAge=600",
+            "private",
+            "private=\"x-up\", max-age=60",
+            "private, private=\"x-up\", max-age=60",
+            "max-age=60, Private",
+            "max-age=60, Private",
+            "no-store",
+            "no-store",
+            " , ",
+            "private");
+    for (Map.Entry<String, String> entry : expected.entrySet()) {
+      assertEquals(
+          entry.getValue(),
+          proxied("https://api.example", ProxyOptions.DEFAULTS, "cache-control", entry.getKey())
+              .first("cache-control")
+              .orElseThrow(),
+          entry.getKey());
+    }
+  }
+
   @Test
   void theProxyRefusesWhatItCannotForward() throws Exception {
     server.token(200, tokenResponse("at-1", "rt-1", idToken("user-1", c -> {})));
@@ -1209,6 +1328,15 @@ class BffTest {
     assertFalse(
         BffProxy.isInvalidTokenChallenge(
             401, HttpHeaders.of("www-authenticate", "Bearer error=\"insufficient_scope\"")));
+    for (String other :
+        List.of(
+            "Bearer realm=\"api\", DPoP error=\"invalid_token\"",
+            "DPoP error=\"invalid_token\"",
+            "Bearer error_description=\"not error=invalid_token\"",
+            "Bearer error=\"invalid_token_type\"")) {
+      assertFalse(
+          BffProxy.isInvalidTokenChallenge(401, HttpHeaders.of("www-authenticate", other)), other);
+    }
     assertFalse(BffProxy.isInvalidTokenChallenge(401, HttpHeaders.EMPTY));
   }
 
