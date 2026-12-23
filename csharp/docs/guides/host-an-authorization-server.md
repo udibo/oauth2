@@ -12,6 +12,10 @@ only the grants the app needs. Register the server with
 `MapUdiboOAuth2AuthorizationServer`. Keep the published issuer and endpoint
 URLs consistent with the route group, including any external proxy prefix.
 
+If you are replacing another .NET server, see
+[Duende IdentityServer alternatives](https://www.udibo.com/docs/identity/compare/duende-identityserver-alternatives) or
+[OpenIddict alternatives](https://www.udibo.com/docs/identity/compare/openiddict-alternatives).
+
 ## Check ASP.NET Core routes
 
 Before connecting storage, verify that the URL clients discover matches

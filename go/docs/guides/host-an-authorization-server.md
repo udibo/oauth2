@@ -2,6 +2,8 @@
 
 `oauth2.NewAuthorizationServer` returns an `http.Handler` that serves the token, introspection and revocation endpoints and discovery metadata. It also serves the authorization and device endpoints and the OpenID endpoints for each grant and option you enable. It does not store anything itself. You give it your client registry and token stores, and it calls them.
 
+If you are choosing between Go servers, see [Ory Fosite alternatives](https://www.udibo.com/docs/identity/compare/ory-fosite-alternatives) or [Ory Hydra alternatives](https://www.udibo.com/docs/identity/compare/ory-hydra-alternatives).
+
 ## Register clients
 
 The server looks clients up through `oauth2.ServerClients`. Keep a hash of each confidential client's secret, never the secret, and compare in constant time. This registry keeps SHA-256 digests in memory. Your application loads the same data from its database.

@@ -13,6 +13,10 @@ with [the changelog through 0.2.0](https://github.com/udibo/oauth2/blob/3fb23bb4
 released on December 19, 2026. Test the routes and scopes below with
 the version in your application's `composer.lock`.
 
+If you are coming from another PHP server, see
+[Laravel Passport alternatives](https://www.udibo.com/docs/identity/compare/laravel-passport-alternatives) or
+[League OAuth2 Server alternatives](https://www.udibo.com/docs/identity/compare/league-oauth2-server-alternatives).
+
 For framework setup, [test a token request through Laravel](laravel.md)
 or [check OpenID discovery and public keys through Symfony](symfony.md).
 
