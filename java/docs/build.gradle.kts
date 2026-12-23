@@ -10,6 +10,9 @@ dependencies {
     testImplementation(project(":spring-boot-starter"))
     testImplementation(platform(libs.spring.boot.dependencies))
     testImplementation(libs.spring.boot.starter.webmvc)
+    testImplementation(libs.tomcat.embed.core)
+    testImplementation(libs.tomcat.embed.el)
+    testImplementation(libs.tomcat.embed.websocket)
     testImplementation(libs.servlet.api)
 }
 

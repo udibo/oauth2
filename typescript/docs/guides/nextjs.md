@@ -1,7 +1,8 @@
 # Start OAuth sign-in with the Next.js App Router
 
 Put the session, login and callback endpoints in
-`app/auth/[...path]/route.ts`. Export `GET` and `POST` from that file.
+`app/auth/[...path]/route.js` for JavaScript or `route.ts` for TypeScript.
+Export `GET` and `POST` from that file.
 The [Next.js Route Handler](https://nextjs.org/docs/app/api-reference/file-conventions/route)
 receives a Web `Request`. Pass it to the same Hono app for both methods.
 The backend for frontend (BFF) keeps the OAuth tokens on the server.
@@ -14,13 +15,23 @@ requests reach the handlers.
 
 ## Check the two routes locally
 
-With Node.js 22.18 or later, install `@udibo/oauth2` and `hono`, save
-the example as `check.mts` and run `node check.mts`. It invokes the
-handlers in memory. No issuer account or running Next.js app is needed.
+Use Node.js 22.18 or later. Install the packages for the two handlers.
+
+```sh
+npm install @udibo/oauth2 hono
+```
+
+Save the JavaScript example as `check.mjs` and run `node check.mjs`.
+For TypeScript, save it as `check.mts` and use
+`export function GET(request: Request): Response | Promise<Response> {`
+for the handler declaration. Run `node check.mts`.
+
+The test invokes the handlers in memory. No issuer account or running
+Next.js app is needed.
 The issuer URLs are fixed test inputs. The code stops before following
 the browser redirect.
 
-```ts
+```js
 import { Hono } from "hono";
 import { DirectClient } from "@udibo/oauth2/client";
 import {
@@ -47,7 +58,8 @@ const bff = new HonoBff({
 const app = new Hono().route("/auth", bff.routes());
 
 export const runtime = "nodejs";
-export function GET(request: Request): Response | Promise<Response> {
+/** @param {Request} request */
+export function GET(request) {
   return app.fetch(request);
 }
 export const POST = GET;
@@ -87,8 +99,9 @@ callback points to the registered application or client configuration.
 
 ## Deploy the route
 
-Use the exports above the test comment in your server route. Replace the
-test values and in-memory stores before serving users.
+Copy only the code above the test comment into your route file. Keep the
+requests and assertions in a separate test. Replace the test values and
+in-memory stores before serving users.
 
 1. [Register the callback](use-udibo.md#what-you-need) for each environment.
    Configure the public HTTPS origin, including a port if needed. Set the
