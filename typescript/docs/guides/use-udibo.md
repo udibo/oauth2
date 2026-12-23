@@ -203,22 +203,26 @@ configure and verify that behavior for your application if you need it.
 
 ## Test server-side PKCE in TypeScript
 
+This Node.js example runs in plain JavaScript and TypeScript.
 `DirectClient` from `@udibo/oauth2/client` supports the authorization
 code flow with [S256 PKCE](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2)
 on a Node.js server. Its `login` method stores a verifier and sends a
 challenge in the browser URL. `handleAuthorizationCallback` takes the
 pending record once and exchanges the code with the verifier.
 
-Test the client before setting up a browser session. The
+### Run the Node.js client with PKCE
+
+This test runs locally without a hosted account. The
 [fake tenant](testing.md#an-app-built-on-a-udibo-identity-tenant) handles
 discovery and both redirects in memory. This example registers a public
 client to isolate the PKCE check. A confidential backend also authenticates
 the client.
 
-With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.125.0`.
-Save the following as `pkce.mts` and run `node pkce.mts`.
+With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.126.0`.
+For JavaScript, save the program as `pkce.mjs` and run `node pkce.mjs`.
+For TypeScript, save the same program as `pkce.mts` and run `node pkce.mts`.
 
-```ts
+```js
 import assert from "node:assert/strict";
 import {
   DirectClient,

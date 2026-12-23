@@ -21,6 +21,10 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
 - A change to `spec/` or `conformance/` affects every language: CI runs all of
   them, and the change lands with each implementation updated or with an entry
   in that language's expected-failures ledger.
+- Each port's workflow ends in one `<Language> CI` job that the `main`
+  ruleset requires. Add a new job to that job's `needs`, and never put `paths`
+  on `pull_request`, since a required check that does not report blocks the
+  merge (`typescript/scripts/language-gates.test.ts`).
 - Behavior is the same across languages and the public API is idiomatic per
   language; concept names match, cased per language. [`PORTING.md`](PORTING.md)
   holds the conventions every language follows; read it before designing a

@@ -376,3 +376,124 @@ scenarios:
         expect:
           status: 200
           headers: { vary: "*" }
+
+  - id: bff.proxy.upstream-cors-headers-dropped
+    title: The upstream's Access-Control headers never reach the browser, so an upstream that reflects an origin does not open the cookie-authenticated proxy to it
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items":
+            headers:
+              access-control-allow-origin: https://other.example
+              access-control-allow-credentials: "true"
+              access-control-expose-headers: x-up
+              x-up: "1"
+            json: { items: [] }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1", origin: https://other.example }
+        expect:
+          status: 200
+          headers:
+            x-up: "1"
+            access-control-allow-origin: { $absent: true }
+            access-control-allow-credentials: { $absent: true }
+            access-control-expose-headers: { $absent: true }
+
+  - id: bff.proxy.response-kept-out-of-shared-caches
+    title: A proxied response is marked private or no-store, and loses public and s-maxage, whatever the upstream's Cache-Control says
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items":
+            - { json: { items: [] } }
+            - { headers: { cache-control: "public, max-age=600, s-maxage=600" }, json: { items: [] } }
+            - { headers: { cache-control: 'private="x-up", max-age=600' }, json: { items: [] } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: &kept-private
+          status: 200
+          headers: { cache-control: { $regex: "^(?!.*(public|s-maxage))(.*, *)?(private|no-store) *(,|$)" } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: *kept-private
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: *kept-private
+
+  - id: bff.proxy.invalid-token-challenge-refreshes-once
+    title: When the upstream refuses the access token with a Bearer invalid_token challenge, the proxy refreshes once and retries with the new token
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items":
+            - { status: 401, headers: { www-authenticate: 'Bearer realm="api, v1", error="invalid_token"' }, json: { error: invalid_token } }
+            - { json: { items: [] } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200 }
+      - received: POST /token
+        expect: { count: 2, request: { form: { grant_type: refresh_token, refresh_token: rt-1 } } }
+      - received: GET /v1/items
+        server: upstream
+        expect: { count: 2, request: { headers: { authorization: Bearer at-2 } } }
+
+  - id: bff.proxy.no-refresh-on-unrelated-challenge
+    title: An invalid_token in another scheme's challenge, or inside a quoted value of the Bearer challenge, passes the 401 through without a refresh
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items":
+            - { status: 401, headers: { www-authenticate: 'Bearer realm="api", DPoP error="invalid_token"' }, json: { error: use_dpop } }
+            - { status: 401, headers: { www-authenticate: 'Bearer error="insufficient_scope", error_description="not error=invalid_token"' }, json: { error: insufficient_scope } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 401, json: { error: use_dpop } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 401, json: { error: insufficient_scope } }
+      - received: POST /token
+        expect: { count: 1 }
+      - received: GET /v1/items
+        server: upstream
+        expect: { count: 2 }
+
+  - id: bff.proxy.response-not-sniffed
+    title: A proxied response carries X-Content-Type-Options nosniff, whatever the upstream sent, so a browser never reads upstream data as a page on the BFF's origin
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items":
+            - { json: { items: [] } }
+            - { headers: { x-content-type-options: "none" }, json: { items: [] } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: &not-sniffed { status: 200, headers: { x-content-type-options: nosniff } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: *not-sniffed
+
+  - id: bff.proxy.upstream-content-location-mapped
+    title: An upstream Content-Location under the base is mapped into the proxy mount like Location, and a query-only one keeps the requested path
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items":
+            - { headers: { content-location: "${upstream}/v1/items/7" }, json: { items: [] } }
+            - { headers: { content-location: "?page=2" }, json: { items: [] } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200, headers: { content-location: /api/items/7 } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200, headers: { content-location: "/api/items?page=2" } }
