@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.1
+
+- chore(deps): clear the C# and Java advisories (#1610)
+
 ## 0.2.0
 
 - feat(identity): accept related passkey origins and *.localhost callbacks (#1547)
