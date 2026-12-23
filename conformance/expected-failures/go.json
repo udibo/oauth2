@@ -1,7 +1,1 @@
-[
-  {
-    "id": "authorization-code.repeated-resource-disabled",
-    "reason": "Go returns invalid_request for repeated authorization resources even when resource indicators are disabled.",
-    "issue": "https://github.com/udibo/oauth2/issues/1362"
-  }
-]
+[]
