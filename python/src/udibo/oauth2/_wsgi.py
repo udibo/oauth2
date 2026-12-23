@@ -13,9 +13,9 @@ from urllib.parse import quote
 
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.asgi import (
-    _HOST,  # pyright: ignore[reportPrivateUsage]
     _SAFE_PATH,  # pyright: ignore[reportPrivateUsage]
     MalformedRequestError,
+    _checked_host,  # pyright: ignore[reportPrivateUsage]
 )
 
 _BODY_HEADERS: Final = {"CONTENT_TYPE": "content-type", "CONTENT_LENGTH": "content-length"}
@@ -28,10 +28,7 @@ def _host(environ: Mapping[str, Any], scheme: str) -> str:
         port = str(environ.get("SERVER_PORT", ""))
         default = "443" if scheme == "https" else "80"
         host = name if port in {"", default} else f"{name}:{port}"
-    host = str(host)
-    if _HOST.fullmatch(host) is None:
-        raise MalformedRequestError(f"{host!r} is not a valid Host")
-    return host
+    return _checked_host(str(host))
 
 
 def target_from_environ(environ: Mapping[str, Any]) -> str:
@@ -66,8 +63,7 @@ def absolute_url(scheme: str, host: str, target: str) -> str:
     """
     if scheme not in {"http", "https"}:
         raise MalformedRequestError(f"{scheme!r} is not an http scheme")
-    if _HOST.fullmatch(host) is None:
-        raise MalformedRequestError(f"{host!r} is not a valid Host")
+    _checked_host(host)
     if not target.startswith("/"):
         raise MalformedRequestError("the request target is not an origin-form path")
     url = f"{scheme}://{host}{target}"

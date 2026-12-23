@@ -481,6 +481,13 @@ proxy to preserve the external origin in a trusted way and forward the request
 headers required by your CSRF policy. Do not trust arbitrary client-supplied
 forwarded headers.
 
+Send the public host name to the application, without a trailing dot. The
+library's routes refuse a request whose host name ends in a dot, so a proxy
+must not forward an upstream name such as `app.svc.cluster.local.` as `Host`.
+The answer is `400`, except that the Express adapter reports it as a server
+error and the Ruby BFF, which builds URLs from its configured origin, ignores
+the request's host.
+
 Generic OIDC connectors rely on direct TLS token exchange for ID-token
 integrity. They validate claims but do not verify signatures. Configure trusted
 issuers, retain endpoint HTTPS checks, and never use these connectors to accept

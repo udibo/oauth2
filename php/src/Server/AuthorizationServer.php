@@ -8,6 +8,7 @@ use Psr\Http\Message\{ResponseFactoryInterface,ResponseInterface,ServerRequestIn
 use Psr\Http\Server\RequestHandlerInterface;
 use Psr\Log\LoggerInterface;
 use Udibo\OAuth2\{ClientInterface,ErrorCode,OAuth2Error,UserInterface};
+use Udibo\OAuth2\Resource\RequestAuthority;
 
 /**
  * Router-free PSR-15 dispatcher or source of individual endpoint handlers.
@@ -17,6 +18,8 @@ use Udibo\OAuth2\{ClientInterface,ErrorCode,OAuth2Error,UserInterface};
  */
 final readonly class AuthorizationServer implements RequestHandlerInterface
 {
+    use RequestAuthority;
+
     private const DISCOVERY_CACHE = 'no-store';
 
     private const JWKS_CACHE = 'public, max-age=300';
@@ -49,6 +52,7 @@ final readonly class AuthorizationServer implements RequestHandlerInterface
     public function handle(#[\SensitiveParameter] ServerRequestInterface $request): ResponseInterface
     {
         try {
+            $this->checkHostSpelling($request);
             $services = $this->services instanceof \Closure ? ($this->services)($request) : $this->services;
             $endpoint = $this->endpoint ?? self::route($services->endpoints, $request->getUri()->getPath());
             if (!in_array($request->getMethod(), $endpoint->methods(), true)) {

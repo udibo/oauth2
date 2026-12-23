@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/udibo/oauth2/go/internal/formurl"
+	"github.com/udibo/oauth2/go/internal/requesthost"
 	"golang.org/x/net/http/httpguts"
 	"io"
 	"maps"
@@ -369,8 +370,23 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 	return server, nil
 }
 
-// ServeHTTP routes a request to the endpoint configured for its path.
+// checkRequestHost keeps one spelling of a host reaching resolvers and hooks.
+func checkRequestHost(r *http.Request) error {
+	if requesthost.EndsInDot(r.Host) {
+		e, _ := NewError(ErrorOptions{Code: "invalid_request", Message: "request host ends in a dot"})
+		return e
+	}
+	return nil
+}
+
+// ServeHTTP routes a request to the endpoint configured for its path. It
+// refuses a Host whose name ends in a dot with invalid_request.
 func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if err := checkRequestHost(r); err != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		_ = ProtocolError(err).Write(w, s.options.ErrorFormat)
+		return
+	}
 	endpoint := s.routes.byPath[r.URL.EscapedPath()]
 	if endpoint == EndpointAuthorization && s.options.AuthorizationCode != nil {
 		s.authorize(w, r)

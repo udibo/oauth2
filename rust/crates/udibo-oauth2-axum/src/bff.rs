@@ -221,8 +221,10 @@ impl BffRoutes {
     /// ([`Bff::attach_token`]), so a co-located resource server validates
     /// it as usual. A request with a bearer token passes untouched, one
     /// with no session passes without a header, and a session cookie
-    /// without the CSRF header is refused. A cookie the refresh rotated is
-    /// added to the response.
+    /// without the CSRF header is refused. A request that
+    /// [`check_request_authority`](udibo_oauth2::authority::check_request_authority)
+    /// refuses is answered with a 400. A cookie the refresh rotated is added
+    /// to the response.
     pub fn attach_token(
         &self,
     ) -> impl Fn(axum::extract::Request, Next) -> BoxResponse + Clone + Send + Sync + 'static {

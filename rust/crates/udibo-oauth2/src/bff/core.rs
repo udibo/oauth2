@@ -34,6 +34,7 @@ use super::session_store::{
     DEFAULT_SESSION_MAX_AGE, LogoutCriteria, RefreshLease, SessionData, SessionStore,
     with_refresh_lock,
 };
+use crate::authority::check_request_authority;
 use crate::client::{
     AuthRequestRecord, AuthRequestStorage, DirectClient, ExchangeOptions, LoginOptions,
     RecordedMaxAge, RefreshExchangeOptions, SessionState, UserInfoClaims,
@@ -41,7 +42,7 @@ use crate::client::{
 };
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{base64url_decode, base64url_encode, sha256_hash, timing_safe_equal_string};
-use crate::error::{ErrorCode, OAuth2Error, ServiceError};
+use crate::error::{ErrorCode, OAuth2Error, ServiceError, error_response};
 use crate::url::{
     LoginContinuationOptions, SafeReturnToOptions, login_continuation, safe_return_to,
 };
@@ -1346,11 +1347,17 @@ impl Bff {
     /// expiry, so a co-located resource server validates it as usual. A
     /// request that already carries a bearer token passes untouched.
     ///
+    /// A request that [`check_request_authority`] refuses is answered with
+    /// its error first, whatever credentials it carries.
+    ///
     /// # Errors
     ///
     /// The store's error when the session cannot be read.
     pub async fn attach_token(&self, request: &mut Parts) -> Result<AttachToken, OAuth2Error> {
         let inner = &self.inner;
+        if let Err(error) = check_request_authority(request) {
+            return Ok(AttachToken::Respond(error_response(&error)));
+        }
         if has_bearer(request) {
             return Ok(AttachToken::Continue {
                 set_cookies: Vec::new(),

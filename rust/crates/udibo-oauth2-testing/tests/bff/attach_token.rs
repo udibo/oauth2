@@ -7,6 +7,7 @@
 //! never touches the body, so they have no Rust counterpart.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use http::StatusCode;
@@ -271,4 +272,50 @@ fn accepts_a_refreshed_id_token_from_the_issuer_at_the_origin_resolve_origin_giv
     let refreshed = stored(&store, &session);
     assert_ne!(access_token(&refreshed), before);
     assert_eq!(id_token(&refreshed), Some(at_preview_token));
+}
+
+#[test]
+fn refuses_a_host_that_ends_in_a_dot_before_resolving_its_origin() {
+    let fixture = fixture();
+    let origins = Arc::new(AtomicUsize::new(0));
+    let resolved = origins.clone();
+    let app = App::new(
+        fixture
+            .bff()
+            .resolve_origin(Arc::new(move |_| {
+                resolved.fetch_add(1, Ordering::SeqCst);
+                None
+            }))
+            .build()
+            .unwrap(),
+    );
+    let session = signed_in(&fixture, &app);
+    origins.store(0, Ordering::SeqCst);
+
+    let response = app.send(
+        Req::get("/api/me")
+            .cookie(&format!("{SESSION}={session}"))
+            .header("host", "app.example."),
+    );
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(crate::json(&response)["error"], "invalid_request");
+    assert_eq!(origins.load(Ordering::SeqCst), 0);
+    assert_eq!(app.api_calls(), 0);
+}
+
+#[test]
+fn refuses_a_host_that_ends_in_a_dot_on_a_request_carrying_a_bearer() {
+    let fixture = fixture();
+    let app = App::new(fixture.bff().build().unwrap());
+
+    let response = app.send(
+        Req::get("/api/me")
+            .header("authorization", "Bearer inbound")
+            .header("host", "app.example."),
+    );
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(crate::json(&response)["error"], "invalid_request");
+    assert_eq!(app.api_calls(), 0);
 }
