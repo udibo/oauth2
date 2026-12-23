@@ -330,8 +330,10 @@ focus on routing, scope gates, CSRF, the proxy and the configuration.
   instance a session or a callback served by another instance is unknown.
   Use the encrypted cookie stores or stores over a shared database, checked
   with the contract tests in the `testing` artifact.
-- **Cache introspection answers** until the token's `exp`. The reader asks
-  the identity provider on every request; caching is left out for clarity.
+- **Decide whether to cache introspection answers.** The reader asks the
+  identity provider on every request. `cacheTtl` reuses an active answer for
+  at most five minutes; until then a revoked token, or one whose user lost a
+  permission, still works.
 - **Resolve the user from UserInfo or the ID token** if your identity
   provider is an OpenID provider. Introspection is meant for resource
   servers; the example's `resolveUser` uses it only because the local

@@ -124,8 +124,10 @@ Run the tests with `cargo test -p example-app-with-external-auth`.
   `run_auth_request_storage_contract_tests!` from `udibo-oauth2-testing`.
 - **Remove the `secure = Some(false)` cookie override.** Cookies are `Secure`
   by default; the example turns that off only so it works over plain HTTP.
-- **Cache introspection answers** until the token's `exp`. The reader asks the
-  identity provider on every request; caching is left out for clarity.
+- **Decide whether to cache introspection answers.** The reader asks the
+  identity provider on every request. `with_cache_ttl` reuses an active answer for
+  at most five minutes; until then a revoked token, or one whose user lost a
+  permission, still works.
 - **Resolve the user from UserInfo or the ID token** if your identity provider
   is an OpenID provider. Introspection is meant for resource servers; the
   example's `ResolveUser` uses it only because the local identity provider

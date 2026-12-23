@@ -195,7 +195,7 @@ impl<T: OAuth2Types, M, H> fmt::Debug for JwksTokenReader<T, M, H> {
     }
 }
 
-fn config_error(description: impl Into<std::borrow::Cow<'static, str>>) -> OAuth2Error {
+pub(super) fn config_error(description: impl Into<std::borrow::Cow<'static, str>>) -> OAuth2Error {
     OAuth2Error::new(ErrorCode::Server, description)
 }
 

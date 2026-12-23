@@ -446,3 +446,173 @@ fn refuses_a_body_over_the_limit_from_a_client_that_ignored_it() {
         Some("token introspection response exceeded 32 bytes")
     );
 }
+
+#[derive(Clone, Debug)]
+struct Clocks {
+    wall: Arc<Mutex<SystemTime>>,
+    monotonic: Arc<Mutex<Duration>>,
+}
+
+impl Clock for Clocks {
+    fn now(&self) -> SystemTime {
+        *self.wall.lock().unwrap()
+    }
+}
+
+impl Clocks {
+    fn advance_wall(&self, by: Duration) {
+        *self.wall.lock().unwrap() += by;
+    }
+
+    fn advance_monotonic(&self, by: Duration) {
+        *self.monotonic.lock().unwrap() += by;
+    }
+}
+
+const MINUTE: Duration = Duration::from_secs(60);
+const NOW: u64 = 1_000;
+
+struct Caching {
+    reader: IntrospectionTokenReader<App, Mapper, FakeHttp>,
+    clocks: Clocks,
+    body: Arc<Mutex<Value>>,
+    http: FakeHttp,
+}
+
+impl Caching {
+    fn new(body: Value) -> Self {
+        let clocks = Clocks {
+            wall: Arc::new(Mutex::new(
+                SystemTime::UNIX_EPOCH + Duration::from_secs(NOW),
+            )),
+            monotonic: Arc::default(),
+        };
+        let body = Arc::new(Mutex::new(body));
+        let answer = Arc::clone(&body);
+        let http = FakeHttp::answering(move || {
+            Ok(http::Response::new(Bytes::from(
+                answer.lock().unwrap().to_string(),
+            )))
+        });
+        let mut reader = reader(http.clone())
+            .with_cache_ttl(MINUTE)
+            .unwrap()
+            .with_clock(Arc::new(clocks.clone()));
+        let monotonic = Arc::clone(&clocks.monotonic);
+        reader.cache.monotonic = Arc::new(move || *monotonic.lock().unwrap());
+        Self {
+            reader,
+            clocks,
+            body,
+            http,
+        }
+    }
+
+    fn answer(&self, body: Value) {
+        *self.body.lock().unwrap() = body;
+    }
+
+    fn accepts(&self, token: &str) -> bool {
+        block_on(self.reader.get_token(token)).unwrap().is_some()
+    }
+
+    fn calls(&self) -> usize {
+        self.http.sent.lock().unwrap().len()
+    }
+}
+
+#[test]
+fn every_request_introspects_unless_a_cache_lifetime_is_set() {
+    let http = FakeHttp::json(active(json!({})));
+    let plain = reader(http.clone());
+    for _ in 0..2 {
+        assert!(block_on(plain.get_token("a")).unwrap().is_some());
+    }
+    assert_eq!(http.sent.lock().unwrap().len(), 2);
+}
+
+#[test]
+fn an_active_answer_is_reused_until_the_wall_clock_window_ends() {
+    let api = Caching::new(active(json!({"exp": NOW + 3600})));
+    assert!(api.accepts("a"));
+    api.answer(json!({"active": false}));
+    api.clocks.advance_wall(MINUTE - Duration::from_millis(1));
+    assert!(api.accepts("a"));
+    assert_eq!(api.calls(), 1);
+    assert!(!api.accepts("b"));
+    api.clocks.advance_wall(Duration::from_millis(1));
+    assert!(!api.accepts("a"));
+    assert!(!api.accepts("a"));
+    assert_eq!(api.calls(), 4);
+}
+
+#[test]
+fn the_window_ends_when_only_the_monotonic_clock_advances() {
+    let api = Caching::new(active(json!({})));
+    assert!(api.accepts("a"));
+    api.clocks
+        .advance_monotonic(MINUTE - Duration::from_millis(1));
+    assert!(api.accepts("a"));
+    assert_eq!(api.calls(), 1);
+    api.clocks.advance_monotonic(Duration::from_millis(1));
+    assert!(api.accepts("a"));
+    assert_eq!(api.calls(), 2);
+}
+
+#[test]
+fn a_wall_clock_set_back_does_not_stretch_the_window() {
+    let api = Caching::new(active(json!({})));
+    assert!(api.accepts("a"));
+    *api.clocks.wall.lock().unwrap() -= Duration::from_secs(500);
+    assert!(api.accepts("a"));
+    assert_eq!(api.calls(), 1);
+    api.clocks.advance_monotonic(MINUTE);
+    assert!(api.accepts("a"));
+    assert_eq!(api.calls(), 2);
+}
+
+#[test]
+fn a_reused_answer_never_outlives_the_token() {
+    let api = Caching::new(active(json!({"exp": NOW + 10})));
+    assert!(api.accepts("a"));
+    api.clocks.advance_wall(Duration::from_secs(9));
+    assert!(api.accepts("a"));
+    assert_eq!(api.calls(), 1);
+    api.clocks.advance_wall(Duration::from_secs(1));
+    api.accepts("a");
+    api.accepts("a");
+    assert_eq!(api.calls(), 3);
+    api.answer(active(json!({"exp": "soon"})));
+    assert!(!api.accepts("b"));
+    assert!(!api.accepts("b"));
+    assert_eq!(api.calls(), 5);
+}
+
+#[test]
+fn the_oldest_answer_is_dropped_first() {
+    let mut api = Caching::new(active(json!({})));
+    api.reader = api
+        .reader
+        .with_cache_max_entries(NonZeroUsize::new(2).unwrap());
+    for token in ["a", "b", "c", "b", "c"] {
+        assert!(api.accepts(token));
+    }
+    assert_eq!(api.calls(), 3);
+    assert!(api.accepts("a"));
+    assert!(api.accepts("b"));
+    assert_eq!(api.calls(), 5);
+}
+
+#[test]
+fn a_cache_lifetime_is_at_most_five_minutes() {
+    let longest = reader(FakeHttp::json(json!({}))).with_cache_ttl(MAX_INTROSPECTION_CACHE_TTL);
+    assert!(longest.is_ok());
+    let longer = MAX_INTROSPECTION_CACHE_TTL + Duration::from_nanos(1);
+    let error = reader(FakeHttp::json(json!({})))
+        .with_cache_ttl(longer)
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("at most five minutes"),
+        "{error}"
+    );
+}

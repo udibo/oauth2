@@ -1,6 +1,7 @@
 use std::fmt;
 use std::marker::PhantomData;
 use std::num::NonZeroUsize;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -10,15 +11,27 @@ use http::{HeaderValue, Method};
 use serde_json::Value;
 use url::Url;
 
+use self::cache::AnswerCache;
 use super::claims::{actor_from_claims, confirmation_from_claims, time_from_epoch_seconds};
+use super::jwks::config_error;
 use crate::OAuth2Types;
 use crate::basic_auth::encode_basic_auth;
+use crate::clock::Clock;
 use crate::error::{OAuth2Error, ServiceError};
 use crate::models::{IntrospectionResponse, Token};
 use crate::scope::Scope;
 use crate::secret::SecretString;
 use crate::services::TokenReader;
 use crate::transport::{HttpClient, HttpLimits, send_for_json};
+
+mod cache;
+
+/// The longest an [`IntrospectionTokenReader`] may reuse an active answer.
+pub const MAX_INTROSPECTION_CACHE_TTL: Duration = Duration::from_secs(5 * 60);
+
+/// The most active answers a caching [`IntrospectionTokenReader`] keeps by
+/// default.
+pub const DEFAULT_INTROSPECTION_CACHE_MAX_ENTRIES: usize = 10_000;
 
 /// How long an [`IntrospectionTokenReader`] waits for the endpoint by
 /// default.
@@ -85,6 +98,7 @@ pub struct IntrospectionTokenReader<T: OAuth2Types, M, H> {
     http: H,
     timeout: Duration,
     max_response_bytes: NonZeroUsize,
+    cache: AnswerCache,
     types: PhantomData<fn() -> T>,
 }
 
@@ -95,6 +109,7 @@ impl<T: OAuth2Types, M, H> fmt::Debug for IntrospectionTokenReader<T, M, H> {
             .field("client_id", &self.client_id)
             .field("timeout", &self.timeout)
             .field("max_response_bytes", &self.max_response_bytes)
+            .field("cache_ttl", &self.cache.ttl)
             .finish_non_exhaustive()
     }
 }
@@ -121,6 +136,10 @@ impl<T: OAuth2Types, M, H> IntrospectionTokenReader<T, M, H> {
             timeout: DEFAULT_INTROSPECTION_TIMEOUT,
             max_response_bytes: NonZeroUsize::new(DEFAULT_MAX_INTROSPECTION_RESPONSE_BYTES)
                 .unwrap_or(NonZeroUsize::MIN),
+            cache: AnswerCache::new(
+                NonZeroUsize::new(DEFAULT_INTROSPECTION_CACHE_MAX_ENTRIES)
+                    .unwrap_or(NonZeroUsize::MIN),
+            ),
             types: PhantomData,
         }
     }
@@ -139,6 +158,45 @@ impl<T: OAuth2Types, M, H> IntrospectionTokenReader<T, M, H> {
     #[must_use]
     pub fn with_max_response_bytes(mut self, max_response_bytes: NonZeroUsize) -> Self {
         self.max_response_bytes = max_response_bytes;
+        self
+    }
+
+    /// Reuses an active answer for the same token for up to `ttl` instead of
+    /// asking again. Off by default (zero), so every request is introspected.
+    ///
+    /// A reused answer is checked and mapped again on every request and never
+    /// outlives the token's `exp`. The cache is keyed by a SHA-256 digest,
+    /// never the token, and its window ends by whichever of the monotonic and
+    /// the wall clock says so first. For up to `ttl`, a token the
+    /// authorization server revoked, or whose user lost a permission, still
+    /// authenticates here, so keep it short where that matters.
+    ///
+    /// # Errors
+    ///
+    /// When `ttl` is longer than [`MAX_INTROSPECTION_CACHE_TTL`].
+    pub fn with_cache_ttl(mut self, ttl: Duration) -> Result<Self, OAuth2Error> {
+        if ttl > MAX_INTROSPECTION_CACHE_TTL {
+            return Err(config_error(
+                "the introspection cache lifetime must be at most five minutes",
+            ));
+        }
+        self.cache.ttl = ttl;
+        Ok(self)
+    }
+
+    /// Sets how many active answers the cache holds (default
+    /// [`DEFAULT_INTROSPECTION_CACHE_MAX_ENTRIES`]). The oldest is dropped
+    /// first. Each answer is at most the largest response the reader reads.
+    #[must_use]
+    pub fn with_cache_max_entries(mut self, max_entries: NonZeroUsize) -> Self {
+        self.cache.max_entries = max_entries;
+        self
+    }
+
+    /// Sets the wall clock the cache is judged on.
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.cache.clock = clock;
         self
     }
 
@@ -167,6 +225,33 @@ impl<T: OAuth2Types, M, H> IntrospectionTokenReader<T, M, H> {
     }
 }
 
+impl<T: OAuth2Types, M, H: HttpClient> IntrospectionTokenReader<T, M, H> {
+    async fn introspect(&self, access_token: &str) -> Result<Value, OAuth2Error> {
+        let limits = HttpLimits::new(self.timeout, self.max_response_bytes.get());
+        send_for_json(
+            &self.http,
+            self.request(access_token)?,
+            limits,
+            "token introspection",
+        )
+        .await
+    }
+
+    async fn answer(&self, access_token: &str) -> Result<Value, OAuth2Error> {
+        if self.cache.ttl.is_zero() {
+            return self.introspect(access_token).await;
+        }
+        let key = AnswerCache::key(access_token);
+        let asked = self.cache.now();
+        if let Some(claims) = self.cache.get(&key, asked) {
+            return Ok(Value::Object(claims));
+        }
+        let answer = self.introspect(access_token).await?;
+        self.cache.keep(key, &answer, asked);
+        Ok(answer)
+    }
+}
+
 #[async_trait]
 impl<T, M, H> TokenReader<T> for IntrospectionTokenReader<T, M, H>
 where
@@ -189,15 +274,7 @@ where
     /// of the reader's own credentials, or sends a body that is too large or
     /// not JSON. Whatever the mapper returns.
     async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, ServiceError> {
-        let limits = HttpLimits::new(self.timeout, self.max_response_bytes.get());
-        let body = send_for_json(
-            &self.http,
-            self.request(access_token)?,
-            limits,
-            "token introspection",
-        )
-        .await?;
-        let Value::Object(claims) = body else {
+        let Value::Object(claims) = self.answer(access_token).await? else {
             return Ok(None);
         };
         if claims.get("active") != Some(&Value::Bool(true)) {

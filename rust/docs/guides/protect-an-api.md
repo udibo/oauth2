@@ -303,8 +303,12 @@ let reader: IntrospectionTokenReader<Api, _, _> = IntrospectionTokenReader::new(
 # }
 ```
 
-The reader asks on every request; cache answers until the token's `exp` if
-the issuer's load matters. `CombinedTokenReader` tries a JWT reader first and
+The reader asks on every request, so a revoked token stops working at once. If
+the issuer's load matters, `with_cache_ttl(Duration::from_secs(30))?` reuses an active answer for up to the
+time you set, at most five minutes and never past the token's `exp`. For that
+long, a token that was revoked, or whose user lost a permission, still works.
+
+`CombinedTokenReader` tries a JWT reader first and
 falls back to introspection for tokens that are not JWTs.
 
 ## Require more on some routes

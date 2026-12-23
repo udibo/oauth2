@@ -106,6 +106,11 @@ func ExampleIntrospectionTokenReader() {
 }
 ```
 
+The reader asks on every request, so a revoked token stops working at once. If
+the issuer's load matters, set `CacheTTL` to reuse an active answer for that
+long, at most five minutes and never past the token's `exp`. Until then, a token
+that was revoked, or whose user lost a permission, still works.
+
 `ResourceContext.Origin` is the API's public origin. DPoP proofs are checked against it, so behind a proxy set it to the external origin.
 
 ## Verify a JWT access token in Go

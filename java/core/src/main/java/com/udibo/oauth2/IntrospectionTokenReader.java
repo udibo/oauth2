@@ -1,8 +1,10 @@
 package com.udibo.oauth2;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,11 +23,18 @@ import org.jspecify.annotations.Nullable;
  */
 public final class IntrospectionTokenReader<C extends Client, U extends User>
     implements TokenReader<C, U> {
+  /** The longest an active answer may be reused, five minutes. */
+  public static final Duration MAX_CACHE_TTL = Duration.ofMinutes(5);
+
+  /** How many active answers a caching reader keeps by default. */
+  public static final int DEFAULT_CACHE_MAX_ENTRIES = 10_000;
+
   private final DirectClient client;
   private final ClaimProjection<C> clients;
   private final @Nullable ClaimProjection<U> users;
   private final @Nullable String issuer;
   private final List<String> audiences;
+  private final @Nullable IntrospectionCache cache;
 
   private IntrospectionTokenReader(Builder<C, U> b, ClaimProjection<C> clients) {
     this.client = b.client;
@@ -33,6 +42,10 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
     this.users = b.users;
     this.issuer = b.issuer;
     this.audiences = List.copyOf(b.audiences);
+    this.cache =
+        b.cacheTtl.isZero()
+            ? null
+            : new IntrospectionCache(b.cacheTtl, b.cacheMaxEntries, b.nanoTime);
   }
 
   /**
@@ -55,7 +68,7 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
     }
     Map<String, @Nullable Object> claims;
     try {
-      claims = client.introspect(Secret.of(accessToken));
+      claims = introspect(accessToken);
     } catch (UpstreamOAuth2Exception e) {
       throw OAuth2Exception.builder(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE)
           .description("token introspection failed")
@@ -94,6 +107,22 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
         Secret.of(accessToken), expiresAt, claims, "client_id", clients, users, dpop);
   }
 
+  private Map<String, @Nullable Object> introspect(String accessToken) throws InterruptedException {
+    IntrospectionCache answers = cache;
+    if (answers == null) {
+      return client.introspect(Secret.of(accessToken));
+    }
+    String key = IntrospectionCache.key(accessToken);
+    IntrospectionCache.Moment asked = answers.moment(client.clock().instant());
+    Map<String, @Nullable Object> kept = answers.get(key, asked);
+    if (kept != null) {
+      return kept;
+    }
+    Map<String, @Nullable Object> claims = client.introspect(Secret.of(accessToken));
+    answers.keep(key, claims, asked, client.clock().instant());
+    return claims;
+  }
+
   @Override
   public String toString() {
     return "IntrospectionTokenReader[" + client + "]";
@@ -111,6 +140,9 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
     private @Nullable ClaimProjection<U> users;
     private @Nullable String issuer;
     private final java.util.ArrayList<String> audiences = new java.util.ArrayList<>();
+    private Duration cacheTtl = Duration.ZERO;
+    private int cacheMaxEntries = DEFAULT_CACHE_MAX_ENTRIES;
+    private LongSupplier nanoTime = System::nanoTime;
 
     private Builder(DirectClient client) {
       this.client = client;
@@ -161,6 +193,49 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
         throw new IllegalArgumentException("an audience cannot be empty");
       }
       audiences.add(audience);
+      return this;
+    }
+
+    /**
+     * Reuses an active answer for the same token for up to {@code ttl} instead of asking again. Off
+     * by default (zero), so every request is introspected.
+     *
+     * <p>A reused answer is checked and projected again on every request and never outlives the
+     * token's {@code exp}. The cache is keyed by a SHA-256 digest, never the token, and its window
+     * ends by whichever of the monotonic clock and the client's clock says so first. For up to
+     * {@code ttl}, a token the authorization server revoked, or whose user lost a permission, still
+     * authenticates here, so keep it short where that matters.
+     *
+     * @param ttl how long to reuse an answer, at most {@link #MAX_CACHE_TTL}
+     * @return this builder
+     * @throws IllegalArgumentException when {@code ttl} is negative or too long
+     */
+    public Builder<C, U> cacheTtl(Duration ttl) {
+      if (ttl.isNegative() || ttl.compareTo(MAX_CACHE_TTL) > 0) {
+        throw new IllegalArgumentException("a cache lifetime must be from zero to five minutes");
+      }
+      this.cacheTtl = ttl;
+      return this;
+    }
+
+    /**
+     * The most answers the cache holds, {@link #DEFAULT_CACHE_MAX_ENTRIES} by default. The oldest
+     * is dropped first.
+     *
+     * @param entries the limit
+     * @return this builder
+     * @throws IllegalArgumentException when {@code entries} is not positive
+     */
+    public Builder<C, U> cacheMaxEntries(int entries) {
+      if (entries < 1) {
+        throw new IllegalArgumentException("a cache must hold at least one entry");
+      }
+      this.cacheMaxEntries = entries;
+      return this;
+    }
+
+    Builder<C, U> nanoTime(LongSupplier source) {
+      this.nanoTime = source;
       return this;
     }
 
