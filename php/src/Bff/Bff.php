@@ -190,7 +190,14 @@ final readonly class Bff implements RequestHandlerInterface
     private function replaceCookie(#[\SensitiveParameter] ServerRequestInterface $request, ResponseInterface $response, #[\SensitiveParameter] string $old, #[\SensitiveParameter] Secret $new, int $age): ResponseInterface
     {
         $response = $this->set($response, $this->sessionName, $new, $age);
-        [$state,$recorded] = self::loginState($this->cookie($request, $this->loginName));
+        try {
+            [$state,$recorded] = self::loginState($this->cookie($request, $this->loginName));
+        } catch (OAuth2Error) {
+            return $response;
+        }
+        if ($state === '' || $state === Secret::PLACEHOLDER || preg_match('/^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+$/D', $state) !== 1) {
+            return $response;
+        }
         return $recorded === null || !$recorded->matches($old) || $new->matches($old) ? $response : $this->setLoginState($response, new Secret($state), self::recordable($new->expose()));
     }
     private function setLoginState(ResponseInterface $response, #[\SensitiveParameter] ?Secret $pending, #[\SensitiveParameter] ?Secret $recorded): ResponseInterface

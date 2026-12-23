@@ -1142,7 +1142,7 @@ class BffTest {
     Upstream upstream = new Upstream();
     upstream.answers.add(HttpResponse.of(200, HttpHeaders.of(upstreamHeaders), "{}"));
     return bff.proxy(target, options.withTransport(upstream))
-        .handle(browser.request("GET", "/api/items", "x-csrf", "1"))
+        .handle(browser.request("GET", "/api/items?q=1", "x-csrf", "1"))
         .headers();
   }
 
@@ -1196,7 +1196,8 @@ class BffTest {
     expected.put("https://api.example/../v1/a", "/api/a");
     expected.put("next", "/api/next");
     expected.put("?page=2", "/api/items?page=2");
-    expected.put("#part", "/api/items#part");
+    expected.put("#part", "/api/items?q=1#part");
+    expected.put("", "/api/items?q=1");
     for (Map.Entry<String, String> entry : expected.entrySet()) {
       HttpHeaders headers =
           proxied(

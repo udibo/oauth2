@@ -399,6 +399,16 @@ final class BffAdapterTest extends TestCase
                 self::assertSame($same, str_contains($cookies, '__Host-oauth2_login_state=pending.s~' . $encode($matches[1]) . ';'));
                 self::assertSame($same, str_contains($cookies, '__Host-oauth2_login_state='));
             }
+            foreach ([['pending', 'pending'], ['%22x.s~'], ['[REDACTED].s~']] as $values) {
+                $old = $store->create(new SessionData(new TokenBundle(new Secret('old'), 'Bearer', refreshToken: new Secret('refresh'), accessTokenExpiresAt: $now), $now, $now, issuer: 'https://issuer.test'))->expose();
+                $request = new ServerRequest('GET', '/api/item', ['x-csrf' => '1','Cookie' => '__Host-oauth2_session=' . $old]);
+                foreach ($values as $value) {
+                    $request = $request->withAddedHeader('Cookie', '__Host-oauth2_login_state=' . $value . (str_ends_with($value, '.s~') ? $encode($old) : ''));
+                }
+                $response = $app->attachToken()->process($request, $next);
+                self::assertSame(200, $response->getStatusCode());
+                self::assertCount(1, $response->getHeader('Set-Cookie'));
+            }
         }
     }
 

@@ -339,12 +339,17 @@ public final class BffProxy {
     try {
       URI reference = new URI(value);
       URI target = new URI(upstreamUrl);
-      // RFC 3986 section 5.2.2: a reference with no path keeps the base's, which URI.resolve drops.
+      // RFC 3986 section 5.2.2: a reference with no path keeps the base's, and its query unless the
+      // reference has one. URI.resolve drops both.
       boolean pathless =
           !reference.isAbsolute()
               && reference.getRawAuthority() == null
               && reference.getRawPath().isEmpty();
-      resolved = target.resolve(pathless ? new URI(target.getRawPath() + value) : reference);
+      String kept = target.getRawPath();
+      if (reference.getRawQuery() == null && target.getRawQuery() != null) {
+        kept += "?" + target.getRawQuery();
+      }
+      resolved = target.resolve(pathless ? new URI(kept + value) : reference);
     } catch (URISyntaxException | IllegalArgumentException e) {
       return value;
     }
