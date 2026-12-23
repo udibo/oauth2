@@ -154,6 +154,22 @@ It listens on `http://127.0.0.1:9000` with a seeded user
   [Add login over your database](guides/add-login.md).
 
 [Run a local identity provider](guides/run-a-local-identity-provider.md)
-covers the provider's config file and test API. When you deploy, point the
-same code at Udibo ([Use Udibo's identity service](guides/use-udibo.md)) or
-another provider, and read the [deployment guide](../../docs/production-deployment.md).
+covers the provider's config file and test API.
+
+### Move from the local issuer to a deployed app
+
+The `sign_in.py` test runs against an in-memory tenant. The client
+and the permission check use `tenant.transport`. The test sends the
+authorization request directly to `tenant.handle`. For a deployed app,
+use an HTTPS transport and register the exact callback with the provider.
+The [Python server example for Udibo](guides/use-udibo.md)
+reads `AUTH_ISSUER` and `AUTH_CALLBACK_URL` from the environment.
+
+Use the provider's registered client and test the scopes you request.
+Verify the audience on your API. A provider may use different claims or
+a different permission API, so the checks in `sign_in.py` may need to
+change as well.
+
+If users already have accounts, [plan account mapping and session handling](guides/adopt-with-your-current-provider.md)
+before switching traffic. Review the [deployment guide](../../docs/production-deployment.md)
+before going live.

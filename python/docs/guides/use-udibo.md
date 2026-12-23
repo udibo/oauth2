@@ -1,10 +1,14 @@
 # Use Udibo's identity service
 
-Udibo runs sign-in and issues tokens for your application, and keeps that
-service patched, so your Python backend only completes the callback, keeps a
-session and protects its data. Everything here uses the same package as
-self-hosting, so moving from your own authorization server to Udibo, or back,
-changes configuration rather than code.
+Udibo handles sign-in and issues tokens. Your Python backend completes
+the callback, maintains a session and checks access to your data.
+
+If you switch issuers, a compatible client may reuse its callback code
+with new settings. [Check the new registration](adopt-with-your-current-provider.md#before-you-change-code),
+including the callback URL and scopes. Test that your API checks the new
+issuer and the expected audience. Plan how to map accounts and end old
+sessions. Your app may need code changes if the claims or token format
+differ.
 
 You need a Udibo account to register your application; see
 [udibo.com](https://www.udibo.com/) for how to get one. To develop without
@@ -29,10 +33,9 @@ Use separate registrations and secrets for development and production.
 
 ## Sign users in
 
-Mount the backend-for-frontend from [Sign users in](add-sign-in.md) with the
-tenant's issuer, your client ID and secret, and your callback URL. The BFF
-reads the tenant's endpoints from its discovery document, so the issuer is the
-only URL you configure.
+Mount the backend-for-frontend from [Sign users in](add-sign-in.md).
+It uses `AUTH_ISSUER` to discover the tenant's endpoints. Set
+`AUTH_CALLBACK_URL` to the exact URL you registered for your application.
 
 <!-- sample: sign-in -->
 ```python no_run
