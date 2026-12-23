@@ -179,6 +179,10 @@ documentation describes as the stronger path. The provider keeps its own
 browser session, so the next sign-in completes without asking for a password
 again. To see the sign-in page again, also open <http://127.0.0.1:9000/logout>.
 
+To add a sign-in button to this app, [build a React account page
+in JavaScript or TypeScript](guides/react.md#run-a-react-login-example-in-javascript).
+It uses the same provider and callback URL.
+
 ### Use `127.0.0.1` everywhere
 
 Open the app at `127.0.0.1`, not `localhost`. A redirect URI is compared exactly
