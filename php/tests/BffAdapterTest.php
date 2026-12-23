@@ -355,6 +355,53 @@ final class BffAdapterTest extends TestCase
         }
     }
 
+    public function testRecordedSessionFollowsACookieChangedByARefresh(): void
+    {
+        $memory = new MemorySessionStore($this->clock);
+        $store = new class ($memory) implements SessionStoreInterface {
+            public function __construct(private readonly MemorySessionStore $memory) {}
+            public function create(SessionData $session): Secret
+            {
+                return $this->memory->create($session);
+            }
+            public function read(string $cookie): ?SessionData
+            {
+                return $this->memory->read($cookie);
+            }
+            public function update(string $cookie, SessionData $session): Secret
+            {
+                $this->memory->destroy($cookie);
+                return $this->memory->create($session);
+            }
+            public function destroy(string $cookie): void
+            {
+                $this->memory->destroy($cookie);
+            }
+        };
+        $transport = $this->transport(static fn($r) => match ($r->getUri()->getPath()) {
+            '/.well-known/oauth-authorization-server' => new Response(200, [], '{"issuer":"https://issuer.test","token_endpoint":"https://issuer.test/token"}'),
+            '/token' => new Response(200, [], '{"access_token":"new","token_type":"Bearer","expires_in":300}'),
+            '/v1/item' => new Response(200),
+        });
+        $now = $this->clock->now();
+        $app = $this->build($store, $transport, sameSite: 'Strict', proxy: new BffProxy($transport, 'https://up.test/v1'));
+        $next = $this->createStub(Psr\Http\Server\RequestHandlerInterface::class);
+        $next->method('handle')->willReturn(new Response(200));
+        $encode = static fn(string $id) => Udibo\OAuth2\Crypto\Jwk::encode($id);
+        foreach ([$app->handle(...),static fn($request) => $app->attachToken()->process($request, $next)] as $send) {
+            foreach ([true,false] as $same) {
+                $old = $store->create(new SessionData(new TokenBundle(new Secret('old'), 'Bearer', refreshToken: new Secret('refresh'), accessTokenExpiresAt: $now), $now, $now, issuer: 'https://issuer.test'))->expose();
+                $login = 'pending.s~' . $encode($same ? $old : 'other');
+                $response = $send(new ServerRequest('GET', '/api/item', ['x-csrf' => '1','Cookie' => '__Host-oauth2_session=' . $old . '; __Host-oauth2_login_state=' . $login]));
+                $cookies = implode("\n", $response->getHeader('Set-Cookie'));
+                self::assertSame(1, preg_match('/__Host-oauth2_session=([^;]+)/', $cookies, $matches));
+                self::assertNotSame($old, $matches[1]);
+                self::assertSame($same, str_contains($cookies, '__Host-oauth2_login_state=pending.s~' . $encode($matches[1]) . ';'));
+                self::assertSame($same, str_contains($cookies, '__Host-oauth2_login_state='));
+            }
+        }
+    }
+
     public function testPsrLocationAndCacheHeaders(): void
     {
         foreach (['next' => '/api/next','//remote.test' => null,'https://other.test/' => null,'/other' => null,'/v1/../x' => null] as $location => $expected) {

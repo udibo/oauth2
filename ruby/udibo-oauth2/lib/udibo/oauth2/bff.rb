@@ -527,28 +527,18 @@ module Udibo
       def forward(request, id, session)
         url = Browser.proxy_url(@upstream, request.url, strip_prefix: @prefix)
         reply = with_client(id, session) { |client| client.proxy(request, url, filtered(request), @skew) }
-        headers = filtered(reply).reject { |pair| %w[location vary cache-control].include?(pair.first) }
+        replaced = %w[location content-location vary cache-control x-content-type-options]
+        headers = filtered(reply).reject { |pair| replaced.include?(pair.first) }
         vary = reply.values("vary").join(", ")
         unless vary.downcase.split(",").map(&:strip).intersect?(%w[cookie *])
           vary = [vary, "Cookie"].reject(&:empty?).join(", ")
         end
         headers << ["vary", vary]
-        headers << ["cache-control", "private, no-store"]
-        location = reply.header("location")
-        if location
-          upstream = URI.parse(@upstream)
-          destination = URI.join(url, location)
-          if destination.is_a?(URI::HTTP) && upstream.is_a?(URI::HTTP) && !destination.userinfo &&
-             [destination.scheme, destination.hostname,
-              destination.port] == [upstream.scheme, upstream.hostname, upstream.port]
-            root = upstream.path.to_s.delete_suffix("/")
-            path = destination.path.to_s
-            if path == root || path.start_with?("#{root}/")
-              Browser.check_path(path)
-              mapped = @prefix + path.delete_prefix(root) + (destination.query ? "?#{destination.query}" : "")
-              headers << ["location", mapped] if Browser.local_path?(mapped)
-            end
-          end
+        headers.push(["cache-control", "private, no-store"], %w[x-content-type-options nosniff])
+        %w[location content-location].each do |name|
+          value = reply.header(name)
+          mapped = value && mounted_url(url, value)
+          headers << [name, mapped] if mapped
         end
         headers << cookie("session", save(session), @session_age) if @cookies
         Response.new(status: reply.status, headers: headers, body: reply.body)
@@ -556,6 +546,24 @@ module Udibo
         raise unless e.upstream? && e.code == "invalid_grant"
 
         signed_out
+      end
+
+      def mounted_url(url, value)
+        upstream = URI.parse(@upstream)
+        destination = URI.join(url, value)
+        return unless destination.is_a?(URI::HTTP) && upstream.is_a?(URI::HTTP) && !destination.userinfo &&
+                      [destination.scheme, destination.hostname,
+                       destination.port] == [upstream.scheme, upstream.hostname, upstream.port]
+
+        root = upstream.path.to_s.delete_suffix("/")
+        path = destination.path.to_s
+        return unless path == root || path.start_with?("#{root}/")
+
+        Browser.check_path(path)
+        mapped = @prefix + path.delete_prefix(root) + (destination.query ? "?#{destination.query}" : "")
+        mapped if Browser.local_path?(mapped)
+      rescue URI::Error, ArgumentError
+        nil
       end
     end
   end

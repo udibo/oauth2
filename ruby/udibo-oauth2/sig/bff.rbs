@@ -134,5 +134,6 @@ module Udibo::OAuth2
     def filtered: (Request | Response) -> headers
     def with_client: [A] (String?, untyped) { (BrowserClient) -> A } -> A
     def forward: (Request, String?, untyped) -> Response
+    def mounted_url: (String, String) -> String?
   end
 end

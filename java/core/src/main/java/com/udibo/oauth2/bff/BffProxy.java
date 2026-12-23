@@ -337,7 +337,14 @@ public final class BffProxy {
   private String rewriteUpstreamUrl(String value, String upstreamUrl) {
     URI resolved;
     try {
-      resolved = new URI(upstreamUrl).resolve(new URI(value));
+      URI reference = new URI(value);
+      URI target = new URI(upstreamUrl);
+      // RFC 3986 section 5.2.2: a reference with no path keeps the base's, which URI.resolve drops.
+      boolean pathless =
+          !reference.isAbsolute()
+              && reference.getRawAuthority() == null
+              && reference.getRawPath().isEmpty();
+      resolved = target.resolve(pathless ? new URI(target.getRawPath() + value) : reference);
     } catch (URISyntaxException | IllegalArgumentException e) {
       return value;
     }
@@ -349,7 +356,7 @@ public final class BffProxy {
     if (basePath.endsWith("/")) {
       basePath = basePath.substring(0, basePath.length() - 1);
     }
-    String path = resolved.getRawPath() == null ? "" : resolved.getRawPath();
+    String path = resolved.getRawPath() == null ? "" : withoutDotSegments(resolved.getRawPath());
     boolean underBase =
         basePath.isEmpty()
             || path.equals(basePath)
@@ -370,6 +377,27 @@ public final class BffProxy {
     return rewritten
         + (query == null || query.isEmpty() ? "" : "?" + query)
         + (fragment == null || fragment.isEmpty() ? "" : "#" + fragment);
+  }
+
+  // A browser reads %2e as a dot, so both spellings are resolved as it would resolve them.
+  private static String withoutDotSegments(String path) {
+    List<String> kept = new ArrayList<>();
+    String[] segments = path.split("/", -1);
+    for (int i = 0; i < segments.length; i++) {
+      String segment = segments[i].replaceAll("(?i)%2e", ".");
+      boolean parent = segment.equals("..");
+      if (!parent && !segment.equals(".")) {
+        kept.add(segments[i]);
+        continue;
+      }
+      if (parent && kept.size() > 1) {
+        kept.remove(kept.size() - 1);
+      }
+      if (i == segments.length - 1) {
+        kept.add("");
+      }
+    }
+    return String.join("/", kept);
   }
 
   private static HttpResponse invalidToken(String description) {

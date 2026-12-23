@@ -201,14 +201,15 @@ rules:
       hop-by-hop and forwarding headers (Proxy-Authorization, Forwarded,
       X-Forwarded-For, TE and any header named in Connection), never passes
       the upstream's Set-Cookie to the browser, maps an upstream Location
-      back under the prefix, and refuses a path whose encoded slashes hide a dot segment.
+      or Content-Location back under the prefix, and refuses a path whose encoded slashes hide a dot segment.
       An upstream redirect is passed back unfollowed, its Location mapped the
       same way. The response varies on Cookie: the upstream's Vary fields are
       kept and Cookie is added unless they already name it or are "*". It is
       marked private unless the upstream's Cache-Control has a bare private or
       no-store, and loses public and s-maxage. The upstream's
       Access-Control-* headers are dropped, so the BFF's origin alone decides
-      which other origins may read the proxy.
+      which other origins may read the proxy. It always carries
+      X-Content-Type-Options: nosniff.
       Without a session it answers 401 and calls nothing.
     checked_by:
       - bff.proxy.forwards-bearer
@@ -224,6 +225,8 @@ rules:
       - bff.proxy.upstream-vary-cookie-kept
       - bff.proxy.response-kept-out-of-shared-caches
       - bff.proxy.upstream-cors-headers-dropped
+      - bff.proxy.response-not-sniffed
+      - bff.proxy.upstream-content-location-mapped
   - id: session-max-age
     rule: >-
       The session cookie's Max-Age is 14 days (1209600 seconds), and a

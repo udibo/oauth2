@@ -69,6 +69,30 @@ class BrowserTest < Minitest::Test
     assert_equal [%w[x-up 1]], bff.send(:filtered, reply)
   end
 
+  def test_an_upstream_url_is_mapped_only_under_the_mount
+    bff = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
+                         api_upstream: "https://api.example/v1")
+
+    { "https://api.example/v1/next?a=1" => "/api/next?a=1", "?page=2" => "/api/items?page=2",
+      "https://api.example/v1/../auth/logout" => nil, "https://api.example/v1/%2e%2e/auth" => nil,
+      "https://internal.example/v1/x" => nil, "https://user@api.example/v1/x" => nil,
+      "http://[" => nil }.each do |value, expected|
+      mapped = bff.send(:mounted_url, "https://api.example/v1/items", value)
+      expected.nil? ? assert_nil(mapped, value) : assert_equal(expected, mapped, value)
+    end
+  end
+
+  def test_an_invalid_token_challenge_is_read_by_scheme_and_quoting
+    client = OAuth::DirectClient.allocate
+
+    { 'Bearer error="invalid_token"' => true, 'Basic realm="x", bearer error=invalid_token' => true,
+      'Bearer realm="api", DPoP error="invalid_token"' => false,
+      'Bearer error="insufficient_scope", error_description="error=invalid_token"' => false,
+      'Bearer realm="x, error=invalid_token' => false }.each do |field, expected|
+      assert_equal expected, client.send(:challenge?, field, "Bearer", "invalid_token"), field
+    end
+  end
+
   def test_login_state_carries_a_recorded_session
     bff = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
                          same_site: "Strict")

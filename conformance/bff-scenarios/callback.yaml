@@ -243,7 +243,7 @@ scenarios:
         expect: { json: { isAuthenticated: false } }
 
   - id: bff.callback.parallel-strict-sign-ins-leave-one-session
-    title: With a SameSite=Strict session cookie, of two sign-ins pending in one browser the later callback ends the session the earlier one opened
+    title: With a SameSite=Strict session cookie, of two sign-ins pending in one browser the later callback ends the session the earlier one opened, even when a third sign-in starts in between
     configure: { cookie: { same_site: Strict } }
     steps:
       - *tokens
@@ -254,6 +254,7 @@ scenarios:
       - browser: GET /auth/callback?code=c-1&state=${first_state}&iss=${issuer}
         initiator: cross-site
         capture: { first: jar.__Host-oauth2_session }
+      - browser: GET /auth/login
       - browser: GET /auth/callback?code=c-2&state=${second_state}&iss=${issuer}
         initiator: cross-site
         expect:

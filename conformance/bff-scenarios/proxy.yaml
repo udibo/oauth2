@@ -463,3 +463,37 @@ scenarios:
       - received: GET /v1/items
         server: upstream
         expect: { count: 2 }
+
+  - id: bff.proxy.response-not-sniffed
+    title: A proxied response carries X-Content-Type-Options nosniff, whatever the upstream sent, so a browser never reads upstream data as a page on the BFF's origin
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items":
+            - { json: { items: [] } }
+            - { headers: { x-content-type-options: "none" }, json: { items: [] } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: &not-sniffed { status: 200, headers: { x-content-type-options: nosniff } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: *not-sniffed
+
+  - id: bff.proxy.upstream-content-location-mapped
+    title: An upstream Content-Location under the base is mapped into the proxy mount like Location, and a query-only one keeps the requested path
+    steps:
+      - *sign-in
+      - upstream:
+          "GET /v1/items":
+            - { headers: { content-location: "${upstream}/v1/items/7" }, json: { items: [] } }
+            - { headers: { content-location: "?page=2" }, json: { items: [] } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200, headers: { content-location: /api/items/7 } }
+      - browser: GET /api/items
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect: { status: 200, headers: { content-location: "/api/items?page=2" } }

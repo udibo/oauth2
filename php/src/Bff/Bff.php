@@ -186,6 +186,13 @@ final readonly class Bff implements RequestHandlerInterface
             return [$cookie, null];
         }
     }
+    /** Send a session's new cookie value, and move the login-state cookie's record of that session to it. */
+    private function replaceCookie(#[\SensitiveParameter] ServerRequestInterface $request, ResponseInterface $response, #[\SensitiveParameter] string $old, #[\SensitiveParameter] Secret $new, int $age): ResponseInterface
+    {
+        $response = $this->set($response, $this->sessionName, $new, $age);
+        [$state,$recorded] = self::loginState($this->cookie($request, $this->loginName));
+        return $recorded === null || !$recorded->matches($old) || $new->matches($old) ? $response : $this->setLoginState($response, new Secret($state), self::recordable($new->expose()));
+    }
     private function setLoginState(ResponseInterface $response, #[\SensitiveParameter] ?Secret $pending, #[\SensitiveParameter] ?Secret $recorded): ResponseInterface
     {
         if ($pending !== null && $recorded !== null) {
@@ -248,6 +255,7 @@ final readonly class Bff implements RequestHandlerInterface
             $bearer = preg_match('/^Bearer\s+\S/i', $request->getHeaderLine('Authorization')) === 1;
             $session = null;
             $changed = null;
+            $cookie = '';
             $clear = false;
             if (!$bearer) {
                 try {
@@ -294,7 +302,7 @@ final readonly class Bff implements RequestHandlerInterface
                 return $this->set($response, $this->sessionName, null);
             }
             return $session !== null && $changed !== null
-                ? $this->set($response, $this->sessionName, $changed, max(0, $this->remaining($session)))
+                ? $this->replaceCookie($request, $response, $cookie, $changed, max(0, $this->remaining($session)))
                 : $response;
         }) implements MiddlewareInterface {
             /** @param \Closure(ServerRequestInterface,RequestHandlerInterface):ResponseInterface $run */
@@ -646,6 +654,6 @@ final readonly class Bff implements RequestHandlerInterface
         } catch (\Throwable $failure) {
             $response = $this->failure($failure);
         }
-        return $changed !== null && $session !== null ? $this->set($response, $this->sessionName, $changed, max(0, $this->remaining($session))) : $response;
+        return $changed !== null && $session !== null ? $this->replaceCookie($request, $response, $cookie, $changed, max(0, $this->remaining($session))) : $response;
     }
 }

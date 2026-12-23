@@ -1181,6 +1181,34 @@ class BffTest {
   }
 
   @Test
+  void theProxyResolvesAnUpstreamUrlAsABrowserWouldBeforeMappingIt() throws Exception {
+    Map<String, String> expected = new LinkedHashMap<>();
+    for (String outside :
+        List.of(
+            "https://api.example/v1/../auth/logout",
+            "https://api.example/v1/%2e%2E/auth/logout",
+            "https://api.example/v1/..",
+            "https://api.example/v10/x")) {
+      expected.put(outside, outside);
+    }
+    expected.put("https://api.example/v1/a/../b", "/api/b");
+    expected.put("https://api.example/v1/a/.", "/api/a/");
+    expected.put("https://api.example/../v1/a", "/api/a");
+    expected.put("next", "/api/next");
+    expected.put("?page=2", "/api/items?page=2");
+    expected.put("#part", "/api/items#part");
+    for (Map.Entry<String, String> entry : expected.entrySet()) {
+      HttpHeaders headers =
+          proxied(
+              "https://api.example/v1",
+              ProxyOptions.DEFAULTS.withStripPrefix("/api"),
+              "location",
+              entry.getKey());
+      assertEquals(entry.getValue(), headers.first("location").orElseThrow(), entry.getKey());
+    }
+  }
+
+  @Test
   void theProxyDropsTheUpstreamsCorsHeaders() throws Exception {
     HttpHeaders headers =
         proxied(
