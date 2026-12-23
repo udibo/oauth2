@@ -73,6 +73,20 @@ It listens on `http://127.0.0.1:9000` with a seeded user
   [Add login over your database](guides/add-login.md).
 
 [Run a local identity provider](guides/run-a-local-identity-provider.md)
-covers the provider's config file and test API. When you deploy, point the
-same code at Udibo ([Use Udibo's identity service](guides/use-udibo.md)) or
-another provider, and read the [deployment guide](../../docs/production-deployment.md).
+covers the provider's config file and test API.
+
+### Move from the local issuer to a deployed app
+
+The [Java server example for Udibo](guides/use-udibo.md) configures
+`DirectClient` with `AUTH_ISSUER` and the BFF with `AUTH_CALLBACK_URL`.
+Register a web client with that exact callback at the new issuer.
+Keep the development client and its secret local.
+
+For a compatible issuer, the settings may be enough. Test the requested
+scopes through the servlet callback. Verify that your API checks the
+expected issuer and audience. A different response from the token
+introspection endpoint may require changes to your reader.
+
+If users already have accounts, [plan account mapping and session handling](guides/adopt-with-your-current-provider.md)
+before switching traffic. Review the [deployment guide](../../docs/production-deployment.md)
+before going live.

@@ -238,7 +238,7 @@ In an empty Java 21 project with Gradle 9, create an empty
 plugins { java }
 repositories { mavenCentral() }
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.2.0"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.3.0"))
   implementation("com.udibo:udibo-oauth2")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }
@@ -297,6 +297,9 @@ Expect `Read granted. Write refused.` The first call checks the scope
 in the response. The second must fail with `invalid_scope`. A missing
 credential or an unreachable endpoint would fail the test.
 
+When evaluating an upgrade, [check the Java release](../stability.md#check-a-java-release)
+and rerun `gradle checkService` with the new BOM. Check both outcomes again.
+
 For deployment, keep the worker credential in secret storage and
 [check the token and scope on each API route](protect-an-api.md).
 To test the HTTP route itself, [send a request to a Spring Boot
@@ -311,6 +314,11 @@ automatically become a claim in the access token.
 for an example with a default and a rejected value.
 
 ## Turn on OpenID Connect
+
+If OAuth metadata returns `200` and OpenID Connect discovery returns
+`404`, check whether the issuer has signing keys. You can
+[compare the two responses](../../README.md#check-a-java-oauth2-server-in-20-lines)
+in memory before checking your servlet routes.
 
 Give the server signing keys and it issues ID tokens, serves UserInfo and
 publishes its JWKS. Generate a key with the CLI, keep it in your secret

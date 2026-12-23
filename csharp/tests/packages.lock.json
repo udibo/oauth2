@@ -53,9 +53,9 @@
       },
       "YamlDotNet": {
         "type": "Direct",
-        "requested": "[16.3.0, )",
-        "resolved": "16.3.0",
-        "contentHash": "SgMOdxbz8X65z8hraIs6hOEdnkH6hESTAIUa7viEngHOYaH+6q5XJmwr1+yb9vJpNQ19hCQY69xbFsLtXpobQA=="
+        "requested": "[18.1.2, )",
+        "resolved": "18.1.2",
+        "contentHash": "tICOyA2dfHxfaz1zYUQuos988sMUk/EMjmZ+BR97Y0I6vdjwSdAsIiZM5ev8abxYc+8Sbej1mYCYT2J3sjJ98w=="
       },
       "Microsoft.ApplicationInsights": {
         "type": "Transitive",
@@ -164,7 +164,7 @@
       "adapters": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2.Testing": "[0.2.0, )",
+          "Udibo.OAuth2.Testing": "[0.2.1, )",
           "xunit.v3.assert": "[3.2.2, )",
           "xunit.v3.extensibility.core": "[3.2.2, )"
         }
@@ -179,38 +179,38 @@
       "udibo.oauth2.aspnetcore": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.2.0, )",
-          "Udibo.OAuth2.Identity": "[0.2.0, )"
+          "Udibo.OAuth2": "[0.2.1, )",
+          "Udibo.OAuth2.Identity": "[0.2.1, )"
         }
       },
       "udibo.oauth2.cli": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.2.0, )",
-          "Udibo.OAuth2.AspNetCore": "[0.2.0, )",
-          "Udibo.OAuth2.Testing": "[0.2.0, )"
+          "Udibo.OAuth2": "[0.2.1, )",
+          "Udibo.OAuth2.AspNetCore": "[0.2.1, )",
+          "Udibo.OAuth2.Testing": "[0.2.1, )"
         }
       },
       "udibo.oauth2.conformance": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.2.0, )",
-          "Udibo.OAuth2.AspNetCore": "[0.2.0, )",
-          "Udibo.OAuth2.Identity": "[0.2.0, )",
-          "Udibo.OAuth2.Testing": "[0.2.0, )"
+          "Udibo.OAuth2": "[0.2.1, )",
+          "Udibo.OAuth2.AspNetCore": "[0.2.1, )",
+          "Udibo.OAuth2.Identity": "[0.2.1, )",
+          "Udibo.OAuth2.Testing": "[0.2.1, )"
         }
       },
       "udibo.oauth2.identity": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.2.0, )"
+          "Udibo.OAuth2": "[0.2.1, )"
         }
       },
       "udibo.oauth2.testing": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.2.0, )",
-          "Udibo.OAuth2.Identity": "[0.2.0, )"
+          "Udibo.OAuth2": "[0.2.1, )",
+          "Udibo.OAuth2.Identity": "[0.2.1, )"
         }
       },
       "BouncyCastle.Cryptography": {

@@ -164,8 +164,9 @@ check.
 When the authorization server issues **signed JWT access tokens** (RFC 9068
 `at+jwt`, enabled server-side via `jwtTokenGenerator` — see
 [Become an OAuth Provider](./host-an-authorization-server.md)), your API can
-validate tokens offline: fetch the public keys from the server's JWKS endpoint
-once, then verify signatures locally with no per-request network call.
+verify signatures locally. The reader fetches and caches public keys,
+then refreshes them as needed. You can [trace the key lookup in
+Node.js](#where-does-a-nodejs-api-get-the-public-key-for-a-jwt).
 
 For a NestJS API using the Express adapter, [check the JWT before the
 controller runs](nestjs.md#verify-a-jwt-before-a-nestjs-controller-runs).
@@ -211,10 +212,9 @@ before combining that with a relaxed `types`.
 `jwksUri` is optional: omit it and the reader discovers the key set from
 `issuer`, trying `/.well-known/oauth-authorization-server` and then
 `/.well-known/openid-configuration` inserted ahead of the issuer's path
-component (RFC 8414 §3.1), then the OIDC Core form with
-`/.well-known/openid-configuration` appended. Issuers without a path component —
-the common case — only cost one extra request. Pass `jwksUri` explicitly to skip
-discovery.
+component (RFC 8414 §3.1), then the OIDC Discovery form with
+`/.well-known/openid-configuration` appended. Pass `jwksUri` explicitly
+to skip discovery.
 
 A token is accepted only when all of these hold:
 
@@ -383,6 +383,75 @@ authorization server, implement `TokenReader` directly against that
 token table — no HTTP and no JWT parsing. The
 [`app-with-own-auth`](https://github.com/udibo/oauth2/tree/main/typescript/examples/hono/app-with-own-auth)
 example uses this in-process shape.
+
+## Where does a Node.js API get the public key for a JWT?
+
+For a JWT access token signed with an asymmetric key, start with the
+issuer you configured for the API. The issuer keeps its private key.
+Its [metadata](https://www.rfc-editor.org/rfc/rfc8414#section-2) can
+publish a `jwks_uri` that points to a JSON Web Key Set (JWKS). The token's
+[`kid` header](https://www.rfc-editor.org/rfc/rfc7517#section-4.5) can help
+the reader pick a key from that set. Never let a token tell your API
+which issuer or key URL to trust.
+
+Trace the two requests a new reader makes to this test issuer on its
+first check. Run `npm install @udibo/oauth2` with Node.js 22.18 or later,
+save this as `keys.mts` and run `node keys.mts`. Both requests stay
+inside the test issuer.
+
+```ts
+import assert from "node:assert/strict";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const audience = "https://reports.example";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addUser({ id: "42", username: "ada" });
+await tenant.addClient({ id: "web", audience, accessTokenFormat: "jwt" });
+
+const requests: string[] = [];
+const reader = new JwksTokenReader({
+  issuer,
+  audience,
+  algorithms: ["ES256"],
+  fetch(input, init) {
+    const request = new Request(input, init);
+    requests.push(request.url);
+    return tenant.fetch(request);
+  },
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+});
+
+async function check() {
+  const token = await tenant.issueAccessToken({ clientId: "web", userId: "42" });
+  assert.equal((await reader.getToken(token))?.client.id, "web");
+}
+
+await check();
+assert.deepEqual(requests, [
+  issuer + "/.well-known/oauth-authorization-server",
+  issuer + "/api/oauth2/jwks",
+]);
+await check();
+assert.equal(requests.length, 2);
+console.log(requests.join("\n"));
+```
+
+The first URL returns the issuer metadata. The reader checks that its
+[`issuer` matches your configuration](https://www.rfc-editor.org/rfc/rfc8414#section-3.3).
+The second URL is the `jwks_uri` that this test issuer advertises.
+Other issuers can use a different path.
+
+The reader checks a second token using its cached keys.
+It still [validates the signature and claims](https://www.rfc-editor.org/rfc/rfc9068#section-4)
+each time.
+
+In your API, remove the test `fetch` and reuse the reader. Set the
+issuer, audience and signing algorithms from your configuration. If
+your issuer publishes no metadata, set `jwksUri` to the HTTPS URL it
+documents for the key set. Check scopes and permissions before
+returning data.
 
 ## Test opaque and JWT access tokens together
 

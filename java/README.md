@@ -23,7 +23,7 @@ With Gradle:
 
 ```kotlin
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.3.0"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.3.1"))
   implementation("com.udibo:udibo-oauth2-servlet")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }
@@ -37,7 +37,7 @@ With Maven:
     <dependency>
       <groupId>com.udibo</groupId>
       <artifactId>udibo-oauth2-bom</artifactId>
-      <version>0.3.0</version>
+      <version>0.3.1</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -183,6 +183,9 @@ dependencies {
     implementation("com.udibo:udibo-oauth2-servlet")
 }
 ```
+
+Before changing the BOM, [check the release notes and license](docs/stability.md#check-a-java-release)
+and run your tests with the version you plan to deploy.
 
 Every Java code block in this README, in [`docs/`](docs/index.md) and in the
 shared [operator guides](../docs/README.md) compiles in CI

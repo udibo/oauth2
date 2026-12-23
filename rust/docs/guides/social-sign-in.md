@@ -24,53 +24,75 @@ Every connector sends its requests through an `HttpClient` you pass, such as
 
 ## Configure a provider
 
-Register your app and its callback URL with the provider. For example,
-a Google callback might use `https://example.com/auth/google/callback`.
-Check which credentials the provider requires for the code exchange.
+Try Google, GitHub or a custom OpenID Connect provider without
+registering an app. Run `cargo new connector-check`, enter the project
+and add these dependencies under `[dependencies]` in `Cargo.toml`.
 
-```rust
-# fn providers() -> Result<(), Box<dyn std::error::Error>> {
-use std::sync::Arc;
-
-use udibo_oauth2::transport::ReqwestHttpClient;
-use udibo_oauth2_identity::external::{
-    ExternalAuthFlow, GithubProvider, OidcProvider, OidcProviderOptions, google_provider,
-};
-
-let http = Arc::new(ReqwestHttpClient::new()?);
-
-let google = ExternalAuthFlow::new(Arc::new(google_provider(
-    std::env::var("GOOGLE_CLIENT_ID")?,
-    std::env::var("GOOGLE_CLIENT_SECRET")?,
-    http.clone(),
-    OidcProviderOptions::new(),
-)?));
-
-let github = ExternalAuthFlow::new(Arc::new(GithubProvider::new(
-    std::env::var("GITHUB_CLIENT_ID")?,
-    std::env::var("GITHUB_CLIENT_SECRET")?,
-    http.clone(),
-)));
-
-// Any OpenID Connect provider, by its issuer: your company's identity
-// provider, Microsoft Entra ID, Okta, Keycloak.
-let company = ExternalAuthFlow::new(Arc::new(OidcProvider::new(
-    "https://login.example-corp.com",
-    std::env::var("CORP_CLIENT_ID")?,
-    http,
-    OidcProviderOptions::new()
-        .with_id("corp")
-        .with_display_name("Example Corp")
-        .with_client_secret(std::env::var("CORP_CLIENT_SECRET")?),
-)?));
-# let _ = (google, github, company);
-# Ok(())
-# }
+```toml
+udibo-oauth2 = { version = "0.7", features = ["reqwest"] }
+udibo-oauth2-identity = "0.7"
 ```
 
-`OidcProvider` reads the issuer's discovery document, verifies the ID token's
-signature, issuer, audience, expiry and nonce, and uses PKCE. Give each
-provider a distinct `with_id`; the id is how you key identities.
+Save this as `src/main.rs` and run `cargo run`. To check just one
+connector, keep only its ID in the list. Each iteration generates a
+disposable secret and checks the connector's settings offline.
+
+```rust
+use std::sync::Arc;
+
+use udibo_oauth2::{crypto::random_token, transport::ReqwestHttpClient};
+use udibo_oauth2_identity::external::{
+    ExternalAuthFlow, ExternalProvider, GithubProvider, OidcProvider, OidcProviderOptions,
+    google_provider,
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let http = Arc::new(ReqwestHttpClient::new()?);
+    for id in ["google", "github", "corp"] {
+        let secret = random_token(32);
+        let provider: Arc<dyn ExternalProvider> = match id {
+            "google" => Arc::new(google_provider(
+                "demo-web",
+                secret,
+                http.clone(),
+                OidcProviderOptions::new(),
+            )?),
+            "github" => Arc::new(GithubProvider::new("demo-web", secret, http.clone())),
+            "corp" => Arc::new(OidcProvider::new(
+                "https://login.example",
+                "demo-web",
+                http.clone(),
+                OidcProviderOptions::new()
+                    .with_id("corp")
+                    .with_display_name("Example Corp")
+                    .with_client_secret(secret),
+            )?),
+            _ => return Err("Unknown provider".into()),
+        };
+        let flow = ExternalAuthFlow::new(provider);
+        assert_eq!(flow.provider().id(), id);
+        assert!(flow.provider().uses_pkce());
+        assert_eq!(flow.provider().uses_nonce(), id != "github");
+        println!("{id}");
+    }
+    Ok(())
+}
+```
+
+Expect `google`, `github` and `corp` on separate lines if you kept all
+three. All three use PKCE. Google and the custom issuer also use an
+OpenID Connect nonce.
+
+For real sign-in, register the app and its exact callback URL with
+each provider. Load each registration's client ID and secret from your
+server configuration in place of the demo values. The [two routes](#the-two-routes)
+below use `https://example.com/auth/google/callback` as an example.
+
+Google uses `https://accounts.google.com` as its issuer. For another
+OpenID Connect provider, set the trusted issuer and choose a distinct
+ID with `with_id`. At sign-in, `OidcProvider` reads the issuer's
+discovery document and verifies the ID token's signature, issuer,
+audience, expiry and nonce.
 
 ### Sign in with Apple
 

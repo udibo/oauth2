@@ -12,6 +12,10 @@ two paths share the BFF and resource server, so you can move between them.
 pip install udibo-oauth2
 ```
 
+Before connecting your stores, [find the token endpoint in Python](../../README.md#try-a-python-oauth2-server-in-20-lines)
+with an in-memory issuer. Then check that your ASGI app serves the
+token URL its own metadata advertises.
+
 ## The pieces
 
 | Piece | What it does |
@@ -34,6 +38,9 @@ one raises at startup instead of failing a request.
 Each service is a `typing.Protocol`, so any class with the right async
 methods fits. Development can start on the in-memory services from
 `udibo.oauth2.testing`; production replaces each with one over your database.
+
+For each grant you enable, [check which storage Protocols it needs](../extension-points.md#authorization-server-udibooauth2server).
+For example, a refresh token store must rotate tokens atomically.
 
 Check each of your own services with the matching contract suite (see
 [Test your integration](testing.md)). The suites cover the races and edge
@@ -66,6 +73,10 @@ someone acts as a user.
 
 A consent step is a second coroutine, `handle_consent`. Leave it out for your
 own first-party clients; add it before third-party clients can ask for access.
+
+In Django, [mount the authorization endpoint](django.md#implement-an-oauth-authorization-endpoint-in-django)
+with `endpoint_view` and pass your sign-in callback. Check that the URL in
+issuer metadata reaches the same view.
 
 ## Build and mount the server
 
@@ -153,8 +164,9 @@ Run a check in your framework before pointing another application at the server.
 
 - [FastAPI](fastapi.md) checks discovery at the issuer root and uses the
   advertised token endpoint on a mounted ASGI app.
-- [Django](django.md) serves one token view alongside a form that still
-  needs a CSRF token.
+- [Django](django.md#test-a-token-request-with-csrf-checks-enabled) reads
+  the token URL from OAuth metadata and tests it alongside a form
+  that still needs a CSRF token.
 - [Flask](flask.md) issues and revokes a token on the same blueprint.
 
 ## Test client credentials in Python
@@ -170,7 +182,7 @@ Test both decisions before connecting a live worker. This example uses
 [in-process tenant](testing.md#test-an-app-that-signs-in-with-udibo).
 The fixture recognizes both scopes but only grants read to this client.
 
-Install `python -m pip install "udibo-oauth2[testing]==0.3.0"` in a
+Install `python -m pip install "udibo-oauth2[testing]==0.4.0"` in a
 Python 3.11+ environment. Save this as `service.py` and run
 `python service.py`.
 

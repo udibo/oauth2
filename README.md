@@ -1,15 +1,45 @@
 # Udibo OAuth2
 
-Udibo OAuth2 provides OAuth 2.0 and OpenID Connect toolkits for eight
-languages. Each implementation runs the same conformance suite.
+Udibo OAuth2 provides eight implementations of OAuth 2.0 and OpenID Connect.
+Each runs the same conformance suite. JavaScript and TypeScript share
+the `@udibo/oauth2` package.
+
+If you need an issuer,
+[compare ways to run identity](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+
+## What you can build
+
+- **Protect an API.** Check access tokens and require scopes on each route.
+- **Add sign-in.** Sign users in with OpenID Connect through a
+  backend-for-frontend, which keeps tokens out of the browser.
+- **Host an authorization server.** Issue tokens from your own storage with the
+  authorization code grant and PKCE, client credentials, refresh tokens, the
+  device authorization grant and token exchange, with token revocation,
+  introspection, DPoP and discovery metadata.
+- **Run your own login.** Add passwords, MFA, passkeys, passwordless sign-in and
+  Google, Apple, GitHub or any OpenID provider.
+
+## Install
+
+| Language | Command or coordinate |
+| --- | --- |
+| TypeScript and JavaScript | `npm install @udibo/oauth2` |
+| Rust | `cargo add udibo-oauth2` |
+| Go | `go get github.com/udibo/oauth2/go@latest` |
+| Python | `pip install udibo-oauth2` |
+| Java | `com.udibo:udibo-oauth2` ([Gradle and Maven setup](java/README.md#install)) |
+| C# | `dotnet add package Udibo.OAuth2` |
+| PHP | `composer require udibo/oauth2` |
+| Ruby | `bundle add udibo-oauth2` |
+
+## Guides, packages and source
 
 Choose a language for its setup guide, a package for installation details
-or a directory for source code and examples. If you need an issuer,
-[compare ways to run identity](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+or a directory for source code and examples.
 
 | Language | Package | Directory |
 | --- | --- | --- |
-| [TypeScript](https://www.udibo.com/docs/oauth2/typescript) | [`@udibo/oauth2`](https://www.npmjs.com/package/@udibo/oauth2) on npm and [JSR](https://jsr.io/@udibo/oauth2) | [`typescript/`](typescript/README.md) |
+| [TypeScript and JavaScript](https://www.udibo.com/docs/oauth2/typescript) | [`@udibo/oauth2`](https://www.npmjs.com/package/@udibo/oauth2) on npm and [JSR](https://jsr.io/@udibo/oauth2) | [`typescript/`](typescript/README.md) |
 | [Rust](https://www.udibo.com/docs/oauth2/rust) | [`udibo-oauth2`](https://crates.io/crates/udibo-oauth2), [`-axum`](https://crates.io/crates/udibo-oauth2-axum), [`-identity`](https://crates.io/crates/udibo-oauth2-identity), [`-testing`](https://crates.io/crates/udibo-oauth2-testing) and [`-cli`](https://crates.io/crates/udibo-oauth2-cli) on crates.io | [`rust/`](rust/README.md) |
 | [Go](https://www.udibo.com/docs/oauth2/go) | [`github.com/udibo/oauth2/go`](https://pkg.go.dev/github.com/udibo/oauth2/go), released as `go/vX.Y.Z` tags | [`go/`](go/README.md) |
 | [Python](https://www.udibo.com/docs/oauth2/python) | [`udibo-oauth2`](https://pypi.org/project/udibo-oauth2/) on PyPI | [`python/`](python/README.md) |

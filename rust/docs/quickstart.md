@@ -66,6 +66,20 @@ It listens on `http://127.0.0.1:9000` with a seeded user
   [Add login over your database](guides/add-login.md).
 
 [Run a local identity provider](guides/run-a-local-identity-provider.md)
-covers the provider's config file and test API. When you deploy, point the
-same code at Udibo ([Use Udibo's identity service](guides/use-udibo.md)) or
-another provider, and read the [deployment guide](../../docs/production-deployment.md).
+covers the provider's config file and test API.
+
+### Move from the local issuer to a deployed app
+
+The [Rust server example for Udibo](guides/use-udibo.md) passes
+`AUTH_ISSUER` and `AUTH_CALLBACK_URL` to `DirectClientOptions`.
+Register the exact callback with the new issuer and use the client
+credentials it issues. Keep the seeded account and client local.
+
+A compatible issuer may work with a settings change. If you use
+`BffRoutes` with Axum, start at `/auth/login` and test the return to
+`/auth/callback`. Check the scopes on a protected request. A different
+token format may change how the API verifies the token and its audience.
+
+If users already have accounts, [plan account mapping and session handling](guides/adopt-with-your-current-provider.md)
+before switching traffic. Review the [deployment guide](../../docs/production-deployment.md)
+before going live.

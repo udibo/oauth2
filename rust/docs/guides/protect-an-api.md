@@ -12,8 +12,8 @@ there.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.6", features = ["resource", "reqwest"] }
-udibo-oauth2-axum = { version = "0.6", features = ["resource"] }
+udibo-oauth2 = { version = "0.7", features = ["resource", "reqwest"] }
+udibo-oauth2-axum = { version = "0.7", features = ["resource"] }
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
@@ -170,8 +170,8 @@ Run `cargo new api-trust` and put these dependencies in
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.6", features = ["resource"] }
-udibo-oauth2-testing = { version = "0.6", features = ["tenant"] }
+udibo-oauth2 = { version = "0.7", features = ["resource"] }
+udibo-oauth2-testing = { version = "0.7", features = ["tenant"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -372,6 +372,23 @@ where
     }
 }
 ```
+
+## Check MCP access tokens in Rust with Axum
+
+Mount `Protect` on the remote MCP route and leave its resource metadata
+public. Configure `JwksTokenReader` with a trusted issuer and the full
+endpoint URL as the expected audience. A JWT for `https://notes.example.com`
+alone must fail at `https://notes.example.com/mcp`.
+
+Your application publishes the [resource metadata](https://www.rfc-editor.org/rfc/rfc9728.html#section-3.1)
+and adds its URL to the Bearer challenge. For `/mcp`, put the document
+at `/.well-known/oauth-protected-resource/mcp`. The `resource` field
+identifies the endpoint, including its path.
+
+[Run the Axum router in memory](testing.md#test-an-mcp-route-with-oauth-in-rust)
+to see which requests reach a protected handler. Use the verified caller
+to check permission for each tool and organization before you perform
+any work.
 
 ## Test it
 

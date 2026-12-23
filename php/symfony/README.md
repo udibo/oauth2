@@ -9,7 +9,7 @@ Bind the factory service to a complete PSR-17 implementation.
 ## Check the discovery route before starting Symfony
 
 In an empty directory with 64-bit PHP 8.4, run
-`composer require udibo/oauth2-symfony:^0.1`. Save this as `routes.php`
+`composer require udibo/oauth2-symfony:^0.2`. Save this as `routes.php`
 and run `php -d zend.assertions=1 routes.php`.
 
 ```php

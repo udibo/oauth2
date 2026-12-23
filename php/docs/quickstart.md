@@ -7,9 +7,14 @@ Sodium and mbstring. All requests stay in memory.
 ## Test sign-in and permissions in PHP
 
 In an empty directory, run
-`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
 This installs the [PHP library](https://packagist.org/packages/udibo/oauth2)
 and a PSR-7 implementation with a request factory.
+
+For an existing project, [check the upgrade guidance](stability.md)
+before changing `composer.lock`. A minor release before 1.0 can include
+breaking changes. Keep the Laravel or Symfony adapter at the same
+version as `udibo/oauth2`.
 
 Save the code as `local.php`. Run `php -d zend.assertions=1 local.php`
 to enable the checks. The test tenant registers the callback URL and
@@ -64,8 +69,10 @@ provider. Check how your provider represents permissions.
 
 For a browser flow, [keep the pending request across the redirect](guides/add-sign-in.md).
 Use a registered HTTPS callback and keep the client secret on the PHP
-server. For a service acting without a user, try the client credentials
-example below.
+server. If Udibo handles sign-in, [register your PHP application](guides/use-udibo.md).
+
+For a service acting without a user, try the client credentials example
+below.
 
 ## Run the repository examples
 
@@ -96,4 +103,4 @@ The [local application](../examples/app-with-own-auth/index.php) requests
 a token with the client credentials grant. The API checks that it identifies
 the `reports` client and has no user. See
 [hosting a server](guides/host-an-authorization-server.md) for deployment
-choices or [Use Udibo](guides/use-udibo.md) for managed sign-in.
+choices.
