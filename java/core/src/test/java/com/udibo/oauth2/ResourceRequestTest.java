@@ -11,6 +11,7 @@ import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
+import com.udibo.oauth2.internal.Challenges;
 import com.udibo.oauth2.internal.Jwk;
 import com.udibo.oauth2.internal.Jws;
 import java.net.URI;

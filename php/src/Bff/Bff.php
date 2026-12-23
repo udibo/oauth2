@@ -27,6 +27,9 @@ final readonly class Bff implements RequestHandlerInterface
 
     private const SESSION_COOKIE = 'oauth2_session';
     private const LOGIN_COOKIE = 'oauth2_login_state';
+    private const RECORDED_SESSION = '.s~';
+    private const MAX_RECORDED_SESSION_ID_LENGTH = 512;
+    private const MAX_LOGIN_COOKIE_BYTES = 4000;
     private DiscoveryCacheInterface $discovery;
     private \Udibo\OAuth2\Client\IdTokenKeyMemo $keyMemo;
     private string $sessionName;
@@ -162,6 +165,49 @@ final readonly class Bff implements RequestHandlerInterface
         $same = $name === $this->loginName ? 'Lax' : $this->sameSite;
         return $response->withAddedHeader('Set-Cookie', $name . '=' . $raw . '; Path=/; HttpOnly' . ($this->secure ? '; Secure' : '') . '; SameSite=' . $same . '; Max-Age=' . ($value === null ? 0 : $age));
     }
+    private static function recordable(#[\SensitiveParameter] string $session): ?Secret
+    {
+        return $session === '' || $session === Secret::PLACEHOLDER || strlen($session) > self::MAX_RECORDED_SESSION_ID_LENGTH ? null : new Secret($session);
+    }
+    /**
+     * Split the login-state cookie. The browser keeps a Strict session cookie off the cross-site callback, so while
+     * other sign-ins are pending this cookie names the session the last callback opened, for the next one to replace.
+     * @return array{string,?Secret}
+     */
+    private static function loginState(#[\SensitiveParameter] string $cookie): array
+    {
+        $at = strrpos($cookie, self::RECORDED_SESSION);
+        if ($at === false) {
+            return [$cookie, null];
+        }
+        try {
+            return [substr($cookie, 0, $at), self::recordable(Jwk::decode(substr($cookie, $at + strlen(self::RECORDED_SESSION))))];
+        } catch (\InvalidArgumentException) {
+            return [$cookie, null];
+        }
+    }
+    /** Send a session's new cookie value, and move the login-state cookie's record of that session to it. */
+    private function replaceCookie(#[\SensitiveParameter] ServerRequestInterface $request, ResponseInterface $response, #[\SensitiveParameter] string $old, #[\SensitiveParameter] Secret $new, int $age): ResponseInterface
+    {
+        $response = $this->set($response, $this->sessionName, $new, $age);
+        try {
+            [$state,$recorded] = self::loginState($this->cookie($request, $this->loginName));
+        } catch (OAuth2Error) {
+            return $response;
+        }
+        if ($state === '' || $state === Secret::PLACEHOLDER || preg_match('/^[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+$/D', $state) !== 1) {
+            return $response;
+        }
+        return $recorded === null || !$recorded->matches($old) || $new->matches($old) ? $response : $this->setLoginState($response, new Secret($state), self::recordable($new->expose()));
+    }
+    private function setLoginState(ResponseInterface $response, #[\SensitiveParameter] ?Secret $pending, #[\SensitiveParameter] ?Secret $recorded): ResponseInterface
+    {
+        if ($pending !== null && $recorded !== null) {
+            $value = $pending->expose() . self::RECORDED_SESSION . Jwk::encode($recorded->expose());
+            $pending = strlen($value) > self::MAX_LOGIN_COOKIE_BYTES ? $pending : new Secret($value);
+        }
+        return $this->set($response, $this->loginName, $pending, 600);
+    }
     private function redirect(#[\SensitiveParameter] string $url, int $status = 302): ResponseInterface
     {
         return $this->responses->createResponse($status)->withHeader('Location', $url)->withHeader('Cache-Control', 'no-store')->withHeader('Referrer-Policy', 'no-referrer');
@@ -216,6 +262,7 @@ final readonly class Bff implements RequestHandlerInterface
             $bearer = preg_match('/^Bearer\s+\S/i', $request->getHeaderLine('Authorization')) === 1;
             $session = null;
             $changed = null;
+            $cookie = '';
             $clear = false;
             if (!$bearer) {
                 try {
@@ -262,7 +309,7 @@ final readonly class Bff implements RequestHandlerInterface
                 return $this->set($response, $this->sessionName, null);
             }
             return $session !== null && $changed !== null
-                ? $this->set($response, $this->sessionName, $changed, max(0, $this->remaining($session)))
+                ? $this->replaceCookie($request, $response, $cookie, $changed, max(0, $this->remaining($session)))
                 : $response;
         }) implements MiddlewareInterface {
             /** @param \Closure(ServerRequestInterface,RequestHandlerInterface):ResponseInterface $run */
@@ -353,7 +400,8 @@ final readonly class Bff implements RequestHandlerInterface
         $path = $request->getUri()->getPath();
         $method = $request->getMethod();
         $routes = $this->paths;
-        $pending = $this->requests->forRequest($this->cookie($request, $this->loginName));
+        [$state,$recorded] = self::loginState($this->cookie($request, $this->loginName));
+        $pending = $this->requests->forRequest($state);
         $client = $this->client($pending);
         if ($path === $routes->backchannel && $method === 'POST' && $this->backchannelReplay !== null) {
             return $this->backchannel($request, $client);
@@ -371,12 +419,12 @@ final readonly class Bff implements RequestHandlerInterface
             if (is_int($saved->maxAge)) {
                 $limit = min($limit ?? PHP_INT_MAX, $saved->maxAge);
             }
-            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, maxAge: $limit, scopeForwarded: $this->loginParameters->scopeForwarded, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore || $cookie === '' || $cookie === Secret::PLACEHOLDER ? null : new Secret($cookie)));
-            return $this->set($this->redirect($login->url->expose()), $this->loginName, $pending->cookie(), 600);
+            $pending->set($state, new AuthRequestRecord($saved->codeVerifier, $saved->createdAt, $return, $saved->scope, maxAge: $limit, scopeForwarded: $this->loginParameters->scopeForwarded, replacesSession: $this->sessions instanceof EncryptedCookieSessionStore ? null : self::recordable($cookie)));
+            return $this->setLoginState($this->redirect($login->url->expose()), $pending->cookie(), $recorded);
         }
         if ($method === 'GET' && $path === $routes->callback) {
             try {
-                $response = $this->callback($request, $client, $pending, $cookie);
+                $response = $this->callback($request, $client, $pending, $cookie, $recorded);
             } catch (SessionCookieTooLarge) {
                 $this->warn('BFF session exceeded the cookie size limit');
                 $response = new BffCallbackError(ErrorCode::ServerError, 'the session is too large for a cookie');
@@ -389,7 +437,7 @@ final readonly class Bff implements RequestHandlerInterface
                     ? $this->problem(400, $response->error->value)
                     : ($this->onCallbackError)($request, $response)->withHeader('Cache-Control', 'no-store');
             }
-            return $this->set($response, $this->loginName, $pending->cookie(), 600);
+            return $this->setLoginState($response, $pending->cookie(), $recorded);
         }
         $logout = $path === $routes->logout && in_array($method, ['GET','POST'], true);
         $check = $path === $routes->session && $method === 'GET';
@@ -410,7 +458,8 @@ final readonly class Bff implements RequestHandlerInterface
     {
         return $this->lifetime - intdiv(Database::ms($this->clock->now()) - Database::ms($data->createdAt), 1000);
     }
-    private function callback(#[\SensitiveParameter] ServerRequestInterface $request, DirectClient $client, BrowserRequestsInterface $pending, #[\SensitiveParameter] string $cookie): ResponseInterface|BffCallbackError
+    /** @param ?Secret $recorded Replaced with the session a later callback in this browser must end. */
+    private function callback(#[\SensitiveParameter] ServerRequestInterface $request, DirectClient $client, BrowserRequestsInterface $pending, #[\SensitiveParameter] string $cookie, #[\SensitiveParameter] ?Secret &$recorded): ResponseInterface|BffCallbackError
     {
         $query = $request->getUri()->getQuery();
         $invalid = new BffCallbackError(ErrorCode::InvalidRequest, 'invalid sign-in response');
@@ -463,12 +512,16 @@ final readonly class Bff implements RequestHandlerInterface
         $time = $this->clock->now();
         $destination = $saved->returnTo ?? '';
         $session = new SessionData($tokens, $time, $time, $user, $this->issuer);
-        foreach ([$cookie,$saved->replacesSession?->expose()] as $prior) {
+        foreach (array_unique([$cookie,$saved->replacesSession?->expose(),$recorded?->expose()]) as $prior) {
             if ($prior !== null && $prior !== '' && $prior !== Secret::PLACEHOLDER) {
                 $this->sessions->destroy($prior);
             }
         }
+        $recorded = null;
         $value = $this->sessions->create($session);
+        if ($this->sameSite === 'Strict' && !$this->sessions instanceof EncryptedCookieSessionStore) {
+            $recorded = self::recordable($value->expose());
+        }
         return $this->set($this->redirect($this->origin . (self::safe($destination) ? $destination : $this->defaultReturnTo)), $this->sessionName, $value, $this->lifetime);
     }
     private function logout(DirectClient $client, #[\SensitiveParameter] ServerRequestInterface $request, #[\SensitiveParameter] string $cookie, #[\SensitiveParameter] ?SessionData $session): ResponseInterface
@@ -608,6 +661,6 @@ final readonly class Bff implements RequestHandlerInterface
         } catch (\Throwable $failure) {
             $response = $this->failure($failure);
         }
-        return $changed !== null && $session !== null ? $this->set($response, $this->sessionName, $changed, max(0, $this->remaining($session))) : $response;
+        return $changed !== null && $session !== null ? $this->replaceCookie($request, $response, $cookie, $changed, max(0, $this->remaining($session))) : $response;
     }
 }

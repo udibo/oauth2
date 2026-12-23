@@ -434,6 +434,15 @@ The default proxy header list matches TypeScript. A custom list replaces
 it. The forbidden field set and fields named by Connection still take
 precedence. Header names are copied, normalized and frozen at construction.
 
+### Session replacement at sign-in
+
+A Strict session cookie stays off the cross-site callback. The pending
+request records the session the browser held when it signed in, and the
+login-state cookie names the session the last callback opened while other
+sign-ins are pending. The next callback ends both. A pending request
+adapter must keep `replaces_session`. A sealed session cookie has no
+stored session to end and records nothing.
+
 ### Browser session persistence
 
 | Ruby choice | Reason |

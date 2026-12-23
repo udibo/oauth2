@@ -18,6 +18,12 @@ For an API, [choose how to validate access tokens](protect-an-api.md).
 Then [test the audience and scope checks in Fastify](fastify.md) or
 [check expiry with a shared clock](#control-time).
 
+With JavaScript enabled, open the [JWT decoder](https://www.udibo.com/tools/jwt).
+Choose **Use example**, then **Decode and verify**. Compare the claims
+with the Fastify example. The signature matches the sample key and
+the scope includes `reports:read`, but `aud` is `reports`. The route
+requires `https://reports.example` and must reject the sample.
+
 | Helper                                                            | Purpose                                                               |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `createMemoryAuthorizationServer` from `/testing`                 | Run the real protocol implementation with isolated in-memory services |

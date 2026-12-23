@@ -385,6 +385,11 @@ For an existing Hono app, use
 [add login](guides/add-login.md). They explain which interfaces your database
 must implement and how to connect your existing session and login pages.
 
+For an Express server, [test the OAuth2 token
+endpoint](guides/express.md#test-the-express-token-endpoint).
+Register the token handler before `express.urlencoded()` so it can
+read the original form body.
+
 For a new React app, start with the
 [React Router template](../templates/react-router/README.md). For an API without
 a browser frontend, use [protect an API](guides/protect-an-api.md).

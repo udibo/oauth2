@@ -1,14 +1,21 @@
-package com.udibo.oauth2;
+package com.udibo.oauth2.internal;
 
 import java.util.List;
 import java.util.Locale;
 
 /** Reads {@code WWW-Authenticate} challenges, splitting only outside quoted strings. */
-final class Challenges {
+public final class Challenges {
   private Challenges() {}
 
-  /** Whether a challenge for {@code scheme} carries {@code error="code"}. */
-  static boolean reportsError(List<String> headers, String scheme, String code) {
+  /**
+   * Whether a challenge for {@code scheme} carries {@code error="code"}.
+   *
+   * @param headers the {@code WWW-Authenticate} header values
+   * @param scheme the authentication scheme, matched without regard to case
+   * @param code the error code, matched exactly
+   * @return whether one does
+   */
+  public static boolean reportsError(List<String> headers, String scheme, String code) {
     for (String header : headers) {
       String line = header;
       boolean active = false;
