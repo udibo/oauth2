@@ -1,8 +1,9 @@
 # Udibo OAuth2 for Ruby
 
 Protect an API, connect a browser client or issue tokens for your application.
-Install it with `bundle add udibo-oauth2`. The examples run in a source
-checkout.
+Install the core gem with `bundle add udibo-oauth2`. For the quickstart,
+install `udibo-oauth2-testing` instead. It includes the core gem as a
+dependency.
 
 ## Start here
 

@@ -4,6 +4,10 @@ Use IdentityService for account creation and password checks. Give the
 service a sign-in budget and a lockout policy. The following test creates
 one account and verifies its password. These stores live for one process.
 
+In an empty directory with 64-bit PHP 8.4, run
+`composer require udibo/oauth2:^0.2`. Save this example as `login.php`
+and run `php -d zend.assertions=1 login.php`. It exits silently when
+the sign-in returns the same account ID that sign-up created.
 
 ```php
 <?php
@@ -11,6 +15,8 @@ use Udibo\OAuth2\Identity\{DefaultAccountLockout, DefaultRateLimiter, IdentitySe
 use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore, MemoryLockoutStore, MemoryRateLimitStore};
 use Udibo\OAuth2\Testing\ManualClock;
+
+require_once 'vendor/autoload.php';
 
 $clock = new ManualClock(new DateTimeImmutable());
 $accounts = new MemoryIdentityUserStore(new MemoryIdentitySessionService($clock));
@@ -29,8 +35,8 @@ assert($verified?->id() === $account->id());
 
 Mount IdentityRoutes before a handler that consumes the request body.
 Use a trusted origin and the original form bytes. Configure onAuthenticated
-to check the required [second factor](add-mfa.md), rotate the session ID
-and establish the signed-in account. Supply sessionUserId to bind email
+to [check the required second factor](add-mfa.md#test-a-php-sign-in-with-an-authenticator-code)
+before rotating the session ID and signing in the user. Supply sessionUserId to bind email
 verification to the current user. Return the same public response for an
 unknown account and a bad password.
 

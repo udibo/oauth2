@@ -185,8 +185,9 @@ any ASGI app (Starlette, Litestar, Quart), and leaves the accepted token in
 the ASGI scope under `udibo.oauth2.server.ASGI_CONTEXT_KEY`. Django has `udibo.oauth2.django.protect` and
 `require` as view decorators, and Flask `udibo.oauth2.flask.protect` and
 `require`; each leaves the accepted token for its module's `get_context`.
-Try [a scoped Django REST Framework view](django-rest-framework.md)
-or [a Flask route before and after revocation](flask.md#test-access-again-after-revocation).
+Try [a scoped Django REST Framework view](django-rest-framework.md).
+In Flask, [check JWTs from a separate issuer](flask.md#check-jwt-access-tokens-from-a-separate-issuer-in-flask)
+or [test a shared token store before and after revocation](flask.md#test-access-again-after-revocation).
 
 `ResourceServer` itself works on `udibo.oauth2.http.Request` and `Response`,
 so any framework can use it. `authenticate` reads the token from the
@@ -302,6 +303,10 @@ For a live API, configure the trusted issuer and audience independently of
 the incoming token. Remove the fixture transport to let the reader contact
 the issuer over HTTPS. See [JWT verification](#check-jwt-access-tokens)
 for the client and user mapping callbacks.
+
+For two APIs with the same scope name, [test each token against both
+audiences](testing.md#can-two-apis-use-the-same-scope). Check which app
+may call the route after validating the token.
 
 ## Test it
 

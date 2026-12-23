@@ -24,6 +24,119 @@ call the app in-process with `httpx.ASGITransport`. Your routes, scope checks
 and error answers run as in production; only the token lookup is replaced.
 [Protect an API](protect-an-api.md#test-it) shows the whole test.
 
+## Can two APIs use the same scope?
+
+Yes. Reports and Billing can both call the permission to list records
+`read`. Each API must check its own audience before it trusts that scope.
+If only one registered app may call the route, check the client ID on the
+verified token too. A client ID is public. Trust the issuer’s statement
+about the client, never an ID supplied separately by the caller.
+
+This test gives two apps the same user, issuer and scope. Each gets a
+JWT with a single audience. Use Python 3.12 or later with
+`pip install udibo-oauth2`. Save the program as `check_api.py` and run
+`python check_api.py`. The fake issuer and both APIs run in one process.
+
+```python
+"""Check two API audiences, one shared scope and a per-API client policy."""
+
+import asyncio
+
+from udibo.oauth2 import Client, InsufficientScopeError, InvalidTokenError, User
+from udibo.oauth2.http import Request
+from udibo.oauth2.models import AccessTokenFormat
+from udibo.oauth2.scope import Scope
+from udibo.oauth2.server import (
+    JwksTokenReader,
+    JwtAccessTokenClaims,
+    ResourceServer,
+    ResourceServerServices,
+)
+from udibo.oauth2.testing import (
+    FakeTenantClient,
+    FakeTenantTokenRequest,
+    FakeTenantUser,
+    create_fake_tenant,
+)
+
+
+def client_of(claims: JwtAccessTokenClaims) -> Client:
+    """Read the client identity from verified claims."""
+    name = claims.get("client_id")
+    if not name:
+        raise InvalidTokenError("missing client identity", status=401)
+    return Client(id=name)
+
+
+async def main() -> None:
+    """Test API decisions using an in-process issuer."""
+    tenant = await create_fake_tenant(issuer="https://issuer.example")
+    await tenant.add_user(FakeTenantUser(id="42", username="ada"))
+    resources = {"dashboard": "https://reports.example", "invoices": "https://billing.example"}
+
+    async def issue(client: str, scope: str = "read") -> str:
+        return await tenant.issue_access_token(
+            FakeTenantTokenRequest(client_id=client, user_id="42", scope=scope)
+        )
+
+    for name, audience in resources.items():
+        await tenant.add_client(
+            FakeTenantClient(id=name, access_token_format=AccessTokenFormat.JWT, audience=audience)
+        )
+
+    dashboard = await issue("dashboard")
+    invoices = await issue("invoices")
+    export = await issue("dashboard", "export")
+
+    async def read(audience: str, token: str, allowed: str) -> int:
+        reader = JwksTokenReader[Client, User](
+            issuer=tenant.issuer,
+            audience=audience,
+            get_client=client_of,
+            transport=tenant.transport,
+        )
+        api = ResourceServer(services=ResourceServerServices(token_service=reader))
+        request = Request(
+            method="GET",
+            url=audience + "/records",
+            headers=(("authorization", f"Bearer {token}"),),
+        )
+        try:
+            auth = await api.authenticate(request, Scope("read"))
+        except (InvalidTokenError, InsufficientScopeError) as error:
+            return api.handle_auth_error(error).status
+        return 200 if auth.client.id == allowed else 403
+
+    reports = resources["dashboard"]
+    billing = resources["invoices"]
+    assert await read(reports, dashboard, "dashboard") == 200
+    assert await read(billing, dashboard, "invoices") == 401
+    assert await read(reports, invoices, "dashboard") == 401
+    assert await read(billing, invoices, "invoices") == 200
+    assert await read(reports, export, "dashboard") == 403
+    assert await read(reports, dashboard, "invoices") == 403
+    print("Reports and billing each accepted only their intended reader.")
+
+
+asyncio.run(main())
+```
+
+| Token with `read` | Reports API | Billing API |
+| --- | --- | --- |
+| Dashboard token for Reports | 200 | 401 |
+| Invoices token for Billing | 401 | 200 |
+
+A token for the wrong API fails the audience check even with the right
+scope. The last two checks isolate different reasons for a 403. The
+dashboard has only `export` in the first. In the second the dashboard has
+`read`, but the route has been changed to allow only the invoices client.
+
+In an application, configure the expected issuer, audience and allowed
+client on the server. Reuse the reader for requests to that API. The
+example uses a fixed audience per test client to generate the cases.
+It checks your API’s decisions on issued tokens. Authorization, consent
+and access to an individual record still need separate tests.
+
 ## Run client code against a real server
 
 `create_memory_authorization_server` builds the library's real authorization
@@ -67,24 +180,18 @@ Seed users with `users=[MemoryAuthorizationServerUserSeed(...)]`, and drive
 the authorization code flow with `await oauth.authorize(url)`, which signs in
 the first seeded user unless you pass another.
 
+That helper handles the request inside the fixture. To check your URLconf,
+[send the authorization request through Django](django.md#implement-an-oauth-authorization-endpoint-in-django)
+and inspect the callback without following it.
+
 ## Python Requests example with OAuth 2.0 client credentials
 
-Use Requests to prepare an API call once you have an access token. A
-[`requests.Session`](https://requests.readthedocs.io/en/latest/user/advanced/#session-objects)
-can keep cookies between calls. It does not generate a PKCE challenge,
-check a login callback or exchange a code for you.
-
-- **A person signs in.** Open the authorization URL in their browser.
-  Let your [registered callback](add-sign-in.md#test-server-side-pkce-in-python)
-  finish the exchange. Following redirects with Requests alone can leave
-  your code reading the provider's HTML sign-in page.
-- **A worker acts on its own behalf.** Use
-  [client credentials](host-an-authorization-server.md#test-client-credentials-in-python)
-  on a trusted backend. The worker can fetch reports
-  without a signed-in user.
+On a trusted backend, a worker without a signed-in user can get an access
+token with [client credentials](host-an-authorization-server.md#test-client-credentials-in-python).
+If a person needs to sign in, [compare the user and worker requests](#can-i-establish-an-oauth-session-with-python-requests).
 
 For the worker case, run
-`python -m pip install "udibo-oauth2[testing]==0.3.0" "requests>=2.34"`,
+`python -m pip install "udibo-oauth2[testing]==0.4.0" "requests>=2.34"`,
 save this as `reports.py` and run `python reports.py`. The issuer and
 API share an in-memory token store. Requests
 [prepares](https://requests.readthedocs.io/en/latest/user/advanced/#prepared-requests)
@@ -177,6 +284,23 @@ and send each access token only to its intended API over HTTPS. Keep
 the header out of logs and session defaults. For a separate API, see
 [how to verify tokens](protect-an-api.md#check-jwt-access-tokens).
 
+### Can I establish an OAuth session with Python Requests?
+
+A [`requests.Session`](https://requests.readthedocs.io/en/latest/user/advanced/#session-objects)
+can keep cookies it receives. It starts without the user's browser cookies
+and does not manage PKCE or exchange a code. Following an authorization
+redirect with Requests can return an HTML sign-in page instead of JSON.
+
+Open the authorization URL in the person's browser and let your registered
+callback finish the exchange. [Run the PKCE check](add-sign-in.md#test-server-side-pkce-in-python)
+to see how the client sends its access token on a GET to
+the issuer's UserInfo endpoint. The test checks for subject `42`.
+Compare that with `reports.py` above. Its token identifies the worker,
+and the next GET prepared through the same session has no authorization
+header.
+
+For a separate API, request a token for that API and the scopes it requires.
+
 ## Test a server-side callback
 
 If a manual token request works but browser sign-in fails, trace a fresh
@@ -190,6 +314,7 @@ out of test logs.
 | Browser return | Python receives the callback with the browser's pending state. | Check routing and cookie scope. Confirm that a different worker can retrieve the pending request. |
 | Token request | The server uses the same client and redirect URI, with the saved PKCE verifier. | Compare the request parameters with the registration. Start a new sign-in after a failed attempt. |
 | UserInfo | The GET succeeds and its subject matches the verified ID token. | Keep the user signed out on a mismatch. Check the issuer and which browser owns the session. |
+| BFF session | The browser that signed in sees its own user at `/auth/session`. A new browser sees a signed-out state. | [Compare the two Django clients](django.md#test-sign-in-through-django). On a 403, check the CSRF header. On a 200, inspect `isAuthenticated`. |
 
 Run the [PKCE example](add-sign-in.md#test-server-side-pkce-in-python)
 to check one sign-in and a UserInfo request. Then run the

@@ -1,12 +1,13 @@
 {
   "name": "@udibo/oauth2",
   "version": "0.126.0",
-  "description": "OAuth 2.0 and OpenID Connect for TypeScript. Build an authorization server, protect APIs or sign users in with a typed client. Includes Hono, Express and React adapters.",
+  "description": "OAuth 2.0 and OpenID Connect for JavaScript and TypeScript. Build an authorization server, protect APIs or sign users in with a typed client. Includes Hono, Express and React adapters.",
   "keywords": [
     "authorization-server",
     "bff",
     "express",
     "hono",
+    "javascript",
     "oauth2",
     "oauth2-client",
     "oauth2-server",

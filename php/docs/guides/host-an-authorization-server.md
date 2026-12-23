@@ -7,6 +7,12 @@ permits reports:read and the API requires it. Follow the
 [quickstart command](../quickstart.md#issue-tokens) to check that the
 API sees the service account without a signed-in user.
 
+`udibo/oauth2` is [MIT licensed](https://github.com/udibo/oauth2/blob/3fb23bb47a7ef52ed2f3d4731010b247b3006110/php/LICENSE).
+Before choosing a release, compare [published versions on Packagist](https://packagist.org/packages/udibo/oauth2)
+with [the changelog through 0.2.0](https://github.com/udibo/oauth2/blob/3fb23bb47a7ef52ed2f3d4731010b247b3006110/php/CHANGELOG.md),
+released on December 19, 2026. Test the routes and scopes below with
+the version in your application's `composer.lock`.
+
 For framework setup, [test a token request through Laravel](laravel.md)
 or [check OpenID discovery and public keys through Symfony](symfony.md).
 
@@ -25,6 +31,9 @@ previous public key while issued tokens remain valid.
 
 ## Mount a PHP OAuth2 server under a path
 
+If your issuer runs at the origin with no path prefix, start with
+[discovery at the issuer root](../../README.md#test-a-php-oauth2-server-in-20-lines).
+
 If your issuer is `https://issuer.example/accounts`, where should a
 client fetch OAuth metadata? [RFC 8414, Section 3.1](https://www.rfc-editor.org/rfc/rfc8414.html#section-3.1)
 puts the well-known path **before** `/accounts`. The token endpoint
@@ -36,7 +45,7 @@ without starting a listener. The worker can request a client credentials
 token for reading reports.
 
 In an empty directory with 64-bit PHP 8.4 and Composer, run
-`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
 Save this as `mounted.php` and run `php -d zend.assertions=1 mounted.php`.
 
 ```php
@@ -188,6 +197,8 @@ one-time code storage, a callback to resolve the signed-in account and
 a consent decision. Verify PKCE and bind sign-in to the pending request.
 Require a fresh session or explicit consent when the request calls for
 it. Add [account login](add-login.md) before enabling browser sign-in.
+If the account requires MFA, [verify the second factor before issuing
+an authorization code](add-mfa.md#when-does-the-app-get-an-access-token).
 
 Run the [store contracts](testing.md) before deploying custom storage.
 
@@ -211,7 +222,7 @@ the pending browser requests and redirect URI.
 This in-process issuer supports `reports:read`. Test a request for that
 scope and another for `reports:write`, which the issuer does not support.
 In an empty directory with 64-bit PHP 8.4 and Composer, run
-`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
 Save the code as `service.php` and run
 `php -d zend.assertions=1 service.php`.
 

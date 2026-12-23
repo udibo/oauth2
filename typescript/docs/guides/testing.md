@@ -71,6 +71,8 @@ a custom persistent session store, seed through that store's test setup. Also
 cover no session, insufficient scope, and a user trying to access another user's
 record. Keep the CSRF guard enabled in tests that claim to exercise browser
 credential handling.
+When replacing a client library, [repeat the sign-in and API checks
+against the same issuer](adopt-with-your-current-provider.md#verify-phase-a).
 
 ## An app built on a Udibo Identity tenant
 
@@ -121,6 +123,10 @@ tenant's JWKS. `issueAccessToken` mints a token directly, for an API test that
 does not need the browser flow. Introspection answers a confidential client, one
 registered with a `secret`, only about the tokens issued to it; any other caller
 gets `active: false`, as from a tenant.
+
+To see which URLs the reader calls, [trace discovery and key lookup
+in Node.js](protect-an-api.md#where-does-a-nodejs-api-get-the-public-key-for-a-jwt).
+The example checks two tokens without starting an HTTP server.
 
 Before testing sign-in against a real tenant,
 [register your application and its exact callback URL](use-udibo.md#what-you-need).
@@ -630,7 +636,8 @@ refusal case. Test production cookie/proxy settings on HTTPS and repeat with
 requests reaching different app instances. The
 [external-auth example](../../examples/hono/app-with-external-auth/README.md)
 and [local provider](run-a-local-identity-provider.md) support this without a
-hosted account.
+hosted account. To test an app with its own sign-in pages,
+[run the full TypeScript example](../quickstart.md#run-the-full-example-from-a-clone).
 
 ## Package contributor checks
 

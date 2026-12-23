@@ -94,6 +94,13 @@ it.each([
   },
   {
     source: "docs/guides/protect-an-api.md",
+    heading: "Where does a Node.js API get the public key for a JWT?",
+    outputs: [
+      "https://login.example/.well-known/oauth-authorization-server\nhttps://login.example/api/oauth2/jwks",
+    ],
+  },
+  {
+    source: "docs/guides/protect-an-api.md",
     heading: "Test opaque and JWT access tokens together",
     outputs: ["Three tokens, one introspection"],
   },

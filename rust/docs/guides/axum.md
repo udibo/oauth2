@@ -11,6 +11,11 @@ If your app only needs to check tokens, [protect an API](protect-an-api.md).
 If it signs users in with an existing provider, [use a backend for
 frontend](add-sign-in.md).
 
+For a remote MCP endpoint, the resource server publishes its own
+metadata, separate from the issuer’s discovery document.
+[Check an MCP request in Axum](testing.md#test-an-mcp-route-with-oauth-in-rust)
+to see where each URL belongs.
+
 ## Keep discovery at the issuer root
 
 This example reserves `/oauth/token` for a service using client
@@ -29,9 +34,9 @@ axum = "0.8"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt"] }
 tower = { version = "0.5", features = ["util"] }
-udibo-oauth2 = { version = "0.6", features = ["authorization"] }
-udibo-oauth2-axum = { version = "0.6", features = ["authorization"] }
-udibo-oauth2-testing = { version = "0.6", features = ["tenant"] }
+udibo-oauth2 = { version = "0.7", features = ["authorization"] }
+udibo-oauth2-axum = { version = "0.7", features = ["authorization"] }
+udibo-oauth2-testing = { version = "0.7", features = ["tenant"] }
 ```
 
 Save this as `src/main.rs` and run `cargo run`.
