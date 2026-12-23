@@ -5,6 +5,9 @@ clients may access its API. Start with the grants you need. A code flow
 requires a login decision, registered redirects, a code store and atomic
 exchange support. Refresh rotation needs its own store operations.
 
+For OpenID Connect, [test discovery with a signing key](../../README.md#test-a-ruby-oauth2-server-in-20-lines)
+and check the public key set URL before mounting the issuer in Rails.
+
 ## Wire the services
 
 This example enables only client credentials. It uses the memory services
@@ -55,7 +58,7 @@ client credentials grant. The issuer supports only `notes:read`. The
 worker asks for write access first, then retries with read access.
 
 With Ruby 3.4 or later, run `bundle init` in an empty directory and
-`bundle add udibo-oauth2-testing --version "~> 0.1.0"`. Save this file as
+`bundle add udibo-oauth2-testing --version "~> 0.2.0"`. Save this file as
 `worker.rb` and run `bundle exec ruby worker.rb`.
 
 ```ruby
@@ -107,6 +110,11 @@ The second succeeds. The test looks up the opaque token in the issuing
 store and checks the client ID, granted scope and absence of a user.
 The worker has no service account attached in this example.
 
+Run `bundle info udibo-oauth2 --version` and
+`bundle info udibo-oauth2-testing --version` to see which versions
+produced this result. They should match. Keep `Gemfile.lock` to repeat
+the check with the same versions.
+
 The `scopes:` option sets the issuer's vocabulary. To restrict which
 clients can use a supported scope, enforce that decision in your token
 policy. At the API, [check the scope on each route](protect-an-api.md).
@@ -115,7 +123,9 @@ Keep the authorization header and token response out of logs.
 ## Enable the browser flow
 
 [Test an authorization code exchange with S256 PKCE](add-sign-in.md#test-authorization-code-flow-with-pkce-in-ruby)
-using an in-memory issuer and a server-side client.
+using an in-memory issuer and a server-side client. In Rails,
+[test the authorization endpoint](rails.md#test-the-oauth-authorization-endpoint-in-rails)
+with both a refusal and an approval.
 
 Register exact callbacks. Authenticate the user, bind the pending request
 to the initiating browser and require consent before returning a login

@@ -111,7 +111,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `isGrantType` | `udibo.oauth2.is_grant_type` | Available |
 | `ENDPOINT_PATHS` | the `path` of each entry in `udibo.oauth2.endpoints.ENDPOINTS` | Available |
 | `ENDPOINT_METHODS` | the `methods` of each entry in `udibo.oauth2.endpoints.ENDPOINTS` | Available |
-| `AuthorizationServerConstructor` | A Python class is its own constructor: AuthorizationServer[ClientT, UserT](...). | Not ported |
+| `AuthorizationServerConstructor` | Call the Python class `udibo.oauth2.server.AuthorizationServer[ClientT, UserT]` directly. | Not ported |
 | `AuthorizationServer` | `udibo.oauth2.server.AuthorizationServer` | Available |
 | `localAuthServerFetch` | `udibo.oauth2.server.LocalAuthServerTransport` | Available |
 | `AuthenticatedClient` | `udibo.oauth2.server.AuthenticatedClient` | Available |
@@ -249,7 +249,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `ResourceServerContext` | udibo.oauth2.server.ResourceServerContext | Available |
 | `ResourceServerOptions` | keyword arguments of `udibo.oauth2.server.ResourceServer` | Available |
 | `AuthenticatedContext` | udibo.oauth2.server.AuthenticatedContext | Available |
-| `ResourceServerConstructor` | A Python class is its own constructor: ResourceServer[ClientT, UserT](...). | Not ported |
+| `ResourceServerConstructor` | Call the Python class `udibo.oauth2.server.ResourceServer[ClientT, UserT]` directly. | Not ported |
 | `ResourceServer` | udibo.oauth2.server.ResourceServer | Available |
 | `CombinedTokenReader` | udibo.oauth2.server.CombinedTokenReader | Available |
 | `CombinedTokenReaderOptions` | keyword arguments of `udibo.oauth2.server.CombinedTokenReader` | Available |

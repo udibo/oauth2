@@ -46,6 +46,78 @@ Expect `200 400`. The first request checks discovery through Rails,
 including the token URL. The second sends the same request with a
 different host. The issuer mount rejects it before dispatch.
 
+## Test the OAuth authorization endpoint in Rails
+
+`mount_oauth2` routes `GET /authorize` to the authorization server.
+The server validates the client and callback URL. Your app decides
+who signed in and whether they approved the requested scope.
+
+Save this as `authorization.rb` in the same directory and run
+`bundle exec ruby authorization.rb`. Each case registers a public client
+with one callback URL. The `login` hook simulates a signed-in user
+who first declines and then approves access to `notes:read`. It does
+not create a browser session or display a consent form.
+
+```ruby
+require "rack/mock"
+require "udibo/oauth2/rails"
+require "udibo/oauth2/testing"
+
+oauth = Udibo::OAuth2
+origin = "https://issuer.example"
+callback = "https://app.example/callback"
+user = Data.define(:id).new("demo")
+registration = Data.define(
+  :id, :grant_types, :token_endpoint_auth_method, :redirect_uris,
+  :post_logout_redirect_uris, :id_token_signed_response_alg,
+  :access_token_format, :dpop_bound_access_tokens
+).new("notes", ["authorization_code"], "none", [callback], [], nil, "opaque", false)
+
+[nil, "requested"].each do |approval|
+  issuer = oauth::Testing::MemoryAuthorizationServer.new(
+    issuer: origin, require_pkce: true,
+    users: [{ user: user }], clients: [{ client: registration }],
+    login: ->(_, _) { { "user" => user.id, "approve" => approval } }
+  )
+  routes = ActionDispatch::Routing::RouteSet.new
+  routes.draw do
+    extend Udibo::OAuth2::Rails::Routes
+    mount_oauth2 issuer.server, at: "/", as: :issuer, origin: origin
+  end
+  client = oauth::DirectClient.new(
+    issuer: origin, client_id: registration.id, redirect_uri: callback,
+    auth_request_storage: oauth::MemoryAuthRequestStorage.new,
+    refresh_token_storage: oauth::MemoryRefreshTokenStorage.new,
+    transport: issuer
+  )
+  target = URI.parse(client.authorize(scope: "notes:read"))
+  raise unless target.path == "/authorize"
+  raise unless URI.decode_www_form(target.query).to_h.fetch("code_challenge_method") == "S256"
+  response = Rack::MockRequest.new(routes).get(target.request_uri, "HTTP_HOST" => "issuer.example")
+  raise unless response.status == 302
+
+  begin
+    tokens = client.callback(response["location"])
+    raise unless approval && tokens.fetch("token_type") == "Bearer"
+    puts [response.status, tokens.fetch("token_type")].join(" ")
+  rescue Udibo::OAuth2::Error => error
+    raise unless approval.nil? && error.code == "access_denied"
+    puts [response.status, error.code].join(" ")
+  end
+end
+```
+
+Expect `302 access_denied` and then `302 Bearer`. Both requests redirect
+to the client. On refusal the callback reports `access_denied`. On
+approval the redirect carries an authorization code. The client exchanges
+it using the PKCE verifier and checks the token type.
+
+Only the authorization request goes through Rails in this test. The
+client uses the in-memory issuer directly for discovery and the token
+exchange. For a real app, [authenticate the user and ask for consent](host-an-authorization-server.md#enable-the-browser-flow)
+before approving a request. Read the decision from your own session
+and consent records. Never take it from the authorization query.
+
 ## Apply the mount to your application
 
 This test uses an isolated [Rails route set](https://guides.rubyonrails.org/routing.html)

@@ -22,8 +22,12 @@ The [PHP quickstart](../quickstart.md#test-sign-in-and-permissions-in-php)
 checks an allowed read and a refused write with the same access token.
 
 For an OpenID Connect client, [verify the identity and fetch a profile](add-sign-in.md#match-a-userinfo-response-to-a-php-sign-in).
-For framework examples, [route the callback in Laravel](laravel.md#return-to-a-laravel-page-after-sign-in)
-or [handle a cancelled authorization in Symfony](symfony.md#handle-a-cancelled-authorization-in-symfony).
+
+- In Laravel, [serve the authorization endpoint](laravel.md#test-an-oauth2-authorization-endpoint-in-laravel)
+  as the issuer or [handle the callback](laravel.md#return-to-a-laravel-page-after-sign-in)
+  as the client.
+- In Symfony, [match an OpenID Connect identity to an account](symfony.md#test-openid-connect-login-in-symfony)
+  or [handle a cancelled authorization](symfony.md#handle-a-cancelled-authorization-in-symfony).
 
 ## Browser applications
 
@@ -59,7 +63,7 @@ once and submits the verifier with the code.
 
 Run this test in an empty directory with 64-bit PHP 8.4 and Composer.
 Install the library and a PSR-17 factory with
-`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
 Save the following as `pkce.php` and run
 `php -d zend.assertions=1 pkce.php`.
 
@@ -131,7 +135,7 @@ people.
 
 This PHP OpenID Connect client uses an in-memory issuer. In an empty
 directory with 64-bit PHP 8.4, run
-`composer require udibo/oauth2:^0.1 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
 Save this as `account.php` and run
 `php -d zend.assertions=1 account.php`.
 
