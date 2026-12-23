@@ -10,9 +10,11 @@ errorprone = "2.53.0"
 nullaway = "0.14.4"
 google-java-format = "2.0.0"
 jacoco = "0.8.16"
+# Above Boot's BOM for GHSA-hjgg-fgrg-v37h; drop once Boot manages 11.0.29 or later.
+tomcat = "11.0.29"
 snakeyaml-engine = "3.2"
 nimbus-jose-jwt = "10.11"
-spring-boot = "4.2.1"
+spring-boot = "4.2.0"
 bouncycastle = "1.87"
 webauthn4j = "0.32.1.RELEASE"
 jazzer = "0.30.0"
@@ -29,7 +31,9 @@ spring-boot-test = { module = "org.springframework.boot:spring-boot-test" }
 spring-security-config = { module = "org.springframework.security:spring-security-config" }
 spring-security-web = { module = "org.springframework.security:spring-security-web" }
 spring-test = { module = "org.springframework:spring-test" }
-tomcat-embed-core = { module = "org.apache.tomcat.embed:tomcat-embed-core" }
+tomcat-embed-core = { module = "org.apache.tomcat.embed:tomcat-embed-core", version.ref = "tomcat" }
+tomcat-embed-el = { module = "org.apache.tomcat.embed:tomcat-embed-el", version.ref = "tomcat" }
+tomcat-embed-websocket = { module = "org.apache.tomcat.embed:tomcat-embed-websocket", version.ref = "tomcat" }
 servlet-api = { module = "jakarta.servlet:jakarta.servlet-api", version.ref = "servlet" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
 bcprov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }

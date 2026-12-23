@@ -8,6 +8,9 @@ dependencies {
     implementation(project(":testing"))
     implementation(platform(libs.spring.boot.dependencies))
     implementation(libs.spring.boot.starter.webmvc)
+    implementation(libs.tomcat.embed.core)
+    implementation(libs.tomcat.embed.el)
+    implementation(libs.tomcat.embed.websocket)
 
     testImplementation(platform(libs.spring.boot.dependencies))
 }
