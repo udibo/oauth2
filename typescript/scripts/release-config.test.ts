@@ -405,6 +405,41 @@ describe("every workflow", () => {
     ]);
   });
 
+  it("creates every release tag that publishes with the deploy key, like the release commit", () => {
+    for (const [file, name] of [
+      ["go.yml", "release"],
+      ["java-release.yml", "version"],
+      ["php-release.yml", "version"],
+      ["python-release.yml", "version"],
+    ] as const) {
+      const text = readFileSync(join(dir, file), "utf8");
+      const job = (parse(text) as Workflow).jobs[name]!;
+      const checkout = job.steps.find((step) =>
+        step.uses?.startsWith("actions/checkout@"),
+      );
+      expect(checkout?.with?.["ssh-key"], file).toBe(
+        "${{ secrets.DEPLOY_KEY }}",
+      );
+      expect(
+        job.steps.some((step) =>
+          /git push .*origin .*refs\/tags\//.test(step.run ?? ""),
+        ),
+        file,
+      ).toBe(true);
+      expect(text, file).not.toContain("/git/refs");
+    }
+  });
+
+  it("publishes to PyPI and Maven Central only from a dispatched run, so a tag push starts no second one", () => {
+    for (const file of ["java-release.yml", "python-release.yml"]) {
+      const { on } = parse(readFileSync(join(dir, file), "utf8")) as Workflow;
+      expect(Object.keys(on).sort(), file).toEqual([
+        "workflow_dispatch",
+        "workflow_run",
+      ]);
+    }
+  });
+
   it("restricts RubyGems OIDC to owner-enabled successful main builds", () => {
     const ruby = parse(
       read("../.github/workflows/ruby-release.yml"),

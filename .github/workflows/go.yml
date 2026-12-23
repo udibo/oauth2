@@ -117,7 +117,7 @@ jobs:
     needs: [test, fuzz]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     # The release environment holds DEPLOY_KEY, which pushes the changelog
-    # commit to main the way semantic-release does for TypeScript.
+    # commit and the tag the way semantic-release does for TypeScript.
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -177,7 +177,7 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
+          git push origin "$SHA:refs/tags/$TAG"
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Go ${TAG#go/}" \
             -F body=@"$RUNNER_TEMP/notes.md" -f make_latest=false > /dev/null
       - name: Ask the Go module proxy to fetch the release

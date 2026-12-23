@@ -91,8 +91,9 @@ runs `scripts/release.py`:
   `BREAKING CHANGE:`) a minor before 1.0 and a major after.
 - It bumps `pyproject.toml`, `uv.lock` and the agent skill, adds a
   `CHANGELOG.md` section listing the commits, commits
-  `chore(release): python/vX.Y.Z [skip ci]` to `main`, tags it and creates
-  the GitHub release. It then starts the workflow on the tag, which tests,
+  `chore(release): python/vX.Y.Z [skip ci]` to `main`, tags it with
+  the `release` environment's deploy key and creates the GitHub release. It
+  then starts the workflow on the tag (a pushed tag starts nothing), which tests,
   builds and publishes to PyPI with attestations.
 - To write the notes by hand, bump `pyproject.toml` and the skill and add the
   `CHANGELOG.md` section in a pull request; when it merges, that version is
