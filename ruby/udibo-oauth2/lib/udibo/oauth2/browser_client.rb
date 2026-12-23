@@ -64,7 +64,7 @@ module Udibo
           next unless key.is_a?(Hash)
 
           algorithm = key["alg"]
-          next unless %w[ES256 RS256].include?(algorithm)
+          next unless @id_token_algorithms.include?(algorithm)
 
           claims = Jwt.verify(token, key: key, algorithm: algorithm, clock: @clock)
           next unless claims && claims["iss"] == @issuer && Array(claims["aud"]).include?(@id)

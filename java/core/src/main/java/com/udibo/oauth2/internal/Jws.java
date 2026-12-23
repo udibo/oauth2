@@ -24,6 +24,16 @@ public final class Jws {
   private Jws() {}
 
   /**
+   * Whether this JDK can verify {@code alg}: ML-DSA needs JDK 24 or later.
+   *
+   * @param alg one of {@link #ALGORITHMS}
+   * @return whether the platform has it
+   */
+  public static boolean isAvailable(String alg) {
+    return !MlDsa.PARAMS.containsKey(alg) || MlDsa.isAvailable();
+  }
+
+  /**
    * A verified token's protected header and payload.
    *
    * @param header the protected header

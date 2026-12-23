@@ -12,13 +12,12 @@ from udibo.oauth2._id_token_keys import (
     DEFAULT_ID_TOKEN_ALGORITHMS,
     ID_TOKEN_JWKS_TTL,
     MAX_JWKS_KEYS,
-    SUPPORTED_ID_TOKEN_ALGORITHMS,
     UNKNOWN_KID_REFETCH_INTERVAL,
     IdTokenKeySet,
     JwksUri,
     VerifiedIdToken,
     access_token_hash,
-    unsupported_id_token_algorithms,
+    id_token_algorithms_problem,
 )
 from udibo.oauth2.clock import Clock
 from udibo.oauth2.identity.external import _shared
@@ -53,13 +52,12 @@ def ProviderKeySet(  # noqa: N802 - reads as the class it builds
             cannot verify.
 
     """
-    unsupported = unsupported_id_token_algorithms(algorithms)
-    if unsupported:
+    problem = id_token_algorithms_problem(algorithms)
+    if problem is not None:
         raise ExternalAuthError(
             provider,
             ExternalAuthErrorCode.CONFIGURATION,
-            f'ID token algorithm "{unsupported[0]}" is not supported; use '
-            f"{' or '.join(SUPPORTED_ID_TOKEN_ALGORITHMS)}.",
+            f"ID token algorithm {problem}.",
         )
 
     def fail(message: str, cause: BaseException | None) -> Exception:

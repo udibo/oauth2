@@ -20,7 +20,12 @@ from udibo.oauth2._crypto.encoding import (
     encode_base64url,
     is_canonical_base64url,
 )
-from udibo.oauth2._crypto.jose import JwkError, public_key_from_jwk, verify_signature
+from udibo.oauth2._crypto.jose import (
+    JwkError,
+    ml_dsa_supported,
+    public_key_from_jwk,
+    verify_signature,
+)
 from udibo.oauth2.clock import Clock
 from udibo.oauth2.defaults import DEFAULT_MAX_KEY_SET_BYTES
 from udibo.oauth2.http import Request
@@ -45,18 +50,31 @@ ID_TOKEN_TYPES: Final = ("jwt", "application/jwt")
 
 _MIN_RSA_BITS: Final = 2048
 
-_KEY_TYPES: Final = {"ES256": ("EC", "P-256"), "RS256": ("RSA", None)}
+_KEY_TYPES: Final = {
+    "ES256": ("EC", "P-256"),
+    "RS256": ("RSA", None),
+    "ML-DSA-44": ("AKP", None),
+    "ML-DSA-65": ("AKP", None),
+    "ML-DSA-87": ("AKP", None),
+}
+
+_KEY_MEMBERS: Final = {"EC": ("crv", "x", "y"), "RSA": ("n", "e"), "AKP": ("alg", "pub")}
 
 SUPPORTED_ID_TOKEN_ALGORITHMS: Final = tuple(_KEY_TYPES)
-"""The ID token algorithms this package can verify."""
+"""The ID token algorithms this package can verify; ML-DSA needs OpenSSL 3.5."""
 
 Fail = Callable[[str, BaseException | None], Exception]
 """Builds the error a refusal raises from its message and cause."""
 
 
-def unsupported_id_token_algorithms(algorithms: Sequence[str]) -> list[str]:
-    """The algorithms in ``algorithms`` this package cannot verify."""
-    return [alg for alg in algorithms if alg not in _KEY_TYPES]
+def id_token_algorithms_problem(algorithms: Sequence[str]) -> str | None:
+    """Why ``algorithms`` cannot all be verified here, or ``None`` when they can."""
+    for alg in algorithms:
+        if alg not in _KEY_TYPES:
+            return f'"{alg}" is not supported; use {" or ".join(SUPPORTED_ID_TOKEN_ALGORITHMS)}'
+        if _KEY_TYPES[alg][0] == "AKP" and not ml_dsa_supported(alg):
+            return f'"{alg}" needs an OpenSSL that implements ML-DSA (3.5 or later)'
+    return None
 
 
 def quote_value(value: object) -> str:
@@ -181,12 +199,9 @@ class IdTokenKeySet:
             ValueError: For an algorithm this package cannot verify.
 
         """
-        unsupported = unsupported_id_token_algorithms(algorithms)
-        if unsupported:
-            raise ValueError(
-                f'ID token algorithm "{unsupported[0]}" is not supported; use '
-                f"{' or '.join(SUPPORTED_ID_TOKEN_ALGORITHMS)}."
-            )
+        problem = id_token_algorithms_problem(algorithms)
+        if problem is not None:
+            raise ValueError(f"ID token algorithm {problem}.")
         self._label = label
         self._source = source
         self._static = None if isinstance(source, JwksUri) else list(source)
@@ -306,7 +321,7 @@ class IdTokenKeySet:
                 and jwk.get("kty") == kty
                 and (kty != "RSA" or _rsa_modulus_bits(jwk.get("n")) >= _MIN_RSA_BITS)
                 and (crv is None or jwk.get("crv") == crv)
-                and jwk.get("alg", ABSENT) in (ABSENT, alg)
+                and (jwk.get("alg") == alg or (kty != "AKP" and "alg" not in jwk))
                 and jwk.get("use", ABSENT) in (ABSENT, "sig")
                 and (
                     key_ops is ABSENT
@@ -319,7 +334,7 @@ class IdTokenKeySet:
     @staticmethod
     def _verifies(jwk: Jwk, alg: str, signing_input: bytes, signature: bytes) -> bool:
         # Import only the public members, as Web Crypto is handed them.
-        members = ("crv", "x", "y") if alg == "ES256" else ("n", "e")
+        members = _KEY_MEMBERS[_KEY_TYPES[alg][0]]
         public = {"kty": jwk.get("kty"), **{name: jwk.get(name, ABSENT) for name in members}}
         public = {name: value for name, value in public.items() if value is not ABSENT}
         try:

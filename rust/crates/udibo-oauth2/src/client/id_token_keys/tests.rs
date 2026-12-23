@@ -298,11 +298,72 @@ fn the_algorithm_list_must_be_non_empty_and_supported() {
     let error = keys().with_algorithms(&["HS256"]).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "ID token algorithm \"HS256\" cannot be verified; use ES256 or RS256"
+        "ID token algorithm \"HS256\" cannot be verified; use ES256 or RS256 or \
+         ML-DSA-44 or ML-DSA-65 or ML-DSA-87"
     );
     assert_eq!(keys().algorithms(), DEFAULT_ID_TOKEN_ALGORITHMS);
     assert!(keys().is_fixed());
     assert!(format!("{:?}", keys()).contains("fixed: true"));
+}
+
+const ML_DSA: [(&str, PublicKeyAlgorithm); 3] = [
+    ("ML-DSA-44", PublicKeyAlgorithm::MlDsa44),
+    ("ML-DSA-65", PublicKeyAlgorithm::MlDsa65),
+    ("ML-DSA-87", PublicKeyAlgorithm::MlDsa87),
+];
+
+#[test]
+fn an_ml_dsa_token_verifies_only_when_its_level_is_accepted() {
+    for (alg, algorithm) in ML_DSA {
+        let key = PrivateKey::generate(algorithm).unwrap();
+        let jwks = json!({ "keys": [jwk_of(&key, "pq")] });
+        let keys = || IdTokenKeySet::from_jwks(&jwks).unwrap();
+        let token = sign_with(
+            &key,
+            &json!({ "alg": alg, "kid": "pq" }),
+            &json!({ "sub": "u" }),
+        );
+        let (claims, verified) =
+            block_on(keys().with_algorithms(&[alg]).unwrap().verify(None, &token)).unwrap();
+        assert_eq!(
+            (claims["sub"].as_str(), verified.as_str()),
+            (Some("u"), alg)
+        );
+        assert!(refused(&keys(), &token).contains("which is not one of ES256, RS256"));
+
+        let mut parts: Vec<&str> = token.split('.').collect();
+        let changed = segment(&json!({ "sub": "other" }));
+        parts[1] = &changed;
+        assert!(
+            refused(&keys().with_algorithms(&[alg]).unwrap(), &parts.join("."))
+                .contains("did not verify")
+        );
+    }
+}
+
+#[test]
+fn an_akp_key_must_name_the_tokens_ml_dsa_level() {
+    let key = PrivateKey::generate(PublicKeyAlgorithm::MlDsa44).unwrap();
+    let token = sign_with(
+        &key,
+        &json!({ "alg": "ML-DSA-44", "kid": "pq" }),
+        &json!({}),
+    );
+    for alg in [None, Some("ML-DSA-65"), Some("ES256")] {
+        let mut jwk = jwk_of(&key, "pq");
+        jwk.as_object_mut().unwrap().remove("alg");
+        if let Some(alg) = alg {
+            jwk["alg"] = json!(alg);
+        }
+        let keys = IdTokenKeySet::from_jwks(&json!({ "keys": [jwk] }))
+            .unwrap()
+            .with_algorithms(&["ML-DSA-44", "ML-DSA-65"])
+            .unwrap();
+        assert!(
+            refused(&keys, &token).contains("has no ML-DSA-44 key"),
+            "{alg:?}"
+        );
+    }
 }
 
 #[test]
