@@ -17,13 +17,15 @@ compiler.
 npm install @udibo/oauth2 @nestjs/common@11 @nestjs/core@11 @nestjs/platform-express@11 reflect-metadata rxjs
 ```
 
-Save the program as `check.mts` and run `node check.mts`. It sends requests
-only to an ephemeral loopback listener. The static issuer
-`https://login.example` represents the public origin a reverse proxy would
+For JavaScript, save this as `check.mjs` and run `node check.mjs`.
+For TypeScript, save the same program as `check.mts` and run `node check.mts`.
+
+The program sends requests only to a temporary loopback listener.
+The static issuer `https://login.example` represents the public origin a reverse proxy would
 expose. The assertions check what a client would learn from the discovery
 document.
 
-```ts
+```js
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -105,13 +107,14 @@ at the public controller path, including the global prefix. For
 `@Controller("reports")` and `app.setGlobalPrefix("api")`, that path is
 `/api/reports`. A middleware mount at `/reports` would miss the request.
 
-Use the Node.js and NestJS dependencies above. Save this separate program
-as `reports.mts` and run `node reports.mts`. It calls the
+Use the dependencies above. For JavaScript, save this separate program as
+`reports.mjs` and run `node reports.mjs`. For TypeScript, save it as
+`reports.mts` and run `node reports.mts`. The program calls the
 [NestJS decorators](https://docs.nestjs.com/controllers) as functions
 so Node.js can run it without a decorator compiler. The API listens
 on loopback. A test issuer supplies JWTs and public keys in memory.
 
-```ts
+```js
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { Controller, Get } from "@nestjs/common";
@@ -141,7 +144,9 @@ class Reports {
   }
 }
 Controller("reports")(Reports);
-Get()(Reports.prototype, "list", Object.getOwnPropertyDescriptor(Reports.prototype, "list")!);
+const list = Object.getOwnPropertyDescriptor(Reports.prototype, "list");
+assert(list);
+Get()(Reports.prototype, "list", list);
 
 const app = await NestFactory.create(
   { module: class AppModule {}, controllers: [Reports] },
@@ -156,16 +161,15 @@ try {
   const missing = await fetch(route);
   assert.equal(missing.status, 401);
   await missing.body?.cancel();
-  async function read(scope: string) {
-    const token = await tenant.issueAccessToken({ clientId: "web", userId: "42", scope });
-    return fetch(route, { headers: { Authorization: "Bearer " + token } });
-  }
-  const denied = await read("billing:read");
+  const caller = { clientId: "web", userId: "42" };
+  const billing = await tenant.issueAccessToken({ ...caller, scope: "billing:read" });
+  const denied = await fetch(route, { headers: { Authorization: "Bearer " + billing } });
   assert.equal(denied.status, 403);
   assert.match(denied.headers.get("www-authenticate") ?? "", /insufficient_scope/);
   await denied.body?.cancel();
   assert.equal(reads, 0);
-  const allowed = await read("reports:read");
+  const reports = await tenant.issueAccessToken({ ...caller, scope: "reports:read" });
+  const allowed = await fetch(route, { headers: { Authorization: "Bearer " + reports } });
   assert.equal(allowed.status, 200);
   assert.deepEqual(await allowed.json(), { reports: [] });
   assert.equal(reads, 1);
