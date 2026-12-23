@@ -93,6 +93,8 @@ fn classifies_private_section_platform_suffixes() {
             "deed.page",
             "ferrite.run",
             "threadedstack.dev",
+            "uk.app",
+            "usercontent.me",
         ],
         true,
     );
@@ -113,11 +115,22 @@ fn treats_one_tenants_slice_of_a_platform_as_registrable() {
 #[test]
 fn applies_wildcard_rules() {
     assert_public_suffixes(
-        &["ck", "foo.ck", "x.r.appspot.com", "tenant.loop32.app"],
+        &[
+            "ck",
+            "foo.ck",
+            "x.r.appspot.com",
+            "tenant.loop32.app",
+            "team.strw.app",
+        ],
         true,
     );
     assert_public_suffixes(
-        &["x.foo.ck", "r.appspot.com", "app.tenant.loop32.app"],
+        &[
+            "x.foo.ck",
+            "r.appspot.com",
+            "app.tenant.loop32.app",
+            "strw.app",
+        ],
         false,
     );
 }

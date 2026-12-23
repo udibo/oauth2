@@ -5,6 +5,16 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  # Every port's copy. Each language's CI refuses a copy that differs from the TypeScript one.
+  SNAPSHOT_FILES: >-
+    typescript/src/server/public-suffix/rules.ts
+    rust/crates/udibo-oauth2/src/public_suffix/rules.rs
+    csharp/src/Udibo.OAuth2/public-suffix-list.txt
+    java/core/src/main/resources/com/udibo/oauth2/public-suffix-list.txt
+    php/resources/public-suffix.json
+    python/src/udibo/oauth2/server/_public_suffix_rules.py
+    ruby/udibo-oauth2/lib/udibo/oauth2/public_suffix.json
 concurrency:
   group: public-suffix-freshness
   cancel-in-progress: false
@@ -43,15 +53,16 @@ jobs:
       - name: Regenerate the drifted snapshot
         id: snapshot
         if: failure() && steps.psl.conclusion == 'failure'
-        working-directory: typescript
         run: |
           test -f "$RUNNER_TEMP/psl-drift.md" || exit 0
-          pnpm psl:update
-          (cd ../php && node scripts/public-suffix.ts --write)
+          (cd typescript && pnpm psl:update)
+          (cd csharp && node scripts/public-suffix.ts)
+          (cd java && node scripts/public-suffix.ts)
+          (cd php && node scripts/public-suffix.ts --write)
+          (cd python && python3 scripts/public_suffix.py)
+          (cd ruby && ruby scripts/public_suffix.rb)
           mkdir "$RUNNER_TEMP/psl"
-          cp src/server/public-suffix/rules.ts "$RUNNER_TEMP/psl/rules.ts"
-          cp ../rust/crates/udibo-oauth2/src/public_suffix/rules.rs "$RUNNER_TEMP/psl/rules.rs"
-          cp ../php/resources/public-suffix.json "$RUNNER_TEMP/psl/public-suffix.json"
+          cp --parents $SNAPSHOT_FILES "$RUNNER_TEMP/psl"
           cp "$RUNNER_TEMP/psl-drift.md" "$RUNNER_TEMP/psl/drift.md"
           echo "drift=true" >> "$GITHUB_OUTPUT"
       - name: Upload the regenerated snapshot
@@ -88,13 +99,11 @@ jobs:
           BRANCH: automation/public-suffix-list
           TITLE: "fix(server): refresh the bundled Public Suffix List"
         run: |
-          cp "$RUNNER_TEMP/psl/rules.ts" typescript/src/server/public-suffix/rules.ts
-          cp "$RUNNER_TEMP/psl/rules.rs" rust/crates/udibo-oauth2/src/public_suffix/rules.rs
-          cp "$RUNNER_TEMP/psl/public-suffix.json" php/resources/public-suffix.json
+          for file in $SNAPSHOT_FILES; do cp "$RUNNER_TEMP/psl/$file" "$file"; done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add typescript/src/server/public-suffix/rules.ts rust/crates/udibo-oauth2/src/public_suffix/rules.rs php/resources/public-suffix.json
+          git add $SNAPSHOT_FILES
           git commit -m "$TITLE"
           git push --force origin "$BRANCH"
           {
@@ -104,7 +113,9 @@ jobs:
             echo
             echo "## Changes"
             echo
-            echo "- Regenerate \`typescript/src/server/public-suffix/rules.ts\` and \`rust/crates/udibo-oauth2/src/public_suffix/rules.rs\` from publicsuffix.org."
+            echo "Regenerated from publicsuffix.org:"
+            echo
+            for file in $SNAPSHOT_FILES; do echo "- \`$file\`"; done
             echo
             echo "## Testing"
             echo
@@ -160,8 +171,9 @@ jobs:
                 "The check opens a `fix:` pull request itself when upstream rules change, so this",
                 "means the list could not be fetched or the pull request could not be opened.",
                 "Inspect the run log. To refresh by hand, run `pnpm psl:update` from this",
-                "repository's typescript/ directory, review the snapshot diff, run `pnpm check` and `pnpm test`,",
-                "and open a `fix:` PR.",
+                "repository's typescript/ directory and then each other port's public suffix script (the",
+                "`Regenerate the drifted snapshot` step lists them), review the snapshot diff, run",
+                "`pnpm check` and `pnpm test`, and open a `fix:` PR.",
                 "The snapshot controls which wildcard redirect URIs are accepted.",
                 "Close this issue after the check passes again.",
               ].join("\n"),
