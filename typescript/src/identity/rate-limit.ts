@@ -11,6 +11,7 @@
  * @module
  */
 
+import { positiveInteger, positiveMs } from "./_options.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { IdentityError } from "./errors.ts";
 import type { IdentityEvent, RateLimitedEventInit } from "./events.ts";
@@ -97,7 +98,7 @@ export interface RateLimiter {
 export interface RateLimiterOptions {
   /** Max hits per window. Defaults to 10 — a sane sign-in floor. */
   limit?: number;
-  /** Window length in ms. Defaults to 15 minutes. */
+  /** Window length in ms; `Infinity` for a window that never ends. Defaults to 15 minutes. */
   windowMs?: number;
   /**
    * Where the counters live. Required, because a limit only holds if every
@@ -144,12 +145,21 @@ export class DefaultRateLimiter implements RateLimiter {
   /**
    * Fixes the `limit`/`windowMs` and the backing store.
    *
-   * @throws {TypeError} When {@linkcode RateLimiterOptions.store} is missing.
+   * @throws {TypeError} When {@linkcode RateLimiterOptions.store} is missing,
+   * `limit` is not a positive integer, or `windowMs` is not a positive number
+   * of milliseconds.
    */
   constructor(options: RateLimiterOptions) {
     if (!options?.store) throw new TypeError(MISSING_RATE_LIMIT_STORE);
-    this.#limit = options.limit ?? DEFAULT_LIMIT;
-    this.#windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
+    this.#limit = positiveInteger(
+      "DefaultRateLimiter limit",
+      options.limit ?? DEFAULT_LIMIT,
+    );
+    this.#windowMs = positiveMs(
+      "DefaultRateLimiter windowMs",
+      options.windowMs ?? DEFAULT_WINDOW_MS,
+      { allowInfinity: true },
+    );
     this.#store = options.store;
     this.#clock = options.clock ?? systemClock;
   }

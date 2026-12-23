@@ -84,6 +84,35 @@ In development, editing a server file reloads the server module, which resets
 the in-memory stores (accounts and sessions) — sign in again after a server
 change.
 
+## Check a protected loader
+
+A React Router loader can stop a signed-out request before the server
+renders the dashboard. Use [redirectDocument](https://reactrouter.com/api/utils/redirectDocument)
+for login so the browser follows the backend redirect out of the router.
+Pass the local path and query as a single `return_to` value. A user
+who starts on the billing tab should land back on that tab.
+
+After installing this template, run `node check-loader.ts` from its root.
+The [loader check](check-loader.ts) uses the template's `requestContext`
+and a fresh [RouterContextProvider](https://reactrouter.com/api/utils/RouterContextProvider)
+for each simulated request. This small guard returns the redirect response
+for inspection. The dashboard loader throws that response to stop route
+processing.
+
+Expect `302 /auth/login /dashboard?tab=billing`. A signed-in request
+continues without a redirect. Run
+`pnpm test app/routes/dashboard.test.tsx` to check the actual route
+loader and the request to the protected API.
+
+On the server, `server/load-context.ts` gets the session from
+`bff.readSession(c)`. Keep that lookup inside the request. The example
+session values belong only in tests. In the browser,
+[provide the client once](https://www.udibo.com/docs/oauth2/typescript/guides/react#provide-the-client-once)
+so components read the same session. A production routing rule must send
+`/auth/*` to the BFF before React Router handles the rest of the app.
+Preserve the query string through your proxy and test a deep link after
+deployment. Check permissions again in the API before returning records.
+
 ## Project tour
 
 ```

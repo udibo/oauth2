@@ -45,7 +45,7 @@ jobs:
           fi
           changed="$(git diff --name-only "$BASE"...HEAD)"
           # A new or moved TypeScript export needs a row in the Python export map.
-          if grep -qE '^(python/|spec/|conformance/|typescript/src/|typescript/jsr\.json|typescript/scripts/(_exports|contract-coverage)\.ts|\.github/workflows/python)' <<< "$changed"; then
+          if grep -qE '^(python/|docs/|spec/|conformance/|typescript/src/|typescript/jsr\.json|typescript/scripts/(_exports|contract-coverage)\.ts|\.github/workflows/python|\.readthedocs\.yaml)' <<< "$changed"; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"
@@ -75,8 +75,14 @@ jobs:
       - run: uv sync
       - run: uv run ruff check .
       - run: uv run ruff format --check .
-      - run: uv run mypy src tests conformance
+      - run: uv run mypy src tests conformance examples
       - run: uv run pyright
+      - name: Every Python docs block type-checks and every docs link resolves
+        run: uv run python scripts/doc_check.py
+      - name: Every public field is documented
+        run: uv run python scripts/doc_lint.py
+      - name: The API reference builds without a warning
+        run: uv run --group docs python -m sphinx -W --keep-going -q -b html reference reference/_build/html
       - name: Every TypeScript export has a Python row
         run: node scripts/export-map.ts --check
       # A case may join conformance/contracts/untested/python.yaml only when it
@@ -91,11 +97,36 @@ jobs:
       - name: Audit the locked dependencies
         run: |
           uv export --format requirements.txt --no-emit-project --all-groups --quiet > "$RUNNER_TEMP/requirements.txt"
-          # The git-pinned udibo-http-error has no PyPI advisories to look up.
-          grep -v '^udibo-http-error @ git' "$RUNNER_TEMP/requirements.txt" > "$RUNNER_TEMP/audited.txt"
-          uv run pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/audited.txt"
-      - name: Build and install the wheel and sdist in a clean consumer
+          uv run pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
+      - name: Every runtime dependency is under a permissive licence
+        run: uv run python scripts/check_licenses.py
+      - name: Build and install the wheel and sdist in a clean consumer, every module and extra
         run: bash scripts/check-consumer.sh
+
+  lowest:
+    name: Test with the lowest declared dependency versions
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # This job rewrites the lock, so the workflow's UV_LOCKED does not apply.
+    env:
+      UV_LOCKED: 'false'
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: '3.11'
+          enable-cache: false
+      # Each >= floor in pyproject.toml is what a consumer may resolve to; the
+      # 3-day release age still applies. The lock is rewritten in the runner only.
+      - name: Resolve every direct dependency to its declared floor
+        run: uv lock --resolution lowest-direct
+      - name: Tests with the floors
+        run: uv run --python 3.11 pytest
 
   test:
     name: Test on Python ${{ matrix.python }} (${{ matrix.os }})
@@ -124,6 +155,22 @@ jobs:
       # listed in conformance/contracts/untested/python.yaml.
       - name: Tests, doc tests, vectors, spec checks and contract coverage with the coverage floor
         run: uv run --python ${{ matrix.python }} pytest --cov --contract-coverage
+      # One job checks the per-package floors and uploads the report: coverage
+      # differs slightly between Python versions and platforms.
+      - name: Check coverage floors per package
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15'
+        run: |
+          uv run --python ${{ matrix.python }} coverage json -q -o "$RUNNER_TEMP/python-coverage.json"
+          uv run --python ${{ matrix.python }} coverage xml -q -o "$RUNNER_TEMP/python-coverage.xml"
+          uv run --python ${{ matrix.python }} python scripts/coverage_floors.py "$RUNNER_TEMP/python-coverage.json"
+      - name: Upload coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.15'
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          files: ${{ runner.temp }}/python-coverage.xml
+          flags: python
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
 
   contracts:
     name: Check Python store contract tags
@@ -154,7 +201,7 @@ jobs:
 
   gate:
     name: Python CI
-    needs: [changes, check, test, contracts]
+    needs: [changes, check, lowest, test, contracts]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

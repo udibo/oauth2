@@ -33,6 +33,7 @@
           },
           "unit": {
             "enum": [
+              "bytes",
               "count",
               "milliseconds"
             ]

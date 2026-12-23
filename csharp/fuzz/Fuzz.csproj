@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SharpFuzz"/>
+    <ProjectReference Include="../src/Udibo.OAuth2.Identity/Udibo.OAuth2.Identity.csproj"/>
+  </ItemGroup>
+</Project>

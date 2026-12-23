@@ -1,0 +1,18 @@
+GEM
+  remote: https://rubygems.org/
+  specs:
+    ruzzy (0.8.0)
+
+PLATFORMS
+  ruby
+  x86_64-linux
+
+DEPENDENCIES
+  ruzzy
+
+CHECKSUMS
+  bundler (4.1.2) sha256=00d5414102213caaae7b4ab058d4b921a27351ac3b87acdb261817f6dccbb667
+  ruzzy (0.8.0) sha256=29b9fc2e5e4bfdc349cdc5eb9bc7446b905eaadcea46501177a84fa68d872201
+
+BUNDLED WITH
+  4.1.2

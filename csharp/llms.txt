@@ -1,0 +1,35 @@
+# Udibo.OAuth2 for .NET
+
+> Protect APIs, connect browser applications to an issuer, and manage
+> sign-in for your application. The C# packages target .NET 10.
+
+Start with the resource policy and issuer configuration. Keep browser
+credentials on the server. Give each direct client its own session store.
+Use a fake tenant for local tests and transactional stores for deployment.
+
+## Docs
+
+- [OAuth 2.0 for .NET](docs/index.md): every C# guide by task
+- [Make a protected request](docs/quickstart.md): run a protected API locally without an account
+- [Use Udibo with ASP.NET Core](docs/guides/use-udibo.md): point sign-in and permission checks at a Udibo tenant
+- [Protect an API](docs/guides/protect-an-api.md): accept access tokens and check scopes on each route
+- [Add browser sign-in](docs/guides/add-sign-in.md): test server-side S256 PKCE and keep tokens on the backend
+- [Host an authorization server for your app](docs/guides/host-an-authorization-server.md): check ASP.NET Core discovery and the POST-only token route
+- [Add password login](docs/guides/add-login.md): sign-up, sign-in, verification and reset over your database
+- [Require a second factor](docs/guides/add-mfa.md): TOTP and recovery codes
+- [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in
+- [Sign in by email](docs/guides/passwordless.md): emailed links and codes
+- [Connect an external sign-in provider](docs/guides/social-sign-in.md): sign in through external OAuth and OpenID providers
+- [Keep your current provider](docs/guides/adopt-with-your-current-provider.md): keep your provider while you adopt the library
+- [Upgrade imported passwords at sign-in](docs/guides/migrate-passwords.md): upgrade imported hashes at sign-in
+- [Run the development identity provider](docs/guides/run-a-local-identity-provider.md): a development provider for local sign-in
+- [Test an OAuth integration](docs/guides/testing.md): in-memory issuer, fake tenant, manual clock and contract suites
+- [Choose extension points](docs/extension-points.md): the interfaces and hooks you can implement
+- [Stability and support](docs/stability.md): versions, supported runtimes and what counts as breaking
+
+## Examples
+
+- [Runnable applications](examples/README.md): runnable ASP.NET Core applications
+- [Public API inventory](EXPORTS.md): every TypeScript export and its C# name
+- [C# design decisions](PORTING.md): where C# differs from TypeScript
+- [Integration skill](skills/udibo-oauth2-csharp/SKILL.md): instructions for coding agents

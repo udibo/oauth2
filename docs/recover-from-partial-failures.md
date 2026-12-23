@@ -182,6 +182,179 @@ impl IdentityUserStore for Users {
 # fn main() {}
 ```
 
+In Python, where leaving an `async with` transaction block by an exception
+rolls it back:
+
+<!-- prelude
+class YourUserStore:
+    """Stands in for your store's other methods."""
+-->
+```python no_run
+from contextlib import AbstractAsyncContextManager
+from typing import Protocol
+
+from udibo.oauth2.identity import PasswordCredential
+
+
+class Transaction(Protocol):
+    """A transaction in your database client."""
+
+    async def update_credential(self, user_id: str, credential: PasswordCredential) -> None: ...
+    async def clear_imported_hash(self, user_id: str) -> None: ...
+    async def revoke_sessions(self, user_id: str) -> int: ...
+
+
+class Database(Protocol):
+    def transaction(self) -> AbstractAsyncContextManager[Transaction]: ...
+
+
+class Users(YourUserStore):
+    def __init__(self, db: Database) -> None:
+        super().__init__()
+        self.db = db
+
+    async def reset_credential(self, user_id: str, credential: PasswordCredential, /) -> int:
+        async with self.db.transaction() as tx:
+            await tx.update_credential(user_id, credential)
+            await tx.clear_imported_hash(user_id)
+            return await tx.revoke_sessions(user_id)
+
+    # The other methods, over the same database.
+```
+
+In Java, where a transaction closed without `commit()` rolls back:
+
+```java
+import com.udibo.oauth2.identity.IdentityUser;
+import com.udibo.oauth2.identity.IdentityUserStore;
+import com.udibo.oauth2.identity.PasswordCredential;
+
+/** A transaction in your database client; closing it without commit() rolls it back. */
+interface Transaction extends AutoCloseable {
+  void updateCredential(String userId, PasswordCredential credential) throws Exception;
+
+  void clearImportedHash(String userId) throws Exception;
+
+  int revokeSessions(String userId) throws Exception;
+
+  void commit() throws Exception;
+
+  /** Rolls back unless commit() ran. */
+  @Override
+  void close();
+}
+
+interface Database {
+  Transaction begin() throws Exception;
+}
+
+/** The other methods stay abstract here; implement them over the same database. */
+abstract class Users<U extends IdentityUser> implements IdentityUserStore<U> {
+  private final Database db;
+
+  Users(Database db) {
+    this.db = db;
+  }
+
+  @Override
+  public int resetCredential(String userId, PasswordCredential credential) throws Exception {
+    try (Transaction tx = db.begin()) {
+      tx.updateCredential(userId, credential);
+      tx.clearImportedHash(userId);
+      int revoked = tx.revokeSessions(userId);
+      tx.commit();
+      return revoked;
+    }
+  }
+}
+```
+
+In C#:
+
+```csharp
+static async Task<int> ResetCredentialAsync(
+    Func<Task> updateCredential,
+    Func<Task> clearImportedHash,
+    Func<Task<int>> revokeSessions)
+{
+    using var transaction = new System.Transactions.TransactionScope(
+        System.Transactions.TransactionScopeAsyncFlowOption.Enabled);
+    await updateCredential();
+    await clearImportedHash();
+    int revoked = await revokeSessions();
+    transaction.Complete();
+    return revoked;
+}
+
+// Exercise the order with stand-ins for database writes.
+var writes = new List<string>();
+int count = await ResetCredentialAsync(
+    () => { writes.Add("credential"); return Task.CompletedTask; },
+    () => { writes.Add("import"); return Task.CompletedTask; },
+    () => { writes.Add("sessions"); return Task.FromResult(2); });
+if (count != 2 || !writes.SequenceEqual(["credential", "import", "sessions"]))
+    throw new InvalidOperationException();
+```
+
+In Ruby:
+
+```ruby
+# All three models use the same Active Record connection.
+class AccountRepository
+  def initialize(accounts:, credentials:, sessions:)
+    @accounts = accounts
+    @credentials = credentials
+    @sessions = sessions
+  end
+
+  def reset_credential(user_id, credential)
+    @accounts.transaction do
+      account = @accounts.lock.find(user_id)
+      @credentials.find_by!(user_id: account.id).update!(
+        salt: credential.salt, iterations: credential.iterations,
+        password_digest: credential.digest.expose, imported_hash: nil
+      )
+      @sessions.where(user_id: account.id).delete_all
+    end
+  end
+end
+```
+
+In C# bind all three operations to the same user in the store's
+`ResetCredentialAsync` implementation. Open the database connection inside the
+scope and enlist it in the ambient transaction. A failed write must throw before
+`Complete`. The sample list checks call order only. Use an explicit database
+transaction when the driver cannot enlist.
+
+Let database exceptions leave the transaction block so Active Record
+rolls it back. A successful block returns the number of sessions deleted.
+Filter credential columns from query logs.
+
+The PHP store owns the transaction. Install the identity-users and
+identity-sessions schemas on the same database. Call this operation only
+after verifying the reset proof.
+
+In PHP:
+
+```php
+<?php
+use Psr\Clock\ClockInterface;
+use Udibo\OAuth2\Identity\PasswordCredential;
+use Udibo\OAuth2\Secret;
+use Udibo\OAuth2\Store\PdoIdentityUserStore;
+
+$commitReset = static function (
+    PDO $connection,
+    ClockInterface $clock,
+    #[SensitiveParameter] Secret $storageKey,
+    string $userId,
+    #[SensitiveParameter] PasswordCredential $replacement,
+): int {
+    $users = new PdoIdentityUserStore($connection, $clock, $storageKey);
+    return $users->resetCredential($userId, $replacement);
+};
+```
+
 Session state that lives outside that database, such as a cache of accepted
 session ids, is outside the transaction. If you also configure a `sessions`
 service, `resetPassword` calls its `revokeAllByUser` after the transaction

@@ -78,7 +78,7 @@ export interface RefreshTokenGrantOptions<App extends OAuth2Types> extends Omit<
    * replayed by the client it was issued to (after the family was revoked) —
    * record it as a security event.
    *
-   * Trigger point `token-reuse` (see `docs/trigger-points.md`).
+   * Trigger point `token-reuse` (see `docs/extension-points.md`).
    * Fire-and-forget: it is awaited, but a throw is caught and logged, never
    * rethrown, so a failing security-logging hook cannot change the
    * client-facing `invalid_grant` a replayed token always yields.

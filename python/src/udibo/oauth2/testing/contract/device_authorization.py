@@ -35,8 +35,11 @@ class DeviceAuthorizationServices(Generic[ClientT, UserT]):
     """Fresh user, client and device authorization services over one store."""
 
     user_service: UserService[UserT]
+    """The users the store resolves through."""
     client_service: ClientService[ClientT, UserT]
+    """The clients the store resolves through."""
     device_authorization_service: DeviceAuthorizationService[ClientT, UserT]
+    """The service under test."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +89,8 @@ class DeviceAuthorizationServiceContract(ModelFactory[ClientT, UserT]):
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
 
     async def make_services(self) -> DeviceAuthorizationServices[ClientT, UserT]:
         """Return fresh, empty services."""

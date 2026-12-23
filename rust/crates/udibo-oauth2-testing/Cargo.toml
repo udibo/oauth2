@@ -1,15 +1,17 @@
 [package]
 name = "udibo-oauth2-testing"
-description = "Test helpers for applications built on udibo-oauth2: in-memory stores, fixed clocks and token builders."
+description = "Test OAuth 2.0 and OpenID Connect integrations in Rust with an in-process authorization server, a manual clock and storage contract tests."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://www.udibo.com/docs/oauth2/rust/guides/testing"
 authors.workspace = true
 categories.workspace = true
-keywords.workspace = true
+keywords = ["oauth2", "oidc", "testing", "authorization", "integration-testing"]
 
 [dependencies]
 bytes.workspace = true
@@ -29,6 +31,7 @@ http-body-util.workspace = true
 tower = { workspace = true, features = ["util"] }
 udibo-oauth2-axum = { path = "../udibo-oauth2-axum", default-features = false, features = ["bff", "resource", "rust-crypto"] }
 p256.workspace = true
+udibo-oauth2 = { workspace = true, features = ["test-keys"] }
 serde_json.workspace = true
 sha2.workspace = true
 tracing.workspace = true

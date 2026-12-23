@@ -7,7 +7,13 @@ a dev-dependency:
 
 ```toml
 [dev-dependencies]
-udibo-oauth2-testing = { version = "0.1", features = ["bff"] }
+udibo-oauth2-testing = { version = "0.7", features = ["bff", "tenant"] }
+udibo-oauth2 = { version = "0.7", features = ["authorization", "bff", "resource"] }
+udibo-oauth2-axum = { version = "0.7", features = ["resource"] }
+axum = "0.8"
+http = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }
 ```
 
 | Feature    | Adds                                                              |
@@ -99,6 +105,219 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 ```
+
+The map tests the route's scope check. To test the token reader too,
+[check a JWT against the wrong issuer and audience](protect-an-api.md#test-a-jwt-issuer-and-audience-offline)
+using the same signing keys for each case.
+
+## Test an MCP route with OAuth in Rust
+
+This [Axum resource server](protect-an-api.md#check-mcp-access-tokens-in-rust-with-axum)
+checks HTTP access before a remote MCP server handles a message.
+`Router::oneshot` runs the routes in process. The issuer signs test
+tokens and serves its public keys in memory. No listener, MCP SDK or
+provider account is needed.
+
+The example requires a custom `notes:read` scope. The handler also checks
+who can read the note. Only user `42` can. A public GET for metadata
+must succeed without either check.
+
+Run `cargo new mcp-check`. Replace the dependencies section in
+`mcp-check/Cargo.toml` with this one.
+
+```toml
+[dependencies]
+udibo-oauth2 = { version = "0.7", features = ["resource"] }
+udibo-oauth2-axum = { version = "0.7", features = ["resource"] }
+udibo-oauth2-testing = { version = "0.7", features = ["tenant"] }
+axum = { version = "0.8", default-features = false, features = ["json", "original-uri"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+tower = { version = "0.5", features = ["util"] }
+```
+
+Save this as `mcp-check/src/main.rs`.
+
+```rust
+use std::sync::Arc;
+
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use axum::http::header::{CONTENT_TYPE, WWW_AUTHENTICATE};
+use axum::http::{HeaderValue, StatusCode};
+use axum::middleware::{Next, from_fn};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde_json::{Value, json};
+use tower::ServiceExt as _;
+use udibo_oauth2::error::ServiceError;
+use udibo_oauth2::resource::{
+    JwksTokenReader, JwtAccessTokenClaims, JwtAccessTokenMapper, ResourceServer,
+};
+use udibo_oauth2::services::{ResourceContext, StaticResolver, TokenReader, async_trait};
+use udibo_oauth2_axum::resource::{Protect, Protected};
+use udibo_oauth2_testing::tenant::{
+    FakeTenant, FakeTenantClient, FakeTenantOptions, FakeTenantTokenRequest, FakeTenantTypes,
+    FakeTenantUser,
+};
+
+const ISSUER: &str = "https://identity.example.com";
+const RESOURCE: &str = "https://notes.example.com/mcp";
+const METADATA: &str = "https://notes.example.com/.well-known/oauth-protected-resource/mcp";
+const READ: &str = "notes:read";
+
+struct Claims;
+
+#[async_trait]
+impl JwtAccessTokenMapper<FakeTenantTypes> for Claims {
+    async fn client(&self, c: &JwtAccessTokenClaims) -> Result<FakeTenantClient, ServiceError> {
+        Ok(FakeTenantClient::new(&c.client_id))
+    }
+
+    async fn user(&self, c: &JwtAccessTokenClaims) -> Result<Option<FakeTenantUser>, ServiceError> {
+        Ok((c.sub != c.client_id).then(|| FakeTenantUser::new(&c.sub, &c.sub)))
+    }
+}
+
+struct Tokens(Arc<dyn TokenReader<FakeTenantTypes>>);
+
+impl ResourceContext<FakeTenantTypes> for Tokens {
+    type TokenReader = dyn TokenReader<FakeTenantTypes>;
+
+    fn token_reader(&self) -> &Self::TokenReader {
+        &*self.0
+    }
+}
+
+async fn metadata() -> Json<Value> {
+    Json(json!({
+        "resource": RESOURCE, "authorization_servers": [ISSUER],
+        "scopes_supported": [READ], "bearer_methods_supported": ["header"]
+    }))
+}
+
+async fn boundary(request: Request, next: Next) -> Response {
+    if request.headers().get_all(CONTENT_TYPE).iter().count() != 1
+        || request.headers().get(CONTENT_TYPE).is_none_or(|v| v != "application/json") {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    let mut response = next.run(request).await;
+    if let Some(value) = response.headers().get(WWW_AUTHENTICATE) {
+        let Ok(bearer) = value.to_str() else {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        let mut challenge = format!(r#"{bearer}, resource_metadata="{METADATA}""#);
+        if response.status() == StatusCode::UNAUTHORIZED {
+            challenge.push_str(&format!(r#", scope="{READ}""#));
+        }
+        let Ok(header) = HeaderValue::try_from(challenge) else {
+            return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        response.headers_mut().insert(WWW_AUTHENTICATE, header);
+    }
+    response
+}
+
+async fn read_note(Protected(token): Protected<FakeTenantTypes>) -> StatusCode {
+    match token.user() {
+        Some(user) if user.id == "42" => StatusCode::NO_CONTENT,
+        _ => StatusCode::FORBIDDEN,
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let tenant = FakeTenant::new(FakeTenantOptions::new(ISSUER))?;
+    tenant.add_user(FakeTenantUser::new("42", "ada"))?;
+    tenant.add_user(FakeTenantUser::new("43", "ben"))?;
+    let reader = JwksTokenReader::new(ISSUER, [RESOURCE], Claims, tenant.clone())?
+        .with_jwks_uri("https://identity.example.com/api/oauth2/jwks".parse()?);
+    let api = Arc::new(ResourceServer::new(StaticResolver::new(Tokens(Arc::new(reader)))));
+    let app = Router::new()
+        .route("/mcp", post(read_note))
+        .layer(Protect::new(api).with_scope(READ.parse()?))
+        .layer(from_fn(boundary))
+        .route("/.well-known/oauth-protected-resource/mcp", get(metadata));
+
+    let get = axum::http::Request::get(METADATA).header("host", "notes.example.com").body(Body::empty())?;
+    let reply = app.clone().oneshot(get).await?;
+    assert_eq!(reply.status(), 200);
+    assert_eq!(reply.headers().get(CONTENT_TYPE).ok_or("missing content type")?, "application/json");
+    let doc: Value = serde_json::from_slice(&to_bytes(reply.into_body(), 4096).await?)?;
+    assert_eq!(doc["resource"], RESOURCE);
+    assert_eq!(doc["authorization_servers"], json!([ISSUER]));
+    assert_eq!(doc["scopes_supported"], json!([READ]));
+    assert_eq!(doc["bearer_methods_supported"], json!(["header"]));
+
+    let form = axum::http::Request::post(RESOURCE)
+        .header("host", "notes.example.com")
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .body(Body::empty())?;
+    assert_eq!(app.clone().oneshot(form).await?.status(), 415);
+
+    for (client, audience, scope, user, expected) in [
+        ("", RESOURCE, READ, "42", 401),
+        ("root", "https://notes.example.com", READ, "42", 401),
+        ("writer", RESOURCE, "notes:write", "42", 403),
+        ("other", RESOURCE, READ, "43", 403),
+        ("reader", RESOURCE, READ, "42", 204),
+    ] {
+        let mut post = axum::http::Request::post(RESOURCE)
+            .header("host", "notes.example.com")
+            .header(CONTENT_TYPE, "application/json");
+        if !client.is_empty() {
+            tenant.add_client(
+                FakeTenantClient::new(client).with_jwt_access_tokens(Some(audience.into())),
+            )?;
+            let grant = FakeTenantTokenRequest::new(client, user).with_scope(scope);
+            let token = tenant.issue_access_token(grant).await?;
+            post = post.header("authorization", format!("Bearer {token}"));
+        }
+        let response = app.clone().oneshot(post.body(Body::from("{}"))?).await?;
+        assert_eq!(response.status(), expected);
+        if expected == 401 || client == "writer" {
+            let h = response.headers().get(WWW_AUTHENTICATE).ok_or("missing challenge")?.to_str()?;
+            assert!(h.starts_with("Bearer "));
+            assert!(h.contains(&format!(r#"resource_metadata="{METADATA}""#)));
+            assert!(h.contains(r#"scope="notes:read""#));
+            match client {
+                "root" => assert!(h.contains(r#"error="invalid_token""#)),
+                "writer" => assert!(h.contains(r#"error="insufficient_scope""#)),
+                _ => assert!(!h.contains("error=")),
+            }
+        } else {
+            assert!(!response.headers().contains_key(WWW_AUTHENTICATE));
+        }
+        println!("{expected}");
+    }
+    Ok(())
+}
+```
+
+Run `cargo run` from `mcp-check`. Two checks run before the first
+line of output. The metadata document names the resource, the trusted
+issuer and the required scope. The route refuses a form with `415`. The
+test accepts only one Content-Type header with the exact value
+`application/json`.
+
+| POST to the endpoint | Printed status | What happened |
+| --- | --- | --- |
+| No token | 401 | The challenge supplies the metadata URL and required scope. |
+| Audience omits `/mcp` | 401 | The reader rejects the token and the challenge reports `invalid_token`. |
+| Only `notes:write` | 403 | The challenge reports `insufficient_scope` and asks for `notes:read`. |
+| User `43` with `notes:read` | 403 | The handler refuses access to the note. |
+| User `42` with `notes:read` | 204 | The handler allows access. |
+
+The outer layer assumes the single Bearer challenge produced by this
+test. If your server sends other challenges, preserve them and check
+which parameters are present before adding a scope or metadata URL.
+
+In a real application, resolve verified identities to your own records
+and check each operation against the requested data. The `204` ends the
+authorization test. Your MCP implementation still needs to validate
+messages and handle the protocol and tool calls. For a separate
+client exercise, [check the challenge and metadata](https://www.udibo.com/docs/identity/mcp-oauth-discovery#check-the-challenge-and-metadata-without-credentials).
 
 ## Run client code against a real server
 

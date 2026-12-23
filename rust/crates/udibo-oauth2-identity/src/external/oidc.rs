@@ -10,7 +10,7 @@ use bytes::Bytes;
 use serde_json::{Map, Value};
 use udibo_oauth2::client::{
     AuthRequestRecord, AuthRequestStorage, DirectClient, DirectClientOptions, DiscoveryCache,
-    ExchangeOptions, MemoryAuthRequestStorage,
+    ExchangeOptions, IdTokenRejected, IdTokenRejectedKind, MemoryAuthRequestStorage,
 };
 use udibo_oauth2::clock::{Clock, SystemClock};
 use udibo_oauth2::crypto::{random_token, timing_safe_equal_string};
@@ -24,7 +24,7 @@ use super::id_token_keys::{ProviderKeySet, access_token_hash};
 use super::shared::{
     AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaims,
     assert_authorization_response_issuer, assert_id_token_claims, describe, describe_oauth2_error,
-    get, sanitize_provider_text, strip_trailing_slash, with_query_params,
+    get, is_provider_url, sanitize_provider_text, strip_trailing_slash, with_query_params,
 };
 use super::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthorizationUrlInput, ExternalProfile,
@@ -65,23 +65,23 @@ impl HttpClient for SecureOnly {
 }
 
 fn assert_secure_url(id: &str, url: &str) -> Result<(), ExternalAuthError> {
-    let parsed = url::Url::parse(url).map_err(|_| {
-        ExternalAuthError::new(
+    if url::Url::parse(url).is_err() {
+        return Err(ExternalAuthError::new(
             id,
             ExternalAuthErrorCode::Configuration,
             format!("issuer \"{url}\" is not a valid absolute URL."),
-        )
-    })?;
-    let loopback = matches!(parsed.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
-    if parsed.scheme() == "https" || (parsed.scheme() == "http" && loopback) {
+        ));
+    }
+    if is_provider_url(url) {
         return Ok(());
     }
     Err(ExternalAuthError::new(
         id,
         ExternalAuthErrorCode::Configuration,
         format!(
-            "issuer \"{url}\" must use https — discovery, the token exchange and the JWKS all \
-             depend on TLS. Only localhost may use http, for development."
+            "issuer \"{url}\" must use https, without user information or a fragment — \
+             discovery, the token exchange and the JWKS all depend on TLS. Only localhost, \
+             127.0.0.1 and [::1] may use http, for development."
         ),
     ))
 }
@@ -264,10 +264,22 @@ impl OidcProvider {
         });
         let auth_requests =
             Arc::new(MemoryAuthRequestStorage::new().with_clock(Arc::clone(&clock)));
+        let clock_tolerance = options
+            .clock_tolerance
+            .unwrap_or(DEFAULT_ID_TOKEN_CLOCK_TOLERANCE);
+        let key_set = ProviderKeySet::new(
+            id.clone(),
+            format!("issuer \"{issuer}\""),
+            Arc::clone(&secure),
+            Arc::clone(&clock),
+        );
         let mut client_options = DirectClientOptions::new(client_id.clone(), Arc::clone(&secure))
             .with_issuer(issuer.clone())
             .with_auth_request_storage(auth_requests.clone())
-            .with_clock(Arc::clone(&clock));
+            .with_clock(Arc::clone(&clock))
+            .with_id_token_keys(key_set.shared())
+            .with_id_token_azp(options.azp)
+            .with_id_token_clock_tolerance(clock_tolerance);
         if let Some(secret) = options.client_secret {
             client_options = client_options.with_client_secret(secret);
         }
@@ -297,15 +309,8 @@ impl OidcProvider {
                 ]
             }),
             azp: options.azp,
-            clock_tolerance: options
-                .clock_tolerance
-                .unwrap_or(DEFAULT_ID_TOKEN_CLOCK_TOLERANCE),
-            key_set: ProviderKeySet::new(
-                id.clone(),
-                format!("issuer \"{issuer}\""),
-                Arc::clone(&secure),
-                Arc::clone(&clock),
-            ),
+            clock_tolerance,
+            key_set,
             id,
             issuer,
             client_id,
@@ -389,6 +394,19 @@ impl OidcProvider {
             .await;
         let _ = self.auth_requests.delete(&key).await;
         result.map(|exchanged| exchanged.raw).map_err(|error| {
+            if let Some(rejected) = std::error::Error::source(&error)
+                .and_then(|source| source.downcast_ref::<IdTokenRejected>())
+            {
+                if rejected.kind() == IdTokenRejectedKind::NoKeySource {
+                    return self.missing_jwks_uri().with_source(error);
+                }
+                return self
+                    .fail(
+                        ExternalAuthErrorCode::ProviderError,
+                        rejected.message().to_owned(),
+                    )
+                    .with_source(error);
+            }
             self.fail(
                 ExternalAuthErrorCode::ProviderError,
                 format!(
@@ -399,6 +417,17 @@ impl OidcProvider {
             )
             .with_source(error)
         })
+    }
+
+    fn missing_jwks_uri(&self) -> ExternalAuthError {
+        self.fail(
+            ExternalAuthErrorCode::Configuration,
+            format!(
+                "issuer \"{}\" metadata does not advertise a jwks_uri, so its id_token \
+                 signatures cannot be verified.",
+                self.issuer
+            ),
+        )
     }
 
     async fn validate_id_token(
@@ -423,14 +452,7 @@ impl OidcProvider {
             ));
         };
         let Some(jwks_uri) = metadata.jwks_uri.as_deref() else {
-            return Err(self.fail(
-                ExternalAuthErrorCode::Configuration,
-                format!(
-                    "issuer \"{}\" metadata does not advertise a jwks_uri, so its id_token \
-                     signatures cannot be verified.",
-                    self.issuer
-                ),
-            ));
+            return Err(self.missing_jwks_uri());
         };
         let claims = self.key_set.verify(jwks_uri, id_token).await?;
         assert_id_token_claims(&IdTokenClaims {
@@ -510,7 +532,7 @@ impl OidcProvider {
 }
 
 /// The ID token's protocol claims, which UserInfo never overrides.
-const ID_TOKEN_CLAIMS: [&str; 14] = [
+const ID_TOKEN_CLAIMS: [&str; 19] = [
     "iss",
     "aud",
     "azp",
@@ -525,25 +547,39 @@ const ID_TOKEN_CLAIMS: [&str; 14] = [
     "amr",
     "sid",
     "events",
+    "c_hash",
+    "s_hash",
+    "jti",
+    "cnf",
+    "sub_jwk",
 ];
 
-/// Merges UserInfo over the ID token's claims, keeping the protocol claims,
-/// and moving `email` and `email_verified` together from UserInfo when it
-/// gives an address.
+/// Member names UserInfo may not add to the profile's `raw` claims.
+const PROTOTYPE_KEYS: [&str; 3] = ["__proto__", "constructor", "prototype"];
+
+/// Merges UserInfo over the ID token's claims, keeping the protocol claims.
+/// `email` and `email_verified` travel as a pair (`external-email-pairing` in
+/// `spec/identity.yaml`).
 fn merge_user_info(claims: &mut Map<String, Value>, mut info: Map<String, Value>) {
     let email = info.remove("email");
     let email_verified = info.remove("email_verified");
     for (name, value) in info {
-        if !ID_TOKEN_CLAIMS.contains(&name.as_str()) {
+        if !ID_TOKEN_CLAIMS.contains(&name.as_str()) && !PROTOTYPE_KEYS.contains(&name.as_str()) {
             claims.insert(name, value);
         }
     }
-    if let Some(email) = email.filter(Value::is_string) {
-        claims.insert("email".to_owned(), email);
+    if let Some(email) = email.filter(|email| email.as_str().is_some_and(|email| !email.is_empty()))
+    {
         match email_verified {
-            Some(verified) => claims.insert("email_verified".to_owned(), verified),
-            None => claims.remove("email_verified"),
-        };
+            Some(verified) => {
+                claims.insert("email_verified".to_owned(), verified);
+            }
+            None if claims.get("email") != Some(&email) => {
+                claims.remove("email_verified");
+            }
+            None => {}
+        }
+        claims.insert("email".to_owned(), email);
     }
 }
 

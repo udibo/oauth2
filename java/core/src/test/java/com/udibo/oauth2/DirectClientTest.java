@@ -131,6 +131,21 @@ class DirectClientTest {
                 .issuer("http://localhost:8080")
                 .allowLoopbackHttp(true)
                 .build());
+    loopback.checkRedirectUri("http://127.0.0.1:3000/callback");
+    loopback.checkRedirectUri("http://LocalHost:3000/callback");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> loopback.checkRedirectUri("http://localhost:3000/callback#x"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> loopback.checkRedirectUri("http://app.example/callback"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            DirectClient.builder("app")
+                .issuer(ISSUER)
+                .build()
+                .checkRedirectUri("http://localhost:3000/callback"));
     assertEquals(
         "DirectClient[clientId=app, authMethod=client_secret_basic]",
         confidential(new Stub()).toString());
@@ -149,6 +164,62 @@ class DirectClientTest {
     assertEquals("GET", stub.sent.get(0).method());
     assertEquals("application/json", stub.sent.get(0).headers().first("accept").orElseThrow());
     assertThrows(UnsupportedOperationException.class, () -> metadata.put("x", "y"));
+  }
+
+  @Test
+  void knowsItsAuthorizationEndpointWithoutARequest() throws Exception {
+    Stub stub = discovery();
+    DirectClient client = confidential(stub);
+    assertNull(client.authorizationEndpoint());
+    client.discover();
+    // This issuer's metadata names no authorization endpoint.
+    assertNull(client.authorizationEndpoint());
+    assertEquals(1, stub.sent.size());
+    DirectClient fixed =
+        DirectClient.builder("app")
+            .issuer(ISSUER)
+            .endpoint("authorization_endpoint", ISSUER + "/authorize")
+            .transport(stub)
+            .build();
+    assertEquals(ISSUER + "/authorize", fixed.authorizationEndpoint());
+    assertFalse(fixed.usesDpop());
+  }
+
+  @Test
+  void ownDiscoveryCacheExpiresOnTheClientClock() throws Exception {
+    Stub stub = discovery();
+    Instant[] now = {Instant.parse("2026-01-01T00:00:00Z")};
+    Clock clock =
+        new Clock() {
+          @Override
+          public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+          }
+
+          @Override
+          public Clock withZone(java.time.ZoneId zone) {
+            return this;
+          }
+
+          @Override
+          public Instant instant() {
+            return now[0];
+          }
+        };
+    DirectClient client =
+        DirectClient.builder("app")
+            .issuer(ISSUER)
+            .clientSecret(Secret.of("s3cret value"))
+            .clock(clock)
+            .transport(stub)
+            .build();
+    client.discover();
+    now[0] = now[0].plus(MemoryDiscoveryCache.DEFAULT_TTL).minusMillis(1);
+    client.discover();
+    assertEquals(1, stub.sent.size());
+    now[0] = now[0].plusMillis(1);
+    client.discover();
+    assertEquals(2, stub.sent.size());
   }
 
   @Test

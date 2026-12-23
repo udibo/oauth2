@@ -189,7 +189,7 @@ export function match(actual: unknown, expected: unknown, path = "$"): string[] 
   if (isRecord(expected)) {
     if (!isRecord(actual)) return [`${path}: expected an object, got ${show(actual)}`];
     return Object.entries(expected).flatMap(([key, item]) =>
-      match(actual[key], item, `${path}.${key}`),
+      match(Object.hasOwn(actual, key) ? actual[key] : undefined, item, `${path}.${key}`),
     );
   }
   return Object.is(actual, expected)

@@ -1,0 +1,30 @@
+module Udibo::OAuth2
+  module DiscoveryCache
+  end
+  class DiscoveryCacheEntry
+    attr_reader metadata: Hash[String, untyped]
+    attr_reader expires_at: Time?
+    def initialize: (metadata: Hash[String, untyped], expires_at: Time?) -> void
+  end
+  interface _DiscoveryCache
+    def resolve: (String) { () -> Hash[String, untyped] } -> DiscoveryCacheEntry
+  end
+  DEFAULT_DISCOVERY_TTL_MS: Integer
+  DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES: Integer
+  class MemoryDiscoveryCache
+    Flight: untyped
+    @lock: Mutex
+    @pending: Hash[String, untyped]
+    @entries: Hash[String, DiscoveryCacheEntry]
+    @max_entries: Integer
+    @ttl_ms: Integer | Float
+    @clock: Jwt::_Clock
+    def initialize: (?clock: Jwt::_Clock, ?ttl_ms: Integer | Float, ?max_entries: Integer) -> void
+    def resolve: (String) { () -> Hash[String, untyped] } -> DiscoveryCacheEntry
+    def clear: () -> nil
+    def delete: (String) -> DiscoveryCacheEntry?
+    private
+    def fresh?: (DiscoveryCacheEntry, Time) -> bool
+    def wait_for: (untyped) -> DiscoveryCacheEntry
+  end
+end

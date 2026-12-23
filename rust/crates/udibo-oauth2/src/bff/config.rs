@@ -7,6 +7,7 @@ use futures_util::future::BoxFuture;
 
 use super::cookies::{CookieConfigError, CookieOptions, SameSite};
 use crate::client::{TokenBundle, UserInfoClaims};
+use crate::dpop::DpopReplayStore;
 use crate::error::ServiceError;
 
 /// Runs a future to completion on the application's runtime, detached from
@@ -143,13 +144,7 @@ impl Default for BffPaths {
 }
 
 /// The subject a verified OIDC `logout_token` says to sign out.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct BackchannelLogoutSubject {
-    /// Every session of this subject, when `sid` is absent.
-    pub sub: Option<String>,
-    /// Only the session with this OP session id.
-    pub sid: Option<String>,
-}
+pub type BackchannelLogoutSubject = crate::client::LogoutTokenSubject;
 
 /// Verifies an OIDC back-channel `logout_token`: its signature against the
 /// OP's keys and its claims (`iss`, `aud`, `iat`, `exp`, the
@@ -168,13 +163,24 @@ pub trait LogoutTokenVerifier: Send + Sync {
 
 /// OIDC Back-Channel Logout. Requires a session store with
 /// [`SessionStore::backchannel_logout`](super::SessionStore::backchannel_logout).
+///
+/// [`BackchannelLogout::default`] verifies each `logout_token` with the
+/// BFF's client ([`DirectClient::verify_logout_token`](crate::client::DirectClient::verify_logout_token)),
+/// which does not detect replay. Set [`BackchannelLogout::replay_store`]
+/// to refuse a `jti` already spent, or supply a verifier with
+/// [`BackchannelLogout::new`] that does.
 #[derive(Clone)]
 pub struct BackchannelLogout {
-    /// Verifies each `logout_token`.
-    pub verifier: Arc<dyn LogoutTokenVerifier>,
+    /// Verifies each `logout_token`; `None` uses the BFF's client.
+    pub verifier: Option<Arc<dyn LogoutTokenVerifier>>,
     /// The largest body read; 64 KiB by default. A larger one is refused
     /// with `400 invalid_request` before the verifier runs.
     pub max_body_bytes: usize,
+    /// Spends each verified token's `jti` (as `logout-token:<jti>`, until its
+    /// `exp`) so a replayed token is refused with `400 invalid_request`. A
+    /// token without a `jti` or `exp` is refused while it is set. Share one
+    /// store across instances behind a load balancer.
+    pub replay_store: Option<Arc<dyn DpopReplayStore>>,
 }
 
 impl BackchannelLogout {
@@ -182,8 +188,21 @@ impl BackchannelLogout {
     /// limit.
     pub fn new(verifier: Arc<dyn LogoutTokenVerifier>) -> Self {
         Self {
-            verifier,
+            verifier: Some(verifier),
             max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            replay_store: None,
+        }
+    }
+}
+
+impl Default for BackchannelLogout {
+    /// Back-channel logout verified by the BFF's client, with the default
+    /// body limit.
+    fn default() -> Self {
+        Self {
+            verifier: None,
+            max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            replay_store: None,
         }
     }
 }
@@ -192,6 +211,7 @@ impl fmt::Debug for BackchannelLogout {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("BackchannelLogout")
             .field("max_body_bytes", &self.max_body_bytes)
+            .field("replay_store", &self.replay_store.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -275,8 +295,9 @@ impl Default for RotatedCookieGrace {
 }
 
 /// The session cookie would be larger than every browser stores, so the
-/// browser would drop it. A stateless store holding large tokens, such as
-/// tokens signed with ML-DSA, needs a stateful store instead.
+/// browser would drop it. Most often a stateless store is holding a large
+/// access token, such as one signed with ML-DSA: issue the client opaque
+/// access tokens, or use a stateful store.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SessionCookieTooLarge {
     /// The size of the cookie's `name=value`, in bytes.
@@ -292,10 +313,11 @@ impl fmt::Display for SessionCookieTooLarge {
             "The session cookie would be {} bytes, over the {}-byte limit for a \
              cookie's name and value that every browser stores (RFC 6265 section \
              6.1 guarantees 4096 bytes with its attributes), so the browser would \
-             drop it. The session store put the whole session in the cookie; tokens \
-             this large, such as tokens signed with ML-DSA, need a stateful \
-             SessionStore that keeps them on the server and puts only a session id \
-             in the cookie.",
+             drop it. The session store put the whole session in the cookie. Most \
+             often the access token is too large, such as one signed with ML-DSA: \
+             issue this client opaque access tokens, or use a stateful SessionStore \
+             that keeps tokens on the server and puts only a session id in the \
+             cookie.",
             self.size, self.limit
         )
     }
@@ -313,6 +335,12 @@ pub enum BffConfigError {
     /// The client sends DPoP proofs; the BFF sends its tokens as bearer
     /// tokens, the session cookie already constraining who can use them.
     DpopClient,
+    /// The client cannot verify ID tokens: the BFF signs users in with
+    /// them. Build it with an issuer, or with
+    /// [`AuthorizationServerEndpoints::jwks`](crate::client::AuthorizationServerEndpoints::jwks)
+    /// or [`with_id_token_keys`](crate::client::DirectClientOptions::with_id_token_keys)
+    /// and an expected issuer.
+    UnverifiedIdTokens,
     /// A cookie no browser would accept.
     Cookie(CookieConfigError),
     /// Paths outside a non-empty base path.
@@ -425,6 +453,11 @@ impl fmt::Display for BffConfigError {
                 "the BFF needs a client without DPoP: the browser never holds the BFF's \
                  tokens, so the session cookie already constrains who can use them, and \
                  the BFF sends its tokens as bearer tokens",
+            ),
+            Self::UnverifiedIdTokens => f.write_str(
+                "the BFF signs users in with ID tokens, which must be verified: build its \
+                 client with an issuer, or with endpoints.jwks or id_token_keys and \
+                 expected_issuer",
             ),
             Self::Cookie(error) => error.fmt(f),
             Self::StrayPaths { base_path, stray } => write!(

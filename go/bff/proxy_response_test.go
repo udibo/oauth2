@@ -39,6 +39,19 @@ func TestProxyResponseHeaders(t *testing.T) {
 	}
 }
 
+func TestProxyLocationNeverProtocolRelative(t *testing.T) {
+	base, _ := url.Parse("https://resource.example/v1")
+	request, _ := base.Parse("/v1/items")
+	for _, location := range []string{"/v1//evil.example/x", "https://resource.example/v1//evil.example/x"} {
+		src := http.Header{"Location": {location}}
+		dst := http.Header{}
+		copyProxyHeaders(dst, src, request, base, "")
+		if got := dst.Get("Location"); got != "https://resource.example/v1//evil.example/x" {
+			t.Fatalf("%s rewritten to %q", location, got)
+		}
+	}
+}
+
 func TestLocalCookieProfile(t *testing.T) {
 	now := func() time.Time { return time.Unix(100, 0) }
 	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "https://issuer.example", ClientID: "rp", Clock: now})

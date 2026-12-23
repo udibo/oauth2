@@ -26,8 +26,12 @@ class LockoutStoreContract:
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
     user_id: ClassVar[str] = "user-1"
+    """A user id the store accepts; override it when the store only holds users that exist."""
     other_user_id: ClassVar[str] = "user-2"
+    """A second user id, distinct from ``user_id``."""
 
     async def make_store(self) -> LockoutStore:
         """Return a fresh, empty store."""

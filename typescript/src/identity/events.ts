@@ -298,7 +298,7 @@ export type IdentityEvent =
  * logged, never rethrown — report failures through your own channel if you
  * need delivery guarantees.
  *
- * Trigger point `event` (see `docs/trigger-points.md`) — the one
+ * Trigger point `event` (see `docs/extension-points.md`) — the one
  * **fire-and-forget** seam in the identity layer.
  */
 export type IdentityEventHook = (event: IdentityEvent) => void | Promise<void>;

@@ -1,15 +1,15 @@
 name: PR Title
 
 on:
-  # pull_request_target runs in the base-repo context (needed to read fork PR
-  # titles), but this workflow checks out NO code, writes NO cache, and holds
-  # only pull-requests: read — so it can't be used to poison a cache or reach
-  # secrets. Keep it that way: never add actions/checkout or a build step here.
-  pull_request_target:
+  # GitHub blocks pull_request_target on public repositories unless an Actions
+  # policy allows it. pull_request is enough: the title is in the event payload
+  # and the token only needs read access, which fork PRs still get.
+  pull_request:
     types:
       - opened
       - edited
       - synchronize
+      - reopened
 
 permissions:
   pull-requests: read

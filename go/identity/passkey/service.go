@@ -1,7 +1,10 @@
 package passkey
 
 import (
+	"bytes"
 	"github.com/udibo/oauth2/go/identity"
+	"io"
+	"strconv"
 
 	"context"
 	"crypto/rand"
@@ -28,8 +31,13 @@ var (
 	// ErrExpired reports an unknown, expired or already used ceremony.
 	ErrExpired = errors.New("unknown, expired or spent ceremony")
 	// ErrLimit reports that the user already has the maximum number of
-	// passkeys.
-	ErrLimit = errors.New("passkey limit reached")
+	// passkeys. It is an [identity.AccountError] with code
+	// passkey_limit_reached, so the identity handler answers 409.
+	ErrLimit error = &identity.AccountError{Code: "passkey_limit_reached", Message: "passkey limit reached"}
+	// ErrNotRegistered reports a sign-in started for a user who has no passkey
+	// for this relying party. It is an [identity.AccountError] with code
+	// passkey_not_registered.
+	ErrNotRegistered error = &identity.AccountError{Code: "passkey_not_registered", Message: "the user has no passkey for this relying party"}
 	// ErrReplay reports a credential that changed while it was being verified.
 	ErrReplay = errors.New("passkey changed during verification")
 	// ErrDuplicate reports a credential ID that is already registered.
@@ -91,12 +99,18 @@ type Options struct {
 	// Existing credentials remain usable on toolchains able to verify them.
 	Algorithms []Algorithm
 	RPID, Name string
-	Origins    []string
-	Store      Store
-	Challenges ChallengeStore
-	Clock      func() time.Time
-	TTL        time.Duration
-	Limit      int
+	// Origins lists the serialized origins a ceremony may come from, each on
+	// the RP ID or a subdomain of it.
+	Origins []string
+	// RelatedOrigins lists serialized origins on other domains that use the
+	// RP ID through WebAuthn related origin requests. A browser allows them
+	// only when https://{RPID}/.well-known/webauthn lists them. Empty by default.
+	RelatedOrigins []string
+	Store          Store
+	Challenges     ChallengeStore
+	Clock          func() time.Time
+	TTL            time.Duration
+	Limit          int
 }
 
 // Service registers passkeys and verifies passkey sign-ins. Create one with
@@ -104,6 +118,15 @@ type Options struct {
 type Service struct {
 	opts    Options
 	decoder cbor.DecMode
+	origins []string
+}
+
+// webOrigin reports whether raw is a serialized https origin, or plain http
+// on localhost or a subdomain of it, the hosts WebAuthn treats as a secure
+// context without TLS.
+func webOrigin(raw string, u *url.URL) bool {
+	host := u.Hostname()
+	return serializedTopOrigin(raw) && (u.Scheme == "https" || host == "localhost" || strings.HasSuffix(host, ".localhost"))
 }
 
 // New checks o and applies its defaults.
@@ -113,11 +136,18 @@ func New(o Options) (*Service, error) {
 	}
 	for _, raw := range o.Origins {
 		u, err := url.Parse(raw)
-		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || raw != "https://"+u.Host || (!strings.EqualFold(u.Hostname(), o.RPID) && !strings.HasSuffix(strings.ToLower(u.Hostname()), "."+strings.ToLower(o.RPID))) {
+		if err != nil || !webOrigin(raw, u) || (!strings.EqualFold(u.Hostname(), o.RPID) && !strings.HasSuffix(strings.ToLower(u.Hostname()), "."+strings.ToLower(o.RPID))) {
 			return nil, errors.New("invalid relying party web origin")
 		}
 	}
 	o.Origins = slices.Clone(o.Origins)
+	o.RelatedOrigins = slices.Clone(o.RelatedOrigins)
+	for _, raw := range o.RelatedOrigins {
+		u, err := url.Parse(raw)
+		if err != nil || !webOrigin(raw, u) {
+			return nil, errors.New("invalid relying party related origin")
+		}
+	}
 	if o.UserVerification == "" {
 		o.UserVerification = VerificationPreferred
 	}
@@ -165,7 +195,7 @@ func New(o Options) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Service{o, dec}, nil
+	return &Service{o, dec, slices.Concat(o.Origins, o.RelatedOrigins)}, nil
 }
 
 // Ceremony is a started registration or authentication: send ID and Options to
@@ -239,7 +269,8 @@ func (s *Service) BeginRegistration(ctx context.Context, session string, u User)
 }
 
 // BeginAuthentication starts a sign-in. With an empty user it allows any
-// discoverable passkey for this relying party.
+// discoverable passkey for this relying party; with a user who has no passkey
+// for it, it returns ErrNotRegistered.
 func (s *Service) BeginAuthentication(ctx context.Context, session, user string) (*Ceremony, error) {
 	opts := map[string]any{"rpId": s.opts.RPID, "userVerification": string(s.opts.UserVerification)}
 	if user != "" {
@@ -247,7 +278,11 @@ func (s *Service) BeginAuthentication(ctx context.Context, session, user string)
 		if err != nil {
 			return nil, err
 		}
-		opts["allowCredentials"] = s.descriptors(list)
+		allow := s.descriptors(list)
+		if len(allow) == 0 {
+			return nil, ErrNotRegistered
+		}
+		opts["allowCredentials"] = allow
 	}
 	return s.start(ctx, session, user, "authentication", opts)
 }
@@ -331,7 +366,7 @@ func (s *Service) finishRegistration(ctx context.Context, ceremony, session, use
 		return nil, ErrInvalid
 	}
 	var client protocol.CollectedClientData
-	if json.Unmarshal(raw, &client) != nil || !s.allowedFrame(client) || client.Verify(c.Value, protocol.CreateCeremony, s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin) != nil {
+	if !strictJSON(raw) || json.Unmarshal(raw, &client) != nil || !s.allowedClient(client) || client.Verify(c.Value, protocol.CreateCeremony, s.origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin) != nil {
 		return nil, ErrInvalid
 	}
 	raw, err = enc.DecodeString(reply.Response.Attestation)
@@ -355,8 +390,13 @@ func (s *Service) finishRegistration(ctx context.Context, ceremony, session, use
 	if enc.EncodeToString(data.AttData.CredentialID) != reply.ID {
 		return nil, ErrInvalid
 	}
+	// go-webauthn re-encodes the key, so take the bytes the authenticator sent.
+	publicKey, ok := s.sentKey(authData[55+len(data.AttData.CredentialID):])
+	if !ok {
+		return nil, ErrInvalid
+	}
 	a := data.AttData.AAGUID
-	cred := Credential{ID: reply.ID, RPID: c.RPID, UserID: user, PublicKey: data.AttData.CredentialPublicKey, Counter: data.Counter, Transports: slices.Clone(reply.Response.Transports), Name: credentialName(name), MultiDevice: data.Flags.HasBackupEligible(), BackedUp: data.Flags.HasBackupState(), AAGUID: fmt.Sprintf("%x-%x-%x-%x-%x", a[:4], a[4:6], a[6:8], a[8:10], a[10:]), CreatedAt: s.opts.Clock()}
+	cred := Credential{ID: reply.ID, RPID: c.RPID, UserID: user, PublicKey: publicKey, Counter: data.Counter, Transports: slices.Clone(reply.Response.Transports), Name: credentialName(name), MultiDevice: data.Flags.HasBackupEligible(), BackedUp: data.Flags.HasBackupState(), AAGUID: fmt.Sprintf("%x-%x-%x-%x-%x", a[:4], a[4:6], a[6:8], a[8:10], a[10:]), CreatedAt: s.opts.Clock()}
 	added, err := s.opts.Store.Add(ctx, cred, s.opts.Limit)
 	if err != nil {
 		return nil, err
@@ -405,24 +445,26 @@ func (s *Service) FinishAuthenticationWithKey(ctx context.Context, ceremony, ses
 			return nil, ctx.Err()
 		}
 		if err != nil || !state.Allowed {
-			s.emit(ctx, Event{Type: "passkey.verify.rate_limited", UserID: user, CredentialID: id})
+			s.emit(ctx, Event{Type: "passkey.verify.rate_limited", UserID: user, CredentialID: id, RetryAfter: state.RetryAfter, Enforced: !s.opts.LogOnly})
 			if !s.opts.LogOnly {
 				return nil, &identity.AccountError{Code: "rate_limited", RetryAfter: state.RetryAfter, Cause: err}
 			}
 		}
 	}
 	var v *Verification
+	// A discoverable sign-in's failure names the passkey's owner once found.
+	owner := user
 	err := challengeErr
 	if err == nil {
-		v, err = s.verifyAuthentication(ctx, c, user, reply)
+		v, err = s.verifyAuthentication(ctx, c, user, reply, &owner)
 	}
 	if err == nil && key != "" && s.opts.Limiter != nil {
 		_ = s.opts.Limiter.Reset(ctx, key)
 	}
-	s.report(ctx, "verify", user, id, v, err)
+	s.report(ctx, "verify", owner, id, v, err)
 	return v, err
 }
-func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user string, reply []byte) (*Verification, error) {
+func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user string, reply []byte, owner *string) (*Verification, error) {
 	if len(reply) > 131072 {
 		return nil, ErrInvalid
 	}
@@ -432,6 +474,9 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 	}
 	p, err := protocol.ParseCredentialRequestResponseBytes(reply)
 	if err != nil {
+		return nil, ErrInvalid
+	}
+	if !strictJSON(p.Raw.AssertionResponse.ClientDataJSON) {
 		return nil, ErrInvalid
 	}
 	id := base64.RawURLEncoding.EncodeToString(p.RawID)
@@ -445,6 +490,9 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 	if cred == nil || cred.RPID != c.RPID {
 		return nil, ErrUnknown
 	}
+	if user == "" {
+		*owner = cred.UserID
+	}
 	if cred.ID != id || cred.UserID == "" || user != "" && cred.UserID != user || !handle.matches(cred.UserID) || credentialAlgorithm(cred.PublicKey) == 0 {
 		return nil, ErrInvalid
 	}
@@ -453,10 +501,10 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 		return nil, ErrInvalid
 	}
 	client := p.Response.CollectedClientData
-	if !s.allowedFrame(client) {
+	if !s.allowedClient(client) {
 		return nil, ErrInvalid
 	}
-	if err = p.Verify(c.Value, c.RPID, "", s.opts.Origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin, s.opts.UserVerification == VerificationRequired, true, cred.PublicKey, protocol.SignaturePolicy{}); err != nil {
+	if err = p.Verify(c.Value, c.RPID, "", s.origins, nil, s.opts.TopOrigins, protocol.TopOriginExplicitVerificationMode, client.CrossOrigin, s.opts.UserVerification == VerificationRequired, true, cred.PublicKey, protocol.SignaturePolicy{}); err != nil {
 		return nil, ErrInvalid
 	}
 	if (data.Counter != 0 || cred.Counter != 0) && data.Counter <= cred.Counter {
@@ -475,4 +523,163 @@ func (s *Service) verifyAuthentication(ctx context.Context, c *Challenge, user s
 	updated.BackedUp = data.Flags.HasBackupState()
 	updated.LastUsedAt = &usedAt
 	return &Verification{UserID: cred.UserID, CredentialID: id, UserVerified: data.Flags.HasUserVerified(), Credential: updated}, nil
+}
+
+// strictJSON reports whether raw is one JSON value in which no object names
+// a member twice and no string escapes a lone surrogate, so every parser
+// reads the same client data.
+func strictJSON(raw []byte) bool {
+	if !pairedSurrogates(raw) {
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	var value func() bool
+	value = func() bool {
+		t, err := d.Token()
+		if err != nil {
+			return false
+		}
+		switch t {
+		case json.Delim('{'):
+			seen := map[string]bool{}
+			for d.More() {
+				k, err := d.Token()
+				name, ok := k.(string)
+				if err != nil || !ok || seen[name] {
+					return false
+				}
+				seen[name] = true
+				if !value() {
+					return false
+				}
+			}
+			_, err = d.Token()
+			return err == nil
+		case json.Delim('['):
+			for d.More() {
+				if !value() {
+					return false
+				}
+			}
+			_, err = d.Token()
+			return err == nil
+		}
+		return true
+	}
+	if !value() {
+		return false
+	}
+	_, err := d.Token()
+	return err == io.EOF
+}
+
+// sentKey returns the COSE key at the start of rest as the authenticator
+// encoded it, refusing integers and lengths not in their shortest form.
+func (s *Service) sentKey(rest []byte) ([]byte, bool) {
+	var key cbor.RawMessage
+	after, err := s.decoder.UnmarshalFirst(rest, &key)
+	if err != nil {
+		return nil, false
+	}
+	raw := rest[:len(rest)-len(after)]
+	end, ok := shortestItem(raw, 0, 0)
+	return slices.Clone(raw), ok && end == len(raw)
+}
+
+// shortestItem walks the CBOR item at i and returns where it ends, or false
+// when a head is not in its shortest form, a length is indefinite, or the
+// item is a tag or nested deeper than 16.
+func shortestItem(b []byte, i, depth int) (int, bool) {
+	if i >= len(b) || depth > 16 {
+		return 0, false
+	}
+	major, info := b[i]>>5, b[i]&31
+	i++
+	var n uint64
+	switch {
+	case info < 24:
+		n = uint64(info)
+	case info <= 27:
+		size := 1 << (info - 24)
+		if i+size > len(b) {
+			return 0, false
+		}
+		for _, c := range b[i : i+size] {
+			n = n<<8 | uint64(c)
+		}
+		i += size
+		if major != 7 && (info == 24 && n < 24 || info > 24 && n < 1<<(8*(size/2))) {
+			return 0, false
+		}
+	default:
+		return 0, false
+	}
+	switch major {
+	case 0, 1, 7:
+		return i, true
+	case 2, 3:
+		if n > uint64(len(b)-i) {
+			return 0, false
+		}
+		return i + int(n), true
+	case 4, 5:
+		if major == 5 {
+			n *= 2
+		}
+		for ; n > 0; n-- {
+			var ok bool
+			if i, ok = shortestItem(b, i, depth+1); !ok {
+				return 0, false
+			}
+		}
+		return i, true
+	}
+	return 0, false
+}
+
+// pairedSurrogates reports whether every \\u escape of a UTF-16 surrogate in
+// raw's strings is a high surrogate followed by a low one.
+func pairedSurrogates(raw []byte) bool {
+	inString, wantLow := false, false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if !inString {
+			inString = c == '"'
+			continue
+		}
+		low := false
+		switch {
+		case c == '"':
+			inString = false
+		case c == '\\' && i+1 < len(raw) && raw[i+1] == 'u':
+			if i+6 > len(raw) {
+				return false
+			}
+			code, err := strconv.ParseUint(string(raw[i+2:i+6]), 16, 16)
+			if err != nil {
+				return false
+			}
+			i += 5
+			switch {
+			case code >= 0xd800 && code < 0xdc00:
+				if wantLow {
+					return false
+				}
+				wantLow = true
+				continue
+			case code >= 0xdc00 && code < 0xe000:
+				if !wantLow {
+					return false
+				}
+				low = true
+			}
+		case c == '\\':
+			i++
+		}
+		if wantLow && !low {
+			return false
+		}
+		wantLow = false
+	}
+	return !wantLow
 }

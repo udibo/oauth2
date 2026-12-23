@@ -143,6 +143,7 @@ pub struct ResourceServer<T: OAuth2Types, R> {
     clock: Arc<dyn Clock>,
     max_token_body_bytes: usize,
     dpop: Option<DpopOptions<T>>,
+    accept_bound_tokens_as_bearer: bool,
     dpop_url: DpopUrl,
     error_format: ErrorFormat,
     scope_predicate: Option<ScopePredicate>,
@@ -160,6 +161,10 @@ impl<T: OAuth2Types, R> fmt::Debug for ResourceServer<T, R> {
             .field("clock_skew", &self.clock_skew)
             .field("max_token_body_bytes", &self.max_token_body_bytes)
             .field("dpop", &self.dpop)
+            .field(
+                "accept_bound_tokens_as_bearer",
+                &self.accept_bound_tokens_as_bearer,
+            )
             .field("error_format", &self.error_format)
             .finish_non_exhaustive()
     }
@@ -177,6 +182,7 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
             clock: Arc::new(SystemClock),
             max_token_body_bytes: DEFAULT_MAX_TOKEN_BODY_BYTES,
             dpop: None,
+            accept_bound_tokens_as_bearer: false,
             dpop_url: Arc::new(request_dpop_url),
             error_format: ErrorFormat::OAuth2,
             scope_predicate: None,
@@ -224,12 +230,28 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
     /// as `DPoP`. The proof's `htu` must name the context's
     /// [`origin`](ResourceContext::origin) plus the request path, unless
     /// [`with_dpop_url`](Self::with_dpop_url) names another URI. Challenges
-    /// name both schemes. Without this the `DPoP` scheme is not read, and
-    /// bound tokens are accepted as bearer tokens. Proof `iat` windows use
-    /// the server's clock unless `dpop` names one.
+    /// name both schemes. Without this the `DPoP` scheme is not read, and a
+    /// bound token presented as `Bearer` is still refused unless
+    /// [`with_accept_bound_tokens_as_bearer`](Self::with_accept_bound_tokens_as_bearer)
+    /// is set. Proof `iat` windows use the server's clock unless `dpop`
+    /// names one.
     #[must_use]
     pub fn with_dpop(mut self, dpop: DpopOptions<T>) -> Self {
         self.dpop = Some(dpop);
+        self
+    }
+
+    /// Accepts a DPoP-bound access token (one with a
+    /// [`confirmation`](crate::models::Token::confirmation), the `cnf.jkt`
+    /// claim) presented as `Bearer` when [`with_dpop`](Self::with_dpop) is
+    /// not set. Off by default: a bound token is meant to be used only with
+    /// a proof of its key (RFC 9449 §7.1), so a stolen one must not work as a
+    /// plain bearer token. Turn it on only for an API that cannot check
+    /// proofs yet and accepts that risk. Ignored with `with_dpop`, which
+    /// always refuses a bound token presented as `Bearer`.
+    #[must_use]
+    pub fn with_accept_bound_tokens_as_bearer(mut self, accept: bool) -> Self {
+        self.accept_bound_tokens_as_bearer = accept;
         self
     }
 
@@ -616,11 +638,16 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
         token: &Token<T>,
         dpop_url: impl FnOnce() -> Option<Url>,
     ) -> Result<(), OAuth2Error> {
-        let Some(dpop) = &self.dpop else {
-            return Ok(());
-        };
         let refused =
             |description: &'static str| OAuth2Error::new(ErrorCode::InvalidToken, description);
+        let Some(dpop) = &self.dpop else {
+            return match (presented.scheme, &token.confirmation) {
+                (TokenScheme::Bearer, Some(_)) if !self.accept_bound_tokens_as_bearer => {
+                    Err(refused("DPoP-bound token presented as bearer"))
+                }
+                _ => Ok(()),
+            };
+        };
         let confirmation = token.confirmation.as_ref();
         let confirmation = match (presented.scheme, confirmation) {
             (TokenScheme::Bearer, None) => return Ok(()),

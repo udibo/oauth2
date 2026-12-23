@@ -88,15 +88,29 @@ class JwtAccessTokenClaims(TypedDict, total=False):
     """
 
     iss: Required[str]
+    """Issuer that signed the token. Verified against the configured issuer."""
     sub: Required[str]
+    """Subject — the end user, or the client itself for client-credentials tokens. Required."""
     aud: Required[str | list[str]]
+    """Audience(s) the token is intended for. Verified against the configured audience."""
     exp: Required[float]
+    """Expiration time, seconds since the epoch."""
     iat: Required[float]
+    """Issued-at time, seconds since the epoch. Required."""
     nbf: NotRequired[float]
+    """Not-before time, seconds since the epoch."""
     jti: NotRequired[str]
+    """Unique token identifier. Required unless the ``token_id_claim`` argument of
+    ``JwksTokenReader`` names another claim.
+    """
     client_id: NotRequired[str]
+    """Client the token was issued to. Required unless the ``client_id_claim`` argument of
+    ``JwksTokenReader`` names another claim.
+    """
     scope: NotRequired[str]
+    """Space-delimited granted scopes."""
     scp: NotRequired[str | list[str]]
+    """Granted scopes as an array or string — the variant some issuers emit instead of ``scope``."""
 
 
 def normalize_type(value: str) -> str:

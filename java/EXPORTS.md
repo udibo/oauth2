@@ -1,6 +1,6 @@
 # TypeScript to Java export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
+This inventory covers 847 public TypeScript exports, grouped by import path. Java names are in the `com.udibo.oauth2` module unless another package or artifact is named. Browser components use the TypeScript implementation. A Pending row names the issue that ports it.
 
 Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -11,15 +11,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `AccessTokenFormat` | AccessTokenFormat (enum) | Available |
 | `ClientCredentials` | ClientCredentials (record; clientSecret is a Secret) | Available |
 | `Client` | Client (interface; safe defaults for everything but id()) | Available |
-| `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<C> (record: authentication, client, requestedScope, redirectUri) | Available |
+| `AuthorizeAuthenticationRequest` | `AuthorizeAuthenticationRequest<C>` (record: authentication, client, requestedScope, redirectUri) | Available |
 | `AuthenticationContext` | AuthenticationContext (record: authTime as an Instant, acr, amr) | Available |
 | `AuthenticationRequest` | AuthenticationRequest (record: prompt, maxAge, acrValues, resource, actor) | Available |
 | `ActorClaim` | ActorClaim (record: sub, clientId, act; at most ActorClaim.MAX_DEPTH deep) | Available |
-| `IntrospectionResponse` | the ordered Map<String, Object> AuthorizationServer.handleIntrospectionRequest writes; IntrospectionTokenReader reads one | Available |
-| `RefreshToken` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `Token` | Token<C extends Client, U extends User> (record with a builder) | Available |
+| `IntrospectionResponse` | the ordered `Map<String, Object>` AuthorizationServer.handleIntrospectionRequest writes; IntrospectionTokenReader reads one | Available |
+| `RefreshToken` | `RefreshToken<C, U>` (record: token, refreshToken as a Secret, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt) | Available |
+| `Token` | `Token<C extends Client, U extends User>` (record with a builder) | Available |
 | `TokenConfirmation` | TokenConfirmation (record: jkt) | Available |
-| `TokenResponse` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `TokenResponse` | ClientToken (what DirectClient answers after validating the RFC 6749 §5.1 response; credentials are Secrets) | Available |
 | `User` | User (interface) | Available |
 | `OAuth2Types` | Type parameters TClient extends Client and TUser extends User (rule 5) | Language-specific |
 | `Scope` | Scope | Available |
@@ -36,48 +36,48 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OrganizationMatch` | OrganizationMatch (sealed: OrganizationMatch.id and OrganizationMatch.slug) | Available |
 | `OrganizationRequirement` | OrganizationRequirement (sealed: OrganizationRequirement.any and OrganizationRequirement.is) | Available |
 | `RequireConditions` | RequireConditions (record with a builder); ResourceServer.authenticate(HttpRequest, RequireConditions) and ResourceServer.authorize | Available |
-| `AccessDeniedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `AccountSelectionRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `AuthorizationPendingError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `ConsentRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `ExpiredTokenError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InsufficientPermissionsError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InsufficientScopeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InteractionRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidClientError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidDpopProofError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidGrantError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidRequestError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidScopeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidTokenError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `InvalidTargetError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `AccessDeniedError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `AccountSelectionRequiredError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `AuthorizationPendingError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `ConsentRequiredError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `ExpiredTokenError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InsufficientPermissionsError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InsufficientScopeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InteractionRequiredError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidClientError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidDpopProofError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidGrantError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidRequestError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidScopeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidTokenError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `InvalidTargetError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
 | `isLocalOAuth2Error` | instanceof OAuth2Exception | Available |
 | `isOAuth2Error` | instanceof OAuth2Exception or UpstreamOAuth2Exception | Available |
 | `isUpstreamOAuth2Error` | instanceof UpstreamOAuth2Exception | Available |
-| `LoginRequiredError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `LoginRequiredError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
 | `OAuth2Error` | OAuth2Exception (extends udibo-http-error's HttpException) | Available |
-| `RequestNotSupportedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `RequestUriNotSupportedError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `ServerError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `SlowDownError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `TemporarilyUnavailableError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `RequestNotSupportedError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `RequestUriNotSupportedError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `ServerError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `SlowDownError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `TemporarilyUnavailableError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
 | `toOAuth2Error` | OAuth2Exception.from(Throwable) | Available |
-| `UnauthorizedClientError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `UnsupportedGrantTypeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `UnsupportedResponseTypeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `UnsupportedTokenTypeError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
-| `UseDpopNonceError` | OAuth2Exception.builder(ErrorCode.Standard.<code>) | Available |
+| `UnauthorizedClientError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `UnsupportedGrantTypeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `UnsupportedResponseTypeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `UnsupportedTokenTypeError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
+| `UseDpopNonceError` | OAuth2Exception.builder(`ErrorCode.Standard.<code>`) | Available |
 | `OAuth2ErrorClass` | OAuth2Exception.builder(ErrorCode.Standard) | Available |
 | `OAuth2ErrorOptions` | OAuth2Exception.Builder | Available |
 | `OAuth2ProblemDetailsExtensions` | OAuth2Exception.code(), description() and uri(); OAuth2Exception.Builder.extension | Available |
 | `AuthenticationOutcome` | the authenticationContext and reauthenticated arguments of AuthenticationRequest.shortfall and satisfiedBy | Available |
 | `satisfiesAuthenticationRequest` | AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason) | Available |
-| `TokenReader` | TokenReader<C, U> (interface; getToken throws Exception, null refuses) | Available |
+| `TokenReader` | `TokenReader<C, U>` (interface; getToken throws Exception, null refuses) | Available |
 | `DPOP_SIGNING_ALGORITHMS` | DpopVerifier.SIGNING_ALGORITHMS | Available |
 | `MemoryDpopReplayStore` | MemoryDpopReplayStore (refuses new proofs when full rather than forgetting live ones) | Available |
 | `verifyDpopProof` | DpopVerifier.verify(proof, Target); the caller reads the DPoP header | Available |
-| `DpopNonceOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `DpopOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `DpopNonceOptions` | DpopVerifier.NoncePolicy (challenge(nonce) answers null to accept or the fresh nonce to send in DPoP-Nonce) | Available |
+| `DpopOptions` | DpopVerifier.builder() (replayStore, maxAge, maxFuture, noncePolicy, clock), passed to AuthorizationServer.Builder.dpop and ResourceServer.Builder.dpop | Available |
 | `DpopProof` | DpopProof (record: thumbprint, publicJwk) | Available |
 | `DpopProofTarget` | DpopVerifier.Target (record; the nonce requirement is the verifier's NoncePolicy) | Available |
 | `DpopReplayStore` | DpopReplayStore (interface; spend throws Exception) | Available |
@@ -92,28 +92,28 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `EndSessionContext` | EndSessionContext<C> (record) | Available |
+| `EndSessionContext` | `EndSessionContext<C>` (record) | Available |
 | `EndSessionResult` | EndSessionResult (record; NONE, of(headers, fallback) and refused(fallback)) | Available |
-| `EndSessionFn` | EndSessionHandler<C> (functional interface; endSession throws Exception, null means EndSessionResult.NONE) | Available |
-| `UncheckedServices` | not needed: AuthorizationServer.Builder.grant(Grant<C, U, ? super S>) checks each grant's services type at compile time | Available |
-| `ServedBy` | not needed: AuthorizationServer.Builder.grant(Grant<C, U, ? super S>) checks each grant's services type at compile time | Available |
+| `EndSessionFn` | `EndSessionHandler<C>` (functional interface; endSession throws Exception, null means EndSessionResult.NONE) | Available |
+| `UncheckedServices` | not needed: AuthorizationServer.Builder.grant(`Grant<C, U, ? super S>`) checks each grant's services type at compile time | Available |
+| `ServedBy` | not needed: AuthorizationServer.Builder.grant(`Grant<C, U, ? super S>`) checks each grant's services type at compile time | Available |
 | `AuthorizationServerGrants` | AuthorizationServer.Builder.grant(grant), repeated (duplicate grant types refused); AuthorizationServer.grants() | Available |
-| `AuthorizationServerServices` | the S type parameter of AuthorizationServer<C, U, S extends GrantServices<C, U>> | Available |
-| `AuthorizationServerContext` | AuthorizationServerContext<S> (record with builder; endpoint overrides keyed by AuthorizationServerEndpoint) | Available |
-| `AuthorizationServerOptions` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `RotatedOutRevocationEvent` | RotatedOutRevocationEvent<C, U> (record), delivered to AuthorizationServer.Builder.onRotatedOutRevocation | Available |
-| `AuthorizeAuthenticationRequest` | AuthorizeAuthenticationRequest<C> (record: authentication, client, requestedScope, redirectUri) | Available |
-| `AuthenticateUserFn` | UserAuthenticator<C, U> (answers a sealed UserAuthentication: SignedIn, Denied or Reply) | Available |
-| `HandleConsentFn` | ConsentHandler<C, U> (answers a sealed ConsentDecision: Approved, Declined or Reply) | Available |
-| `ResolvedEndpoints` | AuthorizationServer.resolveEndpoints(request) (Map<AuthorizationServerEndpoint, String>) | Available |
+| `AuthorizationServerServices` | the S type parameter of `AuthorizationServer<C, U, S extends GrantServices<C, U>>` | Available |
+| `AuthorizationServerContext` | `AuthorizationServerContext<S>` (record with builder; endpoint overrides keyed by AuthorizationServerEndpoint) | Available |
+| `AuthorizationServerOptions` | AuthorizationServer.Builder (AuthorizationServer.builder(context): grant, clock, signingKeys, scopesSupported, dpop and the other options) | Available |
+| `RotatedOutRevocationEvent` | `RotatedOutRevocationEvent<C, U>` (record), delivered to AuthorizationServer.Builder.onRotatedOutRevocation | Available |
+| `AuthorizeAuthenticationRequest` | `AuthorizeAuthenticationRequest<C>` (record: authentication, client, requestedScope, redirectUri) | Available |
+| `AuthenticateUserFn` | `UserAuthenticator<C, U>` (answers a sealed UserAuthentication: SignedIn, Denied or Reply) | Available |
+| `HandleConsentFn` | `ConsentHandler<C, U>` (answers a sealed ConsentDecision: Approved, Declined or Reply) | Available |
+| `ResolvedEndpoints` | AuthorizationServer.resolveEndpoints(request) (`Map<AuthorizationServerEndpoint, String>`) | Available |
 | `EndpointKey` | AuthorizationServerEndpoint (enum) | Available |
 | `BUILT_IN_GRANT_TYPES` | GrantType.Standard.values() | Available |
 | `isGrantType` | GrantType.isValid | Available |
 | `ENDPOINT_PATHS` | AuthorizationServerEndpoint.path() | Available |
 | `ENDPOINT_METHODS` | AuthorizationServerEndpoint.methods() | Available |
 | `AuthorizationServerConstructor` | AuthorizationServer.builder(context) or AuthorizationServer.builder(resolver) | Available |
-| `AuthorizationServer` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
-| `localAuthServerFetch` | Pending | [#742](https://github.com/udibo/oauth2/issues/742) |
+| `AuthorizationServer` | `AuthorizationServer<C, U, S>` (handle*Request methods over oauth2.http) | Available |
+| `localAuthServerFetch` | AuthorizationServer.localTransport() answers an HttpTransport for DirectClient.Builder.transport | Available |
 | `AuthenticatedClient` | AuthenticatedClient (record) | Available |
 | `authenticateRequestClient` | ClientAuthentication.authenticateRequest(request, form, clientService) | Available |
 | `ClientAuthenticationMethod` | ClientAuthenticationMethod (record; NONE, CLIENT_SECRET_BASIC, CLIENT_SECRET_POST) | Available |
@@ -122,7 +122,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `capAtFamilyExpiry` | Grants.capAtFamilyExpiry (returns the clamped IssuedToken; records are immutable) | Available |
 | `generateToken` | Grants.generateToken (returns an unsaved IssuedToken) | Available |
 | `GenerateTokenRequest` | GenerateTokenRequest (record with builder) | Available |
-| `Grant` | Grant<C, U, S extends GrantServices> (interface; token answers an IssuedToken) | Available |
+| `Grant` | `Grant<C, U, S extends GrantServices>` (interface; token answers an IssuedToken) | Available |
 | `GrantOptions` | the clock and resourceIndicators methods on each grant's Builder | Available |
 | `GrantServiceRequirements` | not needed: the services type S states what a grant calls, and javac checks it | Available |
 | `grantServiceRequirements` | not needed: the services type S states what a grant calls, and javac checks it | Available |
@@ -168,7 +168,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `RefreshTokenGrantOptions` | RefreshTokenGrant.Builder (clock, onTokenReuse, replayGrace as a Duration, resourceIndicators) | Available |
 | `RefreshTokenGrantServices` | RefreshTokenGrantServices (GrantServices with a RefreshTokenStore) | Available |
 | `TokenReuseEvent` | TokenReuseEvent (record) | Available |
-| `PasswordGrant` | PasswordGrant<C, U> (builder; Grant<C, U, PasswordGrantServices<C, U>>) | Available |
+| `PasswordGrant` | `PasswordGrant<C, U>` (builder; `Grant<C, U, PasswordGrantServices<C, U>>`) | Available |
 | `PasswordGrantOptions` | PasswordGrant.Builder (allowRefreshToken, clock) | Available |
 | `PasswordGrantServices` | PasswordGrantServices (interface; PasswordGrantServices.of) | Available |
 | `DeviceAuthorizationGrant` | DeviceAuthorizationGrant (builder; initiateDeviceAuthorization and token) | Available |
@@ -198,7 +198,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `TokenTypeHint` | TokenTypeHint (enum; TokenTypeHint.fromWire ignores unknown hints) | Available |
 | `ClientService` | ClientService (interface; methods throw Exception) | Available |
 | `AuthorizationCodeServiceDefaults` | AuthorizationCodeService default methods | Available |
-| `authorizationCodeServiceDefaults` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `authorizationCodeServiceDefaults` | the default methods of AuthorizationCodeService (generateCode, expiresAt, lifetime, clock) | Available |
 | `AuthorizationCodeServiceDefaultsOptions` | AuthorizationCodeService.lifetime() and clock() | Available |
 | `AuthorizationCodeService` | AuthorizationCodeService (interface; generateCode, expiresAt, lifetime and clock have defaults) | Available |
 | `DeviceAuthorizationKey` | DeviceAuthorizationKey (sealed: DeviceCode(Secret) | UserCode(Secret)) | Available |
@@ -206,12 +206,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `deviceAuthorizationKey` | DeviceAuthorizationKey.of(DeviceAuthorization) | Available |
 | `UserService` | UserService (interface; methods throw Exception) | Available |
 | `AuthorizationCode` | AuthorizationCode (record with a builder; code is a Secret) | Available |
-| `AuthorizeParameters` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `AuthorizeParameters` | the server parses the authorize query itself; hooks receive AuthorizeAuthenticationRequest and AuthenticationRequest | Language-specific |
 | `AuthenticationRequest` | AuthenticationRequest (record: prompt, maxAge, acrValues, resource, actor) | Available |
 | `AuthenticationOutcome` | the authenticationContext and reauthenticated arguments of AuthenticationRequest.shortfall and satisfiedBy | Available |
 | `satisfiesAuthenticationRequest` | AuthenticationRequest.satisfiedBy(context, reauthenticated, now) (shortfall gives the reason) | Available |
 | `DeviceAuthorization` | DeviceAuthorization (record; deviceCode and userCode are Secrets, interval a Duration; builder and toBuilder) | Available |
-| `AuthorizationServerMetadata` | AuthorizationServer.metadata(context) (ordered Map<String, Object>) | Available |
+| `AuthorizationServerMetadata` | AuthorizationServer.metadata(context) (ordered `Map<String, Object>`) | Available |
 | `DeviceAuthorizationResponse` | DeviceAuthorizationResponse (record; deviceCode is a Secret, expiresAt an Instant) | Available |
 | `ErrorResponse` | OAuth2Exception.toOAuth2Json() with OAUTH2_MEDIA_TYPE | Available |
 | `OAuth2ErrorCode` | ErrorCode (sealed: ErrorCode.Standard enum and ErrorCode.Other) | Available |
@@ -227,7 +227,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `validateCodeVerifier` | Pkce.isValidCodeVerifier(String) | Available |
 | `verifyCodeChallenge` | Pkce.verifyCodeChallenge(Secret, String, String) (constant time) | Available |
 | `ChallengeMethod` | Pkce.ChallengeMethod | Available |
-| `ChallengeMethods` | Map<String, Pkce.ChallengeMethod> | Available |
+| `ChallengeMethods` | `Map<String, Pkce.ChallengeMethod>` | Available |
 | `encodeBasicAuth` | BasicAuth.encode(String, Secret) and BasicAuth.encode(String, String) | Available |
 | `parseBasicAuth` | BasicAuth.parse(String) | Available |
 | `tryParseBasicAuth` | BasicAuth.tryParse(String) | Available |
@@ -248,16 +248,16 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ResourceServerServices` | the TokenReader passed to ResourceServer.builder | Available |
 | `ResourceServerContext` | ResourceServer.Builder.origin; per-request services are separate ResourceServer instances | Available |
 | `ResourceServerOptions` | ResourceServer.Builder | Available |
-| `AuthenticatedContext` | the Token<C, U> ResourceServer.authenticate returns | Available |
+| `AuthenticatedContext` | the `Token<C, U>` ResourceServer.authenticate returns | Available |
 | `ResourceServerConstructor` | ResourceServer.builder(TokenReader) | Available |
-| `ResourceServer` | ResourceServer<C, U> (framework-neutral; authenticate(HttpRequest) returns the Token or throws OAuth2Exception with its challenge) | Available |
-| `CombinedTokenReader` | CombinedTokenReader<C, U> | Available |
+| `ResourceServer` | `ResourceServer<C, U>` (framework-neutral; authenticate(HttpRequest) returns the Token or throws OAuth2Exception with its challenge) | Available |
+| `CombinedTokenReader` | `CombinedTokenReader<C, U>` | Available |
 | `CombinedTokenReaderOptions` | the CombinedTokenReader constructor arguments | Available |
-| `IntrospectionTokenReader` | IntrospectionTokenReader<C, U> (over a confidential DirectClient) | Available |
+| `IntrospectionTokenReader` | `IntrospectionTokenReader<C, U>` (over a confidential DirectClient) | Available |
 | `IntrospectionTokenReaderOptions` | IntrospectionTokenReader.Builder (timeouts and limits come from the DirectClient) | Available |
-| `JwksTokenReader` | JwksTokenReader<C, U> | Available |
+| `JwksTokenReader` | `JwksTokenReader<C, U>` | Available |
 | `JwksTokenReaderOptions` | JwksTokenReader.Builder (client and user take a ClaimProjection) | Available |
-| `JwtAccessTokenClaims` | Map<String, @Nullable Object> passed to a ClaimProjection | Available |
+| `JwtAccessTokenClaims` | `Map<String, @Nullable Object>` passed to a ClaimProjection | Available |
 
 ## `@udibo/oauth2/server/public-suffix`
 
@@ -278,10 +278,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OAuth2Client` | OAuth2Client (interface); ClientSession.applicationClient returns the direct one | Available |
 | `SessionState` | SessionState (record; sessionExpiresIn is a Duration) | Available |
 | `SIGNED_OUT` | SessionState.SIGNED_OUT | Available |
-| `UserInfoClaims` | Map<String, Object> (verified ID token claims or DirectClient.userInfo) | Available |
-| `BffClient` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BffClientOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BffEndpoints` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `UserInfoClaims` | `Map<String, Object>` (verified ID token claims or DirectClient.userInfo) | Available |
+| `BffClient` | Browser UI | TypeScript |
+| `BffClientOptions` | Browser UI | TypeScript |
+| `BffEndpoints` | Browser UI | TypeScript |
 | `AuthorizationCallbackResult` | CodeExchange, from DirectClient.callback | Available |
 | `AuthorizationRedirect` | the String URL DirectClient.authorize returns; state stays in AuthRequestStorage | Available |
 | `AuthorizedRequest` | an http.HttpRequest passed to DirectClient.authorizeResourceRequest or sendResource | Available |
@@ -289,14 +289,15 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `DeviceAuthorizationOptions` | the Scope argument of DirectClient.startDeviceAuthorization | Available |
 | `DirectClient` | DirectClient (holds no user's tokens; ClientSession holds one user's) | Available |
 | `DirectClientOptions` | DirectClient.Builder | Available |
-| `ExchangeOptions` | the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback | Available |
-| `RefreshExchangeOptions` | the Scope argument of DirectClient.refresh | Available |
+| `ExchangeOptions` | the storage, browserBinding, redirectUri and callbackUrl arguments of DirectClient.callback; its origin is VerifyIssuerOptions | Available |
+| `RefreshExchangeOptions` | the Scope argument of DirectClient.refresh; its origin is VerifyIssuerOptions | Available |
 | `ExchangeResult` | CodeExchange (record: the ClientToken plus the values recorded at sign-in) | Available |
-| `IntrospectionResult` | Map<String, @Nullable Object> from DirectClient.introspect | Available |
-| `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize) | Available |
+| `IntrospectionResult` | `Map<String, @Nullable Object>` from DirectClient.introspect | Available |
+| `LoginOptions` | AuthorizeOptions (record with a builder; passed to DirectClient.authorize); origin moves the authorization endpoint, and the caller passes the redirect URI at that origin | Available |
+| `LogoutTokenSubject` | bff.LogoutCriteria (record: sub, sid) | Available |
 | `PollDeviceTokenOptions` | the interval and expiresAt arguments of DirectClient.pollDeviceToken; DirectClient.Builder.sleeper waits | Available |
 | `PrivateNetworkRefusedError` | UpstreamOAuth2Exception (server_error) caused by HttpTransportException of kind REFUSED | Available |
-| `VerifyIssuerOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `VerifyIssuerOptions` | VerifyIssuerOptions (record: origin); taken by DirectClient.callback, exchangeAuthorizationCode, refresh and verifyIdToken | Available |
 | `createDpopProof` | DpopKey.proof(method, target, accessToken, nonce, clock) | Available |
 | `DpopKey` | DpopKey (ES256; generate() or fromJwk(privateJwk); thumbprint()) | Available |
 | `DpopProofClaims` | the arguments of DpopKey.proof | Available |
@@ -311,9 +312,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ErrorEvent` | ClientEvent.Failed | Available |
 | `LoggedOutEvent` | ClientEvent.LoggedOut (Reason USER or INVALID_GRANT) | Available |
 | `OAuth2ClientEvent` | ClientEvent (sealed interface) | Available |
-| `OAuth2ClientEventListener` | Consumer<ClientEvent> passed to ClientSession.subscribe or ClientEvents.subscribe | Available |
+| `OAuth2ClientEventListener` | `Consumer<ClientEvent>` passed to ClientSession.subscribe or ClientEvents.subscribe | Available |
 | `TokenRefreshedEvent` | ClientEvent.TokenRefreshed (tokens without the refresh token) | Available |
-| `AuthRequestRecord` | AuthRequestRecord (record; maxAge is a Presence<Long>, createdAt an Instant) | Available |
+| `AuthRequestRecord` | AuthRequestRecord (record; maxAge is a `Presence<Long>`, createdAt an Instant) | Available |
 | `AuthRequestStorage` | AuthRequestStorage (interface; methods throw Exception) | Available |
 | `MemoryAuthRequestStorage` | MemoryAuthRequestStorage (clear() removes only expired records, as Go's does) | Available |
 | `MemoryAuthRequestStorageOptions` | MemoryAuthRequestStorage.Builder (lifetime is AuthRequestRecord.LIFETIME) | Available |
@@ -332,7 +333,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `Secret` | Secret | Available |
 | `SECRET_PLACEHOLDER` | Secret.PLACEHOLDER | Available |
 | `SecretInput` | Java overloads take String or Secret where TypeScript takes either | Language-specific |
-| `checkPermissions` | PermissionChecker.check(Secret accessToken, List<String> permissions, CheckResource resource) | Available |
+| `checkPermissions` | PermissionChecker.check(Secret accessToken, `List<String>` permissions, CheckResource resource) | Available |
 | `CheckPermissionsOptions` | PermissionChecker.builder(endpoint) (transport, timeout) and the arguments of PermissionChecker.check | Available |
 | `CheckPermissionsResult` | CheckPermissionsResult (record; allowed(String)) | Available |
 | `CheckResource` | CheckResource (record) | Available |
@@ -366,50 +367,50 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `PBKDF2_SHA256` | identity.Passwords.PBKDF2_SHA256 | Available |
 | `verifyPassword` | identity.Passwords.verifyPassword(Secret password, String salt, Secret hash, int iterations) | Available |
 | `classifyIdentifier` | identity.Identifiers.classify(identifier) | Available |
-| `createIdentifierResolver` | identity.IdentifierResolver.builder().email(..).username(..).phone(..).build(); resolve(identifier) returns Optional<U> | Available |
+| `createIdentifierResolver` | identity.IdentifierResolver.builder().email(..).username(..).phone(..).build(); resolve(identifier) returns `Optional<U>` | Available |
 | `IdentifierKind` | identity.IdentifierKind (enum EMAIL, USERNAME, PHONE) | Available |
-| `IdentifierLookups` | identity.UserLookup<U> per kind, set on IdentifierResolver.Builder | Available |
-| `CreatedToken` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CreateTokenOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `MemoryTokenFlowStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `ResolvedToken` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenFlowRecord` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenFlowService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenFlowServiceOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenFlowStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenPurpose` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `TokenStatus` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `buildResetUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `buildSignInUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `buildTokenUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `buildUnlockUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `buildVerificationUrl` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CodeDeliveryHook` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CodeDeliveryMessage` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `DeliveryHook` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `DeliveryHooks` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `DeliveryMessage` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `createSignInLinkBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `SIGN_IN_LINK_BINDING_PARAM` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `SignInLinkBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `verifySignInLinkBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `IdentifierLookups` | `identity.UserLookup<U>` per kind, set on IdentifierResolver.Builder | Available |
+| `CreatedToken` | identity.CreatedToken (record; token is a Secret) | Available |
+| `CreateTokenOptions` | the TokenFlowService.create(purpose, subject, data, Duration ttl, invalidateExisting) arguments | Available |
+| `MemoryTokenFlowStore` | testing.MemoryTokenFlowStore (udibo-oauth2-testing) | Available |
+| `ResolvedToken` | identity.ResolvedToken (record) | Available |
+| `TokenFlowRecord` | identity.TokenFlowRecord (record; times are Instants, data has no null values) | Available |
+| `TokenFlowService` | identity.TokenFlowService | Available |
+| `TokenFlowServiceOptions` | the TokenFlowService(store[, clock]) constructor | Available |
+| `TokenFlowStore` | identity.TokenFlowStore (interface; get answers Optional) | Available |
+| `TokenPurpose` | identity.TokenPurpose (String constants) | Available |
+| `TokenStatus` | identity.TokenStatus (sealed: Valid, Invalid, Expired, Consumed) | Available |
+| `buildResetUrl` | identity.DeliveryUrls.buildResetUrl(base, Secret token[, path]) | Available |
+| `buildSignInUrl` | identity.DeliveryUrls.buildSignInUrl(base, Secret token[, path]) | Available |
+| `buildTokenUrl` | identity.DeliveryUrls.buildTokenUrl(base, path, Secret token[, param]) | Available |
+| `buildUnlockUrl` | identity.DeliveryUrls.buildUnlockUrl(base, Secret token[, path]) | Available |
+| `buildVerificationUrl` | identity.DeliveryUrls.buildVerificationUrl(base, Secret token[, path]) | Available |
+| `CodeDeliveryHook` | identity.CodeDeliveryHook (interface; deliver throws Exception) | Available |
+| `CodeDeliveryMessage` | identity.CodeDeliveryMessage (record; code is a Secret, expiresAt an Instant) | Available |
+| `DeliveryHook` | identity.DeliveryHook (interface; deliver throws Exception) | Available |
+| `DeliveryHooks` | identity.DeliveryHooks (record with builder(); NONE) | Available |
+| `DeliveryMessage` | identity.DeliveryMessage (record; token is a Secret, expiresAt an Instant) | Available |
+| `createSignInLinkBinding` | identity.SignInLinkBinding.create([Secret held]) | Available |
+| `SIGN_IN_LINK_BINDING_PARAM` | identity.SignInLinkBinding.PARAM | Available |
+| `SignInLinkBinding` | identity.SignInLinkBinding (record; nonce is a Secret) | Available |
+| `verifySignInLinkBinding` | identity.SignInLinkBinding.verify(Secret nonce, String binding) | Available |
 | `isRecentlyAuthenticated` | identity.IdentitySessions.isRecentlyAuthenticated(Instant authenticatedAt, Duration maxAge, Instant now) | Available |
 | `ListableSessionService` | identity.ListableSessionService (interface; extends RevocableSessionService) | Available |
 | `RevocableSessionService` | identity.RevocableSessionService (interface) | Available |
 | `SessionSummary` | identity.SessionSummary (record; times are Instants, userAgent and location nullable) | Available |
 | `supportsSessionListing` | identity.IdentitySessions.supportsListing(service) | Available |
-| `ConsumeSignInLinkOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `ConsumeSignInLinkResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityRateLimiters` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityService` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityServiceOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityUser` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `IdentityUserStore` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `ReplaceCredentialBinding` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `UnlockAccountResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyEmailInput` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyEmailResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifySignInCodeResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `ConsumeSignInLinkOptions` | identity.ConsumeSignInLinkOptions (record; nonce is a Secret; NONE) | Available |
+| `ConsumeSignInLinkResult` | identity.ConsumeSignInLinkResult (sealed: Success, Expired, Invalid, OtherBrowser) | Available |
+| `IdentityRateLimiters` | identity.IdentityRateLimiters (record with builder(); NONE) | Available |
+| `IdentityService` | `identity.IdentityService<U>` | Available |
+| `IdentityServiceOptions` | identity.IdentityService.builder(users) (tokens, passwords, legacyVerifiers, failedSignInFloor, sleeper, normalizeIdentifier, resolveUnknownIdentifier, sessions, delivery, baseUrl, the four link TTLs, otp(EmailOtpService), passwordPolicy, rateLimiter, rateLimiters, lockout, protectionMode, onEvent, clock) | Available |
+| `IdentityUser` | identity.IdentityUser (interface; id()) | Available |
+| `IdentityUserStore` | `identity.IdentityUserStore<U>` (interface; lookups answer Optional, getLegacyCredential an `Optional<Secret>`) | Available |
+| `ReplaceCredentialBinding` | identity.ReplaceCredentialBinding (record; legacyCredential is a Secret) | Available |
+| `UnlockAccountResult` | identity.UnlockAccountResult (sealed: Success, Expired, Invalid) | Available |
+| `VerifyEmailInput` | the IdentityService.verifyEmail(token, sessionUserId) arguments | Available |
+| `VerifyEmailResult` | identity.VerifyEmailResult (sealed: Success, Expired, Invalid, SignInRequired, WrongAccount) | Available |
+| `VerifySignInCodeResult` | identity.VerifySignInCodeResult (sealed: Success, Invalid) | Available |
 | `EmailOtpService` | identity.EmailOtpService | Available |
 | `EmailOtpServiceOptions` | identity.EmailOtpService.builder(store) (digits, ttl, maxAttempts, rateLimiter, protectionMode, clock) | Available |
 | `MemoryOtpStore` | testing.MemoryOtpStore (udibo-oauth2-testing) | Available |
@@ -428,10 +429,10 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `LockoutStore` | identity.LockoutStore (interface; lock(userId, failures, lockedUntil, now) answers the end in force or null) | Available |
 | `MemoryLockoutStore` | testing.MemoryLockoutStore (udibo-oauth2-testing) | Available |
 | `MemoryLockoutStoreOptions` | the MemoryLockoutStore(Duration ttl, int maxEntries, Clock clock) constructor | Available |
-| `IdentityEvent` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `IdentityEvent` | identity.IdentityEvent (sealed interface of records; type() is the TypeScript name, retryAfter a Duration) | Available |
 | `IdentityEventHook` | identity.IdentityEventHook (interface; a throw is logged by class name) | Available |
-| `SignInCodeFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `SignInFailureReason` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `SignInCodeFailureReason` | identity.SignInCodeFailureReason (enum) | Available |
+| `SignInFailureReason` | identity.SignInFailureReason (enum) | Available |
 | `IdentityError` | identity.IdentityException (checked; code(), status(), retryAfter()) | Available |
 | `IdentityErrorCode` | identity.IdentityErrorCode (enum; value() is the wire form) | Available |
 | `IdentityErrorOptions` | the IdentityException constructor arguments (retryAfter is a Duration, cause a Throwable) | Available |
@@ -444,69 +445,69 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `RateLimiterOptions` | identity.DefaultRateLimiter.builder(store) (limit, window, clock) | Available |
 | `RateLimitResult` | identity.RateLimitResult (record; retryAfter is a Duration) | Available |
 | `RateLimitStore` | identity.RateLimitStore (interface; increment(key, Duration window, Instant now) answers a RateLimitWindow) | Available |
-| `CaptchaOutcome` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CaptchaProvider` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CaptchaVerifyContext` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `CaptchaVerifyResult` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `verifyCaptcha` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `VerifyCaptchaOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `CaptchaOutcome` | identity.CaptchaOutcome (record; decision is the CaptchaDecision enum) | Available |
+| `CaptchaProvider` | identity.CaptchaProvider (interface; verify throws Exception) | Available |
+| `CaptchaVerifyContext` | identity.CaptchaVerifyContext (record; EMPTY) | Available |
+| `CaptchaVerifyResult` | identity.CaptchaVerifyResult (record) | Available |
+| `verifyCaptcha` | identity.Captcha.verify(provider, token, context[, failOpen]) | Available |
+| `VerifyCaptchaOptions` | the Captcha.verify(provider, token, context, failOpen) arguments | Available |
 | `assertPasswordPolicy` | PasswordPolicy.enforce(Secret password) (throws IdentityException weak_password) | Available |
 | `checkPasswordPolicy` | PasswordPolicy.check(Secret password) | Available |
 | `PasswordPolicy` | identity.PasswordPolicy.builder() (minLength, maxLength, validator(PasswordValidator)) | Available |
 | `PasswordPolicyResult` | identity.PasswordPolicy.Result (record; ok(), issues()) | Available |
-| `BreachedPasswordOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `breachedPasswordValidator` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `BreachedPasswordOptions` | identity.BreachedPasswordValidator.builder() (threshold, failOpen, timeout, maxResponseBytes, transport, baseUrl, onEvent) | Available |
+| `breachedPasswordValidator` | identity.BreachedPasswordValidator (a PasswordValidator) | Available |
 
 ## `@udibo/oauth2/identity/external`
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `ExternalAuthError` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthErrorCode` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `isExternalAuthError` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthorizationUrlInput` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthTransient` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalProfile` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalProfileInput` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `restoreExternalAuthTransient` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `StoredExternalAuthTransient` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `storedExternalAuthTransient` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DEFAULT_MAX_TRANSIENT_AGE_MS` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthFinishInput` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthFlow` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthFlowOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthStartInput` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `ExternalAuthStartResult` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `oidcProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OidcProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `AzpPolicy` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
+| `ExternalAuthError` | identity.external.ExternalAuthException (checked; provider(), code()) | Available |
+| `ExternalAuthErrorCode` | identity.external.ExternalAuthErrorCode (enum; value() is the TypeScript string) | Available |
+| `isExternalAuthError` | instanceof identity.external.ExternalAuthException | Available |
+| `ExternalAuthorizationUrlInput` | identity.external.ExternalAuthorizationUrlInput (record; codeVerifier is a Secret) | Available |
+| `ExternalAuthTransient` | identity.external.ExternalAuthTransient (record; codeVerifier is a Secret) | Available |
+| `ExternalProfile` | identity.external.ExternalProfile (record; toString lists raw's names only) | Available |
+| `ExternalProfileInput` | identity.external.ExternalProfileInput (record; code and codeVerifier are Secrets) | Available |
+| `ExternalProvider` | identity.external.ExternalProvider (interface; methods throw Exception) | Available |
+| `restoreExternalAuthTransient` | identity.external.ExternalAuthTransient.fromJson(Secret) | Available |
+| `StoredExternalAuthTransient` | the JSON ExternalAuthTransient.toJson() writes (a Secret, since it holds the PKCE verifier) | Available |
+| `storedExternalAuthTransient` | identity.external.ExternalAuthTransient.toJson() | Available |
+| `DEFAULT_MAX_TRANSIENT_AGE_MS` | identity.external.ExternalAuthFlow.DEFAULT_MAX_TRANSIENT_AGE (Duration) | Available |
+| `ExternalAuthFinishInput` | the ExternalAuthFlow.finish(callback, transientState) arguments (callback is a URL, path and query, query, or form body) | Available |
+| `ExternalAuthFlow` | identity.external.ExternalAuthFlow (ExternalAuthFlow.builder(provider)...build()) | Available |
+| `ExternalAuthFlowOptions` | identity.external.ExternalAuthFlow.Builder | Available |
+| `ExternalAuthStartInput` | the ExternalAuthFlow.start(redirectUri[, identity.external.ExternalAuthStart]) arguments | Available |
+| `ExternalAuthStartResult` | identity.external.ExternalAuthStartResult (record: url, transientState) | Available |
+| `oidcProvider` | identity.external.OidcProvider (OidcProvider.builder(issuer, clientId)...build() throws ExternalAuthException) | Available |
+| `OidcProviderOptions` | identity.external.OidcProvider.Builder (clockTolerance(Duration) replaces clockToleranceSeconds; transport(HttpTransport) replaces fetch) | Available |
+| `AzpPolicy` | identity.external.AzpPolicy (enum CONDITIONAL, IGNORE; value() is the TypeScript string) | Available |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | MemoryDiscoveryCache.DEFAULT_MAX_ENTRIES | Available |
 | `DEFAULT_DISCOVERY_TTL_MS` | MemoryDiscoveryCache.DEFAULT_TTL (Duration) | Available |
 | `DiscoveryCache` | DiscoveryCache (interface; resolve(issuer, Loader) throws Exception) | Available |
 | `DiscoveryCacheEntry` | DiscoveryEntry (record; metadata is the JSON text, Instant.MAX never expires) | Available |
 | `MemoryDiscoveryCache` | MemoryDiscoveryCache | Available |
 | `MemoryDiscoveryCacheOptions` | MemoryDiscoveryCache.Builder | Available |
-| `googleProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `GoogleProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `githubProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `GithubProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OAuth2ProfileMapper` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OAuth2ProfileMapping` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `oauth2Provider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OAuth2ProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `OAuth2TokenResult` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `discordProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DiscordProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `appleProvider` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `AppleProviderOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `APPLE_AUDIENCE` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `AppleClientSecretFactory` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `AppleClientSecretOptions` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `createAppleClientSecretFactory` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
-| `generateAppleClientSecret` | Pending | [#747](https://github.com/udibo/oauth2/issues/747) |
+| `googleProvider` | identity.external.OidcProvider.google(clientId, clientSecret)...build() | Available |
+| `GoogleProviderOptions` | the OidcProvider.Builder that OidcProvider.google answers | Available |
+| `githubProvider` | identity.external.GithubProvider (GithubProvider.builder(clientId, clientSecret)...build()) | Available |
+| `GithubProviderOptions` | identity.external.GithubProvider.Builder (scopes, transport) | Available |
+| `OAuth2ProfileMapper` | identity.external.OAuth2ProfileMapper (functional interface) | Available |
+| `OAuth2ProfileMapping` | identity.external.OAuth2ProfileMapping (record; OAuth2ProfileMapping.of(subject).withEmail(...)) | Available |
+| `oauth2Provider` | identity.external.OAuth2Provider (OAuth2Provider.builder(id, displayName)...build()) | Available |
+| `OAuth2ProviderOptions` | identity.external.OAuth2Provider.Builder (issuer(issuer, issParameterSupported) covers authorizationResponseIssParameterSupported; transport(HttpTransport) replaces fetch) | Available |
+| `OAuth2TokenResult` | identity.external.OAuth2TokenResult (record; accessToken is a Secret) | Available |
+| `discordProvider` | identity.external.OAuth2Provider.discord(clientId, clientSecret)...build() | Available |
+| `DiscordProviderOptions` | the OAuth2Provider.Builder that OAuth2Provider.discord answers (scopes, transport) | Available |
+| `appleProvider` | identity.external.AppleProvider (AppleProvider.builder(AppleClientSecretOptions)...build()) | Available |
+| `AppleProviderOptions` | identity.external.AppleProvider.Builder (AppleProvider.builder(clientId, AppleClientSecretFactory) replaces the clientSecret override; the lifetime is AppleClientSecretOptions.Builder.expiresIn) | Available |
+| `APPLE_AUDIENCE` | identity.external.AppleClientSecret.APPLE_AUDIENCE | Available |
+| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | identity.external.AppleClientSecret.MAX_TTL (Duration) | Available |
+| `AppleClientSecretFactory` | identity.external.AppleClientSecretFactory (functional interface answering a Secret) | Available |
+| `AppleClientSecretOptions` | identity.external.AppleClientSecretOptions (AppleClientSecretOptions.builder(teamId, keyId, clientId, privateKey)...build(); privateKey is a Secret) | Available |
+| `createAppleClientSecretFactory` | identity.external.AppleClientSecretFactory.create(options[, renewBefore]) | Available |
+| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | identity.external.AppleClientSecret.DEFAULT_TTL (Duration) | Available |
+| `generateAppleClientSecret` | identity.external.AppleClientSecret.generate(options), answering a Secret | Available |
 
 ## `@udibo/oauth2/identity/mfa`
 
@@ -530,7 +531,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `normalizeRecoveryCode` | identity.RecoveryCodes.normalize(code) | Available |
 | `RECOVERY_CODE_LENGTH` | identity.RecoveryCodes.CODE_LENGTH | Available |
 | `RecoveryCodeVerification` | the int RecoveryCodes.verify answers (the index, or -1) | Available |
-| `verifyRecoveryCode` | identity.RecoveryCodes.verify(Secret code, List<String> hashes) | Available |
+| `verifyRecoveryCode` | identity.RecoveryCodes.verify(Secret code, `List<String>` hashes) | Available |
 | `VerifyRecoveryCodeOptions` | the RecoveryCodes.verify arguments | Available |
 | `MemoryMfaStore` | testing.MemoryMfaStore (udibo-oauth2-testing) | Available |
 | `MfaEnrollmentConfirmation` | identity.MfaEnrollmentConfirmation (record) | Available |
@@ -544,41 +545,41 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MfaVerification` | identity.MfaVerification (sealed: Refused, TotpAccepted, RecoveryAccepted) | Available |
 | `MfaVerifyFailureReason` | identity.MfaVerifyFailureReason (enum) | Available |
 | `MfaVerifyOptions` | the MfaService.verify(userId, code, MfaMethod) argument | Available |
-| `StartEnrollmentOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `StartEnrollmentOptions` | the issuer and accountName arguments of identity.MfaService.startEnrollment | Available |
 
 ## `@udibo/oauth2/identity/passkeys`
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `DEFAULT_PASSKEY_ALGORITHMS` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `FinishPasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `FinishPasskeyRegistrationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `MemoryPasskeyChallengeStore` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `MemoryPasskeyStore` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `Passkey` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PASSKEY_AMR` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyAddResult` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyAlgorithm` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyAuthenticationResponse` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyCeremony` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyChallenge` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyChallengeStore` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyRegistration` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyRegistrationFailureReason` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyRegistrationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyRegistrationResponse` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyRelyingParty` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyService` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyServiceOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyStore` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyUse` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyUser` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyUserVerification` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyVerification` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `PasskeyVerifyFailureReason` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `StartPasskeyAuthenticationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
-| `StartPasskeyRegistrationOptions` | Pending | [#746](https://github.com/udibo/oauth2/issues/746) |
+| `DEFAULT_PASSKEY_ALGORITHMS` | identity.PasskeyAlgorithm.DEFAULTS | Available |
+| `FinishPasskeyAuthenticationOptions` | the PasskeyService.finishAuthentication arguments (relyingParty, ceremonyId, response[, identity.FinishPasskeyAuthentication record: userId, rateLimitKey]) | Available |
+| `FinishPasskeyRegistrationOptions` | the PasskeyService.finishRegistration arguments (relyingParty, ceremonyId, userId, response[, name]) | Available |
+| `MemoryPasskeyChallengeStore` | testing.MemoryPasskeyChallengeStore (udibo-oauth2-testing; optional java.time.Clock) | Available |
+| `MemoryPasskeyStore` | testing.MemoryPasskeyStore (udibo-oauth2-testing) | Available |
+| `Passkey` | identity.Passkey (final class; Passkey.builder(credentialId, userId, rpId, publicKey, createdAt), toBuilder()) | Available |
+| `PASSKEY_AMR` | identity.PasskeyService.AMR | Available |
+| `PasskeyAddResult` | identity.PasskeyAddResult (enum) | Available |
+| `PasskeyAlgorithm` | identity.PasskeyAlgorithm (enum; value() is the COSE name, coseId(), fromCoseId(id)) | Available |
+| `PasskeyAuthenticationOptions` | identity.PasskeyAuthenticationOptions (record; toJson() is the W3C JSON form) | Available |
+| `PasskeyAuthenticationResponse` | identity.PasskeyAuthenticationResponse (record; fromJson(json); userHandle is sealed: ABSENT, NULL, Present) | Available |
+| `PasskeyCeremony` | `identity.PasskeyCeremony<O>` (record: ceremonyId, options) | Available |
+| `PasskeyChallenge` | identity.PasskeyChallenge (record) | Available |
+| `PasskeyChallengeStore` | identity.PasskeyChallengeStore (interface; take answers Optional) | Available |
+| `PasskeyRegistration` | identity.PasskeyRegistration (sealed: Registered, Failed) | Available |
+| `PasskeyRegistrationFailureReason` | identity.PasskeyRegistrationFailureReason (enum; value() is the TypeScript string) | Available |
+| `PasskeyRegistrationOptions` | identity.PasskeyRegistrationOptions (record; toJson() is the W3C JSON form) | Available |
+| `PasskeyRegistrationResponse` | identity.PasskeyRegistrationResponse (record; fromJson(json)) | Available |
+| `PasskeyRelyingParty` | identity.PasskeyRelyingParty (record; of(id, name, origins), withTopOrigins(list), withRelatedOrigins(list)) | Available |
+| `PasskeyService` | identity.PasskeyService (PasskeyService.builder(store, challenges)...build()) | Available |
+| `PasskeyServiceOptions` | identity.PasskeyService.Builder | Available |
+| `PasskeyStore` | identity.PasskeyStore (interface; findPasskey answers Optional) | Available |
+| `PasskeyUse` | identity.PasskeyUse (record) | Available |
+| `PasskeyUser` | identity.PasskeyUser (record; of(id, name)) | Available |
+| `PasskeyUserVerification` | identity.PasskeyUserVerification (enum) | Available |
+| `PasskeyVerification` | identity.PasskeyVerification (sealed: Verified, Failed) | Available |
+| `PasskeyVerifyFailureReason` | identity.PasskeyVerifyFailureReason (enum; value() is the TypeScript string) | Available |
+| `StartPasskeyAuthenticationOptions` | the PasskeyService.startAuthentication arguments (relyingParty[, userId]) | Available |
+| `StartPasskeyRegistrationOptions` | the PasskeyService.startRegistration arguments (relyingParty, user) | Available |
 
 ## `@udibo/oauth2/identity/migration`
 
@@ -589,7 +590,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `findLegacyVerifier` | identity.LegacyPasswords.find(verifiers, phc) | Available |
 | `verifyLegacyPassword` | identity.LegacyPasswords.verify(verifiers, password, phc) | Available |
 | `PhcHash` | identity.PhcHash (salt() and hash() answer copies; toString redacts them) | Available |
-| `parsePhc` | identity.PhcHash.parse(phc) (Optional<PhcHash>) | Available |
+| `parsePhc` | identity.PhcHash.parse(phc) (`Optional<PhcHash>`) | Available |
 | `Pbkdf2VerifierOptions` | the Pbkdf2Verifier(String id) constructor | Available |
 | `pbkdf2Verifier` | new identity.Pbkdf2Verifier() | Available |
 
@@ -617,69 +618,70 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `BackchannelLogoutSubject` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BffCallbackError` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBff` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffBackchannelOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffCookieOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffCsrfOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffPaths` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffResourceServer` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `SessionCookieTooLargeError` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `AuthRequestCookieOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `AuthRequestStorageFactory` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `EncryptedCookieAuthRequestStorage` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `encryptedCookieAuthRequestStorage` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `EncryptedCookieAuthRequestStorageOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `MemoryAuthRequestStorageFactory` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `DEFAULT_PROXY_FORWARD_HEADERS` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `HonoBffProxyOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BackchannelLogoutStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `BoundedSessionStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `DEFAULT_SESSION_MAX_AGE_MS` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `EncryptedCookieSessionStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `EncryptedCookieSessionStoreOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `MemorySessionStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `MemorySessionStoreOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `RefreshLease` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `RefreshLockStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `restoreSessionData` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `SessionData` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `SessionStore` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `sessionStoreMaxAgeMs` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `StoredSessionData` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `storedSessionData` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `supportsBackchannelLogout` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `BackchannelLogoutSubject` | bff.LogoutCriteria (what bff.LogoutTokenVerifier answers) | Available |
+| `BffCallbackError` | bff.BffCallbackError (record; bff.OnCallbackError answers it) | Available |
+| `HonoBff` | bff.Bff (framework-neutral handle* methods over oauth2.http; servlet.BffServlet, servlet.BffProxyServlet and servlet.BffProtectFilter serve it) | Available |
+| `HonoBffBackchannelOptions` | bff.BackchannelLogout (verifier: bff.LogoutTokenVerifier, maxBodyBytes) | Available |
+| `HonoBffCookieOptions` | bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge) | Available |
+| `HonoBffCsrfOptions` | bff.CsrfOptions (DEFAULTS, DISABLED) | Available |
+| `HonoBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage); Bff.builder(client, sessionStore, authRequestStorage) derives the redirect URI; resolveOrigin takes a bff.ResolveOrigin) | Available |
+| `HonoBffPaths` | bff.BffPaths (DEFAULTS and with* methods) | Available |
+| `HonoBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond); servlet.BffProtectFilter applies it in front of routes | Available |
+| `SessionCookieTooLargeError` | bff.SessionCookieTooLargeException | Available |
+| `AuthRequestCookieOptions` | bff.CookieOptions (record: name, path, secure, sameSite, domain) | Available |
+| `AuthRequestStorageFactory` | bff.AuthRequestStorageFactory (forRequest(CookieJar); of(storage), memory()) | Available |
+| `EncryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage (builder(secret)...build()) | Available |
+| `encryptedCookieAuthRequestStorage` | bff.EncryptedCookieAuthRequestStorage.builder(secret) | Available |
+| `EncryptedCookieAuthRequestStorageOptions` | bff.EncryptedCookieAuthRequestStorage.Builder (keyContext, cookie, ttl, maxPending, clock) | Available |
+| `MemoryAuthRequestStorageFactory` | bff.AuthRequestStorageFactory.memory() | Available |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | bff.BffProxy.DEFAULT_FORWARD_HEADERS | Available |
+| `HonoBffProxyOptions` | bff.ProxyOptions (stripPrefix, forwardHeaders, retryOn401, transport, timeout, maxResponseBytes); Bff.proxy(target, options) answers a bff.BffProxy | Available |
+| `BackchannelLogoutStore` | bff.BackchannelLogoutStore (a SessionStore subinterface: destroyByLogout(LogoutCriteria)) | Available |
+| `BoundedSessionStore` | bff.BoundedSessionStore (a SessionStore subinterface: maxAge() Duration) | Available |
+| `DEFAULT_SESSION_MAX_AGE_MS` | bff.SessionStore.DEFAULT_SESSION_MAX_AGE (Duration) | Available |
+| `EncryptedCookieSessionStore` | bff.EncryptedCookieSessionStore (builder(secret)...build()) | Available |
+| `EncryptedCookieSessionStoreOptions` | bff.EncryptedCookieSessionStore.Builder (previousSecret, keyContext, maxAge, clock) | Available |
+| `matchesLogout` | bff.LogoutCriteria.matches(SessionData) | Available |
+| `MemorySessionStore` | bff.MemorySessionStore (create() or builder()) | Available |
+| `MemorySessionStoreOptions` | bff.MemorySessionStore.Builder (refreshLease, refreshLockWait, clock) | Available |
+| `RefreshLease` | bff.RefreshLease | Available |
+| `RefreshLockStore` | bff.RefreshLockStore (a SessionStore subinterface: withRefreshLock(cookieValue, LockedRefresh)) | Available |
+| `restoreSessionData` | The application's deserializer builds a SessionData | Language-specific |
+| `SessionData` | bff.SessionData (record; the refresh token lives in tokens(), a ClientToken) | Available |
+| `SessionStore` | bff.SessionStore | Available |
+| `sessionStoreMaxAgeMs` | bff.SessionStore.maxAgeOf(store) (`Optional<Duration>`) | Available |
+| `StoredSessionData` | A SessionStore persists SessionData with the application's own serializer; core has no object mapper | Language-specific |
+| `storedSessionData` | The application's serializer reads the SessionData record (Secret.expose for each credential) | Language-specific |
+| `supportsBackchannelLogout` | bff.SessionStore.supportsBackchannelLogout(store) | Available |
 
 ## `@udibo/oauth2/hono/bff/testing`
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `CreateTestSessionOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `createTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `CreateAuthenticatedTestSessionOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `createAuthenticatedTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `forceTokenExpiry` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `readTestSession` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `SessionStoreContractOptions` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
-| `runSessionStoreContractTests` | Pending | [#748](https://github.com/udibo/oauth2/issues/748) |
+| `CreateTestSessionOptions` | testing.TestSession (tokens, refreshToken, user, createdAt, updatedAt) with with* methods; DEFAULTS | Available |
+| `createTestSession` | udibo-oauth2-testing: testing.BffTesting.createTestSession(bff, TestSession) answers the Cookie header value | Available |
+| `CreateAuthenticatedTestSessionOptions` | testing.AuthenticatedTestSession (client, user, scope, accessTokenLifetime, claims); the token store is its own argument | Available |
+| `createAuthenticatedTestSession` | testing.BffTesting.createAuthenticatedTestSession(bff, tokenStore, AuthenticatedTestSession) | Available |
+| `forceTokenExpiry` | testing.BffTesting.forceTokenExpiry(bff, cookieHeader[, expiredAt]) | Available |
+| `readTestSession` | testing.BffTesting.readTestSession(bff, cookieHeader) answers @Nullable SessionData | Available |
+| `SessionStoreContractOptions` | SessionStoreContract.newStore(), destroyClearsRead() and newBoundedStore(maxAge); a lease is always passed, so there is no refreshLockNeverExpires | Available |
+| `runSessionStoreContractTests` | udibo-oauth2-testing: implement testing.contract.SessionStoreContract (JUnit test interface) | Available |
 
 ## `@udibo/oauth2/hono/identity`
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `HonoIdentityPaths` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `HonoIdentityCsrfOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `HonoIdentityOptions` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
-| `honoIdentityRoutes` | Pending | [#745](https://github.com/udibo/oauth2/issues/745) |
+| `HonoIdentityPaths` | identity.IdentityPaths (DEFAULTS, under(prefix) and with* methods) | Available |
+| `HonoIdentityCsrfOptions` | IdentityRoutes.Builder.allowedOrigins and withoutCsrf() | Available |
+| `HonoIdentityOptions` | identity.IdentityRoutes.Builder (paths, onAuthenticated, sessionUserId, allowedOrigins, withoutCsrf, maxBodyBytes) | Available |
+| `honoIdentityRoutes` | identity.IdentityRoutes.builder(service)...build() (handle(path, request) over oauth2.http); servlet.IdentityServlet serves it | Available |
 
 ## `@udibo/oauth2/hono/log`
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
 | `redactedRequestTarget` | servlet.RequestLogFilter.redactedRequestTarget(url) | Available |
-| `requestLogger` | servlet.RequestLogFilter (udibo-oauth2-servlet): new RequestLogFilter() logs through System.Logger; new RequestLogFilter(sink) takes a Consumer<String> | Language-specific |
+| `requestLogger` | servlet.RequestLogFilter (udibo-oauth2-servlet): new RequestLogFilter() logs through System.Logger; new RequestLogFilter(sink) takes a `Consumer<String>` | Language-specific |
 
 ## `@udibo/oauth2/express/resource-server`
 
@@ -826,7 +828,7 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `ManualClock` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `ManualClock` | udibo-oauth2-testing: testing.ManualClock (a java.time.Clock; at(Instant), advance(Duration)) | Available |
 | `MemoryAuthorizationCodeService` | udibo-oauth2-testing: testing.MemoryAuthorizationCodeService | Available |
 | `MemoryAuthorizationCodeServiceOptions` | MemoryAuthorizationCodeService.create(Clock, Duration) | Available |
 | `MemoryClientService` | udibo-oauth2-testing: testing.MemoryClientService | Available |
@@ -837,33 +839,33 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `MemoryTokenStoreOptions` | MemoryTokenStore.create(AuthorizationCodeService, Clock), or create(AuthorizationCodeService, DeviceAuthorizationService, Clock) for device codes | Available |
 | `MemoryUserService` | udibo-oauth2-testing: testing.MemoryUserService | Available |
 | `MemoryUserServiceOptions` | MemoryUserService.register(user, username, password) | Available |
-| `MemoryUserShape` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `createMemoryAuthorizationServer` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `CreateMemoryAuthorizationServerOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerClientSeed` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerGrants` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerHarness` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `MemoryAuthorizationServerUserSeed` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `createFakeTenant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantClient` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantGrant` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantLinkedAccount` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantMachinePermission` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantMembership` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantOrganization` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantOrganizationRole` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantSignIn` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantSubject` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantTokenRequest` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `FakeTenantUser` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAlgorithm` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAuthenticateOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAuthenticator` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyAuthenticatorOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyCredential` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
-| `TestPasskeyRegisterOptions` | Pending | [#750](https://github.com/udibo/oauth2/issues/750) |
+| `MemoryUserShape` | any User whose username() is present (MemoryUserService.register takes the username) | Available |
+| `createMemoryAuthorizationServer` | udibo-oauth2-testing: testing.MemoryAuthorizationServer.builder()...build() | Available |
+| `CreateMemoryAuthorizationServerOptions` | MemoryAuthorizationServer.Builder (issuer, clock, endpoint, verificationUri, scopesSupported, realm, grant switches, user, client, tokenPolicy, tokenGenerator) | Available |
+| `MemoryAuthorizationServerClientSeed` | MemoryAuthorizationServer.Builder.client(client, secret, ownerUserId) | Available |
+| `MemoryAuthorizationServerGrants` | MemoryAuthorizationServer.Builder authorizationCode, clientCredentials, refreshToken, password and deviceCode | Available |
+| `MemoryAuthorizationServerHarness` | MemoryAuthorizationServer (server(), services(), transport(), authorize, addUser, addClient) | Available |
+| `MemoryAuthorizationServerUserSeed` | MemoryAuthorizationServer.Builder.user(user, password) | Available |
+| `createFakeTenant` | udibo-oauth2-testing: testing.FakeTenant.builder(issuer).build() | Available |
+| `FakeTenant` | testing.FakeTenant (handle(HttpRequest), transport(), issuer(), seeding methods; issueAccessToken returns Secret) | Available |
+| `FakeTenantClient` | testing.FakeTenantClient (implements Client; builder(id)), with Type FIRST_PARTY/THIRD_PARTY | Available |
+| `FakeTenantGrant` | testing.FakeTenantGrant record (resourceType, resourceId, subject, permissions, role) | Available |
+| `FakeTenantLinkedAccount` | testing.FakeTenantLinkedAccount record | Available |
+| `FakeTenantMachinePermission` | testing.FakeTenantMachinePermission enum (RESOURCE_GRANTS_READ) | Available |
+| `FakeTenantMembership` | testing.FakeTenantMembership record (roles, permissions) | Available |
+| `FakeTenantOptions` | FakeTenant.Builder (issuer, clock) | Available |
+| `FakeTenantOrganization` | testing.FakeTenantOrganization record | Available |
+| `FakeTenantOrganizationRole` | testing.FakeTenantOrganizationRole record (withName, withId, withPermissions) | Available |
+| `FakeTenantSignIn` | testing.FakeTenantSignIn record | Available |
+| `FakeTenantSubject` | testing.FakeTenantSubject record (Type USER/ORGANIZATION; user(id), organization(id)) | Available |
+| `FakeTenantTokenRequest` | testing.FakeTenantTokenRequest record | Available |
+| `FakeTenantUser` | testing.FakeTenantUser (implements User; builder(id, username)) | Available |
+| `TestPasskeyAlgorithm` | identity.PasskeyAlgorithm (RS256 too) | Available |
+| `TestPasskeyAuthenticateOptions` | TestPasskeyAuthenticator.AuthenticateOptions.defaults() and its setters | Available |
+| `TestPasskeyAuthenticator` | udibo-oauth2-testing: testing.TestPasskeyAuthenticator | Available |
+| `TestPasskeyAuthenticatorOptions` | TestPasskeyAuthenticator.builder(origin) with algorithms, userVerified, synced and countSignatures | Available |
+| `TestPasskeyCredential` | TestPasskeyAuthenticator.Credential | Available |
+| `TestPasskeyRegisterOptions` | TestPasskeyAuthenticator.RegisterOptions.defaults() and its setters | Available |
 
 ## `@udibo/oauth2/testing/contract`
 
@@ -908,12 +910,12 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runDeviceAuthorizationServiceContractTests` | udibo-oauth2-testing: implement testing.contract.DeviceAuthorizationServiceContract (JUnit test interface) | Available |
 | `MfaStoreContractOptions` | testing.contract.MfaStoreContract (newStore(), userId(), otherUserId()) | Available |
 | `runMfaStoreContractTests` | implement testing.contract.MfaStoreContract in a JUnit test class | Available |
-| `PasskeyChallengeStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `PasskeyStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runPasskeyChallengeStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runPasskeyStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runTokenFlowStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TokenFlowStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `PasskeyChallengeStoreContractOptions` | testing.contract.PasskeyChallengeStoreContract (newStore(), clock()) | Available |
+| `PasskeyStoreContractOptions` | testing.contract.PasskeyStoreContract (newStore(), userId(), otherUserId(), clock()) | Available |
+| `runPasskeyChallengeStoreContractTests` | implement testing.contract.PasskeyChallengeStoreContract in a JUnit test class | Available |
+| `runPasskeyStoreContractTests` | implement testing.contract.PasskeyStoreContract in a JUnit test class | Available |
+| `runTokenFlowStoreContractTests` | implement testing.contract.TokenFlowStoreContract in a JUnit test class | Available |
+| `TokenFlowStoreContractOptions` | testing.contract.TokenFlowStoreContract (newStore(), subject(), otherSubject(), clock()) | Available |
 | `OtpStoreContractOptions` | testing.contract.OtpStoreContract (newStore(), clock(), oneActiveCode()) | Available |
 | `runOtpStoreContractTests` | implement testing.contract.OtpStoreContract in a JUnit test class | Available |
 | `RateLimitStoreContractOptions` | testing.contract.RateLimitStoreContract (newStore(), clock(), resetAtTolerance()) | Available |
@@ -924,21 +926,21 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `runAuthRequestStorageContractTests` | udibo-oauth2-testing: implement testing.contract.AuthRequestStorageContract (JUnit test interface) | Available |
 | `DiscoveryCacheContractOptions` | DiscoveryCacheContract.newCache() and coalescesLoads() | Available |
 | `runDiscoveryCacheContractTests` | udibo-oauth2-testing: implement testing.contract.DiscoveryCacheContract (JUnit test interface) | Available |
-| `runTenantContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractClient` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractFixture` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractMachineClientOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractMachinePermission` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractProfile` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractSignInOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `TenantContractTokens` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `IdentityUserContractProfile` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `IdentityUserStoreContractFixture` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `IdentityUserStoreContractOptions` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
-| `runIdentityUserStoreContractTests` | Pending | [#737](https://github.com/udibo/oauth2/issues/737) |
+| `runTenantContractTests` | udibo-oauth2-testing: implement testing.contract.TenantContract (JUnit test interface) | Available |
+| `TenantContractClient` | testing.contract.TenantContractClient (record; secret is a Secret) | Available |
+| `TenantContractFixture` | testing.contract.TenantContractFixture (transport() required; deregistersPermissions() gates deregisterPermission) | Available |
+| `TenantContractMachineClientOptions` | testing.contract.TenantContractMachineClientOptions (record) | Available |
+| `TenantContractMachinePermission` | testing.contract.TenantContractMachinePermission (enum) | Available |
+| `TenantContractOptions` | testing.contract.TenantContract (tenantFixture(), one fixture per test; class @DisplayName names the suite) | Available |
+| `TenantContractProfile` | testing.contract.TenantContractProfile (record) | Available |
+| `TenantContractSignInOptions` | testing.contract.TenantContractSignInOptions (NEW_BROWSER, SAME_BROWSER) | Available |
+| `TenantContractTokens` | testing.contract.TenantContractTokens (record of Secrets) | Available |
+| `IdentityUserContractProfile` | testing.contract.IdentityUserContractProfile (record) | Available |
+| `IdentityUserStoreContractFixture` | `testing.contract.IdentityUserStoreFixture<U>` | Available |
+| `IdentityUserStoreContractOptions` | testing.contract.IdentityUserStoreContract (newFixture(), legacyCredentials()) | Available |
+| `runIdentityUserStoreContractTests` | implement testing.contract.IdentityUserStoreContract in a JUnit test class | Available |
 | `IdentitySessionContractState` | testing.contract.SessionServiceFixture.State (enum) | Available |
-| `ListableSessionServiceContractFixture` | testing.contract.SessionServiceFixture<S extends ListableSessionService> | Available |
+| `ListableSessionServiceContractFixture` | `testing.contract.SessionServiceFixture<S extends ListableSessionService>` | Available |
 | `ListableSessionServiceContractOptions` | testing.contract.ListableSessionServiceContract (newFixture(), clock()) | Available |
 | `RevocableSessionServiceContractFixture` | testing.contract.SessionServiceFixture (interface; State enum, dispose()) | Available |
 | `RevocableSessionServiceContractOptions` | testing.contract.RevocableSessionServiceContract (newFixture(), clock()) | Available |
@@ -973,8 +975,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 
 | TypeScript export | Java API | Status |
 | --- | --- | --- |
-| `DEFAULT_MAX_RETURN_TO_LENGTH` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `SafeReturnToOptions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `safeReturnTo` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `LoginContinuationOptions` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
-| `loginContinuation` | Pending | [#731](https://github.com/udibo/oauth2/issues/731) |
+| `DEFAULT_MAX_RETURN_TO_LENGTH` | ReturnTo.DEFAULT_MAX_LENGTH | Available |
+| `SafeReturnToOptions` | ReturnTo.safe(String, String, int) (maxLength is an argument) | Available |
+| `safeReturnTo` | ReturnTo.safe(String), safe(String, String) and safe(String, String, int) | Available |
+| `LoginContinuationOptions` | LoginContinuationOptions (record with DEFAULTS and with* methods) | Available |
+| `loginContinuation` | ReturnTo.loginContinuation(String, LoginContinuationOptions) (an endpoint the URL parser refuses starts a fresh login, as in Rust) | Available |

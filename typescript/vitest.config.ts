@@ -12,10 +12,10 @@ const config: ViteUserConfig = defineConfig({
       include: ["src/**/*.ts", "src/**/*.tsx"],
       exclude: ["**/*.test.ts", "**/*.test.tsx", "**/_test_*", "**/*.e2e.ts"],
       thresholds: {
-        statements: 97.3,
-        branches: 93.9,
-        functions: 97.1,
-        lines: 98.1,
+        statements: 97.5,
+        branches: 94.1,
+        functions: 97.2,
+        lines: 98.3,
       },
     },
     projects: [

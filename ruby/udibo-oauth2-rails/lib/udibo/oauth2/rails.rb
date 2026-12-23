@@ -1,0 +1,130 @@
+# frozen_string_literal: true
+
+require "udibo/oauth2"
+
+module Udibo
+  # OAuth 2.0 and OpenID Connect for Ruby.
+  module OAuth2
+    # Mount OAuth endpoints and protect Action Controller actions.
+    module Rails
+      def self.load_framework
+        yield "rails"
+        yield "action_controller/railtie"
+      rescue LoadError => e
+        raise unless %w[rails action_controller/railtie].include?(e.path)
+
+        raise LoadError, "Install railties and actionpack in the host application to use udibo-oauth2-rails"
+      end
+      private_class_method :load_framework
+      load_framework { |path| require path }
+      require "udibo/http_error/action_controller"
+
+      FILTERS = %i[password secret token authorization cookie assertion code state verifier challenge
+                   credential otp recovery passkey].freeze
+      private_constant :FILTERS
+
+      # Configure log filtering and install the Rails router extension.
+      # @example
+      #   app = Struct.new(:config).new(Struct.new(:filter_parameters).new([]))
+      #   Udibo::OAuth2::Rails.install(app)
+      def self.install(app)
+        app.config.filter_parameters |= FILTERS
+        ::ActionDispatch::Routing::Mapper.include(Routes)
+      end
+
+      # Install the integration before request parameter filters are compiled.
+      class Railtie < ::Rails::Railtie
+        initializer "udibo.oauth2", before: :load_config_initializers do |app|
+          Udibo::OAuth2::Rails.install(app)
+        end
+      end
+
+      # Convert a core handler to a Rails mount with a fixed public origin.
+      class Endpoint < OAuth2::Rack::Endpoint
+        # Supply an authorization server, identity handler or BFF.
+        # @example
+        #   Udibo::OAuth2::Rails::Endpoint.new(->(_) { Udibo::OAuth2::Response.new(status: 204) },
+        #                                    origin: "https://app.example")
+        def initialize(handler, origin:, max_bytes: 65_536, logger: ::Rails.logger)
+          super
+        end
+      end
+
+      # Rails routes DSL. The configured public URLs include the mount prefix.
+      module Routes
+        # Mount an OAuth handler with a unique route name.
+        # @example
+        #   router = ActionDispatch::Routing::RouteSet.new
+        #   router.draw do
+        #     extend Udibo::OAuth2::Rails::Routes
+        #     mount_oauth2(->(_) { Udibo::OAuth2::Response.new(status: 204) }, at: "/",
+        #                  as: :identity, origin: "https://app.example")
+        #   end
+        def mount_oauth2(handler, at:, as:, origin:)
+          endpoint = Endpoint.new(handler, origin: origin)
+          mount(endpoint, at: at, as: as, format: false)
+        end
+      end
+
+      # Protect Rails actions and render raised HTTP errors as Problem Details.
+      module Controller
+        # Register the error renderer and class-level action filter.
+        # @example
+        #   Class.new(ActionController::API) { include Udibo::OAuth2::Rails::Controller }
+        def self.included(controller)
+          controller.include(Udibo::HttpError::ActionController)
+          controller.extend(ClassMethods)
+        end
+
+        # The authenticated token for this action, available after the filter.
+        # @example
+        #   Class.new(ActionController::API) { include Udibo::OAuth2::Rails::Controller }.new.oauth_token
+        attr_reader :oauth_token
+
+        # Action filter declarations.
+        module ClassMethods
+          # Require every named role and permission from trusted application claims.
+          # Pass Rails action selection keywords such as only: or except:.
+          # @example
+          #   reader = Object.new
+          #   def reader.get_token(_) = nil
+          #   api = Udibo::OAuth2::ResourceServer.new(token_reader: reader)
+          #   Class.new(ActionController::API) do
+          #     include Udibo::OAuth2::Rails::Controller
+          #     require_oauth2 api, origin: "https://api.example", scope: "read", only: :show
+          #   end
+          def require_oauth2(server, origin:, scope: nil, roles: [], org_roles: [], permissions: [],
+                             organization: nil, claims: nil, **filters)
+            unless (filters.keys - %i[only except if unless prepend]).empty?
+              raise ArgumentError, "unknown authorization option"
+            end
+
+            accepted = ->(_) { OAuth2::Rack.response(Response.new(status: 204)) }
+            guard = OAuth2::Rack::Protection.new(accepted, server: server, origin: origin, scope: scope,
+                                                           roles: roles, org_roles: org_roles, permissions: permissions,
+                                                           organization: organization, claims: claims)
+            before_action(**filters) do
+              # @type self: Udibo::OAuth2::Rails::Controller
+              check_oauth2(guard)
+            end
+          end
+        end
+
+        private
+
+        def check_oauth2(guard)
+          env = request.env
+          status, fields, body = guard.call(env)
+          if status == 204
+            @oauth_token = env.fetch(OAuth2::Rack::Protection::TOKEN)
+            return
+          end
+
+          self.status = status
+          fields.each { |name, value| response.set_header(name, value) }
+          self.response_body = body
+        end
+      end
+    end
+  end
+end

@@ -12,9 +12,15 @@ service; each has its own guide, listed at the end.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.1", features = ["authorization"] }
-udibo-oauth2-axum = { version = "0.1", features = ["authorization", "identity"] }
-udibo-oauth2-identity = "0.1"
+udibo-oauth2 = { version = "0.7", features = ["authorization", "reqwest"] }
+udibo-oauth2-axum = { version = "0.7", features = ["authorization", "identity"] }
+udibo-oauth2-identity = "0.7"
+axum = "0.8"
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[dev-dependencies]
+udibo-oauth2-testing = { version = "0.7", features = ["identity"] }
 ```
 
 ## How the pieces fit
@@ -446,7 +452,10 @@ honor `prompt=login` and `max_age`.
 
 ## Slow down guessing
 
-Four layers protect sign-in, and each plugs into the builder.
+Four layers protect sign-in, and each plugs into the builder. None is on by
+default: a service built without `rate_limiter` (or `rate_limiters` with
+`sign_in`) and `lockout` puts no limit on password guesses. Configure both
+before sign-in is reachable from the internet.
 
 ```rust
 # fn build<Users>(users: std::sync::Arc<Users>) -> Result<(), Box<dyn std::error::Error>>

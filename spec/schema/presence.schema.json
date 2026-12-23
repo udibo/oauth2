@@ -22,11 +22,12 @@
           "forms": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["typescript", "rust", "go"],
+            "required": ["typescript", "rust", "go", "python"],
             "properties": {
               "typescript": { "type": "string", "minLength": 1 },
               "rust": { "type": "string", "minLength": 1 },
-              "go": { "type": "string", "minLength": 1 }
+              "go": { "type": "string", "minLength": 1 },
+              "python": { "type": "string", "minLength": 1 }
             }
           }
         }

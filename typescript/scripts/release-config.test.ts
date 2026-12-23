@@ -254,6 +254,20 @@ describe("release workflow", () => {
     expect(smoke).toBeLessThan(dryRun);
   });
 
+  it("catches up with main after the smoke test and before computing the version", () => {
+    const smoke = release.steps.findIndex((step) =>
+      step.run?.includes("npm-smoke.ts --release"),
+    );
+    const catchUp = release.steps.findIndex((step) =>
+      step.run?.includes("git merge --ff-only origin/main"),
+    );
+    const dryRun = release.steps.findIndex((step) =>
+      step.run?.includes("semantic-release --dry-run"),
+    );
+    expect(catchUp).toBeGreaterThan(smoke);
+    expect(catchUp).toBeLessThan(dryRun);
+  });
+
   it("prints the computed version before the step that publishes it", () => {
     const dryRun = release.steps.findIndex((step) =>
       step.run?.includes("semantic-release --dry-run"),
@@ -363,7 +377,7 @@ describe("every workflow", () => {
   const dir = join(root, "..", ".github", "workflows");
   const files = readdirSync(dir).filter((name) => /\.ya?ml$/.test(name));
 
-  it("runs no job but the TypeScript, Go, Rust and Python release jobs in an environment", () => {
+  it("runs no job but the release jobs and the API reference deployment in an environment", () => {
     const environments: string[] = [];
     for (const file of files) {
       const { jobs } = parse(readFileSync(join(dir, file), "utf8")) as Workflow;
@@ -373,12 +387,40 @@ describe("every workflow", () => {
       }
     }
     expect(environments.sort()).toEqual([
+      "api-reference.yml: deploy → github-pages",
       "ci-cd.yml: release → release",
+      "csharp-release.yml: publish → nuget",
+      "csharp-release.yml: version → release",
       "go.yml: release → release",
+      "java-release.yml: publish → maven-central",
+      "java-release.yml: version → release",
+      "php-release.yml: release → php-release",
+      "php-release.yml: version → release",
       "python-release.yml: publish → pypi",
+      "python-release.yml: version → release",
+      "ruby-release.yml: release → rubygems",
+      "ruby-release.yml: version → release",
       "rust-release.yml: release → crates-io",
       "rust-release.yml: version → release",
     ]);
+  });
+
+  it("restricts RubyGems OIDC to owner-enabled successful main builds", () => {
+    const ruby = parse(
+      read("../.github/workflows/ruby-release.yml"),
+    ) as Workflow;
+    const job = ruby.jobs.release!;
+    expect(job.permissions?.["id-token"]).toBe("write");
+    expect(job.if).toBe(
+      "vars.RUBY_RELEASE_ENABLED == 'true' && github.event.workflow_run.conclusion == 'success' && contains(fromJSON('[\"push\",\"workflow_dispatch\"]'), github.event.workflow_run.event) && github.event.workflow_run.head_repository.full_name == github.repository && needs.version.outputs.tag != ''",
+    );
+    expect(ruby.on).toEqual({
+      workflow_run: {
+        workflows: ["Ruby CI"],
+        types: ["completed"],
+        branches: ["main"],
+      },
+    });
   });
 
   it("pins each action to a full commit SHA", () => {

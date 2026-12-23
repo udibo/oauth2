@@ -1,0 +1,30 @@
+{
+  "metadata": [
+    {
+      "src": [
+        {
+          "files": [
+            "src/Udibo.OAuth2/Udibo.OAuth2.csproj",
+            "src/Udibo.OAuth2.AspNetCore/Udibo.OAuth2.AspNetCore.csproj",
+            "src/Udibo.OAuth2.Identity/Udibo.OAuth2.Identity.csproj",
+            "src/Udibo.OAuth2.Testing/Udibo.OAuth2.Testing.csproj"
+          ]
+        }
+      ],
+      "properties": { "Configuration": "Release", "TargetFramework": "net10.0" },
+      "dest": "artifacts/api"
+    }
+  ],
+  "build": {
+    "content": [
+      { "src": "reference", "files": ["index.md"] },
+      { "src": "artifacts/api", "files": ["**/*.yml"] }
+    ],
+    "output": "artifacts/reference",
+    "template": ["default", "modern"],
+    "globalMetadata": {
+      "_appTitle": "Udibo.OAuth2 for .NET",
+      "_enableSearch": true
+    }
+  }
+}

@@ -33,10 +33,15 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Final, cast
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, HTTPException
-from fastapi import Request as FastAPIRequest
-from fastapi.responses import Response as FastAPIResponse
-from starlette.requests import ClientDisconnect
+try:
+    from fastapi import FastAPI, HTTPException
+    from fastapi import Request as FastAPIRequest
+    from fastapi.responses import Response as FastAPIResponse
+    from starlette.requests import ClientDisconnect
+except ImportError as _error:  # pragma: no cover - the test environment has the extra
+    raise ImportError(
+        "udibo.oauth2.fastapi needs FastAPI: install udibo-oauth2[fastapi]"
+    ) from _error
 
 from udibo.oauth2.asgi import MalformedRequestError, request_from_asgi
 from udibo.oauth2.authorization import RequireConditions

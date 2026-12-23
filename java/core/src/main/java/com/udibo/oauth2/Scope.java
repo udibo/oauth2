@@ -21,11 +21,7 @@ import org.jspecify.annotations.Nullable;
  * <p>The empty scope and an absent scope are different values: a field with no scope is {@code
  * null}, and {@link #EMPTY} is a scope with no tokens.
  *
- * {@snippet :
- * Scope granted = Scope.parse("read write");
- * boolean canRead = granted.contains("read"); // true
- * Scope narrowed = granted.intersection(Scope.parse("read admin")); // "read"
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="scope"}
  */
 public final class Scope implements Iterable<String> {
   /** The scope with no tokens. */

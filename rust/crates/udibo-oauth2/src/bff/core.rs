@@ -369,7 +369,8 @@ impl BffBuilder {
     ///
     /// # Errors
     ///
-    /// A [`BffConfigError`] for a missing spawn, a DPoP client, a cookie no
+    /// A [`BffConfigError`] for a missing spawn, a DPoP client, a client
+    /// that cannot verify ID tokens, a cookie no
     /// browser accepts, paths outside the base, a session cookie shorter
     /// than the session, a zero or over-400-day duration, a store whose
     /// maximum age is zero, back-channel logout over a stateless store, or
@@ -378,6 +379,9 @@ impl BffBuilder {
         let spawn = self.spawn.ok_or(BffConfigError::MissingSpawn)?;
         if self.client.uses_dpop() {
             return Err(BffConfigError::DpopClient);
+        }
+        if !self.client.verifies_id_tokens() {
+            return Err(BffConfigError::UnverifiedIdTokens);
         }
         let paths = resolve_paths(self.paths, self.backchannel.is_some())?;
         let mut cookie =
@@ -1036,10 +1040,14 @@ impl Bff {
         }
         let mut user = None;
         let mut sid = None;
+        let mut sub = None;
+        let mut iss = None;
         if let Some(token) = &id_token
             && let Ok(claims) = inner.client.decode_id_token(token)
         {
             sid = claims.get("sid").and_then(Value::as_str).map(str::to_owned);
+            sub = claims.get("sub").and_then(Value::as_str).map(str::to_owned);
+            iss = claims.get("iss").and_then(Value::as_str).map(str::to_owned);
             user = Some(claims);
         }
         if let Some(resolve) = &inner.resolve_user {
@@ -1053,6 +1061,8 @@ impl Bff {
         data.refresh_token = exchanged.refresh_token.clone();
         data.user = user;
         data.sid = sid;
+        data.sub = sub;
+        data.iss = iss;
         let inbound = jar
             .get(&inner.cookie_name)
             .filter(|value| !value.is_empty());
@@ -1290,13 +1300,15 @@ impl Bff {
         let Some(logout_token) = logout_token else {
             return Ok(bad("missing logout_token"));
         };
-        let subject = options
-            .verifier
-            .verify_logout_token(&logout_token)
-            .await
-            .ok()
-            .flatten()
-            .filter(|subject| subject.sub.is_some() || subject.sid.is_some());
+        let subject = match &options.verifier {
+            Some(verifier) => verifier
+                .verify_logout_token(&logout_token)
+                .await
+                .ok()
+                .flatten(),
+            None => inner.client.verify_logout_token(&logout_token).await.ok(),
+        }
+        .filter(|subject| subject.sub.is_some() || subject.sid.is_some());
         let Some(subject) = subject else {
             return Ok(bad("invalid logout_token"));
         };
@@ -1306,6 +1318,16 @@ impl Bff {
                 &json!({ "error": "not_supported" }),
             )));
         };
+        if let Some(replay) = &options.replay_store {
+            match logout_token_replay_key(&logout_token) {
+                Some((key, expires_at)) => {
+                    if !replay.spend(&key, expires_at).await? {
+                        return Ok(bad("logout_token already used"));
+                    }
+                }
+                None => return Ok(bad("invalid logout_token")),
+            }
+        }
         store
             .destroy_by_logout(&LogoutCriteria {
                 sub: subject.sub,
@@ -1605,11 +1627,42 @@ fn refreshed_since(seen: &SessionData, current: &SessionData) -> bool {
         || current.tokens.access_token.expose_secret() != seen.tokens.access_token.expose_secret()
 }
 
-fn refresh_options(origin: Option<String>) -> RefreshExchangeOptions {
-    match origin {
-        Some(origin) => RefreshExchangeOptions::new().with_origin(origin),
-        None => RefreshExchangeOptions::new(),
+fn assert_same_id_token_principal(
+    inner: &Inner,
+    data: &SessionData,
+    id_token: &str,
+) -> Result<(), OAuth2Error> {
+    let Some(sub) = data
+        .sub
+        .as_deref()
+        .or_else(|| data.user.as_ref()?.get("sub")?.as_str())
+    else {
+        return Ok(());
+    };
+    let claims = inner.client.decode_id_token(id_token)?;
+    let names =
+        |key: &str, expected: &str| claims.get(key).and_then(Value::as_str) == Some(expected);
+    if !names("sub", sub) || data.iss.as_deref().is_some_and(|iss| !names("iss", iss)) {
+        return Err(OAuth2Error::new(
+            ErrorCode::Server,
+            "the refreshed id_token names another issuer or subject than the session's",
+        ));
     }
+    Ok(())
+}
+
+fn refresh_options(
+    origin: Option<String>,
+    id_token: Option<&crate::secret::SecretString>,
+) -> RefreshExchangeOptions {
+    let mut options = RefreshExchangeOptions::new();
+    if let Some(origin) = origin {
+        options = options.with_origin(origin);
+    }
+    if let Some(id_token) = id_token {
+        options = options.with_id_token(id_token.clone());
+    }
+    options
 }
 
 async fn exchange_refresh(
@@ -1625,9 +1678,17 @@ async fn exchange_refresh(
     let attempt: Result<RefreshOutcome, OAuth2Error> = async {
         let result = inner
             .client
-            .exchange_refresh_token(refresh_token.expose_secret(), &refresh_options(origin))
+            .exchange_refresh_token(
+                refresh_token.expose_secret(),
+                &refresh_options(origin, data.tokens.id_token.as_ref()),
+            )
             .await?;
         let mut tokens = result.tokens;
+        if data.tokens.id_token.is_none()
+            && let Some(refreshed_id_token) = &tokens.id_token
+        {
+            assert_same_id_token_principal(inner, &data, refreshed_id_token.expose_secret())?;
+        }
         if tokens.id_token.is_none() {
             tokens.id_token = data.tokens.id_token.clone();
         }
@@ -1635,6 +1696,18 @@ async fn exchange_refresh(
         refreshed.refresh_token = result.refresh_token.or_else(|| Some(refresh_token.clone()));
         refreshed.user = data.user.clone();
         refreshed.sid = data.sid.clone();
+        let held = data
+            .tokens
+            .id_token
+            .as_ref()
+            .filter(|_| data.sub.is_none() || data.iss.is_none())
+            .and_then(|token| inner.client.decode_id_token(token.expose_secret()).ok());
+        let held_claim = |key: &str| {
+            held.as_ref()
+                .and_then(|claims| claims.get(key)?.as_str().map(str::to_owned))
+        };
+        refreshed.sub = data.sub.clone().or_else(|| held_claim("sub"));
+        refreshed.iss = data.iss.clone().or_else(|| held_claim("iss"));
         refreshed.updated_at = inner.clock.now();
         let next = match &lease {
             Some(lease) => lease.update(refreshed.clone()).await?,
@@ -2274,4 +2347,20 @@ fn temporarily_unavailable() -> Response {
 #[allow(dead_code, reason = "kept for the session probe body")]
 fn object(map: Map<String, Value>) -> Value {
     Value::Object(map)
+}
+
+/// The replay key (`logout-token:<jti>`) and expiry (`exp`) of a verified
+/// logout token, or `None` when it has no non-empty `jti` or finite `exp`.
+fn logout_token_replay_key(token: &str) -> Option<(String, std::time::SystemTime)> {
+    let payload = token.split('.').nth(1)?;
+    let bytes = crate::crypto::base64url_decode(payload).ok()?;
+    let claims: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let jti = claims.get("jti")?.as_str().filter(|jti| !jti.is_empty())?;
+    let exp = claims.get("exp")?.as_f64().filter(|exp| exp.is_finite())?;
+    let expires_at = if exp <= 0.0 {
+        std::time::UNIX_EPOCH
+    } else {
+        std::time::UNIX_EPOCH.checked_add(std::time::Duration::try_from_secs_f64(exp).ok()?)?
+    };
+    Some((format!("logout-token:{jti}"), expires_at))
 }

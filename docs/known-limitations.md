@@ -293,8 +293,8 @@ this behaviour for every language (`spec/identity.yaml`,
   indicators on the device authorization and password grants. A bound refresh
   token presented to a refresh grant without `resourceIndicators` is refused
   before rotation. See
-  [resource-bound machine tokens](../typescript/docs/guides/become-an-oauth-provider.md#restrict-machine-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
-  and [resource-bound user tokens](../typescript/docs/guides/become-an-oauth-provider.md#bind-user-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  [resource-bound machine tokens](../typescript/docs/guides/host-an-authorization-server.md#restrict-machine-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  and [resource-bound user tokens](../typescript/docs/guides/host-an-authorization-server.md#bind-user-tokens-to-one-resource) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
   for policy, store and audience requirements.
 
 - **DPoP (RFC 9449) proofs are ES256 only.** With the `dpop` option the token endpoint binds tokens to a valid
@@ -302,13 +302,14 @@ this behaviour for every language (`spec/identity.yaml`,
   from that key, and refuses clients registered with `dpopBoundAccessTokens`
   any token without a proof. A resource server with the `dpop` option accepts
   bound tokens only under the `DPoP` scheme with a matching proof; without
-  the option, a bound token is accepted as a bearer token. `DirectClient`
+  the option, a bound token sent as a bearer token is refused unless the
+  resource server opts in to accepting it. `DirectClient`
   with the `dpop` option keeps a generated key in memory only, so a public
   client that persists its refresh token must persist the key too, and
   `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
   is not supported. `MemoryDpopReplayStore` is per process, so a deployment
   with several instances needs a shared `DpopReplayStore`. See
-  [bind tokens to a client key](../typescript/docs/guides/become-an-oauth-provider.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  [bind tokens to a client key](../typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
   and [accept DPoP-bound tokens](../typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](../rust/docs/guides/protect-an-api.md)).
 
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
@@ -329,7 +330,7 @@ this behaviour for every language (`spec/identity.yaml`,
   absolute URI, as the other grants' resource indicators do; logical audience
   names are unsupported. A token reader refuses a token whose `act` claim is
   malformed or nests more than eight actors. See
-  [exchange tokens for a downstream API](../typescript/docs/guides/become-an-oauth-provider.md#exchange-tokens-for-a-downstream-api) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
+  [exchange tokens for a downstream API](../typescript/docs/guides/host-an-authorization-server.md#exchange-tokens-for-a-downstream-api) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
 
 - **`state` is required at the authorize endpoint.** RFC 6749 §4.1.1 lists
   `state` as RECOMMENDED; this server rejects authorize requests without it
@@ -469,10 +470,15 @@ should not be enabled for new deployments.
   `nbf` half is reader-only — nothing re-checks `nbf` — so a slow-clock issuer
   is tolerated only by the reader.
 - **`IntrospectionTokenReader` calls the authorization server on every
-  request.** It takes `fetchTimeoutMs` (default 5000, matching
-  `JwksTokenReader`), so an endpoint that accepts connections and then stops
-  answering fails at the deadline rather than hanging — but there is still **no
-  response caching**, so every authenticated request costs a round trip. The
+  request unless you opt in to caching.** It takes `fetchTimeoutMs` (default
+  5000, matching `JwksTokenReader`), so an endpoint that accepts connections and
+  then stops answering fails at the deadline rather than hanging. By default
+  every authenticated request costs a round trip. In TypeScript, `cacheTtlMs`
+  (at most 300000, five minutes) reuses an active answer for that long, never
+  past the token's `exp`; for that window a revoked token, or one whose user
+  lost a permission, role, organization or second factor, still
+  authenticates. The cache holds up to `cacheMaxEntries` answers, each kept as
+  JSON text of at most `maxResponseBytes`. The
   `fetch` injection seam remains the escape hatch for mTLS, retries, or a
   different bound; note that an injected `fetch` which ignores `AbortSignal`
   also ignores `fetchTimeoutMs`. Transport failures and timeouts both map to
@@ -578,14 +584,14 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   the access-token, UserInfo and introspection claims stay opt-in through the
   claims hooks. The package does not infer assurance or methods. Omit unknown
   evidence; legacy and userless tokens do not gain it automatically. See
-  [Preserve the authentication event](../typescript/docs/guides/become-an-oauth-provider.md#preserve-the-authentication-event) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
+  [Preserve the authentication event](../typescript/docs/guides/host-an-authorization-server.md#preserve-the-authentication-event) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
   for store, hook, and BFF integration.
 - The server enforces `prompt=none`, `prompt=login`, `prompt=consent` and
   `max_age`, but it cannot show a login page: `authenticateUser` performs the
   re-authentication and reports it with `reauthenticated: true`. Other `prompt`
   values, such as `select_account`, are refused unless listed in
   `promptValuesSupported`, and then the application alone honors them. See
-  [Honor `prompt`, `max_age` and `acr_values`](../typescript/docs/guides/become-an-oauth-provider.md#honor-prompt-max_age-and-acr_values) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
+  [Honor `prompt`, `max_age` and `acr_values`](../typescript/docs/guides/host-an-authorization-server.md#honor-prompt-max_age-and-acr_values) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
 - As a relying party, `HonoBff` checks the ID token's `auth_time` only for a
   `max_age` pinned in `extraParams`, with 60 seconds of clock-skew allowance.
   It does not check a token response without an ID token, unless
@@ -616,7 +622,17 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   may remain outstanding.
 - Uniform response bodies do not by themselves make request timing uniform.
   Account lookup, persistence, and email delivery can still expose differences.
-  Throttle requests and avoid synchronously waiting for network mail delivery.
+  Enumeration-sensitive refusals and mail requests wait out the failed-sign-in
+  floor, but work that exceeds it remains visible. Set the floor above the
+  slowest account-store and synchronous event-hook path, throttle requests, and
+  avoid synchronously waiting for network mail delivery.
+- The built-in PBKDF2 verifier checks a credential at its stored work factor,
+  then performs a second derivation sized so credentials at or below the current
+  policy consume its cost plus one iteration across two derivations. Unknown
+  identifiers consume that same budget and derivation count. Custom password
+  hashers should preserve this invariant when they accept credentials minted
+  under older work factors; the failed-sign-in floor alone cannot hide work that
+  finishes above it.
 
 - The built-in fixed-window rate limiter is deliberately feature-frozen; it is a
   floor, not a product. Two seams sit under it and they do different jobs:
@@ -747,16 +763,21 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   `onCallbackError`, and a refresh in `attachToken`, `protect` or `proxy`
   clears the session cookie and lets the error reach your app's error handler.
   A session with ES256-signed ID and access tokens and a few cached claims
-  seals to about 2 KB; large cached claims from `resolveUser` add to that. Tokens
-  signed with ML-DSA do not fit: one ML-DSA-44 ID token is about 3.7 KB before
-  encryption, and a session with ML-DSA-44 ID and access tokens seals to about
-  10 KB. The session is not split across several cookies, since that would add
-  those bytes to every request and pass the 8 KB request-header limit common
-  proxies apply. Use a stateful `SessionStore`, whose cookie holds only a
-  session id, for any client whose tokens are signed with ML-DSA. An
-  authorization server that moves to ML-DSA mid-session fails each
-  encrypted-cookie session's next refresh the same way, so switch the store
-  before the signing algorithm.
+  seals to about 2 KB; large cached claims from `resolveUser` add to that. The
+  store keeps the ID token while the sealed value stays within 3,800
+  characters; a larger one, such as an ML-DSA-44 ID token of about 3.8 KB, is
+  left out and the session keeps its claims, so it still fits. Such a session
+  signs out without `id_token_hint`, and a refreshed ID token is checked
+  against the `iss` and `sub` the session kept. An access token signed with
+  ML-DSA does not fit: a session with one seals to about 6 KB or more. The
+  session is not split across several cookies, since that would add those
+  bytes to every request and pass the 8 KB request-header limit common
+  proxies apply. Give a client on this store opaque access tokens, or use a
+  stateful `SessionStore`, whose cookie holds only a session id, for any client
+  whose access tokens are signed with ML-DSA. An authorization server that
+  moves its access tokens to ML-DSA mid-session fails each encrypted-cookie
+  session's next refresh the same way, so switch the store before the signing
+  algorithm.
 - **A new sign-in replaces only the sessions the BFF can see from that
   browser.** In `sessionMode: "own"`, the callback destroys the session cookie
   it receives, the session the browser presented at `/auth/login`, and the
@@ -844,7 +865,7 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   and any instance. That needs a token service whose `rotate` stamps
   `rotatedAt` and whose `getRevokedRefreshToken` and `revokeFamily` find the
   family, as `MemoryTokenStore` does; see
-  [revocation](../typescript/docs/guides/become-an-oauth-provider.md#revocation-and-introspection) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
+  [revocation](../typescript/docs/guides/host-an-authorization-server.md#revocation-and-introspection) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md)).
   Another authorization server may revoke only the token it was given, and
   then the successor stays live until it expires.
 - **With `EncryptedCookieSessionStore`, a refresh's own response can put a
@@ -916,10 +937,10 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   the command, the library path is Web-standard apart from `node:crypto`
   (`timingSafeEqual`) in `/identity` and `/identity/migration`, and one feature
   check: the default `fetch` uses `Deno.createHttpClient` when it exists, as the
-  next item describes. The testing helpers (`/testing`, `/testing/contract`,
-  `/hono/bff/testing`, `/react/testing`) register suites through Vitest. The
-  full matrix is in [the README](../typescript/README.md#runtime-support); the support
-  boundary is in [the stability policy](../typescript/docs/stability.md#runtime-support).
+  next item describes. Install Vitest to run the suites in `/testing/contract`
+  and `/hono/bff/testing`. The `/testing` and `/react/testing` fixtures work
+  without it. See [the runtime matrix](../typescript/README.md#runtime-support)
+  and [the stability policy](../typescript/docs/stability.md#runtime-support).
 - **npm 10, the npm Node 22 bundles, can crash installing next to an older
   Vitest.** When a project pins `vitest` to a release older than Vitest's newest
   one, npm before 11.6.0 fails any install in that project with
@@ -931,8 +952,8 @@ fetch redirects. A trusted provider configuration is part of that boundary.
   ([npm/cli#8448](https://github.com/npm/cli/pull/8448)) and no npm 10 release
   does. Run `npm install -g npm@11` on Node 22, or move `vitest` to its newest
   release. `--legacy-peer-deps` is not a fix: it avoids the crash by skipping
-  peer installation for the whole project. This package needs Vitest only for
-  its testing helpers.
+  peer installation for the whole project. Only the two test suites above
+  require Vitest.
 - **On Deno, a request that misses the package's own deadline moves later
   requests off the pooled connection.** Deno's global `fetch` sends every
   request to an origin over one pooled HTTP/2 connection, and aborting a request

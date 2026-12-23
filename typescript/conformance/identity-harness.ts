@@ -51,6 +51,33 @@ import {
   PasswordNotCheckedError,
   pbkdf2Verifier,
 } from "../src/identity/migration.ts";
+import {
+  ExternalAuthError,
+  ExternalAuthFlow,
+  type ExternalProvider,
+  oauth2Provider,
+  type OAuth2ProfileMapping,
+  oidcProvider,
+  restoreExternalAuthTransient,
+  storedExternalAuthTransient,
+  discordProvider,
+  githubProvider,
+  appleProvider,
+  googleProvider,
+} from "../src/identity/external/mod.ts";
+import {
+  MemoryPasskeyChallengeStore,
+  MemoryPasskeyStore,
+  type Passkey,
+  type PasskeyAlgorithm,
+  type PasskeyAuthenticationResponse,
+  type PasskeyChallengeStore,
+  type PasskeyRegistrationResponse,
+  type PasskeyRelyingParty,
+  PasskeyService,
+  type PasskeyServiceOptions,
+  type PasskeyStore,
+} from "../src/identity/passkeys/mod.ts";
 import { ManualClock } from "../src/testing/clock.ts";
 
 const START_MS = 1_000_000_000_000;
@@ -115,7 +142,47 @@ interface Configuration {
   mail?: {
     codes?: { digits?: number; ttl_ms?: number; max_attempts?: number };
   };
+  external?: External;
+  passkeys?: Passkeys;
   faults?: Record<string, Fault>;
+}
+
+/** One relying party and the passkey service's settings. */
+interface Passkeys {
+  rp_id: string;
+  rp_name: string;
+  origins: string[];
+  top_origins?: string[];
+  related_origins?: string[];
+  user_verification?: "preferred" | "required";
+  max_passkeys_per_user?: number;
+  challenge_ttl_ms?: number;
+  algorithms?: string[];
+  rate_limit?: Limit;
+  log_only?: boolean;
+}
+
+/** One external provider and client, reached only through fake upstreams. */
+interface External {
+  provider: string;
+  issuer?: string;
+  client_id: string;
+  client_secret?: string;
+  scopes?: string[];
+  max_transient_age_ms?: number;
+  authorization_endpoint?: string;
+  token_endpoint?: string;
+  userinfo_endpoint?: string | null;
+  require_iss?: boolean;
+  uses_pkce?: boolean;
+  scope_separator?: string;
+  authorization_params?: Record<string, string>;
+  azp?: "conditional" | "ignore";
+  team_id?: string;
+  key_id?: string;
+  private_key?: string;
+  /** Each faked `https` host and the plain-HTTP fake upstream standing in for it. */
+  upstream: Record<string, string>;
 }
 
 const CONFIG_KEYS: Record<string, readonly string[]> = {
@@ -130,7 +197,43 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "legacy",
     "mfa",
     "mail",
+    "external",
+    "passkeys",
     "faults",
+  ],
+  passkeys: [
+    "rp_id",
+    "rp_name",
+    "origins",
+    "top_origins",
+    "related_origins",
+    "user_verification",
+    "max_passkeys_per_user",
+    "challenge_ttl_ms",
+    "algorithms",
+    "rate_limit",
+    "log_only",
+  ],
+  "passkeys.rate_limit": ["limit", "window_ms"],
+  external: [
+    "provider",
+    "issuer",
+    "client_id",
+    "client_secret",
+    "scopes",
+    "max_transient_age_ms",
+    "authorization_endpoint",
+    "token_endpoint",
+    "userinfo_endpoint",
+    "require_iss",
+    "uses_pkce",
+    "scope_separator",
+    "authorization_params",
+    "azp",
+    "team_id",
+    "key_id",
+    "private_key",
+    "upstream",
   ],
   mail: ["codes"],
   "mail.codes": ["digits", "ttl_ms", "max_attempts"],
@@ -179,6 +282,8 @@ interface Answer {
   events?: Record<string, unknown>[];
   outbox?: Record<string, unknown>[];
   before_answers?: Answer[];
+  unmapped?: string[];
+  redirects_followed?: string[];
   now_ms?: number;
 }
 
@@ -207,6 +312,9 @@ function eventJson(event: IdentityEvent): Record<string, unknown> {
 }
 
 function errorJson(error: unknown): Record<string, unknown> {
+  if (error instanceof ExternalAuthError) {
+    return { code: error.code, message: error.message };
+  }
   if (!(error instanceof IdentityError)) return { code: "unexpected" };
   return {
     code: error.code,
@@ -229,6 +337,13 @@ class State {
   readonly tokenStore = new MemoryTokenFlowStore();
   readonly otpStore = new MemoryOtpStore();
   readonly mfa: MfaService;
+  readonly transients = new Map<string, string>();
+  readonly passkeyStore = new MemoryPasskeyStore();
+  readonly passkeys?: PasskeyService;
+  readonly relyingParty?: PasskeyRelyingParty;
+  readonly external?: ExternalAuthFlow;
+  /** What the library threw building the configured provider; every external op answers it. */
+  readonly externalRefusal?: ExternalAuthError;
 
   readonly harness: Harness;
 
@@ -354,6 +469,175 @@ class State {
         : {}),
     };
     this.mfa = new MfaService(mfaOptions);
+    if (config.passkeys) {
+      const pk = config.passkeys;
+      this.relyingParty = {
+        id: pk.rp_id,
+        name: pk.rp_name,
+        origins: pk.origins,
+        ...(pk.top_origins === undefined ? {} : { topOrigins: pk.top_origins }),
+        ...(pk.related_origins === undefined
+          ? {}
+          : { relatedOrigins: pk.related_origins }),
+      };
+      const passkeyOptions: PasskeyServiceOptions = {
+        store: this.#passkeyStore(),
+        challenges: this.#challengeStore(
+          new MemoryPasskeyChallengeStore({ clock }),
+        ),
+        clock,
+        onEvent: (event) => harness.emit(eventJson(event)),
+        ...(pk.user_verification === undefined
+          ? {}
+          : { userVerification: pk.user_verification }),
+        ...(pk.max_passkeys_per_user === undefined
+          ? {}
+          : { maxPasskeysPerUser: pk.max_passkeys_per_user }),
+        ...(pk.challenge_ttl_ms === undefined
+          ? {}
+          : { challengeTtlMs: pk.challenge_ttl_ms }),
+        ...(pk.algorithms === undefined
+          ? {}
+          : { algorithms: pk.algorithms as PasskeyAlgorithm[] }),
+        ...(pk.rate_limit ? { rateLimiter: limiter(pk.rate_limit) } : {}),
+        ...(pk.log_only ? { protectionMode: "log-only" as const } : {}),
+      };
+      this.passkeys = new PasskeyService(passkeyOptions);
+    }
+    if (config.external) {
+      try {
+        this.external = this.#external(config.external);
+      } catch (error) {
+        if (!(error instanceof ExternalAuthError)) throw error;
+        this.externalRefusal = error;
+      }
+    }
+  }
+
+  /** The `external` setting: one provider and client whose every request goes to a fake upstream. */
+  #external(config: External): ExternalAuthFlow {
+    const clock = this.harness.clock;
+    const fetch = this.harness.transport(config.upstream ?? {});
+    const common = {
+      clientId: config.client_id,
+      ...(config.client_secret === undefined
+        ? {}
+        : { clientSecret: config.client_secret }),
+      ...(config.scopes === undefined ? {} : { scopes: config.scopes }),
+      fetch,
+      clock,
+    };
+    let provider: ExternalProvider;
+    switch (config.provider) {
+      case "oidc":
+        if (typeof config.issuer !== "string")
+          throw new Error("external.issuer goes with provider: oidc");
+        provider = oidcProvider({ ...common, issuer: config.issuer });
+        break;
+      case "oauth2":
+        if (
+          typeof config.authorization_endpoint !== "string" ||
+          typeof config.token_endpoint !== "string"
+        )
+          throw new Error(
+            "provider: oauth2 needs authorization_endpoint and token_endpoint",
+          );
+        provider = oauth2Provider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+          id: "oauth2",
+          displayName: "Example",
+          authorizationEndpoint: config.authorization_endpoint,
+          tokenEndpoint: config.token_endpoint,
+          ...(config.userinfo_endpoint == null
+            ? {}
+            : { userInfoEndpoint: config.userinfo_endpoint }),
+          defaultScopes: ["profile", "email"],
+          mapProfile: ({ profile }) => harnessProfile(profile),
+          ...(config.issuer === undefined ? {} : { issuer: config.issuer }),
+          ...(config.require_iss === undefined
+            ? {}
+            : {
+                authorizationResponseIssParameterSupported: config.require_iss,
+              }),
+          ...(config.uses_pkce === undefined
+            ? {}
+            : { usesPkce: config.uses_pkce }),
+          ...(config.scope_separator === undefined
+            ? {}
+            : { scopeSeparator: config.scope_separator }),
+          ...(config.authorization_params === undefined
+            ? {}
+            : { authorizationParams: config.authorization_params }),
+        });
+        break;
+      case "google":
+        provider = googleProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+          ...(config.azp === undefined ? {} : { azp: config.azp }),
+        });
+        break;
+      case "apple":
+        if (
+          typeof config.team_id !== "string" ||
+          typeof config.key_id !== "string" ||
+          typeof config.private_key !== "string"
+        )
+          throw new Error(
+            "provider: apple needs team_id, key_id and private_key",
+          );
+        provider = appleProvider({
+          clientId: config.client_id,
+          teamId: config.team_id,
+          keyId: config.key_id,
+          privateKey: config.private_key,
+          ...(config.scopes === undefined ? {} : { scopes: config.scopes }),
+          fetch,
+          clock,
+        });
+        break;
+      case "github":
+        provider = githubProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+        });
+        break;
+      case "discord":
+        provider = discordProvider({
+          ...common,
+          clientSecret: config.client_secret ?? "",
+        });
+        break;
+      default:
+        throw new Error(`external.provider ${config.provider} is not served`);
+    }
+    return new ExternalAuthFlow({
+      provider,
+      clock,
+      ...(config.max_transient_age_ms === undefined
+        ? {}
+        : { maxTransientAgeMs: config.max_transient_age_ms }),
+    });
+  }
+
+  externalFlow(): ExternalAuthFlow {
+    if (this.externalRefusal) throw this.externalRefusal;
+    if (!this.external) throw new BadArgs("configure external first");
+    return this.external;
+  }
+
+  /** Keeps a stored transient under a fresh handle. */
+  keep(stored: string): string {
+    const handle = `transient-${this.transients.size + 1}`;
+    this.transients.set(handle, stored);
+    return handle;
+  }
+
+  stored(handle: string): string {
+    const stored = this.transients.get(handle);
+    if (stored === undefined) throw new BadArgs(`no transient ${handle}`);
+    return stored;
   }
 
   /** The `resolver` setting: a resolver whose answer the scenario picks. */
@@ -430,6 +714,60 @@ class State {
         inner.clear(user)
       ),
     };
+  }
+
+  #passkeyStore(): PasskeyStore {
+    const inner = this.passkeyStore;
+    const hit = this.harness.hit.bind(this.harness);
+    return {
+      listPasskeys: async (userId, rpId) => (
+        await hit("passkey_store.list"),
+        inner.listPasskeys(userId, rpId)
+      ),
+      findPasskey: async (credentialId) => (
+        await hit("passkey_store.find"),
+        inner.findPasskey(credentialId)
+      ),
+      addPasskey: async (passkey, limit) => (
+        await hit("passkey_store.add"),
+        inner.addPasskey(passkey, limit)
+      ),
+      recordUse: async (credentialId, use) => (
+        await hit("passkey_store.record_use"),
+        inner.recordUse(credentialId, use)
+      ),
+      renamePasskey: async (userId, credentialId, name) => (
+        await hit("passkey_store.rename"),
+        inner.renamePasskey(userId, credentialId, name)
+      ),
+      removePasskey: async (userId, credentialId) => (
+        await hit("passkey_store.remove"),
+        inner.removePasskey(userId, credentialId)
+      ),
+    };
+  }
+
+  #challengeStore(inner: PasskeyChallengeStore): PasskeyChallengeStore {
+    const hit = this.harness.hit.bind(this.harness);
+    return {
+      put: async (ceremonyId, challenge) => (
+        await hit("challenge_store.put"),
+        inner.put(ceremonyId, challenge)
+      ),
+      take: async (ceremonyId) => (
+        await hit("challenge_store.take"),
+        inner.take(ceremonyId)
+      ),
+    };
+  }
+
+  passkeyService(): {
+    service: PasskeyService;
+    relyingParty: PasskeyRelyingParty;
+  } {
+    if (!this.passkeys || !this.relyingParty)
+      throw new BadArgs("configure passkeys first");
+    return { service: this.passkeys, relyingParty: this.relyingParty };
   }
 
   #otpStore(): OtpStore {
@@ -807,7 +1145,39 @@ const OP_ARGS: Record<string, string[]> = {
   consume_sign_in_link: ["token", "nonce", "require_binding"],
   request_sign_in_code: ["email"],
   verify_sign_in_code: ["email", "code"],
+  "external.start": ["redirect_uri", "scopes", "prompt"],
+  "external.finish": ["params", "transient"],
+  "external.alter_transient": ["transient", "set"],
+  "passkeys.start_registration": ["user_id", "name", "display_name"],
+  "passkeys.finish_registration": [
+    "ceremony_id",
+    "user_id",
+    "response",
+    "name",
+  ],
+  "passkeys.start_authentication": ["user_id"],
+  "passkeys.finish_authentication": ["ceremony_id", "response", "user_id"],
+  "passkeys.list": ["user_id"],
+  "passkeys.rename": ["user_id", "credential_id", "name"],
+  "passkeys.remove": ["user_id", "credential_id"],
 };
+
+/** A passkey as scenarios read it: canonical names, times in epoch milliseconds, no public key. */
+function passkeyJson(passkey: Passkey): Record<string, unknown> {
+  return {
+    credential_id: passkey.credentialId,
+    user_id: passkey.userId,
+    rp_id: passkey.rpId,
+    sign_count: passkey.signCount,
+    transports: passkey.transports,
+    aaguid: passkey.aaguid,
+    multi_device: passkey.multiDevice,
+    backed_up: passkey.backedUp,
+    name: passkey.name,
+    created_at_ms: passkey.createdAt.getTime(),
+    last_used_at_ms: passkey.lastUsedAt?.getTime() ?? null,
+  };
+}
 
 /** Names a missing or extra argument, so a scenario mistake is a 400, never an answer. */
 function argProblem(op: string, args: unknown): string | undefined {
@@ -841,7 +1211,166 @@ const nullableString = (value: unknown): string | null => {
   return s(value);
 };
 
+/** An authorization URL as scenarios read it: origin, path, and the query with repeated names as lists. */
+function splitUrl(raw: string): Record<string, unknown> {
+  const url = new URL(raw);
+  const query: Record<string, string | string[]> = {};
+  for (const [key, value] of url.searchParams) {
+    const current = query[key];
+    query[key] =
+      current === undefined
+        ? value
+        : [...(Array.isArray(current) ? current : [current]), value];
+  }
+  return { origin: url.origin, path: url.pathname, query };
+}
+
+/** Callback parameters from a map whose list values repeat the name, in order. */
+function callbackParams(value: unknown): URLSearchParams {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw new BadArgs("params must map names to strings or lists of strings");
+  const params = new URLSearchParams();
+  for (const [key, inner] of Object.entries(value)) {
+    for (const item of Array.isArray(inner) ? inner : [inner])
+      params.append(key, s(item));
+  }
+  return params;
+}
+
 const OPS: Record<string, Op> = {
+  "passkeys.start_registration": async (
+    state,
+    { user_id, name, display_name },
+  ) => {
+    const { service, relyingParty } = state.passkeyService();
+    const { ceremonyId, options } = await service.startRegistration({
+      relyingParty,
+      user: {
+        id: s(user_id),
+        name: s(name),
+        ...(display_name === null ? {} : { displayName: s(display_name) }),
+      },
+    });
+    return { ceremony_id: ceremonyId, options };
+  },
+  "passkeys.finish_registration": async (
+    state,
+    { ceremony_id, user_id, response, name },
+  ) => {
+    const { service, relyingParty } = state.passkeyService();
+    const result = await service.finishRegistration({
+      relyingParty,
+      ceremonyId: s(ceremony_id),
+      userId: s(user_id),
+      response: response as PasskeyRegistrationResponse,
+      ...(name === null ? {} : { name: s(name) }),
+    });
+    return result.registered
+      ? {
+          status: "registered",
+          passkey: passkeyJson(result.passkey),
+          user_verified: result.userVerified,
+        }
+      : { status: "refused", reason: result.reason };
+  },
+  "passkeys.start_authentication": async (state, { user_id }) => {
+    const { service, relyingParty } = state.passkeyService();
+    const { ceremonyId, options } = await service.startAuthentication({
+      relyingParty,
+      ...(user_id === null ? {} : { userId: s(user_id) }),
+    });
+    return { ceremony_id: ceremonyId, options };
+  },
+  "passkeys.finish_authentication": async (
+    state,
+    { ceremony_id, response, user_id },
+  ) => {
+    const { service, relyingParty } = state.passkeyService();
+    const result = await service.finishAuthentication({
+      relyingParty,
+      ceremonyId: s(ceremony_id),
+      response: response as PasskeyAuthenticationResponse,
+      ...(user_id === null ? {} : { userId: s(user_id) }),
+    });
+    return result.valid
+      ? {
+          status: "verified",
+          user_id: result.userId,
+          passkey: passkeyJson(result.passkey),
+          user_verified: result.userVerified,
+        }
+      : { status: "refused", reason: result.reason };
+  },
+  "passkeys.list": async (state, { user_id }) => {
+    const { service, relyingParty } = state.passkeyService();
+    const passkeys = await service.listPasskeys(s(user_id), relyingParty.id);
+    return { passkeys: passkeys.map(passkeyJson) };
+  },
+  "passkeys.rename": async (state, { user_id, credential_id, name }) => {
+    const { service } = state.passkeyService();
+    return {
+      renamed: await service.renamePasskey(
+        s(user_id),
+        s(credential_id),
+        s(name),
+      ),
+    };
+  },
+  "passkeys.remove": async (state, { user_id, credential_id }) => {
+    const { service } = state.passkeyService();
+    return {
+      removed: await service.removePasskey(s(user_id), s(credential_id)),
+    };
+  },
+  "external.start": async (state, { redirect_uri, scopes, prompt }) => {
+    const { url, transient } = await state.externalFlow().start({
+      redirectUri: s(redirect_uri),
+      ...(scopes === null
+        ? {}
+        : {
+            scopes: Array.isArray(scopes) ? scopes.map(s) : [s(scopes)],
+          }),
+      ...(prompt === null ? {} : { prompt: s(prompt) }),
+    });
+    return {
+      url: splitUrl(url),
+      transient: state.keep(
+        JSON.stringify(storedExternalAuthTransient(transient)),
+      ),
+    };
+  },
+  "external.finish": async (state, { params, transient }) => {
+    const flow = state.externalFlow();
+    const restored = restoreExternalAuthTransient(
+      JSON.parse(state.stored(s(transient))),
+    );
+    const profile = await flow.finish({
+      params: callbackParams(params),
+      transient: restored,
+    });
+    return {
+      provider: profile.provider,
+      subject: profile.subject,
+      email: profile.email ?? null,
+      email_verified: profile.emailVerified,
+      name: profile.name ?? null,
+      given_name: profile.givenName ?? null,
+      family_name: profile.familyName ?? null,
+      picture: profile.picture ?? null,
+      raw: profile.raw,
+    };
+  },
+  "external.alter_transient": async (state, { transient, set }) => {
+    if (typeof set !== "object" || set === null || Array.isArray(set))
+      throw new BadArgs("set must map stored-form fields to values");
+    const stored = JSON.parse(state.stored(s(transient))) as Record<
+      string,
+      unknown
+    >;
+    return {
+      transient: state.keep(JSON.stringify({ ...stored, ...set })),
+    };
+  },
   request_password_reset: async (state, { email }) => {
     await state.service.requestPasswordReset(s(email));
     return {};
@@ -1103,6 +1632,11 @@ const FAULT_POINTS = [
     "disable",
     "get",
   ].map((point) => `mfa_store.${point}`),
+  ...["list", "find", "add", "record_use", "rename", "remove"].map(
+    (point) => `passkey_store.${point}`,
+  ),
+  "challenge_store.put",
+  "challenge_store.take",
 ];
 
 const FAULT_KEYS = [
@@ -1179,6 +1713,58 @@ class Harness {
   befores?: Answer[];
   /** Set when the harness itself failed mid-call; the call answers 500. */
   broken?: string;
+  /** Requests the transport refused because no fake upstream stands in for their host. */
+  unmapped: string[] = [];
+  /** Requests the library sent without refusing redirects (`redirect` other than "error" or "manual"). */
+  redirectsFollowed: string[] = [];
+
+  /**
+   * A `fetch` that sends each `https://<host>` request to the fake upstream
+   * mapped for that host, with the original host in `x-forwarded-host`. It
+   * rewrites scheme and authority only: it never follows a redirect, retries,
+   * or adds a timeout or size limit of its own. Any other URL is recorded and
+   * refused, and the runner fails the scenario. A request whose redirect mode
+   * would follow a redirect is recorded too, and also fails the scenario, so
+   * a scenario that answers with a redirect shows what the library itself
+   * would do rather than what this transport does.
+   */
+  transport(upstream: Record<string, string>): typeof fetch {
+    return async (input, init) => {
+      const request = input instanceof Request ? input : undefined;
+      const original = new URL(request ? request.url : String(input));
+      const target =
+        original.protocol === "https:" ? upstream[original.host] : undefined;
+      if (target === undefined) {
+        this.unmapped.push(original.href);
+        throw new TypeError(
+          `no fake upstream stands in for ${original.origin}`,
+        );
+      }
+      const mode = init?.redirect ?? request?.redirect ?? "follow";
+      if (mode !== "error" && mode !== "manual") {
+        this.redirectsFollowed.push(original.href);
+      }
+      const headers = new Headers(request?.headers);
+      new Headers(init?.headers).forEach((value, key) =>
+        headers.set(key, value),
+      );
+      headers.set("x-forwarded-host", original.host);
+      const body =
+        init?.body ?? (request ? await request.arrayBuffer() : undefined);
+      return await globalThis.fetch(
+        new URL(`${original.pathname}${original.search}`, target),
+        {
+          method: init?.method ?? request?.method ?? "GET",
+          headers,
+          ...(body === undefined || body === null ? {} : { body }),
+          ...((init?.signal ?? request?.signal)
+            ? { signal: (init?.signal ?? request?.signal)! }
+            : {}),
+          redirect: mode === "error" ? "error" : "manual",
+        },
+      );
+    };
+  }
 
   setFaults(faults: Record<string, Fault>): void {
     this.faults = faults;
@@ -1285,6 +1871,14 @@ class Harness {
         this.befores = previous.befores;
         this.waited = previous.waited;
       }
+    }
+    if (this.unmapped.length) {
+      answer.unmapped = this.unmapped;
+      this.unmapped = [];
+    }
+    if (this.redirectsFollowed.length) {
+      answer.redirects_followed = this.redirectsFollowed;
+      this.redirectsFollowed = [];
     }
     if (record) {
       answer.events = events;
@@ -1483,4 +2077,40 @@ if (import.meta.main) {
   }
   for (const signal of ["SIGTERM", "SIGINT"] as const)
     process.on(signal, () => process.exit(0));
+}
+
+/**
+ * The fixed profile mapping `conformance/HARNESS.md` gives provider: oauth2:
+ * `id` (a string, or an integer as its decimal text) is the subject, and the
+ * string members and a boolean `email_verified` pass through by name.
+ */
+function harnessProfile(
+  profile: Record<string, unknown>,
+): OAuth2ProfileMapping {
+  const text = (name: string): string | undefined => {
+    const value = profile[name];
+    return typeof value === "string" ? value : undefined;
+  };
+  const id = profile.id;
+  const subject =
+    typeof id === "string"
+      ? id
+      : typeof id === "number" && Number.isSafeInteger(id)
+        ? String(id)
+        : "";
+  const mapping: OAuth2ProfileMapping = { subject };
+  const email = text("email");
+  if (email !== undefined) mapping.email = email;
+  if (typeof profile.email_verified === "boolean") {
+    mapping.emailVerified = profile.email_verified;
+  }
+  const name = text("name");
+  if (name !== undefined) mapping.name = name;
+  const given = text("given_name");
+  if (given !== undefined) mapping.givenName = given;
+  const family = text("family_name");
+  if (family !== undefined) mapping.familyName = family;
+  const picture = text("picture");
+  if (picture !== undefined) mapping.picture = picture;
+  return mapping;
 }

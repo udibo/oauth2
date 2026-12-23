@@ -12,10 +12,7 @@ import org.jspecify.annotations.Nullable;
  * {@link AuthorizationServer#builder(AuthorizationServerContext)}; one that serves several resolves
  * a context per request.
  *
- * {@snippet :
- * AuthorizationServerContext<MyServices> context =
- *     AuthorizationServerContext.builder(services).issuer("https://auth.example.com").build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.AuthorizationServerSnippets" region="context"}
  *
  * @param services the services for this request: the server's own and its grants'
  * @param issuer the issuer identifier URL, or {@code null}; the metadata endpoint needs one, and

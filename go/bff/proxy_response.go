@@ -61,6 +61,11 @@ func proxyLocation(request, base *url.URL, prefix, value string) string {
 		suffix = "/"
 	}
 	local := prefix + suffix
+	if strings.HasPrefix(local, "//") {
+		// A browser reads "//host" as another site: keep the upstream's own
+		// URL rather than turn it into an open redirect.
+		return resolved.String()
+	}
 	if resolved.ForceQuery || resolved.RawQuery != "" {
 		local += "?" + resolved.RawQuery
 	}

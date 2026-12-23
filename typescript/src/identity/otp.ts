@@ -18,6 +18,7 @@
  * @module
  */
 
+import { enforces, positiveInteger, positiveMs } from "./_options.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 import { sha256Hash } from "../server/utils/hash.ts";
 import { timingSafeEqualString } from "../utils/crypto.ts";
@@ -54,6 +55,11 @@ export interface OtpRecord {
   email: string;
   /** What the code authorizes (e.g. `"signin"`). */
   purpose: string;
+  /**
+   * Account id the code was issued for, when account-bound. Persist it: a
+   * code verifies only for the same subject it was issued with.
+   */
+  subject?: string;
   /** Hash of the raw code (opaque to the store; the service computes it). */
   codeHash: string;
   /** Expiry, epoch ms. */
@@ -93,7 +99,9 @@ export interface OtpStore {
    * `UPDATE … SET attempts = attempts + 1 RETURNING attempts`), never a
    * read-then-write: {@link EmailOtpService.verify} gates the guess budget on
    * the returned value, so a non-atomic implementation lets concurrent
-   * verifies bypass `maxAttempts`.
+   * verifies bypass `maxAttempts`. An unknown id must take this same atomic
+   * persistence path, not an in-process pre-check: verification uses one to
+   * equalize missing-record and live-record failures.
    */
   recordAttempt(id: string): Promise<number>;
   /**
@@ -161,6 +169,8 @@ export interface RequestOtpOptions {
   email: string;
   /** What the code authorizes (e.g. `"signin"`); free string. */
   purpose: string;
+  /** Immutable account id to bind this code to, when account-bound. */
+  subject?: string;
   /**
    * Receives the raw code for delivery — the only place it ever exists. Send
    * it via your transport; it is not stored or recoverable. `codeId` identifies
@@ -191,6 +201,8 @@ export interface VerifyOtpOptions {
   email: string;
   /** The purpose the code was issued for. */
   purpose: string;
+  /** Immutable account id that must match the issuance-time subject. */
+  subject?: string;
   /** The submitted code; whitespace is tolerated. */
   code: string;
 }
@@ -232,6 +244,10 @@ function hashOtpCode(
 const DEFAULT_DIGITS = 6;
 const DEFAULT_TTL_MS = 10 * 60 * 1000;
 const DEFAULT_MAX_ATTEMPTS = 5;
+const MAX_DIGITS = 64;
+// Service-issued ids are UUIDv4 values, so the nil UUID is reserved for the
+// unknown-record attempt that keeps verification persistence work uniform.
+const DUMMY_ATTEMPT_ID = "00000000-0000-0000-0000-000000000000";
 
 /**
  * Issues and verifies short-lived numeric one-time codes over an app-owned
@@ -260,14 +276,31 @@ export class EmailOtpService {
   readonly #enforce: boolean;
   readonly #clock: Clock;
 
-  /** Wires the app-owned store and applies the digit/TTL/attempt defaults. */
+  /**
+   * Wires the app-owned store and applies the digit/TTL/attempt defaults.
+   *
+   * @throws {TypeError} When `digits` is not an integer from 1 to 64,
+   * `maxAttempts` is not a positive integer, `ttlMs` is not a positive number
+   * of milliseconds, or `protectionMode` is neither `"enforce"` nor
+   * `"log-only"`.
+   */
   constructor(options: EmailOtpServiceOptions) {
     this.#store = options.store;
-    this.#digits = options.digits ?? DEFAULT_DIGITS;
-    this.#ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
-    this.#maxAttempts = options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+    this.#digits = positiveInteger(
+      "EmailOtpService digits",
+      options.digits ?? DEFAULT_DIGITS,
+      MAX_DIGITS,
+    );
+    this.#ttlMs = positiveMs(
+      "EmailOtpService ttlMs",
+      options.ttlMs ?? DEFAULT_TTL_MS,
+    );
+    this.#maxAttempts = positiveInteger(
+      "EmailOtpService maxAttempts",
+      options.maxAttempts ?? DEFAULT_MAX_ATTEMPTS,
+    );
     this.#rateLimiter = options.rateLimiter;
-    this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
+    this.#enforce = enforces(options.protectionMode, "EmailOtpService");
     this.#clock = options.clock ?? systemClock;
   }
 
@@ -302,6 +335,7 @@ export class EmailOtpService {
       id,
       email,
       purpose,
+      subject: options.subject,
       codeHash: await hashOtpCode(email, purpose, code),
       expiresAt,
       attempts: 0,
@@ -337,16 +371,15 @@ export class EmailOtpService {
   /**
    * Check a submitted code against the active record for `(email, purpose)`.
    * The submitted code is hashed and a constant-time compare runs even when no
-   * active record exists. Timing is not fully uniform, though: an expired
-   * record returns before any attempt is recorded, and a live record adds the
-   * `recordAttempt` store write the no-record path skips. The attempt is
-   * reserved atomically — via the store's `recordAttempt` return
-   * value — **before** the compare, so concurrent verifies of one live code
-   * can't each test a guess against a stale pre-increment count: at most
-   * `maxAttempts` guesses ever reach the comparison. Spending the budget
-   * invalidates the code (`locked`); success consumes it (single-use) and,
-   * through {@link OtpStore.consume}, retires any older code for the pair that
-   * overlapping requests left active.
+   * active record exists. That path records an attempt against a reserved,
+   * unknown id so it performs the same persistence operation as a live wrong
+   * code without spending any real code's budget. The live attempt is reserved
+   * atomically — via the store's `recordAttempt` return value — **before** the
+   * compare, so concurrent verifies of one live code can't each test a guess
+   * against a stale pre-increment count: at most `maxAttempts` guesses ever
+   * reach the comparison. Spending the budget invalidates the code (`locked`);
+   * success consumes it (single-use) and, through {@link OtpStore.consume},
+   * retires any older code for the pair that overlapping requests left active.
    */
   async verify(options: VerifyOtpOptions): Promise<VerifyOtpResult> {
     const { purpose } = options;
@@ -354,7 +387,8 @@ export class EmailOtpService {
     const code = options.code.replaceAll(/\s+/g, "");
     const submittedHash = await hashOtpCode(email, purpose, code);
     const record = await this.#store.findActive(email, purpose);
-    if (!record) {
+    if (!record || record.subject !== options.subject) {
+      await this.#store.recordAttempt(DUMMY_ATTEMPT_ID);
       timingSafeEqualString(submittedHash, submittedHash);
       return { status: "invalid" };
     }

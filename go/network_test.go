@@ -92,3 +92,16 @@ func TestNumericHostsAreDialedAsTheAddressTheyName(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatwgIPv4EmptyAndBareHexParts(t *testing.T) {
+	for host, want := range map[string]string{"0x": "0.0.0.0", "1.0x": "1.0.0.0", "0x.0x.0x.0x": "0.0.0.0"} {
+		if got, ok, err := whatwgIPv4(host); !ok || err != nil || got != netip.MustParseAddr(want) {
+			t.Error(host, got, ok, err)
+		}
+	}
+	for _, host := range []string{"1..2", "1.2.3.4.5", "."} {
+		if _, ok, err := whatwgIPv4(host); ok && err == nil {
+			t.Error("accepted", host)
+		}
+	}
+}

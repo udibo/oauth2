@@ -25,11 +25,7 @@ import org.jspecify.annotations.Nullable;
  * was saved without {@code expose()} fails when it is read back. An empty string is allowed; {@link
  * #isEmpty()} reports it, and each credential check refuses it there.
  *
- * {@snippet :
- * Secret token = Secret.of("2YotnFZFEjr1zCsicMWpAA");
- * String printed = "token=" + token; // "token=[REDACTED]"
- * String value = token.expose(); // "2YotnFZFEjr1zCsicMWpAA"
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="secret"}
  */
 public final class Secret {
   /** What a secret prints as. */

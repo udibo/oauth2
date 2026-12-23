@@ -91,7 +91,10 @@ cap a header at 8 KB. So:
   custom claims with ML-DSA-87 can reach the budget; `checkClientTokenSizes`
   tells you before a user does.
 - **Sessions:** a BFF session in an `EncryptedCookieSessionStore` holds
-  its tokens in the cookie and does not fit ML-DSA tokens. Use a stateful
+  its tokens in the cookie. When an ML-DSA ID token would not fit, the store
+  keeps its claims instead of the token, so ML-DSA-44 ID tokens work; the
+  session then signs out without `id_token_hint`. An ML-DSA access token does
+  not fit: give such a client opaque access tokens, or use a stateful
   `SessionStore`, whose cookie holds only a session id.
 
 ML-DSA-87 is the level CNSA 2.0 requires, if that applies to you. The default
@@ -121,6 +124,26 @@ udibo-oauth2 oidc keygen --alg ML-DSA-44
 }
 ```
 
+The PHP example uses a fresh ES256 key for a rehearsal. In production load
+the existing key and stop the rollout if the linked OpenSSL lacks ML-DSA.
+
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Crypto\SigningKey;
+use Udibo\OAuth2\Server\SigningKeys;
+use Udibo\OAuth2\SigningAlgorithm;
+
+// Generate once during provisioning and persist the private keys securely.
+$existing = SigningKey::generate(SigningAlgorithm::ES256);
+if (PHP_VERSION_ID >= 80400 && OPENSSL_VERSION_NUMBER >= 0x30500000) {
+    $next = SigningKey::generate(SigningAlgorithm::MlDsa44);
+    $keys = new SigningKeys([$existing, $next]);
+    assert(count($keys->publicKeys()) === 2);
+}
+```
+
 Nothing changes for clients yet: ES256 stays the default. The JWKS now
 publishes both public keys, and discovery lists both algorithms in
 `id_token_signing_alg_values_supported`.
@@ -129,7 +152,7 @@ publishes both public keys, and discovery lists both algorithms in
 
 Set the client's `idTokenSignedResponseAlg`, `accessTokenSignedResponseAlg`, or
 both, to `"ML-DSA-44"` (see
-[Choose each client's access token algorithm and format](../typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
+[Choose each client's access token algorithm and format](../typescript/docs/guides/host-an-authorization-server.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
 Tokens issued after the change use ML-DSA; tokens issued before keep verifying
 against the ES256 key, which is still published.
 
@@ -137,9 +160,11 @@ Call `checkClientTokenSizes` when you save the setting. It throws when the
 provider has no current key for the algorithm or a token would exceed its
 budget, so those mistakes fail when you make them, not when a user signs in.
 It does not know where the client keeps its session: a BFF client on an
-`EncryptedCookieSessionStore` passes the check with ML-DSA-44 and then fails at
-sign-in, because its session cookie would be too large. Move such a client to a
-stateful `SessionStore` before you switch it.
+`EncryptedCookieSessionStore` passes the check with ML-DSA access tokens and
+then fails at sign-in, because its session cookie would be too large. Give such
+a client opaque access tokens, or move it to a stateful `SessionStore`, before
+you switch it. Its ID tokens can move to ML-DSA-44 once its sign-in client
+verifies them (see [Which verifiers handle ML-DSA](#which-verifiers-handle-ml-dsa)).
 
 Start with a client you control whose verifier you know handles ML-DSA (see
 [Which verifiers handle ML-DSA](#which-verifiers-handle-ml-dsa)). A client that
@@ -153,7 +178,7 @@ access tokens of every client without its own setting. Clients that set
 `"ES256"` explicitly keep ES256. Before you deploy the reordered key set:
 
 - Check that every client without its own setting can verify ML-DSA, and that
-  none of them keeps its session in a cookie (see step 2).
+  none of them keeps JWT access tokens in a session cookie (see step 2).
 - Run `checkClientTokenSizes` for every client against the reordered key set,
   passing the server's `maxIdTokenBytes` if you have raised it. An ML-DSA-65
   or ML-DSA-87 default fails it for every client that receives ID tokens and
@@ -213,7 +238,7 @@ switch a client to opaque tokens:
   client's tokens to a resource with a `ResourcePolicy` and have
   each API check the introspected `aud`. Without one of these, a token meant
   for one API is accepted by another (see
-  [Choose each client's access token algorithm and format](../typescript/docs/guides/become-an-oauth-provider.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
+  [Choose each client's access token algorithm and format](../typescript/docs/guides/host-an-authorization-server.md#choose-each-clients-access-token-algorithm-and-format) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))).
 - **Claims.** Introspection returns only protocol fields such as `sub`,
   `scope` and `client_id` by default. If your APIs read claims that the
   generator's `userClaims` puts in JWTs, such as roles, return the same claims
@@ -233,7 +258,38 @@ switch a client to opaque tokens:
 JWTs suit APIs that need low latency or must keep working when the
 authorization server is unreachable. Opaque tokens suit APIs that need prompt
 revocation, small tokens, or independence from the signing algorithm. With
-`CombinedTokenReader` on your APIs, you can change your mind per client.
+`CombinedTokenReader` on your APIs, you can change your mind per client. In
+TypeScript, `IntrospectionTokenReader`'s opt-in `cacheTtlMs` trades some of
+that prompt revocation for fewer introspection calls: an API reuses an active
+answer for up to five minutes.
+
+In C#:
+
+```csharp
+var previous = SigningKey.Generate(SigningAlgorithm.RS256);
+var current = SigningKey.Generate(SigningAlgorithm.ES256);
+var signing = new SigningKeys([current], [previous]);
+if (signing.PublicKeys.Length != 2) throw new InvalidOperationException();
+```
+
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+# Rehearse rotation with disposable keys. Publish only the public members.
+previous = Udibo::OAuth2::SigningKey.generate(algorithm: "RS256")
+current = Udibo::OAuth2::SigningKey.generate(algorithm: "ES256")
+jwks = { "keys" => [current, previous].map(&:public_jwk) }
+raise unless jwks.fetch("keys").map { |key| key.fetch("kid") }.uniq.size == 2
+```
+
+In C# the current and previous keys share a publication snapshot. The previous
+key remains available for verification.
+
+For production, load persistent keys from protected storage. Verify that
+all consumers support the new algorithm before changing the issuer default.
+Ruby signing with ML-DSA requires support from the OpenSSL provider.
 
 ## Which verifiers handle ML-DSA
 
@@ -241,9 +297,11 @@ Checked on 4 December 2026:
 
 - **This package.** `JwksTokenReader` and `CombinedTokenReader` verify ML-DSA
   JWTs on Node.js 24.7 or later in TypeScript, and with either crypto backend
-  in Rust. `DirectClient` and the BFF read the ID token
-  they receive from their own token endpoint without verifying its signature,
-  so they accept ID tokens signed with any algorithm.
+  in Rust. The TypeScript `DirectClient`, and the BFFs built on it, verify
+  ML-DSA ID tokens when `idTokenAlgorithms` names the level, on Node.js 24.7 or
+  later; so does the Go `DirectClient` (`IDTokenAlgorithms`) on Go 1.27 or
+  later. The Rust, Java, Python and Ruby clients verify ES256 and RS256 ID tokens
+  only.
 - **[jose](https://github.com/panva/jose) for JavaScript.** Version 6.2.19
   verifies this package's ML-DSA tokens against its JWKS, and this package
   verifies tokens jose signs; this package's tests check both directions. It

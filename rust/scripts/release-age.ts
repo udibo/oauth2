@@ -90,13 +90,19 @@ export async function findTooNew(
   fetchIndex: (path: string) => Promise<string>,
 ): Promise<TooNew[]> {
   const exempt = new Set(exemptions.map((e) => `${e.name}@${e.version}`));
-  const checked = await Promise.all(
-    crates
-      .filter(
-        (crate) => !UDIBO_CRATES.has(crate.name) && !exempt.has(`${crate.name}@${crate.version}`),
-      )
-      .map(async (crate) => ({ ...crate, published: await publishTime(crate, fetchIndex) })),
+  const pending = crates.filter(
+    (crate) => !UDIBO_CRATES.has(crate.name) && !exempt.has(`${crate.name}@${crate.version}`),
   );
+  // A few connections at a time: hundreds opened at once time out on CI.
+  const checked: (LockedCrate & { published: Date | undefined })[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < pending.length) {
+      const crate = pending[next++]!;
+      checked.push({ ...crate, published: await publishTime(crate, fetchIndex) });
+    }
+  };
+  await Promise.all(Array.from({ length: FETCH_CONCURRENCY }, worker));
   return checked.filter(
     (crate): crate is TooNew =>
       crate.published !== undefined &&
@@ -104,10 +110,31 @@ export async function findTooNew(
   );
 }
 
+const FETCH_CONCURRENCY = 8;
+const FETCH_ATTEMPTS = 3;
+
+/** Retries `attempt` when it fails to connect (a `TypeError` from fetch), not when the index answers. */
+export async function withRetries<T>(
+  attempt: () => Promise<T>,
+  attempts: number = FETCH_ATTEMPTS,
+  delayMs: number = 1000,
+): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await attempt();
+    } catch (error) {
+      if (!(error instanceof TypeError) || i >= attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delayMs * i));
+    }
+  }
+}
+
 async function fetchCratesIoIndex(path: string): Promise<string> {
-  const response = await fetch(`https://index.crates.io/${path}`, {
-    headers: { "user-agent": "udibo-oauth2-release-age-check" },
-  });
+  const response = await withRetries(() =>
+    fetch(`https://index.crates.io/${path}`, {
+      headers: { "user-agent": "udibo-oauth2-release-age-check" },
+    }),
+  );
   if (!response.ok) {
     throw new Error(`index.crates.io/${path} answered ${response.status}`);
   }

@@ -1,0 +1,158 @@
+# Changelog
+
+All notable changes to `udibo-oauth2` are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+On 2026-12-19 the testing guide added an example of two APIs checking
+JWT audiences, a shared scope and the calling application.
+
+On 2026-12-18 the Python quickstart gained a sign-in example that runs
+in one file. The Django and FastAPI guides now test a browser callback
+and an API permission check.
+On 2026-12-20 the sign-in guide linked the backend callback example
+to application registration for developers using Udibo.
+
+On 2026-12-19 the Django guide started checking the advertised token
+URL and a second browser's session. The FastAPI guide now tests an
+OpenID Connect callback. The browser example reads the session
+without signing out.
+
+On 2026-12-18 the Python guides added a two-provider sign-in exercise,
+a UserInfo check and a React callback routing checklist.
+On 2026-12-20 the adoption guide linked two checks for token endpoint
+routing during an authorization server migration.
+
+On 2026-12-20 the FastAPI guide added an in-memory HTTP test of the
+MCP resource metadata, token audience, scope and permission.
+
+On 2026-12-19 the social sign-in guide clarified how the server signs
+the client secret for Sign in with Apple and when to save a user's name.
+On 2026-12-20 the Django guide added an in-process test of the
+issuer's authorization endpoint and registered callback.
+
+On 2026-12-20 the export map fixed two broken links by formatting the
+Python server classes as code.
+
+On 2026-12-18 the PyPI metadata in the source tree gained links to the
+Python guides and quickstart and classifiers for FastAPI, Django and Flask.
+These fields apply to builds after 0.3.0.
+On 2026-12-20 the social sign-in guide added separate offline checks
+for Google, GitHub and a custom OpenID Connect provider.
+
+On 2026-12-19 the hosting and adoption guides linked the storage
+Protocols to their Python imports and grant requirements.
+
+On 2026-12-19 the provider adoption guide added account mapping and
+session checks for applications that change OpenID Connect issuers.
+On 2026-12-20 the Udibo guide clarified what to check when switching
+issuers and how to set the callback URL.
+
+On 2026-12-20 the quickstart distinguished its in-memory test
+transport from a deployed client and added issuer compatibility checks.
+
+On 2026-12-18 the guides added runnable checks for a Django REST Framework
+view, a FastAPI route with a scope requirement and a Flask API after
+token revocation. Django REST Framework is a development dependency.
+On 2026-12-20 the Flask guide added a JWT access token check with
+separate issuers, two API audiences and a required scope.
+
+On 2026-12-19 the hosting guide linked to an in-memory check for the
+token endpoint advertised by discovery.
+
+On 2026-12-18 the testing guide added an in-process worker example
+using Requests. Requests is a development dependency. The FastAPI
+guide now checks how the token endpoint handles a JSON body and a
+form with the same client credentials and scope.
+On 2026-12-20 the Requests guide distinguished a worker API call from a
+UserInfo request after a person signs in.
+
+On 2026-12-19 five examples in the quickstart and guides updated
+their install commands to use 0.4.0.
+
+## [0.4.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.4.0) (2026-12-19)
+
+### Features
+
+- accept related passkey origins and *.localhost callbacks (#1547) (be46d39f)
+
+## [0.3.4](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.3.4) (2026-12-18)
+
+### Bug fixes
+
+- spend the same PBKDF2 work on legacy and current password checks (#1540) (872dd340)
+
+## [0.3.3](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.3.3) (2026-12-18)
+
+### Bug fixes
+
+- hold invalid sign-in code checks to the failed sign-in floor (#1539) (f5ae4486)
+
+## [0.3.2](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.3.2) (2026-12-18)
+
+### Bug fixes
+
+- record an attempt when no sign-in code is active (#1541) (3c945fbf)
+
+## [0.3.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.3.1) (2026-12-18)
+
+### Bug fixes
+
+- bind sign-in codes to the account they were issued for (#1542) (b1dc08c6)
+
+## [0.3.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.3.0) (2026-12-12)
+
+### Features
+
+- post-quantum ID tokens in cookie-session BFFs (#1098) (b473605f)
+
+## 0.2.0 (2026-12-11)
+
+Breaking: the loopback redirect URI rule and the DPoP-bound token refusal
+below may refuse requests 0.1.0 accepted.
+
+- Back-channel logout matches the ID token's `sub`, now kept as
+  `SessionData.sub`, instead of the user `resolve_user` returned, and a
+  logout token with a `sid` also ends the sessions of its `sub` that recorded
+  no `sid` (#1018). New `udibo.oauth2.bff.matches_logout` holds the rule for
+  custom stores.
+- `BackchannelLogoutOptions(replay_store=...)` spends each logout token's
+  `jti` until its `exp` and refuses a replayed token with
+  `400 invalid_request` (#1019).
+- `ResourceServer` without `dpop` now refuses a DPoP-bound token (one with
+  `cnf.jkt`) presented as `Bearer`, as it already did with `dpop`; pass
+  `accept_bound_tokens_as_bearer=True` to accept it (#1020).
+- A redirect URI registered as a loopback IP literal, such as
+  `http://127.0.0.1/callback`, matches only as written: the scheme, host and
+  everything after the authority must be the registered text, and only the
+  port may differ (1 to 65535, no leading zeros). Other spellings of the
+  address, user information or a trailing dot no longer match (#1064).
+- A BFF cookie value that is a lone `"` is malformed and skipped, so a later
+  cookie of the same name wins (#1065).
+- Importing `udibo.oauth2.fastapi`, `.django`, `.flask` or
+  `.testing.contract` without its framework raises an `ImportError` that
+  names the extra to install, such as `udibo-oauth2[fastapi]` (#1084).
+- Every public field carries a doc comment, the main entry points have
+  examples, and the API reference is hosted at
+  https://udibo-oauth2.readthedocs.io/ (#1084, #1085).
+
+## 0.1.0 (2026-12-10)
+
+First release: the Python port of `@udibo/oauth2`, at parity with the
+TypeScript, Rust and Go packages (tracking issue #692).
+
+- Resource server: Bearer and DPoP access tokens, JWT and introspection
+  readers, scope and permission checks, ASGI, FastAPI, Django and Flask
+  adapters.
+- Client: discovery, authorization code with PKCE, client credentials,
+  refresh, DPoP, ID token verification, RP-initiated and back-channel logout.
+- Authorization server: authorization code, refresh rotation, client
+  credentials, device authorization, password (opt-in), token exchange, OIDC (ID tokens, UserInfo, end session),
+  revocation, introspection, DPoP and signing-key rotation.
+- Backend for frontend (`udibo.oauth2.bff`) and `BffClient`.
+- Identity: password sign-in, email links, OTP and TOTP, passkeys, social
+  providers, lockout and rate limits, and identity routes.
+- Testing kit: memory services, a manual clock, and pytest contract suites
+  for custom stores.
+- The `udibo-oauth2` CLI.
+- An agent skill, `udibo-oauth2-python`.

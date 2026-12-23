@@ -3,8 +3,9 @@ area: identity.signin_code
 # signs in once, and expires after the code lifetime. Wrong guesses spend an
 # attempt budget; the last one locks the code. A wrong, expired, spent,
 # locked or unknown code answers invalid alike, and only the event names the
-# reason. A newer code replaces an older one, and a password reset voids
-# both. A request answers the same, held to the floor, whatever the account.
+# reason. Every invalid verification is held to the floor, while success is
+# not. A newer code replaces an older one, and a password reset voids both. A
+# request answers the same, held to the floor, whatever the account.
 fragments:
   sign-up: &sign-up
     call: sign_up
@@ -90,6 +91,34 @@ scenarios:
         expect:
           ok: { status: invalid }
           events: [{ type: signin_code.failed, email: nobody@example.com, reason: unknown_email }]
+          outbox: []
+
+  - id: identity.signin_code.verify-refusals-share-floor
+    title: Known and unknown sign-in-code refusals share the floor while a valid code returns without delay
+    configure: { mail: { codes: {} }, failed_sign_in_floor_ms: 5000 }
+    steps:
+      - *sign-up
+      - *request-code
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "0000000" }
+        expect:
+          ok: { status: invalid }
+          waited_ms: *held
+          events: [{ type: signin_code.failed, email: alice@example.com, reason: invalid }]
+          outbox: []
+      - call: verify_sign_in_code
+        args: { email: nobody@example.com, code: "0000000" }
+        expect:
+          ok: { status: invalid }
+          waited_ms: *held
+          events: [{ type: signin_code.failed, email: nobody@example.com, reason: unknown_email }]
+          outbox: []
+      - call: verify_sign_in_code
+        args: { email: alice@example.com, code: "${code}" }
+        expect:
+          ok: { status: success, user_id: "${id}" }
+          waited_ms: 0
+          events: [{ type: signin_code.verified, user_id: "${id}" }]
           outbox: []
 
   - id: identity.signin_code.new-code-replaces-the-old

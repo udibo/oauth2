@@ -1,20 +1,14 @@
 # `app-with-external-auth` example
 
-A single-process Hono app — SPA + BFF + own resource server — delegating
-authentication to an **external** identity provider over real HTTP. The
-canonical "I'm using Udibo (or another IDP) for login" topology.
+Use this Hono app when your frontend and API run together and another
+server handles sign-in. The browser keeps a session cookie. The backend
+exchanges the authorization code and sends the access token to the API.
 
-Use this shape when:
-
-- Your users sign in via Udibo, Auth0, Cognito, Google, Okta, or any other RFC
-  6749 / 6750 / 7662 IDP.
-- You want full control over your SPA and your API, but you're not building the
-  identity layer yourself.
-
-This example is **structurally identical** to `app-with-own-auth/` — same Hono
-mount layout, same SPA homepage, same `/api/*` shape, same scope handling, same
-`HonoBff` and `HonoResourceServer` usage. Diff the two folders to see exactly
-what changes between self-hosted and delegated auth.
+The paired development provider exposes authorization, token and
+introspection endpoints under `/oauth2`. Before connecting another issuer,
+compare its endpoint URLs, permitted scopes and introspection policy
+with `oauth2/server.ts`. Changing the base URL alone assumes the same
+paths and a compatible client registration.
 
 ## What this example includes
 
@@ -47,7 +41,7 @@ what changes between self-hosted and delegated auth.
 
 ## The migration path is the diff
 
-The two `app-*` examples differ in exactly two configuration points:
+Compare these two parts of `oauth2/server.ts` with `app-with-own-auth/`:
 
 1. **`DirectClient.fetch`** — `localAuthServerFetch(authServer)` (own auth) vs.
    real `fetch` (external IDP).
@@ -55,10 +49,13 @@ The two `app-*` examples differ in exactly two configuration points:
    (own auth) vs. an `IntrospectionTokenReader` configured with the IDP's
    `introspectionEndpoint`, `clientId`, `clientSecret` (external IDP).
 
-Plus the structural cleanup that follows: external-auth apps don't host
-`/oauth2/*`, `/login`, `/logout`, `/consent`, or `/device` — those endpoints
-belong to the IDP. Diff `app-with-own-auth/` and this folder to see the
-migration as a real patch.
+The external app delegates login and consent to the provider. Register
+the callback there, then [test the redirect and session cookie in a browser](../../../docs/guides/testing.md#browser-verification).
+Complete one sign-in in the original browser. Test a separate sign-in
+with no pending browser state at the callback. Verify that no session
+starts. Use a new request for each check so a consumed code cannot
+explain the refusal. When moving between issuers, decide how to map
+accounts and what to do with existing sessions.
 
 ## Running it
 
@@ -120,7 +117,7 @@ in
 - **Set `IDP_BASE_URL`, `PUBLIC_URL`, `IDP_CLIENT_ID`, `IDP_CLIENT_SECRET`,
   `API_SERVICE_URL` in the environment and drop the demo fallbacks in
   `config.ts`.** These are the production swap points. In production:
-  - `IDP_BASE_URL` points at Udibo (or whichever IDP you're using).
+  - `IDP_BASE_URL` names the expected issuer for this example.
   - `PUBLIC_URL` is your deployed app URL.
   - `IDP_CLIENT_ID` / `IDP_CLIENT_SECRET` come from registering this app as a
     client in the IDP's admin UI.
@@ -143,22 +140,23 @@ in
   `runAuthRequestStorageContractTests`.
 - **Remove the `secure: false` cookie override** on the BFF — it defaults to
   `secure: true`; the example sets `false` only so it works over local HTTP.
-- **Cache introspection responses** until the token's `exp` — the default
-  `IntrospectionTokenReader` calls the IDP on every request. Caching is left out
-  for clarity but is essential in production.
-- **Replace the `resolveUser` introspection call with a userinfo (OIDC) call**
-  if your IDP supports it. Introspection is intended for resource servers;
-  userinfo is intended for user identity. Both work, but userinfo gives you
-  richer claims (email, name, picture, custom attributes) and is the
-  OIDC-canonical path.
-- **Wire your own user record** alongside the IDP's `sub`. The example's
-  `resolveUser` returns only `{ sub, username }`. Real apps typically look up an
-  internal user record keyed on `sub` so they can attach app-specific data
-  (role, tenant, preferences) without round-tripping to the IDP every time.
+- **Check when a revoked token stops working.** This example leaves
+  the introspection cache off. With caching enabled, an active result
+  may outlast a change at the issuer. Check revocation both before
+  and after the cache entry expires.
+- **Check the identity returned to the browser.** The example requests
+  `read write admin`. Its `resolveUser` reads the introspected access token
+  and returns `sub` and `username` when the mapper finds a user. The paired
+  issuer omits `sub` for tokens without a user. Verify that rule before
+  using another issuer. Never infer a person from the presence of
+  `sub` alone across issuers.
+- **Keep local records separate by issuer and subject.** Test with
+  two issuers that both return the same subject string. The accounts
+  must stay separate unless you explicitly link them.
 - **Add rate limiting and logging** on `/api/*`.
 - **Wire OpenTelemetry / your tracing system** through the BFF middleware so you
   can correlate sessions to API calls and onwards.
-- **Handle IDP logout (OIDC `end_session_endpoint`)**. The example's "Sign out"
-  button clears the local BFF session but doesn't sign the user out of the IDP.
-  A real app should also call the IDP's logout endpoint so the next sign-in
-  shows the IDP's login form instead of silently re-authenticating.
+- **Test local and provider logout separately.** The example clears
+  the local session. If the provider session survives, the next login
+  may complete without another prompt. Check whether the provider
+  offers an end-session endpoint if you need to end both sessions.

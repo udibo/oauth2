@@ -1,0 +1,25 @@
+# Udibo OAuth2 for Ruby
+
+Protect an API, connect a browser client or issue tokens for your application.
+Install it with `bundle add udibo-oauth2`. The examples run in a source
+checkout.
+
+## Docs
+
+- [Quickstart](docs/quickstart.md): protect an endpoint locally without an account
+- [Use Udibo with a Ruby app](docs/guides/use-udibo.md): point sign-in and permission checks at a Udibo tenant
+- [Protect an API](docs/guides/protect-an-api.md): accept access tokens and check scopes on each route
+- [Add sign-in](docs/guides/add-sign-in.md): sign users in through your backend and keep tokens on the server
+- [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service
+- [Mount an OAuth2 server in Rails](docs/guides/rails.md): test the discovery route with the configured host and reject a mismatched host
+- [Add password login](docs/guides/add-login.md): sign-up, sign-in, verification and reset over your database
+- [Add MFA](docs/guides/add-mfa.md): TOTP and recovery codes
+- [Add passkeys](docs/guides/add-passkeys.md): WebAuthn registration and sign-in
+- [Sign in with a code or link](docs/guides/passwordless.md): emailed links and codes
+- [Add social sign-in](docs/guides/social-sign-in.md): sign in through external OAuth and OpenID providers
+- [Keep your current provider](docs/guides/adopt-with-your-current-provider.md): keep your provider while you adopt the library
+- [Migrate password hashes on successful sign-in](docs/guides/migrate-passwords.md): upgrade imported hashes at sign-in
+- [Run a local identity provider](docs/guides/run-a-local-identity-provider.md): a development provider for local sign-in
+- [Test an application and its stores](docs/guides/testing.md): in-memory issuer, fake tenant, manual clock and contract suites
+- [Extension points](docs/extension-points.md): the interfaces and hooks you can implement
+- [Stability and compatibility](docs/stability.md): versions, supported runtimes and what counts as breaking

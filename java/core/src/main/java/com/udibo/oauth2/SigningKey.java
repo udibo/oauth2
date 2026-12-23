@@ -26,11 +26,7 @@ import org.jspecify.annotations.Nullable;
  * <p>The private key is held like a {@link Secret}: {@link #toString()} names only the {@code kid}
  * and algorithm, and {@link #exportJwk()} is the only way to read the private members.
  *
- * {@snippet :
- * SigningKey key = SigningKey.generate(SigningAlgorithm.ES256);
- * Secret stored = key.exportJwk(); // keep in a secret manager
- * SigningKey loaded = SigningKey.fromJwk(stored);
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.KeySnippets" region="signing-key"}
  */
 public final class SigningKey {
   private static final Map<String, List<String>> PRIVATE_MEMBERS =

@@ -34,8 +34,10 @@ submission to the Foundation, and this package has not been submitted.
   clients register the suite's `post_logout_redirect` URL, and their secrets
   are at least 32 bytes because one logout module signs an ID token hint with
   HS256 under the client secret.
-- **Provider:** `idp dev`, in TypeScript, Rust and Go. Each provider uses the shared expected
-  files for both profiles. The compiled Rust and Go providers run in a Debian container. All run with `state` required
+- **Provider:** `idp dev`, in TypeScript, Rust, Go, Java, Python, PHP, C# and Ruby. Each provider uses the shared expected
+  files for its profiles. The compiled Rust and Go providers run in a Debian container, the
+  Java one in an Eclipse Temurin 21 JRE container, and the Python one in a Python 3.13 slim
+  container. PHP uses the PHP 8.4 CLI container. C# runs in the ASP.NET Core 10 runtime image. Ruby uses a pinned Ruby 3.4 container and installs the built gems offline. All run with `state` required
   and consent granted automatically. It holds an ES256 and an RS256 signing
   key. Two confidential clients are registered by hand, since the provider has
   no dynamic client registration: `conformance-client` gets RS256 ID tokens
@@ -49,8 +51,8 @@ submission to the Foundation, and this package has not been submitted.
   nginx proxy with a throwaway self-signed certificate, because the suite
   requires HTTPS endpoints. Nothing is published beyond the runner's loopback.
 
-`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript, Rust and Go
-every Tuesday and on demand. It uploads each run's exported logs as the
+`.github/workflows/oidc-conformance.yml` runs both profiles for TypeScript, Rust, Go, Java, Python, PHP,
+Ruby and C# every Tuesday and on demand. It uploads each run's exported logs as the
 `oidc-conformance-results-<language>-<profile>` artifact, kept for 90 days, and opens or updates an issue titled
 "OIDC conformance run failed" when a run fails on `main`.
 
@@ -69,12 +71,34 @@ conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional rust
 
 (cd go && go build -mod=readonly -o bin/udibo-oauth2 ./cmd/udibo-oauth2)
 conformance/oidf/run.sh /tmp/oauth2-conformance default go
+
+(cd java && ./gradlew :cli:installDist)
+conformance/oidf/run.sh /tmp/oauth2-conformance default java
+conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional java
+
+(cd csharp && bash scripts/http-error.sh && dotnet restore --locked-mode && dotnet publish src/Udibo.OAuth2.Cli -c Release --no-restore)
+conformance/oidf/run.sh /tmp/oauth2-conformance default csharp
+conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional csharp
+
+conformance/oidf/run.sh /tmp/oauth2-conformance default ruby
+conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional ruby
+
+conformance/oidf/run.sh /tmp/oauth2-conformance default python
+conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional python
+# With http-error checked out beside oauth2:
+(cd php && composer install)
+conformance/oidf/run.sh /tmp/oauth2-conformance default php
+conformance/oidf/run.sh /tmp/oauth2-conformance pkce-optional php
 ```
 
-The third argument selects `typescript` (the default), `rust` or `go`.
+The third argument selects `typescript` (the default), `rust`, `go`, `java`, `python`, `ruby` or `php`.
+For Ruby, run `bundle install` in `ruby/` first. The runner packages the built gems and locked Puma dependencies.
 Set `GO_BIN_DIR` to use a different directory holding the Go binary.
 `RUST_BIN_DIR` points at another directory holding the `udibo-oauth2` binary;
-it must run on Debian trixie's glibc.
+it must run on Debian trixie's glibc. `JAVA_CLI_DIR` points at another
+`installDist` directory (it holds `bin/udibo-oauth2` and `lib/`). For `python`
+the script needs `uv`: it installs the locked `python/` package and its
+dependencies for Linux and Python 3.13 into `<work-dir>/python-site`.
 
 The script exits non-zero when a result differs from the expected files,
 including an expected failure that no longer happens. The suite's own
@@ -193,3 +217,5 @@ Change, together: `SUITE_REVISION` in `run.sh` (the release tag's commit), the
 server and nginx image tags and digests in `compose.yml`, and the release in
 the test `scripts/conformance.test.ts`. Run it and update the expected files
 and the results above. Read a release's notes before adopting it.
+
+PHP uses the same expected results for both profiles as the other ports. The PHP copies in `php/` are checked against the shared files by CI. The CLI runs from a read-only mount with the Composer development dependencies installed.

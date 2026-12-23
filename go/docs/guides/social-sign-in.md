@@ -16,7 +16,7 @@ This builds on [Add login over your database](add-login.md). External sign-in is
 
 ## Configure a provider
 
-Register your app with the provider first. You get a client ID and secret, and you register your callback URL, such as `https://example.com/auth/google/callback`.
+Register your app and its callback URL with the provider. For example, a Google callback might use `https://example.com/auth/google/callback`. Check which credentials the provider requires for the code exchange.
 
 | Provider | Constructor |
 | --- | --- |
@@ -31,7 +31,11 @@ The OpenID Connect provider reads the issuer's discovery document, verifies the 
 
 ### Sign in with Apple
 
-Apple signs the client secret with your developer key instead of issuing a fixed one. `AppleOptions` embeds `AppleClientSecretOptions` (Team ID, Key ID, Services ID and the `.p8` key) and signs a fresh secret as needed. Apple sends the user's name only on the first sign-in, so save it then.
+Your server signs a JWT with your Sign in with Apple private key. The connector sends that JWT to Apple as `client_secret` when it exchanges the authorization code. Keep the `.p8` key on your server.
+
+Set the Team ID, Key ID, Services ID (`ClientID`) and private key in `external.AppleClientSecretOptions`. Embed those options in `external.AppleOptions` for `external.NewAppleProvider`.
+
+With the default `name` and `email` scopes, the callback is a form POST. If Apple returns a name in the `user` field on first authorization, validate and save it then. Later sign-ins can omit this field.
 
 ## The two routes
 
@@ -137,6 +141,17 @@ That gives three cases:
 Linking on an unverified address, on either side, hands the account to anyone who can make a provider claim the victim's email. Also notify the account owner whenever a sign-in method is attached, and start user-initiated linking from a same-origin `POST`, not a `GET`.
 
 A resolved user has passed the first factor. Put them through your MFA gate before the session starts (see [Add MFA](add-mfa.md)).
+
+### What should a frontend read after sign-in?
+
+Once your server creates a session, redirect the browser to an
+application page. Let the frontend request a small account summary
+from the same origin. Keep the external provider's tokens and raw
+profile out of the redirect and the response.
+
+If you use the separate `bff.Handler` for an OAuth client, see
+[how a browser checks its session](add-sign-in.md#how-does-a-react-app-get-the-signed-in-user-from-go).
+The external sign-in flow here does not create a BFF session by itself.
 
 ## Trust only configured providers
 

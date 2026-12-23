@@ -33,7 +33,7 @@ accepts; the package does not define a hosted-service management API.
 ## Local development
 
 Use a separate development registration, or the
-[local identity provider](../typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](../rust/docs/guides/run-a-local-identity-provider.md)). Register the
+[local identity provider](../typescript/docs/guides/run-a-local-identity-provider.md) (TypeScript; [Rust](../rust/docs/guides/run-a-local-identity-provider.md); [Python](../python/docs/guides/run-a-local-identity-provider.md)). Register the
 precise callback your browser will use, including the port.
 
 For a local HTTP app only, set the BFF's session cookie and its pending-login
@@ -86,6 +86,131 @@ fn local_bff(client: DirectClient, local_development_secret: &str) -> Result<Bff
     Ok(bff)
 }
 # fn main() {}
+```
+
+In Python:
+
+<!-- prelude
+from typing import cast
+from udibo.oauth2.client import DirectClient
+client = cast("DirectClient", None)
+local_development_secret = cast("str", None)
+-->
+```python no_run
+from udibo.oauth2.bff import (
+    Bff,
+    BffCookieOptions,
+    CookieOptions,
+    EncryptedCookieAuthRequestStorage,
+    MemorySessionStore,
+)
+
+bff = Bff(
+    client=client,
+    cookie=BffCookieOptions(secure=False),
+    session_store=MemorySessionStore(),
+    auth_request_storage=EncryptedCookieAuthRequestStorage(
+        secret=local_development_secret, cookie=CookieOptions(secure=False)
+    ),
+)
+```
+
+In Java:
+
+```java
+import com.udibo.oauth2.DirectClient;
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.bff.Bff;
+import com.udibo.oauth2.bff.BffCookieOptions;
+import com.udibo.oauth2.bff.CookieOptions;
+import com.udibo.oauth2.bff.EncryptedCookieAuthRequestStorage;
+import com.udibo.oauth2.bff.MemorySessionStore;
+
+final class LocalBff {
+  static Bff localBff(DirectClient client, Secret localDevelopmentSecret) {
+    CookieOptions insecure = CookieOptions.DEFAULTS.withSecure(false);
+    EncryptedCookieAuthRequestStorage pending =
+        EncryptedCookieAuthRequestStorage.builder(localDevelopmentSecret).cookie(insecure).build();
+    return Bff.builder(client, MemorySessionStore.create(), pending)
+        .cookie(BffCookieOptions.DEFAULTS.withCookie(insecure))
+        .build();
+  }
+
+  private LocalBff() {}
+}
+```
+
+In C#:
+
+```csharp
+using var local = new HttpClient(new HttpClientHandler
+{
+    AllowAutoRedirect = false, UseCookies = false, UseProxy = false
+});
+var app = new Bff(new()
+{
+    Origin = new("http://127.0.0.1:3000"),
+    Issuer = new("http://127.0.0.1:9000"),
+    ClientId = "notes",
+    Cookie = new() { Secure = false },
+    Sessions = new MemorySessionStore(),
+    Pending = new MemoryAuthRequestStorage(shared: true),
+    TrustedHttpClient = local, AllowInsecureEndpoints = true
+});
+```
+
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+def local_notes_app
+  Udibo::OAuth2::Bff.new(
+    origin: "http://127.0.0.1:3000",
+    issuer: "http://127.0.0.1:9000",
+    client_id: "notes",
+    session_store: Udibo::OAuth2::MemorySessionStore.new,
+    transport: Udibo::OAuth2::NetHttpTransport.new(allow_private_network: true),
+    secure: false, allow_insecure_endpoints: true
+  )
+end
+
+local_notes_app
+```
+
+In C# the local HTTP setting and the injected transport are independent. Only
+use this transport with a trusted development issuer. Omit both overrides in
+production.
+
+Register the Ruby callback as `http://127.0.0.1:3000/auth/callback` on the
+local issuer. Restrict the transport with private network access to this
+development configuration.
+
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Bff\{Bff,EncryptedCookieAuthRequestStorage,MemorySessionStore};
+use Udibo\OAuth2\Client\ClientHttp;
+use Udibo\OAuth2\Secret;
+use Psr\Clock\ClockInterface;
+use Psr\Http\Message\{ResponseFactoryInterface,StreamFactoryInterface};
+
+$localBff = static function (
+    ClientHttp $http,
+    ClockInterface $clock,
+    ResponseFactoryInterface&StreamFactoryInterface $factory,
+    #[SensitiveParameter] Secret $developmentKey,
+): Bff {
+    $origin = 'http://localhost:8080';
+    return new Bff(
+        $origin, 'http://localhost:9000', 'local-app', $http, $clock,
+        $factory, $factory,
+        new EncryptedCookieAuthRequestStorage($developmentKey, $origin, $clock),
+        new MemorySessionStore($clock),
+        secure: false,
+    );
+};
 ```
 
 Each snippet keeps sessions in a `MemorySessionStore` and is local-only. It

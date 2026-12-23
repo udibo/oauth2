@@ -186,25 +186,6 @@ fn request_sign_in_link_puts_the_browser_binding_on_the_link_and_in_the_message(
 }
 
 #[test]
-fn consume_sign_in_link_redeems_a_bound_link_in_the_browser_holding_its_nonce() {
-    let made = passwordless();
-    let user = made.sign_up();
-    let binding = create_sign_in_link_binding(None);
-    run(made.service.request_sign_in_link(
-        "a@b.co",
-        SignInLinkRequest::new().with_binding(&binding.binding),
-    ))
-    .unwrap();
-    assert_eq!(
-        made.consume(
-            &made.links.token(0),
-            none().with_nonce(Some(binding.nonce.expose_secret()))
-        ),
-        success(&user.id)
-    );
-}
-
-#[test]
 fn consume_sign_in_link_refuses_a_bound_link_to_any_other_nonce_and_leaves_it_unspent() {
     let made = passwordless();
     let user = made.sign_up();
@@ -304,27 +285,6 @@ fn consume_sign_in_link_reports_an_expired_or_spent_bound_link_as_such_whatever_
 }
 
 #[test]
-fn consume_sign_in_link_redeems_a_link_minted_without_a_binding_unless_one_is_required() {
-    let made = passwordless();
-    let user = made.sign_up();
-    let binding = create_sign_in_link_binding(None);
-    let nonce = binding.nonce.expose_secret();
-    run(made
-        .service
-        .request_sign_in_link("a@b.co", SignInLinkRequest::new()))
-    .unwrap();
-    let token = made.links.token(0);
-    assert_eq!(
-        made.consume(&token, none().with_nonce(Some(nonce)).requiring_binding()),
-        ConsumeSignInLinkResult::OtherBrowser
-    );
-    assert_eq!(
-        made.consume(&token, none().with_nonce(Some(nonce))),
-        success(&user.id)
-    );
-}
-
-#[test]
 fn request_sign_in_link_without_a_binding_sends_an_unbound_link() {
     let made = passwordless();
     made.sign_up();
@@ -335,65 +295,6 @@ fn request_sign_in_link_without_a_binding_sends_an_unbound_link() {
     let link = made.link(0);
     assert_eq!(query(link.url.as_deref().unwrap(), "binding"), None);
     assert_eq!(link.binding, None);
-}
-
-#[test]
-fn request_sign_in_link_for_an_unknown_email_resolves_identically_but_sends_nothing() {
-    let made = passwordless();
-    let user = made.sign_up();
-    run(made
-        .service
-        .request_sign_in_link("ghost@b.co", SignInLinkRequest::new()))
-    .unwrap();
-    run(made
-        .service
-        .request_sign_in_link("a@b.co", SignInLinkRequest::new()))
-    .unwrap();
-    assert_eq!(made.links.len(), 1);
-    assert_eq!(
-        made.events.of("signin_link.requested"),
-        vec![
-            IdentityEvent::SigninLinkRequested {
-                email: "ghost@b.co".into(),
-                user_id: None,
-            },
-            IdentityEvent::SigninLinkRequested {
-                email: "a@b.co".into(),
-                user_id: Some(user.id),
-            },
-        ]
-    );
-}
-
-#[test]
-fn consume_sign_in_link_distinguishes_expired_from_invalid() {
-    let made = passwordless();
-    made.sign_up();
-    assert_eq!(
-        made.consume("garbage", none()),
-        ConsumeSignInLinkResult::Invalid
-    );
-    run(made
-        .service
-        .request_sign_in_link("a@b.co", SignInLinkRequest::new()))
-    .unwrap();
-    made.clock
-        .advance(Duration::from_millis(15 * 60 * 1000 + 1));
-    assert_eq!(
-        made.consume(&made.links.token(0), none()),
-        ConsumeSignInLinkResult::Expired
-    );
-    assert_eq!(
-        made.events.of("signin_link.failed"),
-        vec![
-            IdentityEvent::SigninLinkFailed {
-                reason: SignInLinkFailureReason::Invalid
-            },
-            IdentityEvent::SigninLinkFailed {
-                reason: SignInLinkFailureReason::Expired
-            },
-        ]
-    );
 }
 
 #[test]
@@ -555,42 +456,6 @@ fn log_only_mode_emits_signin_link_rate_limited_without_blocking() {
         made.events.last("signin_link.rate_limited"),
         IdentityEvent::SigninLinkRateLimited { email, enforced: false, .. } if email == "a@b.co"
     ));
-}
-
-#[test]
-fn request_sign_in_code_delivers_a_code_that_verify_redeems_once() {
-    let made = passwordless();
-    let user = made.sign_up();
-    run(made.service.request_sign_in_code("a@b.co")).unwrap();
-    let codes = made.codes.all();
-    assert_eq!(codes.len(), 1);
-    assert_eq!(codes[0].to, "a@b.co");
-    assert_eq!(codes[0].subject, user.id);
-    assert_eq!(
-        made.verify(&made.code(0)),
-        VerifySignInCodeResult::Success {
-            user_id: user.id.clone()
-        }
-    );
-    assert_eq!(made.verify(&made.code(0)), VerifySignInCodeResult::Invalid);
-    assert_eq!(
-        made.events.last("signin_code.requested"),
-        IdentityEvent::SigninCodeRequested {
-            email: "a@b.co".into(),
-            user_id: Some(user.id.clone()),
-        }
-    );
-    assert_eq!(
-        made.events.last("signin_code.verified"),
-        IdentityEvent::SigninCodeVerified { user_id: user.id }
-    );
-    assert_eq!(
-        made.events.last("signin_code.failed"),
-        IdentityEvent::SigninCodeFailed {
-            email: "a@b.co".into(),
-            reason: SignInCodeFailureReason::Invalid,
-        }
-    );
 }
 
 fn code_service(
@@ -793,83 +658,6 @@ fn reports_invalidated_false_and_leaves_the_code_live_when_cleanup_fails_too() {
         run(service.verify_sign_in_code("a@b.co", &code)).unwrap(),
         VerifySignInCodeResult::Success { user_id: user.id },
         "invalidated: false means exactly this: an undelivered code stays live"
-    );
-}
-
-#[test]
-fn request_sign_in_code_for_an_unknown_email_resolves_identically_but_sends_nothing() {
-    let made = passwordless();
-    made.sign_up();
-    run(made.service.request_sign_in_code("ghost@b.co")).unwrap();
-    assert!(made.codes.all().is_empty());
-    assert_eq!(
-        made.events.last("signin_code.requested"),
-        IdentityEvent::SigninCodeRequested {
-            email: "ghost@b.co".into(),
-            user_id: None,
-        }
-    );
-}
-
-#[test]
-fn verify_sign_in_code_for_an_unknown_email_reports_plain_invalid() {
-    let made = passwordless();
-    made.sign_up();
-    assert_eq!(
-        run(made.service.verify_sign_in_code("ghost@b.co", "123456")).unwrap(),
-        VerifySignInCodeResult::Invalid
-    );
-    assert_eq!(
-        made.events.last("signin_code.failed"),
-        IdentityEvent::SigninCodeFailed {
-            email: "ghost@b.co".into(),
-            reason: SignInCodeFailureReason::UnknownEmail,
-        }
-    );
-}
-
-#[test]
-fn locks_the_code_after_the_wrong_attempt_budget_and_reports_expiry() {
-    let codes = SignInCodes {
-        max_attempts: NonZeroU32::new(2).unwrap(),
-        ttl: Duration::from_secs(60),
-        ..SignInCodes::default()
-    };
-    let made = make_passwordless_service(|b| b, codes);
-    made.sign_up();
-    run(made.service.request_sign_in_code("a@b.co")).unwrap();
-    assert_eq!(made.verify("000000"), VerifySignInCodeResult::Invalid);
-    assert_eq!(made.verify("000000"), VerifySignInCodeResult::Invalid);
-    assert_eq!(
-        made.events.last("signin_code.failed"),
-        IdentityEvent::SigninCodeFailed {
-            email: "a@b.co".into(),
-            reason: SignInCodeFailureReason::Locked,
-        }
-    );
-    assert_eq!(made.verify(&made.code(0)), VerifySignInCodeResult::Invalid);
-    run(made.service.request_sign_in_code("a@b.co")).unwrap();
-    made.clock.advance(Duration::from_millis(60_001));
-    assert_eq!(made.verify(&made.code(1)), VerifySignInCodeResult::Invalid);
-    assert_eq!(
-        made.events.last("signin_code.failed"),
-        IdentityEvent::SigninCodeFailed {
-            email: "a@b.co".into(),
-            reason: SignInCodeFailureReason::Expired,
-        }
-    );
-}
-
-#[test]
-fn re_requesting_a_sign_in_code_invalidates_the_outstanding_one() {
-    let made = passwordless();
-    let user = made.sign_up();
-    run(made.service.request_sign_in_code("a@b.co")).unwrap();
-    run(made.service.request_sign_in_code("a@b.co")).unwrap();
-    assert_eq!(made.verify(&made.code(0)), VerifySignInCodeResult::Invalid);
-    assert_eq!(
-        made.verify(&made.code(1)),
-        VerifySignInCodeResult::Success { user_id: user.id }
     );
 }
 

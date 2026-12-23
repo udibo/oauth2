@@ -14,6 +14,8 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from tests._fake_auth_server import (
     DEVICE_URL,
     INTROSPECT_URL,
+    ISSUER,
+    JWKS_URL,
     NOW,
     REVOKE_URL,
     TOKEN_URL,
@@ -50,6 +52,7 @@ ENDPOINTS = AuthorizationServerEndpoints(
     introspection=INTROSPECT_URL,
     device_authorization=DEVICE_URL,
     user_info=USERINFO_URL,
+    jwks=JWKS_URL,
 )
 API = "https://api.example.com/notes"
 
@@ -63,6 +66,7 @@ def make_client(server: FakeAuthServer, **options: Any) -> DirectClient:
     if server.client_secret is not None:
         options.setdefault("client_secret", server.client_secret)
     options.setdefault("endpoints", ENDPOINTS)
+    options.setdefault("expected_issuer", ISSUER)
     options.setdefault("refresh_token_storage", MemoryRefreshTokenStorage())
     options.setdefault("clock", ManualClock(NOW))
     return DirectClient(transport=server, **options)
@@ -371,7 +375,9 @@ async def test_fetch_hands_redirects_back_unfollowed() -> None:
 
 
 def test_default_transport_follows_the_private_network_option() -> None:
-    open_client = DirectClient(client_id="app", endpoints=ENDPOINTS)
-    closed_client = DirectClient(client_id="app", endpoints=ENDPOINTS, allow_private_network=False)
+    open_client = DirectClient(client_id="app", endpoints=ENDPOINTS, expected_issuer=ISSUER)
+    closed_client = DirectClient(
+        client_id="app", endpoints=ENDPOINTS, expected_issuer=ISSUER, allow_private_network=False
+    )
     assert open_client._http()._allow_private_network is True  # type: ignore[attr-defined]  # pyright: ignore[reportPrivateUsage, reportAttributeAccessIssue, reportUnknownMemberType]
     assert closed_client._http()._allow_private_network is False  # type: ignore[attr-defined]  # pyright: ignore[reportPrivateUsage, reportAttributeAccessIssue, reportUnknownMemberType]

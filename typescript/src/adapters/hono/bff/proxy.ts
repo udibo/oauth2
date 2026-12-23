@@ -11,6 +11,8 @@
  * @module
  */
 
+import { reportsChallengeError } from "../../../client/_challenge.ts";
+
 /**
  * Options for {@link HonoBff.proxy}. The upstream base URL is a separate
  * argument because it is fixed at configuration time: nothing about the target
@@ -182,7 +184,11 @@ function rewriteUpstreamUrl(
   if (!underBase) return value;
 
   const suffix = resolved.pathname.slice(basePath.length) || "/";
-  return `${mountPrefix}${suffix}${resolved.search}${resolved.hash}`;
+  const rewritten = `${mountPrefix}${suffix}`;
+  // A browser reads "//host" (or "/\\host") as another site: keep the
+  // upstream's own URL rather than turn it into an open redirect.
+  if (rewritten.startsWith("//") || rewritten.startsWith("/\\")) return value;
+  return `${rewritten}${resolved.search}${resolved.hash}`;
 }
 
 function appendVary(headers: Headers, name: string): void {
@@ -199,6 +205,10 @@ function appendVary(headers: Headers, name: string): void {
 }
 
 // RFC 9111 §3.5 covers the upstream Authorization, not the downstream cookie.
+// Only a bare `private` or `no-store` keeps shared caches out: a
+// field-qualified `private="x"` hides only those fields, so the response is
+// still marked private, and `public` and `s-maxage`, which a shared cache
+// would read, are dropped.
 function forcePrivateCache(headers: Headers): void {
   const existing = headers.get("cache-control");
   if (!existing) {
@@ -207,27 +217,31 @@ function forcePrivateCache(headers: Headers): void {
   }
   const directives = existing
     .split(",")
-    .map((directive) => directive.trim().toLowerCase());
+    .map((directive) => directive.trim())
+    .filter((directive) => directive.length > 0);
   if (
-    directives.some(
-      (directive) =>
-        directive === "private" ||
-        directive === "no-store" ||
-        directive.startsWith("private="),
+    directives.some((directive) =>
+      ["private", "no-store"].includes(directive.toLowerCase()),
     )
   ) {
     return;
   }
-  headers.set("cache-control", `private, ${existing}`);
+  const kept = directives.filter((directive) => {
+    const lowered = directive.toLowerCase();
+    return lowered !== "public" && !lowered.startsWith("s-maxage");
+  });
+  headers.set("cache-control", ["private", ...kept].join(", "));
 }
 
 /**
  * Builds the browser-facing response headers: everything except hop-by-hop
  * headers (the fixed set and whatever `Connection` names), upstream
- * `Set-Cookie`, and — when a body is actually streamed back — the content
- * coding and length that `fetch` already resolved.
+ * `Set-Cookie`, the `Access-Control-*` headers, and — when a body is
+ * actually streamed back — the content coding and length that `fetch`
+ * already resolved.
  *
- * URL-valued headers are rewritten into the mount's namespace, and the result
+ * URL-valued headers are rewritten into the mount's namespace (unless the
+ * rewrite would read as another site, `//host`), and the result
  * is marked `private` + `Vary: Cookie` (it is cookie-authenticated) and
  * `nosniff` (an upstream body is served from the BFF's own origin).
  */
@@ -246,7 +260,14 @@ export function buildDownstreamHeaders(
   const urlValued = headerSet(URL_VALUED_RESPONSE_HEADERS);
   const headers = new Headers();
   for (const [name, value] of upstream.headers) {
-    if (denied.has(name.toLowerCase())) continue;
+    // The BFF's origin decides its own CORS policy: an upstream that reflects
+    // Access-Control-Allow-Origin must not open the cookie-authenticated proxy.
+    if (
+      denied.has(name.toLowerCase()) ||
+      name.toLowerCase().startsWith("access-control-")
+    ) {
+      continue;
+    }
     headers.append(
       name,
       urlValued.has(name.toLowerCase())
@@ -380,14 +401,17 @@ export function resolveProxyUrl(
 }
 
 /**
- * Whether an upstream `401` is the kind a token refresh could fix. Mirrors the
- * `WWW-Authenticate: ... error="invalid_token"` gate `DirectClient.fetch`
- * applies (quotes optional here, since not every server emits them), so a `401`
- * meaning "wrong user" or "no such thing" passes straight through instead of
- * burning a refresh.
+ * Whether an upstream `401` is the kind a token refresh could fix: its Bearer
+ * challenge carries `error=invalid_token` (quoted or not), the same rule
+ * `DirectClient.fetch` applies. A `401` meaning "wrong user" or "no such
+ * thing", or another scheme's `invalid_token`, passes straight through
+ * instead of burning a refresh.
  */
 export function isInvalidTokenChallenge(response: Response): boolean {
   if (response.status !== 401) return false;
-  const challenge = response.headers.get("WWW-Authenticate") ?? "";
-  return /error\s*=\s*"?invalid_token"?/i.test(challenge);
+  return reportsChallengeError(
+    response.headers.get("WWW-Authenticate"),
+    "Bearer",
+    "invalid_token",
+  );
 }

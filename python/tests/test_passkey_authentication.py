@@ -97,7 +97,7 @@ async def test_refuses_an_assertion_made_for_a_lookalike_origin() -> None:
 
 async def test_refuses_a_passkey_registered_under_another_relying_party() -> None:
     s = setup()
-    other = PasskeyRelyingParty(id="other.example.com", name="Other", origins=(ORIGIN,))
+    other = PasskeyRelyingParty(id="example.com", name="Parent", origins=(ORIGIN,))
     device = authenticator()
     passkey = await register(s.passkeys, device, ADA, other)
     ceremony = await s.passkeys.start_authentication(relying_party=RP)

@@ -275,6 +275,31 @@ scenarios:
 
 
 
+  - id: identity.mail.reset-clears-the-lock
+    title: A completed password reset clears a lockout, so the new password signs in at once
+    configure: { mail: {}, lockout: { max_attempts: 1 } }
+    steps:
+      - *sign-up
+      - call: sign_in
+        args: { identifier: alice, password: wrong password }
+        expect:
+          ok: { user_id: null }
+          events:
+            - { type: sign_in.failed, identifier: alice, reason: wrong_password, user_id: "${id}" }
+            - { type: lockout, user_id: "${id}", identifier: alice, failures: 1, enforced: true, locked_until_ms: { $type: number } }
+      - *request-reset
+      - call: reset_password
+        args: { token: "${token}", password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: password_reset.completed, user_id: "${id}", sessions_revoked: 0 }]
+          outbox: []
+      - call: sign_in
+        args: { identifier: alice, password: a brand new passphrase }
+        expect:
+          ok: { user_id: "${id}" }
+          events: [{ type: sign_in.succeeded, user_id: "${id}", identifier: alice }]
+
   - id: identity.mail.new-reset-link-voids-the-old-one
     title: Requesting a second reset link voids the first
     configure: { mail: {} }

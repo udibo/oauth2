@@ -298,12 +298,15 @@ describe("matchRedirectUri", () => {
       for (const requested of [
         "http://[::1]:53211/callback",
         "http://[::1]/callback",
-        "http://[0:0:0:0:0:0:0:1]:9999/callback",
       ]) {
         expect(match(registered, requested), requested).toBe(
           "http://[::1]/callback",
         );
       }
+      expect(
+        match(registered, "http://[0:0:0:0:0:0:0:1]:9999/callback"),
+        "another spelling of the address",
+      ).toBeUndefined();
     });
 
     it("relaxes the port for an https loopback registration too", () => {
@@ -561,5 +564,24 @@ describe("matchRedirectUri", () => {
         match([PATTERN], "https://evil@myapp-a1.myorg.deno.net/auth/callback"),
       ).toBe(undefined);
     });
+  });
+});
+
+describe("xn-- labels", () => {
+  it("refuses a pattern whose host has an invalid punycode label", () => {
+    expect(check("https://xn--*.myorg.example.com/cb")?.rule).toBe("syntax");
+    // Node 22's URL refuses the host itself; Node 24's parses it, and the
+    // matcher's own check refuses it.
+    expect(check("https://*.xn--zz.example.com/cb")?.rule).toBe("syntax");
+  });
+
+  it("never matches a requested host with an invalid punycode label", () => {
+    const registered = ["https://*.myorg.example.com/cb"];
+    expect(
+      match(registered, "https://xn--zz.myorg.example.com/cb"),
+    ).toBeUndefined();
+    expect(
+      match(registered, "https://xn--bcher-kva.myorg.example.com/cb"),
+    ).toBe(registered[0]);
   });
 });

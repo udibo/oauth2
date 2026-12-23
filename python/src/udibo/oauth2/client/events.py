@@ -34,7 +34,9 @@ class AuthenticatedEvent:
     """A sign-in completed, or a refresh revived a session that had no access token."""
 
     tokens: TokenBundle
+    """The token bundle that was just persisted for the session."""
     type: Literal["authenticated"] = "authenticated"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,7 +44,13 @@ class LoggedOutEvent:
     """The session ended."""
 
     reason: LoggedOutReason
+    """Why the session ended: ``user`` when ``logout`` ran, ``invalid_grant`` when a
+    ``DirectClient`` refresh found the grant dead (local tokens are already cleared),
+    ``session_expired`` when a ``BffClient.fetch`` got a ``401``. ``refresh_failed`` is never
+    emitted by the shipped clients.
+    """
     type: Literal["logged_out"] = "logged_out"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,7 +58,9 @@ class TokenRefreshedEvent:
     """A refresh replaced the access token."""
 
     tokens: TokenBundle
+    """The rotated token bundle now in effect."""
     type: Literal["token_refreshed"] = "token_refreshed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -58,7 +68,9 @@ class ErrorEvent:
     """A sign-in or refresh failed."""
 
     error: BaseException
+    """The raised exception; an ``OAuth2Error`` when the failure was protocol-level."""
     type: Literal["error"] = "error"
+    """Discriminant tag for this event variant."""
 
 
 OAuth2ClientEvent: TypeAlias = (

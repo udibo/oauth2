@@ -1,0 +1,45 @@
+# Changelog
+
+Releases of the `com.udibo:udibo-oauth2*` artifacts are tagged `java/vX.Y.Z`
+and share one version (import `com.udibo:udibo-oauth2-bom`). Until 1.0, a
+minor release may change the API; every breaking change is listed here. The
+release workflow adds each section from the Conventional Commits that change a
+published file; a section written by hand in a pull request, with the version
+in `gradle.properties` bumped to match, is released as written.
+
+## [0.3.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.3.0) (2026-12-19)
+
+### Features
+
+- accept related passkey origins and *.localhost callbacks (#1547) (be46d39f)
+
+## [0.2.3](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.2.3) (2026-12-18)
+
+### Bug fixes
+
+- hold invalid sign-in code checks to the failed sign-in floor (#1539) (f5ae4486)
+- spend the same PBKDF2 work on legacy and current password checks (#1540) (872dd340)
+
+## [0.2.2](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.2.2) (2026-12-18)
+
+### Bug fixes
+
+- record an attempt when no sign-in code is active (#1541) (3c945fbf)
+
+## [0.2.1](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.2.1) (2026-12-18)
+
+### Bug fixes
+
+- bind sign-in codes to the account they were issued for (#1542) (b1dc08c6)
+
+## [0.2.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.2.0) (2026-12-12)
+
+### Features
+
+- post-quantum ID tokens in cookie-session BFFs (#1098) (b473605f)
+
+## 0.1.0
+
+- First version: the resource server, client, authorization server, identity
+  service, backend-for-frontend, Servlet filter, Spring Boot starter, testing
+  kit and CLI, passing every shared conformance suite.

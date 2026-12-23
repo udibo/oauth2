@@ -142,6 +142,7 @@ class SignInSucceededEvent:
     user_id: str
     identifier: str
     type: Literal["sign_in.succeeded"] = "sign_in.succeeded"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -159,6 +160,7 @@ class SignInFailedEvent:
     reason: SignInFailureReason
     user_id: str | None = None
     type: Literal["sign_in.failed"] = "sign_in.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -176,6 +178,7 @@ class SignInRateLimitedEvent:
     retry_after: timedelta
     enforced: bool
     type: Literal["sign_in.rate_limited"] = "sign_in.rate_limited"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -193,6 +196,7 @@ class SignInLockedEvent:
     identifier: str
     enforced: bool
     type: Literal["sign_in.locked"] = "sign_in.locked"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -214,6 +218,7 @@ class LockoutEvent:
     locked_until: datetime | None
     enforced: bool
     type: Literal["lockout"] = "lockout"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -229,6 +234,7 @@ class AccountUnlockRequestedEvent:
     user_id: str
     email: str
     type: Literal["account_unlock.requested"] = "account_unlock.requested"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -248,6 +254,7 @@ class AccountUnlockRateLimitedEvent:
     retry_after: timedelta
     enforced: bool
     type: Literal["account_unlock.rate_limited"] = "account_unlock.rate_limited"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -261,6 +268,7 @@ class AccountUnlockCompletedEvent:
 
     user_id: str
     type: Literal["account_unlock.completed"] = "account_unlock.completed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -274,6 +282,7 @@ class AccountUnlockFailedEvent:
 
     reason: Literal["expired", "invalid"]
     type: Literal["account_unlock.failed"] = "account_unlock.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -287,6 +296,7 @@ class SignUpEvent:
 
     user_id: str
     type: Literal["sign_up"] = "sign_up"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -302,6 +312,7 @@ class PasswordUpgradedEvent:
     user_id: str
     verifier_id: str
     type: Literal["password.upgraded"] = "password.upgraded"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -319,6 +330,7 @@ class PasswordPolicyCheckUnavailableEvent:
     failed_open: bool
     error: str
     type: Literal["password_policy.check_unavailable"] = "password_policy.check_unavailable"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -334,6 +346,7 @@ class PasswordResetRequestedEvent:
     email: str
     user_id: str | None = None
     type: Literal["password_reset.requested"] = "password_reset.requested"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -351,6 +364,7 @@ class PasswordResetRateLimitedEvent:
     retry_after: timedelta
     enforced: bool
     type: Literal["password_reset.rate_limited"] = "password_reset.rate_limited"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -366,6 +380,7 @@ class PasswordResetCompletedEvent:
     user_id: str
     sessions_revoked: int
     type: Literal["password_reset.completed"] = "password_reset.completed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -381,6 +396,7 @@ class PasswordResetFailedEvent:
     reason: PasswordResetFailureReason
     user_id: str | None = None
     type: Literal["password_reset.failed"] = "password_reset.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -396,6 +412,7 @@ class CredentialMintFailedEvent:
     flow: Literal["password_reset", "signin_link", "signin_code"]
     error: str
     type: Literal["credential_mint.failed"] = "credential_mint.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -411,6 +428,7 @@ class EmailVerificationRequestedEvent:
     user_id: str
     email: str
     type: Literal["email_verification.requested"] = "email_verification.requested"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -430,6 +448,7 @@ class EmailVerificationRateLimitedEvent:
     retry_after: timedelta
     enforced: bool
     type: Literal["email_verification.rate_limited"] = "email_verification.rate_limited"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -445,6 +464,7 @@ class EmailVerificationCompletedEvent:
     user_id: str
     email: str | None = None
     type: Literal["email_verification.completed"] = "email_verification.completed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -458,6 +478,7 @@ class EmailVerificationFailedEvent:
 
     reason: Literal["expired", "invalid"]
     type: Literal["email_verification.failed"] = "email_verification.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -473,6 +494,7 @@ class SignInLinkRequestedEvent:
     email: str
     user_id: str | None = None
     type: Literal["signin_link.requested"] = "signin_link.requested"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -486,6 +508,7 @@ class SignInLinkConsumedEvent:
 
     user_id: str
     type: Literal["signin_link.consumed"] = "signin_link.consumed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -499,6 +522,7 @@ class SignInLinkFailedEvent:
 
     reason: Literal["expired", "invalid", "other_browser"]
     type: Literal["signin_link.failed"] = "signin_link.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -516,6 +540,7 @@ class SignInLinkRateLimitedEvent:
     retry_after: timedelta | None
     enforced: bool
     type: Literal["signin_link.rate_limited"] = "signin_link.rate_limited"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -531,6 +556,7 @@ class SignInCodeRequestedEvent:
     email: str
     user_id: str | None = None
     type: Literal["signin_code.requested"] = "signin_code.requested"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -544,6 +570,7 @@ class SignInCodeVerifiedEvent:
 
     user_id: str
     type: Literal["signin_code.verified"] = "signin_code.verified"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -559,6 +586,7 @@ class SignInCodeFailedEvent:
     email: str
     reason: SignInCodeFailureReason
     type: Literal["signin_code.failed"] = "signin_code.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -576,6 +604,7 @@ class SignInCodeRateLimitedEvent:
     retry_after: timedelta | None
     enforced: bool
     type: Literal["signin_code.rate_limited"] = "signin_code.rate_limited"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -593,6 +622,7 @@ class DeliveryFailedEvent:
     invalidated: bool
     error: str
     type: Literal["delivery.failed"] = "delivery.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -606,6 +636,7 @@ class MfaEnrollmentConfirmedEvent:
 
     user_id: str
     type: Literal["mfa.enrollment.confirmed"] = "mfa.enrollment.confirmed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -623,6 +654,7 @@ class MfaVerifySucceededEvent:
     method: Literal["totp", "recovery"]
     remaining_recovery_codes: int | None = None
     type: Literal["mfa.verify.succeeded"] = "mfa.verify.succeeded"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -638,6 +670,7 @@ class MfaVerifyFailedEvent:
     user_id: str
     reason: Literal["invalid", "replayed"]
     type: Literal["mfa.verify.failed"] = "mfa.verify.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -655,6 +688,7 @@ class MfaVerifyRateLimitedEvent:
     retry_after: timedelta
     enforced: bool
     type: Literal["mfa.verify.rate_limited"] = "mfa.verify.rate_limited"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -668,6 +702,7 @@ class MfaRecoveryCodesRegeneratedEvent:
 
     user_id: str
     type: Literal["mfa.recovery_codes.regenerated"] = "mfa.recovery_codes.regenerated"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -681,6 +716,7 @@ class MfaDisabledEvent:
 
     user_id: str
     type: Literal["mfa.disabled"] = "mfa.disabled"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -698,6 +734,7 @@ class PasskeyRegisteredEvent:
     credential_id: str
     multi_device: bool
     type: Literal["passkey.registered"] = "passkey.registered"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -713,6 +750,7 @@ class PasskeyRegistrationFailedEvent:
     user_id: str
     reason: PasskeyRegistrationFailureReason
     type: Literal["passkey.registration.failed"] = "passkey.registration.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -730,6 +768,7 @@ class PasskeyVerifySucceededEvent:
     credential_id: str
     user_verified: bool
     type: Literal["passkey.verify.succeeded"] = "passkey.verify.succeeded"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -747,6 +786,7 @@ class PasskeyVerifyFailedEvent:
     user_id: str | None = None
     credential_id: str | None = None
     type: Literal["passkey.verify.failed"] = "passkey.verify.failed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -766,6 +806,7 @@ class PasskeyVerifyRateLimitedEvent:
     user_id: str | None = None
     credential_id: str | None = None
     type: Literal["passkey.verify.rate_limited"] = "passkey.verify.rate_limited"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -781,6 +822,7 @@ class PasskeyRenamedEvent:
     user_id: str
     credential_id: str
     type: Literal["passkey.renamed"] = "passkey.renamed"
+    """Discriminant tag for this event variant."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -796,6 +838,7 @@ class PasskeyRemovedEvent:
     user_id: str
     credential_id: str
     type: Literal["passkey.removed"] = "passkey.removed"
+    """Discriminant tag for this event variant."""
 
 
 IdentityEvent: TypeAlias = (

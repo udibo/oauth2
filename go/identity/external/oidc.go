@@ -95,7 +95,7 @@ func (p *oidcProvider) metadata(ctx context.Context) (map[string]json.RawMessage
 	return doc, nil
 }
 func (p *oidcProvider) AuthorizationURL(ctx context.Context, in AuthorizationInput) (string, error) {
-	if in.State == "" || in.Nonce == "" || in.CodeChallenge == "" || !httpsURL(in.RedirectURI) {
+	if in.State == "" || in.Nonce == "" || in.CodeChallenge == "" || !callbackURL(in.RedirectURI) {
 		return "", &Error{p.o.ID, Configuration, "authorization requires callback, state, nonce and S256 challenge"}
 	}
 	doc, err := p.metadata(ctx)
@@ -171,18 +171,19 @@ func (p *oidcProvider) FetchProfile(ctx context.Context, in ProfileInput) (*Prof
 				return nil, &Error{p.o.ID, ProviderError, "the UserInfo response describes another user"}
 			}
 			email, verified := extra["email"], extra["email_verified"]
-			for _, k := range []string{"email", "email_verified", "iss", "aud", "azp", "exp", "iat", "nbf", "nonce", "sub", "at_hash", "auth_time", "acr", "amr", "sid", "events"} {
+			for _, k := range []string{"email", "email_verified", "iss", "aud", "azp", "exp", "iat", "nbf", "nonce", "sub", "at_hash", "auth_time", "acr", "amr", "sid", "events", "c_hash", "s_hash", "jti", "cnf", "sub_jwk", "__proto__", "constructor", "prototype"} {
 				delete(extra, k)
 			}
 			maps.Copy(claims, extra)
-			// email and email_verified come from one source as a pair.
-			if len(email) > 0 && email[0] == '"' {
-				claims["email"] = email
-				if verified == nil {
-					delete(claims, "email_verified")
-				} else {
+			// email and email_verified come from one source as a pair
+			// (external-email-pairing in spec/identity.yaml).
+			if address := stringField(map[string]json.RawMessage{"email": email}, "email"); address != "" {
+				if verified != nil {
 					claims["email_verified"] = verified
+				} else if address != stringField(claims, "email") {
+					delete(claims, "email_verified")
 				}
+				claims["email"] = email
 			}
 		}
 	}

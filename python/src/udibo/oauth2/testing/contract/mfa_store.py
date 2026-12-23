@@ -31,7 +31,9 @@ class MfaStoreContract:
     """
 
     user_id: ClassVar[str] = "user-1"
+    """A user id the store accepts; override it when the store only holds users that exist."""
     other_user_id: ClassVar[str] = "user-2"
+    """A second user id, distinct from ``user_id``."""
 
     async def make_store(self) -> MfaStore:
         """Return a fresh, empty store."""

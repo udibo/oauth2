@@ -2,6 +2,10 @@ use futures_executor::block_on;
 use serde_json::json;
 use udibo_oauth2::crypto::base64url_encode;
 
+use std::time::Duration;
+
+use udibo_oauth2::client::{MAX_JWKS_KEYS, UNKNOWN_KID_REFETCH_INTERVAL};
+
 use super::*;
 use crate::external::test_support::{
     FakeHttp, json as reply_json, respond, sign_test_id_token, test_jwks,
@@ -122,6 +126,68 @@ fn refetches_for_an_unknown_kid_at_most_once_per_interval() {
     clock.advance(UNKNOWN_KID_REFETCH_INTERVAL);
     refused(&keys, &token);
     assert_eq!(http.hits("/jwks"), 2);
+}
+
+#[test]
+fn does_not_ask_a_failing_endpoint_again_until_the_interval_passes() {
+    let failing = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let switch = Arc::clone(&failing);
+    let http = FakeHttp::new(move |_| {
+        if switch.load(std::sync::atomic::Ordering::SeqCst) {
+            respond(503, None, "down")
+        } else {
+            reply_json(200, &test_jwks())
+        }
+    });
+    let clock = ManualClock::new();
+    let keys = ProviderKeySet::new(
+        "oidc",
+        "issuer",
+        Arc::clone(&http) as Arc<dyn HttpClient>,
+        Arc::clone(&clock) as Arc<dyn Clock>,
+    );
+    let token = sign_test_id_token(&json!({ "sub": "a" }));
+    refused(&keys, &token);
+    failing.store(false, std::sync::atomic::Ordering::SeqCst);
+    clock.advance(UNKNOWN_KID_REFETCH_INTERVAL - Duration::from_millis(1));
+    assert!(
+        refused(&keys, &token)
+            .message()
+            .contains("failed less than 30s ago")
+    );
+    assert_eq!(http.hits("/jwks"), 1);
+    clock.advance(Duration::from_millis(1));
+    assert!(block_on(keys.verify(JWKS_URI, &token)).is_ok());
+    assert_eq!(http.hits("/jwks"), 2);
+}
+
+#[test]
+fn refuses_a_typ_other_than_jwt_before_fetching_keys() {
+    let (http, _, keys) = key_set(200);
+    let signed = sign_test_id_token(&json!({ "sub": "a" }));
+    let (_, rest) = signed.split_once('.').unwrap();
+    let token = format!(
+        "{}.{rest}",
+        segment(&json!({ "alg": "ES256", "typ": "at+jwt" }))
+    );
+    assert!(refused(&keys, &token).message().contains("typ"));
+    assert_eq!(http.hits("/jwks"), 0);
+}
+
+#[test]
+fn refuses_a_key_set_over_the_key_cap() {
+    let http = FakeHttp::new(move |_| {
+        let key = test_jwks()["keys"][0].clone();
+        reply_json(200, &json!({ "keys": vec![key; MAX_JWKS_KEYS + 1] }))
+    });
+    let keys = ProviderKeySet::new(
+        "oidc",
+        "issuer",
+        Arc::clone(&http) as Arc<dyn HttpClient>,
+        ManualClock::new() as Arc<dyn Clock>,
+    );
+    let error = refused(&keys, &sign_test_id_token(&json!({ "sub": "a" })));
+    assert!(error.message().contains("more than 128 keys"));
 }
 
 #[test]

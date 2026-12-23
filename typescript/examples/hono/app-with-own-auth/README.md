@@ -1,23 +1,13 @@
-# `app-with-own-auth` example
+# Hono OAuth2 server with sign-in and a protected API
 
-A single-process Hono app that runs an OAuth2 authorization server, a BFF, and a
-resource server together. The canonical "I want to own my identity layer"
-topology — your app is also the IDP.
+This [Hono](https://hono.dev/) app runs an OAuth2 authorization server,
+a backend for frontend (BFF) and a resource server in one process. Use it
+when your application owns user data, login and consent. The server issues
+tokens for the web app and for separately registered clients.
 
-Use this shape when:
-
-- You want full control over the login flow, consent screen, and user data, with
-  no third-party IDP in the loop.
-- You're shipping a SaaS where your users sign in to your platform (not to
-  Google / Auth0 / Udibo).
-- You want to issue your own tokens for third-party clients (M2M partners,
-  mobile apps, etc.) as well as power your own SPA.
-
-If instead you want to use Udibo (or another IDP) for authentication, see
-`app-with-external-auth/`. It's this same SPA + BFF + resource-server shape with
-the embedded authorization server and its `/login`, `/consent`, and `/device`
-routes removed — compare the two folders' `oauth2/server.ts` and `main.ts` to
-see exactly what delegated auth drops.
+If your application signs people in elsewhere, start with
+[the external issuer example](../app-with-external-auth/README.md).
+It keeps the BFF and resource server and delegates sign-in to a provider.
 
 ## What this example includes
 
@@ -114,6 +104,24 @@ Run the tests with `pnpm --filter example-app-with-own-auth test`. The main
 suite drives the whole sign-in, consent, device, reset and verify flows
 in-process through `app.request()`; `serve.test.ts` starts the real Node server
 on a free port.
+
+## Check the Hono routes without a listener
+
+After the build, run `node check-routes.ts` from this example directory.
+The [route check](check-routes.ts) loads the same Hono app the server
+uses. It uses [Hono's request helper](https://hono.dev/docs/guides/testing)
+to read the metadata, check the public issuer and token endpoint, then
+request `/api/me` without a browser session.
+
+The expected output is `200 401`. Anyone can read the metadata. The BFF
+requires a session to return the user's profile.
+
+The `/oauth2` mount puts the metadata route under the same prefix. Clients
+that discover a root issuer request `/.well-known/oauth-authorization-server`
+at the origin. For those clients, also serve `authServer.metadataHandler()`
+there and test that the advertised endpoints match their public URLs.
+See [discovery metadata](../../../docs/guides/host-an-authorization-server.md#discovery-metadata)
+for the fields a client uses.
 
 ## What to change to make this production-ready
 

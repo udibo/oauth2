@@ -174,13 +174,40 @@ pub(crate) fn error_from_response(response: &Response<Bytes>, what: &str) -> OAu
     }
 }
 
-/// Refuses a `2xx` token response that reports an error or carries no
-/// non-empty `access_token` (RFC 6749 section 5.2).
+/// Refuses a `2xx` token response that reports an error, carries no
+/// non-empty `access_token` (RFC 6749 section 5.2), or has a member of the
+/// wrong shape (section 5.1): a `scope` that is not a string, an empty or
+/// non-string `refresh_token`, or an `expires_in` that is not a non-negative
+/// integer. The caller verifies any `id_token`, empty or not.
 pub(crate) fn assert_token_response(
     body: &Map<String, Value>,
     what: &str,
 ) -> Result<(), OAuth2Error> {
-    assert_field(body, "access_token", what)
+    assert_field(body, "access_token", what)?;
+    let non_empty = |value: &Value| value.as_str().is_some_and(|text| !text.is_empty());
+    let invalid = [
+        (
+            "refresh_token",
+            body.get("refresh_token")
+                .is_some_and(|value| !non_empty(value)),
+        ),
+        (
+            "scope",
+            body.get("scope").is_some_and(|value| !value.is_string()),
+        ),
+        (
+            "expires_in",
+            body.get("expires_in")
+                .is_some_and(|value| value.as_u64().is_none()),
+        ),
+    ];
+    match invalid.into_iter().find(|(_, invalid)| *invalid) {
+        Some((field, _)) => Err(client_error(
+            ErrorCode::Server,
+            format!("the {what} returned an invalid \"{field}\""),
+        )),
+        None => Ok(()),
+    }
 }
 
 /// Requires a non-empty string `field` on a `2xx` body, and refuses a body

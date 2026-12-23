@@ -5,17 +5,22 @@ users sign in. Replace the OAuth library it uses today, and leave the issuer,
 the users and the client registrations as they are. Changing the authorization
 server then becomes a second, separate change.
 
-| Phase | What changes                                                | What stays                                        |
-| ----- | ----------------------------------------------------------- | ------------------------------------------------- |
-| A     | The code that speaks OAuth 2.0 and OpenID Connect           | The issuer, users and client registrations        |
-| B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                 |
+| Phase | Change | Verify before continuing |
+| --- | --- | --- |
+| A | Replace the OAuth client library. | The existing issuer still handles sign-in, and the API accepts tokens meant for it. |
+| B | Register the application at the new issuer. | The callback returns to your app and your API checks the required scopes. |
 
-Doing phase A first keeps each change small enough to verify and to undo. If
-sign-in breaks against a hosted provider, the cause is the new code, because
-nothing at the provider moved. Phase B, such as moving to Udibo or to your own
-server, is described in
-[Move to another authorization server](../../../typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server);
-it changes configuration, not code.
+If your Rust client already reads its issuer and registration from settings,
+you may be able to reuse the sign-in code with a compatible provider.
+[Test the JWT issuer and audience](protect-an-api.md#test-a-jwt-issuer-and-audience-offline)
+before changing which tokens your API accepts. If the new issuer sends
+opaque tokens, verify that the API can introspect them and check the
+issuer, audience and scopes in the response.
+
+When [moving to another authorization server](../../../typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server),
+map each external account to the right local account. Decide how to end
+old sessions and retire outstanding refresh tokens. Changing the issuer
+setting does none of those things. Your app may need changes.
 
 ## Before you change code
 
@@ -51,10 +56,12 @@ the [BFF](add-sign-in.md) in front of it. That can come after phase A.
 
 Check these against the old code:
 
-- **The ID token is decoded, not verified.** `DirectClient` and the BFF read
-  the claims of the `id_token` from their own token request, over TLS, and
-  check its issuer, audience and expiry. Verify an ID token that reached you
-  any other way with a JWT library.
+- **The ID token is verified.** `DirectClient` and the BFF check the
+  signature of every `id_token` they receive against the provider's JWKS,
+  then its issuer, audience and expiry. With an issuer the JWKS comes from
+  discovery; with explicit endpoints, set `AuthorizationServerEndpoints::jwks`
+  and `with_expected_issuer`. Check a token that reached you any other way
+  with `DirectClient::verify_id_token`.
 - **Private networks are refused.** `ReqwestHttpClient` will not call a
   private address unless built with `allow_private_network(true)`, which a
   provider on your own network or `localhost` needs.
@@ -103,6 +110,15 @@ change first:
   [Migrate passwords](migrate-passwords.md) shows.
 - **Rollback.** Keep the previous deployment and a backup until the new one
   has run through a full refresh-token lifetime.
+
+### Check routing before you migrate from oxide-auth
+
+Compare the token URL your clients use with the one the issuer advertises.
+If you use Axum, [run the in-memory routing check](axum.md#keep-discovery-at-the-issuer-root).
+In the example project, `cargo run` reads the token URL from discovery.
+A GET to the advertised `/oauth/token` path returns `405`. The test also
+checks that the old `/token` path returns `404`. Test a token request
+separately before switching clients.
 
 ## An API that checks access tokens
 

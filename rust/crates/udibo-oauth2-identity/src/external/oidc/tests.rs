@@ -79,6 +79,7 @@ impl TokenStub {
                 "aud": CLIENT_ID,
                 "sub": "sso-1",
                 "exp": now_seconds() + 3600,
+                "iat": now_seconds(),
                 "nonce": *seen.lock().unwrap(),
             });
             for (name, value) in claims.as_object().unwrap() {
@@ -201,7 +202,11 @@ fn refuses_an_empty_id_token() {
         &started.transient,
     ))
     .unwrap_err();
-    assert!(error.message().contains("not a JWT"), "{}", error.message());
+    assert!(
+        error.message().contains("alg is not allowed"),
+        "{}",
+        error.message()
+    );
 }
 
 #[test]
@@ -284,21 +289,6 @@ fn authenticates_a_secretless_provider_with_a_body_client_id_and_no_authorizatio
         "a secretless provider must not send Basic credentials"
     );
     assert_eq!(token.form("client_id").as_deref(), Some(CLIENT_ID));
-}
-
-#[test]
-fn rejects_a_discovery_document_whose_issuer_differs_from_the_configured_issuer() {
-    let provider = OidcProvider::new(
-        "https://real.example",
-        CLIENT_ID,
-        discovery_only("https://evil.example"),
-        OidcProviderOptions::new().with_client_secret(CLIENT_SECRET),
-    )
-    .unwrap();
-    let error = start(provider).unwrap_err();
-    assert_eq!(error.code(), ExternalAuthErrorCode::Configuration);
-    assert!(error.message().contains("https://evil.example"));
-    assert!(error.message().contains("https://real.example"));
 }
 
 #[test]
@@ -459,12 +449,6 @@ mod issuer {
     }
 
     #[test]
-    fn refuses_an_iss_naming_another_issuer_before_redeeming_the_code() {
-        let (_, error) = refused(advertised(), &["https://evil.example"]);
-        assert!(error.message().contains("does not match the issuer"));
-    }
-
-    #[test]
     fn refuses_a_mismatched_iss_from_an_issuer_that_does_not_advertise_it() {
         refused(json!({}), &["https://evil.example"]);
     }
@@ -481,22 +465,8 @@ mod issuer {
     }
 
     #[test]
-    fn refuses_a_missing_iss_when_discovery_advertises_the_parameter() {
-        let (_, error) = refused(advertised(), &[]);
-        assert!(error.message().contains("missing `iss`"));
-    }
-
-    #[test]
     fn refuses_a_repeated_iss() {
         refused(advertised(), &[ISSUER, ISSUER]);
-    }
-
-    #[test]
-    fn accepts_a_missing_iss_when_discovery_does_not_advertise_the_parameter() {
-        let stub = TokenStub::new(json!({}), json!({}));
-        let profile = sign_in_with(&stub, OidcProviderOptions::new(), &[]).unwrap();
-        assert_eq!(profile.subject, "sso-1");
-        assert_eq!(stub.token_calls(), 1);
     }
 
     #[test]
@@ -506,15 +476,6 @@ mod issuer {
         assert_eq!(profile.subject, "sso-1");
         assert_eq!(stub.token_calls(), 1);
     }
-}
-
-#[test]
-fn checks_at_hash_against_the_access_token_when_present() {
-    let hash = crate::external::id_token_keys::access_token_hash("sso-access-token");
-    sign_in(json!({ "at_hash": hash })).unwrap();
-    let error = sign_in(json!({ "at_hash": "AAAAAAAAAAAAAAAAAAAAAA" })).unwrap_err();
-    assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-    assert!(error.message().contains("at_hash"));
 }
 
 #[test]
@@ -582,6 +543,7 @@ mod google {
                     "iss": "https://accounts.google.com",
                     "aud": CLIENT_ID,
                     "exp": now_seconds() + 3600,
+                    "iat": now_seconds(),
                     "nonce": *seen.lock().unwrap(),
                 });
                 for (name, value) in claims.as_object().unwrap() {
@@ -726,26 +688,6 @@ mod google {
         let error = default_sign_in(&stub).unwrap_err();
         assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
         assert!(error.message().contains("azp"));
-    }
-
-    #[test]
-    fn accepts_a_cross_client_azp_when_the_config_opts_out_of_the_check() {
-        let stub = google_stub(
-            json!({
-                "sub": "g-cross-client",
-                "email": "cross@example.com",
-                "azp": "another-client-of-the-same-project",
-            }),
-            None,
-            false,
-        );
-        let profile = sign_in(
-            &stub,
-            OidcProviderOptions::new().with_azp(AzpPolicy::Ignore),
-            None,
-        )
-        .unwrap();
-        assert_eq!(profile.subject, "g-cross-client");
     }
 
     #[test]

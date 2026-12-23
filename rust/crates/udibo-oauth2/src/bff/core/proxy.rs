@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use http::header::{
     AUTHORIZATION, CACHE_CONTROL, CONNECTION, HeaderMap, HeaderName, HeaderValue, SET_COOKIE, VARY,
-    WWW_AUTHENTICATE,
 };
 use http::request::Parts;
 use http::{Method, StatusCode};
@@ -273,6 +272,12 @@ fn rewrite_upstream_url(value: &str, upstream_url: &Url, base: &Url, mount_prefi
     }
     let suffix = path.get(base_path.len()..).unwrap_or_default();
     let suffix = if suffix.is_empty() { "/" } else { suffix };
+    let rewritten = format!("{mount_prefix}{suffix}");
+    // A browser reads "//host" (or "/\\host") as another site: keep the
+    // upstream's own URL rather than turn it into an open redirect.
+    if rewritten.starts_with("//") || rewritten.starts_with("/\\") {
+        return value.to_owned();
+    }
     let search = resolved
         .query()
         .filter(|query| !query.is_empty())
@@ -283,7 +288,7 @@ fn rewrite_upstream_url(value: &str, upstream_url: &Url, base: &Url, mount_prefi
         .filter(|fragment| !fragment.is_empty())
         .map(|fragment| format!("#{fragment}"))
         .unwrap_or_default();
-    format!("{mount_prefix}{suffix}{search}{hash}")
+    format!("{rewritten}{search}{hash}")
 }
 
 fn append_vary(headers: &mut HeaderMap, name: &str) {
@@ -303,25 +308,44 @@ fn append_vary(headers: &mut HeaderMap, name: &str) {
 }
 
 // RFC 9111 §3.5 covers the upstream Authorization, not the downstream cookie.
+// Only a bare `private` or `no-store` keeps shared caches out: a
+// field-qualified `private="x"` hides only those fields, so the response is
+// still marked private, and `public` and `s-maxage`, which a shared cache
+// would read, are dropped.
 fn force_private_cache(headers: &mut HeaderMap) {
     let Some(existing) = joined(headers, &CACHE_CONTROL) else {
         headers.insert(CACHE_CONTROL, HeaderValue::from_static("private"));
         return;
     };
-    let private = existing.split(',').any(|directive| {
-        let directive = directive.trim().to_ascii_lowercase();
-        directive == "private" || directive == "no-store" || directive.starts_with("private=")
+    let directives: Vec<&str> = existing
+        .split(',')
+        .map(str::trim)
+        .filter(|directive| !directive.is_empty())
+        .collect();
+    if directives.iter().any(|directive| {
+        directive.eq_ignore_ascii_case("private") || directive.eq_ignore_ascii_case("no-store")
+    }) {
+        return;
+    }
+    let kept = directives.into_iter().filter(|directive| {
+        let lowered = directive.to_ascii_lowercase();
+        lowered != "public" && !lowered.starts_with("s-maxage")
     });
-    if !private && let Ok(value) = HeaderValue::from_str(&format!("private, {existing}")) {
+    let value = std::iter::once("private")
+        .chain(kept)
+        .collect::<Vec<_>>()
+        .join(", ");
+    if let Ok(value) = HeaderValue::from_str(&value) {
         headers.insert(CACHE_CONTROL, value);
     }
 }
 
 /// The browser-facing response headers: every upstream header except
 /// hop-by-hop ones (the fixed set and what `Connection` names), upstream
-/// `Set-Cookie`, and, when `has_body`, the content coding and length the
+/// `Set-Cookie`, the `Access-Control-*` headers, and, when `has_body`, the content coding and length the
 /// adapter's HTTP client already resolved. `Location` and
-/// `Content-Location` under `base` are rewritten into `mount_prefix`, and
+/// `Content-Location` under `base` are rewritten into `mount_prefix` (unless
+/// the result would read as another site, `//host`), and
 /// the result is marked `Cache-Control: private`, `Vary: Cookie` and
 /// `X-Content-Type-Options: nosniff`.
 pub fn build_downstream_headers(
@@ -340,7 +364,10 @@ pub fn build_downstream_headers(
     let url_valued = header_set(URL_VALUED_RESPONSE_HEADERS);
     let mut headers = HeaderMap::new();
     for (name, value) in upstream {
-        if denied.contains(name.as_str()) {
+        // The BFF's origin decides its own CORS policy: an upstream that
+        // reflects Access-Control-Allow-Origin must not open the
+        // cookie-authenticated proxy.
+        if denied.contains(name.as_str()) || name.as_str().starts_with("access-control-") {
             continue;
         }
         let value = match value.to_str() {
@@ -526,30 +553,13 @@ pub fn resolve_proxy_url(
     Ok(url)
 }
 
-/// Whether an upstream answer is a 401 a token refresh could fix: its
-/// `WWW-Authenticate` names `error="invalid_token"` (quotes optional), so a
-/// 401 meaning "wrong user" passes straight through.
+/// Whether an upstream answer is a 401 a token refresh could fix: its Bearer
+/// challenge carries `error=invalid_token` (quoted or not), the rule the
+/// direct client applies, so a 401 meaning "wrong user", or another scheme's
+/// `invalid_token`, passes straight through.
 pub fn is_invalid_token_challenge(status: StatusCode, headers: &HeaderMap) -> bool {
-    if status != StatusCode::UNAUTHORIZED {
-        return false;
-    }
-    let challenge = joined(headers, &WWW_AUTHENTICATE)
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let mut rest = challenge.as_str();
-    while let Some(at) = rest.find("error") {
-        let after = rest.get(at + "error".len()..).unwrap_or_default();
-        let after = after.trim_start();
-        if let Some(value) = after.strip_prefix('=') {
-            let value = value.trim_start();
-            let value = value.strip_prefix('"').unwrap_or(value);
-            if value.starts_with("invalid_token") {
-                return true;
-            }
-        }
-        rest = after;
-    }
-    false
+    status == StatusCode::UNAUTHORIZED
+        && crate::challenge::reports_challenge_error(headers, "Bearer", "invalid_token")
 }
 
 /// A proxy to one upstream base, from [`Bff::proxy`]. Per request: call

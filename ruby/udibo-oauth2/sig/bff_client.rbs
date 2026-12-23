@@ -1,0 +1,29 @@
+module Udibo::OAuth2
+  class BffClient
+    include _OAuth2Client
+    CONFIG: parameters
+    SIGNED_OUT: DirectClient::session_state
+    RESERVED: Array[String]
+    @origin: String
+    @routes: Hash[Symbol, String]
+    @transport: _Transport
+    @csrf_header: String
+    @csrf_value: Secret
+    @timeout: Integer | Float
+    @lock: Mutex
+    @clock: Jwt::_Clock
+    @secure: bool
+    @names: Array[String]
+    @cookies: Hash[String, [Secret, Time?]]
+    @listeners: Array[DirectClient::listener]
+    def initialize: (origin: String, ?paths: Hash[Symbol,String], ?cookie: Secret?, ?csrf_header: String, ?csrf_value: Secret, ?transport: _Transport, ?timeout: Integer | Float, ?clock: Jwt::_Clock) -> void
+    def login: (?return_to: String?) -> String
+    private
+    def target: (Symbol, String?) -> String
+    def emit: (DirectClient::event) -> void
+    def same_origin?: (URI::Generic) -> bool
+    def read_session: (parameters) -> DirectClient::session_state
+    def exchange: (Request) -> Response
+    def store_cookie: (String) -> void
+  end
+end

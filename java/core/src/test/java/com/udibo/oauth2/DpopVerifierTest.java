@@ -176,7 +176,9 @@ class DpopVerifierTest {
     badHtu.put("htu", "ftp://api.example/things");
     refused(craft(header(), badHtu), target(null));
     String valid = craft(header(), claims());
-    refused(valid.substring(0, valid.length() - 2) + "AA", target(null));
+    int at = valid.lastIndexOf('.') + 10;
+    char flipped = valid.charAt(at) == 'A' ? 'B' : 'A';
+    refused(valid.substring(0, at) + flipped + valid.substring(at + 1), target(null));
     refused("a.b", target(null));
     refused("!!.e30.sig", target(null));
     refused("x".repeat(8193), target(null));

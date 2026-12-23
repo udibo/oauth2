@@ -1,0 +1,58 @@
+{
+  "version": 2,
+  "dependencies": {
+    "net10.0": {
+      "Microsoft.CodeAnalysis.PublicApiAnalyzers": {
+        "type": "Direct",
+        "requested": "[5.3.0, )",
+        "resolved": "5.3.0",
+        "contentHash": "9oCGk2iX3OGhmtskVPhvvqY9LKxl8PIczuoVglVcjV4D582nBaBZ7+dze9uthgBWzbVabQozszdq1q2r+7Pk8Q=="
+      },
+      "Microsoft.NET.ILLink.Tasks": {
+        "type": "Direct",
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "Q9Ipt6b/cL2Kf6bxu432xjUUccvzBcsUq/4Ki8a+ZcDvs2Vz4U4jmVzt/iOKfFooEXmiLS4NQPgp/GmOny8y/Q=="
+      },
+      "udibo.oauth2": {
+        "type": "Project",
+        "dependencies": {
+          "BouncyCastle.Cryptography": "[2.7.0, )",
+          "Udibo.HttpError": "[0.1.0, )"
+        }
+      },
+      "udibo.oauth2.aspnetcore": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2": "[0.2.0, )",
+          "Udibo.OAuth2.Identity": "[0.2.0, )"
+        }
+      },
+      "udibo.oauth2.identity": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2": "[0.2.0, )"
+        }
+      },
+      "udibo.oauth2.testing": {
+        "type": "Project",
+        "dependencies": {
+          "Udibo.OAuth2": "[0.2.0, )",
+          "Udibo.OAuth2.Identity": "[0.2.0, )"
+        }
+      },
+      "BouncyCastle.Cryptography": {
+        "type": "CentralTransitive",
+        "requested": "[2.7.0, )",
+        "resolved": "2.7.0",
+        "contentHash": "U+12df8UEWHgBi04YVf/Lgi2dy3SItlIYvHjjEVa/BngCQIzDCDRBk50DDByCfDvSbe5pRNFr3b7UrVK2kMcLw=="
+      },
+      "Udibo.HttpError": {
+        "type": "CentralTransitive",
+        "requested": "[0.1.0, )",
+        "resolved": "0.1.0",
+        "contentHash": "00I9uV4TkzDM5Dqpm0j06aS9agwP9K9eoCVtYkmnzEEU4gpRSOzfdKnxmhpyOJL4360D00eWmi9jZ+tS2Unefg=="
+      }
+    }
+  }
+}

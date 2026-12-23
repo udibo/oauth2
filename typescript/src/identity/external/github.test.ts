@@ -170,27 +170,6 @@ describe("githubProvider", () => {
     expect(tokenRequest.body.get("redirect_uri")).toStrictEqual(redirectUri);
   });
 
-  it("reports emailVerified false when the primary email is unverified", async () => {
-    const stub = createGithubStub({
-      emails: [
-        { email: "octocat@example.com", primary: true, verified: false },
-      ],
-    });
-    const profile = await signIn(stub);
-    expect(profile.email).toStrictEqual("octocat@example.com");
-    expect(profile.emailVerified).toStrictEqual(false);
-  });
-
-  it("falls back to the public profile email, unverified, when /user/emails is unavailable", async () => {
-    const stub = createGithubStub({
-      user: { ...octocat, email: "octocat@public.example" },
-      emailsStatus: 403,
-    });
-    const profile = await signIn(stub);
-    expect(profile.email).toStrictEqual("octocat@public.example");
-    expect(profile.emailVerified).toStrictEqual(false);
-  });
-
   it("ignores /user/emails entries that carry no string email", async () => {
     const stub = createGithubStub({
       emails: [
@@ -215,14 +194,21 @@ describe("githubProvider", () => {
     expect(profile.emailVerified).toStrictEqual(false);
   });
 
-  it("falls back to the public email when /user/emails returns a non-array body", async () => {
-    const stub = createGithubStub({
-      user: { ...octocat, email: "octocat@public.example" },
-      emails: { message: "Not Found" },
-    });
-    const profile = await signIn(stub);
-    expect(profile.email).toStrictEqual("octocat@public.example");
-    expect(profile.emailVerified).toStrictEqual(false);
+  it.each([
+    ["a name", "octocat"],
+    ["zero", 0],
+    ["a negative number", -1],
+    ["a fraction", 1.5],
+    ["a padded string", "0583231"],
+  ])("refuses a user id that is %s", async (_, id) => {
+    const stub = createGithubStub({ user: { ...octocat, id } });
+    const error = await rejection(() => signIn(stub), ExternalAuthError);
+    expect(error.code).toStrictEqual("provider_error");
+  });
+
+  it("accepts a user id given as decimal text", async () => {
+    const stub = createGithubStub({ user: { ...octocat, id: "583231" } });
+    expect((await signIn(stub)).subject).toStrictEqual("583231");
   });
 
   it("wraps a network failure as an ExternalAuthError instead of leaking it", async () => {

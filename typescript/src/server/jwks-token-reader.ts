@@ -441,7 +441,8 @@ function scopeTextOf(claims: JwtAccessTokenClaims): string | undefined {
  * issues **signed** access tokens: keys are fetched once and cached on the
  * instance, so validation costs no network round-trip per request — the
  * trade-off against {@linkcode IntrospectionTokenReader}, which sees
- * revocation immediately but calls the authorization server every time. A
+ * revocation at its next call to the authorization server: every request, or
+ * after its opt-in `cacheTtlMs` window. A
  * revoked JWT stays valid here until it expires, so keep access-token
  * lifetimes short, or introspect on the endpoints where revocation latency
  * matters.

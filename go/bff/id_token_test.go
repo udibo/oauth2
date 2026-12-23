@@ -74,7 +74,7 @@ func TestSharedLoginKeepsTheApplicationsCookie(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "updated", "token_type": "Bearer"})
 	})
 	clock := func() time.Time { return time.Unix(1000, 0) }
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: srv.URL, AuthorizationEndpoint: srv.URL + "/authorize", TokenEndpoint: srv.URL + "/token", ClientID: "app", Clock: clock, AllowLoopbackHTTP: true})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: srv.URL, AuthorizationEndpoint: srv.URL + "/authorize", IDTokenKeys: &oauth2.IDTokenKeySet{URL: srv.URL + "/jwks"}, TokenEndpoint: srv.URL + "/token", ClientID: "app", Clock: clock, AllowLoopbackHTTP: true})
 	if err != nil {
 		t.Fatal(err)
 	}

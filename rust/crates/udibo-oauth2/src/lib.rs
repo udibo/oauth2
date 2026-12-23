@@ -101,10 +101,10 @@
 //! you host are in
 //! [`udibo-oauth2-identity`](https://docs.rs/udibo-oauth2-identity).
 //!
-//! [protect an API]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md
-//! [sign users in with a backend-for-frontend]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-sign-in.md
-//! [host an authorization server]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md
-//! [test your integration]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/testing.md
+//! [protect an API]: https://www.udibo.com/docs/oauth2/rust/guides/protect-an-api
+//! [sign users in with a backend-for-frontend]: https://www.udibo.com/docs/oauth2/rust/guides/add-sign-in
+//! [host an authorization server]: https://www.udibo.com/docs/oauth2/rust/guides/host-an-authorization-server
+//! [test your integration]: https://www.udibo.com/docs/oauth2/rust/guides/testing
 //! [examples]: https://github.com/udibo/oauth2/tree/main/rust/examples
 //!
 //! # Features
@@ -154,6 +154,8 @@ pub mod basic_auth;
 #[cfg(feature = "bff")]
 #[cfg_attr(docsrs, doc(cfg(feature = "bff")))]
 pub mod bff;
+#[cfg(any(feature = "client", feature = "bff"))]
+mod challenge;
 #[cfg(feature = "client")]
 #[cfg_attr(docsrs, doc(cfg(feature = "client")))]
 pub mod client;

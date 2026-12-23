@@ -98,6 +98,12 @@ scenarios:
         expect:
           status: 400
           json: { error: invalid_grant }
+      # A failed presentation spends the code even if the next request is correct.
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 400, json: { error: invalid_grant } }
 
   - id: authorization-code.redirect-uri.unregistered-not-redirected
     title: An unregistered redirect_uri gets an error page, never a redirect to it
@@ -108,6 +114,7 @@ scenarios:
           query: { response_type: code, client_id: web-app, redirect_uri: https://evil.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
         expect:
           status: 400
+          json: { error: unauthorized_client }
           headers: { location: { $absent: true } }
 
   - id: authorization-code.client.unknown-client-not-redirected
@@ -243,6 +250,15 @@ scenarios:
           status: { $one_of: [302, 400] }
           headers: { location: { $not: { $regex: "[?&]code=" } } }
 
+  - id: authorization-code.resource.ignored-without-resource-indicators
+    title: Without resource indicators, resource is an ignored extension parameter at the authorization endpoint, even when malformed
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, resource: "/relative#fragment", code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect: { status: 302, location: { query: { code: { $type: string }, state: s } } }
+
   - id: authorization-code.token.redirect-uri-mismatch-rejected
     title: Exchanging a code with a different redirect_uri answers invalid_grant
     steps:
@@ -255,6 +271,12 @@ scenarios:
           path: /token
           basic: { username: web-app, password: web-app-secret }
           form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/other, code_verifier: "${pkce_verifier}" }
+        expect: { status: 400, json: { error: invalid_grant } }
+      # A failed presentation spends the code even if the next request is correct.
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
         expect: { status: 400, json: { error: invalid_grant } }
 
   - id: authorization-code.token.other-client-rejected
@@ -309,3 +331,78 @@ scenarios:
           location:
             url: https://rp.example/callback
             query: { state: s, error: invalid_scope, code: { $absent: true } }
+
+  - id: authorization-code.client.grant-not-registered-not-redirected
+    title: A client not registered for authorization_code answers unauthorized_client without a redirect
+    seed:
+      clients:
+        - { id: web-app, secret: web-app-secret, redirect_uris: [https://rp.example/callback], grant_types: [authorization_code], token_endpoint_auth_method: client_secret_basic }
+        - { id: machine-app, secret: machine-app-secret, redirect_uris: [https://rp.example/callback], grant_types: [client_credentials], token_endpoint_auth_method: client_secret_basic }
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: machine-app, redirect_uri: https://rp.example/callback, scope: openid, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 400
+          headers: { location: { $absent: true } }
+          json: { error: unauthorized_client }
+
+  - id: authorization-code.token.missing-code-rejected
+    title: An authorization_code token request without code answers invalid_request
+    steps:
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, redirect_uri: https://rp.example/callback, code_verifier: dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk }
+        expect: { status: 400, json: { error: invalid_request, access_token: { $absent: true } } }
+
+  - id: authorization-code.parameters.state-required
+    title: The authorization endpoint refuses a missing state at a registered redirect URI
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            query: { error: invalid_request, error_description: { $type: string }, code: { $absent: true } }
+
+  - id: authorization-code.token.omitted-redirect
+    title: An authorization request omitting the sole registered redirect URI cannot add it when redeeming the code
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          basic: { username: web-app, password: web-app-secret }
+          form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
+        expect: { status: 400, json: { error: invalid_grant } }
+
+  - id: authorization-code.parameters.repeated-client
+    title: Repeating the same client id fails before redirect selection
+    steps:
+      - call: pkce
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: [web-app, web-app], redirect_uri: https://rp.example/callback, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+        expect:
+          status: 400
+          headers: { location: { $absent: true }, cache-control: { $absent: true }, pragma: { $absent: true } }
+          json: { error: invalid_request }
+
+  - id: authorization-code.repeated-resource-disabled
+    title: With resource indicators disabled the authorization endpoint ignores repeated resources
+    steps:
+      - request:
+          path: /authorize
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, resource: ["https://api.example/", "https://other.example/"], code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+        expect:
+          status: 302
+          location:
+            url: https://rp.example/callback
+            query: { state: s, code: { $type: string }, error: { $absent: true } }

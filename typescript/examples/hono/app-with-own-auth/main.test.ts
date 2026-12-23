@@ -313,6 +313,23 @@ async function expectSignedOut(session: AppSession): Promise<void> {
 }
 
 describe("app-with-own-auth example", () => {
+  it("no machine client gets admin", async () => {
+    const narrowed = await tokenEndpoint("/oauth2/token", {
+      grant_type: "client_credentials",
+      scope: "read admin",
+    });
+    expect(narrowed.status).toBe(200);
+    expect(((await narrowed.json()) as { scope: string }).scope).toBe("read");
+    const refused = await tokenEndpoint("/oauth2/token", {
+      grant_type: "client_credentials",
+      scope: "admin",
+    });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe(
+      "invalid_scope",
+    );
+  });
+
   it("GET / returns the SPA index page", async () => {
     const res = await app.request("/");
     expect(res.status).toBe(200);

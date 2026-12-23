@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path: 580 available in Python, 14 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 847 public TypeScript exports, grouped by import path: 727 available in Python, 17 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -111,7 +111,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `isGrantType` | `udibo.oauth2.is_grant_type` | Available |
 | `ENDPOINT_PATHS` | the `path` of each entry in `udibo.oauth2.endpoints.ENDPOINTS` | Available |
 | `ENDPOINT_METHODS` | the `methods` of each entry in `udibo.oauth2.endpoints.ENDPOINTS` | Available |
-| `AuthorizationServerConstructor` | A Python class is its own constructor: AuthorizationServer[ClientT, UserT](...). | Not ported |
+| `AuthorizationServerConstructor` | Call the Python class `udibo.oauth2.server.AuthorizationServer[ClientT, UserT]` directly. | Not ported |
 | `AuthorizationServer` | `udibo.oauth2.server.AuthorizationServer` | Available |
 | `localAuthServerFetch` | `udibo.oauth2.server.LocalAuthServerTransport` | Available |
 | `AuthenticatedClient` | `udibo.oauth2.server.AuthenticatedClient` | Available |
@@ -249,7 +249,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `ResourceServerContext` | udibo.oauth2.server.ResourceServerContext | Available |
 | `ResourceServerOptions` | keyword arguments of `udibo.oauth2.server.ResourceServer` | Available |
 | `AuthenticatedContext` | udibo.oauth2.server.AuthenticatedContext | Available |
-| `ResourceServerConstructor` | A Python class is its own constructor: ResourceServer[ClientT, UserT](...). | Not ported |
+| `ResourceServerConstructor` | Call the Python class `udibo.oauth2.server.ResourceServer[ClientT, UserT]` directly. | Not ported |
 | `ResourceServer` | udibo.oauth2.server.ResourceServer | Available |
 | `CombinedTokenReader` | udibo.oauth2.server.CombinedTokenReader | Available |
 | `CombinedTokenReaderOptions` | keyword arguments of `udibo.oauth2.server.CombinedTokenReader` | Available |
@@ -279,9 +279,9 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `SessionState` | `udibo.oauth2.client.SessionState` | Available |
 | `SIGNED_OUT` | `udibo.oauth2.client.SIGNED_OUT` | Available |
 | `UserInfoClaims` | `udibo.oauth2.client.UserInfoClaims` | Available |
-| `BffClient` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BffClientOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BffEndpoints` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `BffClient` | `udibo.oauth2.client.BffClient` | Available |
+| `BffClientOptions` | keyword arguments of `udibo.oauth2.client.BffClient` (`csrf_header` is `udibo.oauth2.client.BffCsrfHeader`) | Available |
+| `BffEndpoints` | `udibo.oauth2.client.BffEndpoints` | Available |
 | `AuthorizationCallbackResult` | `udibo.oauth2.client.AuthorizationCallbackResult` | Available |
 | `AuthorizationRedirect` | `udibo.oauth2.client.AuthorizationRedirect` | Available |
 | `AuthorizedRequest` | arguments of `udibo.oauth2.client.DirectClient.get_authorization_headers` | Available |
@@ -294,6 +294,7 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `ExchangeResult` | `udibo.oauth2.client.ExchangeResult` | Available |
 | `IntrospectionResult` | `udibo.oauth2.IntrospectionResponse` | Available |
 | `LoginOptions` | keyword arguments of `udibo.oauth2.client.DirectClient.login` | Available |
+| `LogoutTokenSubject` | `udibo.oauth2.client.LogoutTokenSubject` | Available |
 | `PollDeviceTokenOptions` | keyword arguments of `udibo.oauth2.client.DirectClient.poll_device_token` | Available |
 | `PrivateNetworkRefusedError` | `udibo.oauth2.client.PrivateNetworkRefusedError` | Available |
 | `VerifyIssuerOptions` | keyword arguments of `udibo.oauth2.client.DirectClient.verify_authorization_response_issuer` | Available |
@@ -461,52 +462,52 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `ExternalAuthError` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthErrorCode` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `isExternalAuthError` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthorizationUrlInput` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthTransient` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalProfile` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalProfileInput` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `restoreExternalAuthTransient` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `StoredExternalAuthTransient` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `storedExternalAuthTransient` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `DEFAULT_MAX_TRANSIENT_AGE_MS` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthFinishInput` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthFlow` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthFlowOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthStartInput` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `ExternalAuthStartResult` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `oidcProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OidcProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `AzpPolicy` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `ExternalAuthError` | `udibo.oauth2.identity.external.ExternalAuthError` | Available |
+| `ExternalAuthErrorCode` | `udibo.oauth2.identity.external.ExternalAuthErrorCode` | Available |
+| `isExternalAuthError` | Use isinstance(error, ExternalAuthError). | Not ported |
+| `ExternalAuthorizationUrlInput` | `udibo.oauth2.identity.external.ExternalAuthorizationUrlInput` | Available |
+| `ExternalAuthTransient` | `udibo.oauth2.identity.external.ExternalAuthTransient` (`created_at` is a datetime) | Available |
+| `ExternalProfile` | `udibo.oauth2.identity.external.ExternalProfile` | Available |
+| `ExternalProfileInput` | `udibo.oauth2.identity.external.ExternalProfileInput` | Available |
+| `ExternalProvider` | `udibo.oauth2.identity.external.ExternalProvider` | Available |
+| `restoreExternalAuthTransient` | `udibo.oauth2.identity.external.restore_external_auth_transient` | Available |
+| `StoredExternalAuthTransient` | `udibo.oauth2.identity.external.StoredExternalAuthTransient` | Available |
+| `storedExternalAuthTransient` | `udibo.oauth2.identity.external.stored_external_auth_transient` | Available |
+| `DEFAULT_MAX_TRANSIENT_AGE_MS` | `udibo.oauth2.identity.external.DEFAULT_MAX_TRANSIENT_AGE` (a `timedelta`) | Available |
+| `ExternalAuthFinishInput` | keyword arguments of `udibo.oauth2.identity.external.ExternalAuthFlow.finish` | Available |
+| `ExternalAuthFlow` | `udibo.oauth2.identity.external.ExternalAuthFlow` | Available |
+| `ExternalAuthFlowOptions` | keyword arguments of `udibo.oauth2.identity.external.ExternalAuthFlow` | Available |
+| `ExternalAuthStartInput` | keyword arguments of `udibo.oauth2.identity.external.ExternalAuthFlow.start` | Available |
+| `ExternalAuthStartResult` | `udibo.oauth2.identity.external.ExternalAuthStartResult` | Available |
+| `oidcProvider` | `udibo.oauth2.identity.external.oidc_provider` | Available |
+| `OidcProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.oidc_provider` | Available |
+| `AzpPolicy` | `udibo.oauth2.identity.external.AzpPolicy` | Available |
 | `DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | `udibo.oauth2.client.DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES` | Available |
 | `DEFAULT_DISCOVERY_TTL_MS` | `udibo.oauth2.client.DEFAULT_DISCOVERY_TTL` (a `timedelta`) | Available |
 | `DiscoveryCache` | `udibo.oauth2.client.DiscoveryCache` | Available |
 | `DiscoveryCacheEntry` | `udibo.oauth2.client.DiscoveryCacheEntry` | Available |
 | `MemoryDiscoveryCache` | `udibo.oauth2.client.MemoryDiscoveryCache` | Available |
 | `MemoryDiscoveryCacheOptions` | keyword arguments of `udibo.oauth2.client.MemoryDiscoveryCache` | Available |
-| `googleProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `GoogleProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `githubProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `GithubProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OAuth2ProfileMapper` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OAuth2ProfileMapping` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `oauth2Provider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OAuth2ProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `OAuth2TokenResult` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `discordProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `DiscordProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `appleProvider` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `AppleProviderOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `APPLE_AUDIENCE` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `AppleClientSecretFactory` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `AppleClientSecretOptions` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `createAppleClientSecretFactory` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
-| `generateAppleClientSecret` | Planned | [#704](https://github.com/udibo/oauth2/issues/704) |
+| `googleProvider` | `udibo.oauth2.identity.external.google_provider` | Available |
+| `GoogleProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.google_provider` | Available |
+| `githubProvider` | `udibo.oauth2.identity.external.github_provider` | Available |
+| `GithubProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.github_provider` | Available |
+| `OAuth2ProfileMapper` | `udibo.oauth2.identity.external.OAuth2ProfileMapper` | Available |
+| `OAuth2ProfileMapping` | `udibo.oauth2.identity.external.OAuth2ProfileMapping` | Available |
+| `oauth2Provider` | `udibo.oauth2.identity.external.oauth2_provider` | Available |
+| `OAuth2ProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.oauth2_provider` | Available |
+| `OAuth2TokenResult` | `udibo.oauth2.identity.external.OAuth2TokenResult` | Available |
+| `discordProvider` | `udibo.oauth2.identity.external.discord_provider` | Available |
+| `DiscordProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.discord_provider` | Available |
+| `appleProvider` | `udibo.oauth2.identity.external.apple_provider` | Available |
+| `AppleProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.apple_provider` | Available |
+| `APPLE_AUDIENCE` | `udibo.oauth2.identity.external.APPLE_AUDIENCE` | Available |
+| `APPLE_CLIENT_SECRET_MAX_TTL_SECONDS` | `udibo.oauth2.identity.external.APPLE_CLIENT_SECRET_MAX_TTL` (a `timedelta`) | Available |
+| `AppleClientSecretFactory` | `udibo.oauth2.identity.external.AppleClientSecretFactory` | Available |
+| `AppleClientSecretOptions` | keyword arguments of `udibo.oauth2.identity.external.generate_apple_client_secret` | Available |
+| `createAppleClientSecretFactory` | `udibo.oauth2.identity.external.create_apple_client_secret_factory` | Available |
+| `DEFAULT_APPLE_CLIENT_SECRET_TTL_SECONDS` | `udibo.oauth2.identity.external.DEFAULT_APPLE_CLIENT_SECRET_TTL` (a `timedelta`) | Available |
+| `generateAppleClientSecret` | `udibo.oauth2.identity.external.generate_apple_client_secret` (synchronous) | Available |
 
 ## `@udibo/oauth2/identity/mfa`
 
@@ -597,116 +598,117 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `HonoResourceServerConstructor` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoResourceServer` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoResourceServerVariables` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `OAUTH2_CONTEXT_KEY` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `HonoResourceServerConstructor` | keyword arguments of `udibo.oauth2.server.ResourceServer` | Available |
+| `HonoResourceServer` | `udibo.oauth2.server.ResourceServer.asgi_middleware`, `udibo.oauth2.fastapi.protect`, `udibo.oauth2.django.protect` and `udibo.oauth2.flask.protect` (with `require` beside each) | Available |
+| `HonoResourceServerVariables` | `udibo.oauth2.django.get_context` and `udibo.oauth2.flask.get_context`; under ASGI the scope key `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
+| `OAUTH2_CONTEXT_KEY` | `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
 
 ## `@udibo/oauth2/hono/authorization-server`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `HonoAuthenticateUserFn` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoHandleConsentFn` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoRoutesOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoAuthorizeHandlerOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoAuthorizationServerConstructor` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoAuthorizationServer` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `HonoAuthenticateUserFn` | `udibo.oauth2.server.AuthenticateUser` (framework state is in `Request.extensions`) | Available |
+| `HonoHandleConsentFn` | `udibo.oauth2.server.HandleConsent` | Available |
+| `HonoRoutesOptions` | keyword arguments of `udibo.oauth2.server.AuthorizationServer.asgi_app` and `udibo.oauth2.django.authorization_server_urls` (one endpoint: `udibo.oauth2.django.endpoint_view`) | Available |
+| `HonoAuthorizeHandlerOptions` | the `authenticate_user` and `handle_consent` arguments of `udibo.oauth2.server.AuthorizationServer.handle_authorize_request` | Available |
+| `HonoAuthorizationServerConstructor` | keyword arguments of `udibo.oauth2.server.AuthorizationServer` | Available |
+| `HonoAuthorizationServer` | `udibo.oauth2.server.AuthorizationServer` (serve with `asgi_app` or `udibo.oauth2.django.authorization_server_urls`) | Available |
 
 ## `@udibo/oauth2/hono/bff`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `BackchannelLogoutSubject` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BffCallbackError` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBff` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffBackchannelOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffCookieOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffCsrfOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffPaths` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffResourceServer` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `SessionCookieTooLargeError` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `AuthRequestCookieOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `AuthRequestStorageFactory` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `EncryptedCookieAuthRequestStorage` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `encryptedCookieAuthRequestStorage` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `EncryptedCookieAuthRequestStorageOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `MemoryAuthRequestStorageFactory` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `DEFAULT_PROXY_FORWARD_HEADERS` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `HonoBffProxyOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BackchannelLogoutStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `BoundedSessionStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `DEFAULT_SESSION_MAX_AGE_MS` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `EncryptedCookieSessionStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `EncryptedCookieSessionStoreOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `MemorySessionStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `MemorySessionStoreOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `RefreshLease` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `RefreshLockStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `restoreSessionData` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `SessionData` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `SessionStore` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `sessionStoreMaxAgeMs` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `StoredSessionData` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `storedSessionData` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `supportsBackchannelLogout` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `BackchannelLogoutSubject` | `udibo.oauth2.bff.BackchannelLogoutSubject` | Available |
+| `BffCallbackError` | `udibo.oauth2.bff.BffCallbackError` | Available |
+| `HonoBff` | `udibo.oauth2.bff.Bff` (serve with `Bff.handle`, `Bff.asgi`, `udibo.oauth2.django.bff_urls` or `udibo.oauth2.flask.bff_blueprint`) | Available |
+| `HonoBffBackchannelOptions` | `udibo.oauth2.bff.BackchannelLogoutOptions` | Available |
+| `HonoBffCookieOptions` | `udibo.oauth2.bff.BffCookieOptions` | Available |
+| `HonoBffCsrfOptions` | `udibo.oauth2.bff.BffCsrfOptions` | Available |
+| `HonoBffOptions` | keyword arguments of `udibo.oauth2.bff.Bff` | Available |
+| `HonoBffPaths` | `udibo.oauth2.bff.BffPaths` | Available |
+| `HonoBffResourceServer` | `udibo.oauth2.server.ResourceServer` (the `resource_server` keyword of `udibo.oauth2.bff.Bff`; an own issuer passes `AuthorizationServer.resource_server`) | Available |
+| `SessionCookieTooLargeError` | `udibo.oauth2.bff.SessionCookieTooLargeError` | Available |
+| `AuthRequestCookieOptions` | `udibo.oauth2.bff.CookieOptions` | Available |
+| `AuthRequestStorageFactory` | `udibo.oauth2.bff.AuthRequestStorageFactory` | Available |
+| `EncryptedCookieAuthRequestStorage` | `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
+| `encryptedCookieAuthRequestStorage` | Construct EncryptedCookieAuthRequestStorage(...) directly. | Not ported |
+| `EncryptedCookieAuthRequestStorageOptions` | keyword arguments of `udibo.oauth2.bff.EncryptedCookieAuthRequestStorage` | Available |
+| `MemoryAuthRequestStorageFactory` | `udibo.oauth2.bff.MemoryAuthRequestStorageFactory` | Available |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo.oauth2.bff.DEFAULT_PROXY_FORWARD_HEADERS` (a tuple) | Available |
+| `HonoBffProxyOptions` | keyword arguments of `udibo.oauth2.bff.Bff.proxy`, which answers a `BffProxy` | Available |
+| `BackchannelLogoutStore` | `udibo.oauth2.bff.BackchannelLogoutStore` | Available |
+| `BoundedSessionStore` | `udibo.oauth2.bff.BoundedSessionStore` | Available |
+| `DEFAULT_SESSION_MAX_AGE_MS` | `udibo.oauth2.bff.DEFAULT_SESSION_MAX_AGE` (a `timedelta`) | Available |
+| `EncryptedCookieSessionStore` | `udibo.oauth2.bff.EncryptedCookieSessionStore` | Available |
+| `EncryptedCookieSessionStoreOptions` | keyword arguments of `udibo.oauth2.bff.EncryptedCookieSessionStore` | Available |
+| `matchesLogout` | `udibo.oauth2.bff.matches_logout` | Available |
+| `MemorySessionStore` | `udibo.oauth2.bff.MemorySessionStore` | Available |
+| `MemorySessionStoreOptions` | keyword arguments of `udibo.oauth2.bff.MemorySessionStore` | Available |
+| `RefreshLease` | `udibo.oauth2.bff.RefreshLease` | Available |
+| `RefreshLockStore` | `udibo.oauth2.bff.RefreshLockStore` | Available |
+| `restoreSessionData` | `udibo.oauth2.bff.restore_session_data` | Available |
+| `SessionData` | `udibo.oauth2.bff.SessionData` | Available |
+| `SessionStore` | `udibo.oauth2.bff.SessionStore` | Available |
+| `sessionStoreMaxAgeMs` | `udibo.oauth2.bff.session_store_max_age` | Available |
+| `StoredSessionData` | `udibo.oauth2.bff.StoredSessionData` | Available |
+| `storedSessionData` | `udibo.oauth2.bff.stored_session_data` | Available |
+| `supportsBackchannelLogout` | `udibo.oauth2.bff.supports_backchannel_logout` | Available |
 
 ## `@udibo/oauth2/hono/bff/testing`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `CreateTestSessionOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `createTestSession` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `CreateAuthenticatedTestSessionOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `createAuthenticatedTestSession` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `forceTokenExpiry` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `readTestSession` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `SessionStoreContractOptions` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
-| `runSessionStoreContractTests` | Planned | [#705](https://github.com/udibo/oauth2/issues/705) |
+| `CreateTestSessionOptions` | keyword arguments of `udibo.oauth2.bff.testing.create_test_session` | Available |
+| `createTestSession` | `udibo.oauth2.bff.testing.create_test_session` | Available |
+| `CreateAuthenticatedTestSessionOptions` | keyword arguments of `udibo.oauth2.bff.testing.create_authenticated_test_session` | Available |
+| `createAuthenticatedTestSession` | `udibo.oauth2.bff.testing.create_authenticated_test_session` | Available |
+| `forceTokenExpiry` | `udibo.oauth2.bff.testing.force_token_expiry` | Available |
+| `readTestSession` | `udibo.oauth2.bff.testing.read_test_session` | Available |
+| `SessionStoreContractOptions` | `SessionStoreContract` hooks and class variables (`make_store`, `make_bounded_store`, `destroy_clears_read`, `wait`) | Available |
+| `runSessionStoreContractTests` | `udibo.oauth2.testing.contract.SessionStoreContract` (subclass it as a pytest test class) | Available |
 
 ## `@udibo/oauth2/hono/identity`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `HonoIdentityPaths` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoIdentityCsrfOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `HonoIdentityOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `honoIdentityRoutes` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `HonoIdentityPaths` | `udibo.oauth2.identity.routes.IdentityPaths` | Available |
+| `HonoIdentityCsrfOptions` | `udibo.oauth2.identity.routes.IdentityCsrfOptions` | Available |
+| `HonoIdentityOptions` | keyword arguments of `udibo.oauth2.identity.routes.IdentityRoutes` | Available |
+| `honoIdentityRoutes` | `udibo.oauth2.identity.routes.IdentityRoutes` (serve with `IdentityRoutes.handle`, `IdentityRoutes.asgi`, `udibo.oauth2.django.identity_urls` or `udibo.oauth2.flask.identity_blueprint`) | Available |
 
 ## `@udibo/oauth2/hono/log`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `redactedRequestTarget` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `requestLogger` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `redactedRequestTarget` | `udibo.oauth2.log.redacted_request_target` | Available |
+| `requestLogger` | `udibo.oauth2.log.RequestLogger` (ASGI: FastAPI, Starlette, Django) and `udibo.oauth2.log.WsgiRequestLogger` (WSGI: Flask, Django) | Available |
 
 ## `@udibo/oauth2/express/resource-server`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `ExpressResourceServerConstructor` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressResourceServer` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressMiddleware` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressNextFunction` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressRequestLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressResponseLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `OAUTH2_CONTEXT_KEY` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `ExpressResourceServerConstructor` | keyword arguments of `udibo.oauth2.server.ResourceServer` | Available |
+| `ExpressResourceServer` | `udibo.oauth2.flask.protect` and `udibo.oauth2.flask.require` (WSGI); `udibo.oauth2.django.protect` under Django | Available |
+| `ExpressMiddleware` | `udibo.oauth2.flask.ViewDecorator` (Flask guards are view decorators) | Available |
+| `ExpressNextFunction` | not needed: a Flask guard calls the view it decorates | Available |
+| `ExpressRequestLike` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
+| `ExpressResponseLike` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
+| `OAUTH2_CONTEXT_KEY` | `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
 
 ## `@udibo/oauth2/express/authorization-server`
 
 | TypeScript export | Python API | Status |
 | --- | --- | --- |
-| `ExpressAuthenticateUserFn` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressHandleConsentFn` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressRoutesOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressAuthorizeHandlerOptions` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressAuthorizationServerConstructor` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressAuthorizationServer` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressMiddleware` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressNextFunction` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressRequestLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
-| `ExpressResponseLike` | Planned: ASGI, FastAPI, Django and Flask adapters | [#706](https://github.com/udibo/oauth2/issues/706) |
+| `ExpressAuthenticateUserFn` | `udibo.oauth2.server.AuthenticateUser` (the Flask request is under the `flask.request` key of `Request.extensions`) | Available |
+| `ExpressHandleConsentFn` | `udibo.oauth2.server.HandleConsent` | Available |
+| `ExpressRoutesOptions` | keyword arguments of `udibo.oauth2.flask.authorization_server_blueprint` | Available |
+| `ExpressAuthorizeHandlerOptions` | the `authenticate_user` and `handle_consent` keywords of `udibo.oauth2.flask.endpoint_view` | Available |
+| `ExpressAuthorizationServerConstructor` | keyword arguments of `udibo.oauth2.server.AuthorizationServer` | Available |
+| `ExpressAuthorizationServer` | `udibo.oauth2.server.AuthorizationServer` (serve with `udibo.oauth2.flask.authorization_server_blueprint` or `udibo.oauth2.flask.endpoint_view`) | Available |
+| `ExpressMiddleware` | `udibo.oauth2.flask.ViewDecorator` (Flask guards are view decorators) | Available |
+| `ExpressNextFunction` | not needed: a Flask guard calls the view it decorates | Available |
+| `ExpressRequestLike` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
+| `ExpressResponseLike` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
 
 ## `@udibo/oauth2/react`
 
@@ -837,27 +839,27 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `MemoryTokenStoreOptions` | keyword arguments of `udibo.oauth2.testing.MemoryTokenStore` | Available |
 | `MemoryUserService` | `udibo.oauth2.testing.MemoryUserService` | Available |
 | `MemoryUserServiceOptions` | keyword arguments of `udibo.oauth2.testing.MemoryUserService` | Available |
-| `MemoryUserShape` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `createMemoryAuthorizationServer` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `CreateMemoryAuthorizationServerOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryAuthorizationServerClientSeed` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryAuthorizationServerGrants` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryAuthorizationServerHarness` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `MemoryAuthorizationServerUserSeed` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `createFakeTenant` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenant` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantClient` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantGrant` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantLinkedAccount` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantMachinePermission` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantMembership` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantOptions` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantOrganization` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantOrganizationRole` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantSignIn` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantSubject` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantTokenRequest` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
-| `FakeTenantUser` | Planned | [#708](https://github.com/udibo/oauth2/issues/708) |
+| `MemoryUserShape` | udibo.oauth2.User already has an optional username, which MemoryUserService requires and indexes. | Not ported |
+| `createMemoryAuthorizationServer` | `udibo.oauth2.testing.create_memory_authorization_server` | Available |
+| `CreateMemoryAuthorizationServerOptions` | keyword arguments of `udibo.oauth2.testing.create_memory_authorization_server` | Available |
+| `MemoryAuthorizationServerClientSeed` | `udibo.oauth2.testing.MemoryAuthorizationServerClientSeed` | Available |
+| `MemoryAuthorizationServerGrants` | `udibo.oauth2.testing.MemoryAuthorizationServerGrants` | Available |
+| `MemoryAuthorizationServerHarness` | `udibo.oauth2.testing.MemoryAuthorizationServerHarness` | Available |
+| `MemoryAuthorizationServerUserSeed` | `udibo.oauth2.testing.MemoryAuthorizationServerUserSeed` | Available |
+| `createFakeTenant` | `udibo.oauth2.testing.create_fake_tenant` | Available |
+| `FakeTenant` | `udibo.oauth2.testing.FakeTenant` (serve it with `FakeTenant.asgi()`, call `FakeTenant.handle`, or pass `FakeTenant.transport` to a client in place of `fetch`) | Available |
+| `FakeTenantClient` | `udibo.oauth2.testing.FakeTenantClient` | Available |
+| `FakeTenantGrant` | `udibo.oauth2.testing.FakeTenantGrant` (its resource is a `udibo.oauth2.testing.FakeTenantResource`) | Available |
+| `FakeTenantLinkedAccount` | `udibo.oauth2.testing.FakeTenantLinkedAccount` | Available |
+| `FakeTenantMachinePermission` | `udibo.oauth2.testing.FakeTenantMachinePermission` | Available |
+| `FakeTenantMembership` | `udibo.oauth2.testing.FakeTenantMembership` | Available |
+| `FakeTenantOptions` | keyword arguments of `udibo.oauth2.testing.create_fake_tenant` | Available |
+| `FakeTenantOrganization` | `udibo.oauth2.testing.FakeTenantOrganization` | Available |
+| `FakeTenantOrganizationRole` | `udibo.oauth2.testing.FakeTenantOrganizationRole` | Available |
+| `FakeTenantSignIn` | `udibo.oauth2.testing.FakeTenantSignIn` | Available |
+| `FakeTenantSubject` | `udibo.oauth2.testing.FakeTenantSubject` | Available |
+| `FakeTenantTokenRequest` | `udibo.oauth2.testing.FakeTenantTokenRequest` | Available |
+| `FakeTenantUser` | `udibo.oauth2.testing.FakeTenantUser` | Available |
 | `TestPasskeyAlgorithm` | `udibo.oauth2.identity.passkeys.PasskeyAlgorithm` | Available |
 | `TestPasskeyAuthenticateOptions` | keyword arguments of `udibo.oauth2.testing.TestPasskeyAuthenticator.authenticate` | Available |
 | `TestPasskeyAuthenticator` | `udibo.oauth2.testing.TestPasskeyAuthenticator` | Available |
@@ -924,15 +926,15 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `runAuthRequestStorageContractTests` | subclass `udibo.oauth2.testing.contract.AuthRequestStorageContract` as a pytest class | Available |
 | `DiscoveryCacheContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.DiscoveryCacheContract` | Available |
 | `runDiscoveryCacheContractTests` | subclass `udibo.oauth2.testing.contract.DiscoveryCacheContract` as a pytest class | Available |
-| `runTenantContractTests` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractClient` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractFixture` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractMachineClientOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractMachinePermission` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractProfile` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractSignInOptions` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
-| `TenantContractTokens` | Planned | [#696](https://github.com/udibo/oauth2/issues/696) |
+| `runTenantContractTests` | subclass `udibo.oauth2.testing.contract.TenantContract` as a pytest class | Available |
+| `TenantContractClient` | `udibo.oauth2.testing.contract.TenantContractClient` | Available |
+| `TenantContractFixture` | `udibo.oauth2.testing.contract.TenantContractFixture` (seeding methods take keyword arguments; `aclose` replaces `cleanup`, and `deregister_permission` raises `NotImplementedError` to skip its case) | Available |
+| `TenantContractMachineClientOptions` | keyword arguments of `udibo.oauth2.testing.contract.TenantContractFixture.add_machine_client` | Available |
+| `TenantContractMachinePermission` | `udibo.oauth2.testing.contract.TenantContractMachinePermission` | Available |
+| `TenantContractOptions` | `make_fixture` of `udibo.oauth2.testing.contract.TenantContract` | Available |
+| `TenantContractProfile` | keyword arguments of `udibo.oauth2.testing.contract.TenantContractFixture.add_user` | Available |
+| `TenantContractSignInOptions` | the `same_browser` keyword of `udibo.oauth2.testing.contract.TenantContractFixture.sign_in` | Available |
+| `TenantContractTokens` | `udibo.oauth2.testing.contract.TenantContractTokens` | Available |
 | `IdentityUserContractProfile` | `udibo.oauth2.testing.contract.IdentityUserContractProfile` | Available |
 | `IdentityUserStoreContractFixture` | methods and class variables of `udibo.oauth2.testing.contract.IdentityUserStoreContract` | Available |
 | `IdentityUserStoreContractOptions` | methods and class variables of `udibo.oauth2.testing.contract.IdentityUserStoreContract` | Available |

@@ -1,15 +1,17 @@
 [package]
 name = "udibo-oauth2-axum"
-description = "axum adapters for the udibo-oauth2 authorization server, resource server and backend-for-frontend."
+description = "Axum middleware, extractors and routes for OAuth 2.0 APIs, authorization servers and backends for frontends."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://www.udibo.com/docs/oauth2/rust/guides/protect-an-api"
 authors.workspace = true
 categories.workspace = true
-keywords.workspace = true
+keywords = ["oauth2", "oidc", "axum", "middleware", "authorization"]
 
 [dependencies]
 axum = { workspace = true, optional = true }

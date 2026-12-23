@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_PBKDF2_ITERATIONS,
   generateSalt,
@@ -67,6 +67,44 @@ describe("PasswordIdentityService", () => {
     expect(await passwords.verify("wrong-password", legacy)).toStrictEqual(
       false,
     );
+  });
+
+  it("fills lower-cost verification to the current PBKDF2 work budget", async () => {
+    const salt = "equalization-test-salt";
+    const credential = {
+      salt,
+      hash: await hashPassword("right-password", salt, 2),
+      params: { algorithm: PBKDF2_SHA256, iterations: 2 },
+    };
+    const current = new PasswordIdentityService({ iterations: 6 });
+    using deriveBits = vi.spyOn(crypto.subtle, "deriveBits");
+
+    expect(await current.verify("wrong-password", credential)).toStrictEqual(
+      false,
+    );
+    expect(
+      deriveBits.mock.calls.map(
+        ([algorithm]) => (algorithm as Pbkdf2Params).iterations,
+      ),
+    ).toStrictEqual([2, 5]);
+    deriveBits.mockClear();
+
+    expect(await current.verify("right-password", credential)).toStrictEqual(
+      true,
+    );
+    expect(
+      deriveBits.mock.calls.map(
+        ([algorithm]) => (algorithm as Pbkdf2Params).iterations,
+      ),
+    ).toStrictEqual([2, 5]);
+    deriveBits.mockClear();
+
+    await current.hash("new-password");
+    expect(
+      deriveBits.mock.calls.map(
+        ([algorithm]) => (algorithm as Pbkdf2Params).iterations,
+      ),
+    ).toStrictEqual([6, 1]);
   });
 
   it("reports a params-less credential as needing a rehash, and a freshly minted one as not", async () => {

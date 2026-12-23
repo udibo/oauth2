@@ -2,12 +2,17 @@
 # Runs the OpenID Foundation conformance suite's Basic and Config OP plans,
 # and with pkce-optional the RP-Initiated Logout OP plan,
 # against `idp dev`. Usage and the recorded results: conformance/oidf/README.md.
-#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go]
+#   conformance/oidf/run.sh <work-dir> [default|pkce-optional] [typescript|rust|go|java|python|ruby|php|csharp]
 # `default` runs idp.json as written; `pkce-optional` runs it with
 # "requirePKCE": false, checked against expected-failures-pkce-optional.json.
 # `typescript` (the default) runs the package's `idp dev`; `rust` runs the
 # Rust binary from rust/target/release (`cargo build --release -p
 # udibo-oauth2-cli`). Go runs the default profile using GO_BIN_DIR/udibo-oauth2.
+# `java` runs the CLI that `./gradlew :cli:installDist` installs under
+# java/cli/build/install/udibo-oauth2 (JAVA_CLI_DIR overrides it).
+# `python` installs the locked python/ package and its dependencies for
+# Linux into <work-dir>/python-site with uv, and runs `idp dev` from there.
+# Ruby stages local gems in the work directory and installs them offline.
 # Needs Docker with Compose, python3, openssl, git and a built provider.
 # Exits non-zero when a result differs from expected-failures.json or
 # expected-skips.json.
@@ -46,6 +51,33 @@ case "$LANGUAGE" in
   go)
     test -x "${GO_BIN_DIR:-$HERE/../../go/bin}/udibo-oauth2" ||
       { echo "Build the Go CLI first (see conformance/oidf/README.md)" >&2; exit 2; } ;;
+  java)
+    test -x "${JAVA_CLI_DIR:-$HERE/../../java/cli/build/install/udibo-oauth2}/bin/udibo-oauth2" ||
+      { echo "Run ./gradlew :cli:installDist in java/ first" >&2; exit 2; } ;;
+  php)
+    export PHP_DIR="${PHP_DIR:-$HERE/../../php}"
+    test -f "$PHP_DIR/vendor/autoload.php" || { echo "Run composer install in php/ first" >&2; exit 2; }
+    # Keep both PHP profiles explicit when updating the pinned suite.
+    EXPECTED_FAILURES="$HERE/php/$(basename "$EXPECTED_FAILURES")" ;;
+  csharp)
+    test -f "${CSHARP_CLI_DIR:-$HERE/../../csharp/src/Udibo.OAuth2.Cli/bin/Release/net10.0/publish}/Udibo.OAuth2.Cli.dll" ||
+      { echo "Publish the C# CLI first (see conformance/oidf/README.md)" >&2; exit 2; } ;;
+  ruby)
+    export RUBY_SITE_DIR
+    RUBY_SITE_DIR="$(mktemp -d "$WORK/ruby-site.XXXXXXXX")"
+    (cd "$HERE/../../ruby" && bash scripts/oidf.sh "$RUBY_SITE_DIR") ;;
+  python)
+    command -v uv >/dev/null || { echo "Install uv first" >&2; exit 2; }
+    export PYTHON_SITE_DIR="$WORK/python-site"
+    rm -rf "$PYTHON_SITE_DIR"
+    (
+      cd "$HERE/../../python"
+      uv export --frozen --no-dev --no-emit-project --no-hashes -o "$WORK/python-requirements.txt" >/dev/null
+      # The image's Python and libc, whatever the host runs.
+      uv pip install -q --target "$PYTHON_SITE_DIR" --python-version 3.13 \
+        --python-platform "$(uname -m)-manylinux_2_28" \
+        -r "$WORK/python-requirements.txt" --no-deps .
+    ) ;;
   *) echo "Unknown language: $LANGUAGE" >&2; exit 2 ;;
 esac
 

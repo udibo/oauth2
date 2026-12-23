@@ -31,7 +31,12 @@ export interface DiscordProviderOptions {
 function avatarUrl(user: Record<string, unknown>): string | undefined {
   const id = user.id;
   const avatar = user.avatar;
-  if (typeof id === "string" && typeof avatar === "string" && avatar) {
+  if (
+    typeof id === "string" &&
+    /^[0-9]+$/.test(id) &&
+    typeof avatar === "string" &&
+    /^(a_)?[0-9a-f]{1,64}$/.test(avatar)
+  ) {
     const ext = avatar.startsWith("a_") ? "gif" : "png";
     return `https://cdn.discordapp.com/avatars/${id}/${avatar}.${ext}`;
   }

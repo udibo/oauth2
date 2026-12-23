@@ -98,7 +98,9 @@ const oauthClient = new DirectClient({
     authorization: `${IDP_BASE_URL}/oauth2/authorize`,
     token: `${IDP_BASE_URL}/oauth2/token`,
     revocation: `${IDP_BASE_URL}/oauth2/revoke`,
+    jwks: `${IDP_BASE_URL}/oauth2/jwks`,
   },
+  expectedIssuer: IDP_BASE_URL,
 });
 
 export const resourceServer = new HonoResourceServer<{

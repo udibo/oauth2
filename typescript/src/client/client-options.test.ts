@@ -26,6 +26,22 @@ function recordingFetch(answer: () => Response = () => Response.json({})) {
 const tokenAnswer = () =>
   Response.json({ access_token: "at", token_type: "Bearer", expires_in: 60 });
 
+describe("expectedIssuer", () => {
+  it("refuses an empty expected issuer", () => {
+    expect(
+      () =>
+        new DirectClient({
+          clientId: "app",
+          endpoints: { token: TOKEN_URL },
+          idTokenKeys: { keys: [] },
+          expectedIssuer: "",
+        }),
+    ).toThrow(
+      new TypeError("expectedIssuer must be a non-empty issuer identifier"),
+    );
+  });
+});
+
 describe("tokenEndpointAuthMethod", () => {
   it("sends client_secret_post credentials in the body to every endpoint", async () => {
     const { sent, fetch } = recordingFetch(tokenAnswer);
@@ -39,6 +55,8 @@ describe("tokenEndpointAuthMethod", () => {
         introspection: INTROSPECT_URL,
         deviceAuthorization: DEVICE_URL,
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       fetch,
       tokenStorage: new MemoryTokenStorage(),
       refreshTokenStorage: new MemoryRefreshTokenStorage(),

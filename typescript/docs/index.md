@@ -4,6 +4,11 @@
 application. Choose who hosts sign-in first; that determines which parts of the
 package you need.
 
+To try the OAuth 2.0 client in JavaScript or TypeScript,
+[install the npm package and sign in to a local Hono app](https://www.udibo.com/docs/oauth2/typescript/quickstart#start-from-npm-no-account).
+The app uses `DirectClient` to discover the local issuer's endpoints.
+For a service without a browser, [call an API from a Node.js worker](quickstart.md#call-an-api-from-a-nodejs-worker).
+
 ## Use Udibo's identity service
 
 Udibo hosts the sign-in flow and issues tokens. Your app handles its callback,
@@ -14,6 +19,10 @@ You need a Udibo account; see [udibo.com](https://www.udibo.com/) for how to get
 one. If you already have an account, start with
 [the integration guide](guides/use-udibo.md).
 
+To verify the client without an account,
+[test server-side PKCE](guides/use-udibo.md#test-server-side-pkce-in-typescript)
+against a local fixture.
+
 Then read [API protection](guides/protect-an-api.md) and
 [environment configuration](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md).
 
@@ -23,9 +32,18 @@ Your app owns its users, login pages, and persistent storage. The package
 provides OAuth2 protocol handling and optional identity flows.
 
 1. [Run a complete local example](quickstart.md).
-2. [Configure your authorization server](guides/become-an-oauth-provider.md).
+2. [Configure your authorization server](guides/host-an-authorization-server.md).
 3. [Add login over your database](guides/add-login.md).
 4. [Prepare the application for deployment](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md).
+
+[Issue a token to a worker in memory](../README.md#issue-a-token-to-a-worker-in-typescript)
+before choosing storage. For an HTTP endpoint, see the
+[Express token route](guides/express.md),
+[NestJS issuer and discovery check](guides/nestjs.md) or
+[Hono sign-in example](../examples/hono/app-with-own-auth/README.md).
+
+For a separate API, [validate JWT access tokens in Fastify](guides/fastify.md)
+and check how audience and scope affect the response.
 
 Add only the features your application needs:
 
@@ -35,7 +53,7 @@ Add only the features your application needs:
 | TOTP and recovery codes         | [MFA](guides/add-mfa.md)                                                   |
 | Passkeys (WebAuthn)             | [Passkeys](guides/add-passkeys.md)                                         |
 | Email codes and magic links     | [Passwordless sign-in](guides/passwordless.md)                             |
-| Existing password hashes        | [Password migration](guides/migrate-from-another-provider.md)              |
+| Existing password hashes        | [Password migration](guides/migrate-passwords.md)              |
 | Bot challenge for own login     | [CAPTCHA route example](guides/add-login.md#captcha-at-the-route-boundary) |
 
 These guides explain application integrations. Hosted-service administration,
@@ -48,7 +66,7 @@ Change the code first and the authorization server second.
 [Adopt the package with your current provider](guides/adopt-with-your-current-provider.md)
 replaces a provider SDK, or the OAuth library your own server is built on,
 while users keep signing in where they do today. Then
-[move to another authorization server](guides/migrate-from-another-provider.md#move-to-another-authorization-server),
+[move to another authorization server](guides/migrate-passwords.md#move-to-another-authorization-server),
 one client at a time.
 
 ## Upgrading
@@ -60,6 +78,14 @@ on the wire.
 
 ## Testing and reference
 
+- [Passport.js OAuth2 callback](guides/passport.md): check state and PKCE
+  with an Express client and a local issuer.
+- [Angular and PKCE](guides/angular.md): check which request state has
+  to survive a full-page sign-in redirect.
+- [Vue 3 server rendering](guides/vue.md): render two sessions in
+  parallel and check that a 401 shows a signed-out page.
+- [Next.js App Router](guides/nextjs.md): mount session and login
+  endpoints and verify the PKCE redirect before connecting an issuer.
 - [React integration](guides/react.md): session state, rendering guards, and
   app-owned forms.
 - [Integration testing](guides/testing.md): route fixtures, persistent store
@@ -72,7 +98,7 @@ on the wire.
   your client against a local OAuth2/OIDC server without a hosted account.
 - [Deployment checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md): review the boundaries
   your chosen integration uses.
-- [Extension reference](trigger-points.md): callback and storage contracts.
+- [Extension reference](extension-points.md): callback and storage contracts.
 - [Partial-failure recovery](https://github.com/udibo/oauth2/blob/main/docs/recover-from-partial-failures.md): what a
   failing store leaves behind in each identity flow, and how to finish it.
 - [Known limitations](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md): supported behavior and constraints.

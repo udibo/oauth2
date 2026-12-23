@@ -8,23 +8,18 @@ Every file in `conformance/vectors/` is either replayed by a Python test, row by
 - `redirect-uri.json`, `resource-indicator.json`: `tests/test_redirect_uri.py`
 - `private-address.json`: `tests/test_transport.py`
 - `jwk-thumbprint.json`, `legacy-password-hashes.json`, `pbkdf2.json`, `phc.json`, `recovery-codes.json`, `seal.json`, `totp.json`: `tests/test_crypto.py`; the argon2 and scrypt rows of `legacy-password-hashes.json` also go through the built-in verifiers in `tests/test_migration.py` (Python ships no bcrypt verifier, so its rows are only loaded)
+- `bff-cookie-header.json`: `tests/test_bff_cookies.py`; `bff-proxy-url.json`: `tests/test_bff_proxy.py`; `bff-session-cookie.json`: `tests/test_bff_session_store.py`; `bff-auth-request-cookie.json`: `tests/test_bff_auth_request_store.py`
 - `jws.json`: `sign` and `signature_valid` in `tests/test_crypto.py`, `accepted` in `tests/test_token_readers.py`
+- `passkey-ceremonies.json`: `tests/test_passkey_ceremony_vectors.py`
+- `check-answer.json`: `tests/test_check_vectors.py`, which also checks every `spec/check.yaml` rule is exercised
 
 ## Not yet replayed
 
-- `bff-auth-request-cookie.json` ([#705](https://github.com/udibo/oauth2/issues/705))
-- `bff-cookie-header.json` ([#705](https://github.com/udibo/oauth2/issues/705))
-- `bff-proxy-url.json` ([#705](https://github.com/udibo/oauth2/issues/705))
-- `bff-session-cookie.json` ([#705](https://github.com/udibo/oauth2/issues/705))
-- `check-answer.json` ([#708](https://github.com/udibo/oauth2/issues/708))
+None.
 
 ## Spec files not yet checked
 
 Each `spec/*.yaml` file is loaded by a test that compares the package with it, or listed here.
 
-- `bff.yaml` ([#705](https://github.com/udibo/oauth2/issues/705))
-- `check.yaml` ([#708](https://github.com/udibo/oauth2/issues/708))
-- `exchange.yaml` ([#701](https://github.com/udibo/oauth2/issues/701))
-- `identity.yaml` ([#703](https://github.com/udibo/oauth2/issues/703): identity error codes, defaults and rules, checked when `IdentityService` lands)
-- `metadata.yaml` ([#700](https://github.com/udibo/oauth2/issues/700): checked against the served metadata document)
-- `presence.yaml` ([#704](https://github.com/udibo/oauth2/issues/704): checked once both three-state fields exist; `RecordedMaxAge` is in place)
+None.
+

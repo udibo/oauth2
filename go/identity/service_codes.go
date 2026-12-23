@@ -59,7 +59,7 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 		s.emit(ctx, unmailed)
 		return ctx.Err()
 	}
-	_, err = m.OTP.request(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
+	_, err = m.OTP.RequestForSubject(ctx, address, PurposeSignIn, u.UserID(), func(ctx context.Context, code string, issued IssuedOTP) error {
 		return m.DeliverCode(ctx, CodeDeliveryMessage{To: address, Subject: u.UserID(), Code: oauth2.MustSecret(code), ExpiresAt: issued.ExpiresAt})
 	})
 	if err != nil {
@@ -75,7 +75,9 @@ func (s *Service[P, U]) requestSignInCode(ctx context.Context, m *MailOptions, e
 }
 
 // VerifySignInCode returns an empty user ID for every public refusal, including
-// expiry and exhausted attempts. Successful verification spends the code.
+// expiry and exhausted attempts. Refusals are held to the failed-sign-in floor
+// from account lookup through event dispatch. Successful verification spends
+// the code without waiting for the floor.
 func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string) (string, error) {
 	m, err := s.codeOptions()
 	if err != nil {
@@ -88,6 +90,7 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 			return "", err
 		}
 	}
+	start := time.Now()
 	u, found, err := s.o.Users.FindByEmail(ctx, email)
 	if err != nil {
 		return "", err
@@ -104,7 +107,7 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 	if found {
 		subject = u.UserID()
 	}
-	status, err := m.OTP.verify(ctx, lookup, PurposeSignIn, subject, code)
+	status, err := m.OTP.VerifyForSubject(ctx, lookup, PurposeSignIn, subject, code)
 	if err != nil {
 		return "", err
 	}
@@ -114,7 +117,7 @@ func (s *Service[P, U]) VerifySignInCode(ctx context.Context, email, code string
 			reason = UnknownEmail
 		}
 		s.emit(ctx, IdentityEvent{Kind: "signin_code.failed", Email: email, Reason: reason})
-		return "", nil
+		return "", s.holdToFloor(ctx, start, nil)
 	}
 	if l := m.SignInCodeLimiter; l != nil {
 		_ = l.Store.Reset(ctx, key)

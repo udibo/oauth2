@@ -61,18 +61,29 @@ func (c clients) add(r oauth2.RegisteredClient, secret string) {
 	c.digests[r.Client.ClientID()] = sha256.Sum256([]byte(secret))
 }
 
-// scopeCap narrows every user token to what that user may hold, whichever
-// grant asks, so no page can issue more by forgetting to check.
+// scopeCap keeps admin for admin accounts, whichever grant asks, so no page
+// can issue more by forgetting to check. Machine clients never get admin.
 type scopeCap struct {
 	*oauth2.DefaultTokenPolicy
 	admin oauth2.Scope
 }
 
 func (p scopeCap) AcceptedScope(ctx context.Context, s oauth2.GrantSubject) (oauth2.ScopeDecision, error) {
-	if a, ok := s.User.(*account); ok && !a.Admin {
-		return oauth2.ScopeDecision{Kind: oauth2.GrantScope, Scope: s.Scope.Difference(p.admin)}, nil
+	if a, ok := s.User.(*account); (ok && a.Admin) || !s.Scope.Has("admin") {
+		return p.DefaultTokenPolicy.AcceptedScope(ctx, s)
 	}
-	return p.DefaultTokenPolicy.AcceptedScope(ctx, s)
+	narrowed := s.Scope.Difference(p.admin)
+	if narrowed.Len() == 0 {
+		// Asking for admin alone is refused rather than granted nothing.
+		return oauth2.ScopeDecision{Kind: oauth2.RejectScope}, nil
+	}
+	// The base policy still decides on what is left.
+	s.Scope = narrowed
+	decision, err := p.DefaultTokenPolicy.AcceptedScope(ctx, s)
+	if err != nil || decision.Kind != oauth2.AcceptScope {
+		return decision, err
+	}
+	return oauth2.ScopeDecision{Kind: oauth2.GrantScope, Scope: narrowed}, nil
 }
 
 // idpSession is the identity provider's own sign-in, separate from the BFF
@@ -250,7 +261,13 @@ func newApp(ctx context.Context, origin string, webSecret, workerSecret oauth2.S
 			}
 			return nil, nil
 		},
-		HandleEndSession: func(_ context.Context, r *http.Request, _ oauth2.LogoutRequest) (oauth2.LogoutResult, error) {
+		HandleEndSession: func(_ context.Context, r *http.Request, req oauth2.LogoutRequest) (oauth2.LogoutResult, error) {
+			// End the session only for a request that proves who it is for:
+			// an ID token hint this server signed, naming the signed-in user.
+			// A bare link from another site cannot sign the user out.
+			if row, ok := a.sessions.get(r); !ok || req.VerifiedSubject == "" || row.user.ID != req.VerifiedSubject {
+				return oauth2.LogoutResult{Refused: true}, nil
+			}
 			a.sessions.end(r)
 			return oauth2.LogoutResult{Headers: http.Header{"Set-Cookie": {a.cookie("", -1).String()}}}, nil
 		},

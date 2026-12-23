@@ -26,7 +26,10 @@ class RateLimitStoreContract:
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
     reset_at_tolerance: ClassVar[timedelta] = timedelta(seconds=1)
+    """How far ``reset_at`` may be from the exact window end, for a store that rounds."""
 
     async def make_store(self) -> RateLimitStore:
         """Return a fresh, empty store."""

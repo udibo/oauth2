@@ -1,6 +1,10 @@
 # Use Udibo's identity service
 
-Udibo runs sign-in and issues tokens for your application, and keeps that service patched. Your Go backend only completes the callback, keeps a session and protects its data. Everything here uses the same module as self-hosting, so moving from your own authorization server to Udibo, or back, changes configuration rather than code.
+Udibo handles sign-in and issues tokens. Your Go application handles the
+callback, keeps its session and checks access to its data. If you switch
+issuers, check the new client registration and the API's expected token
+format. Plan separately for account mapping and [active sessions](adopt-with-your-current-provider.md#before-you-change-code).
+Changing the client settings alone does not move users or sessions.
 
 You need a Udibo account to register your application. See [udibo.com](https://www.udibo.com/) for how to get one. To develop without one, use [the local identity provider](run-a-local-identity-provider.md).
 
@@ -20,7 +24,50 @@ Use separate registrations and secrets for development and production.
 
 ## Sign users in
 
-Mount the backend-for-frontend from [Sign users in](add-sign-in.md) with the tenant's issuer, your client ID and secret, and your callback URL. The client reads the tenant's endpoints from its discovery document, so the issuer is the only URL you configure.
+The [backend for frontend](add-sign-in.md) below discovers endpoints
+from `AUTH_ISSUER`. Set the registered client credentials and scopes.
+Set `APP_ORIGIN` to the public origin of your app. With the default
+paths, register that origin followed by `/auth/callback` as the redirect
+URI. For example, an app at `https://app.example` registers
+`https://app.example/auth/callback`.
+
+<!-- sample: sign-in -->
+<!-- example: docs/udibo_example_test.go/newSignInApp -->
+```go
+// newSignInApp mounts the backend-for-frontend for a Udibo tenant at /auth.
+func newSignInApp() (http.Handler, error) {
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
+		Issuer:       os.Getenv("AUTH_ISSUER"),
+		ClientID:     os.Getenv("AUTH_CLIENT_ID"),
+		ClientSecret: oauth2.MustSecret(os.Getenv("AUTH_CLIENT_SECRET")),
+		Clock:        time.Now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	scope, err := oauth2.NewScope(strings.Fields(os.Getenv("AUTH_SCOPES"))...)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := bff.NewCookieKeys([][]byte{[]byte(os.Getenv("AUTH_COOKIE_SECRET"))}, client.ClientID(), time.Now)
+	if err != nil {
+		return nil, err
+	}
+	browser, err := bff.New(bff.Options{
+		Client: client, Origin: os.Getenv("APP_ORIGIN"), Clock: time.Now, Scope: scope,
+		EncryptedCookies: &bff.EncryptedCookieOptions{Keys: keys, Uses: bff.NewMemoryCookieUses(time.Now)},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	mux := http.NewServeMux()
+	mux.Handle("/auth/", browser)
+	return mux, nil
+}
+```
+
+The handler serves `/auth/login`, `/auth/callback`, `/auth/logout` and `/auth/session`. Encrypted cookies hold the session; with several replicas, give `Uses` a shared backend.
 
 ## Protect your API
 
@@ -28,10 +75,16 @@ Check the tokens the tenant issues as in [Protect an API](protect-an-api.md): `J
 
 Udibo tokens can carry an organization and the user's roles and permissions in it. Read them from the verified token's claims in your handler, without another call to the tenant.
 
+A user can be an editor in more than one organization.
+[Check the active organization alongside the role](protect-an-api.md#enforce-an-organization-role-in-go)
+before the handler changes a resource. An editor token for South
+must fail on a report owned by North.
+
 ## Ask about permissions the token cannot answer
 
 A token's claims answer for the organization it was issued in, as of when it was issued. For anything else, such as another organization, one of your own resources, or a decision that must be current, ask the tenant's permission check endpoint with the caller's access token:
 
+<!-- sample: check-permissions -->
 <!-- example: docs/udibo_example_test.go/ExampleCheckPermissions -->
 ```go
 // ExampleCheckPermissions asks a tenant whether the caller may write posts in

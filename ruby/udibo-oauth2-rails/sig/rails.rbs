@@ -1,0 +1,23 @@
+module Udibo::OAuth2::Rails
+  def self.load_framework: () { (String) -> untyped } -> void
+  FILTERS: Array[Symbol]
+  def self.install: (untyped) -> void
+  class Railtie < ::Rails::Railtie
+  end
+  class Endpoint < Udibo::OAuth2::Rack::Endpoint
+    def initialize: (untyped, origin: String, ?max_bytes: Integer, ?logger: untyped) -> void
+  end
+  module Routes
+    def mount_oauth2: (untyped, at: String, as: Symbol | String, origin: String) -> untyped
+  end
+  module Controller
+    @oauth_token: Udibo::OAuth2::Token?
+    def self.included: (untyped) -> void
+    attr_reader oauth_token: Udibo::OAuth2::Token?
+    module ClassMethods
+      def require_oauth2: (Udibo::OAuth2::ResourceServer, origin: String, ?scope: (String | Udibo::OAuth2::Scope)?, ?roles: Array[String], ?org_roles: Array[String], ?organization: Udibo::OAuth2::Authorization::selector?, ?permissions: Array[String], ?claims: untyped, **untyped) -> void
+    end
+    private
+    def check_oauth2: (Udibo::OAuth2::Rack::Protection) -> void
+  end
+end

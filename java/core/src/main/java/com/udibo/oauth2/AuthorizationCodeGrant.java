@@ -17,9 +17,7 @@ import org.jspecify.annotations.Nullable;
  * {@link #token}, which claims the code and saves its token in one store call. A spent code
  * presented again revokes the tokens issued from it and reports a {@link CodeReuseEvent}.
  *
- * {@snippet :
- * AuthorizationCodeGrant<App, Person> grant = AuthorizationCodeGrant.<App, Person>builder().build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="authorization-code"}
  *
  * @param <C> the application's client type
  * @param <U> the application's user type

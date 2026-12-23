@@ -22,8 +22,10 @@ import threading
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any, Final, cast
+from typing import TYPE_CHECKING, Any, Final, cast
+from urllib.parse import parse_qsl, urlsplit
 
+from ada_url import URLSearchParams
 from aiohttp import web
 
 from udibo.oauth2.clock import epoch_milliseconds
@@ -56,6 +58,22 @@ from udibo.oauth2.identity import (
     TokenFlowService,
     identity_error_status,
 )
+from udibo.oauth2.identity.external import (
+    AzpPolicy,
+    ExternalAuthError,
+    ExternalAuthFlow,
+    ExternalConnector,
+    OAuth2ProfileMapping,
+    StoredExternalAuthTransient,
+    apple_provider,
+    discord_provider,
+    github_provider,
+    google_provider,
+    oauth2_provider,
+    oidc_provider,
+    restore_external_auth_transient,
+    stored_external_auth_transient,
+)
 from udibo.oauth2.identity.mfa import (
     MemoryMfaStore,
     MfaMethod,
@@ -65,8 +83,27 @@ from udibo.oauth2.identity.mfa import (
     MfaVerified,
 )
 from udibo.oauth2.identity.migration import PasswordNotCheckedError, Pbkdf2Verifier
+from udibo.oauth2.identity.passkeys import (
+    MemoryPasskeyChallengeStore,
+    MemoryPasskeyStore,
+    Passkey,
+    PasskeyAddResult,
+    PasskeyAlgorithm,
+    PasskeyChallenge,
+    PasskeyRegistered,
+    PasskeyRelyingParty,
+    PasskeyService,
+    PasskeyUse,
+    PasskeyUser,
+    PasskeyUserVerification,
+    PasskeyVerified,
+)
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.testing import ManualClock
+from udibo.oauth2.transport import AiohttpTransport, HttpLimits, RequestRefusedError
+
+if TYPE_CHECKING:
+    from udibo.oauth2.http import Request, Response
 
 START_MS: Final = 1_000_000_000_000
 UNBOUNDED: Final = "unbounded"
@@ -106,7 +143,43 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "legacy",
         "mfa",
         "mail",
+        "external",
+        "passkeys",
         "faults",
+    ),
+    "passkeys": (
+        "rp_id",
+        "rp_name",
+        "origins",
+        "top_origins",
+        "related_origins",
+        "user_verification",
+        "max_passkeys_per_user",
+        "challenge_ttl_ms",
+        "algorithms",
+        "rate_limit",
+        "log_only",
+    ),
+    "passkeys.rate_limit": ("limit", "window_ms"),
+    "external": (
+        "provider",
+        "issuer",
+        "client_id",
+        "client_secret",
+        "scopes",
+        "max_transient_age_ms",
+        "upstream",
+        "authorization_endpoint",
+        "token_endpoint",
+        "userinfo_endpoint",
+        "require_iss",
+        "uses_pkce",
+        "scope_separator",
+        "authorization_params",
+        "azp",
+        "team_id",
+        "key_id",
+        "private_key",
     ),
     "mail": ("codes",),
     "mail.codes": ("digits", "ttl_ms", "max_attempts"),
@@ -124,6 +197,88 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
     "mfa.rate_limit": ("limit", "window_ms"),
 }
 _RESOLVER_RETURNS: Final = ("create", "none", "fail", "not_checked", "existing")
+
+
+def _apple_provider(
+    config: JsonObject, transport: _UpstreamTransport, clock: ManualClock
+) -> ExternalConnector:
+    apple: JsonObject = {
+        "client_id": _str(config.get("client_id")),
+        "team_id": _str(config.get("team_id")),
+        "key_id": _str(config.get("key_id")),
+        "private_key": _str(config.get("private_key")),
+        "transport": transport,
+        "clock": clock,
+    }
+    if config.get("scopes") is not None:
+        apple["scopes"] = [_str(scope) for scope in config["scopes"]]
+    return apple_provider(**apple)
+
+
+def _oauth2_provider(config: JsonObject, transport: _UpstreamTransport) -> ExternalConnector:
+    """The provider: oauth2 connector with the fixed harness mapping."""
+    if not isinstance(config.get("authorization_endpoint"), str) or not isinstance(
+        config.get("token_endpoint"), str
+    ):
+        raise ValueError("provider: oauth2 needs authorization_endpoint and token_endpoint")
+    params: object = config.get("authorization_params") or {}
+    if not isinstance(params, dict):
+        raise ValueError("external.authorization_params must map names to values")
+    oauth2_options: JsonObject = {
+        "id": "oauth2",
+        "display_name": "Example",
+        "authorization_endpoint": config["authorization_endpoint"],
+        "token_endpoint": config["token_endpoint"],
+        "client_id": _str(config.get("client_id")),
+        "client_secret": _str(config.get("client_secret") or ""),
+        "map_profile": _harness_profile,
+        "default_scopes": ["profile", "email"],
+        "transport": transport,
+        "authorization_params": {
+            _str(k): _str(v) for k, v in cast("dict[object, object]", params).items()
+        },
+    }
+    if config.get("userinfo_endpoint") is not None:
+        oauth2_options["user_info_endpoint"] = _str(config["userinfo_endpoint"])
+    if config.get("scopes") is not None:
+        oauth2_options["scopes"] = [_str(scope) for scope in config["scopes"]]
+    if config.get("issuer") is not None:
+        oauth2_options["issuer"] = _str(config["issuer"])
+    if config.get("require_iss") is not None:
+        oauth2_options["authorization_response_iss_parameter_supported"] = bool(
+            config["require_iss"]
+        )
+    if config.get("uses_pkce") is not None:
+        oauth2_options["uses_pkce"] = bool(config["uses_pkce"])
+    if config.get("scope_separator") is not None:
+        oauth2_options["scope_separator"] = _str(config["scope_separator"])
+    return oauth2_provider(**oauth2_options)
+
+
+def _harness_profile(profile: Mapping[str, object], _tokens: object) -> OAuth2ProfileMapping:
+    """HARNESS.md's fixed mapping for provider: oauth2."""
+
+    def text(name: str) -> str | None:
+        value = profile.get(name)
+        return value if isinstance(value, str) else None
+
+    raw_id = profile.get("id")
+    if isinstance(raw_id, str):
+        subject = raw_id
+    elif isinstance(raw_id, int) and not isinstance(raw_id, bool) and abs(raw_id) <= 2**53 - 1:
+        subject = str(raw_id)
+    else:
+        subject = ""
+    verified = profile.get("email_verified")
+    return OAuth2ProfileMapping(
+        subject=subject,
+        email=text("email"),
+        email_verified=verified if isinstance(verified, bool) else False,
+        name=text("name"),
+        given_name=text("given_name"),
+        family_name=text("family_name"),
+        picture=text("picture"),
+    )
 
 
 def _unknown_key(value: Mapping[str, Any], path: str = "") -> str | None:
@@ -198,7 +353,12 @@ def event_json(event: object) -> JsonObject:
 
 
 def error_json(error: BaseException) -> JsonObject:
-    """The outermost error: an identity error by code and status, anything else ``unexpected``."""
+    """The outermost error: identity by code and status, external by code and message.
+
+    Anything else is ``unexpected``.
+    """
+    if isinstance(error, ExternalAuthError):
+        return {"code": str(error.code), "message": error.message}
     if type(error) is not IdentityError:
         return {"code": "unexpected"}
     out: JsonObject = {"code": str(error.code), "status": identity_error_status(error.code)}
@@ -477,6 +637,50 @@ class _MfaStore:
         return await self._inner.consume_recovery_hash(user_id, hash_)
 
 
+class _PasskeyStore:
+    def __init__(self, inner: MemoryPasskeyStore, hit: Hit) -> None:
+        self._inner = inner
+        self._hit = hit
+
+    async def list_passkeys(self, user_id: str, rp_id: str | None = None, /) -> list[Passkey]:
+        await self._hit("passkey_store.list")
+        return await self._inner.list_passkeys(user_id, rp_id)
+
+    async def find_passkey(self, credential_id: str, /) -> Passkey | None:
+        await self._hit("passkey_store.find")
+        return await self._inner.find_passkey(credential_id)
+
+    async def add_passkey(self, passkey: Passkey, limit: int, /) -> PasskeyAddResult:
+        await self._hit("passkey_store.add")
+        return await self._inner.add_passkey(passkey, limit)
+
+    async def record_use(self, credential_id: str, use: PasskeyUse, /) -> bool:
+        await self._hit("passkey_store.record_use")
+        return await self._inner.record_use(credential_id, use)
+
+    async def rename_passkey(self, user_id: str, credential_id: str, name: str, /) -> bool:
+        await self._hit("passkey_store.rename")
+        return await self._inner.rename_passkey(user_id, credential_id, name)
+
+    async def remove_passkey(self, user_id: str, credential_id: str, /) -> bool:
+        await self._hit("passkey_store.remove")
+        return await self._inner.remove_passkey(user_id, credential_id)
+
+
+class _ChallengeStore:
+    def __init__(self, inner: MemoryPasskeyChallengeStore, hit: Hit) -> None:
+        self._inner = inner
+        self._hit = hit
+
+    async def put(self, ceremony_id: str, challenge: PasskeyChallenge, /) -> None:
+        await self._hit("challenge_store.put")
+        await self._inner.put(ceremony_id, challenge)
+
+    async def take(self, ceremony_id: str, /) -> PasskeyChallenge | None:
+        await self._hit("challenge_store.take")
+        return await self._inner.take(ceremony_id)
+
+
 class _TokenStore:
     def __init__(self, inner: MemoryTokenFlowStore, hit: Hit) -> None:
         self._inner = inner
@@ -576,6 +780,36 @@ def _delivery(harness: Harness) -> DeliveryHooks:
 # State ---------------------------------------------------------------------------
 
 
+class _UpstreamTransport:
+    """Sends each ``https://<host>`` request to the fake upstream mapped for that host.
+
+    The original host goes in ``x-forwarded-host``. It rewrites scheme and
+    authority only and adds no limit of its own: the library's limits pass
+    through to the inner transport, which never follows a redirect. Any other
+    URL is recorded and refused, and the runner fails the scenario.
+    """
+
+    def __init__(self, harness: Harness, upstream: dict[str, str]) -> None:
+        self._harness = harness
+        self._upstream = upstream
+
+    async def send(self, request: Request, limits: HttpLimits, /) -> Response:
+        original = urlsplit(request.url)
+        target = self._upstream.get(original.netloc) if original.scheme == "https" else None
+        if target is None:
+            self._harness.unmapped.append(request.url)
+            raise RequestRefusedError(
+                f"no fake upstream stands in for {original.scheme}://{original.netloc}"
+            )
+        path = original.path + (f"?{original.query}" if original.query else "")
+        headers = [(name, value) for name, value in request.headers if name != "x-forwarded-host"]
+        headers.append(("x-forwarded-host", original.netloc))
+        rewritten = dataclasses.replace(
+            request, url=target.rstrip("/") + path, headers=tuple(headers)
+        )
+        return await self._harness.upstream_transport().send(rewritten, limits)
+
+
 class State:
     """Every service and store one ``configure`` builds."""
 
@@ -669,6 +903,147 @@ class State:
         self.service: IdentityService[HarnessUser] = IdentityService(**options)
         self.mfa_store = MemoryMfaStore()
         self.mfa = self._mfa_service(_section(config, "mfa") or {}, limiter)
+        self.passkeys: PasskeyService | None = None
+        self.relying_party: PasskeyRelyingParty | None = None
+        passkeys = _section(config, "passkeys")
+        if passkeys is not None:
+            self.passkeys, self.relying_party = self._passkeys(passkeys, limiter)
+        self.external: ExternalAuthFlow | None = None
+        self.external_refusal: ExternalAuthError | None = None
+        self.transients: dict[str, str] = {}
+        external = _section(config, "external")
+        if external is not None:
+            try:
+                self.external = self._external(external)
+            except ExternalAuthError as error:
+                self.external_refusal = error
+
+    def _external(self, config: JsonObject) -> ExternalAuthFlow:
+        """The ``external`` setting: one provider whose every request goes to a fake upstream."""
+        clock = self.harness.clock
+        upstream: object = config.get("upstream") or {}
+        if not isinstance(upstream, dict):
+            raise ValueError("external.upstream must map hosts to fake upstream URLs")
+        transport = _UpstreamTransport(self.harness, cast("dict[str, str]", upstream))
+        provider = self._external_provider(config, transport)
+        flow_options: JsonObject = {"provider": provider, "clock": clock}
+        if config.get("max_transient_age_ms") is not None:
+            flow_options["max_transient_age"] = _int(config["max_transient_age_ms"]) * _MS
+        return ExternalAuthFlow(**flow_options)
+
+    def _external_provider(
+        self, config: JsonObject, transport: _UpstreamTransport
+    ) -> ExternalConnector:
+        kind = config.get("provider")
+        if kind == "oidc":
+            return self._oidc_provider(config, transport)
+        if kind == "apple":
+            return _apple_provider(config, transport, self.harness.clock)
+        if kind == "google":
+            google: JsonObject = {
+                "client_id": _str(config.get("client_id")),
+                "client_secret": _str(config.get("client_secret") or ""),
+                "transport": transport,
+                "clock": self.harness.clock,
+            }
+            if config.get("scopes") is not None:
+                google["scopes"] = [_str(scope) for scope in config["scopes"]]
+            if config.get("azp") is not None:
+                google["azp"] = AzpPolicy(_str(config["azp"]))
+            return google_provider(**google)
+        if kind in ("github", "discord"):
+            make = github_provider if kind == "github" else discord_provider
+            fixed: JsonObject = {
+                "client_id": _str(config.get("client_id")),
+                "client_secret": _str(config.get("client_secret") or ""),
+                "transport": transport,
+            }
+            if config.get("scopes") is not None:
+                fixed["scopes"] = [_str(scope) for scope in config["scopes"]]
+            return make(**fixed)
+        if kind != "oauth2":
+            raise ValueError(f"external.provider {kind} is not served")
+        return _oauth2_provider(config, transport)
+
+    def _oidc_provider(
+        self, config: JsonObject, transport: _UpstreamTransport
+    ) -> ExternalConnector:
+        if not isinstance(config.get("issuer"), str):
+            raise ValueError("external.issuer goes with provider: oidc")
+        options: JsonObject = {
+            "issuer": config["issuer"],
+            "client_id": _str(config.get("client_id")),
+            "transport": transport,
+            "clock": self.harness.clock,
+        }
+        if config.get("client_secret") is not None:
+            options["client_secret"] = _str(config["client_secret"])
+        if config.get("scopes") is not None:
+            options["scopes"] = [_str(scope) for scope in config["scopes"]]
+        return oidc_provider(**options)
+
+    def _passkeys(
+        self, config: JsonObject, limiter: Callable[[JsonObject], DefaultRateLimiter]
+    ) -> tuple[PasskeyService, PasskeyRelyingParty]:
+        """The ``passkeys`` setting: one relying party over fault-wrapped stores."""
+        relying_party = PasskeyRelyingParty(
+            id=_str(config.get("rp_id")),
+            name=_str(config.get("rp_name")),
+            origins=tuple(_str(origin) for origin in config.get("origins") or ()),
+            top_origins=tuple(_str(origin) for origin in config.get("top_origins") or ()),
+            related_origins=tuple(_str(origin) for origin in config.get("related_origins") or ()),
+        )
+        clock = self.harness.clock
+        options: JsonObject = {
+            "store": _PasskeyStore(MemoryPasskeyStore(), self.harness.hit),
+            "challenges": _ChallengeStore(
+                MemoryPasskeyChallengeStore(clock=clock), self.harness.hit
+            ),
+            "clock": clock,
+            "on_event": self.harness.emit,
+        }
+        if config.get("user_verification") is not None:
+            options["user_verification"] = PasskeyUserVerification(
+                _str(config["user_verification"])
+            )
+        if config.get("max_passkeys_per_user") is not None:
+            options["max_passkeys_per_user"] = _int(config["max_passkeys_per_user"])
+        if config.get("challenge_ttl_ms") is not None:
+            options["challenge_ttl"] = _duration(config["challenge_ttl_ms"])
+        if config.get("algorithms") is not None:
+            options["algorithms"] = [PasskeyAlgorithm(_str(name)) for name in config["algorithms"]]
+        if config.get("rate_limit") is not None:
+            options["rate_limiter"] = limiter(_section(config, "rate_limit") or {})
+        if config.get("log_only"):
+            options["protection_mode"] = ProtectionMode.LOG_ONLY
+        return PasskeyService(**options), relying_party
+
+    def passkey_service(self) -> tuple[PasskeyService, PasskeyRelyingParty]:
+        """The configured passkey service and its relying party."""
+        if self.passkeys is None or self.relying_party is None:
+            raise BadArgsError("configure passkeys first")
+        return self.passkeys, self.relying_party
+
+    def external_flow(self) -> ExternalAuthFlow:
+        """The configured flow, or what building it threw."""
+        if self.external_refusal is not None:
+            raise self.external_refusal
+        if self.external is None:
+            raise BadArgsError("configure external first")
+        return self.external
+
+    def keep(self, stored: str) -> str:
+        """Keep a stored transient under a fresh handle."""
+        handle = f"transient-{len(self.transients) + 1}"
+        self.transients[handle] = stored
+        return handle
+
+    def stored(self, handle: str) -> str:
+        """The stored transient a handle names."""
+        stored = self.transients.get(handle)
+        if stored is None:
+            raise BadArgsError(f"no transient {handle}")
+        return stored
 
     def _mfa_service(
         self, mfa: JsonObject, limiter: Callable[[JsonObject], DefaultRateLimiter]
@@ -788,6 +1163,16 @@ OP_ARGS: Final[dict[str, tuple[str, ...]]] = {
     "consume_sign_in_link": ("token", "nonce", "require_binding"),
     "request_sign_in_code": ("email",),
     "verify_sign_in_code": ("email", "code"),
+    "external.start": ("redirect_uri", "scopes", "prompt"),
+    "external.finish": ("params", "transient"),
+    "external.alter_transient": ("transient", "set"),
+    "passkeys.start_registration": ("user_id", "name", "display_name"),
+    "passkeys.finish_registration": ("ceremony_id", "user_id", "response", "name"),
+    "passkeys.start_authentication": ("user_id",),
+    "passkeys.finish_authentication": ("ceremony_id", "response", "user_id"),
+    "passkeys.list": ("user_id",),
+    "passkeys.rename": ("user_id", "credential_id", "name"),
+    "passkeys.remove": ("user_id", "credential_id"),
 }
 
 
@@ -923,6 +1308,94 @@ async def _verify_sign_in_code(state: State, args: JsonObject) -> object:
     if result is None:
         return {"status": "invalid"}
     return {"status": "success", "user_id": result.user_id}
+
+
+def _split_url(raw: str) -> JsonObject:
+    """An authorization URL as origin, path and query; a repeated query name reads as a list."""
+    url = urlsplit(raw)
+    query: JsonObject = {}
+    for key, value in parse_qsl(url.query, keep_blank_values=True):
+        current = query.get(key)
+        if current is None:
+            query[key] = value
+        elif isinstance(current, list):
+            cast("list[str]", current).append(value)
+        else:
+            query[key] = [current, value]
+    return {"origin": f"{url.scheme}://{url.netloc}", "path": url.path, "query": query}
+
+
+def _callback_params(value: object) -> URLSearchParams:
+    """Callback parameters from a map whose list values repeat the name, in order."""
+    if not isinstance(value, dict):
+        raise BadArgsError("params must map names to strings or lists of strings")
+    params = URLSearchParams("")
+    for key, inner in cast("JsonObject", value).items():
+        for item in cast("list[object]", inner) if isinstance(inner, list) else [inner]:
+            params.append(key, _str(item))
+    return params
+
+
+_STORED_NAMES: Final = {
+    "redirectUri": "redirect_uri",
+    "createdAt": "created_at",
+    "codeVerifier": "code_verifier",
+}
+
+
+async def _external_start(state: State, args: JsonObject) -> object:
+    scopes: object = args["scopes"]
+    prompt: object = args["prompt"]
+    started = await state.external_flow().start(
+        redirect_uri=_str(args["redirect_uri"]),
+        scopes=None
+        if scopes is None
+        else [
+            _str(scope)
+            for scope in (cast("list[object]", scopes) if isinstance(scopes, list) else [scopes])
+        ],
+        prompt=None if prompt is None else _str(prompt),
+    )
+    return {
+        "url": _split_url(started.url),
+        "transient": state.keep(json.dumps(stored_external_auth_transient(started.transient))),
+    }
+
+
+async def _external_finish(state: State, args: JsonObject) -> object:
+    flow = state.external_flow()
+    stored = cast("StoredExternalAuthTransient", json.loads(state.stored(_str(args["transient"]))))
+    profile = await flow.finish(
+        params=_callback_params(args["params"]),
+        transient=restore_external_auth_transient(stored),
+    )
+    return {
+        "provider": profile.provider,
+        "subject": profile.subject,
+        "email": profile.email,
+        "email_verified": profile.email_verified,
+        "name": profile.name,
+        "given_name": profile.given_name,
+        "family_name": profile.family_name,
+        "picture": profile.picture,
+        "raw": dict(profile.raw),
+    }
+
+
+async def _external_alter_transient(state: State, args: JsonObject) -> object:
+    """Change stored-form fields; the op names them as TypeScript stores them, times in ms."""
+    changes = args["set"]
+    if not isinstance(changes, dict):
+        raise BadArgsError("set must map stored-form fields to values")
+    stored = cast("JsonObject", json.loads(state.stored(_str(args["transient"]))))
+    for key, value in cast("JsonObject", changes).items():
+        name = _STORED_NAMES.get(key, key)
+        stored[name] = (
+            _at(value).isoformat()
+            if name == "created_at" and isinstance(value, int) and not isinstance(value, bool)
+            else value
+        )
+    return {"transient": state.keep(json.dumps(stored))}
 
 
 async def _sign_up(state: State, args: JsonObject) -> object:
@@ -1066,6 +1539,106 @@ async def _mfa_status(state: State, args: JsonObject) -> object:
     return {"status": str(await state.mfa.enrollment_status(_str(args["user"])))}
 
 
+def _passkey_json(passkey: Passkey) -> JsonObject:
+    """A passkey as scenarios read it: canonical names, times in epoch milliseconds, no key."""
+    return {
+        "credential_id": passkey.credential_id,
+        "user_id": passkey.user_id,
+        "rp_id": passkey.rp_id,
+        "sign_count": passkey.sign_count,
+        "transports": list(passkey.transports),
+        "aaguid": passkey.aaguid,
+        "multi_device": passkey.multi_device,
+        "backed_up": passkey.backed_up,
+        "name": passkey.name,
+        "created_at_ms": _ms(passkey.created_at),
+        "last_used_at_ms": _ms(passkey.last_used_at),
+    }
+
+
+def _response(value: object) -> JsonObject:
+    if not isinstance(value, dict):
+        raise BadArgsError("response must be an object")
+    return cast("JsonObject", value)
+
+
+async def _passkeys_start_registration(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    ceremony = await service.start_registration(
+        relying_party=relying_party,
+        user=PasskeyUser(
+            id=_str(args["user_id"]),
+            name=_str(args["name"]),
+            display_name=_nullable_str(args["display_name"]),
+        ),
+    )
+    return {"ceremony_id": ceremony.ceremony_id, "options": ceremony.options}
+
+
+async def _passkeys_finish_registration(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    result = await service.finish_registration(
+        relying_party=relying_party,
+        ceremony_id=_str(args["ceremony_id"]),
+        user_id=_str(args["user_id"]),
+        response=_response(args["response"]),
+        name=_nullable_str(args["name"]),
+    )
+    if isinstance(result, PasskeyRegistered):
+        return {
+            "status": "registered",
+            "passkey": _passkey_json(result.passkey),
+            "user_verified": result.user_verified,
+        }
+    return {"status": "refused", "reason": str(result.reason)}
+
+
+async def _passkeys_start_authentication(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    ceremony = await service.start_authentication(
+        relying_party=relying_party, user_id=_nullable_str(args["user_id"])
+    )
+    return {"ceremony_id": ceremony.ceremony_id, "options": ceremony.options}
+
+
+async def _passkeys_finish_authentication(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    result = await service.finish_authentication(
+        relying_party=relying_party,
+        ceremony_id=_str(args["ceremony_id"]),
+        response=_response(args["response"]),
+        user_id=_nullable_str(args["user_id"]),
+    )
+    if isinstance(result, PasskeyVerified):
+        return {
+            "status": "verified",
+            "user_id": result.user_id,
+            "passkey": _passkey_json(result.passkey),
+            "user_verified": result.user_verified,
+        }
+    return {"status": "refused", "reason": str(result.reason)}
+
+
+async def _passkeys_list(state: State, args: JsonObject) -> object:
+    service, relying_party = state.passkey_service()
+    passkeys = await service.list_passkeys(_str(args["user_id"]), relying_party.id)
+    return {"passkeys": [_passkey_json(passkey) for passkey in passkeys]}
+
+
+async def _passkeys_rename(state: State, args: JsonObject) -> object:
+    service, _ = state.passkey_service()
+    renamed = await service.rename_passkey(
+        _str(args["user_id"]), _str(args["credential_id"]), _str(args["name"])
+    )
+    return {"renamed": renamed}
+
+
+async def _passkeys_remove(state: State, args: JsonObject) -> object:
+    service, _ = state.passkey_service()
+    removed = await service.remove_passkey(_str(args["user_id"]), _str(args["credential_id"]))
+    return {"removed": removed}
+
+
 OPS: Final[dict[str, Op]] = {
     "users.get": _users_get,
     "users.seed": _users_seed,
@@ -1101,6 +1674,16 @@ OPS: Final[dict[str, Op]] = {
     "mfa.regenerate_recovery_codes": _mfa_regenerate_recovery_codes,
     "mfa.disable": _mfa_disable,
     "mfa.status": _mfa_status,
+    "external.start": _external_start,
+    "external.finish": _external_finish,
+    "external.alter_transient": _external_alter_transient,
+    "passkeys.start_registration": _passkeys_start_registration,
+    "passkeys.finish_registration": _passkeys_finish_registration,
+    "passkeys.start_authentication": _passkeys_start_authentication,
+    "passkeys.finish_authentication": _passkeys_finish_authentication,
+    "passkeys.list": _passkeys_list,
+    "passkeys.rename": _passkeys_rename,
+    "passkeys.remove": _passkeys_remove,
 }
 
 FAULT_POINTS: Final = (
@@ -1143,6 +1726,12 @@ FAULT_POINTS: Final = (
         f"mfa_store.{point}"
         for point in ("confirm", "rotate_recovery", "advance", "spend_recovery", "disable", "get")
     ),
+    *(
+        f"passkey_store.{point}"
+        for point in ("list", "find", "add", "record_use", "rename", "remove")
+    ),
+    "challenge_store.put",
+    "challenge_store.take",
 )
 _FAULT_KEYS: Final = ("optional", "plain", "error", "refuse", "after", "times", "before")
 
@@ -1214,6 +1803,14 @@ class Harness:
     waited: timedelta | None = None
     befores: list[JsonObject] | None = None
     broken: str | None = None
+    unmapped: list[str] = field(default_factory=list[str])
+    transport: AiohttpTransport | None = None
+
+    def upstream_transport(self) -> AiohttpTransport:
+        """The one transport every fake upstream request goes through, opened on first use."""
+        if self.transport is None:
+            self.transport = AiohttpTransport(allow_private_network=True)
+        return self.transport
 
     def set_faults(self, faults: JsonObject) -> None:
         """Replace the armed faults and their counts."""
@@ -1310,6 +1907,9 @@ class Harness:
             if record:
                 waited = self.waited or timedelta(0)
                 self.sink, self.outbox, self.befores, self.waited = previous
+        if self.unmapped:
+            answer["unmapped"] = self.unmapped
+            self.unmapped = []
         if record:
             answer["events"] = events
             answer["outbox"] = outbox

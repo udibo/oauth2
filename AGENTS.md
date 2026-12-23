@@ -7,8 +7,12 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
 | `typescript/` | The published `@udibo/oauth2` package. Read `typescript/AGENTS.md` before working there. |
 | `rust/` | The Rust port (Cargo workspace). Read `rust/AGENTS.md` before working there. |
 | `go/` | The Go port (module `github.com/udibo/oauth2/go`). Read `go/AGENTS.md` before working there. |
-| `python/` | The Python port (distribution `udibo-oauth2`, import `udibo.oauth2`), in progress under #692. Read `python/AGENTS.md` before working there. |
-| `docs/` | Operator guides every language shares: deployment, hardening, known limitations, key rotation, failure recovery. Rust code blocks are doc-tested by `rust/crates/udibo-oauth2-docs`, TypeScript ones by `typescript/scripts/doc-check.ts`. |
+| `python/` | The Python port (distribution `udibo-oauth2`, import `udibo.oauth2`). Read `python/AGENTS.md` before working there. |
+| `java/` | The Java port (Gradle, `com.udibo:udibo-oauth2`). Read `java/AGENTS.md` before working there. |
+| `ruby/` | The Ruby port (gem `udibo-oauth2`). Read `ruby/AGENTS.md` before working there. |
+| `csharp/` | The C# port (NuGet `Udibo.OAuth2`). Read `csharp/AGENTS.md` before working there. |
+| `php/` | The PHP port (`udibo/oauth2`). Read `php/AGENTS.md` before working there. |
+| `docs/` | Operator guides every language shares: deployment, hardening, known limitations, key rotation, failure recovery. `docs/languages.json` lists every port for the documentation site; a new port adds itself there and names its guides from its `guides` list. Rust code blocks are doc-tested by `rust/crates/udibo-oauth2-docs`, TypeScript ones by `typescript/scripts/doc-check.ts`. |
 | `spec/` | Language-neutral facts every implementation agrees on: error codes, endpoints, defaults, metadata. |
 | `conformance/` | The protocol suite that every implementation passes; `conformance/oidf/` is the OpenID Foundation certification run. |
 
@@ -21,6 +25,13 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
   language; concept names match, cased per language. [`PORTING.md`](PORTING.md)
   holds the conventions every language follows; read it before designing a
   public API in any language.
+- Ask the owner through your tool's question prompt, with options and the
+  recommended one first, never only in prose, where a question is easy to miss.
+- When a PR needs the owner's sign-off, do not ask for a review of the whole
+  PR. Ask about each judgment call in it (a rule or behavior that could have
+  changed, something dropped or moved, a choice between reasonable options) in
+  its own question prompt, with enough before-and-after context to decide
+  without opening the PR, then ask separately whether to merge.
 - Follow Conventional Commits and the PR template. Squash-merge your own PR
   once every CI job is green on its head and it has no conflicts; a merge that
   changes a file the TypeScript package publishes can release it through

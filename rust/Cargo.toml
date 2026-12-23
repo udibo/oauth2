@@ -3,16 +3,17 @@ resolver = "3"
 members = ["crates/*", "examples/*"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.7.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
 repository = "https://github.com/udibo/oauth2"
+homepage = "https://www.udibo.com/docs/oauth2/rust"
 authors = ["Udibo"]
 categories = ["authentication", "web-programming"]
-keywords = ["oauth2", "oidc", "authorization", "jwt"]
 
 [workspace.dependencies]
+actix-web = { version = "=4.23.1", default-features = false }
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 async-trait = "0.1"
 aws-lc-rs = "1.19"
@@ -52,8 +53,8 @@ url = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"
-udibo-oauth2 = { path = "crates/udibo-oauth2", version = "0.1.2", default-features = false }
-udibo-oauth2-identity = { path = "crates/udibo-oauth2-identity", version = "0.1.2" }
+udibo-oauth2 = { path = "crates/udibo-oauth2", version = "0.7.0", default-features = false }
+udibo-oauth2-identity = { path = "crates/udibo-oauth2-identity", version = "0.7.0" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -20,6 +20,7 @@ fields:
       typescript: "maxAge?: number | null"
       rust: RecordedMaxAge::{NotRecorded, NotRequested, Seconds}
       go: RecordedMaxAge (Recorded, Requested, Seconds)
+      python: "RecordedMaxAge = int | None | ABSENT (udibo.oauth2.presence)"
   - name: passkey-assertion-user-handle
     field: The userHandle member of a passkey assertion response
     absent: >-
@@ -33,3 +34,4 @@ fields:
       typescript: "userHandle?: string, compared with === undefined"
       rust: UserHandle::{Absent, Null, Present}
       go: assertionUserHandle
+      python: "the response mapping's userHandle key: missing, None or a str"

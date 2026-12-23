@@ -1,9 +1,12 @@
 # Use authentication in React
 
-Use `@udibo/oauth2/react` to share session state and sign-in actions with your
-components. For a browser app with a backend, connect it to `BffClient` so
-tokens stay on the server. First mount your BFF using
-[the integration guide](use-udibo.md) or the
+For OpenID Connect (OIDC) sign-in in React, put `OAuth2Provider` above
+your routes. Components read the current user through `useOAuth2()`.
+[Choose where the callback runs](#choose-the-callback-route-in-react)
+before protecting any routes.
+
+If you have a backend, use `BffClient` to keep tokens on the server.
+Mount the backend using [the integration guide](use-udibo.md) or the
 [app-owned authorization example](../../examples/hono/app-with-own-auth/README.md).
 
 ## Provide the client once
@@ -91,6 +94,148 @@ callback, and again before `onNavigate` receives it. `DirectClient.login`
 stores the value as given, so a `HonoBff` in front applies only its own
 `maxReturnToLength` and `defaultReturnTo`.
 
+## Choose the callback route in React
+
+In a React component, `useOAuth2()` gives you a `login` function that
+navigates for you. If you call `client.login()` directly, navigate to the
+URL it returns with `window.location.assign(url)`. The provider sends
+the browser back to your registered callback URL. Use `returnTo` for
+the page the user wanted, such as `/reports`.
+
+| Client | Start sign-in | Registered callback |
+| --- | --- | --- |
+| `BffClient` | Navigate to the backend login route, usually `/auth/login` | Let the backend serve `/auth/callback`. Load the resulting session in React. |
+| Browser `DirectClient` | Navigate to the authorization URL returned by `login()` | Mount `OAuth2Callback` under `OAuth2Provider` on the registered route. |
+
+Keep the callback reachable before sign-in completes. A route guard on
+that page can start another redirect before the first exchange finishes.
+Keep `returnTo` on your application origin.
+
+### Test a React OIDC callback after a redirect
+
+Your app may create a new client when the browser returns. That client
+needs the pending sign-in request from the original tab. This test
+creates one client to start sign-in and another to handle the callback.
+It checks that the sign-in URL starts at the authorization endpoint
+from discovery and keeps the same tab's `sessionStorage` between steps.
+
+Use Node.js 24.15+ on the 24.x line or Node.js 26.
+Run `npm install @udibo/oauth2 react@19 react-dom@19 jsdom@30`, save
+this program as `callback.mts` and run `node callback.mts`. A local test
+issuer supplies an authorization response. [React's act helper](https://react.dev/reference/react/act)
+flushes the component updates in a simulated document.
+
+```ts
+import assert from "node:assert/strict";
+import { JSDOM } from "jsdom";
+import { act, createElement } from "react";
+import {
+  DirectClient,
+  SessionStorageAuthRequestStorage,
+} from "@udibo/oauth2/client";
+import { OAuth2Callback, OAuth2Provider, useOAuth2 } from "@udibo/oauth2/react";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const callback = "https://app.example/callback";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "spa", redirectUris: [callback] });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
+const dom = new JSDOM('<div id="root"></div>', { url: "https://app.example/reports" });
+Object.assign(globalThis, {
+  window: dom.window,
+  document: dom.window.document,
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
+Object.defineProperty(globalThis, "sessionStorage", {
+  value: dom.window.sessionStorage,
+  configurable: true,
+});
+
+function startApp() {
+  return new DirectClient({
+    issuer,
+    clientId: "spa",
+    redirectUri: callback,
+    fetch: (input, init) => tenant.fetch(new Request(input, init)),
+  });
+}
+
+const initial = startApp();
+const metadata = await initial.discover();
+assert.ok(metadata.authorization_endpoint);
+const endpoint = new URL(metadata.authorization_endpoint);
+const login = await initial.login({ scope: "openid", returnTo: "/reports" });
+const target = new URL(login.url);
+assert.equal(target.origin, endpoint.origin);
+assert.equal(target.pathname, endpoint.pathname);
+assert.equal(target.searchParams.get("scope"), "openid");
+assert.equal(target.searchParams.get("redirect_uri"), callback);
+const state = target.searchParams.get("state");
+assert.ok(state);
+const pending = new SessionStorageAuthRequestStorage();
+assert.ok(pending.get(state));
+
+const redirect = await tenant.fetch(new Request(target));
+const location = redirect.headers.get("Location");
+assert.ok(location);
+
+dom.reconfigure({ url: location });
+const client = startApp();
+const { createRoot } = await import("react-dom/client");
+const container = document.getElementById("root")!;
+const root = createRoot(container);
+const navigation = Promise.withResolvers<string>();
+
+function Page() {
+  const { user } = useOAuth2();
+  return createElement("main", null,
+    createElement(OAuth2Callback, {
+      onNavigate: navigation.resolve,
+      fallback: (error) => {
+        navigation.reject(error);
+        return "Sign-in failed";
+      },
+    }),
+    createElement("span", null, typeof user?.sub === "string" ? user.sub : "Loading"),
+  );
+}
+
+try {
+  await act(async () => {
+    root.render(createElement(OAuth2Provider, { client, children: createElement(Page) }));
+  });
+  await act(async () => {
+    assert.equal(await navigation.promise, "/reports");
+  });
+  assert.equal(container.textContent, "42");
+  assert.equal(pending.get(state), null);
+  console.log("React received the subject and the return path");
+} finally {
+  await act(async () => root.unmount());
+  dom.window.close();
+}
+```
+
+Expect `React received the subject and the return path`. The component
+finds subject `42` through `useOAuth2()`. The navigation hook receives
+`/reports`. In the app, have your router replace the callback URL with
+that path so the code leaves the address bar.
+
+The test changes the simulated URL and creates a new client. Only the
+test needs to expose JSDOM's storage to Node. In a browser, `DirectClient`
+uses `sessionStorage` by default for the pending request. The last
+assertion checks that the callback consumed the request.
+
+If the callback fails, check the registered redirect and confirm it
+returns to the same origin in the same tab. A new in-memory store loses
+the pending request on reload. [Test that failure](angular.md#test-a-new-injector-after-the-redirect)
+before changing the route guard. If the callback succeeds but the page
+stays signed out, check that the callback and the page use the same
+provider. With a backend, check the session request after the browser
+returns.
+
 ## Show or hide by permission
 
 `useAuthorization()` returns the signed-in user's roles, permissions and active
@@ -165,6 +310,68 @@ out immediately.
 A rendering guard does not protect data. Keep bearer/session validation,
 required scopes, and record-level authorization on the server. Use the same
 `BffClient.fetch` for credentialed API calls so the CSRF header is included.
+
+## Test the first server render
+
+A React server can render the right account on the first response by
+passing `OAuth2Provider` the session for that request. Test two renders
+in succession. If the second visitor sees the first visitor's name,
+check your session source, client lifetime and HTML cache policy.
+
+Install `@udibo/oauth2`, `react` and `react-dom`. Save this example as
+`render.mts` and run `node render.mts` with Node.js 22.18 or later.
+It uses React's [static markup renderer](https://react.dev/reference/react-dom/server/renderToStaticMarkup)
+to inspect the HTML before client effects run.
+
+```ts
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { BffClient, type SessionState } from "@udibo/oauth2/client";
+import { OAuth2Provider, useOAuth2 } from "@udibo/oauth2/react";
+
+function Account() {
+  const { isAuthenticated, user } = useOAuth2();
+  const name = user?.name;
+  const label = typeof name === "string" ? name : "Account";
+  return createElement("span", null, isAuthenticated ? label : "Sign in");
+}
+
+function render(session: SessionState) {
+  return renderToStaticMarkup(
+    createElement(OAuth2Provider, {
+      client: new BffClient(),
+      initialState: session,
+      children: createElement(Account),
+    }),
+  );
+}
+
+const signedOut: SessionState = {
+  isAuthenticated: false,
+  user: null,
+  sessionExpiresIn: null,
+  logoutUrl: null,
+};
+const signedIn: SessionState = {
+  ...signedOut,
+  isAuthenticated: true,
+  user: { sub: "42", name: "Avery" },
+};
+console.log(render(signedIn));
+console.log(render(signedOut));
+```
+
+Expect `<span>Avery</span>` and then `<span>Sign in</span>`. This
+checks only what the server renders. Static markup cannot hydrate.
+For an interactive app, let the framework render and hydrate the page.
+Read each visitor's session from the incoming request and pass only the
+browser-safe session fields that the UI needs. Keep access tokens and
+refresh tokens in the BFF.
+
+The [React Router template](../../templates/react-router/README.md#check-a-protected-loader)
+reads the session before a loader can return a protected page.
+A [Next.js Route Handler](nextjs.md) can serve the same BFF endpoints.
+Send personalized HTML with `Cache-Control: private, no-store`.
 
 ## Forms for an app that hosts its own login
 

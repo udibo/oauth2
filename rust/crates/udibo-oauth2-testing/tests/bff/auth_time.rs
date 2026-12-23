@@ -21,21 +21,22 @@ use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::services::async_trait;
 
 use crate::{
-    App, CLIENT_ID, Fixture, ISSUER, Req, SESSION, Setup, SignedIn, base64url, cookie_value,
-    fixture, header, jar, json, now_seconds,
+    App, CLIENT_ID, Fixture, ISSUER, Req, SESSION, Setup, SignedIn, cookie_value, fixture, header,
+    jar, json, now_seconds,
 };
 
 fn id_token_with(claims: Value) -> String {
-    let mut payload =
-        json!({ "iss": ISSUER, "sub": "user-1", "aud": CLIENT_ID, "exp": 4_102_444_800_u64 });
+    let mut payload = json!({
+        "iss": ISSUER,
+        "sub": "user-1",
+        "aud": CLIENT_ID,
+        "exp": 4_102_444_800_u64,
+        "iat": now_seconds(),
+    });
     if let (Some(payload), Some(claims)) = (payload.as_object_mut(), claims.as_object()) {
         payload.extend(claims.clone());
     }
-    format!(
-        "{}.{}.sig",
-        base64url(br#"{"alg":"ES256"}"#),
-        base64url(payload.to_string().as_bytes())
-    )
+    crate::sign_id_token(&payload)
 }
 
 fn id_token_bff(

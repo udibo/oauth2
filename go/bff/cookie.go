@@ -1,10 +1,23 @@
-// Package bff implements the browser-facing backend for an OAuth direct client.
+// Package bff connects browser sessions to an OAuth 2.0 client on a Go server.
+//
+// Mount a [Handler] at /auth/ and use [Handler.Protect] on your API routes.
+// The [sign-in guide] walks through the callback. The [protected route example]
+// checks that a signed-in user with the read scope can view a report but
+// cannot access the admin route.
+//
+// [sign-in guide]: https://www.udibo.com/docs/oauth2/go/guides/add-sign-in
+// [protected route example]: https://pkg.go.dev/github.com/udibo/oauth2/go/bff#example-Handler.Protect
 package bff
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
+	"io"
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -103,8 +116,14 @@ type Session struct {
 	RefreshToken oauth2.Secret
 	User         map[string]json.RawMessage
 	SID          string
-	CreatedAt    int64
-	UpdatedAt    int64
+	// Issuer and Subject are the iss and sub of the ID token the session
+	// signed in with. A refreshed ID token is checked against them when the
+	// session no longer holds that ID token, as in an encrypted-cookie
+	// session.
+	Issuer    string
+	Subject   string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 // StoredSession is the JSON form of a [Session], with its secrets as plain
@@ -115,13 +134,15 @@ type StoredSession struct {
 	RefreshToken string                     `json:"refreshToken,omitempty"`
 	User         map[string]json.RawMessage `json:"user,omitempty"`
 	SID          string                     `json:"sid,omitempty"`
+	Issuer       string                     `json:"iss,omitempty"`
+	Subject      string                     `json:"sub,omitempty"`
 	CreatedAt    int64                      `json:"createdAt"`
 	UpdatedAt    int64                      `json:"updatedAt"`
 }
 
 // Stored exposes the session's secrets for a store to write.
 func (s Session) Stored() StoredSession {
-	return StoredSession{Logout: s.Logout, Tokens: s.Tokens.Stored(), RefreshToken: s.RefreshToken.Expose(), User: s.User, SID: s.SID, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
+	return StoredSession{Logout: s.Logout, Tokens: s.Tokens.Stored(), RefreshToken: s.RefreshToken.Expose(), User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
 }
 
 // Restore wraps the stored secrets again, refusing [oauth2.SecretPlaceholder].
@@ -134,7 +155,7 @@ func (s StoredSession) Restore() (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	return Session{Logout: s.Logout, Tokens: tokens, RefreshToken: refresh, User: s.User, SID: s.SID, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}, nil
+	return Session{Logout: s.Logout, Tokens: tokens, RefreshToken: refresh, User: s.User, SID: s.SID, Issuer: s.Issuer, Subject: s.Subject, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}, nil
 }
 
 func encodeSession(s Session) ([]byte, error) { return json.Marshal(s.Stored()) }
@@ -226,7 +247,12 @@ type envelope struct {
 	Data     StoredSession `json:"data"`
 }
 
-// SealSession encrypts s for a session cookie with the newest key.
+const maxSealedSessionWithIDToken = 3800
+
+// SealSession encrypts s for a session cookie with the newest key. It keeps
+// the ID token while the sealed value stays within 3,800 characters; past
+// that, such as with an ID token signed with ML-DSA, it leaves the ID token
+// out and the session keeps its claims, so it still fits one cookie.
 func (k *CookieKeys) SealSession(s Session) (string, error) {
 	return k.sealSession(sessionCookie, s)
 }
@@ -234,7 +260,21 @@ func (k *CookieKeys) sealSession(name string, s Session) (string, error) {
 	if s.Tokens.AccessToken.IsEmpty() || s.Tokens.TokenType == "" {
 		return "", ErrCookie
 	}
-	return sealCookie(k.session[0], name, envelope{new(k.clock().UnixMilli()), s.Stored()})
+	sealed := envelope{new(k.clock().UnixMilli()), s.Stored()}
+	if sealed.Data.Tokens.IDToken != "" {
+		b, err := json.Marshal(sealed)
+		if err != nil {
+			return "", err
+		}
+		if value := k.session[0].Seal(b); len(value) <= maxSealedSessionWithIDToken {
+			return value, nil
+		}
+		if sealed.Data.Subject == "" {
+			sealed.Data.Issuer, sealed.Data.Subject = idTokenPrincipal(s.Tokens.IDToken)
+		}
+		sealed.Data.Tokens.IDToken = ""
+	}
+	return sealCookie(k.session[0], name, sealed)
 }
 
 // OpenSession decrypts a session cookie and refuses one older than maxAge.
@@ -261,33 +301,104 @@ func (k *CookieKeys) SealPending(p map[string]Pending) (string, error) {
 	return k.sealPending(pendingCookie, p)
 }
 func (k *CookieKeys) sealPending(name string, p map[string]Pending) (string, error) {
-	stored := make(map[string]oauth2.StoredAuthRequestRecord, len(p))
-	for state, v := range p {
-		stored[state] = v.Stored()
+	return k.sealPendingOrdered(name, newestFirst(p), p)
+}
+
+// Rows are written newest first, so a reader that keeps the object's member
+// order can evict the oldest of rows created in the same millisecond.
+func (k *CookieKeys) sealPendingOrdered(name string, order []string, p map[string]Pending) (string, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, state := range order {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		key, err := json.Marshal(state)
+		if err != nil {
+			return "", err
+		}
+		row, err := json.Marshal(p[state].Stored())
+		if err != nil {
+			return "", err
+		}
+		b.Write(key)
+		b.WriteByte(':')
+		b.Write(row)
 	}
-	return sealCookie(k.requests[0], name, stored)
+	b.WriteByte('}')
+	value := k.requests[0].Seal(b.Bytes())
+	if err := checkCookieSize(name, value); err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+func newestFirst(p map[string]Pending) []string {
+	order := slices.Collect(maps.Keys(p))
+	slices.SortFunc(order, func(a, b string) int {
+		if c := cmp.Compare(p[b].CreatedAt, p[a].CreatedAt); c != 0 {
+			return c
+		}
+		return strings.Compare(a, b)
+	})
+	return order
 }
 
 // OpenPending decrypts the login-state cookie.
 func (k *CookieKeys) OpenPending(value string) (map[string]Pending, error) {
-	var stored map[string]oauth2.StoredAuthRequestRecord
-	if openCookie(k.requests, value, &stored) != nil || stored == nil {
-		return nil, ErrCookie
+	_, p, err := k.openPendingOrdered(value)
+	return p, err
+}
+
+func (k *CookieKeys) openPendingOrdered(value string) ([]string, map[string]Pending, error) {
+	if value == "" || len(value) > 4096 {
+		return nil, nil, ErrCookie
 	}
-	p := make(map[string]Pending, len(stored))
-	for state, v := range stored {
-		row, err := v.Restore()
+	for _, key := range k.requests {
+		if data, err := key.Open(value); err == nil {
+			return k.readPending(data)
+		}
+	}
+	return nil, nil, ErrCookie
+}
+
+func (k *CookieKeys) readPending(data []byte) ([]string, map[string]Pending, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, nil, ErrCookie
+	}
+	var order []string
+	p := map[string]Pending{}
+	now := k.clock()
+	for dec.More() {
+		t, err := dec.Token()
+		state, ok := t.(string)
+		if err != nil || !ok {
+			return nil, nil, ErrCookie
+		}
+		var stored oauth2.StoredAuthRequestRecord
+		if dec.Decode(&stored) != nil {
+			return nil, nil, ErrCookie
+		}
+		if _, seen := p[state]; seen {
+			delete(p, state)
+			order = slices.DeleteFunc(order, func(s string) bool { return s == state })
+		}
+		row, err := stored.Restore()
 		if err != nil {
-			return nil, ErrCookie
+			return nil, nil, ErrCookie
+		}
+		if state == "" || row.CodeVerifier.IsEmpty() || now.Before(time.UnixMilli(row.CreatedAt)) || !now.Before(row.Expiry()) {
+			continue
 		}
 		p[state] = row
+		order = append(order, state)
 	}
-	now := k.clock()
-	for state, v := range p {
-		created := time.UnixMilli(v.CreatedAt)
-		if state == "" || v.CodeVerifier.IsEmpty() || now.Before(created) || !now.Before(v.Expiry()) {
-			delete(p, state)
-		}
+	if t, err := dec.Token(); err != nil || t != json.Delim('}') {
+		return nil, nil, ErrCookie
 	}
-	return p, nil
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, nil, ErrCookie
+	}
+	return order, p, nil
 }

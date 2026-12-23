@@ -22,6 +22,7 @@ const (
 	// LegacyPasswordIterations is the work factor assumed for a stored hash
 	// without parameters.
 	LegacyPasswordIterations = 100000
+	passwordEqualizationSalt = "00000000000000000000000000000000"
 )
 
 // PasswordParams records how a password hash was made.
@@ -85,7 +86,27 @@ func boundedPasswordHash(ctx context.Context, password, salt string, iterations 
 	return oauthcrypto.PasswordHash(password, salt, iterations)
 }
 
-// Hash returns a new credential for password with a random salt.
+func remainingPasswordIterations(current, completed int) int {
+	if completed <= 0 {
+		return current
+	}
+	if completed > current {
+		return 0
+	}
+	return current - completed + 1
+}
+
+func spendRemainingPasswordWork(ctx context.Context, password string, current, completed int) error {
+	remaining := remainingPasswordIterations(current, completed)
+	if remaining == 0 {
+		return nil
+	}
+	_, err := boundedPasswordHash(ctx, password, passwordEqualizationSalt, remaining)
+	return err
+}
+
+// Hash returns a new credential for password with a random salt. Its second
+// derivation gives unknown-account sign-in the same work budget as Verify.
 func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCredential, error) {
 	var c PasswordCredential
 	if err := ctx.Err(); err != nil {
@@ -103,34 +124,38 @@ func (h PasswordHasher) Hash(ctx context.Context, password string) (PasswordCred
 	if err != nil {
 		return c, err
 	}
+	if err := spendRemainingPasswordWork(ctx, password, n, n); err != nil {
+		return c, err
+	}
 	if err := ctx.Err(); err != nil {
 		return c, err
 	}
 	return PasswordCredential{Hash: hex.EncodeToString(raw), Salt: s, Params: &PasswordParams{Algorithm: PBKDF2SHA256, Iterations: n}}, nil
 }
 
-// Verify checks password against c in constant time.
+// Verify checks password against c in constant time, then fills a lower stored
+// work factor to the same two-derivation budget Hash spends.
 func (h PasswordHasher) Verify(ctx context.Context, password string, c PasswordCredential) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	_, limit, err := h.limits()
+	current, limit, err := h.limits()
 	if err != nil {
 		return false, err
 	}
 	n := LegacyPasswordIterations
 	if c.Params != nil {
 		if c.Params.Algorithm != PBKDF2SHA256 {
-			return false, nil
+			return false, spendRemainingPasswordWork(ctx, password, current, 0)
 		}
 		n = c.Params.Iterations
 	}
 	if n <= 0 || n > limit || c.Salt == "" || len(c.Hash) != 64 {
-		return false, nil
+		return false, spendRemainingPasswordWork(ctx, password, current, 0)
 	}
 	want, err := hex.DecodeString(c.Hash)
 	if err != nil {
-		return false, nil
+		return false, spendRemainingPasswordWork(ctx, password, current, 0)
 	}
 	got, err := boundedPasswordHash(ctx, password, c.Salt, n)
 	if err != nil {
@@ -139,7 +164,11 @@ func (h PasswordHasher) Verify(ctx context.Context, password string, c PasswordC
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	return subtle.ConstantTimeCompare(want, got) == 1, nil
+	verified := subtle.ConstantTimeCompare(want, got) == 1
+	if err := spendRemainingPasswordWork(ctx, password, current, n); err != nil {
+		return false, err
+	}
+	return verified, nil
 }
 
 // NeedsRehash reports whether c uses weaker parameters than this hasher and

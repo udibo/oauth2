@@ -1,0 +1,19 @@
+<Project>
+  <Import Project="../Directory.Build.props"/>
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageProjectUrl>https://www.udibo.com/docs/oauth2/csharp</PackageProjectUrl>
+    <PackageTags>OAuth2 OpenID-Connect OIDC Udibo</PackageTags>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <EnablePackageValidation Condition="'$(PackAsTool)' != 'true'">true</EnablePackageValidation>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../scripts/SecretFlow/SecretFlow.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all"/>
+    <None Include="../../icon.png" Pack="true" PackagePath="/"/>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all"/>
+  </ItemGroup>
+</Project>

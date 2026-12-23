@@ -40,6 +40,14 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.114.5 | [The BFF proxy refuses control characters and more hidden dot segments](#the-bff-proxy-refuses-control-characters-and-more-hidden-dot-segments) |
 | 0.114.5 | [A pinned `max_age=0` refuses an old `auth_time`](#a-pinned-max_age0-refuses-an-old-auth_time) |
 | 0.117.0 | [External sign-in verifies ID token signatures](#external-sign-in-verifies-id-token-signatures) |
+| 0.117.1 | [External sign-in: stricter ID token and JWKS handling](#external-sign-in-stricter-id-token-and-jwks-handling) |
+| 0.118.0 | [Clients and BFFs verify ID token signatures](#clients-and-bffs-verify-id-token-signatures) |
+| 0.120.0 | [The generic OAuth 2.0 connector checks its configuration and callbacks more strictly](#the-generic-oauth-20-connector-checks-its-configuration-and-callbacks-more-strictly) |
+| 0.120.0 | [GitHub and Discord sign-in check the profile more strictly](#github-and-discord-sign-in-check-the-profile-more-strictly) |
+| 0.120.0 | [External sign-in refuses an unsafe callback URI](#external-sign-in-refuses-an-unsafe-callback-uri) |
+| 0.121.0 | [Passkey origins must be on the RP ID](#passkey-origins-must-be-on-the-rp-id) |
+| the next release | [An `expires_in` of 0 means the token has expired](#an-expires_in-of-0-means-the-token-has-expired) |
+| the next release | [A loopback redirect URI matches only as written](#a-loopback-redirect-uri-matches-only-as-written) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -510,3 +518,216 @@ discovery has no `jwks_uri` now fails with `configuration`. If you link
 accounts by email, a UserInfo address is now treated as unverified unless
 UserInfo says otherwise, so some sign-ins that used to auto-link fall back to
 your unverified-email path.
+
+## External sign-in: stricter ID token and JWKS handling
+
+Released in 0.117.1.
+
+The connectors' ID token and key checks now match in TypeScript, Rust and
+Go:
+
+- An ID token without `iat` is refused, as OpenID Connect requires. So is a
+  token whose `typ` header is present and is not `JWT` (for example
+  `at+jwt` or `logout+jwt`).
+- A published RSA key shorter than 2048 bits verifies nothing, and a JWKS
+  with more than 128 keys is refused. A JWKS may now be up to 256 KiB, the
+  same limit clients use, instead of 64 KiB.
+- Concurrent sign-ins share one JWKS fetch. After a failed fetch, sign-ins
+  are refused without asking the provider again for 30 seconds. The JWKS
+  request no longer follows redirects (the OpenID Connect connector already
+  refused them; Apple's key request followed them).
+- A pending sign-in whose `createdAt` is in the future is refused with
+  `transient_expired`.
+- When UserInfo repeats the ID token's address byte for byte and gives no
+  `email_verified` of its own, the ID token's flag now stands, because the
+  signed token vouches for that address. A UserInfo address that differs in
+  any way still counts as verified only if UserInfo says so, and an empty
+  UserInfo address counts as absent.
+- UserInfo can no longer replace `c_hash`, `s_hash`, `jti`, `cnf` or
+  `sub_jwk` in the profile's `raw` claims, joining the protocol claims it
+  already could not override, and UserInfo members named `__proto__`,
+  `constructor` or `prototype` are dropped.
+- An `ExternalAuthError` message is for your logs. It may quote values the
+  provider chose, flattened and cut at 200 characters, so do not show it to
+  end users; show your own text for its `code`.
+
+Go's default ID token key cache lifetime (`DefaultIDTokenKeyTTL`) is now one
+hour, as in TypeScript and Rust. A token that names an unknown key still
+refetches the set, at most every 30 seconds, so after a provider rotates its
+keys, Apple sign-ins can be refused for up to 30 seconds.
+
+**What to do:** nothing for a standard provider. If you link accounts by
+email, providers whose UserInfo repeats the address without the flag
+auto-link again, as they did before 0.117.0.
+
+## Clients and BFFs verify ID token signatures
+
+Released in 0.118.0.
+
+`DirectClient` and `HonoBff` used to accept an `id_token` from the token
+endpoint after checking only `iss`, `aud` and `exp`, without checking its
+signature. Every `id_token` the client receives, from a code exchange, a
+refresh, the device flow or a token exchange, is now verified before the
+response is returned or stored:
+
+- The signature must verify against the issuer's keys: the discovered
+  `jwks_uri` with `issuer`, `endpoints.jwks` with explicit endpoints, or a
+  key set you pass as `idTokenKeys`. `ES256` and `RS256` are accepted by
+  default (`idTokenAlgorithms` narrows them). With `issuer`, only the ones the
+  discovery document lists in `id_token_signing_alg_values_supported` are
+  accepted. Unsigned tokens and symmetric algorithms are refused.
+- The claims follow the same rules as the external sign-in connectors:
+  `iss`, `aud`, `azp` when `aud` has several values, `exp`, a required `iat`,
+  and `nbf`, with 120 seconds of clock tolerance. A refreshed `id_token` must
+  keep the session's `iss` and `sub`.
+- The JWKS is cached for an hour. A token naming an unknown key refetches it
+  at most every 30 seconds, and concurrent requests share one fetch. A JWKS
+  that cannot be fetched refuses the response.
+- Any failure throws a `ServerError` with one fixed message. Nothing from the
+  token is in the message; the reason is in its `cause`.
+- `verifyIdToken(idToken)` is new. Call it on an `id_token` you got any other
+  way. `decodeIdToken` still checks nothing, and its documentation now says so
+  first.
+
+**What to do:** a client built with `issuer` needs no change, as long as the
+server publishes `jwks_uri`. A client built with `endpoints` that include
+`authorization` or `deviceAuthorization` must now also set `endpoints.jwks`
+(or `idTokenKeys`) and `expectedIssuer`, the issuer an `id_token`'s `iss` must
+equal. Otherwise the constructor throws. `HonoBff` throws for a client that
+cannot verify ID tokens. A client with only a token endpoint may leave both
+out, but then refuses any response that carries an `id_token`. For example, a
+BFF that used explicit endpoints with no issuer check:
+
+```ts
+import { DirectClient } from "@udibo/oauth2/client";
+
+const client = new DirectClient({
+  clientId: "dashboard",
+  clientSecret: process.env.CLIENT_SECRET!,
+  endpoints: {
+    authorization: "https://auth.example.com/oauth2/authorize",
+    token: "https://auth.example.com/oauth2/token",
+    jwks: "https://auth.example.com/oauth2/jwks",
+  },
+  expectedIssuer: "https://auth.example.com",
+});
+```
+
+## The generic OAuth 2.0 connector checks its configuration and callbacks more strictly
+
+Released in 0.120.0.
+
+`oauth2Provider` (and so `discordProvider` and `githubProvider`) now behaves
+the same as the Rust and Go connectors:
+
+- `authorizationEndpoint`, `tokenEndpoint`, `userInfoEndpoint` and `issuer`
+  must be `https` URLs without user information or a fragment. Plain `http`
+  is allowed only when the host is written exactly `localhost`, `127.0.0.1`
+  or `[::1]`, for development. Anything else throws an `ExternalAuthError`
+  with code `configuration` from `oauth2Provider`.
+- `authorizationParams`, and the authorization endpoint's own query, may not
+  name `client_secret`, `code_verifier`, `access_token`, `code_challenge`,
+  `code_challenge_method` or `nonce`. Names are compared exactly, case
+  included. Such a configuration throws a `configuration` error. Other
+  parameters are sent as before, and the connector's own `response_type`,
+  `client_id`, `redirect_uri`, `scope`, `state` and `prompt` still win.
+- A callback that carries `iss` is refused with `invalid_callback` when no
+  `issuer` is configured, before the code is redeemed. Before, the `iss` was
+  ignored.
+- Without a `userInfoEndpoint`, the profile's `raw` is now `{}`. It used to
+  be the token response, access token included. `mapProfile` still receives
+  the token response as `profile` and in `tokens.raw`.
+- The profile request (and GitHub's email request) no longer follows
+  redirects. A redirect is a `provider_error`.
+
+**What to do:** if a provider sends `iss` in its authorization responses, set
+`issuer` to its issuer identifier (and `authorizationResponseIssParameterSupported: true`
+if it always sends it); otherwise every sign-in fails with `invalid_callback`.
+Move any credential out of `authorizationParams`. If you read `raw` for a
+provider without a profile endpoint, read the token response in `mapProfile`
+instead.
+
+## GitHub and Discord sign-in check the profile more strictly
+
+Released in 0.120.0.
+
+- `githubProvider` refuses a callback whose `iss` is not
+  `https://github.com` with `invalid_callback`, before the code is redeemed.
+  GitHub does not send `iss` today, so normal sign-ins are unaffected.
+- `githubProvider` refuses a profile whose `id` is not a positive integer
+  with `provider_error`, and reads `/user/emails` only after `/user`
+  succeeds.
+- `discordProvider` sets `picture` only when the avatar is a lowercase hex
+  image hash (optionally `a_`-prefixed); any other value gives no picture.
+
+**What to do:** nothing, unless you relied on one of these values passing
+through.
+
+## External sign-in refuses an unsafe callback URI
+
+Released in 0.120.0.
+
+`ExternalAuthFlow.start` refuses a `redirectUri` that is not an absolute
+https URL with `configuration`, before it builds the authorization URL. Plain
+http is allowed only on a host written exactly `localhost`, `127.0.0.1` or
+`[::1]`, or (since the next release) on a `*.localhost` host such as
+`http://tenant.app.localhost:3000`, for development. A callback URI with user information, a fragment or
+a backslash is refused too. The Rust and Go ports apply the same rule.
+
+**What to do:** register an https callback URI with each provider, or a
+loopback one while developing.
+
+## Passkey origins must be on the RP ID
+
+Released in 0.121.0.
+
+`PasskeyService` throws a `TypeError` from every start and finish call when
+an entry of `relyingParty.origins` is not a serialised https origin whose host
+is the RP ID or a subdomain of it, such as `https://login.example.com` for the
+RP ID `example.com`. Plain http is allowed only on `localhost` (and, since the
+next release, on a `*.localhost` host). A path, a trailing slash, a default
+port or upper-case letters are refused too. A browser accepts a passkey from
+an origin outside the RP ID only as a related origin, which goes in the
+`relatedOrigins` option added in the next release. The Rust port refuses it in
+`PasskeyRelyingParty::new` with `PasskeyConfigError::Origin`, and the Go port
+already refused it in `passkey.New`.
+
+**What to do:** list each origin exactly as the browser reports it, for
+example `https://login.example.com`, under an RP ID it belongs to. Move an
+origin on another domain, such as a customer's own domain, to
+`relatedOrigins`, and list it in `https://{rpId}/.well-known/webauthn`.
+
+## An `expires_in` of 0 means the token has expired
+
+Released in the next release.
+
+`DirectClient` used to treat a token response with `expires_in: 0` as having
+no known expiry, so the access token was used until a resource refused it. It
+now sets `accessTokenExpiresAt` to the time of the response, as RFC 6749
+section 5.1 defines `expires_in` as the token's lifetime in seconds, so
+`getAccessToken` refreshes before it hands the token out. A response without
+`expires_in` still leaves the expiry unknown. The Rust, Go, Python and Java
+clients follow the same rule.
+
+**What to do:** nothing, unless your authorization server sends
+`expires_in: 0` for tokens that do not expire. Have it omit `expires_in`
+instead.
+
+## A loopback redirect URI matches only as written
+
+Released in the next release.
+
+`matchRedirectUri` lets a request to a registered loopback IP literal such as
+`http://127.0.0.1/callback` use any port, as RFC 8252 section 7.3 asks. It used
+to compare the two URIs after WHATWG URL parsing, so `http://@127.1.:0/callback`,
+`http://127.1:53211/callback`, `http://2130706433:53211/callback` and
+`http://[0:0::1]:53211/callback` all matched. It now compares the text: the
+scheme, the host and everything after the authority must be written exactly as
+registered, and only the port may differ, as a decimal port from 1 to 65535
+without leading zeros. User information, another spelling of the address, a
+trailing dot or an upper-case scheme never matches. The Rust, Go and Python
+matchers follow the same rule, pinned by `conformance/vectors/redirect-uri.json`.
+
+**What to do:** nothing for native apps, which send the address as
+`127.0.0.1` or `[::1]`. If a client registered a loopback redirect in another
+spelling, register it as `http://127.0.0.1/...` or `http://[::1]/...`.

@@ -121,73 +121,11 @@ describe("MfaService", () => {
     });
   });
 
-  it("accepts recovery codes in any case and without separators", async () => {
-    using _time = new FakeTime(START);
-    const { mfa } = setup();
-    const { recoveryCodes } = await enroll(mfa, "u1");
-    const submitted = recoveryCodes[0].toLowerCase().replaceAll("-", "");
-    expect(await mfa.verify("u1", submitted)).toStrictEqual({
-      valid: true,
-      method: "recovery",
-      remainingRecoveryCodes: 9,
-    });
-  });
-
-  it("ignores a pending secret in verify until enrollment is confirmed", async () => {
-    using _time = new FakeTime(START);
-    const { mfa } = setup();
-    const { base32 } = await mfa.startEnrollment("u1", {
-      issuer: "Udibo",
-      accountName: "u1@example.com",
-    });
-    expect(
-      await mfa.verify(
-        "u1",
-        await generateTotpCode({ secret: base32, timestamp: Date.now() }),
-      ),
-    ).toStrictEqual({ valid: false, reason: "invalid" });
-  });
-
-  it("rejects a wrong confirmation code and stays unenrolled", async () => {
-    using _time = new FakeTime(START);
-    const { mfa } = setup();
-    await mfa.startEnrollment("u1", {
-      issuer: "Udibo",
-      accountName: "u1@example.com",
-    });
-    expect(await mfa.confirmEnrollment("u1", "000000")).toStrictEqual({
-      confirmed: false,
-    });
-    expect(await mfa.isEnrolled("u1")).toStrictEqual(false);
-  });
-
   it("rejects confirmation when no enrollment is pending", async () => {
     const { mfa } = setup();
     expect(await mfa.confirmEnrollment("u1", "123456")).toStrictEqual({
       confirmed: false,
     });
-  });
-
-  it("refuses enrollment while an active credential exists", async () => {
-    using _time = new FakeTime(START);
-    const { mfa } = setup();
-    await enroll(mfa, "u1");
-
-    const startError = await rejection(
-      () =>
-        mfa.startEnrollment("u1", {
-          issuer: "Udibo",
-          accountName: "u1@example.com",
-        }),
-      IdentityError,
-    );
-    expect(startError.code).toStrictEqual("mfa_already_enrolled");
-
-    const confirmError = await rejection(
-      () => mfa.confirmEnrollment("u1", "000000"),
-      IdentityError,
-    );
-    expect(confirmError.code).toStrictEqual("mfa_already_enrolled");
   });
 
   it("allows a fresh enrollment after disable", async () => {
@@ -235,52 +173,6 @@ describe("MfaService", () => {
     expect(await mfa.isEnrolled("u1")).toStrictEqual(false);
   });
 
-  it("rejects the confirmation code if replayed as the first verification", async () => {
-    using _time = new FakeTime(START);
-    const { mfa } = setup();
-    const { base32 } = await mfa.startEnrollment("u1", {
-      issuer: "Udibo",
-      accountName: "u1@example.com",
-    });
-    const code = await generateTotpCode({
-      secret: base32,
-      timestamp: Date.now(),
-    });
-    expect((await mfa.confirmEnrollment("u1", code)).confirmed).toStrictEqual(
-      true,
-    );
-    expect(await mfa.verify("u1", code)).toStrictEqual({
-      valid: false,
-      reason: "replayed",
-    });
-  });
-
-  it("scopes verification to the requested method", async () => {
-    using time = new FakeTime(START);
-    const { mfa } = setup();
-    const { base32, recoveryCodes } = await enroll(mfa, "u1");
-
-    expect(
-      await mfa.verify("u1", recoveryCodes[0], { method: "totp" }),
-    ).toStrictEqual({ valid: false, reason: "invalid" });
-    expect(await mfa.verify("u1", recoveryCodes[0])).toStrictEqual({
-      valid: true,
-      method: "recovery",
-      remainingRecoveryCodes: 9,
-    });
-
-    time.tick(PERIOD_MS);
-    expect(
-      await mfa.verify(
-        "u1",
-        await generateTotpCode({ secret: base32, timestamp: Date.now() }),
-        {
-          method: "recovery",
-        },
-      ),
-    ).toStrictEqual({ valid: false, reason: "invalid" });
-  });
-
   it("leaves the replay guard unspent when a TOTP code is submitted as a recovery code", async () => {
     using time = new FakeTime(START);
     const { mfa } = setup();
@@ -299,31 +191,6 @@ describe("MfaService", () => {
       valid: true,
       method: "totp",
     });
-  });
-
-  it("does not consume a recovery code when the attempt is scoped to TOTP", async () => {
-    using _time = new FakeTime(START);
-    const store = new MemoryMfaStore();
-    const mfa = new MfaService({ store });
-    const { recoveryCodes } = await enroll(mfa, "u1");
-
-    expect(
-      await mfa.verify("u1", recoveryCodes[0], { method: "totp" }),
-    ).toStrictEqual({
-      valid: false,
-      reason: "invalid",
-    });
-    expect((await store.getRecoveryHashes("u1")).length).toStrictEqual(10);
-  });
-
-  it("throws a typed error when regenerating recovery codes without an active enrollment", async () => {
-    const { mfa } = setup();
-    const error = await rejection(
-      () => mfa.regenerateRecoveryCodes("u1"),
-      IdentityError,
-      "not enrolled",
-    );
-    expect(error.code).toStrictEqual("mfa_not_enrolled");
   });
 
   it("burns recovery codes before clearing TOTP so a failed disable fails closed", async () => {
@@ -352,32 +219,6 @@ describe("MfaService", () => {
     ).toStrictEqual({ valid: true, method: "totp" });
   });
 
-  it("rate limits verify per user and throws rate_limited when enforcing", async () => {
-    using _time = new FakeTime(START);
-    const store = new MemoryMfaStore();
-    const mfa = new MfaService({
-      store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 1,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
-    });
-    const { base32 } = await enroll(mfa, "u1");
-
-    expect((await mfa.verify("u1", "000000")).valid).toStrictEqual(false);
-    const validCode = await generateTotpCode({
-      secret: base32,
-      timestamp: Date.now(),
-    });
-    const error = await rejection(
-      () => mfa.verify("u1", validCode),
-      IdentityError,
-    );
-    expect(error.code).toStrictEqual("rate_limited");
-    assert(error.retryAfterMs !== undefined && error.retryAfterMs > 0);
-  });
-
   it("rate limits verify per user by default", async () => {
     using _time = new FakeTime(START);
     const mfa = new MfaService({ store: new MemoryMfaStore() });
@@ -391,73 +232,6 @@ describe("MfaService", () => {
       IdentityError,
     );
     expect(error.code).toStrictEqual("rate_limited");
-  });
-
-  it("lets attempts through in log-only protection mode", async () => {
-    using time = new FakeTime(START);
-    const events: IdentityEvent[] = [];
-    const store = new MemoryMfaStore();
-    const mfa = new MfaService({
-      store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 1,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
-      protectionMode: "log-only",
-      onEvent: (event) => {
-        events.push(event);
-      },
-    });
-    const { base32 } = await enroll(mfa, "u1");
-
-    expect((await mfa.verify("u1", "000000")).valid).toStrictEqual(false);
-    time.tick(PERIOD_MS);
-    expect(
-      await mfa.verify(
-        "u1",
-        await generateTotpCode({ secret: base32, timestamp: Date.now() }),
-      ),
-    ).toStrictEqual({ valid: true, method: "totp" });
-    const limited = events.find((e) => e.type === "mfa.verify.rate_limited");
-    assert(limited?.type === "mfa.verify.rate_limited");
-    expect(limited.enforced).toStrictEqual(false);
-  });
-
-  it("emits mfa events for the significant outcomes", async () => {
-    using time = new FakeTime(START);
-    const events: IdentityEvent[] = [];
-    const store = new MemoryMfaStore();
-    const mfa = new MfaService({
-      store,
-      onEvent: (event) => {
-        events.push(event);
-      },
-    });
-    const { base32, recoveryCodes } = await enroll(mfa, "u1");
-
-    time.tick(PERIOD_MS);
-    await mfa.verify(
-      "u1",
-      await generateTotpCode({ secret: base32, timestamp: Date.now() }),
-    );
-    await mfa.verify("u1", "000000");
-    await mfa.verify("u1", recoveryCodes[0]);
-    await mfa.regenerateRecoveryCodes("u1");
-    await mfa.disable("u1");
-
-    expect(events.map((event) => event.type)).toStrictEqual([
-      "mfa.enrollment.confirmed",
-      "mfa.verify.succeeded",
-      "mfa.verify.failed",
-      "mfa.verify.succeeded",
-      "mfa.recovery_codes.regenerated",
-      "mfa.disabled",
-    ]);
-    const recovery = events[3];
-    assert(recovery.type === "mfa.verify.succeeded");
-    expect(recovery.method).toStrictEqual("recovery");
-    expect(recovery.remainingRecoveryCodes).toStrictEqual(9);
   });
 
   it("applies constructor TOTP options to enrollment and verification", async () => {
@@ -569,27 +343,6 @@ describe("MfaService", () => {
             await generateTotpCode({ secret: base32, timestamp: Date.now() }),
           )
         ).valid,
-      ).toStrictEqual(true);
-    }
-  });
-
-  it("resets the rate-limit window on successful recovery verification", async () => {
-    using _time = new FakeTime(START);
-    const store = new MemoryMfaStore();
-    const mfa = new MfaService({
-      store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 2,
-        windowMs: 60 * 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
-    });
-    const { recoveryCodes } = await enroll(mfa, "u1");
-
-    for (let round = 0; round < 3; round++) {
-      expect((await mfa.verify("u1", "000000")).valid).toStrictEqual(false);
-      expect(
-        (await mfa.verify("u1", recoveryCodes[round])).valid,
       ).toStrictEqual(true);
     }
   });
@@ -803,35 +556,6 @@ describe("MfaService", () => {
     ).toStrictEqual(1);
   });
 
-  it("keeps the old recovery codes when regenerating them fails", async () => {
-    using time = new FakeTime(START);
-    class FailingReplaceStore extends MemoryMfaStore {
-      fail = false;
-      override setRecoveryHashes(
-        userId: string,
-        hashes: string[],
-      ): Promise<void> {
-        if (this.fail) return Promise.reject(new Error("db down"));
-        return super.setRecoveryHashes(userId, hashes);
-      }
-    }
-    const store = new FailingReplaceStore();
-    const mfa = new MfaService({ store });
-    const { recoveryCodes } = await enroll(mfa, "u1");
-    time.tick(PERIOD_MS);
-    store.fail = true;
-
-    await rejection(() => mfa.regenerateRecoveryCodes("u1"), Error, "db down");
-
-    expect(
-      await mfa.verify("u1", recoveryCodes[0], { method: "recovery" }),
-    ).toStrictEqual({
-      valid: true,
-      method: "recovery",
-      remainingRecoveryCodes: 9,
-    });
-  });
-
   it("rolls back activation when storing recovery codes fails, so enrollment can be retried", async () => {
     using time = new FakeTime(START);
     class FailingRecoveryStore extends MemoryMfaStore {
@@ -869,84 +593,6 @@ describe("MfaService", () => {
     );
     assert(confirmation.confirmed);
     expect(await mfa.isEnrolled("u1")).toStrictEqual(true);
-  });
-
-  it("labels failed verifications with a reason distinguishing replay from a wrong code", async () => {
-    using time = new FakeTime(START);
-    const events: IdentityEvent[] = [];
-    const store = new MemoryMfaStore();
-    const mfa = new MfaService({
-      store,
-      onEvent: (event) => {
-        events.push(event);
-      },
-    });
-    const { base32 } = await enroll(mfa, "u1");
-
-    time.tick(PERIOD_MS);
-    const code = await generateTotpCode({
-      secret: base32,
-      timestamp: Date.now(),
-    });
-    expect(await mfa.verify("u1", code)).toStrictEqual({
-      valid: true,
-      method: "totp",
-    });
-    const replayed = await mfa.verify("u1", code);
-    expect(replayed).toStrictEqual({ valid: false, reason: "replayed" });
-    const wrong = await mfa.verify("u1", "000000");
-    expect(wrong).toStrictEqual({ valid: false, reason: "invalid" });
-
-    const eventReasons = events.flatMap((event) =>
-      event.type === "mfa.verify.failed" ? [event.reason] : [],
-    );
-    expect(eventReasons).toStrictEqual(["replayed", "invalid"]);
-    assert(!replayed.valid && !wrong.valid);
-    expect([replayed.reason, wrong.reason]).toStrictEqual(eventReasons);
-  });
-
-  it("reports a no-credential failure as invalid on both result and event", async () => {
-    const events: IdentityEvent[] = [];
-    const store = new MemoryMfaStore();
-    const mfa = new MfaService({
-      store,
-      onEvent: (event) => {
-        events.push(event);
-      },
-    });
-
-    expect(await mfa.verify("u1", "000000")).toStrictEqual({
-      valid: false,
-      reason: "invalid",
-    });
-    const failed = events.filter((e) => e.type === "mfa.verify.failed");
-    expect(failed.length).toStrictEqual(1);
-    assert(failed[0].type === "mfa.verify.failed");
-    expect(failed[0].reason).toStrictEqual("invalid");
-  });
-
-  it("reports enrollment status across none, pending, and active", async () => {
-    using _time = new FakeTime(START);
-    const { mfa } = setup();
-
-    expect(await mfa.enrollmentStatus("u1")).toStrictEqual("none");
-
-    const start = await mfa.startEnrollment("u1", {
-      issuer: "Udibo",
-      accountName: "u1@example.com",
-    });
-    expect(await mfa.enrollmentStatus("u1")).toStrictEqual("pending");
-    expect(await mfa.isEnrolled("u1")).toStrictEqual(false);
-
-    const confirmation = await mfa.confirmEnrollment(
-      "u1",
-      await generateTotpCode({ secret: start.base32, timestamp: Date.now() }),
-    );
-    assert(confirmation.confirmed);
-    expect(await mfa.enrollmentStatus("u1")).toStrictEqual("active");
-
-    await mfa.disable("u1");
-    expect(await mfa.enrollmentStatus("u1")).toStrictEqual("none");
   });
 });
 

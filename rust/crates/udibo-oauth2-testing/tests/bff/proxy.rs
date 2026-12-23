@@ -223,8 +223,10 @@ fn idp_client(idp: Arc<Idp>) -> Arc<DirectClient> {
                 .with_client_secret(CLIENT_SECRET)
                 .with_redirect_uri(REDIRECT_URI)
                 .with_allow_insecure_endpoints(true)
+                .with_expected_issuer(crate::ISSUER)
                 .with_endpoints(
                     AuthorizationServerEndpoints::new()
+                        .with_jwks(crate::JWKS_URL)
                         .with_authorization(AUTHORIZE_URL)
                         .with_token(TOKEN_URL)
                         .with_revocation(REVOKE_URL),
@@ -813,7 +815,7 @@ fn marks_the_response_private_cookie_varying_and_nosniff() {
 
     assert_eq!(
         response_header(&response, "cache-control").as_deref(),
-        Some("private, public, max-age=60")
+        Some("private, max-age=60")
     );
     assert_eq!(
         response_header(&response, "vary").as_deref(),

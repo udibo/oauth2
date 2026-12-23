@@ -55,6 +55,10 @@ import { ID_TOKEN_EXPIRY_LEEWAY_SECONDS } from "./identity/external/_shared.ts";
 import { ID_TOKEN_CLOCK_TOLERANCE_SECONDS } from "./client/_id-token.ts";
 import { TestPasskeyAuthenticator } from "./testing/passkey-authenticator.ts";
 import {
+  passkeyCeremonyVectors,
+  replayPasskeyCeremony,
+} from "./_test_passkey-ceremonies.ts";
+import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
   MemoryClientService,
@@ -145,7 +149,7 @@ const metadataSpec = readSpec<MetadataFile>("metadata.yaml");
 const passkeysSpec = readSpec<{
   algorithms: { default: PasskeyAlgorithm[]; opt_in: PasskeyAlgorithm[] };
   defaults: DefaultSpec[];
-  rules: { id: string }[];
+  rules: { id: string; vectors?: string[] }[];
 }>("passkeys.yaml");
 type ExpiryCase =
   | {
@@ -1283,6 +1287,67 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
       );
       expect(malformed).toEqual({ registered: false, reason: "invalid" });
     },
+    "relying-party-origins": async () => {
+      const passkeys = createPasskeys();
+      for (const refused of [
+        "http://login.example.com",
+        "https://example.com",
+        "https://login.example.com.evil.test",
+        "https://login.example.com/",
+        "https://login.example.com:443",
+      ]) {
+        await expect(
+          passkeys.startAuthentication({
+            relyingParty: {
+              id: "login.example.com",
+              name: "Example",
+              origins: [refused],
+            },
+          }),
+        ).rejects.toThrow(TypeError);
+      }
+      for (const [id, accepted] of [
+        ["example.com", "https://login.example.com"],
+        ["localhost", "http://localhost:3000"],
+        ["app.localhost", "http://app.localhost:3000"],
+      ] as const) {
+        await expect(
+          passkeys.startAuthentication({
+            relyingParty: { id, name: "Example", origins: [accepted] },
+          }),
+        ).resolves.toMatchObject({ ceremonyId: expect.any(String) });
+      }
+      for (const refused of [
+        "http://login.shop.example",
+        "https://login.shop.example/",
+        "https://login.shop.example:443",
+        "login.shop.example",
+      ]) {
+        await expect(
+          passkeys.startAuthentication({
+            relyingParty: {
+              id: "login.example.com",
+              name: "Example",
+              origins: ["https://login.example.com"],
+              relatedOrigins: [refused],
+            },
+          }),
+        ).rejects.toThrow(TypeError);
+      }
+      await expect(
+        passkeys.startAuthentication({
+          relyingParty: {
+            id: "login.example.com",
+            name: "Example",
+            origins: ["https://login.example.com"],
+            relatedOrigins: [
+              "https://login.shop.example",
+              "http://shop.localhost:3000",
+            ],
+          },
+        }),
+      ).resolves.toMatchObject({ ceremonyId: expect.any(String) });
+    },
     "rsa-key-size": async () => {
       const modulus = (bytes: number, leadingZeros = 0) => {
         const out = new Uint8Array(leadingZeros + bytes).fill(0xc5);
@@ -1436,6 +1501,19 @@ describe("TypeScript matches spec/passkeys.yaml", () => {
       ).toEqual({ valid: false, reason: "invalid" });
     },
   };
+
+  const ceremonyVectors = passkeyCeremonyVectors();
+  for (const rule of passkeysSpec.rules) {
+    if (rule.vectors === undefined || rule.id in ruleProbes) continue;
+    const named = rule.vectors;
+    ruleProbes[rule.id] = async () => {
+      for (const name of named) {
+        const c = ceremonyVectors.find((v) => v.name === name);
+        assert(c, `no ceremony vector ${name}`);
+        assert.deepInclude(await replayPasskeyCeremony(c), c.expected, name);
+      }
+    };
+  }
 
   it("has a probe for every rule", () => {
     expect(Object.keys(ruleProbes).toSorted(byText)).toEqual(

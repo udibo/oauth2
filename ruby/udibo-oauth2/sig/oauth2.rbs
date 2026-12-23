@@ -1,0 +1,147 @@
+module Udibo
+  # OAuth 2.0 and OpenID Connect for Ruby.
+  module OAuth2
+  end
+end
+
+module Udibo::OAuth2
+  class Scope
+    include Enumerable[String]
+    @tokens: Hash[String, bool]
+    attr_reader tokens: Hash[String, bool]
+    def self.satisfied?: (granted: Scope?, required: Scope) ?{ (Scope, Scope) -> bool } -> bool
+    def self.parse: (String) -> Scope
+    def initialize: (?Array[String]) -> void
+    def each: () { (String) -> void } -> Hash[String, bool]
+            | () -> Enumerator[String, Hash[String, bool]]
+    def include?: (String) -> bool
+    def |: (Scope) -> Scope
+    def &: (Scope) -> Scope
+    def -: (Scope) -> Scope
+    def ==: (untyped) -> bool
+    alias eql? ==
+    def hash: () -> Integer
+    def to_s: () -> String
+    def to_json: (*untyped) -> String
+  end
+
+  class Secret
+    REDACTED: String
+    def self.placeholder?: (String?) -> bool
+    @read: ^() -> String
+    def initialize: (String) -> void
+    def expose: () -> String
+    def matches?: (String) -> bool
+    def to_s: () -> String
+    alias inspect to_s
+    def as_json: (*untyped) -> String
+    def to_json: (*untyped) -> String
+    def pretty_print: (untyped) -> void
+    def encode_with: (untyped) -> bot
+  end
+end
+
+module Udibo::OAuth2
+  module Text
+    SPACE: Regexp
+    def self.identifier: (String) -> [String, String]
+    def self.email_fold: (String) -> String
+    def self.form_decode: (String) -> Array[[String, String]]
+    def self.non_negative_integer: (String) -> Integer?
+    def self.trim: (String) -> String
+  end
+  module Basic
+    def self.parse: (String) -> [String, Secret]?
+    def self.encode: (String, Secret) -> String
+    def self.decode: (String) -> String
+  end
+end
+
+module Udibo::OAuth2
+  ABSENT: Object
+  class GrantType
+    AUTHORIZATION_CODE: GrantType
+    DEVICE_CODE: GrantType
+    REFRESH_TOKEN: GrantType
+    CLIENT_CREDENTIALS: GrantType
+    PASSWORD: GrantType
+    TOKEN_EXCHANGE: GrantType
+    KNOWN: Hash[String, GrantType]
+    @value: String
+    def self.valid?: (untyped) -> bool
+    def self.parse: (String) -> GrantType
+    def initialize: (String) -> void
+    def to_s: () -> String
+    def known?: () -> bool
+    def ==: (untyped) -> bool
+    alias eql? ==
+    def hash: () -> Integer
+  end
+  module Expiry
+    def self.jwt?: (now: Time, ?exp: untyped, ?required: bool, ?skew_seconds: Integer) -> bool
+    def self.stored?: (now: Time, expires_at: Time?, ?skew_seconds: Integer) -> bool
+  end
+end
+
+module Udibo::OAuth2
+  class Error < StandardError
+    CATALOG: Hash[String, untyped]
+    @original: Exception?
+    @problem: ::Udibo::HttpError
+    @upstream: bool
+    attr_reader code: String
+    attr_reader status: Integer
+    attr_reader description: String
+    attr_reader uri: String?
+    attr_reader headers: Array[[String, String]]
+    def initialize: (code: String, ?message: String?, ?uri: String?, ?headers: ::Udibo::HttpError::fields,
+                     ?extensions: Hash[String, ::Udibo::HttpError::value], ?cause: Exception?) -> void
+    def self.upstream: (code: String, ?message: String?, ?cause: Exception?) -> Error
+    def self.at_boundary: (StandardError) -> Error
+    def cause: () -> Exception?
+    def upstream?: () -> bool
+    def exposed?: () -> bool
+    def to_rack: (?format: :oauth2 | :problem_details) -> ::Udibo::HttpError::rack_response
+  end
+end
+
+module Udibo::OAuth2
+  module Crypto
+    CODE_VERIFIER_MIN_LENGTH: Integer
+    CODE_VERIFIER_MAX_LENGTH: Integer
+    CODE_VERIFIER_PATTERN: Regexp
+    def self.secure_equal?: (String, String) -> bool
+    def self.sha256: (String) -> String
+    def self.random_token: (?bytes: Integer) -> Secret
+    def self.generate_code_verifier: () -> Secret
+    def self.generate_state: () -> Secret
+    def self.valid_challenge?: (String, ?method: String) -> bool
+    def self.challenge_method: (String, ?methods: Hash[String, untyped]?) -> untyped
+    def self.verify_challenge?: (Secret, String, ?method: String) -> bool
+    MEMBERS: Hash[String, Array[String]]
+    def self.base64url: (String) -> String
+    def self.decode: (String) -> String
+    def self.valid_verifier?: (Secret) -> bool
+    def self.challenge: (Secret) -> String
+    def self.thumbprint: (Hash[String, untyped]) -> String
+  end
+  interface _Random
+    def random_bytes: (Integer) -> String
+  end
+  class Sealer
+    @random: _Random
+    @key: Secret
+    def initialize: (secret: Secret, info: String, ?random: _Random) -> void
+    def seal_json: (untyped) -> Secret
+    def open_json: (Secret) -> untyped
+    def seal: (String) -> Secret
+    def open: (Secret) -> String?
+  end
+end
+
+module Udibo::OAuth2
+  class Clock
+    def now: () -> Time
+    def monotonic_seconds: () -> Float
+  end
+end

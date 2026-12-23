@@ -56,8 +56,10 @@ async fn bff() -> (Bff, String) {
             .with_endpoints(
                 AuthorizationServerEndpoints::new()
                     .with_authorization("http://localhost/authorize")
-                    .with_token("http://localhost/token"),
-            ),
+                    .with_token("http://localhost/token")
+                    .with_jwks("http://localhost/jwks"),
+            )
+            .with_expected_issuer("http://localhost"),
     )
     .unwrap();
     let bff = Bff::builder(

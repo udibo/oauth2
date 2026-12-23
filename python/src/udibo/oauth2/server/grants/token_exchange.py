@@ -196,6 +196,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
     """
 
     allow_refresh_token: Final = False
+    """Always ``False``: this grant never issues a refresh token."""
 
     __slots__ = (
         "_allow_public_client",

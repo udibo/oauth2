@@ -294,6 +294,7 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `ExchangeResult` | `udibo_oauth2::client::ExchangeResult` | client |  |
 | `IntrospectionResult` | `udibo_oauth2::client::IntrospectionResult` | client |  |
 | `LoginOptions` | `udibo_oauth2::client::LoginOptions` | client |  |
+| `LogoutTokenSubject` | `udibo_oauth2::client::LogoutTokenSubject` | client |  |
 | `PollDeviceTokenOptions` | `udibo_oauth2::client::PollDeviceTokenOptions` | client |  |
 | `PrivateNetworkRefusedError` | `udibo_oauth2::transport::HttpError::Refused` | client | Variant of the transport error; a Rust HttpClient that refuses private networks checks each address it connects to. |
 | `VerifyIssuerOptions` | `udibo_oauth2::client::VerifyIssuerOptions` | client |  |
@@ -416,8 +417,8 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `OtpRecord` | `udibo_oauth2_identity::otp::OtpRecord` |  |  |
 | `OtpStore` | `udibo_oauth2_identity::otp::OtpStore` |  |  |
 | `RequestedOtp` | `udibo_oauth2_identity::otp::RequestedOtp` |  |  |
-| `RequestOtpOptions` |  |  | Not ported: `EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments; `OtpDelivery` replaces `onDeliver`. |
-| `VerifyOtpOptions` |  |  | Not ported: `EmailOtpService::verify(email, purpose, code)` takes the fields as arguments. |
+| `RequestOtpOptions` |  |  | Not ported: `EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments, and `request_for_subject` adds `subject`; `OtpDelivery` replaces `onDeliver`. |
+| `VerifyOtpOptions` |  |  | Not ported: `EmailOtpService::verify(email, purpose, code)` takes the fields as arguments, and `verify_for_subject` adds `subject`. |
 | `VerifyOtpResult` | `udibo_oauth2_identity::otp::VerifyOtpResult` |  |  |
 | `DefaultAccountLockout` | `udibo_oauth2_identity::lockout::DefaultAccountLockout` |  | The store-backed implementation of the `AccountLockout` trait. |
 | `AccountLockout` | `udibo_oauth2_identity::lockout::AccountLockout` |  | Trait. |
@@ -640,6 +641,7 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `DEFAULT_SESSION_MAX_AGE_MS` | `udibo_oauth2::bff::DEFAULT_SESSION_MAX_AGE` | bff | A `Duration`. |
 | `EncryptedCookieSessionStore` | `udibo_oauth2::bff::EncryptedCookieSessionStore` | bff |  |
 | `EncryptedCookieSessionStoreOptions` | `udibo_oauth2::bff::EncryptedCookieSessionStoreBuilder` | bff | `EncryptedCookieSessionStore::builder(secret)`; `previous_secret` adds rotation entries and `build()` answers a `CookieStoreConfigError` instead of throwing. |
+| `matchesLogout` | `udibo_oauth2::bff::LogoutCriteria::matches` | bff |  |
 | `MemorySessionStore` | `udibo_oauth2::bff::MemorySessionStore` | bff |  |
 | `MemorySessionStoreOptions` |  |  | Not ported: `MemorySessionStore::with_clock`, `with_refresh_lease(lease, sleep)` and `with_refresh_lock_wait(wait, sleep)`; the caller supplies the `Sleep`, since the crate picks no runtime. |
 | `RefreshLease` | `udibo_oauth2::bff::RefreshLease` | bff |  |

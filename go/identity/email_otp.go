@@ -26,6 +26,8 @@ type OTPRecord struct {
 type OTPStore interface {
 	Create(context.Context, OTPRecord) error
 	FindActive(ctx context.Context, email, purpose string) (*OTPRecord, error)
+	// RecordAttempt returns zero for an unknown ID, which must take the same
+	// atomic persistence path as an existing ID rather than an in-process pre-check.
 	RecordAttempt(ctx context.Context, id string) (int, error)
 	// Consume atomically claims id and retires active records for the same
 	// email and purpose created at or before its timestamp.
@@ -67,6 +69,9 @@ const (
 	OTPExpired OTPStatus = "expired"
 	// OTPLocked reports a code retired after too many wrong attempts.
 	OTPLocked OTPStatus = "locked"
+	// randomFlowToken uses a different opaque encoding, so this valid UUID
+	// cannot identify a service-issued code.
+	dummyOTPAttemptID = "00000000-0000-0000-0000-000000000000"
 )
 
 // NewEmailOTP checks o and applies its defaults.
@@ -112,10 +117,13 @@ func numericCode(digits int) string {
 // Request supplies the raw code only to deliver. A failed delivery invalidates
 // just that issuance, preserving codes delivered by concurrent requests.
 func (s *EmailOTP) Request(ctx context.Context, email, purpose string, deliver func(context.Context, string, IssuedOTP) error) (IssuedOTP, error) {
-	return s.request(ctx, email, purpose, "", deliver)
+	return s.RequestForSubject(ctx, email, purpose, "", deliver)
 }
 
-func (s *EmailOTP) request(ctx context.Context, email, purpose, subject string, deliver func(context.Context, string, IssuedOTP) error) (IssuedOTP, error) {
+// RequestForSubject issues a code bound to subject, the local account it is
+// meant for: VerifyForSubject accepts it only with the same subject, and Verify
+// only when subject is empty. Stores must persist OTPRecord.Subject.
+func (s *EmailOTP) RequestForSubject(ctx context.Context, email, purpose, subject string, deliver func(context.Context, string, IssuedOTP) error) (IssuedOTP, error) {
 	email = foldEmail(email)
 	if email == "" || purpose == "" || strings.ContainsAny(email+purpose, "\r\n") || deliver == nil {
 		return IssuedOTP{}, errors.New("invalid code request")
@@ -145,10 +153,13 @@ func (s *EmailOTP) request(ctx context.Context, email, purpose, subject string, 
 // Verify checks code for email and purpose, spending it on success and counting
 // a failed attempt otherwise.
 func (s *EmailOTP) Verify(ctx context.Context, email, purpose, code string) (OTPStatus, error) {
-	return s.verify(ctx, email, purpose, "", code)
+	return s.VerifyForSubject(ctx, email, purpose, "", code)
 }
 
-func (s *EmailOTP) verify(ctx context.Context, email, purpose, subject, code string) (OTPStatus, error) {
+// VerifyForSubject is Verify for a code issued by RequestForSubject. A code
+// issued for another subject is refused as OTPInvalid, recording the same
+// attempt as a missing code.
+func (s *EmailOTP) VerifyForSubject(ctx context.Context, email, purpose, subject, code string) (OTPStatus, error) {
 	email = foldEmail(email)
 	code = strings.Map(func(r rune) rune {
 		if unicode.IsSpace(r) {
@@ -162,6 +173,9 @@ func (s *EmailOTP) verify(ctx context.Context, email, purpose, subject, code str
 		return OTPInvalid, err
 	}
 	if r == nil || r.Subject != subject {
+		if _, err := s.o.Store.RecordAttempt(ctx, dummyOTPAttemptID); err != nil {
+			return OTPInvalid, err
+		}
 		_ = subtle.ConstantTimeCompare([]byte(hash), []byte(hash))
 		return OTPInvalid, nil
 	}

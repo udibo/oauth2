@@ -154,7 +154,7 @@ export interface AuthorizationCodeGrantOptions<
    * that did not authenticate with its secret fires it only by presenting the
    * `code_verifier` that redeemed the code.
    *
-   * Trigger point `code-reuse` (see `docs/trigger-points.md`).
+   * Trigger point `code-reuse` (see `docs/extension-points.md`).
    * Fire-and-forget: it is awaited, but a throw is caught and logged, never
    * rethrown, so a failing security-logging hook cannot change the
    * client-facing `invalid_grant` a replayed code always yields.

@@ -11,10 +11,7 @@ import javax.crypto.spec.GCMParameterSpec;
  * Sealed values: AES-256-GCM with a random 12-byte IV, written as base64url without padding of the
  * IV followed by the ciphertext and 16-byte tag ({@code conformance/vectors/seal.json}).
  *
- * {@snippet :
- * String sealed = Seal.seal(key, plaintext);
- * Optional<byte[]> opened = Seal.unseal(key, sealed);
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.CryptoSnippets" region="seal"}
  */
 public final class Seal {
   private static final int IV_LENGTH = 12;

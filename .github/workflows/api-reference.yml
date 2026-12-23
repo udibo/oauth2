@@ -1,0 +1,82 @@
+name: API reference
+on:
+  workflow_run:
+    workflows: ['C# release', 'PHP release']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: api-reference
+  cancel-in-progress: false
+jobs:
+  build:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the newest C# and PHP releases
+        run: |
+          for language in csharp php; do
+            tag=$(git tag --merged HEAD --list "$language/v*" --sort=-version:refname | sed -nE "\|^$language/v[0-9]+\.[0-9]+\.[0-9]+$|p" | sed -n 1p)
+            test -n "$tag"
+            git worktree add --detach "$RUNNER_TEMP/$language" "$tag"
+            echo "$language: $tag"
+          done
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          global-json-file: ${{ runner.temp }}/csharp/csharp/global.json
+      - name: Build the C# reference
+        working-directory: ${{ runner.temp }}/csharp/csharp
+        run: |
+          dotnet restore --locked-mode
+          dotnet build -c Release --no-restore
+          cp "$GITHUB_WORKSPACE/csharp/reference/index.md" reference/index.md
+          bash scripts/api-reference.sh
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.4'
+          coverage: none
+      - name: Build the PHP reference
+        run: bash php/scripts/api-reference.sh "$RUNNER_TEMP/php/php" "$RUNNER_TEMP/site/php"
+      - name: Assemble the site
+        run: |
+          cp -R "$RUNNER_TEMP/csharp/csharp/artifacts/reference" "$RUNNER_TEMP/site/csharp"
+          cat > "$RUNNER_TEMP/site/index.html" <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Udibo OAuth2 API reference</title>
+          <h1>Udibo OAuth2 API reference</h1>
+          <ul>
+            <li><a href="csharp/">C# (Udibo.OAuth2)</a></li>
+            <li><a href="php/">PHP (udibo/oauth2)</a></li>
+          </ul>
+          <p>Other languages: <a href="https://github.com/udibo/oauth2#readme">github.com/udibo/oauth2</a></p>
+          </html>
+          HTML
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346

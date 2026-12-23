@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadClientScenarioFiles, runClientScenario } from "./client.ts";
 import { FakeServer } from "./fake-server.ts";
 import { clientEntries, loadLedger, staleEntries } from "./ledger.ts";
+import { fakeJwks } from "./sign.ts";
 
 const target = process.env.CONFORMANCE_CLIENT_TARGET;
 const language = process.env.CONFORMANCE_LANG;
@@ -17,6 +18,7 @@ const fake = new FakeServer();
 
 beforeAll(async () => {
   await fake.start();
+  fake.serveJwks(await fakeJwks());
 });
 
 afterAll(async () => {

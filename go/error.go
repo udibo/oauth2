@@ -1,4 +1,17 @@
-// Package oauth2 implements the Udibo OAuth 2.0 protocol contracts.
+// Package oauth2 implements OAuth 2.0 and OpenID Connect clients,
+// resource servers and authorization servers for Go's net/http.
+//
+// Use [DirectClient] to call an API, [ResourceServer] to protect one,
+// or [AuthorizationServer] to issue tokens. Start with the [Go quickstart]
+// to run a token request against a local issuer. For browser sign-in,
+// follow the [authorization code flow with PKCE].
+//
+// Before setting up an issuer, [compare hosting options] to decide who
+// operates sign-in and stores user accounts.
+//
+// [Go quickstart]: https://www.udibo.com/docs/oauth2/go/quickstart
+// [authorization code flow with PKCE]: https://www.udibo.com/docs/oauth2/go/guides/add-sign-in
+// [compare hosting options]: https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity
 package oauth2
 
 import (

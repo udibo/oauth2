@@ -20,8 +20,13 @@ class MfaTotpRecord:
     """
 
     secret_base32: Secret | None = None
+    """The active, confirmed secret. Absent until enrollment is confirmed."""
     last_step: int | None = None
+    """The highest time-step counter a code has been accepted for — the replay guard. Present
+    whenever ``secret_base32`` is.
+    """
     pending_secret_base32: Secret | None = None
+    """A generated-but-unconfirmed secret awaiting ``MfaService.confirm_enrollment``."""
 
 
 class MfaStore(Protocol):

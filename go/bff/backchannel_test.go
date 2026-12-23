@@ -2,6 +2,7 @@ package bff
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -190,5 +191,72 @@ func TestStrictSignInRecordsASessionIDOfAtMost512UTF16Units(t *testing.T) {
 		if (records.last.ReplacesSession.Expose() != "") != tc.recorded {
 			t.Fatalf("a %d-unit session id recorded %v", tc.length, !tc.recorded)
 		}
+	}
+}
+
+func TestLogoutBindingMatches(t *testing.T) {
+	at := func(sub, sid string) LogoutBinding {
+		return LogoutBinding{Issuer: "https://issuer.example", ClientID: "client", LogoutSubject: oauth2.LogoutSubject{Subject: sub, SID: sid}}
+	}
+	other := at("op-1", "")
+	other.ClientID = "other"
+	for _, tc := range []struct {
+		name            string
+		target, session LogoutBinding
+		want            bool
+	}{
+		{"same sid", at("", "S1"), at("op-1", "S1"), true},
+		{"other sid", at("op-1", "S1"), at("op-1", "S2"), false},
+		{"sid against a session without one matches the subject", at("op-1", "S1"), at("op-1", ""), true},
+		{"sid alone against a session without one", at("", "S1"), at("op-1", ""), false},
+		{"subject alone", at("op-1", ""), at("op-1", "S2"), true},
+		{"other subject", at("op-2", ""), at("op-1", ""), false},
+		{"other client", at("op-1", ""), other, false},
+		{"session without a binding", at("op-1", ""), LogoutBinding{}, false},
+	} {
+		if got := tc.target.Matches(tc.session); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestBackchannelRefusesASpentJTIWithAReplayStore(t *testing.T) {
+	now := func() time.Time { return time.Unix(10, 0) }
+	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "https://issuer.example", ClientID: "rp", Clock: now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewMemorySessionStore(now, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	verify := func(context.Context, string) (oauth2.LogoutSubject, error) {
+		return oauth2.LogoutSubject{Subject: "op-1"}, nil
+	}
+	h, err := New(Options{Client: client, Origin: "https://app.example", Clock: now, Sessions: store, BackchannelLogout: &BackchannelLogoutOptions{Store: store, VerifyLogoutToken: verify, Replay: oauth2.NewMemoryDPoPReplayStore(now)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jwt := func(claims string) string {
+		return "e30." + base64.RawURLEncoding.EncodeToString([]byte(claims)) + ".sig"
+	}
+	post := func(token string) int {
+		req := httptest.NewRequest(http.MethodPost, "/auth/backchannel", strings.NewReader("logout_token="+token))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code
+	}
+	token := jwt(`{"jti":"j-1","exp":100}`)
+	if got := post(token); got != 200 {
+		t.Fatal("first use", got)
+	}
+	for name, tok := range map[string]string{"replayed": token, "no jti": jwt(`{"exp":100}`), "empty jti": jwt(`{"jti":"","exp":100}`), "no exp": jwt(`{"jti":"j-2"}`), "string exp": jwt(`{"jti":"j-2","exp":"soon"}`), "huge exp": jwt(`{"jti":"j-2","exp":1e300}`), "not a JWT": "abc", "bad payload": "a.!!.c", "not JSON": "a.bm90.c"} {
+		if got := post(tok); got != 400 {
+			t.Error(name, got)
+		}
+	}
+	if got := post(jwt(`{"jti":"j-3","exp":100}`)); got != 200 {
+		t.Error("fresh jti", got)
 	}
 }

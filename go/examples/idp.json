@@ -23,7 +23,7 @@
       "secret": "web-app-secret",
       "redirectUris": ["http://127.0.0.1:3000/auth/callback"],
       "postLogoutRedirectUris": ["http://127.0.0.1:3000/"],
-      "grants": ["authorization_code", "refresh_token", "client_credentials"]
+      "grants": ["authorization_code", "refresh_token"]
     },
     {
       "id": "api-service",

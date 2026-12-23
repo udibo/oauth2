@@ -1,10 +1,14 @@
 # Use Udibo's identity service
 
-Udibo runs sign-in and issues tokens for your application, and keeps that
-service patched, so your Rust backend only completes the callback, keeps a
-session and protects its data. Everything here uses the same crates as
-self-hosting, so moving from your own authorization server to Udibo, or back,
-changes configuration rather than code.
+Udibo handles sign-in and issues tokens. Your Rust backend completes
+the callback, maintains a session and checks access to your data.
+
+If you switch issuers, a compatible client may reuse its callback code
+with new settings. [Check the new registration](adopt-with-your-current-provider.md#before-you-change-code),
+including the callback URL and scopes. Test that your API checks the new
+issuer and the expected audience. Plan how to map accounts and end old
+sessions. Your app may need code changes if the claims or token format
+differ.
 
 You need a Udibo account to register your application; see
 [udibo.com](https://www.udibo.com/) for how to get one. To develop without
@@ -29,10 +33,43 @@ Use separate registrations and secrets for development and production.
 
 ## Sign users in
 
-Mount the backend-for-frontend from [Sign users in](add-sign-in.md) with the
-tenant's issuer, your client ID and secret, and your callback URL. The BFF
-reads the tenant's endpoints from its discovery document, so the issuer is the
-only URL you configure.
+Mount the backend-for-frontend from [Sign users in](add-sign-in.md).
+It uses `AUTH_ISSUER` to discover the tenant's endpoints. Set
+`AUTH_CALLBACK_URL` to the exact URL you registered for your application.
+
+<!-- sample: sign-in -->
+```rust,no_run
+# use std::sync::Arc;
+# use axum::Router;
+# use udibo_oauth2::bff::{Bff, EncryptedCookieAuthRequestStorage, SessionStore};
+# use udibo_oauth2::client::{DirectClient, DirectClientOptions};
+# use udibo_oauth2::transport::ReqwestHttpClient;
+# use udibo_oauth2_axum::bff::{BffRoutes, tokio_spawn};
+# fn required(name: &str) -> Result<String, String> {
+#     std::env::var(name).map_err(|_| format!("missing {name}"))
+# }
+# fn app(sessions: Arc<dyn SessionStore>) -> Result<Router, Box<dyn std::error::Error>> {
+let client = DirectClient::new(
+    DirectClientOptions::new(required("AUTH_CLIENT_ID")?, Arc::new(ReqwestHttpClient::new()?))
+        .with_issuer(required("AUTH_ISSUER")?)
+        .with_client_secret(required("AUTH_CLIENT_SECRET")?)
+        .with_redirect_uri(required("AUTH_CALLBACK_URL")?),
+)?;
+let pending = EncryptedCookieAuthRequestStorage::builder(required("AUTH_REQUEST_SECRET")?)
+    .build()?;
+let bff = Bff::builder(Arc::new(client), sessions, Arc::new(pending))
+    .spawn(tokio_spawn())
+    .scope(required("AUTH_SCOPES")?)
+    .default_return_to("/")
+    .build()?;
+
+let app = BffRoutes::new(bff).mount(Router::new());
+# Ok(app)
+# }
+```
+
+`sessions` is a persistent `SessionStore` your app provides. `BffRoutes`
+mounts `/auth/login`, `/auth/callback`, `/auth/logout` and `/auth/session`.
 
 ## Protect your API
 
@@ -52,6 +89,7 @@ was issued. For anything else, such as another organization, one of your own
 resources, or a decision that must be current, ask the tenant's permission
 check endpoint with the caller's access token:
 
+<!-- sample: check-permissions -->
 ```rust
 # async fn example(
 #     http: &dyn udibo_oauth2::transport::HttpClient,

@@ -63,12 +63,28 @@ class FakeHashVerifier:
 
 
 class TrackedStore(MemoryUserStore):
-    """Counts compare-and-set writes and the ones that won."""
+    """Counts compare-and-set writes and the ones that won.
 
-    def __init__(self) -> None:
+    With ``overlap``, a sign-in that reads the legacy credential waits until
+    that many have read it, so they all read before any replaces it.
+    """
+
+    def __init__(self, *, overlap: int = 0) -> None:
         super().__init__()
         self.replace_calls = 0
         self.replace_wins = 0
+        self._overlap = overlap
+        self._legacy_reads = 0
+        self._all_read = asyncio.Event()
+
+    async def get_legacy_credential(self, user_id: str, /) -> str | None:
+        legacy = await super().get_legacy_credential(user_id)
+        if self._overlap:
+            self._legacy_reads += 1
+            if self._legacy_reads >= self._overlap:
+                self._all_read.set()
+            await asyncio.wait_for(self._all_read.wait(), timeout=5)
+        return legacy
 
     async def replace_credential(
         self,
@@ -409,7 +425,7 @@ async def test_signs_in_without_password_upgraded_when_the_upgrade_persist_fails
 
 
 async def test_signs_in_both_overlapping_imported_sign_ins_and_upgrades_once() -> None:
-    store = TrackedStore()
+    store = TrackedStore(overlap=2)
     user_id = store.import_user("dev@b.co", "fakebcrypt$s3cret-pw")
     events: list[IdentityEvent] = []
     lockout = CountingLockout()
@@ -552,3 +568,61 @@ async def test_without_legacy_verifiers_an_imported_only_user_has_no_usable_pass
     store.import_user("dev@b.co", "fakebcrypt$s3cret-pw")
     service = service_without_floor(users=store)
     assert await service.sign_in(identifier="dev@b.co", password="s3cret-pw") is None
+
+
+# A sign-in that rehashes or upgrades while a reset completes.
+# Ported from the password cases in typescript/src/release-regressions.test.ts.
+
+
+class PausingHasher:
+    """Stores the password as the hash; ``hash`` of ``paused`` waits until resumed."""
+
+    def __init__(self, paused: str) -> None:
+        self.paused = paused
+        self.started = asyncio.Event()
+        self.resume = asyncio.Event()
+
+    async def hash(self, password: str, /) -> PasswordCredential:
+        if password == self.paused:
+            self.started.set()
+            await self.resume.wait()
+        return PasswordCredential(hash=password, salt="salt")
+
+    async def verify(self, password: str, credential: PasswordCredential, /) -> bool:
+        return password == credential.hash
+
+    def needs_rehash(self, _credential: PasswordCredential, /) -> bool:
+        return True
+
+
+@pytest.mark.parametrize("legacy", [False, True], ids=["password rehash", "legacy upgrade"])
+async def test_a_sign_in_rewrite_cannot_overwrite_a_completed_password_reset(legacy: bool) -> None:
+    store = MemoryUserStore()
+    if legacy:
+        user_id = store.import_user("race@b.co", "fakebcrypt$old-password")
+    else:
+        user = await store.create(
+            {"email": "race@b.co"}, PasswordCredential(hash="old-password", salt="salt")
+        )
+        user_id = user.id
+    hasher = PausingHasher("old-password")
+    sent: list[str] = []
+    service = service_without_floor(
+        users=store,
+        passwords=hasher,
+        tokens=tokens_for(),
+        legacy_verifiers=[FakeHashVerifier("bcrypt", "fakebcrypt")],
+        delivery=DeliveryHooks(send_password_reset=lambda m: sent.append(m.token.expose())),
+    )
+    await service.request_password_reset("race@b.co")
+    signing_in = asyncio.ensure_future(
+        service.sign_in(identifier="race@b.co", password="old-password")
+    )
+    await asyncio.wait_for(hasher.started.wait(), timeout=5)
+    try:
+        assert await service.reset_password(token=sent[0], password="new-password") == user_id
+    finally:
+        hasher.resume.set()
+    assert await signing_in is None
+    assert store.creds[user_id].hash == "new-password"
+    assert user_id not in store.legacy

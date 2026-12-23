@@ -188,7 +188,9 @@ The server harness also serves one protected resource at `GET /__resource`,
 built with the implementation's resource-server adapter against the same
 server. It requires a bearer (or DPoP-bound) token and answers `200` with
 `{ "sub": ..., "client_id": ..., "scope": ... }` from the verified token, or
-the RFC 6750 error the adapter produces.
+the RFC 6750 error the adapter produces. `GET /__resource/bearer-only` is the
+same resource built without the DPoP option, at the adapter's defaults, so it
+reads only the `Bearer` scheme.
 
 ## Client harness control API
 
@@ -201,13 +203,21 @@ command is a `POST` with a JSON body and answers `200` with a JSON result or
 
 | Command | Body | Result |
 | --- | --- | --- |
-| `/__conformance/client/configure` | `issuer`, `client_id`, optional `client_secret`, `token_endpoint_auth_method`, `redirect_uri`, `dpop` (boolean), `timeout_ms`, `allow_private_network` | `{}` |
+| `/__conformance/client/configure` | `issuer`, `client_id`, optional `client_secret`, `token_endpoint_auth_method`, `redirect_uri`, `dpop` (boolean), `timeout_ms`, `allow_private_network`, `endpoints` | `{}` |
 | `/__conformance/client/authorize` | `scope`, optional `extra` parameters | `{ "url": "<authorization URL>" }` with the client's `state`, PKCE challenge and nonce held by the harness |
 | `/__conformance/client/callback` | `url` (the redirect the runner built) | the token response the client returns, with secrets included |
 | `/__conformance/client/refresh` | optional `scope` | the new token response |
 | `/__conformance/client/revoke` | `token_type_hint` (`access_token` or `refresh_token`) | `{}` |
 | `/__conformance/client/request` | `method`, `url`, optional `body` | `{ "status": ..., "headers": {...}, "body": ... }` of an authenticated call to a resource |
+| `/__conformance/client/device_authorize` | optional `scope` | the device authorization response (RFC 8628 §3.2) |
+| `/__conformance/client/device_poll` | `device_code`, optional `interval` (seconds) | the token response the poll returns, with secrets included |
 | `/__conformance/client/reset` | none | `{}`; forgets configuration, tokens and cached discovery |
+
+`endpoints` (`authorization`, `token`, `jwks`, optional `device_authorization`)
+configures the client with those fixed endpoints instead of discovery:
+`issuer` becomes the issuer it expects in ID tokens and authorization
+responses, and `jwks` is its fixed ID token key source. Such a client fetches
+no discovery document.
 
 `timeout_ms` bounds each request the client sends; a slower answer fails the
 command with `client_error`. `allow_private_network` defaults to `true`, since
@@ -219,6 +229,12 @@ the setting.
 
 The client harness MUST use the same injected clock contract (`/__conformance/clock`)
 so expiry handling is deterministic.
+
+The fake authorization server publishes its signing key at the `jwks_uri` its
+discovery document names, and scenarios sign the ID tokens it returns with
+that key or with a key it does not publish. The client verifies every ID
+token a token response carries, signature first, and a refreshed ID token
+must keep the held one's `iss` and `sub`.
 
 ## BFF harness control API
 
@@ -261,7 +277,11 @@ JSON body:
   clock, an `events` object holding
   `http://schemas.openid.net/event/backchannel-logout`, and no `nonce`. It
   returns the token's `sub` and `sid` strings, and refuses anything else.
-  Replay (`jti`) is left to applications; the scenarios do not test it.
+  `replay: true` gives the receiver an in-memory replay store on the
+  harness clock, so a second token with a spent `jti` is refused.
+- `resolve_user`: an object whose `sub` (a non-empty string) the BFF's user
+  resolver answers as the whole user, `{ "sub": <sub> }`, for every sign-in,
+  as an application that keys sessions by its own user id does.
 
 A field the body leaves out MUST stay at the library's default, so scenarios
 run on what an app gets without configuring it; the harness MUST NOT pick its
@@ -498,6 +518,107 @@ case, which is required, delivers nothing), and give the same answer as the
 others apart from `waited_ms`, the outbox and ignored events. There are at
 least two cases. When events are ignored on an `exact_events` op, each case
 lists its own `events`. A `same_answer` step is the scenario's last step.
+
+### External sign-in upstreams
+
+Scenarios in `identity-scenarios/external-*.yaml` configure one provider
+with `configure.external` (`provider`, `issuer`, `client_id`,
+`client_secret`?, `scopes`?, `max_transient_age_ms`?).
+
+`provider: oidc` builds the library's OpenID Connect connector from
+`issuer`. `provider: oauth2` builds its generic OAuth 2.0 connector with id
+`oauth2`, display name `Example`, default scopes `[profile, email]`, and
+`authorization_endpoint`, `token_endpoint`, `userinfo_endpoint`? (`null`
+means none), `issuer`?, `require_iss`? (the provider sends `iss`),
+`uses_pkce`?, `scope_separator`? and `authorization_params`? (a map). Its profile mapper is fixed: the subject is `id` when it
+is a string, or its decimal text when it is a safe integer, else empty;
+`email`, `name`, `given_name`, `family_name` and `picture` are copied when
+they are strings; `email_verified` is copied when it is a boolean, else it is
+false. `provider: github`, `provider: discord` and `provider: google` build the
+library's GitHub, Discord and Google connectors from `client_id`,
+`client_secret` and `scopes`?, plus `azp`? (`conditional` or `ignore`) for
+Google, with the harness clock where the connector takes one; their
+endpoints are fixed, so scenarios list `upstream_hosts` (`github.com` and
+`api.github.com`, `discord.com`, or `accounts.google.com`). `provider:
+apple` builds the Sign in with Apple connector from `client_id` (the Services
+ID), `team_id`, `key_id`, `private_key` (a PKCS#8 PEM P-256 key that signs
+the client-secret JWT; the runner treats it as a secret) and `scopes`?, with
+the harness clock; its upstream host is `appleid.apple.com`.
+
+The runner starts a
+fake upstream for the issuer's host (or each host in `upstream_hosts`, which
+it removes) and replaces that list with `upstream: { "<host>": "<fake URL>" }`
+before it sends `configure`. The harness gives the library an HTTP transport
+that rewrites a request for a listed host to its fake URL, keeping the path
+and query, sets `x-forwarded-host` to the original host, follows no
+redirects, and adds the host of any request for an unlisted host to the
+answer's `unmapped` list instead of sending it; the runner fails a scenario
+whose answer has one. Where the library chooses the redirect mode per
+request (TypeScript's `fetch` `redirect` option), the transport also lists
+each request whose mode would follow a redirect in `redirects_followed`, and
+the runner fails that scenario too; elsewhere the redirect scenarios show it,
+since the transport answers a redirect without following it. A library construction refusal (an invalid issuer) is
+kept and answered by every `external.*` op as its error.
+
+`external.*` errors are `{ "code", "message" }`: a code from
+`external_error_codes` in `identity-ops.yaml` and the library's own error
+message, unchanged. The runner checks the message against rule
+`external-error-message` in `spec/identity.yaml`: no control character, and
+no more than `provider_text_max_chars` of the provider text scenarios send
+(a long run of `A`). The runner adds `upstream`, the requests the fakes
+received during the call (`method`, `url`, `query`, `form`, `headers` without
+transport headers), to each answer, so a step can pin exactly what the library
+sent; a repeated or parallel step that makes upstream requests fails. Every
+token request's `code_verifier` must match a `code_challenge` an
+`external.start` sent, and it joins the secrets no answer may show, as do the
+client secret and every token the fakes issued. The harness keeps a transient
+only in the library's stored form and answers a handle to it.
+
+### Passkeys
+
+`configure.passkeys` (`rp_id`, `rp_name`, `origins`, `top_origins`?, `related_origins`?,
+`user_verification`? (`preferred` or `required`), `max_passkeys_per_user`?,
+`challenge_ttl_ms`?, `algorithms`? (names such as `ES256`), `rate_limit`?,
+`log_only`?) builds the library's passkey service over a memory passkey store
+and challenge store the harness wraps (`passkey_store.{list, find, add,
+record_use, rename, remove}`, `challenge_store.{put, take}`), on the harness
+clock, for that one relying party. Every `passkeys.*` op uses it; Go binds
+each ceremony to one fixed harness session.
+
+`passkeys.start_*` answer the options exactly as the library built them, in
+their WebAuthn JSON form (binary members base64url), so scenarios check the
+library's own options. A `passkey` (in `finish_*` and each entry of
+`passkeys.list`) carries exactly the fields under `objects.passkey` in
+`identity-ops.yaml`; the public key is not answered. A refusal the library
+returns, or in Go a sentinel error, is `{ status: refused, reason }` with the
+library's reason; any other error is an error answer.
+
+The runner holds a software WebAuthn authenticator
+(`runner/src/webauthn.ts`) that encodes CBOR, COSE keys, authenticator data
+and client data itself over `node:crypto`, importing nothing from a library
+under test. In call arguments, `{ $webauthn: { create: <creation options>,
+key: <name>, ... } }` becomes a registration response to those options and
+keeps the new credential under `key`; `{ $webauthn: { get: <request
+options>, key: <name>, ... } }` becomes that credential's sign-in response;
+`{ $credential_id: <name> }` becomes its credential id. Each override changes
+one thing: `origin` (the first configured origin by default), `rp_id` (hashed
+into the authenticator data), `flags` (`up`, `uv`, `be`, `bs`, `at`, `ed`),
+`sign_count` (`0` at registration; a sign-in repeats `0` or adds one by
+default), `client_data` (members to set, `null` removes one),
+`client_data_json` (the exact text), `extensions_hex` and `trailing_hex`
+(bytes appended to the authenticator data), `response_id`, and for `create`
+`alg` (`ES256` by default, `EdDSA`, `RS256`), `credential_id`,
+`attestation` (`{ fmt, att_stmt }`, `{ $bytes: <hex> }` for a byte string),
+`transports` and `cose_key`, and for `get` `signature` (`altered`, or
+`key:<name>` to sign with another credential) and `user_handle` (base64url
+or null). The positive ceremonies it builds are held to the independent
+cases in `vectors/passkey-ceremonies.json` by each language's vector test.
+
+An op whose library a language has not built yet lists that language under
+`pending` in `identity-ops.yaml`, with the reason. That harness does not serve
+the op, and every scenario that calls it is skipped for that language (and
+counted in the job summary) rather than run. An op cannot be both pending and
+list exports for a language, and a pending scenario cannot also be excluded.
 
 A scenario a language cannot run goes in
 `conformance/identity-exclusions/<language>.yaml` as `{ id, reason,

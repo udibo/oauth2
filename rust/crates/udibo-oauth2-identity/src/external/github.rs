@@ -9,13 +9,16 @@ use udibo_oauth2::pkce::generate_code_challenge;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::transport::HttpClient;
 
-use super::shared::{describe, get, read_failed, with_query_params};
+use super::shared::{
+    assert_authorization_response_issuer, describe, get, read_failed, with_query_params,
+};
 use super::token_exchange::{TokenExchange, run_token_exchange};
 use super::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthorizationUrlInput, ExternalProfile,
     ExternalProfileInput, ExternalProvider,
 };
 
+const GITHUB_ISSUER: &str = "https://github.com";
 const GITHUB_AUTHORIZE_URL: &str = "https://github.com/login/oauth/authorize";
 const GITHUB_TOKEN_URL: &str = "https://github.com/login/oauth/access_token";
 const GITHUB_USER_URL: &str = "https://api.github.com/user";
@@ -201,6 +204,7 @@ impl ExternalProvider for GithubProvider {
         &self,
         input: ExternalProfileInput<'_>,
     ) -> Result<ExternalProfile, ExternalAuthError> {
+        assert_authorization_response_issuer("github", input.iss, GITHUB_ISSUER, false)?;
         let mut form = vec![
             ("client_id", self.client_id.as_str()),
             ("client_secret", self.client_secret.expose_secret()),
@@ -225,11 +229,9 @@ impl ExternalProvider for GithubProvider {
         )
         .await?;
         let access_token = SecretString::from(token.value);
-        let (user, emails) = futures_util::future::try_join(
-            self.get_json(GITHUB_USER_URL, access_token.expose_secret()),
-            self.get_json(GITHUB_EMAILS_URL, access_token.expose_secret()),
-        )
-        .await?;
+        let user = self
+            .get_json(GITHUB_USER_URL, access_token.expose_secret())
+            .await?;
         let user: Option<Map<String, Value>> = match user {
             Some(Value::Object(user)) => Some(user),
             _ => None,
@@ -247,6 +249,16 @@ impl ExternalProvider for GithubProvider {
                 ),
             ));
         };
+        let Some(subject) = user.get("id").and_then(github_user_id) else {
+            return Err(ExternalAuthError::new(
+                "github",
+                ExternalAuthErrorCode::ProviderError,
+                "the GitHub profile's id is not a positive integer.",
+            ));
+        };
+        let emails = self
+            .get_json(GITHUB_EMAILS_URL, access_token.expose_secret())
+            .await?;
         let entries = parse_emails(emails.as_ref());
         let chosen = entries.as_ref().and_then(|entries| {
             entries
@@ -256,11 +268,6 @@ impl ExternalProvider for GithubProvider {
                 .or_else(|| entries.first())
         });
         let public_email = user.get("email").and_then(Value::as_str).map(str::to_owned);
-        let subject = match user.get("id") {
-            Some(Value::String(id)) => id.clone(),
-            Some(other) => other.to_string(),
-            None => String::new(),
-        };
         let profile = ExternalProfile {
             provider: "github".to_owned(),
             subject,
@@ -283,6 +290,16 @@ impl ExternalProvider for GithubProvider {
             ..profile
         })
     }
+}
+
+fn github_user_id(value: &Value) -> Option<String> {
+    let text = match value {
+        Value::Number(number) => number.as_u64()?.to_string(),
+        Value::String(text) => text.clone(),
+        _ => return None,
+    };
+    let canonical = text.parse::<u64>().ok().filter(|id| *id > 0)?.to_string();
+    (canonical == text).then_some(text)
 }
 
 #[cfg(test)]

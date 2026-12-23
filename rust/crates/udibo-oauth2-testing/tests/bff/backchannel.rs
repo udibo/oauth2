@@ -18,6 +18,7 @@ use udibo_oauth2::bff::{
 use udibo_oauth2::client::{
     AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle,
 };
+use udibo_oauth2::dpop::MemoryDpopReplayStore;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::services::async_trait;
 
@@ -266,8 +267,10 @@ fn derives_redirect_uri_from_the_callback_path_at_authorize_and_matches_it_at_ex
             DirectClientOptions::new(CLIENT_ID, fixture.http.clone())
                 .with_client_secret(CLIENT_SECRET)
                 .with_allow_insecure_endpoints(true)
+                .with_expected_issuer(crate::ISSUER)
                 .with_endpoints(
                     AuthorizationServerEndpoints::new()
+                        .with_jwks(crate::JWKS_URL)
                         .with_authorization(AUTHORIZE_URL)
                         .with_token(TOKEN_URL)
                         .with_revocation(REVOKE_URL),
@@ -349,4 +352,163 @@ fn reads_none_of_a_body_whose_content_length_declares_more_than_the_limit() {
         .handle_body(backchannel_post(long_form(&pulled), Some(1024 * 1024))));
     assert_refused(&response);
     assert_eq!(pulled.load(Ordering::SeqCst), 0);
+}
+
+fn client_verified() -> (App, Arc<MemorySessionStore>) {
+    let fixture = fixture();
+    let store = Arc::new(MemorySessionStore::new());
+    let client = Arc::new(
+        DirectClient::new(
+            DirectClientOptions::new(CLIENT_ID, crate::Embedded::over(fixture.server.clone()))
+                .with_client_secret(CLIENT_SECRET)
+                .with_allow_insecure_endpoints(true)
+                .with_expected_issuer(ISSUER)
+                .with_id_token_keys(crate::test_id_token_keys())
+                .with_endpoints(
+                    AuthorizationServerEndpoints::new()
+                        .with_authorization(AUTHORIZE_URL)
+                        .with_token(TOKEN_URL),
+                ),
+        )
+        .unwrap(),
+    );
+    let bff = fixture
+        .setup(crate::Setup {
+            client: Some(client),
+            store: Some(store.clone()),
+            ..crate::Setup::default()
+        })
+        .backchannel_logout(BackchannelLogout::default())
+        .build()
+        .unwrap();
+    (App::new(bff), store)
+}
+
+fn logout_token(sub: &str) -> String {
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    crate::sign_id_token(&serde_json::json!({
+        "iss": ISSUER,
+        "aud": CLIENT_ID,
+        "sub": sub,
+        "iat": now,
+        "exp": now + 120,
+        "jti": "logout-1",
+        "events": { "http://schemas.openid.net/event/backchannel-logout": {} },
+    }))
+}
+
+#[test]
+fn verifies_with_the_clients_keys_when_no_verifier_is_supplied() {
+    let (app, store) = client_verified();
+    let session = seed(&store, "user-1", None);
+    let other = seed(&store, "user-2", None);
+    let response = post(&app, &format!("logout_token={}", logout_token("user-1")));
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(!live(&store, &session));
+    assert!(live(&store, &other));
+}
+
+#[test]
+fn the_default_verifier_refuses_a_logout_token_the_clients_keys_do_not_verify() {
+    let (app, store) = client_verified();
+    let session = seed(&store, "user-1", None);
+    let token = logout_token("user-1");
+    let (signed, _) = token.rsplit_once('.').unwrap();
+    let response = post(&app, &format!("logout_token={signed}.AAAA"));
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(live(&store, &session));
+}
+
+fn unsigned_logout_token(claims: &Value) -> String {
+    let encode =
+        |value: &Value| udibo_oauth2::crypto::base64url_encode(value.to_string().as_bytes());
+    format!(
+        "{}.{}.sig",
+        encode(&serde_json::json!({ "alg": "RS256" })),
+        encode(claims)
+    )
+}
+
+fn backchannel_with_replay(verdict: Verdict) -> Backchannel {
+    let fixture = fixture();
+    let store = Arc::new(MemorySessionStore::new());
+    let verifier = Arc::new(Verifier(verdict, Mutex::new(Vec::new())));
+    let mut options = BackchannelLogout::new(verifier.clone());
+    options.replay_store = Some(Arc::new(MemoryDpopReplayStore::new()));
+    let bff = fixture
+        .bff_with_store(store.clone())
+        .default_return_to("/")
+        .backchannel_logout(options)
+        .build()
+        .unwrap();
+    Backchannel {
+        app: App::new(bff),
+        store,
+        verifier,
+    }
+}
+
+#[test]
+fn refuses_a_spent_jti_with_a_replay_store() {
+    let it = backchannel_with_replay(Verdict::Subject(Some("user-1"), None));
+    let exp = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 120;
+    let token = unsigned_logout_token(&serde_json::json!({ "jti": "j-1", "exp": exp }));
+    let first = seed(&it.store, "user-1", None);
+    assert_eq!(
+        post(&it.app, &format!("logout_token={token}")).status(),
+        StatusCode::OK
+    );
+    assert!(!live(&it.store, &first));
+
+    let second = seed(&it.store, "user-1", None);
+    let response = post(&it.app, &format!("logout_token={token}"));
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body = json(&response);
+    assert_eq!(body["error"], "invalid_request");
+    assert_eq!(body["error_description"], "logout_token already used");
+    assert!(live(&it.store, &second));
+
+    let other = unsigned_logout_token(&serde_json::json!({ "jti": "j-2", "exp": exp }));
+    assert_eq!(
+        post(&it.app, &format!("logout_token={other}")).status(),
+        StatusCode::OK
+    );
+    assert!(!live(&it.store, &second));
+}
+
+#[test]
+fn refuses_a_token_without_jti_or_exp_with_a_replay_store() {
+    let it = backchannel_with_replay(Verdict::Subject(Some("user-1"), None));
+    let kept = seed(&it.store, "user-1", None);
+    for claims in [
+        serde_json::json!({ "exp": 4_000_000_000_u64 }),
+        serde_json::json!({ "jti": "", "exp": 4_000_000_000_u64 }),
+        serde_json::json!({ "jti": "j-1" }),
+        serde_json::json!({ "jti": "j-1", "exp": "soon" }),
+    ] {
+        let token = unsigned_logout_token(&claims);
+        let response = post(&it.app, &format!("logout_token={token}"));
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{claims}");
+    }
+    assert!(live(&it.store, &kept));
+}
+
+#[test]
+fn accepts_a_replayed_token_without_a_replay_store() {
+    let it = backchannel(Verdict::Subject(Some("user-1"), None));
+    let token =
+        unsigned_logout_token(&serde_json::json!({ "jti": "j-1", "exp": 4_000_000_000_u64 }));
+    for _ in 0..2 {
+        assert_eq!(
+            post(&it.app, &format!("logout_token={token}")).status(),
+            StatusCode::OK
+        );
+    }
 }

@@ -122,12 +122,19 @@ class StoredAuthRequestRecord(TypedDict):
     """
 
     code_verifier: str
+    """The PKCE code verifier, exposed."""
     created_at: str
+    """When the sign-in started, ISO 8601."""
     return_to: NotRequired[str]
+    """Where to send the user after the callback."""
     scope: NotRequired[str]
+    """The scope the sign-in asked for, when one was given."""
     max_age: NotRequired[int | None]
+    """The ``max_age`` sent, ``None`` when sent empty; absent when none was sent."""
     scope_forwarded: bool
+    """Whether the scope was sent on the authorization request."""
     replaces_session: NotRequired[str]
+    """The session this sign-in replaces once it completes, exposed."""
 
 
 def stored_auth_request_record(record: AuthRequestRecord) -> StoredAuthRequestRecord:
@@ -384,10 +391,15 @@ class StoredTokenBundle(TypedDict):
     """
 
     access_token: str
+    """The access token, exposed."""
     token_type: Literal["Bearer", "DPoP"]
+    """``Bearer`` or ``DPoP``."""
     access_token_expires_at: NotRequired[str]
+    """When the access token expires, ISO 8601; absent when unknown."""
     scope: NotRequired[str]
+    """The granted scope, when the provider stated it."""
     id_token: NotRequired[str]
+    """The raw ID token, when one was issued."""
 
 
 def stored_token_bundle(bundle: TokenBundle) -> StoredTokenBundle:

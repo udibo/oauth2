@@ -34,7 +34,8 @@ use udibo_oauth2::bff::{
     ResolveUser,
 };
 use udibo_oauth2::client::{
-    AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle, UserInfoClaims,
+    AuthorizationServerEndpoints, DirectClient, DirectClientOptions, IdTokenKeySet, TokenBundle,
+    UserInfoClaims,
 };
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::resource::ResourceServer;
@@ -236,7 +237,11 @@ impl App {
                         .with_authorization(format!("{issuer}/oauth2/authorize"))
                         .with_token(format!("{issuer}/oauth2/token"))
                         .with_revocation(format!("{issuer}/oauth2/revoke")),
-                ),
+                )
+                .with_id_token_keys(Arc::new(IdTokenKeySet::from_jwks(
+                    &serde_json::json!({ "keys": [] }),
+                )?))
+                .with_expected_issuer(issuer.clone()),
         )?);
 
         let bff_sessions = Arc::new(MemorySessionStore::new());

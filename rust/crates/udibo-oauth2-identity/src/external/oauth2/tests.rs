@@ -73,8 +73,6 @@ mod authorize_url {
         let mut provider = acme(token_only()).with_pkce(true);
         for (name, value) in [
             ("state", "attacker-state"),
-            ("code_challenge", "attacker-challenge"),
-            ("code_challenge_method", "plain"),
             ("redirect_uri", "https://attacker.example/callback"),
             ("client_id", "attacker-client"),
             ("response_type", "token"),
@@ -110,6 +108,124 @@ mod authorize_url {
             one(&url, "audience").as_deref(),
             Some("https://api.acme.example")
         );
+    }
+
+    fn build(provider: &OAuth2Provider) -> Result<String, ExternalAuthError> {
+        block_on(
+            provider.build_authorization_url(ExternalAuthorizationUrlInput {
+                redirect_uri: REDIRECT_URI,
+                state: "s",
+                code_verifier: None,
+                nonce: None,
+                scopes: &[],
+                prompt: None,
+            }),
+        )
+    }
+
+    #[test]
+    fn refuses_a_reserved_authorization_param() {
+        for name in [
+            "client_secret",
+            "code_verifier",
+            "access_token",
+            "code_challenge",
+            "code_challenge_method",
+            "nonce",
+        ] {
+            let provider = acme(token_only()).with_authorization_param(name, "value");
+            let error = build(&provider).unwrap_err();
+            assert_eq!(error.code(), ExternalAuthErrorCode::Configuration);
+            assert!(
+                error.message().contains(&format!("\"{name}\"")),
+                "{}",
+                error.message()
+            );
+        }
+    }
+
+    #[test]
+    fn refuses_a_reserved_param_in_the_authorization_endpoint_query() {
+        let provider = OAuth2Provider::new(
+            "acme",
+            "Acme",
+            OAuth2Endpoints::new(
+                format!("{ISSUER}/oauth/authorize?client_secret=leaked"),
+                format!("{ISSUER}/oauth/token"),
+            ),
+            "acme-client-id",
+            "acme-client-secret",
+            by_user_id(),
+            token_only(),
+        );
+        let error = build(&provider).unwrap_err();
+        assert_eq!(error.code(), ExternalAuthErrorCode::Configuration);
+        assert!(!error.message().contains("leaked"));
+    }
+
+    fn with_endpoints(endpoints: OAuth2Endpoints) -> OAuth2Provider {
+        OAuth2Provider::new(
+            "acme",
+            "Acme",
+            endpoints,
+            "acme-client-id",
+            "acme-client-secret",
+            by_user_id(),
+            token_only(),
+        )
+    }
+
+    #[test]
+    fn refuses_endpoints_that_are_not_https_or_exact_loopback() {
+        let authorize = format!("{ISSUER}/oauth/authorize");
+        let token = format!("{ISSUER}/oauth/token");
+        for provider in [
+            with_endpoints(OAuth2Endpoints::new(
+                "http://acme.example/authorize",
+                &token,
+            )),
+            with_endpoints(OAuth2Endpoints::new(
+                &authorize,
+                "http://acme.example/token",
+            )),
+            with_endpoints(
+                OAuth2Endpoints::new(&authorize, &token).with_user_info("http://acme.example/me"),
+            ),
+            with_endpoints(OAuth2Endpoints::new(
+                &authorize,
+                "http://localhost.acme.example/t",
+            )),
+            with_endpoints(OAuth2Endpoints::new(&authorize, "http://127.1/token")),
+            with_endpoints(OAuth2Endpoints::new(
+                &authorize,
+                "https://u:p@acme.example/token",
+            )),
+            with_endpoints(OAuth2Endpoints::new(
+                &authorize,
+                "https://acme.example/token#f",
+            )),
+            acme(token_only()).with_issuer("http://acme.example", false),
+        ] {
+            let error = build(&provider).unwrap_err();
+            assert_eq!(
+                error.code(),
+                ExternalAuthErrorCode::Configuration,
+                "{provider:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn allows_plain_http_on_the_exact_loopback_hosts() {
+        let provider = with_endpoints(
+            OAuth2Endpoints::new(
+                "http://localhost:8080/authorize",
+                "http://127.0.0.1:8080/token",
+            )
+            .with_user_info("http://[::1]:8080/me"),
+        )
+        .with_issuer("http://LOCALHOST:8080", false);
+        build(&provider).unwrap();
     }
 
     #[test]
@@ -190,7 +306,7 @@ fn keeps_the_token_response_out_of_debug_output() {
     .unwrap();
     let rendered = format!("{profile:?}");
     assert!(!rendered.contains("acme-token"), "{rendered}");
-    assert!(rendered.contains("access_token"), "{rendered}");
+    assert!(profile.raw.is_empty(), "{rendered}");
     let tokens = OAuth2TokenResult {
         access_token: SecretString::from("acme-token".to_owned()),
         raw: json!({ "access_token": "acme-token", "refresh_token": "rt" })
@@ -319,12 +435,6 @@ mod issuer {
     }
 
     #[test]
-    fn accepts_a_missing_iss_unless_the_provider_is_configured_as_sending_it() {
-        let profile = finish(acme(token_only()).with_issuer(ISSUER, false), None).unwrap();
-        assert_eq!(profile.subject, "acme-1");
-    }
-
-    #[test]
     fn refuses_a_missing_iss_when_the_provider_sends_it() {
         let http = token_only();
         let error = finish(acme(Arc::clone(&http)).with_issuer(ISSUER, true), None).unwrap_err();
@@ -334,9 +444,13 @@ mod issuer {
     }
 
     #[test]
-    fn keeps_ignoring_iss_when_no_issuer_is_configured() {
-        let profile = finish(acme(token_only()), Some("https://anything.example")).unwrap();
-        assert_eq!(profile.subject, "acme-1");
+    fn refuses_an_iss_without_a_configured_issuer_without_echoing_it() {
+        let http = token_only();
+        let error = finish(acme(Arc::clone(&http)), Some("https://anything.example")).unwrap_err();
+        assert_eq!(error.code(), ExternalAuthErrorCode::InvalidCallback);
+        assert!(!error.message().contains("anything.example"));
+        assert!(error.message().contains("with_issuer"));
+        assert_eq!(http.sent().len(), 0);
     }
 }
 
@@ -416,73 +530,16 @@ mod discord {
     }
 
     #[test]
-    fn builds_the_profile_from_users_me_and_exchanges_via_client_secret_post() {
-        let http = stub(Stub::default());
-        let profile = sign_in(&http).unwrap();
-        assert_eq!(profile.provider, "discord");
-        assert_eq!(profile.subject, "80351110224678912");
-        assert_eq!(profile.email.as_deref(), Some("nelly@example.com"));
-        assert!(profile.email_verified);
-        assert_eq!(profile.name.as_deref(), Some("Nelly"));
-        assert_eq!(
-            profile.picture.as_deref(),
-            Some(
-                "https://cdn.discordapp.com/avatars/80351110224678912/\
-                 8342729096ea3675442027381ff50dfe.png"
-            )
-        );
-        assert_eq!(profile.raw["username"], "nelly");
-        let sent = http.sent();
-        let token = &sent[0];
-        assert_eq!(
-            token.form("grant_type").as_deref(),
-            Some("authorization_code")
-        );
-        assert_eq!(token.form("client_id").as_deref(), Some(CLIENT_ID));
-        assert_eq!(token.form("client_secret").as_deref(), Some(CLIENT_SECRET));
-        assert_eq!(token.form("code").as_deref(), Some("discord-code"));
-        assert_eq!(token.form("redirect_uri").as_deref(), Some(REDIRECT_URI));
-        assert_eq!(
-            sent[1].header("authorization").as_deref(),
-            Some("Bearer discord-token")
-        );
-    }
-
-    #[test]
-    fn falls_back_to_the_username_when_global_name_is_absent() {
-        let mut user = discord_user();
-        user.as_object_mut().unwrap().remove("global_name");
-        let profile = sign_in(&stub(Stub {
-            user: Some(user),
-            ..Stub::default()
-        }))
-        .unwrap();
-        assert_eq!(profile.name.as_deref(), Some("nelly"));
-    }
-
-    #[test]
-    fn reports_email_verified_false_when_discord_has_not_verified_the_email() {
-        let mut user = discord_user();
-        user["verified"] = json!(false);
-        let profile = sign_in(&stub(Stub {
-            user: Some(user),
-            ..Stub::default()
-        }))
-        .unwrap();
-        assert_eq!(profile.email.as_deref(), Some("nelly@example.com"));
-        assert!(!profile.email_verified);
-    }
-
-    #[test]
-    fn uses_an_animated_avatars_gif_extension() {
-        let mut user = discord_user();
-        user["avatar"] = json!("a_1234567890");
-        let profile = sign_in(&stub(Stub {
-            user: Some(user),
-            ..Stub::default()
-        }))
-        .unwrap();
-        assert!(profile.picture.unwrap().ends_with(".gif"));
+    fn gives_no_picture_for_an_avatar_that_is_not_a_hex_image_hash() {
+        for avatar in ["../../evil", "A1B2", "a_", "abc?x=1"] {
+            let mut user = discord_user();
+            user["avatar"] = json!(avatar);
+            let http = stub(Stub {
+                user: Some(user),
+                ..Stub::default()
+            });
+            assert_eq!(sign_in(&http).unwrap().picture, None, "{avatar}");
+        }
     }
 
     #[test]

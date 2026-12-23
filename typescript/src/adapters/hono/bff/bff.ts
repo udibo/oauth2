@@ -53,7 +53,8 @@ import { type Clock, systemClock } from "../../../utils/clock.ts";
 import type { OAuth2Types } from "../../../models/types.ts";
 import { Hono } from "hono";
 import type { Context, Handler, MiddlewareHandler } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { deleteCookie, setCookie } from "hono/cookie";
+import { readCookie } from "./_cookie.ts";
 import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
 import {
   assertMaxBodyBytes,
@@ -65,6 +66,7 @@ import type {
   AuthRequestRecord,
   AuthRequestStorage,
   DirectClient,
+  LogoutTokenSubject,
   SessionState,
   TokenBundle,
   UserInfoClaims,
@@ -74,15 +76,18 @@ import {
   InvalidTokenError,
   isOAuth2Error,
   type OAuth2Error,
+  ServerError,
   TemporarilyUnavailableError,
   toOAuth2Error,
 } from "../../../errors.ts";
 import type { User } from "../../../models/user.ts";
 import { withTake } from "../../../client/_auth-request-storage.ts";
+import { CLIENTS_WITH_ID_TOKEN_KEYS } from "../../../client/_id-token.ts";
 import { Scope } from "../../../models/scope.ts";
 import { defaultFetch } from "../../../utils/_default-fetch.ts";
 import { inboundRequestWithHeaders } from "../../../utils/_inbound-request.ts";
 import { timingSafeMatchIndex } from "../../../utils/_timing-safe.ts";
+import type { DpopReplayStore } from "../../../server/dpop.ts";
 import { sha256Hash } from "../../../server/utils/hash.ts";
 import { decodeBase64Url, encodeBase64Url } from "../../../utils/_encoding.ts";
 import type { HonoAuthorizationServer } from "../authorization-server.ts";
@@ -321,24 +326,18 @@ export interface HonoBffPaths {
  * The subject / OP-session-id a validated OIDC `logout_token` says to log out.
  * Returned by {@link HonoBffBackchannelOptions.verifyLogoutToken}.
  */
-export interface BackchannelLogoutSubject {
-  /** The `sub` claim — log out all of the subject's sessions when no `sid`. */
-  sub?: string;
-  /** The `sid` claim — log out only the session with this OP session id. */
-  sid?: string;
-}
+export type BackchannelLogoutSubject = LogoutTokenSubject;
 
 /**
  * OIDC Back-Channel Logout configuration. When set, {@link HonoBff.routes}
  * mounts a `POST /auth/backchannel` receiver.
  *
- * **Signature verification is yours.** The package stays dependency-free, so you
- * supply `verifyLogoutToken`: verify the JWT's signature (against the OP's JWKS,
- * e.g. with `jose`, or in-process for a co-located IDP) **and** its claims
- * (`iss`, `aud`, `iat`, `exp`, the required `events` member
- * `http://schemas.openid.net/event/backchannel-logout`, `sub`/`sid` presence,
- * `nonce` absence, and `jti` replay), then return the `{ sub, sid }` to log out.
- * Throw or return `null` to reject (the receiver responds `400`).
+ * By default the receiver verifies the `logout_token` with the BFF's
+ * client, against the same keys it verifies ID tokens with
+ * ({@linkcode DirectClient.verifyLogoutToken}). Supply `verifyLogoutToken`
+ * to replace that, for example to also refuse a replayed `jti`; it must check
+ * the signature and every claim rule itself. Throw or return `null` to reject
+ * (the receiver responds `400`).
  *
  * Requires a {@link SessionStore} that implements `destroyByLogout`
  * (the in-memory and DB-backed stateful stores do; the stateless encrypted
@@ -348,8 +347,9 @@ export interface HonoBffBackchannelOptions {
   /**
    * Verifies a raw `logout_token` JWT (signature and claims) and returns the
    * `{ sub, sid }` to log out. Throw or return `null` to reject the request.
+   * Defaults to the client's {@linkcode DirectClient.verifyLogoutToken}.
    */
-  verifyLogoutToken: (
+  verifyLogoutToken?: (
     logoutToken: string,
   ) =>
     | Promise<BackchannelLogoutSubject | null>
@@ -372,6 +372,16 @@ export interface HonoBffBackchannelOptions {
    * @default 65536
    */
   maxBodyBytes?: number;
+  /**
+   * Refuses a `logout_token` whose `jti` was already used (OpenID Connect
+   * Back-Channel Logout 1.0 §2.6). After the token verifies, the receiver
+   * spends `logout-token:<jti>` until the token's `exp`; a key already spent
+   * is refused with `400 invalid_request`, and so is a verified token without
+   * a string `jti` or a numeric `exp`. `MemoryDpopReplayStore` from
+   * `@udibo/oauth2/server` works for one instance; share a store across instances. Without it a
+   * replayed token is accepted again, which only repeats a sign-out.
+   */
+  replayStore?: DpopReplayStore;
 }
 
 /**
@@ -421,9 +431,10 @@ export interface BffCallbackError {
  * so the user signs in again.
  *
  * It means the session store put too much in the cookie, most often an
- * {@link EncryptedCookieSessionStore} holding large tokens, such as tokens
- * signed with ML-DSA. Keep those sessions in a stateful {@link SessionStore},
- * whose cookie holds only a session id.
+ * {@link EncryptedCookieSessionStore} holding a large access token, such as
+ * one signed with ML-DSA, or many cached claims. Either issue the client
+ * opaque access tokens, which are small, or keep its sessions in a stateful
+ * {@link SessionStore}, whose cookie holds only a session id.
  *
  * @example Reporting it from a failed sign-in
  * ```ts
@@ -461,8 +472,9 @@ export class SessionCookieTooLargeError extends Error {
         "limit for a cookie's name and value that every browser stores " +
         "(RFC 6265 section 6.1 guarantees 4096 bytes with its attributes), " +
         "so the browser would drop it. The session store put the whole " +
-        "session in the cookie; tokens this large, such as tokens signed " +
-        "with ML-DSA, need a stateful SessionStore that keeps them on the " +
+        "session in the cookie. Most often the access token is too large, " +
+        "such as one signed with ML-DSA: issue this client opaque access " +
+        "tokens, or use a stateful SessionStore that keeps tokens on the " +
         "server and puts only a session id in the cookie.",
     );
     this.name = "SessionCookieTooLargeError";
@@ -495,9 +507,12 @@ export interface HonoBffOptions {
    *   carrying the cookie from before a refresh replays the old token and
    *   trips reuse detection, unless it reaches the instance that ran the
    *   refresh within {@link HonoBffOptions.rotatedCookieGrace}. The whole
-   *   session has to fit in one cookie of about 4 KB, which tokens signed
-   *   with ML-DSA do not: the BFF throws {@link SessionCookieTooLargeError}
-   *   rather than send a cookie the browser would drop.
+   *   session has to fit in one cookie of about 4 KB. When the id_token
+   *   would not fit, the store keeps its claims rather than the id_token, so
+   *   an ML-DSA ID token fits, but an ML-DSA access token does not: the BFF
+   *   throws
+   *   {@link SessionCookieTooLargeError} rather than send a cookie the
+   *   browser would drop. Issue such a client opaque access tokens.
    * - A {@link SessionStore} over a database or cache every instance shares,
    *   for server-side revocation and back-channel logout. Implement
    *   `RefreshLockStore` (`withRefreshLock`) on it so instances refresh a
@@ -1313,6 +1328,9 @@ function cookieOpts(
 
 // RFC 6265 §6.1 only guarantees 4096 bytes per cookie, attributes included.
 const MAX_SESSION_COOKIE_NAME_VALUE_BYTES = 3900;
+
+const stringClaim = (value: unknown): string | undefined =>
+  typeof value === "string" ? value : undefined;
 const MAX_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 const MAX_SESSION_MAX_AGE_MS = MAX_COOKIE_MAX_AGE_SECONDS * 1000;
 
@@ -1523,6 +1541,11 @@ export class HonoBff {
         "HonoBff needs a client without the `dpop` option: the browser never holds the BFF's tokens, so the session cookie already constrains who can use them, and the BFF sends its tokens as bearer tokens.",
       );
     }
+    if (!CLIENTS_WITH_ID_TOKEN_KEYS.has(options.client)) {
+      throw new TypeError(
+        "HonoBff signs users in with ID tokens, which must be verified: build its client with `issuer`, or with `endpoints.jwks` or `idTokenKeys` and `expectedIssuer`.",
+      );
+    }
     this.#options = options;
     this.#client = options.client;
     this.#store = options.sessionStore;
@@ -1665,7 +1688,7 @@ export class HonoBff {
   }
 
   #hasSessionCookie(c: Context): boolean {
-    return getCookie(c, this.#cookieName) !== undefined;
+    return readCookie(c, this.#cookieName) !== undefined;
   }
 
   #cookieOptions() {
@@ -1707,7 +1730,7 @@ export class HonoBff {
   }
 
   #loginState(c: Context): LoginState {
-    const value = getCookie(c, this.#loginStateCookieName);
+    const value = readCookie(c, this.#loginStateCookieName);
     const state: LoginState = { hashes: [] };
     if (!value) return state;
     for (const part of value.split(LOGIN_STATE_SEPARATOR)) {
@@ -2047,6 +2070,8 @@ export class HonoBff {
 
         let user: UserInfoClaims | null = null;
         let sid: string | undefined;
+        let sub: string | undefined;
+        let iss: string | undefined;
         const idToken = (raw as { id_token?: string }).id_token;
         const { maxAge, scopeForwarded } =
           exchanged.maxAge === undefined
@@ -2077,6 +2102,8 @@ export class HonoBff {
             user = claims;
             const claimSid = (claims as { sid?: unknown }).sid;
             if (typeof claimSid === "string") sid = claimSid;
+            if (typeof claims.sub === "string") sub = claims.sub;
+            if (typeof claims.iss === "string") iss = claims.iss;
           } catch {
             user = null;
           }
@@ -2091,10 +2118,12 @@ export class HonoBff {
           refreshToken,
           user,
           sid,
+          sub,
+          iss,
           createdAt: now,
           updatedAt: now,
         };
-        const inbound = getCookie(c, this.#cookieName);
+        const inbound = readCookie(c, this.#cookieName);
         const existing = this.#sessionMode === "shared" ? inbound : undefined;
         if (!existing) {
           const replaced = new Set([
@@ -2186,7 +2215,7 @@ export class HonoBff {
   logoutHandler(): Handler {
     return async (c) => {
       this.#noStore(c);
-      const cookieValue = getCookie(c, this.#cookieName);
+      const cookieValue = readCookie(c, this.#cookieName);
       if (cookieValue && this.#csrf) {
         const ok =
           c.req.method === "GET"
@@ -2254,7 +2283,7 @@ export class HonoBff {
   sessionHandler(): Handler {
     return async (c) => {
       this.#noStore(c);
-      const cookieValue = getCookie(c, this.#cookieName);
+      const cookieValue = readCookie(c, this.#cookieName);
       if (!cookieValue) {
         return c.json({ isAuthenticated: false, user: null });
       }
@@ -2309,7 +2338,7 @@ export class HonoBff {
    * ```
    */
   async readSession(c: Context): Promise<SessionState> {
-    const cookieValue = getCookie(c, this.#cookieName);
+    const cookieValue = readCookie(c, this.#cookieName);
     const data = cookieValue
       ? await this.#readLiveSession(c, cookieValue)
       : null;
@@ -2382,7 +2411,9 @@ export class HonoBff {
 
       let subject: BackchannelLogoutSubject | null;
       try {
-        subject = await opts.verifyLogoutToken(logoutToken);
+        subject = opts.verifyLogoutToken
+          ? await opts.verifyLogoutToken(logoutToken)
+          : await this.#client.verifyLogoutToken(logoutToken);
       } catch {
         subject = null;
       }
@@ -2402,9 +2433,47 @@ export class HonoBff {
       if (!supportsBackchannelLogout(this.#store)) {
         return c.json({ error: "not_supported" }, 400);
       }
+      const refused = opts.replayStore
+        ? await this.#spendLogoutToken(logoutToken, opts.replayStore)
+        : undefined;
+      if (refused) {
+        return c.json(
+          { error: "invalid_request", error_description: refused },
+          400,
+        );
+      }
       await this.#store.destroyByLogout({ sub: subject.sub, sid: subject.sid });
       return c.body(null, 200);
     };
+  }
+
+  /**
+   * Spends a verified logout_token's `jti` until its `exp`: why it is
+   * refused, or `undefined` when it was not spent before.
+   */
+  async #spendLogoutToken(
+    logoutToken: string,
+    replayStore: DpopReplayStore,
+  ): Promise<string | undefined> {
+    let claims: Record<string, unknown>;
+    try {
+      claims = this.#client.decodeIdToken(logoutToken);
+    } catch {
+      return "invalid logout_token";
+    }
+    const { jti, exp } = claims;
+    const expiresAt = typeof exp === "number" ? new Date(exp * 1000) : null;
+    if (
+      typeof jti !== "string" ||
+      jti === "" ||
+      !expiresAt ||
+      Number.isNaN(expiresAt.getTime())
+    ) {
+      return "invalid logout_token";
+    }
+    return (await replayStore.spend(`logout-token:${jti}`, expiresAt))
+      ? undefined
+      : "logout_token already used";
   }
 
   async #readBackchannelForm(
@@ -2422,7 +2491,7 @@ export class HonoBff {
   }
 
   async #resolveSessionEntry(c: Context): Promise<SessionResolution> {
-    const cookieValue = getCookie(c, this.#cookieName);
+    const cookieValue = readCookie(c, this.#cookieName);
     if (!cookieValue) return { status: "anonymous" };
     const data = await this.#readLiveSession(c, cookieValue);
     if (!data) return { status: "anonymous" };
@@ -2542,7 +2611,7 @@ export class HonoBff {
   ): Promise<Pick<AuthRequestRecord, "replacesSession">> {
     if (this.#sessionMode !== "own") return {};
     if (this.#store instanceof EncryptedCookieSessionStore) return {};
-    const inbound = getCookie(c, this.#cookieName);
+    const inbound = readCookie(c, this.#cookieName);
     if (!inbound || inbound.length > MAX_RECORDED_SESSION_ID_LENGTH) return {};
     try {
       return (await this.#store.read(inbound))
@@ -2591,6 +2660,28 @@ export class HonoBff {
     }
   }
 
+  #assertSameIdTokenSubject(data: SessionData, idToken: Secret): void {
+    const sub = data.sub ?? data.user?.sub;
+    if (sub === undefined) return;
+    const claims = this.#client.decodeIdToken(idToken.expose());
+    if (
+      claims.sub !== sub ||
+      (data.iss !== undefined && claims.iss !== data.iss)
+    ) {
+      throw new ServerError(
+        "the refreshed id_token names another issuer or subject than the session's",
+      );
+    }
+  }
+
+  #heldIdTokenClaims(idToken: Secret): UserInfoClaims | undefined {
+    try {
+      return this.#client.decodeIdToken(idToken.expose());
+    } catch {
+      return undefined;
+    }
+  }
+
   async #exchangeRefresh(
     entry: SessionEntry,
     origin: string | undefined,
@@ -2602,8 +2693,16 @@ export class HonoBff {
     try {
       const result = await this.#client.exchangeRefreshToken(refreshToken, {
         origin,
+        ...(data.tokens?.idToken ? { idToken: data.tokens.idToken } : {}),
       });
       const earlierIdToken = data.tokens?.idToken;
+      if (!earlierIdToken && result.tokens.idToken) {
+        this.#assertSameIdTokenSubject(data, result.tokens.idToken);
+      }
+      const held =
+        earlierIdToken && (data.sub === undefined || data.iss === undefined)
+          ? this.#heldIdTokenClaims(earlierIdToken)
+          : undefined;
       const refreshed: SessionData = {
         tokens:
           result.tokens.idToken === undefined && earlierIdToken
@@ -2612,6 +2711,8 @@ export class HonoBff {
         refreshToken: result.refreshToken ?? refreshToken,
         user: data.user,
         sid: data.sid,
+        sub: data.sub ?? stringClaim(held?.sub),
+        iss: data.iss ?? stringClaim(held?.iss),
         createdAt: data.createdAt,
         updatedAt: this.#clock.now(),
       };

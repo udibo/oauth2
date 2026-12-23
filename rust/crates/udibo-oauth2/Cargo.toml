@@ -1,15 +1,17 @@
 [package]
 name = "udibo-oauth2"
-description = "OAuth 2.0 and OpenID Connect authorization server, resource server and client, with the same behavior as the @udibo/oauth2 TypeScript package."
+description = "OAuth 2.0 and OpenID Connect for Rust. Issue tokens, verify API access or sign users in with a client or backend for frontend."
 readme = "README.md"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://www.udibo.com/docs/oauth2/rust/quickstart"
 authors.workspace = true
 categories.workspace = true
-keywords.workspace = true
+keywords = ["oauth2", "oidc", "authorization", "jwt", "openid-connect"]
 
 [dependencies]
 aes-gcm = { workspace = true, optional = true }
@@ -86,7 +88,7 @@ authorization = ["resource", "dep:async-trait", "dep:tracing"]
 # The client for confidential and public applications.
 client = ["dep:async-trait", "dep:futures-util"]
 # Backend-for-frontend sessions built on the client.
-bff = ["client", "dep:futures-channel", "dep:tracing"]
+bff = ["client", "resource", "dep:futures-channel", "dep:tracing"]
 # The public suffix list, for redirect URI and origin checks.
 public-suffix = []
 # `transport::ReqwestHttpClient`, an `HttpClient` over reqwest with rustls, for the

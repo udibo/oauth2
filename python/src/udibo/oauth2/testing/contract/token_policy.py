@@ -29,7 +29,10 @@ class TokenPolicyContract(ModelFactory[ClientT, UserT]):
     """
 
     supported_scope: ClassVar[str] = "read"
+    """A scope the policy grants."""
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
 
     async def make_policy(self) -> TokenPolicy[ClientT, UserT]:
         """Return the policy under test."""

@@ -431,20 +431,7 @@ impl BackchannelLogoutStore for MemorySessionStore {
     async fn destroy_by_logout(&self, criteria: &LogoutCriteria) -> Result<u64, ServiceError> {
         let mut state = self.inner.state();
         let before = state.sessions.len();
-        state.sessions.retain(|_, data| {
-            let matches = match (&criteria.sid, &criteria.sub) {
-                (Some(sid), _) => data.sid.as_ref() == Some(sid),
-                (None, Some(sub)) => {
-                    data.user
-                        .as_ref()
-                        .and_then(|user| user.get("sub"))
-                        .and_then(|value| value.as_str())
-                        == Some(sub.as_str())
-                }
-                (None, None) => false,
-            };
-            !matches
-        });
+        state.sessions.retain(|_, data| !criteria.matches(data));
         Ok((before - state.sessions.len()) as u64)
     }
 }

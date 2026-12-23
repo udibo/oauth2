@@ -68,7 +68,7 @@ interface IdentityUserStore<User extends IdentityUser> {
 
 `getLegacyCredential` and `clearLegacyCredential` hold hashes imported from
 another provider. A store that never imports them returns `null` and does
-nothing — see [migrate-from-another-provider.md](migrate-from-another-provider.md).
+nothing — see [migrate-passwords.md](migrate-passwords.md).
 
 Each method's contract, including what it must do for enumeration safety:
 
@@ -114,7 +114,7 @@ Each method's contract, including what it must do for enumeration safety:
   the stored hash, salt and params with `expected`; `undefined` means no native
   credential may exist. Return `false` without writing if anything changed. A
   store that keeps imported hashes also compares `binding.legacyCredential`
-  ([migrating users](migrate-from-another-provider.md#wiring-it-up)).
+  ([migrating users](migrate-passwords.md#wiring-it-up)).
 - **`markEmailVerified(userId, email?)`** — flip your verified flag, for the
   address the verification link was minted for. Predicate the update on both
   the id **and** the address (see
@@ -529,21 +529,27 @@ on ordinary requests, or the window never closes.
 
 If your app consumes an external IdP through `@udibo/oauth2/hono/bff` rather
 than owning its login, the provider can end sessions from its side via OIDC
-Back-Channel Logout. Configure `backchannelLogout.verifyLogoutToken` to verify
-the signature against the trusted issuer's keys and check issuer, audience,
-timestamps, event claim, and replay policy. The BFF calls that verifier before
-it calls `destroyByLogout({ sub, sid })` on your `SessionStore` — a capability
+Back-Channel Logout. Set `backchannelLogout: {}` and the BFF verifies each
+`logout_token` with its client, against the issuer keys it already uses for ID
+tokens: signature, issuer, audience, timestamps, the event claim, a `jti` and no
+`nonce`. To refuse a replayed `jti`, set `backchannelLogout.replayStore` to a
+`DpopReplayStore` (`MemoryDpopReplayStore` for one process, a shared store
+behind a load balancer): the BFF spends each token's `jti` until its `exp` and
+answers a repeat with `400 invalid_request`. The BFF verifies the token before it calls
+`destroyByLogout({ sub, sid })` on your `SessionStore` — a capability
 stateful stores opt into by implementing it. `MemorySessionStore` does;
 `EncryptedCookieSessionStore` cannot, because a stateless store has no sessions
 to enumerate, and the route stays unavailable.
 
 The caveat worth knowing: matching prefers the id_token's `sid` claim and falls
-back to `sub` only when the logout token carries no `sid`. So your session
-record must **carry `sid` forward across token refreshes** — the BFF's own
-refresh path preserves it, and a custom store that drops the field on update
-will silently stop matching. The failure mode is quiet and open: no error, and
-the sessions that survive a logout the provider believes succeeded are exactly
-the long-lived ones. A DB-backed store should index both `sid` and `sub`.
+back to `sub` only when the logout token or the session carries no `sid`. The
+`sub` compared is the ID token's own, recorded on the session apart from the
+user `resolveUser` returns, so an app that maps provider users to its own ids
+still matches. Your session record must **carry `sid` and `sub` forward across
+token refreshes** — the BFF's own refresh path preserves them, and a custom
+store that drops either field on update will silently stop matching. The
+failure mode is quiet and open: no error, and the sessions that survive a
+logout the provider believes succeeded are exactly the long-lived ones. A DB-backed store should index both `sid` and `sub`.
 
 ## Delivery hooks: emailing the links
 
@@ -650,6 +656,10 @@ store as a `password_policy.check_unavailable` event instead of a `console.warn`
 
 ## Rate limiting and lockout
 
+Neither is on by default: an `IdentityService` without `rateLimiter` (or
+`rateLimiters.signIn`) and `lockout` puts no limit on password guesses.
+Configure both before sign-in is reachable from the internet.
+
 Two distinct protections, both consulted by `signIn`:
 
 - **`DefaultRateLimiter`** throttles attempts per fixed window, keyed by identifier.
@@ -686,7 +696,7 @@ concurrent attempts past the threshold cannot move the lock past the
 wrote nothing because the count no longer stands.
 Implement `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked
-([a verifier that cannot check](migrate-from-another-provider.md#when-a-verifier-cannot-check-the-password)).
+([a verifier that cannot check](migrate-passwords.md#when-a-verifier-cannot-check-the-password)).
 
 ```ts
 import {
@@ -870,7 +880,7 @@ email-sending routes, keep the response uniform so the challenge does not become
 an account-existence oracle.
 
 See the
-[extension reference](../trigger-points.md#identity--udibooauth2identity) for
+[extension reference](../extension-points.md#identity--udibooauth2identity) for
 the seam's failure behavior and the
 [`CaptchaProvider` source example](https://github.com/udibo/oauth2/blob/main/typescript/src/identity/captcha.ts)
 for an adapter shape.

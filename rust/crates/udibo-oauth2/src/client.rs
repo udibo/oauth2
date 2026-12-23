@@ -46,6 +46,7 @@ pub mod dpop;
 mod events;
 mod http;
 mod id_token;
+mod id_token_keys;
 mod storage;
 
 pub use check::{
@@ -55,14 +56,20 @@ pub use direct::{
     AuthorizationCallbackResult, AuthorizationRedirect, AuthorizationServerEndpoints,
     CLIENT_OWNED_AUTHORIZE_PARAMS, DirectClient, DirectClientOptions, ExchangeOptions,
     ExchangeResult, IntrospectionResult, LoginOptions, LogoutOptions, LogoutRedirect,
-    PollDeviceTokenOptions, RefreshExchangeOptions, SessionState, Sleep, TokenEndpointAuthMethod,
-    UserInfoClaims, VerifyIssuerOptions,
+    LogoutTokenSubject, PollDeviceTokenOptions, RefreshExchangeOptions, SessionState, Sleep,
+    TokenEndpointAuthMethod, UserInfoClaims, VerifyIssuerOptions,
 };
 pub use discovery_cache::{
     DEFAULT_DISCOVERY_CACHE_MAX_ENTRIES, DEFAULT_DISCOVERY_TTL, DiscoveryCache,
     DiscoveryCacheEntry, DiscoveryLoad, MemoryDiscoveryCache,
 };
 pub use events::{ClientEvent, EventBus, LogoutReason, Subscription};
+pub use id_token::{AzpPolicy, ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaimRules, check_id_token_claims};
+pub use id_token_keys::{
+    DEFAULT_ID_TOKEN_ALGORITHMS, ID_TOKEN_JWKS_TTL, IdTokenKeySet, IdTokenRejected,
+    IdTokenRejectedKind, JWKS_REQUEST_TIMEOUT, MAX_JWKS_BYTES, MAX_JWKS_KEYS,
+    SUPPORTED_ID_TOKEN_ALGORITHMS, UNKNOWN_KID_REFETCH_INTERVAL,
+};
 pub use storage::{
     AuthRequestRecord, AuthRequestStorage, DEFAULT_AUTH_REQUEST_TTL, DEFAULT_MAX_AUTH_REQUESTS,
     MemoryAuthRequestStorage, MemoryRefreshTokenStorage, MemoryTokenStorage, RecordedMaxAge,

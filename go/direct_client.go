@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/udibo/oauth2/go/internal/jsonobject"
@@ -21,7 +22,7 @@ import (
 // IDTokenKeySet configures a trusted issuer's fixed verification endpoint.
 type IDTokenKeySet struct {
 	URL string
-	// TTL defaults to 30 seconds and is capped at 24 hours.
+	// TTL defaults to DefaultIDTokenKeyTTL and is capped at 24 hours.
 	TTL time.Duration
 	// RequireKeyID refuses tokens without a protected kid.
 	RequireKeyID bool
@@ -30,6 +31,11 @@ type IDTokenKeySet struct {
 	// but never past 24 hours after it was last fetched.
 	RefreshUnknownKey bool
 }
+
+// DefaultIDTokenKeyTTL is how long a fetched ID token key set is reused. A
+// token naming a key the set lacks refetches it sooner, at most every 30
+// seconds, so a rotation is picked up without waiting for the TTL.
+const DefaultIDTokenKeyTTL = time.Hour
 
 // DefaultIDTokenClockTolerance is the leeway on an ID token's times
 // (id_token_clock_tolerance in spec/defaults.yaml).
@@ -50,7 +56,9 @@ type DirectClientOptions struct {
 	// IDTokenAlgorithms limits signature algorithms for ID and logout tokens.
 	// Nil selects ES256 and RS256. ML-DSA is opt-in on Go 1.27 and later.
 	IDTokenAlgorithms []string
-	// IDTokenKeys bypasses discovery for ID and logout token verification.
+	// IDTokenKeys bypasses discovery for ID and logout token verification. A
+	// client with a fixed AuthorizationEndpoint or DeviceAuthorizationEndpoint
+	// must set it, since those flows return ID tokens.
 	IDTokenKeys *IDTokenKeySet
 	// IDTokenClockTolerance is the leeway on an ID token's exp, and on how far
 	// ahead its iat and nbf may be. Zero selects DefaultIDTokenClockTolerance.
@@ -80,6 +88,9 @@ type DirectClient struct {
 	cache         DiscoveryCache
 	discoveryMemo *MemoryDiscoveryCache
 	idKeys        *MemoryDiscoveryCache
+	// idKeysFailed holds when the last ID token key fetch failed, in Unix
+	// nanoseconds, so a failing endpoint is asked at most every 30 seconds.
+	idKeysFailed *atomic.Int64
 }
 
 // Issuer returns the configured issuer identifier.
@@ -117,6 +128,9 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	if o.AuthorizationEndpoint != "" && o.Issuer == "" {
 		return nil, errors.New("a fixed authorization endpoint requires its issuer")
 	}
+	if (o.AuthorizationEndpoint != "" || o.DeviceAuthorizationEndpoint != "") && o.IDTokenKeys == nil {
+		return nil, errors.New("a fixed authorization or device authorization endpoint returns ID tokens, which must be verified: set IDTokenKeys to the issuer's JWKS")
+	}
 	if o.RequireAuthorizationResponseIssuer != nil && o.AuthorizationEndpoint == "" {
 		return nil, errors.New("issuer response override requires a fixed authorization endpoint")
 	}
@@ -142,7 +156,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 			return nil, errors.New("unsupported ID token signing algorithm")
 		}
 	}
-	keyTTL := 30 * time.Second
+	keyTTL := DefaultIDTokenKeyTTL
 	if o.IDTokenKeys != nil {
 		fixed := *o.IDTokenKeys
 		if o.Issuer == "" || fixed.TTL < 0 || safeEndpoint(fixed.URL, o.AllowLoopbackHTTP) != nil {
@@ -200,7 +214,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	if o.DiscoveryCache != nil {
 		memo = NewMemoryDiscoveryCache(o.Clock, DefaultDiscoveryTTL, 1)
 	}
-	return &DirectClient{options: o, http: client, cache: cache, discoveryMemo: memo, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1)}, nil
+	return &DirectClient{options: o, http: client, cache: cache, discoveryMemo: memo, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1), idKeysFailed: new(atomic.Int64)}, nil
 }
 
 func protocolHTTPClient(source *http.Client) *http.Client {
@@ -516,18 +530,22 @@ func (c *DirectClient) exchange(ctx context.Context, target string, form url.Val
 }
 
 func (c *DirectClient) exchangeResult(ctx context.Context, target string, form url.Values) (*ClientExchange, error) {
+	return c.exchangeResultWithOriginal(ctx, target, form, Secret{})
+}
+
+func (c *DirectClient) exchangeResultWithOriginal(ctx context.Context, target string, form url.Values, original Secret) (*ClientExchange, error) {
 	fields, err := c.request(ctx, target, form, 65536)
 	if err != nil {
 		return nil, err
 	}
-	t, err := c.parseIssuedToken(fields)
+	t, err := c.parseIssuedToken(ctx, fields, original)
 	if err != nil {
 		return nil, err
 	}
 	return &ClientExchange{Token: t, Raw: fields}, nil
 }
 
-func (c *DirectClient) parseIssuedToken(fields map[string]json.RawMessage) (*ClientToken, error) {
+func (c *DirectClient) parseIssuedToken(ctx context.Context, fields map[string]json.RawMessage, original Secret) (*ClientToken, error) {
 	var err error
 	if _, ok := fields["error"]; ok {
 		return nil, errors.New("error member in successful token response")
@@ -548,7 +566,7 @@ func (c *DirectClient) parseIssuedToken(fields map[string]json.RawMessage) (*Cli
 		if json.Unmarshal(raw, &t.IDToken) != nil || t.IDToken.IsEmpty() {
 			return nil, ErrInvalidIDToken
 		}
-		if err := c.validateIssuedIDToken(t.IDToken.Expose()); err != nil {
+		if err := c.validateIssuedIDToken(ctx, t.IDToken.Expose(), original); err != nil {
 			return nil, err
 		}
 	}

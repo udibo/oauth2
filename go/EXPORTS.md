@@ -1,6 +1,6 @@
 # TypeScript to Go export map
 
-This inventory covers 845 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
+This inventory covers 847 public TypeScript exports, grouped by import path. Go names refer to the root oauth2 package unless a different package is named. Browser components use the TypeScript implementation.
 
 Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints.
 
@@ -302,10 +302,11 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DirectClient` | DirectClient and its per-user ClientSession | Available |
 | `DirectClientOptions` | DirectClientOptions and ClientSession.ApplicationClient | Available |
 | `ExchangeOptions` | storage, browser binding and redirect parameters to DirectClient.CallbackStoredResult | Available |
-| `RefreshExchangeOptions` | scope and refresh credential passed to DirectClient.RefreshResult | Available |
+| `RefreshExchangeOptions` | RefreshExchangeOptions with DirectClient.RefreshWithOptions | Available |
 | `ExchangeResult` | ClientExchange | Available |
 | `IntrospectionResult` | map[string]json.RawMessage from DirectClient.Introspect | Available |
 | `LoginOptions` | LoginOptions and StoredAuthorizationOptions | Available |
+| `LogoutTokenSubject` | LogoutSubject | Available |
 | `PollDeviceTokenOptions` | PollDeviceTokenOptions | Available |
 | `PrivateNetworkRefusedError` | ErrPrivateNetworkRefused (errors.Is) | Available |
 | `VerifyIssuerOptions` | trusted origin argument to DirectClient.VerifyAuthorizationResponseIssuer | Available |
@@ -428,8 +429,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OtpRecord` | identity.OTPRecord | Available |
 | `OtpStore` | identity.OTPStore | Available |
 | `RequestedOtp` | identity.IssuedOTP | Available |
-| `RequestOtpOptions` | arguments to identity.EmailOTP.Request | Available |
-| `VerifyOtpOptions` | arguments to identity.EmailOTP.Verify | Available |
+| `RequestOtpOptions` | arguments to identity.EmailOTP.Request and RequestForSubject | Available |
+| `VerifyOtpOptions` | arguments to identity.EmailOTP.Verify and VerifyForSubject | Available |
 | `VerifyOtpResult` | identity.OTPStatus | Available |
 | `DefaultAccountLockout` | identity.AccountLockout | Available |
 | `AccountLockout` | identity.AccountLockoutPolicy | Available |
@@ -652,6 +653,7 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `DEFAULT_SESSION_MAX_AGE_MS` | bff.DefaultSessionMaxAge | Available |
 | `EncryptedCookieSessionStore` | bff.EncryptedCookieOptions and bff.CookieKeys | Available |
 | `EncryptedCookieSessionStoreOptions` | bff.EncryptedCookieOptions and Options.SessionCookieMaxAge | Available |
+| `matchesLogout` | bff.LogoutBinding.Matches | Available |
 | `MemorySessionStore` | bff.MemorySessionStore | Available |
 | `MemorySessionStoreOptions` | clock and maximum age passed to bff.NewMemorySessionStore | Available |
 | `RefreshLease` | bff.SessionLease | Available |

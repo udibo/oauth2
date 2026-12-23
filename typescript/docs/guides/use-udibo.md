@@ -63,6 +63,7 @@ you implement for your app; `resourceServer` validates access tokens using the
 [API protection guide](protect-an-api.md). Both are declared here so the example
 makes its application-owned dependencies explicit.
 
+<!-- sample: sign-in -->
 ```ts
 import { Hono } from "hono";
 import { DirectClient } from "@udibo/oauth2/client";
@@ -143,6 +144,34 @@ For a separate API process, use `bff.proxy(fixedApiUrl, options)` and validate
 tokens in that API. See
 [the proxy example](protect-an-api.md#when-the-api-is-a-separate-service).
 
+## Ask about permissions the token cannot answer
+
+A token's claims answer for the organization it was issued in, as of when it
+was issued. For anything else, such as another organization, one of your own
+resources, or a decision that must be current, ask the tenant's permission
+check endpoint with the caller's access token:
+
+<!-- sample: check-permissions -->
+```ts
+import { checkPermissions } from "@udibo/oauth2/client";
+
+declare const accessToken: string;
+
+const { results } = await checkPermissions({
+  endpoint: "https://tenant-id.udibo.com/api/check",
+  accessToken,
+  permissions: ["posts:write"],
+  resource: { type: "organization", id: "org-2" },
+});
+if (results["posts:write"]) {
+  // The caller may write posts in org-2.
+}
+```
+
+The answer covers only the resource you name. An answer that does not match
+the question, such as one about another resource or one that leaves out an
+asked permission, throws a `ServerError` rather than reading as a denial.
+
 ## Connect the browser
 
 ```ts
@@ -171,6 +200,70 @@ requires server-side authorization.
 The BFF's local logout ends the application session and attempts upstream token
 revocation. Ending the identity provider's SSO session is a separate operation;
 configure and verify that behavior for your application if you need it.
+
+## Test server-side PKCE in TypeScript
+
+`DirectClient` from `@udibo/oauth2/client` supports the authorization
+code flow with [S256 PKCE](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2)
+on a Node.js server. Its `login` method stores a verifier and sends a
+challenge in the browser URL. `handleAuthorizationCallback` takes the
+pending record once and exchanges the code with the verifier.
+
+Test the client before setting up a browser session. The
+[fake tenant](testing.md#an-app-built-on-a-udibo-identity-tenant) handles
+discovery and both redirects in memory. This example registers a public
+client to isolate the PKCE check. A confidential backend also authenticates
+the client.
+
+With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.125.0`.
+Save the following as `pkce.mts` and run `node pkce.mts`.
+
+```ts
+import assert from "node:assert/strict";
+import {
+  DirectClient,
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+} from "@udibo/oauth2/client";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const issuer = "https://issuer.example";
+const callback = "https://app.example/callback";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "web", redirectUris: [callback] });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
+
+const pending = new MemoryAuthRequestStorage();
+const client = new DirectClient({
+  issuer,
+  clientId: "web",
+  redirectUri: callback,
+  authRequestStorage: pending,
+  refreshTokenStorage: new MemoryRefreshTokenStorage(),
+  fetch: (input, init) => tenant.fetch(new Request(input, init)),
+});
+const login = await client.login({ scope: "openid" });
+const query = new URL(login.url).searchParams;
+assert.equal(query.get("code_challenge_method"), "S256");
+assert.equal(query.get("code_challenge")?.length, 43);
+assert.equal(query.has("code_verifier"), false);
+assert.ok(pending.get(login.state));
+
+const redirect = await tenant.fetch(new Request(login.url));
+const location = redirect.headers.get("location");
+assert.ok(location);
+const result = await client.handleAuthorizationCallback(new URL(location).searchParams);
+assert.ok(result.tokens.idToken);
+assert.equal(pending.get(login.state), null);
+console.log("S256 exchange complete");
+```
+
+Expect `S256 exchange complete`. The test checks that the verifier stays
+out of the URL and the pending record disappears after the callback.
+In a real app, bind the pending state to the initiating browser. Handle
+the query only on your registered callback route and keep it out of
+the logs. Use a separate token store for each session.
 
 ## Test the integration
 

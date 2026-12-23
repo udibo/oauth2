@@ -502,6 +502,30 @@ mod app_with_own_auth_example {
     use super::*;
 
     #[tokio::test]
+    async fn no_machine_client_gets_admin() {
+        let t = Harness::new().await;
+        let res = t
+            .token_endpoint(
+                "/oauth2/token",
+                &[
+                    ("grant_type", "client_credentials"),
+                    ("scope", "read admin"),
+                ],
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::OK);
+        assert_eq!(res.json()["scope"], "read");
+        let res = t
+            .token_endpoint(
+                "/oauth2/token",
+                &[("grant_type", "client_credentials"), ("scope", "admin")],
+            )
+            .await;
+        assert_eq!(res.status, StatusCode::BAD_REQUEST);
+        assert_eq!(res.json()["error"], "invalid_scope");
+    }
+
+    #[tokio::test]
     async fn get_root_returns_the_spa_index_page() {
         let t = Harness::new().await;
         let res = t.get("/", None).await;

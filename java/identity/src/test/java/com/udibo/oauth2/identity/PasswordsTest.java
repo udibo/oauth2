@@ -121,6 +121,13 @@ class PasswordsTest {
   }
 
   @Test
+  void fillsLowerCostVerificationToTheCurrentWorkBudget() {
+    assertEquals(500_001, PasswordIdentityService.remainingIterations(600_000, 100_000));
+    assertEquals(1, PasswordIdentityService.remainingIterations(600_000, 600_000));
+    assertEquals(0, PasswordIdentityService.remainingIterations(600_000, 700_000));
+  }
+
+  @Test
   void neverPrintsTheHashOrSalt() {
     PasswordCredential credential = new PasswordIdentityService(1).hash(Secret.of("hunter22"));
     String printed = credential.toString();

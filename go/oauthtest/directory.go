@@ -1,4 +1,8 @@
 // Package oauthtest provides in-memory OAuth services for tests.
+// See [Run a flow against the test issuer] to check a sign-in and advance
+// a [ManualClock] past the access token's lifetime.
+//
+// [Run a flow against the test issuer]: https://www.udibo.com/docs/oauth2/go/guides/testing#run-a-flow-against-the-test-issuer
 package oauthtest
 
 import (

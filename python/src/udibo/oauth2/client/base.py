@@ -27,6 +27,7 @@ class LoginRedirect:
     """Where to send the browser to sign in."""
 
     url: str
+    """Where to send the browser to start (or resume) sign-in."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,6 +35,7 @@ class LogoutRedirect:
     """Where to send the browser to finish signing out, when the server has an end-session URL."""
 
     url: str | None = None
+    """The logout / end-session URL, when the flow needs a redirect."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -719,3 +719,20 @@ def test_signing_key_and_phc_values_are_read_only() -> None:
     assert parsed is not None
     with pytest.raises(TypeError):
         parsed.params["ln"] = "2"  # type: ignore[index]  # pyright: ignore[reportIndexIssue]
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        ({}, "{}"),
+        ([], "[]"),
+        ({"a": [], "b": {}}, '{\n  "a": [],\n  "b": {}\n}'),
+        (
+            [1.0, {"k": [True, None]}],
+            '[\n  1,\n  {\n    "k": [\n      true,\n      null\n    ]\n  }\n]',
+        ),
+        ("\ud800", '"\\ud800"'),
+    ],
+)
+def test_json_dumps_indents_as_json_stringify_does(value: object, text: str) -> None:
+    assert _json.dumps(value, indent=2) == text

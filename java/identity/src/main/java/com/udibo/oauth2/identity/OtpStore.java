@@ -33,7 +33,9 @@ public interface OtpStore {
    * Increments a record's attempt count and answers the new count, or 0 for an unknown id. Must be
    * one atomic operation (such as {@code UPDATE ... SET attempts = attempts + 1 RETURNING
    * attempts}): the service spends the guess budget by the count returned, so a read-then-write
-   * lets concurrent guesses get past {@code maxAttempts}.
+   * lets concurrent guesses get past {@code maxAttempts}. An unknown id must take this same atomic
+   * persistence path rather than an in-process pre-check, because verification uses one to equalize
+   * missing-record and live-record failures.
    *
    * @param id the record id
    * @return the count after the increment, or 0

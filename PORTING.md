@@ -177,13 +177,18 @@ withdrawn rule keeps its number and says so.
    | TypeScript | `throw error` (anything) | `toOAuth2Error` at the boundary; an upstream error (one the library's client raised) is answered as `server_error` |
    | Rust | `?` on any `std::error::Error`. Store, hook and policy traits return `ServiceError`: a boxed error with a blanket `From<E: Error>` that does not itself implement `Error`, as `anyhow::Error` does, so `OAuth2Error` converts in like any other error. | downcasts the outermost box to `OAuth2Error`; an `OAuth2Error` the library's client raised carries an upstream mark (`is_upstream`) and is answered as `server_error` |
    | Go | `return err` | checks the returned value's own type, not `errors.As`. `spec/exchange.yaml` currently lets Go look through wrapping when classifying a store's exchange error; #490 settles that exception. |
-   | Python, PHP, Java, C#, Ruby | raise or throw | catch at the handler and inspect the caught exception, not its cause |
+   | Python, PHP, Java, Ruby | raise or throw | catch at the handler and inspect the caught exception, not its cause |
+   | C# | throw any exception | inspect only the caught exception. Never unwrap `InnerException` or search an `AggregateException`. Propagate `OperationCanceledException` for the request's own cancelled token. Answer the client's sealed `UpstreamOAuth2Exception` as `server_error`. |
 
 9. **A per-code convenience is optional and native.** TypeScript's
    `InvalidGrantError` constructors and exception subclasses in Python, Java,
    C# and Ruby are fine. They carry no behavior: `instanceof
    InvalidGrantError` and the code `invalid_grant` always agree, and matching
    on the code is always possible too.
+
+   C# follows the .NET `Exception` suffix convention. `OAuth2Exception`
+   derives from `HttpErrorException` and carries the code. A convenience
+   subclass such as `InvalidGrantException` adds no behavior.
 
 ## Values
 
@@ -226,6 +231,9 @@ withdrawn rule keeps its number and says so.
     use a monotonic clock; token and record times use wall time. A store
     never uses its own clock (a database's `now()`) for an expiry decision
     the library makes: the library passes the time in.
+    C# injects the standard `TimeProvider` so the same clock supplies wall
+    time through `GetUtcNow()` and monotonic timestamps through
+    `GetTimestamp()`. The testing package supplies `ManualClock : TimeProvider`.
 14. **Secrets are wrapped.** Client secrets, authorization and device codes,
     access and refresh tokens, PKCE verifiers, private keys, one-time codes,
     TOTP secrets, recovery codes and session identifiers are held in a type
@@ -282,7 +290,11 @@ withdrawn rule keeps its number and says so.
     is refused at construction, and the checks of rule 6 apply to either.
 17. **The core takes the language's standard HTTP types and no web
     framework:** `Request` and `Response` in TypeScript, `http` in Rust,
-    `net/http` in Go, PSR-7 and PSR-15 in PHP, `System.Net.Http` types in C#.
+    `net/http` in Go, PSR-7 and PSR-15 in PHP. In C# the core takes an
+    `HttpRequestMessage` and returns an `HttpResponseMessage` from
+    `System.Net.Http`, so an `HttpMessageHandler` can exercise it in process.
+    The ASP.NET Core adapter maps requests and responses to and from
+    `HttpContext`.
     Where the language has no standard request type (Python, Ruby, Java,
     Elixir), the core defines a small immutable request and response value,
     and each framework adapter (ASGI, Rack, servlet or reactive, Plug)
@@ -328,6 +340,11 @@ withdrawn rule keeps its number and says so.
     - Real elapsed time for the failed-sign-in floor; the scenarios see only
       what the injected sleeper was asked for.
 
+    A port's coverage job runs the identity suite against its harness
+    in-process, so the scenarios count toward its floors.
+    [`conformance/identity-migration.md`](conformance/identity-migration.md)
+    lists each per-language test deleted because a scenario carries it.
+
     Every port's identity service takes an injectable sleeper for the
     failed-sign-in floor, defaulting to a real timer where the language has
     one, and measures the time already spent in real monotonic time, never
@@ -344,10 +361,17 @@ withdrawn rule keeps its number and says so.
     release by each language's rules.
 22. **Package names.** `@udibo/oauth2` on npm and JSR, the `udibo-oauth2*`
     crates, the Go module `github.com/udibo/oauth2/go`, and `udibo/oauth2` or
-    `udibo-oauth2` on Packagist, PyPI, NuGet, Maven and RubyGems. Framework
+    `udibo-oauth2` on Packagist, PyPI, Maven and RubyGems. Framework
     adapters and the testing kit are separate packages, or optional features
     where the registry handles those well. `http-error` is always its own
     package.
+
+    C# uses dotted NuGet IDs that match the namespaces and share the
+    `Udibo` package prefix. The packages are `Udibo.HttpError`,
+    `Udibo.HttpError.AspNetCore`, `Udibo.OAuth2`, `Udibo.OAuth2.Identity`,
+    `Udibo.OAuth2.AspNetCore`, `Udibo.OAuth2.Testing` and `Udibo.OAuth2.Cli`
+    (the `udibo-oauth2` .NET tool). Both repositories use `csharp/` and
+    release tags of the form `csharp/vX.Y.Z`.
 23. **Crypto.** Algorithms come from an allow-list, never from a token header
     alone; the signing set and the verify-only set are shared
     ([`conformance/vectors/jws.json`](conformance/vectors/jws.json)). Which

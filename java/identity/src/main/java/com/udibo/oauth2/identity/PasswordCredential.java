@@ -26,4 +26,21 @@ public record PasswordCredential(Secret hash, Secret salt, @Nullable PasswordHas
     Objects.requireNonNull(hash, "hash");
     Objects.requireNonNull(salt, "salt");
   }
+
+  /**
+   * Whether another credential holds the same hash, salt and params. {@link Secret}s have no value
+   * equality, so a store's compare-and-set compares credentials with this rather than {@code
+   * equals}.
+   *
+   * @param other the other credential, or {@code null}
+   * @return whether every field matches
+   */
+  public boolean sameAs(@Nullable PasswordCredential other) {
+    if (other == null) {
+      return false;
+    }
+    boolean hashes = Secret.same(hash, other.hash);
+    boolean salts = Secret.same(salt, other.salt);
+    return hashes && salts && Objects.equals(params, other.params);
+  }
 }

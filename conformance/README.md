@@ -54,6 +54,8 @@ A BFF harness runs with `--bff-target`:
 pnpm conformance --bff-target http://127.0.0.1:53903 --lang typescript
 (cd rust && cargo run -p udibo-oauth2-conformance --bin bff-harness)
 pnpm conformance --bff-target http://127.0.0.1:53904 --lang rust
+(cd java && ./gradlew :conformance:installDist && conformance/build/install/conformance/bin/bff-harness)
+pnpm conformance --bff-target http://127.0.0.1:53905 --lang java
 ```
 
 `.github/workflows/conformance.yml` does the same for every pull request and

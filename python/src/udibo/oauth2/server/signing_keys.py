@@ -375,7 +375,9 @@ class TokenSize:
     """How large one kind of token signs to."""
 
     alg: SigningAlgorithm
+    """The algorithm the token is signed with."""
     bytes: int
+    """The token's expected length in bytes."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -383,7 +385,9 @@ class ClientTokenSizes:
     """The expected sizes of a client's ID token and JWT access token."""
 
     id_token: TokenSize | None = None
+    """The client's ID token; absent when ``id_token: false`` skipped it."""
     access_token: TokenSize | None = None
+    """The client's JWT access token; absent when it gets opaque tokens."""
 
 
 def _assert_expected_size(

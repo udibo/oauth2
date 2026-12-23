@@ -10,10 +10,7 @@ import java.util.HexFormat;
  * Encoding, randomness, hashing and comparison helpers shared by the library and available to
  * applications.
  *
- * {@snippet :
- * String token = Crypto.randomToken(); // 43 base64url characters
- * byte[] bytes = Crypto.base64urlDecode(token); // 32 bytes
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.CryptoSnippets" region="crypto"}
  */
 public final class Crypto {
   private static final char[] BASE64URL =

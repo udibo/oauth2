@@ -55,6 +55,7 @@ export {
   type ExchangeResult,
   type IntrospectionResult,
   type LoginOptions,
+  type LogoutTokenSubject,
   type PollDeviceTokenOptions,
   PrivateNetworkRefusedError,
   type VerifyIssuerOptions,

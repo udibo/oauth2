@@ -744,6 +744,11 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
     routes = routes.with_device_authorization();
 
     let resource_origin = origin.to_owned();
+    // The same resource built without DPoP, at its defaults.
+    let bearer_only = Arc::new(
+        ResourceServer::<App, HarnessResolver>::new(resolver.clone())
+            .with_clock(shared_clock.clone()),
+    );
     let mut resource_server = ResourceServer::<App, HarnessResolver>::new(resolver)
         .with_clock(shared_clock)
         .with_dpop_url(move |parts, _| {
@@ -753,10 +758,16 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
         resource_server = resource_server.with_dpop(dpop);
     }
     let resource_server = Arc::new(resource_server);
-    let router = routes.router().route(
-        "/__resource",
-        get(resource).layer(Protect::new(resource_server)),
-    );
+    let router = routes
+        .router()
+        .route(
+            "/__resource",
+            get(resource).layer(Protect::new(resource_server)),
+        )
+        .route(
+            "/__resource/bearer-only",
+            get(resource).layer(Protect::new(bearer_only)),
+        );
     Ok(Built {
         router,
         clock,

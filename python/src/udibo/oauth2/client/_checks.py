@@ -8,16 +8,13 @@ from typing import TYPE_CHECKING, Final, Literal
 
 from udibo.oauth2 import _json
 from udibo.oauth2._crypto.encoding import decode_base64url
-from udibo.oauth2.clock import is_jwt_expired
-from udibo.oauth2.errors import InvalidRequestError, OAuth2Error, ServerError
-from udibo.oauth2.presence import ABSENT
+from udibo.oauth2.errors import InvalidRequestError, OAuth2Error
 from udibo.oauth2.transport import is_public_address
 
 from ._http import upstream
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
-    from datetime import datetime
 
 # Authorize parameters ------------------------------------------------------
 
@@ -77,47 +74,22 @@ def authorization_response_issuer_problem(
     )
 
 
+_ISSUER_REFUSAL: Final = "_udibo_oauth2_issuer_refusal"
+
+
 def issuer_refusal(problem: str) -> OAuth2Error:
     """The upstream ``invalid_request`` for an authorization response's ``iss`` problem."""
-    return upstream(InvalidRequestError(problem))
+    error = upstream(InvalidRequestError(problem))
+    error.__dict__[_ISSUER_REFUSAL] = True
+    return error
+
+
+def is_issuer_refusal(error: BaseException) -> bool:
+    """Whether ``error`` refused an authorization response's ``iss``."""
+    return isinstance(error, OAuth2Error) and error.__dict__.get(_ISSUER_REFUSAL) is True
 
 
 # ID token claims (OpenID Connect Core 1.0 section 3.1.3.7) -----------------
-
-
-def assert_id_token_claims(
-    id_token: object, *, issuers: Sequence[str], client_id: str, now: datetime
-) -> None:
-    """Refuse an ``id_token`` from the token endpoint whose claims do not fit this client.
-
-    The signature is not verified: the token came straight from the token
-    endpoint over TLS (OpenID Connect Core 1.0 section 3.1.3.7, item 6).
-    """
-    problem = _id_token_problem(id_token, issuers, client_id, now)
-    if problem is not None:
-        raise upstream(
-            ServerError(
-                f"the token endpoint returned an id_token {problem} "
-                "(OpenID Connect Core 1.0 §3.1.3.7)"
-            )
-        )
-
-
-def _id_token_problem(
-    id_token: object, issuers: Sequence[str], client_id: str, now: datetime
-) -> str | None:
-    claims = decode_jwt_payload(id_token)
-    if claims is None:
-        return "that is not a JWT with a JSON object payload"
-    if issuers and claims.get("iss") not in issuers:
-        return "whose iss is not the issuer"
-    aud = claims.get("aud")
-    audiences: list[object] = aud if isinstance(aud, list) else [aud]  # pyright: ignore[reportUnknownVariableType]
-    if not any(isinstance(entry, str) and entry == client_id for entry in audiences):
-        return "whose aud does not include this client"
-    if is_jwt_expired(claims.get("exp", ABSENT), now):
-        return "that has expired"
-    return None
 
 
 def decode_jwt_payload(token: object) -> dict[str, object] | None:

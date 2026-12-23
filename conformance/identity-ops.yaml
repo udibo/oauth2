@@ -12,6 +12,13 @@
 # `exact_events: true` marks a service-level op: every single-call step of it
 # must list its events as an array, so an extra or duplicated event fails.
 version: 1
+# Languages whose harness serves every op; no op may be pending in them.
+complete_languages: [typescript, rust, go, python, java, ruby, php, csharp]
+# The exact number of ops pending in each language, and of scenarios that
+# skip because they call one. Change the numbers in the same change as the
+# pending entries; they only ever go down. A port's tracking issue carries
+# its numbers, and a port is not at parity while either is above zero.
+pending_ceiling: {}
 ops:
   users.get:
     summary: >-
@@ -20,7 +27,7 @@ ops:
       no fault.
     args: [id]
     result: [has_credential, credential_params, legacy, verified]
-    exports: { typescript: [], rust: [], go: [], python: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [], ruby: [], php: [], csharp: [] }
   users.seed:
     summary: >-
       Add an account with no password credential (one made through a
@@ -28,7 +35,7 @@ ops:
       calls no library export and trips no fault.
     args: [login, email]
     result: [user_id]
-    exports: { typescript: [], rust: [], go: [], python: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [], ruby: [], php: [], csharp: [] }
   users.import:
     summary: >-
       Add an account carrying only an imported password hash from another
@@ -36,7 +43,7 @@ ops:
       own user store.
     args: [login, email, legacy]
     result: [user_id]
-    exports: { typescript: [], rust: [], go: [], python: [] }
+    exports: { typescript: [], rust: [], go: [], python: [], java: [], ruby: [], php: [], csharp: [] }
   sign_up:
     exact_events: true
     summary: Create an account with a password.
@@ -47,6 +54,10 @@ ops:
       rust: [IdentityService::sign_up]
       go: [Service.SignUp]
       python: [IdentityService.sign_up]
+      java: [IdentityService.signUp]
+      csharp: [IdentityService.SignUpAsync]
+      php: [IdentityService::signUp]
+      ruby: [Service.sign_up]
   sign_in:
     exact_events: true
     summary: Check an identifier and password.
@@ -57,6 +68,10 @@ ops:
       rust: [IdentityService::sign_in]
       go: [Service.SignIn]
       python: [IdentityService.sign_in]
+      java: [IdentityService.signIn]
+      csharp: [IdentityService.SignInAsync]
+      php: [IdentityService::signIn]
+      ruby: [Service.sign_in]
   reset_sign_in_throttle:
     summary: Clear the sign-in rate-limit window for an identifier.
     args: [identifier]
@@ -66,6 +81,10 @@ ops:
       rust: [IdentityService::reset_sign_in_throttle]
       go: [Service.ResetSignInThrottle]
       python: [IdentityService.reset_sign_in_throttle]
+      java: [IdentityService.resetSignInThrottle]
+      csharp: [IdentityService.ResetSignInThrottleAsync]
+      php: [IdentityService::resetSignInThrottle]
+      ruby: [Service.reset_sign_in_throttle]
   lockout.reserve:
     summary: Count one attempt before its password is checked.
     args: [user]
@@ -75,6 +94,10 @@ ops:
       rust: [DefaultAccountLockout::reserve_attempt]
       go: [AccountLockout.ReserveAttempt]
       python: [DefaultAccountLockout.reserve_attempt]
+      java: [DefaultAccountLockout.reserveAttempt]
+      csharp: [DefaultAccountLockout.ReserveAttemptAsync]
+      php: [DefaultAccountLockout::reserveAttempt]
+      ruby: [Lockout.reserve_attempt]
   lockout.release:
     summary: Take back one reserved attempt whose password was never checked.
     args: [user]
@@ -84,6 +107,10 @@ ops:
       rust: [DefaultAccountLockout::release_attempt]
       go: [AccountLockout.ReleaseAttempt]
       python: [DefaultAccountLockout.release_attempt]
+      java: [DefaultAccountLockout.releaseAttempt]
+      csharp: [DefaultAccountLockout.ReleaseAttemptAsync]
+      php: [DefaultAccountLockout::releaseAttempt]
+      ruby: [Lockout.release_attempt]
   lockout.reset:
     summary: Clear an account's failures and lock.
     args: [user]
@@ -93,6 +120,10 @@ ops:
       rust: [DefaultAccountLockout::reset]
       go: [AccountLockout.Reset]
       python: [DefaultAccountLockout.reset]
+      java: [DefaultAccountLockout.reset]
+      csharp: [DefaultAccountLockout.ResetAsync]
+      php: [DefaultAccountLockout::reset]
+      ruby: [Lockout.reset]
   lockout.status:
     summary: Read an account's lock state without counting an attempt.
     args: [user]
@@ -102,6 +133,10 @@ ops:
       rust: [DefaultAccountLockout::status]
       go: [AccountLockout.Status]
       python: [DefaultAccountLockout.status]
+      java: [DefaultAccountLockout.status]
+      csharp: [DefaultAccountLockout.StatusAsync]
+      php: [DefaultAccountLockout::status]
+      ruby: [Lockout.status]
   lockout_store.increment:
     summary: Count a failure in the memory lockout store at an explicit time.
     args: [user, at_ms]
@@ -111,6 +146,10 @@ ops:
       rust: [MemoryLockoutStore::increment]
       go: [MemoryLockoutStore.Increment]
       python: [MemoryLockoutStore.increment]
+      java: [MemoryLockoutStore.increment]
+      csharp: [MemoryLockoutStore.IncrementAsync]
+      php: [MemoryLockoutStore::increment]
+      ruby: [MemoryLockoutStore.increment]
   lockout_store.get:
     summary: Read the memory lockout store at an explicit time; null when absent.
     args: [user, at_ms]
@@ -121,6 +160,10 @@ ops:
       rust: [MemoryLockoutStore::get]
       go: [MemoryLockoutStore.Get]
       python: [MemoryLockoutStore.get]
+      java: [MemoryLockoutStore.get]
+      csharp: [MemoryLockoutStore.GetAsync]
+      php: [MemoryLockoutStore::get]
+      ruby: [MemoryLockoutStore.get]
   lockout_store.size:
     summary: How many records the memory lockout store holds.
     args: []
@@ -130,6 +173,10 @@ ops:
       rust: [MemoryLockoutStore::len]
       go: [MemoryLockoutStore.Len]
       python: [MemoryLockoutStore.__len__]
+      java: [MemoryLockoutStore.size]
+      csharp: [MemoryLockoutStore.Count]
+      php: [MemoryLockoutStore::count]
+      ruby: [MemoryLockoutStore.size]
   rate.check:
     summary: Count one attempt for a key and report whether it is allowed.
     args: [key]
@@ -139,6 +186,10 @@ ops:
       rust: [DefaultRateLimiter::check]
       go: [RateLimiter.Check]
       python: [DefaultRateLimiter.check]
+      java: [DefaultRateLimiter.check]
+      csharp: [DefaultRateLimiter.CheckAsync]
+      php: [DefaultRateLimiter::check]
+      ruby: [RateLimiter.check]
   rate.reset:
     summary: Clear a key's window.
     args: [key]
@@ -148,6 +199,10 @@ ops:
       rust: [DefaultRateLimiter::reset]
       go: [RateLimiter.Reset]
       python: [DefaultRateLimiter.reset]
+      java: [DefaultRateLimiter.reset]
+      csharp: [DefaultRateLimiter.ResetAsync]
+      php: [DefaultRateLimiter::reset]
+      ruby: [RateLimiter.reset]
   rate_store.increment:
     summary: Count an attempt in the memory rate-limit store at an explicit time.
     args: [key, window_ms, at_ms]
@@ -157,6 +212,10 @@ ops:
       rust: [MemoryRateLimitStore::increment]
       go: [MemoryRateLimitStore.Increment]
       python: [MemoryRateLimitStore.increment]
+      java: [MemoryRateLimitStore.increment]
+      csharp: [MemoryRateLimitStore.IncrementAsync]
+      php: [MemoryRateLimitStore::increment]
+      ruby: [MemoryRateLimitStore.increment]
   rate_store.size:
     summary: How many windows the memory rate-limit store holds.
     args: []
@@ -166,6 +225,10 @@ ops:
       rust: [MemoryRateLimitStore::len]
       go: [MemoryRateLimitStore.Len]
       python: [MemoryRateLimitStore.__len__]
+      java: [MemoryRateLimitStore.size]
+      csharp: [MemoryRateLimitStore.Count]
+      php: [MemoryRateLimitStore::size]
+      ruby: [MemoryRateLimitStore.size]
   mfa_store.activate:
     summary: Store an active TOTP secret directly, through set-pending then activate, with a last used step.
     args: [user, secret, step]
@@ -175,6 +238,10 @@ ops:
       rust: [MemoryMfaStore::set_pending_totp, MemoryMfaStore::activate_totp]
       go: [MemoryMFAStore.SetPendingTOTP, MemoryMFAStore.ActivateTOTP]
       python: [MemoryMfaStore.set_pending_totp, MemoryMfaStore.activate_totp]
+      java: [MemoryMfaStore.setPendingTotp, MemoryMfaStore.activateTotp]
+      csharp: [MemoryMfaStore.SetPendingTotpAsync, MemoryMfaStore.ActivateTotpAsync]
+      php: [MemoryMfaStore::setPendingTotp, MemoryMfaStore::activateTotp]
+      ruby: [MemoryMfaStore.stage, MemoryMfaStore.confirm]
   mfa.start_enrollment:
     exact_events: true
     summary: Start TOTP enrollment; the secret stays pending until confirmed.
@@ -185,6 +252,10 @@ ops:
       rust: [MfaService::start_enrollment]
       go: [MFAService.StartEnrollment]
       python: [MfaService.start_enrollment]
+      java: [MfaService.startEnrollment]
+      csharp: [MfaService.StartEnrollmentAsync]
+      php: [MfaService::startEnrollment]
+      ruby: [MfaService.start_enrollment]
   mfa.confirm_enrollment:
     exact_events: true
     summary: Confirm the pending secret with a code and issue recovery codes.
@@ -195,6 +266,10 @@ ops:
       rust: [MfaService::confirm_enrollment]
       go: [MFAService.ConfirmEnrollment]
       python: [MfaService.confirm_enrollment]
+      java: [MfaService.confirmEnrollment]
+      csharp: [MfaService.ConfirmEnrollmentAsync]
+      php: [MfaService::confirmEnrollment]
+      ruby: [MfaService.confirm_enrollment]
   mfa.verify:
     exact_events: true
     summary: Check a TOTP or recovery code; method is null, totp or recovery.
@@ -205,6 +280,10 @@ ops:
       rust: [MfaService::verify]
       go: [MFAService.Verify]
       python: [MfaService.verify]
+      java: [MfaService.verify]
+      csharp: [MfaService.VerifyAsync]
+      php: [MfaService::verify]
+      ruby: [MfaService.verify]
   mfa.regenerate_recovery_codes:
     exact_events: true
     summary: Replace every recovery code.
@@ -215,6 +294,10 @@ ops:
       rust: [MfaService::regenerate_recovery_codes]
       go: [MFAService.RegenerateRecoveryCodes]
       python: [MfaService.regenerate_recovery_codes]
+      java: [MfaService.regenerateRecoveryCodes]
+      csharp: [MfaService.RegenerateRecoveryCodesAsync]
+      php: [MfaService::regenerateRecoveryCodes]
+      ruby: [MfaService.regenerate_recovery_codes]
   mfa.disable:
     exact_events: true
     summary: Remove TOTP and recovery codes.
@@ -225,6 +308,10 @@ ops:
       rust: [MfaService::disable]
       go: [MFAService.Disable]
       python: [MfaService.disable]
+      java: [MfaService.disable]
+      csharp: [MfaService.DisableAsync]
+      php: [MfaService::disable]
+      ruby: [MfaService.disable]
   mfa.status:
     summary: none, pending or active.
     args: [user]
@@ -234,6 +321,10 @@ ops:
       rust: [MfaService::enrollment_status]
       go: [MFAService.Status]
       python: [MfaService.enrollment_status]
+      java: [MfaService.enrollmentStatus]
+      csharp: [MfaService.EnrollmentStatusAsync]
+      php: [MfaService::enrollmentStatus]
+      ruby: [MfaService.enrollment_status]
   request_password_reset:
     exact_events: true
     exact_outbox: true
@@ -247,6 +338,10 @@ ops:
       rust: [IdentityService::request_password_reset]
       go: [Service.RequestPasswordReset]
       python: [IdentityService.request_password_reset]
+      java: [IdentityService.requestPasswordReset]
+      csharp: [IdentityService.RequestPasswordResetAsync]
+      php: [IdentityService::requestPasswordReset]
+      ruby: [MailService.request_password_reset]
   reset_password:
     exact_events: true
     exact_outbox: true
@@ -258,6 +353,10 @@ ops:
       rust: [IdentityService::reset_password]
       go: [Service.ResetPassword]
       python: [IdentityService.reset_password]
+      java: [IdentityService.resetPassword]
+      csharp: [IdentityService.ResetPasswordAsync]
+      php: [IdentityService::resetPassword]
+      ruby: [MailService.reset_password]
   request_email_verification:
     exact_events: true
     exact_outbox: true
@@ -269,6 +368,10 @@ ops:
       rust: [IdentityService::request_email_verification]
       go: [Service.RequestEmailVerification]
       python: [IdentityService.request_email_verification]
+      java: [IdentityService.requestEmailVerification]
+      csharp: [IdentityService.RequestEmailVerificationAsync]
+      php: [IdentityService::requestEmailVerification]
+      ruby: [MailService.request_email_verification]
   verify_email:
     exact_events: true
     exact_outbox: true
@@ -288,6 +391,10 @@ ops:
       rust: [IdentityService::verify_email]
       go: [Service.VerifyEmail]
       python: [IdentityService.verify_email]
+      java: [IdentityService.verifyEmail]
+      csharp: [IdentityService.VerifyEmailAsync]
+      php: [IdentityService::verifyEmail]
+      ruby: [MailService.verify_email]
   request_account_unlock:
     exact_events: true
     exact_outbox: true
@@ -299,6 +406,10 @@ ops:
       rust: [IdentityService::request_account_unlock]
       go: [Service.RequestAccountUnlock]
       python: [IdentityService.request_account_unlock]
+      java: [IdentityService.requestAccountUnlock]
+      csharp: [IdentityService.RequestAccountUnlockAsync]
+      php: [IdentityService::requestAccountUnlock]
+      ruby: [MailService.request_account_unlock]
   unlock_account:
     exact_events: true
     exact_outbox: true
@@ -314,6 +425,10 @@ ops:
       rust: [IdentityService::unlock_account]
       go: [Service.UnlockAccount]
       python: [IdentityService.unlock_account]
+      java: [IdentityService.unlockAccount]
+      csharp: [IdentityService.UnlockAccountAsync]
+      php: [IdentityService::unlockAccount]
+      ruby: [MailService.unlock_account]
   request_sign_in_link:
     exact_events: true
     exact_outbox: true
@@ -328,6 +443,10 @@ ops:
       rust: [IdentityService::request_sign_in_link]
       go: [Service.RequestSignInLink]
       python: [IdentityService.request_sign_in_link]
+      java: [IdentityService.requestSignInLink]
+      csharp: [IdentityService.RequestSignInLinkAsync]
+      php: [IdentityService::requestSignInLink]
+      ruby: [MailService.request_sign_in_link]
   consume_sign_in_link:
     exact_events: true
     exact_outbox: true
@@ -346,6 +465,10 @@ ops:
       rust: [IdentityService::consume_sign_in_link]
       go: [Service.ConsumeSignInLink]
       python: [IdentityService.consume_sign_in_link]
+      java: [IdentityService.consumeSignInLink]
+      csharp: [IdentityService.ConsumeSignInLinkAsync]
+      php: [IdentityService::consumeSignInLink]
+      ruby: [MailService.consume_sign_in_link]
   request_sign_in_code:
     exact_events: true
     exact_outbox: true
@@ -359,6 +482,10 @@ ops:
       rust: [IdentityService::request_sign_in_code]
       go: [Service.RequestSignInCode]
       python: [IdentityService.request_sign_in_code]
+      java: [IdentityService.requestSignInCode]
+      csharp: [IdentityService.RequestSignInCodeAsync]
+      php: [IdentityService::requestSignInCode]
+      ruby: [MailService.request_sign_in_code]
   verify_sign_in_code:
     exact_events: true
     exact_outbox: true
@@ -375,6 +502,176 @@ ops:
       rust: [IdentityService::verify_sign_in_code]
       go: [Service.VerifySignInCode]
       python: [IdentityService.verify_sign_in_code]
+      java: [IdentityService.verifySignInCode]
+      csharp: [IdentityService.VerifySignInCodeAsync]
+      php: [IdentityService::verifySignInCode]
+      ruby: [MailService.verify_sign_in_code]
+  external.start:
+    exact_events: true
+    exact_upstream: true
+    summary: >-
+      Begin an external sign-in with the configured provider: the
+      authorization URL split into origin, path and query (a repeated query
+      name reads as a list), and a handle to the transient. The harness keeps
+      the transient only in its stored form, written through the library's
+      serialiser and read back on finish. `scopes` and `prompt` may be null
+      for the provider's defaults.
+    args: [redirect_uri, scopes, prompt]
+    result: [url, transient]
+    exports:
+      typescript: [ExternalAuthFlow.start]
+      rust: [ExternalAuthFlow::start]
+      go: [Flow.Start]
+      python: [ExternalAuthFlow.start]
+      java: [ExternalAuthFlow.start]
+      csharp: [ExternalAuthFlow.StartAsync]
+      php: [ExternalAuthFlow::start]
+      ruby: [ExternalAuthFlow.start]
+  external.finish:
+    exact_events: true
+    exact_upstream: true
+    summary: >-
+      Complete an external sign-in from the callback parameters (a list value
+      repeats the name, in order) and a transient handle: the verified
+      profile, with absent strings as null and `raw` the claims the library
+      kept.
+    args: [params, transient]
+    result: [provider, subject, email, email_verified, name, given_name, family_name, picture, raw]
+    exports:
+      typescript: [ExternalAuthFlow.finish]
+      rust: [ExternalAuthFlow::finish]
+      go: [Flow.Finish]
+      python: [ExternalAuthFlow.finish]
+      java: [ExternalAuthFlow.finish]
+      csharp: [ExternalAuthFlow.FinishAsync]
+      php: [ExternalAuthFlow::finish]
+      ruby: [ExternalAuthFlow.finish]
+  external.alter_transient:
+    summary: >-
+      Change fields of a stored transient, as an app's own storage could, and
+      answer a new handle; the old one stays as it was. `set` maps stored-form
+      field names (state, provider, redirectUri, createdAt, nonce,
+      codeVerifier) to new values. Calls no library export.
+    args: [transient, set]
+    result: [transient]
+    exports: { typescript: [], rust: [], go: [], python: [], java: [], ruby: [], php: [], csharp: [] }
+
+  passkeys.start_registration:
+    exact_events: true
+    summary: >-
+      Begin adding a passkey for a user under the configured relying party:
+      a ceremony id and the WebAuthn creation options as the library built
+      them (PublicKeyCredentialCreationOptionsJSON, binary members as
+      base64url). `display_name` may be null for the name.
+    args: [user_id, name, display_name]
+    result: [ceremony_id, options]
+    exports:
+      typescript: [PasskeyService.startRegistration]
+      rust: [PasskeyService::start_registration]
+      go: [Service.BeginRegistration]
+      python: [PasskeyService.start_registration]
+      java: [PasskeyService.startRegistration]
+      csharp: [PasskeyService.StartRegistrationAsync]
+      php: [PasskeyService::startRegistration]
+      ruby: [PasskeyService.start_registration]
+  passkeys.finish_registration:
+    exact_events: true
+    summary: >-
+      Verify a registration response and store the passkey. `name` may be
+      null for the default. A refusal the library returns (or, in Go, its
+      sentinel error) is the `refused` status with the library's reason.
+    args: [ceremony_id, user_id, response, name]
+    result: []
+    outcomes:
+      registered: [passkey, user_verified]
+      refused: [reason]
+    exports:
+      typescript: [PasskeyService.finishRegistration]
+      rust: [PasskeyService::finish_registration]
+      go: [Service.FinishRegistration]
+      python: [PasskeyService.finish_registration]
+      java: [PasskeyService.finishRegistration]
+      csharp: [PasskeyService.FinishRegistrationAsync]
+      php: [PasskeyService::finishRegistration]
+      ruby: [PasskeyService.finish_registration]
+  passkeys.start_authentication:
+    exact_events: true
+    summary: >-
+      Begin a passkey sign-in: a ceremony id and the WebAuthn request options
+      as the library built them. `user_id` null starts a discoverable
+      sign-in.
+    args: [user_id]
+    result: [ceremony_id, options]
+    exports:
+      typescript: [PasskeyService.startAuthentication]
+      rust: [PasskeyService::start_authentication]
+      go: [Service.BeginAuthentication]
+      python: [PasskeyService.start_authentication]
+      java: [PasskeyService.startAuthentication]
+      csharp: [PasskeyService.StartAuthenticationAsync]
+      php: [PasskeyService::startAuthentication]
+      ruby: [PasskeyService.start_authentication]
+  passkeys.finish_authentication:
+    exact_events: true
+    summary: >-
+      Verify a sign-in response. `user_id` null lets the response name the
+      account. A refusal is the `refused` status with the library's reason.
+    args: [ceremony_id, response, user_id]
+    result: []
+    outcomes:
+      verified: [user_id, passkey, user_verified]
+      refused: [reason]
+    exports:
+      typescript: [PasskeyService.finishAuthentication]
+      rust: [PasskeyService::finish_authentication]
+      go: [Service.FinishAuthentication]
+      python: [PasskeyService.finish_authentication]
+      java: [PasskeyService.finishAuthentication]
+      csharp: [PasskeyService.FinishAuthenticationAsync]
+      php: [PasskeyService::finishAuthentication]
+      ruby: [PasskeyService.finish_authentication]
+  passkeys.list:
+    summary: >-
+      The user's passkeys under the configured relying party, oldest first.
+    args: [user_id]
+    result: [passkeys]
+    exports:
+      typescript: [PasskeyService.listPasskeys]
+      rust: [PasskeyService::list_passkeys]
+      go: [Service.List]
+      python: [PasskeyService.list_passkeys]
+      java: [PasskeyService.listPasskeys]
+      csharp: [PasskeyService.ListAsync]
+      php: [PasskeyService::listPasskeys]
+      ruby: [PasskeyService.list]
+  passkeys.rename:
+    exact_events: true
+    summary: Rename one of the user's passkeys; `renamed` is false when it is not theirs.
+    args: [user_id, credential_id, name]
+    result: [renamed]
+    exports:
+      typescript: [PasskeyService.renamePasskey]
+      rust: [PasskeyService::rename_passkey]
+      go: [Service.Rename]
+      python: [PasskeyService.rename_passkey]
+      java: [PasskeyService.renamePasskey]
+      csharp: [PasskeyService.RenameAsync]
+      php: [PasskeyService::renamePasskey]
+      ruby: [PasskeyService.rename]
+  passkeys.remove:
+    exact_events: true
+    summary: Remove one of the user's passkeys; `removed` is false when it is not theirs.
+    args: [user_id, credential_id]
+    result: [removed]
+    exports:
+      typescript: [PasskeyService.removePasskey]
+      rust: [PasskeyService::remove_passkey]
+      go: [Service.Remove]
+      python: [PasskeyService.remove_passkey]
+      java: [PasskeyService.removePasskey]
+      csharp: [PasskeyService.RemoveAsync]
+      php: [PasskeyService::removePasskey]
+      ruby: [PasskeyService.remove]
 
 # Event types the phase-1 scenarios observe, with their canonical fields
 # (besides `type`). `optional` fields may be absent; a language without
@@ -419,6 +716,14 @@ fault_points:
   - mfa_store.spend_recovery
   - mfa_store.disable
   - mfa_store.get
+  - passkey_store.list
+  - passkey_store.find
+  - passkey_store.add
+  - passkey_store.record_use
+  - passkey_store.rename
+  - passkey_store.remove
+  - challenge_store.put
+  - challenge_store.take
 
 # The identity error codes a library may answer, besides `unexpected`. An
 # `error:` fault must use one of these: a harness answers 400 to any other
@@ -436,6 +741,19 @@ error_codes:
   - passkey_not_registered
   - captcha_failed
   - forbidden_origin
+
+# The external sign-in error codes, the same closed list in every language
+# (TypeScript ExternalAuthErrorCode, Rust ExternalAuthErrorCode, Go
+# external.ErrorCode). The library gives them no HTTP status, so an answer
+# carries `{ code, message }`, the message as the library wrote it. Faults
+# cannot name them.
+external_error_codes:
+  - configuration
+  - provider_error
+  - invalid_callback
+  - state_mismatch
+  - transient_expired
+  - nonce_mismatch
 
 events:
   sign_up: { fields: [user_id] }
@@ -473,6 +791,13 @@ events:
   password.upgraded: { fields: [user_id, verifier_id] }
   credential_mint.failed: { fields: [flow, error] }
   delivery.failed: { fields: [hook, invalidated, error] }
+  passkey.registered: { fields: [user_id, credential_id, multi_device] }
+  passkey.registration.failed: { fields: [user_id, reason] }
+  passkey.verify.succeeded: { fields: [user_id, credential_id, user_verified] }
+  passkey.verify.failed: { fields: [reason], optional: [user_id, credential_id] }
+  passkey.verify.rate_limited: { fields: [retry_after_ms, enforced], optional: [user_id, credential_id] }
+  passkey.renamed: { fields: [user_id, credential_id] }
+  passkey.removed: { fields: [user_id, credential_id] }
 
 # What a delivery hook received, by kind, renamed only (HARNESS.md, "The
 # outbox"). The harness configures no base URL, so no entry carries a link.
@@ -482,3 +807,9 @@ outbox:
   account_unlock: { fields: [to, user_id, token, expires_at_ms] }
   sign_in_link: { fields: [to, user_id, token, expires_at_ms, binding] }
   sign_in_code: { fields: [to, user_id, code, expires_at_ms] }
+
+# Objects inside results, each with its exact fields. Every `passkey` and
+# every entry of `passkeys` in an ok result must carry exactly these. Times
+# are epoch milliseconds; `last_used_at_ms` is null before the first sign-in.
+objects:
+  passkey: [credential_id, user_id, rp_id, sign_count, transports, aaguid, multi_device, backed_up, name, created_at_ms, last_used_at_ms]

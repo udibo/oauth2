@@ -21,6 +21,8 @@ class DpopReplayStoreContract:
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
 
     async def make_store(self) -> DpopReplayStore:
         """Return a fresh, empty store."""

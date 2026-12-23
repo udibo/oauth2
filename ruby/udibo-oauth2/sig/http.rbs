@@ -1,0 +1,117 @@
+module Udibo::OAuth2
+  type headers = Array[[String, String]]
+  module Message
+    attr_reader body: String
+    attr_reader headers: headers
+    def values: (String) -> Array[String]
+    def header: (String) -> String?
+    def inspect: () -> String
+    alias to_s inspect
+    private
+    def initialize_message: (headers, String) -> void
+  end
+  class Request
+    include Message
+    attr_reader method: String
+    attr_reader url: String
+    attr_reader extensions: Hash[String,untyped]
+    def initialize: (method: String, url: String, ?headers: headers, ?body: String, ?extensions: Hash[String,untyped]) -> void
+  end
+  class Response
+    include Message
+    attr_reader status: Integer
+    def initialize: (status: Integer, ?headers: headers, ?body: String) -> void
+  end
+  module Rack
+    def self.request: (Hash[String,untyped], origin: String, ?max_bytes: Integer) -> Request
+    def self.response: (Response) -> [Integer, Hash[String,String | Array[String]], Array[String]]
+  end
+  class BodyTooLarge < StandardError
+  end
+end
+
+module Udibo::OAuth2
+  class TransportError < StandardError
+  end
+  class PrivateNetworkRefusedError < TransportError
+  end
+  class TransportTimeout < TransportError
+  end
+  class ResponseTooLarge < TransportError
+  end
+  interface _Transport
+    def call: (Request, ?timeout: Integer | Float, ?max_bytes: Integer) -> Response
+  end
+  class NetHttpTransport
+    include _Transport
+    FRAMING: Array[String]
+    @allow_private: bool
+    @slots: Thread::SizedQueue[bool]
+    def initialize: (?allow_private_network: bool, ?max_concurrency: Integer) -> void
+    private
+    def resolve: (String) -> String
+    def exchange: (Request, Integer | Float, Integer) -> Response
+    def read_response: (Net::HTTPResponse, Integer) -> Response
+  end
+end
+
+# Net::HTTP accepts generic requests, including extension methods.
+class Net::HTTP
+  def request: (Net::HTTPGenericRequest, ?String?) ?{ (Net::HTTPResponse) -> void } -> Net::HTTPResponse
+             | ...
+end
+
+module Udibo::OAuth2
+  def self.redacted_request_target: (String) -> String
+  module Rack
+    interface _RequestLogger
+      def info: (String) -> untyped
+    end
+    interface _Timer
+      def monotonic_seconds: () -> Float
+    end
+    interface _App
+      def call: (Hash[String,untyped]) -> untyped
+    end
+    class RequestLogger
+      @app: _App
+      @logger: _RequestLogger
+      @clock: _Timer
+      @context: Object
+      def initialize: (_App, logger: _RequestLogger, ?clock: _Timer) -> void
+      def call: (Hash[String,untyped]) -> untyped
+      private
+      def describe_request: (Hash[String,untyped]) -> String
+      def timestamp: () -> Float?
+      def record: (String, untyped, Float?, Array[String], bool) -> void
+    end
+  end
+end
+
+module Udibo::OAuth2::Rack
+  class Protection
+    TOKEN: String
+    type server = Udibo::OAuth2::ResourceServer | Udibo::OAuth2::AuthorizationServer | Udibo::OAuth2::AuthorizationServer::RequestResolver
+    @server: server
+    @app: _App
+    @origin: String
+    @scope: Udibo::OAuth2::Scope?
+    @claims: untyped
+    @rules: Hash[Symbol, untyped]
+    @limit: Integer
+    def initialize: (_App, server: server, origin: String, ?scope: (String | Udibo::OAuth2::Scope)?, ?roles: Array[String], ?org_roles: Array[String], ?permissions: Array[String], ?organization: Udibo::OAuth2::Authorization::selector?, ?claims: (^(Udibo::OAuth2::Token) -> Udibo::OAuth2::parameters)?, ?max_bytes: Integer) -> void
+    def call: (Hash[String, untyped]) -> untyped
+  end
+end
+
+module Udibo::OAuth2::Rack
+  class Endpoint
+    @handler: untyped
+    @origin: String
+    @authorities: Array[String]
+    @limit: Integer
+    @logger: untyped
+    def initialize: (untyped, origin: String, ?max_bytes: Integer, ?logger: untyped) -> void
+    def call: (Hash[String, untyped]) -> untyped
+  end
+end

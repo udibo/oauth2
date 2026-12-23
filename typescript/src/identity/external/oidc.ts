@@ -7,7 +7,11 @@
 
 import { Secret, type SecretInput } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
-import { DirectClient } from "../../client/direct-client.ts";
+import {
+  DirectClient,
+  type DirectClientOptions,
+} from "../../client/direct-client.ts";
+import { ID_TOKEN_VERIFIED_BY_CALLER } from "../../client/_id-token.ts";
 import type { DiscoveryCache } from "../../client/discovery-cache.ts";
 import { MemoryAuthRequestStorage } from "../../client/storage.ts";
 import { isOAuth2Error } from "../../errors.ts";
@@ -24,6 +28,7 @@ import {
   type AzpPolicy,
   describeError,
   idTokenClockTolerance,
+  isProviderUrl,
   PROVIDER_REQUEST_TIMEOUT_MS,
   readProviderText,
   stripTrailingSlash,
@@ -100,10 +105,16 @@ export interface OidcProviderOptions {
  * always on. The profile is built from the id_token claims, merged with the
  * UserInfo response when the provider advertises a `userinfo_endpoint`.
  * UserInfo values override id_token claims of the same name, except the
- * id_token's protocol claims (`iss`, `sub`, `aud`, `nonce`, times). `email`
- * and `email_verified` come from one source as a pair: when UserInfo gives an
- * address, the profile uses it and it is verified only if UserInfo itself says
- * `email_verified: true`; otherwise the id_token's pair stands. A UserInfo
+ * id_token's protocol claims (`iss`, `sub`, `aud`, `nonce`, times, hashes,
+ * `jti`, `cnf` and the rest of rule `external-userinfo-merge` in
+ * `spec/identity.yaml`); members named `__proto__`, `constructor` or
+ * `prototype` are dropped. `email`
+ * and `email_verified` come from one source as a pair: when UserInfo gives a
+ * different address, the profile uses it and it is verified only if UserInfo
+ * itself says `email_verified: true`. When UserInfo repeats the id_token's
+ * address, its own `email_verified` wins if it has one, and otherwise the
+ * signed id_token's flag stands. A missing or empty UserInfo address leaves
+ * the id_token's pair. A UserInfo
  * response whose `sub` differs from the id_token `sub` (OIDC Core §5.3.2)
  * refuses the sign-in with `provider_error`; an unreachable or failing
  * UserInfo endpoint is non-fatal, and the profile then comes from the
@@ -173,7 +184,8 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
     fetch: fetchImpl,
     authRequestStorage,
     discoveryCache: options.discoveryCache,
-  });
+    [ID_TOKEN_VERIFIED_BY_CALLER]: true,
+  } as DirectClientOptions);
 
   async function discover(): Promise<AuthorizationServerMetadata> {
     let meta: AuthorizationServerMetadata;
@@ -422,12 +434,19 @@ const ID_TOKEN_CLAIMS = [
   "amr",
   "sid",
   "events",
+  "c_hash",
+  "s_hash",
+  "jti",
+  "cnf",
+  "sub_jwk",
 ];
+
+/** Member names UserInfo may not add to the profile's `raw` claims. */
+const PROTOTYPE_KEYS = ["__proto__", "constructor", "prototype"];
 
 /**
  * Merges UserInfo claims over the id_token's. `email` and `email_verified`
- * travel as a pair: when UserInfo gives an address, it is verified only if
- * UserInfo itself says so; otherwise the id_token's pair stands.
+ * travel as a pair (`external-email-pairing` in `spec/identity.yaml`).
  */
 function mergeUserInfo(
   claims: Record<string, unknown>,
@@ -438,15 +457,19 @@ function mergeUserInfo(
     Object.entries(userInfo).filter(
       ([key]) =>
         !ID_TOKEN_CLAIMS.includes(key) &&
+        !PROTOTYPE_KEYS.includes(key) &&
         key !== "email" &&
         key !== "email_verified",
     ),
   );
   const merged = { ...claims, ...extra };
-  if (typeof userInfo.email === "string") {
+  if (typeof userInfo.email === "string" && userInfo.email !== "") {
+    if (userInfo.email_verified !== undefined) {
+      merged.email_verified = userInfo.email_verified;
+    } else if (userInfo.email !== claims.email) {
+      delete merged.email_verified;
+    }
     merged.email = userInfo.email;
-    if (userInfo.email_verified === undefined) delete merged.email_verified;
-    else merged.email_verified = userInfo.email_verified;
   }
   return merged;
 }
@@ -489,28 +512,22 @@ function normalizeIssuer(value: unknown): string {
 }
 
 function assertSecureIssuer(id: string, issuer: string): void {
-  let url: URL;
-  try {
-    url = new URL(issuer);
-  } catch {
+  if (!URL.canParse(issuer)) {
     throw new ExternalAuthError(
       id,
       "configuration",
       `issuer "${issuer}" is not a valid absolute URL.`,
     );
   }
-  const loopback =
-    url.hostname === "localhost" ||
-    url.hostname === "127.0.0.1" ||
-    url.hostname === "[::1]";
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+  if (!isProviderUrl(issuer)) {
     throw new ExternalAuthError(
       id,
       "configuration",
-      `issuer "${issuer}" must use https — this connector trusts the ` +
-        `id_token because it arrives directly from the token endpoint over ` +
-        `TLS, so a non-TLS issuer removes that guarantee. Only localhost may ` +
-        `use http, for development.`,
+      `issuer "${issuer}" must use https, without user information or a ` +
+        `fragment — this connector trusts the id_token because it arrives ` +
+        `directly from the token endpoint over TLS, so a non-TLS issuer ` +
+        `removes that guarantee. Only localhost, 127.0.0.1 and [::1] may use ` +
+        `http, for development.`,
     );
   }
 }

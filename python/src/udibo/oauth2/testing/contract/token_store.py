@@ -44,8 +44,11 @@ class TokenStoreServices(Generic[ClientT, UserT]):
     """Fresh user and client services and the token store that resolves through them."""
 
     user_service: UserService[UserT]
+    """The users the store resolves through."""
     client_service: ClientService[ClientT, UserT]
+    """The clients the store resolves through."""
     token_store: ContractTokenStore[ClientT, UserT]
+    """The token store under test."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,11 +85,17 @@ class TokenStoreContract(ModelFactory[ClientT, UserT]):
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store stamps rotations with."""
     supported_scope: ClassVar[str] = "read"
+    """A scope the store keeps."""
     supported_resource: ClassVar[str | None] = None
+    """A resource the store keeps on access tokens; ``None`` skips those cases."""
     supported_refresh_resource: ClassVar[str | None] = None
+    """A resource the store keeps on refresh tokens; ``None`` skips those cases."""
     revoke_code_checks_client: ClassVar[bool] = True
+    """Whether ``revoke_code`` checks the presenting client; leave ``True``."""
     revoke_code_checks_verifier: ClassVar[bool] = True
+    """Whether ``revoke_code`` checks the verifier; leave ``True``."""
 
     async def make_services(self) -> TokenStoreServices[ClientT, UserT]:
         """Return fresh, empty services."""

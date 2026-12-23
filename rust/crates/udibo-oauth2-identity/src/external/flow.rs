@@ -9,7 +9,7 @@ use udibo_oauth2::crypto::timing_safe_equal_string;
 use udibo_oauth2::pkce::{generate_code_verifier, generate_state};
 use udibo_oauth2::secret::SecretString;
 
-use super::shared::{DUPLICATE_ISS_PROBLEM, sanitize_provider_text};
+use super::shared::{DUPLICATE_ISS_PROBLEM, is_callback_url, sanitize_provider_text};
 use super::{
     ExternalAuthError, ExternalAuthErrorCode, ExternalAuthTransient, ExternalAuthorizationUrlInput,
     ExternalProfile, ExternalProfileInput, ExternalProvider,
@@ -121,6 +121,14 @@ impl ExternalAuthFlow {
         redirect_uri: &str,
         options: ExternalAuthStart,
     ) -> Result<ExternalAuthStartResult, ExternalAuthError> {
+        if !is_callback_url(redirect_uri) {
+            return Err(ExternalAuthError::new(
+                self.provider.id(),
+                ExternalAuthErrorCode::Configuration,
+                "the callback URI must be https, or plain http on localhost, a *.localhost host, \
+                 127.0.0.1 or [::1], with no user information or fragment.",
+            ));
+        }
         let state = generate_state();
         let code_verifier = self.provider.uses_pkce().then(generate_code_verifier);
         let nonce = self.provider.uses_nonce().then(generate_state);
@@ -186,7 +194,16 @@ impl ExternalAuthFlow {
                 ),
             ));
         }
-        let age_ms = millis(self.clock.now()).saturating_sub(transient.created_at);
+        let now_ms = millis(self.clock.now());
+        if transient.created_at > now_ms {
+            return Err(fail(
+                ExternalAuthErrorCode::TransientExpired,
+                "sign-in attempt was started in the future, so its transient was not written by \
+                 this flow. Ask the user to start signing in again."
+                    .to_owned(),
+            ));
+        }
+        let age_ms = now_ms - transient.created_at;
         if u128::from(age_ms) >= self.max_transient_age.as_millis() {
             return Err(fail(
                 ExternalAuthErrorCode::TransientExpired,

@@ -1,0 +1,26 @@
+name: PHP parser fuzzing
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: php
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.4'
+          tools: composer:2.11
+          extensions: mbstring, pdo_sqlite, sodium, zip
+          coverage: none
+      - run: composer install --no-interaction
+      - run: php scripts/fuzz.php 300

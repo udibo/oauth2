@@ -1,3 +1,155 @@
+## [0.126.0](https://github.com/udibo/oauth2/compare/0.125.1...0.126.0) (2026-12-19)
+
+### Features
+
+* **identity:** accept related passkey origins and *.localhost callbacks ([#1547](https://github.com/udibo/oauth2/issues/1547)) ([be46d39](https://github.com/udibo/oauth2/commit/be46d39f6e83b243c80f261ee058966a8c8f8fbf))
+
+### Bug Fixes
+
+* **identity:** hold invalid sign-in code checks to the failed sign-in floor ([#1539](https://github.com/udibo/oauth2/issues/1539)) ([f5ae448](https://github.com/udibo/oauth2/commit/f5ae44862e7d511b582405b87d61db0fbe3b8a30))
+* **identity:** spend the same PBKDF2 work on legacy and current password checks ([#1540](https://github.com/udibo/oauth2/issues/1540)) ([872dd34](https://github.com/udibo/oauth2/commit/872dd34022af004c3d8437eba872653ecb6db22b))
+
+## [0.125.1](https://github.com/udibo/oauth2/compare/0.125.0...0.125.1) (2026-12-18)
+
+### Bug Fixes
+
+* **identity:** bind sign-in codes to the account they were issued for ([#1542](https://github.com/udibo/oauth2/issues/1542)) ([b1dc08c](https://github.com/udibo/oauth2/commit/b1dc08c6061da51645642358c4fd4de45a87eea9))
+* **identity:** record an attempt when no sign-in code is active ([#1541](https://github.com/udibo/oauth2/issues/1541)) ([3c945fb](https://github.com/udibo/oauth2/commit/3c945fbf00932b79124432abea562b59af2202c6))
+
+## [0.125.0](https://github.com/udibo/oauth2/compare/0.124.0...0.125.0) (2026-12-13)
+
+### Features
+
+* opt-in cache for IntrospectionTokenReader answers ([#1100](https://github.com/udibo/oauth2/issues/1100)) ([f921a24](https://github.com/udibo/oauth2/commit/f921a24ee915f25f06a68aa3cdc18438c33676f5))
+* post-quantum ID tokens in cookie-session BFFs ([#1098](https://github.com/udibo/oauth2/issues/1098)) ([b473605](https://github.com/udibo/oauth2/commit/b473605fabe308e6855a4115a954ae9d2e539954))
+
+## [0.124.0](https://github.com/udibo/oauth2/compare/0.123.0...0.124.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a loopback redirect URI matches only as written (#1064)
+
+### Bug Fixes
+
+* **server:** a loopback redirect URI matches only as written ([#1064](https://github.com/udibo/oauth2/issues/1064)) ([805b4b0](https://github.com/udibo/oauth2/commit/805b4b0e176cf8f277eddd3f9621cc412be49373)), closes [#664](https://github.com/udibo/oauth2/issues/664) [#692](https://github.com/udibo/oauth2/issues/692) [#691](https://github.com/udibo/oauth2/issues/691) [#724](https://github.com/udibo/oauth2/issues/724)
+
+## [0.123.0](https://github.com/udibo/oauth2/compare/0.122.0...0.123.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* **server:** a ResourceServer without dpop refuses a Bearer token that carries cnf.jkt; set acceptBoundTokensAsBearer to keep the old behavior.
+
+### Bug Fixes
+
+* **server:** refuse DPoP-bound tokens presented as Bearer by default ([#1075](https://github.com/udibo/oauth2/issues/1075)) ([4811c4a](https://github.com/udibo/oauth2/commit/4811c4a282f5364500d237eca9dca949d8fbe6da)), closes [#1020](https://github.com/udibo/oauth2/issues/1020)
+
+## [0.122.0](https://github.com/udibo/oauth2/compare/0.121.4...0.122.0) (2026-12-10)
+
+### Features
+
+* **bff:** match back-channel logout on the OP subject and refuse replayed logout tokens ([#1074](https://github.com/udibo/oauth2/issues/1074)) ([c83049f](https://github.com/udibo/oauth2/commit/c83049f785ee6f4577e2b5c928ab1fd8fc6d6e8c)), closes [#1018](https://github.com/udibo/oauth2/issues/1018) [#1019](https://github.com/udibo/oauth2/issues/1019)
+
+## [0.121.4](https://github.com/udibo/oauth2/compare/0.121.3...0.121.4) (2026-12-10)
+
+### Bug Fixes
+
+* **client:** an expires_in of 0 means the token has expired ([#1053](https://github.com/udibo/oauth2/issues/1053)) ([dfedb70](https://github.com/udibo/oauth2/commit/dfedb70e569788be427c2983c558356e8f4baf20))
+* **bff:** keep proxied Locations same-origin and responses private ([#1052](https://github.com/udibo/oauth2/issues/1052)) ([40b9ee2](https://github.com/udibo/oauth2/commit/40b9ee2aff1c0c5bcc6bb560b8ffcc1fcb74e180)), closes [#1025](https://github.com/udibo/oauth2/issues/1025) [#1025](https://github.com/udibo/oauth2/issues/1025)
+* **server:** never match a redirect host with an invalid punycode label ([#1057](https://github.com/udibo/oauth2/issues/1057)) ([f2e8d53](https://github.com/udibo/oauth2/commit/f2e8d535d9c046c4831257b6e37e058757143a58)), closes [#1029](https://github.com/udibo/oauth2/issues/1029) [#1029](https://github.com/udibo/oauth2/issues/1029)
+* **identity:** refuse an unknown protectionMode and out-of-range limits ([#1050](https://github.com/udibo/oauth2/issues/1050)) ([d9921ba](https://github.com/udibo/oauth2/commit/d9921ba6c64e7d845931d055028beacbeb037d97)), closes [#692](https://github.com/udibo/oauth2/issues/692)
+* **client:** refuse token responses with misshapen members ([#1047](https://github.com/udibo/oauth2/issues/1047)) ([8fa9e69](https://github.com/udibo/oauth2/commit/8fa9e691326f2999dabfffc1ff339b88f2abb9db)), closes [#1034](https://github.com/udibo/oauth2/issues/1034) [#1034](https://github.com/udibo/oauth2/issues/1034)
+* **bff:** treat a lone quote as a malformed cookie value ([#1065](https://github.com/udibo/oauth2/issues/1065)) ([8d832d0](https://github.com/udibo/oauth2/commit/8d832d0d0f751234408d85c1fd430e4546c9953c)), closes [#1030](https://github.com/udibo/oauth2/issues/1030) [#1052](https://github.com/udibo/oauth2/issues/1052) [#1030](https://github.com/udibo/oauth2/issues/1030)
+
+## [0.121.3](https://github.com/udibo/oauth2/compare/0.121.2...0.121.3) (2026-12-10)
+
+### Bug Fixes
+
+* **client:** refuse an empty expected issuer ([#1048](https://github.com/udibo/oauth2/issues/1048)) ([8e78237](https://github.com/udibo/oauth2/commit/8e782379b709b08e23de128cb28c3681cf84fbed)), closes [#692](https://github.com/udibo/oauth2/issues/692)
+
+## [0.121.2](https://github.com/udibo/oauth2/compare/0.121.1...0.121.2) (2026-12-10)
+
+### Bug Fixes
+
+* **client:** read invalid_token only from the token's own challenge ([#1045](https://github.com/udibo/oauth2/issues/1045)) ([f007e21](https://github.com/udibo/oauth2/commit/f007e21dcfa950c936d65b4f4cf4c087991545d5)), closes [#1016](https://github.com/udibo/oauth2/issues/1016) [#1016](https://github.com/udibo/oauth2/issues/1016)
+
+## [0.121.1](https://github.com/udibo/oauth2/compare/0.121.0...0.121.1) (2026-12-09)
+
+### Bug Fixes
+
+* **identity:** refuse passkey encodings two parsers could read differently ([#985](https://github.com/udibo/oauth2/issues/985)) ([fae1318](https://github.com/udibo/oauth2/commit/fae1318bc5a664d71a0634deacd91161155d5935))
+
+## [0.121.0](https://github.com/udibo/oauth2/compare/0.120.0...0.121.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** PasskeyService throws a TypeError from every start and finish call when relyingParty.origins holds an origin that is not a serialised https origin (or http on localhost) whose host is the RP ID or a subdomain of it. Rust PasskeyRelyingParty::new returns PasskeyConfigError::Origin for it. See "Passkey origins must be on the RP ID" in docs/upgrade-to-1.0.md.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZeoUuKbrCeFu13Wn2QU
+
+### Bug Fixes
+
+* **identity:** passkey ceremony vectors and one relying-party origin rule across languages ([#974](https://github.com/udibo/oauth2/issues/974)) ([c2de515](https://github.com/udibo/oauth2/commit/c2de515ae7ddd71d030ed658693fcc631acb0118))
+
+## [0.120.0](https://github.com/udibo/oauth2/compare/0.119.1...0.120.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **identity:** ExternalAuthFlow.start throws configuration for a callback URI that is plain http on a host other than localhost, 127.0.0.1 or [::1], or carries user information or a fragment. githubProvider refuses a callback iss other than https://github.com and a non-positive or non-integer user id.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZeoUuKbrCeFu13Wn2QU
+* **identity:** oauth2Provider throws a configuration error for a
+non-https endpoint or issuer (loopback http aside) and for a reserved
+authorization parameter; a callback with iss and no configured issuer
+fails with invalid_callback; raw is {} without a UserInfo endpoint. In
+Rust, OAuth2Provider reports the same configuration errors from every
+start and finish. See "The generic OAuth 2.0 connector checks its
+configuration and callbacks more strictly" in docs/upgrade-to-1.0.md.
+
+### Bug Fixes
+
+* **identity:** align the generic OAuth 2.0 connector across languages ([#964](https://github.com/udibo/oauth2/issues/964)) ([9b42430](https://github.com/udibo/oauth2/commit/9b42430ea02224bba228b9a9a4ae6392f2fe9da6)), closes [#692](https://github.com/udibo/oauth2/issues/692) [#724](https://github.com/udibo/oauth2/issues/724)
+* **identity:** fixed-host provider scenarios and one callback URI rule across languages ([#969](https://github.com/udibo/oauth2/issues/969)) ([b561650](https://github.com/udibo/oauth2/commit/b56165010a2cf3e78096e761fa85d762ef1d1fc5))
+
+## [0.119.1](https://github.com/udibo/oauth2/compare/0.119.0...0.119.1) (2026-12-09)
+
+### Bug Fixes
+
+* **url:** refuse a return_to naming the resolution host; client scenarios for fixed endpoints and device flow ([#959](https://github.com/udibo/oauth2/issues/959)) ([b221b3f](https://github.com/udibo/oauth2/commit/b221b3f81400c5475393ad99ffcfe4af8e553189))
+
+## [0.119.0](https://github.com/udibo/oauth2/compare/0.118.0...0.119.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **bff:** Rust BackchannelLogout.verifier is now Option<Arc<dyn LogoutTokenVerifier>>; BackchannelLogout::new(verifier) is unchanged and BackchannelLogout::default() verifies with the client. TypeScript is not affected.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZeoUuKbrCeFu13Wn2QU
+
+### Features
+
+* **bff:** verify back-channel logout tokens with the client's keys by default ([#954](https://github.com/udibo/oauth2/issues/954)) ([f25bcd4](https://github.com/udibo/oauth2/commit/f25bcd405aec9829dad904b0857e258c84aefb0e))
+
+## [0.118.0](https://github.com/udibo/oauth2/compare/0.117.1...0.118.0) (2026-12-09)
+
+### ⚠ BREAKING CHANGES
+
+* **client:** DirectClient with explicit authorization or device authorization endpoints needs endpoints.jwks or idTokenKeys plus expectedIssuer; HonoBff refuses a client that cannot verify ID tokens.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01YPqZeoUuKbrCeFu13Wn2QU
+
+### Bug Fixes
+
+* **client:** verify ID token signatures in DirectClient and HonoBff ([#940](https://github.com/udibo/oauth2/issues/940)) ([7b601a2](https://github.com/udibo/oauth2/commit/7b601a2fcd61564b59058c9e1c5119d7a4c47781))
+
+## [0.117.1](https://github.com/udibo/oauth2/compare/0.117.0...0.117.1) (2026-12-09)
+
+### Bug Fixes
+
+* **identity:** align external ID token, JWKS and UserInfo checks ([#934](https://github.com/udibo/oauth2/issues/934)) ([dd0b9f4](https://github.com/udibo/oauth2/commit/dd0b9f49d8d71bc9b7e429d21cb34feba64b6f92))
+
 ## [0.117.0](https://github.com/udibo/oauth2/compare/0.116.1...0.117.0) (2026-12-09)
 
 ### ⚠ BREAKING CHANGES

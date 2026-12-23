@@ -246,9 +246,22 @@ export interface ResourceServerOptions<App extends OAuth2Types> {
    * {@linkcode ResourceServerContext.origin} plus the request path, unless
    * {@linkcode ResourceServerOptions.dpopUrl} names another URI.
    * Challenges name both schemes. Without this option the `DPoP` scheme is
-   * not read, and bound tokens are accepted as bearer tokens.
+   * not read, and a bound token presented as `Bearer` is still refused
+   * unless {@linkcode ResourceServerOptions.acceptBoundTokensAsBearer} is
+   * set.
    */
   dpop?: DpopOptions;
+  /**
+   * Accepts a DPoP-bound access token (one whose token carries a
+   * `confirmation`, the `cnf.jkt` claim) presented under the `Bearer` scheme
+   * when {@linkcode ResourceServerOptions.dpop} is not set. Off by default: a
+   * bound token is meant to be used only with a proof of its key (RFC 9449
+   * §7.1), so a stolen one must not work as a plain bearer token. Turn it on
+   * only for an API that cannot check proofs yet and accepts that risk.
+   * Ignored when `dpop` is set, which always refuses a bound token presented
+   * as `Bearer`.
+   */
+  acceptBoundTokensAsBearer?: boolean;
   /**
    * The public URI a DPoP proof's `htu` must name for a request, or
    * `undefined` to skip the check. Defaults to the context's
@@ -305,6 +318,7 @@ class ResourceServerClass<App extends OAuth2Types> {
   #clockSkewSeconds = 0;
   #maxTokenBodyBytes: number;
   #dpop?: DpopOptions;
+  #acceptBoundTokensAsBearer: boolean;
   #dpopUrl: (
     request: Request,
     context: ResourceServerContext<App>,
@@ -374,6 +388,8 @@ class ResourceServerClass<App extends OAuth2Types> {
     this.throwOnError = options.throwOnError ?? false;
     this.#resolveContext = resolverOf(options);
     this.#dpop = options.dpop;
+    this.#acceptBoundTokensAsBearer =
+      options.acceptBoundTokensAsBearer === true;
     this.#dpopUrl = options.dpopUrl ?? requestDpopUrl;
     this.#clock = options.clock ?? systemClock;
   }
@@ -663,13 +679,16 @@ class ResourceServerClass<App extends OAuth2Types> {
     context: ResourceServerContext<App>,
   ): Promise<void> {
     const dpop = this.#dpop;
-    if (!dpop) return;
     if (presented.scheme === "Bearer") {
-      if (token.confirmation) {
+      if (
+        token.confirmation &&
+        (dpop !== undefined || !this.#acceptBoundTokensAsBearer)
+      ) {
         throw new InvalidTokenError("DPoP-bound token presented as bearer");
       }
       return;
     }
+    if (!dpop) return;
     if (!token.confirmation) {
       throw new InvalidTokenError("token is not DPoP-bound");
     }

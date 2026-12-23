@@ -12,9 +12,7 @@ use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use futures_util::lock::Mutex as AsyncMutex;
-use http::header::{
-    ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION, WWW_AUTHENTICATE,
-};
+use http::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderName, HeaderValue, LOCATION};
 use http::{HeaderMap, Method, Request, StatusCode};
 use indexmap::IndexMap;
 use serde_json::{Map, Value};
@@ -27,12 +25,16 @@ use super::http::{
     ReportedError, assert_field, assert_token_response, build_error, client_error,
     error_from_response, receive_json, sanitize_provider_text, send, send_guarded, send_within,
 };
-use super::id_token::{IdTokenExpectations, check_id_token_claims};
+use super::id_token::{
+    AzpPolicy, ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaimRules, check_id_token_claims,
+};
+use super::id_token_keys::{ID_TOKEN_TYPES, IdTokenKeySet, IdTokenRejected, IdTokenRejectedKind};
 use super::storage::{
     AuthRequestRecord, AuthRequestStorage, DEFAULT_AUTH_REQUEST_TTL, MemoryTokenStorage,
     RecordedMaxAge, RefreshTokenStorage, TokenBundle, TokenStorage,
 };
 use crate::basic_auth::encode_basic_auth;
+use crate::challenge::reports_challenge_error;
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::base64url_decode;
 use crate::error::{ErrorCode, OAuth2Error};
@@ -91,6 +93,11 @@ pub struct AuthorizationServerEndpoints {
     pub user_info: Option<String>,
     /// The OpenID Connect end-session endpoint, for logout.
     pub end_session: Option<String>,
+    /// The issuer's JWKS (`jwks_uri`), the keys every `id_token` this client
+    /// receives must be signed with. A client with an `authorization` or
+    /// `device_authorization` endpoint needs this or
+    /// [`DirectClientOptions::with_id_token_keys`] with fixed keys.
+    pub jwks: Option<String>,
 }
 
 impl AuthorizationServerEndpoints {
@@ -149,7 +156,14 @@ impl AuthorizationServerEndpoints {
         self
     }
 
-    fn named(&self) -> [(&'static str, Option<&String>); 7] {
+    /// Sets the JWKS URL (`jwks_uri`) ID tokens are verified against.
+    #[must_use]
+    pub fn with_jwks(mut self, url: impl Into<String>) -> Self {
+        self.jwks = Some(url.into());
+        self
+    }
+
+    fn named(&self) -> [(&'static str, Option<&String>); 8] {
         [
             ("authorization", self.authorization.as_ref()),
             ("token", self.token.as_ref()),
@@ -158,6 +172,7 @@ impl AuthorizationServerEndpoints {
             ("device_authorization", self.device_authorization.as_ref()),
             ("user_info", self.user_info.as_ref()),
             ("end_session", self.end_session.as_ref()),
+            ("jwks", self.jwks.as_ref()),
         ]
     }
 
@@ -173,6 +188,7 @@ impl AuthorizationServerEndpoints {
             ),
             (&mut self.user_info, &metadata.userinfo_endpoint),
             (&mut self.end_session, &metadata.end_session_endpoint),
+            (&mut self.jwks, &metadata.jwks_uri),
         ];
         for (endpoint, discovered) in pairs {
             if let Some(discovered) = discovered.as_ref().filter(|value| !value.is_empty()) {
@@ -191,6 +207,7 @@ enum Endpoint {
     DeviceAuthorization,
     UserInfo,
     EndSession,
+    Jwks,
 }
 
 impl Endpoint {
@@ -203,6 +220,7 @@ impl Endpoint {
             Self::DeviceAuthorization => "device authorization",
             Self::UserInfo => "userinfo",
             Self::EndSession => "end-session",
+            Self::Jwks => "JWKS",
         }
     }
 
@@ -215,6 +233,7 @@ impl Endpoint {
             Self::DeviceAuthorization => endpoints.device_authorization.clone(),
             Self::UserInfo => endpoints.user_info.clone(),
             Self::EndSession => endpoints.end_session.clone(),
+            Self::Jwks => endpoints.jwks.clone(),
         }
     }
 }
@@ -269,6 +288,10 @@ pub struct DirectClientOptions {
     auth_request_ttl: Option<Duration>,
     dpop: Option<Option<DpopKey>>,
     clock: Arc<dyn Clock>,
+    expected_issuer: Option<String>,
+    id_token_keys: Option<Arc<IdTokenKeySet>>,
+    id_token_azp: AzpPolicy,
+    id_token_clock_tolerance: Duration,
 }
 
 impl DirectClientOptions {
@@ -293,6 +316,10 @@ impl DirectClientOptions {
             auth_request_ttl: Some(DEFAULT_AUTH_REQUEST_TTL),
             dpop: None,
             clock: Arc::new(SystemClock),
+            expected_issuer: None,
+            id_token_keys: None,
+            id_token_azp: AzpPolicy::Conditional,
+            id_token_clock_tolerance: ID_TOKEN_CLOCK_TOLERANCE,
         }
     }
 
@@ -411,6 +438,43 @@ impl DirectClientOptions {
     /// Reads the time from `clock`. Defaults to [`SystemClock`].
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.clock = clock;
+        self
+    }
+
+    /// The issuer an ID token's `iss` must equal, for a client built with
+    /// [`with_endpoints`](Self::with_endpoints). A client with an
+    /// [`issuer`](Self::with_issuer) takes it from the discovery document
+    /// instead, and [`DirectClient::new`] refuses both. An empty issuer is
+    /// refused.
+    pub fn with_expected_issuer(mut self, issuer: impl Into<String>) -> Self {
+        self.expected_issuer = Some(issuer.into());
+        self
+    }
+
+    /// Verifies ID token signatures with `keys`: fixed keys from
+    /// [`IdTokenKeySet::from_jwks`], or a set that fetches the discovered or
+    /// configured `jwks_uri`, shared with other code that verifies the same
+    /// issuer's tokens so the JWKS is fetched once. The set's algorithms are
+    /// the ones accepted, narrowed to the metadata's
+    /// `id_token_signing_alg_values_supported` when it lists them. Without
+    /// it the client fetches the `jwks_uri` itself and accepts
+    /// [`DEFAULT_ID_TOKEN_ALGORITHMS`](super::DEFAULT_ID_TOKEN_ALGORITHMS).
+    pub fn with_id_token_keys(mut self, keys: Arc<IdTokenKeySet>) -> Self {
+        self.id_token_keys = Some(keys);
+        self
+    }
+
+    /// How an ID token's `azp` is checked; [`AzpPolicy::Conditional`]
+    /// unless set.
+    pub fn with_id_token_azp(mut self, azp: AzpPolicy) -> Self {
+        self.id_token_azp = azp;
+        self
+    }
+
+    /// The clock-skew allowance on an ID token's `exp`, `iat` and `nbf`;
+    /// [`ID_TOKEN_CLOCK_TOLERANCE`] unless set.
+    pub fn with_id_token_clock_tolerance(mut self, tolerance: Duration) -> Self {
+        self.id_token_clock_tolerance = tolerance;
         self
     }
 }
@@ -553,11 +617,23 @@ pub struct AuthorizationCallbackResult {
     pub return_to: Option<String>,
 }
 
+/// Who a verified back-channel `logout_token` says to sign out: the
+/// subject, the provider session, or both. [`DirectClient::verify_logout_token`]
+/// sets at least one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LogoutTokenSubject {
+    /// The `sub` claim: every session of this subject when `sid` is absent.
+    pub sub: Option<String>,
+    /// The `sid` claim: only the session with this provider session id.
+    pub sid: Option<String>,
+}
+
 /// Options for [`DirectClient::exchange_refresh_token`].
 #[derive(Clone, Debug, Default)]
 #[must_use]
 pub struct RefreshExchangeOptions {
     origin: Option<String>,
+    id_token: Option<SecretString>,
 }
 
 impl RefreshExchangeOptions {
@@ -571,6 +647,13 @@ impl RefreshExchangeOptions {
     /// the issuer at that origin is accepted as well as the issuer.
     pub fn with_origin(mut self, origin: impl Into<String>) -> Self {
         self.origin = Some(origin.into());
+        self
+    }
+
+    /// The session's current ID token: a refreshed `id_token` must keep its
+    /// `iss` and `sub` (OpenID Connect Core 1.0 §12.2).
+    pub fn with_id_token(mut self, id_token: impl Into<SecretString>) -> Self {
+        self.id_token = Some(id_token.into());
         self
     }
 }
@@ -807,8 +890,10 @@ struct RefreshOutcome {
 ///         .with_endpoints(
 ///             AuthorizationServerEndpoints::new()
 ///                 .with_authorization("https://auth.example/authorize")
-///                 .with_token("https://auth.example/token"),
+///                 .with_token("https://auth.example/token")
+///                 .with_jwks("https://auth.example/jwks"),
 ///         )
+///         .with_expected_issuer("https://auth.example")
 ///         .with_redirect_uri("http://127.0.0.1:8400/callback")
 ///         .with_auth_request_storage(Arc::new(MemoryAuthRequestStorage::new())),
 /// )
@@ -840,6 +925,11 @@ pub struct DirectClient {
     refresh_lock: AsyncMutex<()>,
     discovery_lock: AsyncMutex<()>,
     state: Mutex<State>,
+    expected_issuer: Option<String>,
+    id_token_keys: Arc<IdTokenKeySet>,
+    has_id_token_key_source: bool,
+    id_token_azp: AzpPolicy,
+    id_token_clock_tolerance: Duration,
 }
 
 impl DirectClient {
@@ -887,6 +977,19 @@ impl DirectClient {
                  names every endpoint, from the issuer."
             )));
         }
+        assert_id_token_settings(&options)?;
+        let has_id_token_key_source = options.issuer.is_some()
+            || options.id_token_keys.is_some()
+            || options
+                .endpoints
+                .as_ref()
+                .is_some_and(|endpoints| endpoints.jwks.is_some());
+        let id_token_keys = options.id_token_keys.unwrap_or_else(|| {
+            Arc::new(
+                IdTokenKeySet::new(Arc::clone(&options.http))
+                    .with_clock(Arc::clone(&options.clock)),
+            )
+        });
         let endpoints = options.endpoints.unwrap_or_default();
         for (name, value) in endpoints.named() {
             if let Some(value) = value
@@ -930,7 +1033,211 @@ impl DirectClient {
                 dpop_key,
                 ..State::default()
             }),
+            expected_issuer: options.expected_issuer,
+            id_token_keys,
+            has_id_token_key_source,
+            id_token_azp: options.id_token_azp,
+            id_token_clock_tolerance: options.id_token_clock_tolerance,
         })
+    }
+
+    /// Whether this client can verify the ID tokens it receives: it has an
+    /// issuer (whose discovery names the `jwks_uri`), a configured
+    /// [`AuthorizationServerEndpoints::jwks`], or
+    /// [`DirectClientOptions::with_id_token_keys`]. A client that cannot
+    /// refuses every token response carrying an `id_token`.
+    pub fn verifies_id_tokens(&self) -> bool {
+        self.has_id_token_key_source
+    }
+
+    /// Verifies an OpenID Connect ID token from this client's authorization
+    /// server and returns its claims: the signature against the server's
+    /// keys, with an algorithm this client accepts and the metadata lists,
+    /// then OpenID Connect Core 1.0 §3.1.3.7's `iss`, `aud`, `azp`, `exp`,
+    /// `iat` and `nbf`. The `nonce` is not checked. Every token response is
+    /// already held to this; call it for an ID token from any other source.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// # async fn run(client: &udibo_oauth2::client::DirectClient, id_token: &str) {
+    /// let claims = client.verify_id_token(id_token).await.unwrap();
+    /// println!("signed in as {:?}", claims.get("sub"));
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// `server_error` when the token does not verify, the client has no key
+    /// source, or the keys cannot be fetched. The reason is the error's
+    /// source, an [`IdTokenRejected`]; nothing from the token or the key
+    /// response is in the error's description.
+    pub async fn verify_id_token(&self, id_token: &str) -> Result<UserInfoClaims, OAuth2Error> {
+        self.verify_id_token_with(&Value::String(id_token.to_owned()), None, None)
+            .await
+    }
+
+    async fn verify_id_token_with(
+        &self,
+        id_token: &Value,
+        origin: Option<&str>,
+        original: Option<&str>,
+    ) -> Result<Map<String, Value>, OAuth2Error> {
+        let Some(id_token) = id_token.as_str() else {
+            return Err(id_token_refused(IdTokenRejected::new(
+                "the id_token is not a string",
+            )));
+        };
+        let (claims, issuer) = self
+            .verified_claims(id_token, ID_TOKEN_TYPES, id_token_refused)
+            .await?;
+        let moved = origin.and_then(|origin| issuer_at_origin(&issuer, origin));
+        let issuers: Vec<String> = std::iter::once(issuer).chain(moved).collect();
+        let original_claims = original.map(|original| decode_payload(original).unwrap_or_default());
+        let mut rules = IdTokenClaimRules::new(&issuers, &self.client_id, self.clock.now())
+            .with_azp(self.id_token_azp)
+            .with_leeway(self.id_token_clock_tolerance);
+        if let Some(original) = &original_claims {
+            rules = rules.with_original(original);
+        }
+        check_id_token_claims(&claims, &rules).map_err(id_token_refused)?;
+        Ok(claims)
+    }
+
+    /// Verifies an OpenID Connect Back-Channel Logout `logout_token` with the
+    /// same keys and algorithms this client verifies ID tokens with: its
+    /// signature (a `typ` of `JWT` or `logout+jwt` when present), then `iss`,
+    /// `aud`, `iat`, `exp` and `nbf` with [`ID_TOKEN_CLOCK_TOLERANCE`], the
+    /// back-channel logout `events` member, a `jti`, no `nonce`, and a `sub`
+    /// or `sid` (Back-Channel Logout 1.0 §2.6). It does not detect replay:
+    /// record each `jti` after it verifies when a repeat must be refused.
+    ///
+    /// # Example
+    ///
+    /// ```no_run
+    /// # async fn run(client: &udibo_oauth2::client::DirectClient, logout_token: &str) {
+    /// let subject = client.verify_logout_token(logout_token).await.unwrap();
+    /// println!("sign out {:?} {:?}", subject.sub, subject.sid);
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// `server_error` when the token does not verify or a rule fails, the
+    /// client has no key source, or the keys cannot be fetched. The reason
+    /// is the error's source, an [`IdTokenRejected`]; nothing from the token
+    /// is in the error's description.
+    pub async fn verify_logout_token(
+        &self,
+        logout_token: &str,
+    ) -> Result<LogoutTokenSubject, OAuth2Error> {
+        let (claims, issuer) = self
+            .verified_claims(logout_token, LOGOUT_TOKEN_TYPES, logout_token_refused)
+            .await?;
+        let rules = IdTokenClaimRules::new(
+            std::slice::from_ref(&issuer),
+            &self.client_id,
+            self.clock.now(),
+        )
+        .with_azp(AzpPolicy::Ignore)
+        .with_leeway(ID_TOKEN_CLOCK_TOLERANCE);
+        check_id_token_claims(&claims, &rules).map_err(logout_token_refused)?;
+        let refuse = |reason: &str| logout_token_refused(IdTokenRejected::new(reason));
+        let event = claims
+            .get("events")
+            .and_then(Value::as_object)
+            .and_then(|events| events.get(BACKCHANNEL_LOGOUT_EVENT));
+        match event {
+            None => return Err(refuse("the events claim has no back-channel logout member")),
+            Some(Value::Object(_)) => {}
+            Some(_) => return Err(refuse("the back-channel logout event is not an object")),
+        }
+        if claims.contains_key("nonce") {
+            return Err(refuse("a logout_token carries no nonce"));
+        }
+        if !claims
+            .get("jti")
+            .and_then(Value::as_str)
+            .is_some_and(|jti| !jti.is_empty())
+        {
+            return Err(refuse("the logout_token has no jti"));
+        }
+        let text = |name: &str| -> Result<Option<String>, OAuth2Error> {
+            match claims.get(name) {
+                None => Ok(None),
+                Some(Value::String(value)) if !value.is_empty() => Ok(Some(value.clone())),
+                Some(_) => Err(refuse(&format!(
+                    "the {name} claim is not a non-empty string"
+                ))),
+            }
+        };
+        let subject = LogoutTokenSubject {
+            sub: text("sub")?,
+            sid: text("sid")?,
+        };
+        if subject.sub.is_none() && subject.sid.is_none() {
+            return Err(refuse("the logout_token names neither sub nor sid"));
+        }
+        Ok(subject)
+    }
+
+    async fn verified_claims(
+        &self,
+        token: &str,
+        types: &[&str],
+        refused: fn(IdTokenRejected) -> OAuth2Error,
+    ) -> Result<(Map<String, Value>, String), OAuth2Error> {
+        if !self.has_id_token_key_source {
+            return Err(refused(IdTokenRejected::with_kind(
+                IdTokenRejectedKind::NoKeySource,
+                "this client has no key source for ID tokens; set endpoints.jwks or \
+                 id_token_keys",
+            )));
+        }
+        let _ = self.endpoint(Endpoint::Token).await;
+        let metadata = self.lock().metadata.clone();
+        let offered = metadata
+            .as_ref()
+            .and_then(|metadata| metadata.id_token_signing_alg_values_supported.as_ref());
+        let allowed = |alg: &str| {
+            self.id_token_keys
+                .algorithms()
+                .iter()
+                .any(|accepted| accepted == alg)
+                && offered.is_none_or(|offered| offered.iter().any(|listed| listed == alg))
+        };
+        if !jws_header_alg(token).is_some_and(|alg| allowed(&alg)) {
+            return Err(refused(IdTokenRejected::new(
+                "the token's alg is not allowed",
+            )));
+        }
+        let jwks_uri = if self.id_token_keys.is_fixed() {
+            None
+        } else {
+            let Some(uri) = self.endpoint(Endpoint::Jwks).await? else {
+                return Err(refused(IdTokenRejected::with_kind(
+                    IdTokenRejectedKind::NoKeySource,
+                    "the authorization server publishes no jwks_uri",
+                )));
+            };
+            Some(uri)
+        };
+        let (claims, _) = self
+            .id_token_keys
+            .verify_typed(jwks_uri.as_deref(), token, types)
+            .await
+            .map_err(refused)?;
+        let Some(issuer) = metadata
+            .as_ref()
+            .map(|metadata| metadata.issuer.clone())
+            .or_else(|| self.issuer.clone())
+            .or_else(|| self.expected_issuer.clone())
+        else {
+            return Err(refused(IdTokenRejected::new(
+                "no issuer is known to check the token against",
+            )));
+        };
+        Ok((claims, issuer))
     }
 
     /// Calls `listener` with every [`ClientEvent`] this client emits, while
@@ -1428,9 +1735,10 @@ impl DirectClient {
     ///   auth-request TTL.
     /// - `temporarily_unavailable` when the token endpoint cannot be reached.
     /// - The error the token endpoint returned.
-    /// - `server_error` when the response carries an `id_token` that is not
-    ///   a JWT, or whose `iss` (the issuer, or the issuer at the options'
-    ///   origin), `aud` or `exp` fails OpenID Connect Core 1.0 §3.1.3.7.
+    /// - `server_error` when the response carries an `id_token` that does
+    ///   not pass [`verify_id_token`](Self::verify_id_token) (its `iss` may
+    ///   also be the issuer at the options' origin), or, after a refresh,
+    ///   does not keep the options' ID token's `iss` and `sub`.
     pub async fn exchange_authorization_code(
         &self,
         code: &str,
@@ -1471,7 +1779,9 @@ impl DirectClient {
         if let Some(redirect_uri) = redirect_uri.filter(|value| !value.is_empty()) {
             body.push(("redirect_uri", redirect_uri));
         }
-        let raw = self.post_token(body, options.origin.as_deref()).await?;
+        let raw = self
+            .post_token(body, options.origin.as_deref(), None)
+            .await?;
         Ok(ExchangeResult {
             tokens: response_to_bundle(&raw, self.clock.now()),
             refresh_token: string_field(&raw, "refresh_token").map(SecretString::from),
@@ -1491,9 +1801,10 @@ impl DirectClient {
     ///
     /// - `temporarily_unavailable` when the token endpoint cannot be reached.
     /// - The error the token endpoint returned.
-    /// - `server_error` when the response carries an `id_token` that is not
-    ///   a JWT, or whose `iss` (the issuer, or the issuer at the options'
-    ///   origin), `aud` or `exp` fails OpenID Connect Core 1.0 §3.1.3.7.
+    /// - `server_error` when the response carries an `id_token` that does
+    ///   not pass [`verify_id_token`](Self::verify_id_token) (its `iss` may
+    ///   also be the issuer at the options' origin), or, after a refresh,
+    ///   does not keep the options' ID token's `iss` and `sub`.
     pub async fn exchange_refresh_token(
         &self,
         refresh_token: &str,
@@ -1506,6 +1817,7 @@ impl DirectClient {
                     ("refresh_token", refresh_token.to_owned()),
                 ],
                 options.origin.as_deref(),
+                options.id_token.as_ref().map(SecretString::expose_secret),
             )
             .await?;
         Ok(ExchangeResult {
@@ -1546,7 +1858,7 @@ impl DirectClient {
             body.push(("scope", scope.to_owned()));
         }
         let version = self.session_version.fetch_add(1, Ordering::SeqCst) + 1;
-        let raw = self.post_token(body, None).await?;
+        let raw = self.post_token(body, None, None).await?;
         let tokens = self.save_tokens(&raw, version, false).await?;
         self.events.emit(&ClientEvent::Authenticated {
             tokens: tokens.clone(),
@@ -1599,14 +1911,15 @@ impl DirectClient {
     }
 
     async fn do_refresh(&self, report_transient: bool) -> Result<SecretString, OAuth2Error> {
-        let (version, refresh_token, revives_empty_bundle) = {
+        let (version, refresh_token, revives_empty_bundle, original_id_token) = {
             let _writing = self.session_writes.lock().await;
             let version = self.session_version.load(Ordering::SeqCst);
             let refresh_token = self.read_refresh_token(report_transient).await?;
             let bundle = self.token_storage.get().await.ok();
             let revives = matches!(&bundle, Some(None))
                 || matches!(&bundle, Some(Some(tokens)) if tokens.access_token.is_empty());
-            (version, refresh_token, revives)
+            let original = bundle.flatten().and_then(|tokens| tokens.id_token);
+            (version, refresh_token, revives, original)
         };
         let session_changed =
             || client_error(ErrorCode::InvalidGrant, "session changed during refresh");
@@ -1629,6 +1942,7 @@ impl DirectClient {
                             ("refresh_token", presented.expose_secret().to_owned()),
                         ],
                         None,
+                        original_id_token.as_ref().map(SecretString::expose_secret),
                     )
                     .await?;
                 self.save_tokens(&raw, version, true).await
@@ -1778,6 +2092,7 @@ impl DirectClient {
                         ("client_id", self.client_id.clone()),
                     ],
                     None,
+                    None,
                 )
                 .await;
             match attempt {
@@ -1917,16 +2232,14 @@ impl DirectClient {
         }
     }
 
-    /// Decodes an OpenID Connect ID token's payload.
+    /// Decodes an OpenID Connect ID token's payload. **Does not verify**
+    /// anything: not the signature, `iss`, `aud`, `exp` or `nonce`.
     ///
-    /// **It verifies nothing**: not the signature, `iss`, `aud`, `exp` or
-    /// `nonce`. Use it only on an ID token this client received from its own
-    /// token endpoint, as [`get_user`](Self::get_user) does: every token
-    /// response is refused unless its `id_token`'s `iss` is the issuer, its
-    /// `aud` includes this client and it has not expired. The signature is
-    /// not checked there either, since the token came straight from the
-    /// token endpoint (OpenID Connect Core 1.0 §3.1.3.7 step 6). Verify any
-    /// other ID token against the server's JWKS.
+    /// Use it only on an ID token this client already holds, as
+    /// [`get_user`](Self::get_user) does: every token response is refused
+    /// unless its `id_token` passes [`verify_id_token`](Self::verify_id_token).
+    /// For an ID token from any other source, call
+    /// [`verify_id_token`](Self::verify_id_token) instead.
     ///
     /// # Errors
     ///
@@ -1962,10 +2275,14 @@ impl DirectClient {
         limits: HttpLimits,
     ) -> Result<http::Response<Bytes>, OAuth2Error> {
         let stored = self.token_storage.get().await?;
+        let scheme = match stored.as_ref().map(|tokens| &tokens.token_type) {
+            Some(TokenType::DPoP) => "DPoP",
+            _ => "Bearer",
+        };
         let retry = copy_request(&request)?;
         let first = self.send_with_token(request, stored, limits).await?;
         if first.status() != StatusCode::UNAUTHORIZED
-            || !challenge_names_error(first.headers(), "invalid_token")
+            || !reports_challenge_error(first.headers(), scheme, "invalid_token")
         {
             return Ok(first);
         }
@@ -2393,6 +2710,7 @@ impl DirectClient {
         &self,
         mut body: Vec<(&'static str, String)>,
         origin: Option<&str>,
+        original: Option<&str>,
     ) -> Result<Map<String, Value>, OAuth2Error> {
         const WHAT: &str = "token endpoint";
         let endpoint = self.require_endpoint(Endpoint::Token).await?;
@@ -2425,34 +2743,13 @@ impl DirectClient {
                 Ok(response) => {
                     assert_token_response(&response, WHAT)?;
                     if let Some(id_token) = response.get("id_token") {
-                        let issuers = self.id_token_issuers(origin);
-                        check_id_token_claims(
-                            id_token,
-                            &IdTokenExpectations {
-                                issuers: &issuers,
-                                client_id: &self.client_id,
-                                now: self.clock.now(),
-                            },
-                        )?;
+                        self.verify_id_token_with(id_token, origin, original)
+                            .await?;
                     }
                     return Ok(response);
                 }
             }
         }
-    }
-
-    fn id_token_issuers(&self, origin: Option<&str>) -> Vec<String> {
-        let issuer = self
-            .lock()
-            .metadata
-            .as_ref()
-            .map(|metadata| metadata.issuer.clone())
-            .or_else(|| self.issuer.clone());
-        let Some(issuer) = issuer else {
-            return Vec::new();
-        };
-        let moved = origin.and_then(|origin| issuer_at_origin(&issuer, origin));
-        std::iter::once(issuer).chain(moved).collect()
     }
 
     async fn save_tokens(
@@ -2594,21 +2891,10 @@ fn token_form(token: &str, token_type_hint: Option<&str>) -> Vec<(&'static str, 
     body
 }
 
-fn challenge_names_error(headers: &HeaderMap, code: &str) -> bool {
-    let wanted = format!("error=\"{code}\"");
-    headers.get_all(WWW_AUTHENTICATE).iter().any(|value| {
-        let compact: String = String::from_utf8_lossy(value.as_bytes())
-            .chars()
-            .filter(|character| !character.is_whitespace())
-            .collect();
-        compact.to_ascii_lowercase().contains(&wanted)
-    })
-}
-
 fn asks_for_dpop_nonce(response: &http::Response<Bytes>) -> bool {
     response.status() == StatusCode::UNAUTHORIZED
         && response.headers().contains_key(DPOP_NONCE)
-        && challenge_names_error(response.headers(), "use_dpop_nonce")
+        && reports_challenge_error(response.headers(), "DPoP", "use_dpop_nonce")
 }
 
 fn copy_request(request: &Request<Bytes>) -> Result<Request<Bytes>, OAuth2Error> {
@@ -2628,6 +2914,111 @@ fn rounded_seconds_until(now: SystemTime, expires_at: SystemTime) -> i64 {
         Err(behind) => -i128::try_from(behind.duration().as_millis()).unwrap_or(i128::MAX),
     };
     i64::try_from(millis.saturating_add(500).div_euclid(1000)).unwrap_or(i64::MAX)
+}
+
+/// The one description every ID token refusal carries; the reason is its
+/// source.
+const LOGOUT_TOKEN_REFUSED: &str =
+    "the logout_token did not verify (OpenID Connect Back-Channel Logout 1.0 §2.6)";
+const ID_TOKEN_REFUSED: &str = "the authorization server returned an id_token that did not verify (OpenID Connect Core 1.0 \
+     §3.1.3.7)";
+
+fn id_token_refused(rejected: IdTokenRejected) -> OAuth2Error {
+    client_error(ErrorCode::Server, ID_TOKEN_REFUSED).with_source(rejected)
+}
+
+fn logout_token_refused(rejected: IdTokenRejected) -> OAuth2Error {
+    client_error(ErrorCode::Server, LOGOUT_TOKEN_REFUSED).with_source(rejected)
+}
+
+const LOGOUT_TOKEN_TYPES: &[&str] = &[
+    "JWT",
+    "application/jwt",
+    "logout+jwt",
+    "application/logout+jwt",
+];
+const BACKCHANNEL_LOGOUT_EVENT: &str = "http://schemas.openid.net/event/backchannel-logout";
+
+fn jws_header_alg(token: &str) -> Option<String> {
+    let header = token.split('.').next()?;
+    let bytes = base64url_decode(header).ok()?;
+    match serde_json::from_slice::<Value>(&bytes).ok()? {
+        Value::Object(mut header) => match header.remove("alg") {
+            Some(Value::String(alg)) => Some(alg),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn decode_payload(token: &str) -> Option<Map<String, Value>> {
+    let payload = token.split('.').nth(1)?;
+    let bytes = base64url_decode(payload).ok()?;
+    match serde_json::from_slice::<Value>(&bytes).ok()? {
+        Value::Object(claims) => Some(claims),
+        _ => None,
+    }
+}
+
+fn assert_id_token_settings(options: &DirectClientOptions) -> Result<(), OAuth2Error> {
+    let jwks = options
+        .endpoints
+        .as_ref()
+        .and_then(|endpoints| endpoints.jwks.as_ref());
+    if options.issuer.is_some() && options.expected_issuer.is_some() {
+        return Err(misconfigured(
+            "pass expected_issuer only with endpoints; with an issuer the discovery document \
+             names it"
+                .to_owned(),
+        ));
+    }
+    if jwks.is_some()
+        && options
+            .id_token_keys
+            .as_ref()
+            .is_some_and(|keys| keys.is_fixed())
+    {
+        return Err(misconfigured(
+            "pass either endpoints.jwks or fixed id_token_keys, not both".to_owned(),
+        ));
+    }
+    if options.expected_issuer.as_deref() == Some("") {
+        // An empty expected issuer would accept a signed token whose `iss` is "".
+        return Err(misconfigured(
+            "expected_issuer must be a non-empty issuer identifier".to_owned(),
+        ));
+    }
+    if options.issuer.is_none()
+        && options.expected_issuer.is_none()
+        && (options.id_token_keys.is_some() || jwks.is_some())
+    {
+        return Err(misconfigured(
+            "an ID token key source without an issuer needs expected_issuer, the issuer an ID \
+             token's iss must equal"
+                .to_owned(),
+        ));
+    }
+    if let Some(endpoints) = &options.endpoints
+        && (endpoints.authorization.is_some() || endpoints.device_authorization.is_some())
+        && jwks.is_none()
+        && options.id_token_keys.is_none()
+    {
+        return Err(misconfigured(
+            "a client with an authorization or device_authorization endpoint receives ID tokens, \
+             which must be verified: set endpoints.jwks (the issuer's jwks_uri) or id_token_keys"
+                .to_owned(),
+        ));
+    }
+    if let Some(keys) = &options.id_token_keys
+        && !keys.is_fixed()
+        && jwks.is_none()
+        && options.issuer.is_none()
+    {
+        return Err(misconfigured(
+            "id_token_keys that fetch need a jwks_uri: set endpoints.jwks or an issuer".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 fn misconfigured(description: String) -> OAuth2Error {
@@ -2859,22 +3250,6 @@ fn string_field(object: &Map<String, Value>, name: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn expires_in_seconds(value: &Value) -> Option<f64> {
-    match value {
-        Value::String(text) => {
-            let (whole, fraction) = text.split_once('.').unwrap_or((text, "0"));
-            let digits =
-                |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-            if digits(whole) && digits(fraction) {
-                text.parse().ok()
-            } else {
-                None
-            }
-        }
-        _ => value.as_f64(),
-    }
-}
-
 fn response_to_bundle(response: &Map<String, Value>, now: SystemTime) -> TokenBundle {
     let mut bundle = TokenBundle::new(string_field(response, "access_token").unwrap_or_default());
     bundle.token_type = match response.get("token_type").and_then(Value::as_str) {
@@ -2883,10 +3258,8 @@ fn response_to_bundle(response: &Map<String, Value>, now: SystemTime) -> TokenBu
     };
     bundle.access_token_expires_at = response
         .get("expires_in")
-        .and_then(expires_in_seconds)
-        .filter(|seconds| seconds.is_finite() && *seconds > 0.0)
-        .and_then(|seconds| Duration::try_from_secs_f64(seconds).ok())
-        .and_then(|lifetime| now.checked_add(lifetime));
+        .and_then(Value::as_u64)
+        .and_then(|seconds| now.checked_add(Duration::from_secs(seconds)));
     bundle.scope = string_field(response, "scope");
     bundle.id_token = string_field(response, "id_token").map(SecretString::from);
     bundle

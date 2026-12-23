@@ -1,0 +1,18 @@
+# Changes
+
+## 0.2.0
+
+- feat(identity): accept related passkey origins and *.localhost callbacks (#1547)
+- fix(identity): spend the same PBKDF2 work on legacy and current password checks (#1540)
+- feat(identity): expose subject-bound sign-in codes in Go, Rust and C# (#1546)
+- fix(identity): hold invalid sign-in code checks to the failed sign-in floor (#1539)
+- fix(identity): record an attempt when no sign-in code is active (#1541)
+- fix(identity): bind sign-in codes to the account they were issued for (#1542)
+- docs(csharp): link NuGet to tested guides (#1514)
+- docs(csharp): test issuer routes and PKCE (#1493)
+
+## 0.1.0
+
+Initial .NET 10 packages for resource servers, clients, browser sessions,
+authorization servers and identity. Includes ASP.NET Core integration, a
+framework-neutral test kit and the udibo-oauth2 development tool.

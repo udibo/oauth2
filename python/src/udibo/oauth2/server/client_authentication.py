@@ -38,6 +38,7 @@ class PresentedClientCredentials(ClientCredentials):
     """The credentials a request presented and the method it presented them with."""
 
     method: ClientAuthenticationMethod
+    """The method the credentials arrived by."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, eq=False)
@@ -45,7 +46,9 @@ class AuthenticatedClient(Generic[ClientT]):
     """A client the server authenticated and the method it actually checked."""
 
     client: ClientT
+    """The authenticated client."""
     method: ClientAuthenticationMethod
+    """The check that authenticated it."""
 
 
 def _presented_secret(value: str) -> Secret:

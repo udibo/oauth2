@@ -1,0 +1,67 @@
+module Udibo::OAuth2::Identity
+  class PasswordCredential
+    attr_reader salt: String
+    attr_reader digest: Udibo::OAuth2::Secret
+    attr_reader iterations: Integer?
+    def initialize: (salt: String, digest: Udibo::OAuth2::Secret, ?iterations: Integer?) -> void
+    def ==: (untyped) -> bool
+  end
+  class PasswordHasher
+    EQUALIZATION_SALT: String
+    @iterations: Integer
+    def initialize: (?iterations: Integer) -> void
+    def derive: (Udibo::OAuth2::Secret, salt: String, ?iterations: Integer) -> Udibo::OAuth2::Secret
+    def create: (Udibo::OAuth2::Secret) -> PasswordCredential
+    def verify?: (Udibo::OAuth2::Secret, PasswordCredential) -> bool
+    def needs_rehash?: (PasswordCredential) -> bool
+    private
+    def spend_remaining_work: (Udibo::OAuth2::Secret, Integer) -> void
+  end
+  class PasswordNotChecked < StandardError
+  end
+  interface _LegacyVerifier
+    def recognizes?: (secret) -> bool
+    def matches?: (secret, secret) -> bool
+  end
+  class LegacyVerifier
+    BCRYPT: Regexp
+    def self.find: (Hash[String, _LegacyVerifier], secret) -> [String, _LegacyVerifier]?
+    def recognizes?: (secret) -> bool
+    @format: Symbol
+    @slots: SizedQueue[bool]
+    def initialize: (Symbol, ?max_concurrent: Integer) -> void
+    def self.parse_phc: (String) -> Hash[String, untyped]?
+    def self.decode: (String) -> String
+    def matches?: (Udibo::OAuth2::Secret, Udibo::OAuth2::Secret) -> bool
+    private
+    def bcrypt?: (String, String) -> bool
+    def record: (String) -> Hash[String, untyped]
+    def argon: (String, String) -> bool
+    def scrypt: (String, String) -> bool
+    def pbkdf2: (String, String) -> bool
+    def pbkdf2_parameters: (String) -> [String, Integer, String, String]
+    def parse_pbkdf2: (String) -> [String, Integer, String, String]
+  end
+  class Totp
+    ALPHABET: String
+    @algorithm: String
+    @digits: Integer
+    @period: Integer
+    def initialize: (?algorithm: String, ?digits: Integer, ?period_seconds: Integer) -> void
+    def self.encode: (Udibo::OAuth2::Secret) -> Udibo::OAuth2::Secret
+    def self.decode: (Udibo::OAuth2::Secret) -> Udibo::OAuth2::Secret
+    def self.generate: () -> Udibo::OAuth2::Secret
+    def provision: (Udibo::OAuth2::Secret, issuer: String, account_name: String) -> Udibo::OAuth2::Secret
+    def code: (Udibo::OAuth2::Secret, at: Time) -> Udibo::OAuth2::Secret
+    def verify: (Udibo::OAuth2::Secret, Udibo::OAuth2::Secret, at: Time, ?windows: Integer) -> Integer?
+    private
+    def hotp: (Udibo::OAuth2::Secret, Integer) -> Udibo::OAuth2::Secret
+  end
+  module RecoveryCodes
+    ALPHABET: String
+    def self.generate: (?count: Integer) -> Array[Udibo::OAuth2::Secret]
+    def self.normalize: (Udibo::OAuth2::Secret) -> Udibo::OAuth2::Secret
+    def self.digest: (Udibo::OAuth2::Secret) -> Udibo::OAuth2::Secret
+    def self.verify: (Udibo::OAuth2::Secret, Array[Udibo::OAuth2::Secret]) -> Integer?
+  end
+end

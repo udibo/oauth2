@@ -5,16 +5,29 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, resolve, sameAnswerProblems, secretProblems, shapeProblems, withDefaults, type OpsFile, type SameAnswer } from "./identity.ts";
+import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, pendingOps, resolve, scenarioOps, sameAnswerProblems, secretProblems, shapeProblems, withDefaults, type IdentityScenario, type OpsFile, type SameAnswer } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
 const REPO = join(SUITE_ROOT, "..");
 const HARNESS_SOURCES: Record<string, string[]> = {
   typescript: ["typescript/conformance/identity-harness.ts"],
-  rust: ["rust/crates/udibo-oauth2-conformance/src/identity.rs"],
-  go: ["go/internal/identityharness/harness.go", "go/internal/identityharness/ops.go", "go/internal/identityharness/stores.go"],
+  rust: ["rust/crates/udibo-oauth2-conformance/src/identity.rs", "rust/crates/udibo-oauth2-conformance/src/identity/external.rs", "rust/crates/udibo-oauth2-conformance/src/identity/passkeys.rs"],
+  go: ["go/internal/identityharness/harness.go", "go/internal/identityharness/ops.go", "go/internal/identityharness/stores.go", "go/internal/identityharness/external.go", "go/internal/identityharness/passkeys.go"],
   python: ["python/conformance/identity_harness.py"],
+  csharp: [
+    "csharp/conformance/IdentityControl.Codes.cs",
+    "csharp/conformance/IdentityControl.Contracts.cs",
+    "csharp/conformance/IdentityControl.External.cs",
+    "csharp/conformance/IdentityControl.Mail.cs",
+    "csharp/conformance/IdentityControl.Mfa.cs",
+    "csharp/conformance/IdentityControl.Passkeys.cs",
+    "csharp/conformance/IdentityControl.Users.cs",
+    "csharp/conformance/IdentityControl.cs",
+  ],
+  ruby: ["ruby/conformance/identity.rb"],
+  php: ["php/conformance/IdentityHarness.php", "php/conformance/ExternalFixture.php"],
+  java: ["java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarness.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessOps.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessExternal.java", "java/conformance/src/main/java/com/udibo/oauth2/conformance/IdentityHarnessPasskeys.java"],
 };
 
 describe("the runner's TOTP", () => {
@@ -66,25 +79,95 @@ describe("the identity scenarios", () => {
     );
     expect(Object.keys(ops.ops).filter((op) => !used.has(op))).toEqual([]);
   });
+
+  it("include every scenario identity-migration.md names for a deleted test", () => {
+    const ids = new Set(files.flatMap((file) => file.scenarios.map((scenario) => scenario.id)));
+    const named = [...readFileSync(join(SUITE_ROOT, "identity-migration.md"), "utf8").matchAll(/`(identity\.[a-z0-9.-]+)`/g)].map((match) => match[1]!);
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter((id) => !ids.has(id))).toEqual([]);
+  });
 });
 
 // Exports read as properties rather than called; a getter cannot be told from a Map's own field by text.
-const GETTERS = new Set(["size"]);
+const GETTERS = new Set(["size", "Count"]);
 
 describe("each harness calls the exports identity-ops.yaml lists", () => {
   const ops = loadOps();
   for (const [language, paths] of Object.entries(HARNESS_SOURCES)) {
     it(language, () => {
       const source = paths.map((path) => readFileSync(join(REPO, path), "utf8")).join("\n");
-      const missing = Object.entries(ops.ops).flatMap(([op, spec]) =>
+      const access = language === "php" ? "(?:->|::)" : "(?:\\.|::)";
+      const missing = Object.entries(ops.ops)
+        .filter(([, spec]) => spec.pending?.[language] === undefined)
+        .flatMap(([op, spec]) =>
         (spec.exports[language] ?? [`(no ${language} export)`])
           .map((name) => name.split(/[.:]+/).at(-1)!)
-          .filter((member) => !new RegExp(`(?:\\.|::)${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
+          .filter((member) => !new RegExp(`${access}${member}(?:\\(|${GETTERS.has(member) ? "\\b" : "$^"})`).test(source))
           .map((member) => `${op}: ${member}`),
       );
       expect(missing).toEqual([]);
     });
   }
+});
+
+describe("ops pending in a language", () => {
+  const ops = loadOps();
+  it("name a harness language, give a reason and list no export there", () => {
+    const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
+      Object.entries(spec.pending ?? {}).flatMap(([language, reason]) => [
+        ...(language in HARNESS_SOURCES ? [] : [`${op}: unknown language ${language}`]),
+        ...(typeof reason === "string" && reason.trim() !== "" ? [] : [`${op}: ${language} needs a reason`]),
+        ...(spec.exports[language] === undefined ? [] : [`${op}: ${language} is pending but lists exports`]),
+      ]),
+    );
+    expect(problems).toEqual([]);
+  });
+  it("are never in a complete language", () => {
+    const complete = new Set(ops.complete_languages ?? []);
+    expect([...complete].sort()).toEqual(["csharp", "go", "java", "php", "python", "ruby", "rust", "typescript"]);
+    const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
+      Object.keys(spec.pending ?? {})
+        .filter((language) => complete.has(language))
+        .map((language) => `${op}: ${language} is complete`),
+    );
+    expect(problems).toEqual([]);
+  });
+  it("match pending_ceiling exactly, ops and skipped scenarios", () => {
+    const scenarios = loadIdentityScenarioFiles().flatMap((file) => file.scenarios);
+    const counts = Object.fromEntries(
+      Object.keys(HARNESS_SOURCES)
+        .map((language) => {
+          const pending = pendingOps(ops, language);
+          const skipped = scenarios.filter((scenario) => [...scenarioOps(scenario)].some((op) => pending.has(op)));
+          return [language, { ops: pending.size, scenarios: skipped.length }] as const;
+        })
+        .filter(([, count]) => count.ops > 0),
+    );
+    expect(counts).toEqual(ops.pending_ceiling ?? {});
+  });
+  it("are not claimed as available in the language's export map", () => {
+    const problems = Object.entries(ops.ops).flatMap(([op, spec]) =>
+      Object.keys(spec.pending ?? {}).flatMap((language) => {
+        const map = readFileSync(join(REPO, language, "EXPORTS.md"), "utf8");
+        return (spec.exports.typescript ?? [])
+          .map((name) => name.split(".")[0]!)
+          .filter((name) => new RegExp(`^\\| \`${name}\` \\|.*\\| Available \\|$`, "m").test(map))
+          .map((name) => `${op}: ${language}/EXPORTS.md marks ${name} Available`);
+      }),
+    );
+    expect(problems).toEqual([]);
+  });
+  it("are found in nested and before steps", () => {
+    const scenario = {
+      id: "x",
+      title: "x",
+      steps: [{ call: "a" }, [{ call: "b", faults: { p: { before: [{ call: "c" }] } } }], { parallel: [{ call: "d" }] }],
+    } as unknown as IdentityScenario;
+    expect([...scenarioOps(scenario)].sort()).toEqual(["a", "b", "c", "d"]);
+    expect(pendingOps({ ...ops, ops: { a: { ...ops.ops["rate.reset"]!, pending: { python: "later" } } } }, "python")).toEqual(
+      new Map([["a", "later"]]),
+    );
+  });
 });
 
 describe("resolve", () => {
@@ -114,6 +197,16 @@ describe("shapeProblems on errors and before answers", () => {
     expect(shapeProblems("sign_in", { error: { code: "rate_limited", status: 429, message: "x" } as never }, ops)).toHaveLength(1);
     expect(shapeProblems("sign_in", { error: { code: "unexpected", status: 500 } }, ops)).toHaveLength(1);
     expect(shapeProblems("sign_in", { error: { code: "rate_limited" } }, ops)).toHaveLength(1);
+  });
+  it("needs an external error's code and message, and holds the message to rule external-error-message", () => {
+    const error = (message: unknown) => ({ error: { code: "provider_error", message } as never });
+    expect(shapeProblems("external.finish", error("[oidc] Issuer said: denied"), ops)).toEqual([]);
+    expect(shapeProblems("external.finish", error(`quoted ${"A".repeat(200)}`), ops)).toEqual([]);
+    expect(shapeProblems("external.finish", { error: { code: "provider_error" } }, ops)).toHaveLength(1);
+    expect(shapeProblems("external.finish", error(7), ops)).toHaveLength(1);
+    expect(shapeProblems("external.finish", error("line\nbreak"), ops)).toHaveLength(1);
+    expect(shapeProblems("external.finish", error("bell\u0007"), ops)).toHaveLength(1);
+    expect(shapeProblems("external.finish", error("A".repeat(201)), ops)).toHaveLength(1);
   });
   it("flags an answer with both or neither of ok and error", () => {
     expect(shapeProblems("rate.reset", {}, ops)).toHaveLength(1);

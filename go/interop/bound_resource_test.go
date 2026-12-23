@@ -36,15 +36,17 @@ func sharedDPoPResource(t *testing.T, run scenarioRun) {
 		}
 		return clientID(id), nil
 	}}}
-	h, err := oauth2.DPoPHandler(reader, clock, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tok, _ := oauth2.RequestToken(r.Context())
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"client_id": tok.Client.ClientID()})
-	}), server.URL, oauth2.NewMemoryDPoPReplayStore(clock))
+	})
+	h, err := oauth2.DPoPHandler(reader, clock, nil, next, server.URL, oauth2.NewMemoryDPoPReplayStore(clock))
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux.Handle("/__resource", h)
+	mux.Handle("/__resource/bearer-only", oauth2.BearerHandler(reader, clock, nil, next))
 	target, _ := url.Parse(ts)
 	proxy := &httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) { r.SetURL(target) }}
 	mux.Handle("/token", proxy)

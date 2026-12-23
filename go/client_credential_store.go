@@ -169,7 +169,7 @@ func (s *ClientSession) refreshToken(ctx context.Context, old *ClientToken, scop
 			return nil, err
 		}
 	}
-	return s.client.RefreshWithScope(ctx, old.RefreshToken.Expose(), scope)
+	return tokenOnly(s.client.RefreshWithOptions(ctx, old.RefreshToken.Expose(), RefreshExchangeOptions{Scope: scope, IDToken: old.IDToken}))
 }
 
 // CallbackStoredResult completes a browser-bound request from shared PKCE

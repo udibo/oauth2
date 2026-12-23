@@ -57,9 +57,12 @@ func githubProfile(ctx context.Context, client *http.Client, user map[string]jso
 		}
 		return nil, err
 	}
+	if !json.Valid(data) {
+		return nil, &Error{"github", ProviderError, "invalid GitHub email list"}
+	}
 	var entries []json.RawMessage
 	if err := json.Unmarshal(data, &entries); err != nil || entries == nil {
-		return nil, &Error{"github", ProviderError, "invalid GitHub email list"}
+		return p, nil
 	}
 	p.Raw["emails"] = data
 	best := 0

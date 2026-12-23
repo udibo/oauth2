@@ -10,4 +10,5 @@ module com.udibo.oauth2.identity {
   requires org.bouncycastle.provider;
 
   exports com.udibo.oauth2.identity;
+  exports com.udibo.oauth2.identity.external;
 }

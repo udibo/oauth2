@@ -1,0 +1,37 @@
+name: Python fuzz nightly
+on:
+  schedule:
+    - cron: "50 7 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: python-fuzz-nightly
+  cancel-in-progress: false
+jobs:
+  fuzz:
+    name: Run every Python property test with many examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      UV_LOCKED: '1'
+      UV_PYTHON_DOWNLOADS: automatic
+      HYPOTHESIS_PROFILE: nightly
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - name: Install uv and Python
+        uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
+        with:
+          version: '0.13.12'
+          python-version: '3.13'
+          enable-cache: false
+      - name: Install the package
+        run: uv sync
+      # Hypothesis picks a fresh seed each run and prints the failing input,
+      # with the seed to reproduce it, in the log.
+      - name: Run the property tests
+        run: uv run pytest -p no:cacheprovider tests/test_fuzz_parsers.py tests/test_identity_cbor.py tests/test_values.py

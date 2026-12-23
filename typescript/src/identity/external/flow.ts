@@ -14,6 +14,7 @@ import { timingSafeEqualString } from "../../utils/crypto.ts";
 import { generateCodeVerifier, generateState } from "../../utils/pkce.ts";
 import { sanitizeProviderText } from "../../utils/text.ts";
 import { ExternalAuthError } from "./errors.ts";
+import { isCallbackUri } from "./_shared.ts";
 import type {
   ExternalAuthTransient,
   ExternalProfile,
@@ -119,10 +120,22 @@ export class ExternalAuthFlow {
    * provider's authorization URL, and returns both. Persist the transient
    * (e.g. sealed cookie) and redirect the browser to `url`.
    *
-   * @throws {ExternalAuthError} `configuration` when the provider cannot
+   * @throws {ExternalAuthError} `configuration` when the callback URI is
+   *   not https (plain http is allowed only on a host written exactly
+   *   `localhost`, `127.0.0.1` or `[::1]`, or on a subdomain of `localhost`
+   *   such as `tenant.localhost`), or when the provider cannot
    *   resolve its endpoints (e.g. OIDC discovery failed).
    */
   async start(input: ExternalAuthStartInput): Promise<ExternalAuthStartResult> {
+    if (!isCallbackUri(input.redirectUri)) {
+      throw new ExternalAuthError(
+        this.provider.id,
+        "configuration",
+        `the callback URI must be https, or plain http on localhost, ` +
+          `a *.localhost host, 127.0.0.1 or [::1], with no user information ` +
+          `or fragment.`,
+      );
+    }
     const state = generateState();
     const codeVerifier = this.provider.usesPkce
       ? generateCodeVerifier()
@@ -189,6 +202,14 @@ export class ExternalAuthFlow {
           `transient as JSON without storedExternalAuthTransient. Persist it ` +
           `with storedExternalAuthTransient and read it back with ` +
           `restoreExternalAuthTransient.`,
+      );
+    }
+    if (transient.createdAt > this.#clock.now()) {
+      throw new ExternalAuthError(
+        providerId,
+        "transient_expired",
+        `sign-in attempt was started in the future, so its transient was not ` +
+          `written by this flow. Ask the user to start signing in again.`,
       );
     }
     if (this.#clock.now() - transient.createdAt >= this.#maxTransientAgeMs) {

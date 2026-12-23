@@ -18,6 +18,7 @@
  * @module
  */
 
+import { enforces, nonNegativeMs, positiveMs } from "./_options.ts";
 import type { Secret, SecretInput } from "../models/secret.ts";
 import type { Clock } from "../utils/clock.ts";
 import { delay } from "../utils/_delay.ts";
@@ -296,25 +297,25 @@ export interface IdentityServiceOptions<U extends IdentityUser> {
    * Minimum wall-clock duration of a **failed** {@link IdentityService.signIn},
    * in ms. Defaults to `250`. Every rejection — unknown identifier, locked
    * account, no password set, wrong native password, wrong imported password —
-   * is held to the same minimum duration, measured from the call's first
-   * statement, so branches that finish under it are indistinguishable by
+   * is held to the same minimum duration, measured from its timing-sensitive
+   * work, so branches that finish under it are indistinguishable by
    * response time. {@link IdentityService.requestPasswordReset},
-   * {@link IdentityService.requestSignInLink} and
-   * {@link IdentityService.requestSignInCode} are held to it too, known email
-   * or not, so their delivery hooks should hand off and return within it.
+   * {@link IdentityService.requestSignInLink},
+   * {@link IdentityService.requestSignInCode} and invalid
+   * {@link IdentityService.verifySignInCode} results are held to it too, known
+   * email or not, so their hooks should hand off and return within it.
    *
-   * Set it above the cost of your slowest configured
-   * {@link IdentityServiceOptions.legacyVerifiers} plus one password hash —
-   * that is the expensive branch (a foreign KDF the native branch never runs),
-   * and without a floor above it an unauthenticated caller can separate the
-   * accounts still carrying an imported hash from the migrated ones by response
-   * time alone. A branch that outruns the floor returns as soon as its own work
-   * finishes: whatever it spends *above* the floor stays visible, so raising a
-   * work factor means re-checking this number.
+   * Set it above your slowest refusal. For password sign-in that includes the
+   * slowest configured {@link IdentityServiceOptions.legacyVerifiers} plus one
+   * password hash; for mailed and code flows it includes account-store work and
+   * synchronous hooks. A branch that outruns the floor returns as soon as its
+   * own work finishes: whatever it spends *above* the floor stays visible, so
+   * raising a work factor or changing a store or hook means re-checking this
+   * number.
    *
    * `0` disables the floor entirely, which restores that signal in full — the
    * one value that turns it off. Anything else out of range (negative, `NaN`,
-   * `Infinity`) falls back to the default rather than to no floor.
+   * `Infinity`) is refused at construction.
    * Successful sign-ins are never delayed.
    */
   failedSignInFloorMs?: number;
@@ -789,7 +790,13 @@ export class IdentityService<U extends IdentityUser> {
   readonly #resolveUnknownIdentifier?: IdentityServiceOptions<U>["resolveUnknownIdentifier"];
   readonly #normalizeIdentifier?: (identifier: string) => string;
 
-  /** Wires the user store and optional collaborators; applies the TTL and hasher defaults. */
+  /**
+   * Wires the user store and optional collaborators; applies the TTL and hasher defaults.
+   *
+   * @throws {TypeError} When `protectionMode` is neither `"enforce"` nor
+   * `"log-only"`, a `ttl` is not a positive number of milliseconds, or
+   * `failedSignInFloorMs` is negative or not finite.
+   */
   constructor(options: IdentityServiceOptions<U>) {
     this.#users = options.users;
     this.#tokens = options.tokens;
@@ -798,10 +805,22 @@ export class IdentityService<U extends IdentityUser> {
     this.#delivery = options.delivery;
     this.#baseUrl = options.baseUrl;
     this.#ttl = {
-      passwordReset: options.ttl?.passwordReset ?? DEFAULT_RESET_TTL,
-      emailVerification: options.ttl?.emailVerification ?? DEFAULT_VERIFY_TTL,
-      accountUnlock: options.ttl?.accountUnlock ?? DEFAULT_UNLOCK_TTL,
-      signInLink: options.ttl?.signInLink ?? DEFAULT_SIGNIN_LINK_TTL,
+      passwordReset: positiveMs(
+        "ttl.passwordReset",
+        options.ttl?.passwordReset ?? DEFAULT_RESET_TTL,
+      ),
+      emailVerification: positiveMs(
+        "ttl.emailVerification",
+        options.ttl?.emailVerification ?? DEFAULT_VERIFY_TTL,
+      ),
+      accountUnlock: positiveMs(
+        "ttl.accountUnlock",
+        options.ttl?.accountUnlock ?? DEFAULT_UNLOCK_TTL,
+      ),
+      signInLink: positiveMs(
+        "ttl.signInLink",
+        options.ttl?.signInLink ?? DEFAULT_SIGNIN_LINK_TTL,
+      ),
     };
     this.#passwordPolicy = options.passwordPolicy;
     this.#normalizeIdentifier = options.normalizeIdentifier;
@@ -831,17 +850,15 @@ export class IdentityService<U extends IdentityUser> {
         })
       : undefined;
     this.#lockout = options.lockout;
-    this.#enforce = (options.protectionMode ?? "enforce") === "enforce";
+    this.#enforce = enforces(options.protectionMode, "IdentityService");
     this.#onEvent = options.onEvent;
     this.#legacyVerifiers = options.legacyVerifiers?.length
       ? options.legacyVerifiers
       : undefined;
-    const floor =
-      options.failedSignInFloorMs ?? DEFAULT_FAILED_SIGN_IN_FLOOR_MS;
-    this.#failedSignInFloorMs =
-      Number.isFinite(floor) && floor >= 0
-        ? floor
-        : DEFAULT_FAILED_SIGN_IN_FLOOR_MS;
+    this.#failedSignInFloorMs = nonNegativeMs(
+      "failedSignInFloorMs",
+      options.failedSignInFloorMs ?? DEFAULT_FAILED_SIGN_IN_FLOOR_MS,
+    );
     this.#sleep = options.sleep ?? delay;
     this.#resolveUnknownIdentifier = options.resolveUnknownIdentifier;
   }
@@ -1414,12 +1431,18 @@ export class IdentityService<U extends IdentityUser> {
    * {@link SIGN_IN_LINK_BINDING_PARAM} query parameter and the delivery message
    * as `binding`. {@link IdentityService.consumeSignInLink} then redeems the
    * link only given that browser's `nonce`.
+   *
+   * @throws {TypeError} When `ttlMs` is not a positive number of milliseconds.
    */
   async requestSignInLink(
     email: string,
     options?: { ttlMs?: number; binding?: string },
   ): Promise<void> {
     const tokens = this.#requireTokens("requestSignInLink");
+    const ttlMs =
+      options?.ttlMs === undefined
+        ? this.#ttl.signInLink
+        : positiveMs("ttlMs", options.ttlMs);
     const normalized = email.trim();
     await this.#throttle(
       "signInLink",
@@ -1441,7 +1464,7 @@ export class IdentityService<U extends IdentityUser> {
           hook: "sendSignInLink",
           to,
           subject: user.id,
-          ttlMs: options?.ttlMs ?? this.#ttl.signInLink,
+          ttlMs,
           requested: {
             type: "signin_link.requested",
             email: normalized,
@@ -1540,6 +1563,7 @@ export class IdentityService<U extends IdentityUser> {
         await otp.request({
           email: to,
           purpose: TokenPurpose.SignIn,
+          subject: user.id,
           onDeliver: (code, expiresAt, codeId) =>
             this.#deliverCode(to, code, user.id, expiresAt, codeId),
         });
@@ -1557,12 +1581,15 @@ export class IdentityService<U extends IdentityUser> {
    * work as a known one and reports plain `invalid` — the result is not an
    * enumeration oracle. Wrong tries spend the code's attempt budget and the
    * code is invalidated once it runs out — the result still reads `invalid`;
-   * the `signin_code.failed` event carries `locked`. Success consumes the code
-   * (single-use), resets the flow's throttle window, and carries the `userId`
-   * to sign in — session creation and your MFA gate stay your app's job, as
-   * does treating a since-deleted/disabled user as a failed sign-in. A
-   * throttle reset that throws is logged and the result is still `success`,
-   * since the code is already spent.
+   * the `signin_code.failed` event carries `locked`. Every invalid result is
+   * held to {@link IdentityServiceOptions.failedSignInFloorMs} from the account
+   * lookup through that event, covering the stored-address read that only a
+   * known account needs. Success consumes the code (single-use), resets the
+   * flow's throttle window, and carries the `userId` to sign in — session
+   * creation and your MFA gate stay your app's job, as does treating a
+   * since-deleted/disabled user as a failed sign-in. A throttle reset that
+   * throws is logged and the result is still `success`, since the code is
+   * already spent.
    */
   async verifySignInCode(input: {
     email: string;
@@ -1576,27 +1603,35 @@ export class IdentityService<U extends IdentityUser> {
       "too many sign-in code attempts",
       { type: "signin_code.rate_limited", email },
     );
+    const startedAt = performance.now();
     const user = await this.#users.findByEmail(email);
     const codeAddress = user ? await this.#codeAddress(user) : undefined;
     const result = await otp.verify({
       email: codeAddress ?? email,
       purpose: TokenPurpose.SignIn,
+      subject: user?.id,
       code: input.code,
     });
     if (!user || codeAddress === undefined) {
-      await this.#emit({
-        type: "signin_code.failed",
-        email,
-        reason: "unknown_email",
-      });
+      await this.#holdToFloor(
+        startedAt,
+        this.#emit({
+          type: "signin_code.failed",
+          email,
+          reason: "unknown_email",
+        }),
+      );
       return { status: "invalid" };
     }
     if (result.status !== "success") {
-      await this.#emit({
-        type: "signin_code.failed",
-        email,
-        reason: result.status,
-      });
+      await this.#holdToFloor(
+        startedAt,
+        this.#emit({
+          type: "signin_code.failed",
+          email,
+          reason: result.status,
+        }),
+      );
       return { status: "invalid" };
     }
     try {

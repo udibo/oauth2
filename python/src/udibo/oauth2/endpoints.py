@@ -28,8 +28,11 @@ class EndpointSpec(NamedTuple):
     """An endpoint's default path, its methods, and the metadata field advertising it."""
 
     path: str
+    """The endpoint's default path."""
     methods: tuple[str, ...]
+    """The HTTP methods it answers."""
     metadata_field: str | None
+    """The server metadata field advertising its URL, or ``None`` when none does."""
 
 
 ENDPOINTS: Final[Mapping[Endpoint, EndpointSpec]] = {

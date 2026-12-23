@@ -46,6 +46,8 @@ func newPasskeys(store *passkey.MemoryStore) (*passkey.Service, error) {
 
 An RP ID of `example.com` lets passkeys work on its subdomains too; list each subdomain's origin. A ceremony inside an iframe on another site is refused unless you name that site in `TopOrigins`.
 
+To sign in on a domain outside the RP ID, such as a customer's own domain, list its origin in `RelatedOrigins` and serve the same origins in the `origins` array of `https://{rpId}/.well-known/webauthn`. Browsers fetch that file before they allow the ceremony, and a related origin must still be https (or http on `localhost` or a `*.localhost` host).
+
 ## Implement the stores
 
 `passkey.NewMemoryStore` is for development and tests and serves as both stores. In production, implement `passkey.Store` over your database and `passkey.ChallengeStore` over a store with expiry, such as Redis. These operations must be atomic:
@@ -152,7 +154,7 @@ The default is Ed25519, ES256 and RS256, which every current authenticator suppo
 
 ## Use a passkey as the second factor
 
-After the first factor, start the authentication for that user (`BeginAuthentication` with their ID) and finish it with the same ID. Only that user's passkeys are offered, and anyone else's passkey is refused. The pending sign-in rules from [Add MFA](add-mfa.md#the-challenge-one-gate-for-every-sign-in-path) apply: no session until the second factor passes.
+After the first factor, start the authentication for that user (`BeginAuthentication` with their ID) and finish it with the same ID. Only that user's passkeys are offered, and anyone else's passkey is refused. A user with no passkey for this relying party gets `passkey.ErrNotRegistered` (an `identity.AccountError` with code `passkey_not_registered`), so offer another second factor instead. The pending sign-in rules from [Add MFA](add-mfa.md#the-challenge-one-gate-for-every-sign-in-path) apply: no session until the second factor passes.
 
 ## Let users manage their passkeys
 

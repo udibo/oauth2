@@ -2,12 +2,22 @@
 
 You can move a Go application onto this module without changing where its users sign in. Replace the OAuth library it uses today, and leave the issuer, the users and the client registrations as they are. Changing the authorization server then becomes a second, separate change.
 
-| Phase | What changes | What stays |
+| Phase | Change | Verify before continuing |
 | --- | --- | --- |
-| A | The code that speaks OAuth 2.0 and OpenID Connect | The issuer, users and client registrations |
-| B | The issuer the app trusts, its clients, and where users are | The application code from phase A |
+| A | Replace the OAuth client library. | The existing issuer still handles sign-in and the API accepts the expected access tokens. |
+| B | Register the app at the new issuer. | Callbacks, scopes, token validation and account mapping work with the new registration. |
 
-Doing phase A first keeps each change small enough to verify and to undo. If sign-in breaks against a hosted provider, the cause is the new code, because nothing at the provider moved. Phase B, such as moving to Udibo or to your own server, is described in [Move to another authorization server](../../../typescript/docs/guides/migrate-from-another-provider.md#move-to-another-authorization-server). It changes configuration, not code.
+If your Go client already reads its issuer and registration from settings,
+you may be able to reuse the sign-in code with a compatible provider.
+Check that the API accepts tokens from the new issuer for its own
+audience and rejects tokens for other APIs. A local JWT reader alone
+cannot validate an opaque token. [Try both token formats](#verify-jwt-and-opaque-bearer-tokens-together)
+before deciding which reader to deploy.
+
+When [moving to another authorization server](../../../typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server),
+plan how to map accounts, end old sessions and handle outstanding refresh
+tokens. Changing the issuer setting does none of those things. Your app
+may need changes, and users may need to sign in again.
 
 ## Before you change code
 
@@ -26,7 +36,7 @@ Add tests for that behavior before the change and keep them passing through it. 
 
 ## An app that uses `golang.org/x/oauth2` or an OpenID Connect package
 
-Replace the client with `oauth2.DirectClient`, configured with the same issuer, client ID, secret and callback. It discovers the endpoints, sends PKCE and `state`, checks the `iss` in the callback, verifies the ID token with `VerifyIDToken`, and refreshes tokens with `Refresh` or `DoResourceWithRefresh`. Pass any provider-specific parameter, such as an `audience`, to `AuthorizeWithParams`.
+Replace the client with `oauth2.DirectClient`, configured with the same issuer, client ID, secret and callback. It discovers the endpoints, sends PKCE and `state`, checks the `iss` in the callback, verifies the ID token with `VerifyIDToken`, and refreshes tokens with `Refresh` or `DoResourceWithRefresh`. Pass any provider-specific parameter, such as an `audience`, to `AuthorizeWithParams`. It verifies the signature of every ID token a token response carries before returning it. A client that sets `AuthorizationEndpoint` or `DeviceAuthorizationEndpoint` instead of discovering them must also set `Issuer` and `IDTokenKeys` to the issuer's JWKS URL.
 
 A browser app with a Go backend should hold its tokens on the server: put the [BFF](add-sign-in.md) in front of it. That can come after phase A.
 
@@ -63,6 +73,73 @@ Plan the cutover as its own step, since clients that work today may need to chan
 An API does not have to move in phase A. If it checks the provider's tokens with other middleware, it can keep doing so while the client changes.
 
 To move it, use a resource server with a token reader, as [Protect an API](protect-an-api.md) describes. `JWKSTokenReader` checks JWT access tokens against the issuer's published keys and by default accepts the RFC 9068 profile: a `typ` of `at+jwt`, and `client_id`, `jti` and `sub` claims. `JWKSOptions.Types` widens the accepted types for an issuer that sends another. If you widen them, give the API an audience that is not a client ID, since an ID token's `aud` is one. For opaque tokens, use `IntrospectionTokenReader`, or your own `TokenReader` over the token table.
+
+### Verify JWT and opaque bearer tokens together
+
+When one issuer sends both formats to a Go API, give each reader the same
+trusted issuer and API audience. A worker can present either format in
+the `Authorization: Bearer` header. Its token still needs the scope for
+the requested route.
+
+The [Go example](../combined_example_test.go) uses an in-memory issuer.
+Run it from the repository's `go/` directory with Go 1.26 or later.
+
+```sh
+go test ./docs -run '^Example_combinedReaders$' -count=1 -v
+```
+
+The test generates and stores four access tokens for a worker with
+`reports.read`. It sends each one to `GET /reports` and checks the HTTP
+status and the running count of `POST /introspect` requests.
+
+| Token | Audience | Status | Introspection requests so far |
+| --- | --- | --- | --- |
+| Signed JWT | Reports | 200 | 0 |
+| Signed JWT | Billing | 401 | 0 |
+| Opaque | Reports | 200 | 1 |
+| Opaque | Billing | 401 | 2 |
+
+The second row checks an important boundary. The combined reader uses
+the unverified `typ` header to select local JWT verification for
+`at+jwt`. A valid signature on a token for Billing still leaves the
+Reports API with the wrong audience. The API refuses that request
+without trying introspection. Fetching public signing keys is a separate
+request and doesn't count toward the total.
+
+Here is the reader from the test. The API's `DirectClient` authenticates
+to the issuer for introspection. The worker has its own registration.
+The model lookup resolves the verified client ID.
+
+<!-- example: docs/combined_example_test.go/mixedTokenReader -->
+```go
+func mixedTokenReader(issuer, audience string, httpClient *http.Client, api *oauth2.DirectClient, lookup oauth2.ModelLookup) (oauth2.TokenReader, error) {
+	jwt, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{
+		Issuer: issuer, Audience: audience, Lookup: lookup, Algorithms: []string{"ES256"},
+		HTTPClient: httpClient, Clock: time.Now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	remote := &oauth2.IntrospectionTokenReader{
+		Issuer: issuer, Audience: audience, Client: api, Lookup: lookup,
+	}
+	return oauth2.NewCombinedTokenReader(oauth2.CombinedTokenReaderOptions{
+		JWT: jwt, Introspection: remote,
+	})
+}
+```
+
+Pass the reader to `ResourceContext.Tokens` and require `reports.read`
+on the [resource handler](protect-an-api.md#protect-a-route). A successful
+request in this example identifies the worker and has no signed-in user.
+For the grant that a worker uses to obtain a token, see
+[client credentials in Go](testing.md#test-a-go-client-credentials-request).
+
+Before using both paths with your provider, confirm its JWT access token
+type and signing algorithm. The example expects ES256. Give only authorized
+clients access to introspection and check that an active response includes
+the issuer and audience. With the settings above, a missing `iss` or
+`aud` fails verification.
 
 ## Verify phase A
 

@@ -9,9 +9,7 @@ import java.util.Objects;
  * username and password and receives a token for that user. Use it only where no redirect-based
  * flow is possible; it issues refresh tokens by default.
  *
- * {@snippet :
- * PasswordGrant<App, Person> grant = PasswordGrant.<App, Person>builder().build();
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="password"}
  *
  * @param <C> the application's client type
  * @param <U> the application's user type

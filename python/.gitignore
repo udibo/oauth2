@@ -4,7 +4,10 @@ __pycache__/
 .coverage
 .coverage.*
 coverage.xml
+coverage.json
 .hypothesis/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+reference/api/
+reference/_build/

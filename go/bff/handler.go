@@ -3,6 +3,7 @@ package bff
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -258,11 +259,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.putCookie(w, sessionCookie, value, int(h.opts.SessionCookieMaxAge/time.Second))
 		})
 		if r.URL.Path == h.opts.Paths.Login || r.URL.Path == h.opts.Paths.Callback {
-			rows, err := config.Keys.OpenPending(h.readBrowserCookie(r, pendingCookie))
+			order, rows, err := config.Keys.openPendingOrdered(h.readBrowserCookie(r, pendingCookie))
 			if err != nil {
-				rows = make(map[string]Pending)
+				order, rows = nil, make(map[string]Pending)
 			}
-			h.cookieRequests = &cookieRequests{EncryptedCookieOptions: *config, rows: rows}
+			h.cookieRequests = &cookieRequests{EncryptedCookieOptions: *config, rows: rows, order: order}
 			h.opts.AuthRequests = h.cookieRequests
 		}
 	}
@@ -435,7 +436,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 		return failure.Write(w, oauth2.ProblemDetailsFormat)
 	}
 	if h.cookieRequests != nil {
-		pending, err = h.cookieRequests.Keys.sealPending(h.cookieName(pendingCookie), h.cookieRequests.rows)
+		pending, err = h.cookieRequests.sealed(h.cookieName(pendingCookie))
 		if err != nil {
 			return err
 		}
@@ -510,6 +511,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	}
 	now := h.opts.Clock().UnixMilli()
 	s := Session{Tokens: bundle(token), RefreshToken: token.RefreshToken, User: user, Logout: binding, CreatedAt: now, UpdatedAt: now}
+	s.Issuer, s.Subject = idTokenPrincipal(token.IDToken)
 	attach := h.opts.SharedSessions != nil && (old != "" || store.replacesSession != "")
 	if attach && old == "" {
 		old = store.replacesSession
@@ -551,7 +553,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if h.cookieRequests != nil && len(h.cookieRequests.rows) > 0 {
-		remaining, err := h.cookieRequests.Keys.sealPending(h.cookieName(pendingCookie), h.cookieRequests.rows)
+		remaining, err := h.cookieRequests.sealed(h.cookieName(pendingCookie))
 		if err != nil {
 			return err
 		}
@@ -638,6 +640,43 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 	http.Redirect(w, r, target, status)
 	return nil
 }
+
+// idTokenPrincipal reads iss and sub from an ID token the client already
+// verified at the token endpoint.
+func idTokenPrincipal(idToken oauth2.Secret) (issuer, subject string) {
+	parts := strings.Split(idToken.Expose(), ".")
+	if len(parts) != 3 {
+		return "", ""
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return "", ""
+	}
+	var claims struct {
+		Issuer  string `json:"iss"`
+		Subject string `json:"sub"`
+	}
+	if json.Unmarshal(payload, &claims) != nil {
+		return "", ""
+	}
+	return claims.Issuer, claims.Subject
+}
+
+// sameIDTokenPrincipal reports whether a refreshed ID token keeps the iss and
+// sub a session recorded at sign-in (OpenID Connect Core 1.0 §12.2), for a
+// session that no longer holds its ID token.
+func sameIDTokenPrincipal(s *Session, refreshed oauth2.Secret) bool {
+	want := s.Subject
+	if want == "" {
+		_ = json.Unmarshal(s.User["sub"], &want)
+	}
+	if refreshed.IsEmpty() || !s.Tokens.IDToken.IsEmpty() || want == "" {
+		return true
+	}
+	issuer, subject := idTokenPrincipal(refreshed)
+	return subject == want && (s.Issuer == "" || issuer == s.Issuer)
+}
+
 func refreshFailure(ctx context.Context, lease SessionLease, err error) error {
 	if e, ok := err.(*oauth2.Error); ok && e.Code() == "invalid_grant" {
 		if err := lease.Destroy(ctx); err != nil {
@@ -663,13 +702,15 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 	}
 	copyProxyRequestHeaders(out.Header, r.Header, h.proxyHeaders)
 	var res *http.Response
-	err = h.withSessionToken(r.Context(), h.opts.Sessions, h.readBrowserCookie(r, sessionCookie), func(token *oauth2.ClientToken, refreshed bool) (*oauth2.ClientToken, error) {
+	err = h.withSessionToken(r.Context(), h.opts.Sessions, h.readBrowserCookie(r, sessionCookie), func(session *Session, token *oauth2.ClientToken, refreshed bool) (*oauth2.ClientToken, error) {
 		if refreshed || h.opts.Proxy.DisableRetryOn401 {
 			res, err = h.opts.Client.DoResource(r.Context(), out, h.upstreamOrigin, token)
 			return nil, err
 		}
 		var updated *oauth2.ClientToken
-		res, updated, err = h.opts.Client.DoResourceWithRefresh(r.Context(), out, h.upstreamOrigin, token)
+		res, updated, err = h.opts.Client.DoResourceWithRefreshFunc(r.Context(), out, h.upstreamOrigin, token, func(ctx context.Context, refreshToken string) (*oauth2.ClientToken, error) {
+			return h.refreshSessionToken(ctx, session, refreshToken)
+		})
 		return updated, err
 	})
 	if res != nil {
@@ -678,8 +719,8 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if res == nil || res.StatusCode >= 300 && res.StatusCode < 400 && res.StatusCode != 304 {
-		return errors.New("upstream redirect")
+	if res == nil {
+		return errors.New("missing upstream response")
 	}
 	copyProxyHeaders(w.Header(), res.Header, url, h.proxyBase, prefix)
 	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")

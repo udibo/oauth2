@@ -9,11 +9,10 @@
  * @module
  */
 
-import { isJwtExpired } from "../../utils/_expiry.ts";
+import { idTokenClaimsProblem } from "../../utils/_id-token-claims.ts";
 import { authorizationResponseIssuerProblem } from "../../client/_issuer-refusal.ts";
 import { isOAuth2Error } from "../../errors.ts";
 import { readBoundedBody } from "../../utils/_body.ts";
-import { timingSafeEqualString } from "../../utils/crypto.ts";
 import {
   PROVIDER_TEXT_MAX_LENGTH,
   sanitizeProviderText,
@@ -90,8 +89,8 @@ export const PROVIDER_REQUEST_TIMEOUT_MS = 10_000;
 export const MAX_PROVIDER_RESPONSE_BYTES: number = 64 * 1024;
 
 /**
- * Reads `res`'s body as text, stopping and cancelling it past
- * {@link MAX_PROVIDER_RESPONSE_BYTES}. `source` names the endpoint in the
+ * Reads `res`'s body as text, stopping and cancelling it past `maxBytes`
+ * ({@link MAX_PROVIDER_RESPONSE_BYTES} unless given). `source` names the endpoint in the
  * error message, e.g. `"the Acme profile endpoint"`.
  *
  * @throws {ExternalAuthError} `provider_error` when the body is larger than
@@ -101,10 +100,11 @@ export async function readProviderText(
   res: Response,
   provider: string,
   source: string,
+  maxBytes: number = MAX_PROVIDER_RESPONSE_BYTES,
 ): Promise<string> {
   let bytes: Uint8Array | null;
   try {
-    bytes = await readBoundedBody(res, MAX_PROVIDER_RESPONSE_BYTES);
+    bytes = await readBoundedBody(res, maxBytes);
   } catch (error) {
     throw new ExternalAuthError(
       provider,
@@ -117,7 +117,7 @@ export async function readProviderText(
     throw new ExternalAuthError(
       provider,
       "provider_error",
-      `${source} response exceeded ${MAX_PROVIDER_RESPONSE_BYTES} bytes — ` +
+      `${source} response exceeded ${maxBytes} bytes — ` +
         `refusing to parse a response this large.`,
     );
   }
@@ -176,6 +176,52 @@ export function assertAuthorizationResponseIssuer(
       `does not send the issuer it advertises. Ask the user to start again.`,
   );
 }
+
+/**
+ * Whether `value` may be a provider endpoint or issuer: an absolute `https`
+ * URL, or plain `http` only when the host is written exactly `localhost`,
+ * `127.0.0.1` or `[::1]` (any letter case, any port), for development. A URL
+ * with user information, a fragment, or a backslash is refused, so every
+ * language reads the same host from it.
+ */
+export function isProviderUrl(value: string): boolean {
+  if (/[#\\]/.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  if (url.username !== "" || url.password !== "" || url.hostname === "") {
+    return false;
+  }
+  if (url.protocol === "https:") return true;
+  return (
+    url.protocol === "http:" &&
+    LOOPBACK_PREFIX.test(value) &&
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+  );
+}
+
+const LOOPBACK_PREFIX = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/?]|$)/i;
+
+/**
+ * Whether `value` may be the callback URI of an external sign-in: any URL
+ * {@link isProviderUrl} accepts, or plain `http` on a subdomain of
+ * `localhost` written as dot-separated letters, digits and hyphens (such as
+ * `http://tenant.localhost:8000/callback`), for development, since browsers
+ * resolve every `*.localhost` name to loopback.
+ */
+export function isCallbackUri(value: string): boolean {
+  if (isProviderUrl(value)) return true;
+  if (/[#\\]/.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return (
+    url.username === "" &&
+    url.password === "" &&
+    LOCALHOST_SUBDOMAIN_PREFIX.test(value) &&
+    LOCALHOST_SUBDOMAIN.test(url.hostname)
+  );
+}
+
+const LOCALHOST_SUBDOMAIN = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+localhost$/;
+const LOCALHOST_SUBDOMAIN_PREFIX =
+  /^http:\/\/([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+localhost([:/?]|$)/i;
 
 /**
  * Drops one trailing `"/"` so issuer URLs compare and concatenate consistently
@@ -238,9 +284,7 @@ export function quoteProviderValue(value: unknown): string {
 }
 
 /**
- * Enforces these OpenID Connect Core §3.1.3.7 claim checks, in order: `iss`,
- * `aud`, `azp`, `exp` (a missing `exp` fails), and `nonce` (only when
- * `expectedNonce` is given). `iat`, `acr`, and `auth_time` are not checked.
+ * Enforces the shared ID token claim checks ({@link idTokenClaimsProblem}).
  * Callers verify the signature (or establish the token's provenance)
  * themselves before calling this.
  *
@@ -248,80 +292,22 @@ export function quoteProviderValue(value: unknown): string {
  * claim does not match, and `provider_error` for every other rule.
  */
 export function assertIdTokenClaims(input: IdTokenClaimsInput): void {
-  const { provider, claims, issuer, clientId, expectedNonce } = input;
-  if (claims.iss !== issuer) {
+  const problem = idTokenClaimsProblem({
+    claims: input.claims,
+    issuers: [input.issuer],
+    clientId: input.clientId,
+    ...(input.expectedNonce === undefined
+      ? {}
+      : { expectedNonce: input.expectedNonce }),
+    ...(input.azp === undefined ? {} : { azp: input.azp }),
+    leewaySeconds: input.leewaySeconds ?? ID_TOKEN_EXPIRY_LEEWAY_SECONDS,
+    now: input.now,
+  });
+  if (problem) {
     throw new ExternalAuthError(
-      provider,
-      "provider_error",
-      `id_token "iss" is "${quoteProviderValue(claims.iss)}" but the expected issuer is ` +
-        `"${issuer}" — the token was issued by a different provider, or the ` +
-        `configured issuer points at a proxy or the wrong tenant.`,
-    );
-  }
-  const aud = claims.aud;
-  const audienceOk =
-    aud === clientId || (Array.isArray(aud) && aud.includes(clientId));
-  if (!audienceOk) {
-    throw new ExternalAuthError(
-      provider,
-      "provider_error",
-      `id_token "aud" (${quoteProviderValue(aud)}) does not include clientId ` +
-        `"${clientId}" — the token was issued to a different client ` +
-        `registration.`,
-    );
-  }
-  const audienceCount = Array.isArray(aud) ? aud.length : 1;
-  if (
-    (input.azp ?? "conditional") === "conditional" &&
-    (audienceCount > 1 || claims.azp !== undefined) &&
-    claims.azp !== clientId
-  ) {
-    throw new ExternalAuthError(
-      provider,
-      "provider_error",
-      `id_token "azp" (${quoteProviderValue(claims.azp)}) is not this clientId ` +
-        `"${clientId}" — the token's authorized party is a different client ` +
-        `(OpenID Connect Core §3.1.3.7).`,
-    );
-  }
-  const exp = claims.exp;
-  const leewaySeconds = input.leewaySeconds ?? ID_TOKEN_EXPIRY_LEEWAY_SECONDS;
-  if (isJwtExpired(exp, input.now, leewaySeconds)) {
-    throw new ExternalAuthError(
-      provider,
-      "provider_error",
-      `id_token is expired or has no "exp" claim (exp=${quoteProviderValue(exp)}) — reject per OpenID Connect Core §3.1.3.7. Ask the user to start ` +
-        `again.`,
-    );
-  }
-  const nowSeconds = Math.floor(input.now / 1000);
-  for (const name of ["iat", "nbf"] as const) {
-    const value = claims[name];
-    if (
-      value !== undefined &&
-      !(typeof value === "number" && value <= nowSeconds + leewaySeconds)
-    ) {
-      throw new ExternalAuthError(
-        provider,
-        "provider_error",
-        `id_token "${name}" (${quoteProviderValue(value)}) is not a time at ` +
-          `or before now plus ${leewaySeconds}s of clock tolerance — the ` +
-          `provider's clock is wrong, or the token is not valid yet.`,
-      );
-    }
-  }
-  if (
-    expectedNonce !== undefined &&
-    !(
-      typeof claims.nonce === "string" &&
-      timingSafeEqualString(claims.nonce, expectedNonce)
-    )
-  ) {
-    throw new ExternalAuthError(
-      provider,
-      "nonce_mismatch",
-      `id_token "nonce" does not match this sign-in attempt — possible token ` +
-        `replay or a mixed-up callback. Ask the user to start again.`,
+      input.provider,
+      problem.code === "nonce_mismatch" ? "nonce_mismatch" : "provider_error",
+      problem.message,
     );
   }
 }

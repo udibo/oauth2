@@ -23,6 +23,7 @@ func TestGitHubProfile(t *testing.T) {
 		{"first verified", `[{"email":"first"},{"email":"verified","verified":true}]`, "verified", 200, true},
 		{"first listed", `[null,{"email":"first","verified":"true"},{"email":"second"}]`, "first", 200, false},
 		{"no email grant", "", "public", 403, false},
+		{"email list not a list", `{"message":"Not Found"}`, "public", 200, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			hits := 0
@@ -56,7 +57,7 @@ func TestGitHubProfile(t *testing.T) {
 			if err != nil || hits != 3 || out.Subject != "9007199254740993" || out.Provider != "github" || out.Email != tc.want || out.EmailVerified != tc.verified {
 				t.Fatal(out, hits, err)
 			}
-			if (out.Raw["emails"] != nil) != (tc.status == 200) {
+			if (out.Raw["emails"] != nil) != (tc.want != "public") {
 				t.Fatal("wrong raw profile")
 			}
 		})

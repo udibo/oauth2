@@ -15,14 +15,16 @@ use http::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tower::ServiceExt as _;
-use udibo_oauth2::authorization::signing_keys::{Jwks, VerifyJwtOptions, verify_jwt};
 use udibo_oauth2::bff::{
-    AuthRequestStorageFactory, BackchannelLogout, BackchannelLogoutSubject, Bff, BffCookieOptions,
-    CsrfOptions, EncryptedCookieAuthRequestStorage, EncryptedCookieSessionStore,
-    LogoutTokenVerifier, MemoryAuthRequestStorageFactory, MemorySessionStore, ProxyOptions,
-    SameSite, SessionStore,
+    AuthRequestStorageFactory, BackchannelLogout, Bff, BffCookieOptions, CsrfOptions,
+    EncryptedCookieAuthRequestStorage, EncryptedCookieSessionStore,
+    MemoryAuthRequestStorageFactory, MemorySessionStore, ProxyOptions, ResolveUser, SameSite,
+    SessionStore,
 };
-use udibo_oauth2::client::{DirectClient, DirectClientOptions, MemoryAuthRequestStorage};
+use udibo_oauth2::client::{
+    DirectClient, DirectClientOptions, MemoryAuthRequestStorage, TokenBundle, UserInfoClaims,
+};
+use udibo_oauth2::dpop::MemoryDpopReplayStore;
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClient};
 use udibo_oauth2_axum::bff::{BffRoutes, ReqwestProxyClient, tokio_spawn};
@@ -50,12 +52,37 @@ struct Configuration {
     session_store: Option<String>,
     rp_initiated_logout: Option<bool>,
     backchannel_logout: Option<BackchannelConfiguration>,
+    resolve_user: Option<ResolveUserConfiguration>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ResolveUserConfiguration {
+    sub: String,
+}
+
+/// Answers `{ "sub": <configured> }` for every sign-in, as an application
+/// that keys sessions by its own user id does.
+struct FixedUser(String);
+
+#[async_trait]
+impl ResolveUser for FixedUser {
+    async fn resolve_user(
+        &self,
+        _tokens: &TokenBundle,
+        _id_token_claims: Option<UserInfoClaims>,
+    ) -> Result<Option<UserInfoClaims>, ServiceError> {
+        let mut user = UserInfoClaims::new();
+        user.insert("sub".to_owned(), Value::String(self.0.clone()));
+        Ok(Some(user))
+    }
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct BackchannelConfiguration {
     max_body_bytes: Option<usize>,
+    replay: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,77 +121,6 @@ impl HttpClient for AllowListed {
         } else {
             self.guarded.send(request, limits).await
         }
-    }
-}
-
-const BACKCHANNEL_LOGOUT_EVENT: &str = "http://schemas.openid.net/event/backchannel-logout";
-
-/// The contract verifier `conformance/HARNESS.md` names: the signature
-/// against the issuer's published keys, then `iss`, `aud`, `iat`, `exp`,
-/// the back-channel logout event and no `nonce`.
-struct HarnessLogoutTokenVerifier {
-    client: Arc<DirectClient>,
-    http: Arc<dyn HttpClient>,
-    issuer: String,
-    client_id: String,
-    clock: HarnessClock,
-}
-
-impl HarnessLogoutTokenVerifier {
-    async fn jwks(&self) -> Option<Jwks> {
-        let metadata = self.client.discover().await.ok()?;
-        let uri = metadata.jwks_uri.as_deref()?;
-        let request = http::Request::get(uri).body(Bytes::new()).ok()?;
-        let response = self
-            .http
-            .send(request, HttpLimits::new(Duration::from_secs(5), 1 << 20))
-            .await
-            .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        serde_json::from_slice(response.body()).ok()
-    }
-
-    async fn verify(&self, logout_token: &str) -> Option<BackchannelLogoutSubject> {
-        let jwks = self.jwks().await?;
-        let options = VerifyJwtOptions::default().with_clock(&self.clock);
-        let claims = jwks
-            .keys
-            .iter()
-            .find_map(|key| verify_jwt(logout_token, key, &options))?;
-        let audience_matches = match claims.get("aud") {
-            Some(Value::String(aud)) => *aud == self.client_id,
-            Some(Value::Array(auds)) => auds
-                .iter()
-                .any(|aud| aud.as_str() == Some(self.client_id.as_str())),
-            _ => false,
-        };
-        let has_event = claims
-            .get("events")
-            .and_then(Value::as_object)
-            .is_some_and(|events| events.contains_key(BACKCHANNEL_LOGOUT_EVENT));
-        let valid = claims.get("iss").and_then(Value::as_str) == Some(self.issuer.as_str())
-            && audience_matches
-            && has_event
-            && claims.get("iat").is_some_and(Value::is_number)
-            && claims.get("exp").is_some_and(Value::is_number)
-            && !claims.contains_key("nonce");
-        let text = |name: &str| claims.get(name).and_then(Value::as_str).map(str::to_owned);
-        valid.then(|| BackchannelLogoutSubject {
-            sub: text("sub"),
-            sid: text("sid"),
-        })
-    }
-}
-
-#[async_trait]
-impl LogoutTokenVerifier for HarnessLogoutTokenVerifier {
-    async fn verify_logout_token(
-        &self,
-        logout_token: &str,
-    ) -> Result<Option<BackchannelLogoutSubject>, ServiceError> {
-        Ok(self.verify(logout_token).await)
     }
 }
 
@@ -316,8 +272,6 @@ fn build(
             .build()
             .map_err(|error| format!("could not start the HTTP client: {error}"))?,
     });
-    let issuer = configuration.issuer.clone();
-    let client_id = configuration.client_id.clone();
     let mut options = DirectClientOptions::new(configuration.client_id, Arc::clone(&http))
         .with_issuer(configuration.issuer)
         .with_redirect_uri(format!("{origin}/auth/callback"))
@@ -379,16 +333,21 @@ fn build(
         .spawn(tokio_spawn())
         .clock(Arc::new(clock.clone()))
         .cookie(cookie);
+    if let Some(resolve) = configuration.resolve_user {
+        if resolve.sub.is_empty() {
+            return Err("resolve_user.sub must not be empty".to_owned());
+        }
+        builder = builder.resolve_user(Arc::new(FixedUser(resolve.sub)));
+    }
     if let Some(backchannel) = configuration.backchannel_logout {
-        let mut logout = BackchannelLogout::new(Arc::new(HarnessLogoutTokenVerifier {
-            client,
-            http,
-            issuer,
-            client_id,
-            clock,
-        }));
+        let mut logout = BackchannelLogout::default();
         if let Some(max_body_bytes) = backchannel.max_body_bytes {
             logout.max_body_bytes = max_body_bytes;
+        }
+        if backchannel.replay == Some(true) {
+            logout.replay_store = Some(Arc::new(
+                MemoryDpopReplayStore::new().with_clock(clock.clone()),
+            ));
         }
         builder = builder.backchannel_logout(logout);
     }

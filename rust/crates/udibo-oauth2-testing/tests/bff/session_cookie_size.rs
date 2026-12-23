@@ -224,6 +224,51 @@ fn fails_a_refresh_in_attach_token_whose_ml_dsa_44_tokens_would_not_fit_and_clea
     );
 }
 
+#[test]
+fn keeps_the_iss_and_sub_of_a_held_id_token_when_a_refresh_drops_it_from_the_cookie() {
+    let fixture = fixture();
+    let bff = fixture.bff_with_store(encrypted_store()).build().unwrap();
+    let seeded = sized_tokens(ES256);
+    let mut tokens = TokenBundle::new(seeded.access_token);
+    tokens.id_token = Some(seeded.id_token.into());
+    tokens.access_token_expires_at = Some(SystemTime::UNIX_EPOCH);
+    let cookie = run(create_test_session(
+        &bff,
+        TestSession::new()
+            .with_tokens(tokens)
+            .with_refresh_token("refresh-1"),
+    ))
+    .unwrap();
+    fixture.http.can_tokens(Some(Arc::new(|grant| {
+        (grant == "refresh_token").then(|| {
+            (
+                StatusCode::OK,
+                json!({
+                    "access_token": sized_tokens(ES256).access_token,
+                    "token_type": "Bearer",
+                    "id_token": sized_tokens(ML_DSA_44).id_token,
+                    "refresh_token": "refresh-2",
+                }),
+            )
+        })
+    })));
+    let app = App::new(bff.clone());
+    let response = app.send(Req::get("/api/me").cookie(&cookie));
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let pair = jar(&response)
+        .into_iter()
+        .find(|cookie| cookie.starts_with("oauth2_session="))
+        .unwrap();
+    let session = run(read_test_session(&bff, &pair)).unwrap().unwrap();
+    assert_eq!(session.tokens.id_token, None);
+    assert_eq!(
+        session.sub.as_deref(),
+        Some("9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79")
+    );
+    assert_eq!(session.iss.as_deref(), Some(crate::ISSUER));
+}
+
 const LONG_NAME: &str = "app_session_cookie_with_a_long_name";
 
 fn sign_in_with_cookie_value(value: &str) -> Response {

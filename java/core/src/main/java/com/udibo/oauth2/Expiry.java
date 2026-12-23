@@ -11,9 +11,7 @@ import org.jspecify.annotations.Nullable;
  * When a credential has expired: one rule for every site that checks expiry ({@code
  * spec/expiry.yaml}).
  *
- * {@snippet :
- * boolean expired = Expiry.isStoredExpired(token.expiresAt(), clock.instant(), Duration.ZERO);
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="expiry"}
  */
 public final class Expiry {
   private Expiry() {}

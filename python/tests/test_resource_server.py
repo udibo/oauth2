@@ -702,6 +702,27 @@ async def test_dpop_without_options_ignores_the_dpop_scheme() -> None:
         await server(token()).authenticate(request("DPoP token-1"))
 
 
+async def test_a_bound_token_as_bearer_is_refused_without_the_dpop_option() -> None:
+    bound = token("bound", confirmation=TokenConfirmation(jkt=generate_proof_key().jkt))
+    rs = server(bound, token())
+    with pytest.raises(InvalidTokenError, match="presented as bearer"):
+        await rs.authenticate(request("Bearer bound"))
+    assert await rs.authenticate(request())
+
+
+async def test_accept_bound_tokens_as_bearer_opts_out_without_the_dpop_option() -> None:
+    bound = token("bound", confirmation=TokenConfirmation(jkt=generate_proof_key().jkt))
+    context = await server(bound, accept_bound_tokens_as_bearer=True).authenticate(
+        request("Bearer bound")
+    )
+    assert context.token is bound
+    with_dpop = dpop_server(bound, accept_bound_tokens_as_bearer=True)
+    with pytest.raises(InvalidTokenError, match="presented as bearer"):
+        await with_dpop.authenticate(request("Bearer bound"))
+    with pytest.raises(TypeError, match="must be a bool"):
+        server(accept_bound_tokens_as_bearer=1)
+
+
 async def test_dpop_needs_the_origin() -> None:
     key = generate_proof_key()
     rs = dpop_server(token("bound", confirmation=TokenConfirmation(jkt=key.jkt)), origin=None)

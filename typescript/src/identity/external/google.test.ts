@@ -60,6 +60,7 @@ function createGoogleStub(options: {
             iss: "https://accounts.google.com",
             aud: clientId,
             exp: Math.floor(Date.now() / 1000) + 3600,
+            iat: Math.floor(Date.now() / 1000),
             nonce: context.nonce,
             ...options.claims,
           }),
@@ -182,18 +183,6 @@ describe("googleProvider", () => {
     expect(error.message).toContain("azp");
   });
 
-  it("accepts a cross-client azp when the config opts out of the check", async () => {
-    const stub = createGoogleStub({
-      claims: {
-        sub: "g-cross-client",
-        email: "cross@example.com",
-        azp: "another-client-of-the-same-project",
-      },
-    });
-    const profile = await signIn(stub, { azp: "ignore" });
-    expect(profile.subject).toStrictEqual("g-cross-client");
-  });
-
   it("accepts a single-element aud array with no azp claim", async () => {
     const stub = createGoogleStub({
       claims: {
@@ -238,14 +227,24 @@ describe("googleProvider", () => {
     expect(error.message).not.toContain("attacker@example.com");
   });
 
-  it("verifies a userinfo address only when userinfo says so", async () => {
+  it("verifies a different userinfo address only when userinfo says so", async () => {
+    const stub = createGoogleStub({
+      claims: { sub: "g-123", email: "ada@example.com", email_verified: true },
+      userinfo: { sub: "g-123", email: "ada@new.example" },
+    });
+    const profile = await signIn(stub);
+    expect(profile.email).toStrictEqual("ada@new.example");
+    expect(profile.emailVerified).toStrictEqual(false);
+  });
+
+  it("keeps the id_token's verification when userinfo repeats its address without a flag", async () => {
     const stub = createGoogleStub({
       claims: { sub: "g-123", email: "ada@example.com", email_verified: true },
       userinfo: { sub: "g-123", email: "ada@example.com" },
     });
     const profile = await signIn(stub);
     expect(profile.email).toStrictEqual("ada@example.com");
-    expect(profile.emailVerified).toStrictEqual(false);
+    expect(profile.emailVerified).toStrictEqual(true);
   });
 
   it("takes a userinfo address with its own verification over the id_token's", async () => {

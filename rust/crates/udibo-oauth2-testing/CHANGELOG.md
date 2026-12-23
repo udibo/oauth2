@@ -7,11 +7,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.2](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.1.1...udibo-oauth2-testing-v0.1.2) - 2026-12-08
+## [0.7.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.6.3...udibo-oauth2-testing-v0.7.0) - 2026-12-19
+
+### Added
+
+- *(identity)* accept related passkey origins and *.localhost callbacks ([#1547](https://github.com/udibo/oauth2/pull/1547))
+
+## [0.6.3](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.6.2...udibo-oauth2-testing-v0.6.3) - 2026-12-18
+
+### Other
+
+- updated the following local packages: udibo-oauth2-identity, udibo-oauth2
+
+## [0.6.2](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.6.1...udibo-oauth2-testing-v0.6.2) - 2026-12-18
+
+### Other
+
+- updated the following local packages: udibo-oauth2-identity, udibo-oauth2
+
+## [0.6.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.6.0...udibo-oauth2-testing-v0.6.1) - 2026-12-18
+
+### Other
+
+- updated the following local packages: udibo-oauth2-identity, udibo-oauth2
+
+## [0.6.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.5.0...udibo-oauth2-testing-v0.6.0) - 2026-12-12
+
+### Added
+
+- post-quantum ID tokens in cookie-session BFFs ([#1098](https://github.com/udibo/oauth2/pull/1098))
+
+## [0.5.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.4.0...udibo-oauth2-testing-v0.5.0) - 2026-12-10
+
+### Other
+
+- updated the following local packages: udibo-oauth2, udibo-oauth2-identity
+
+## [0.4.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.3.0...udibo-oauth2-testing-v0.4.0) - 2026-12-10
+
+### Other
+
+- updated the following local packages: udibo-oauth2, udibo-oauth2-identity
+
+## [0.3.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.2.1...udibo-oauth2-testing-v0.3.0) - 2026-12-10
+
+### Added
+
+- *(bff)* match back-channel logout on the OP subject and refuse replayed logout tokens ([#1074](https://github.com/udibo/oauth2/pull/1074))
+
+## [0.2.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.2.0...udibo-oauth2-testing-v0.2.1) - 2026-12-10
 
 ### Fixed
 
+- *(bff)* keep proxied Locations same-origin and responses private ([#1052](https://github.com/udibo/oauth2/pull/1052))
+
+## [0.2.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.1.1...udibo-oauth2-testing-v0.2.0) - 2026-12-10
+
+### Added
+
+- *(bff)* [**breaking**] verify back-channel logout tokens with the client's keys by default ([#954](https://github.com/udibo/oauth2/pull/954))
+
+### Fixed
+
+- *(identity)* refuse passkey encodings two parsers could read differently ([#985](https://github.com/udibo/oauth2/pull/985))
+- *(identity)* [**breaking**] passkey ceremony vectors and one relying-party origin rule across languages ([#974](https://github.com/udibo/oauth2/pull/974))
+- *(client)* [**breaking**] verify ID token signatures in the Rust DirectClient and BFF ([#945](https://github.com/udibo/oauth2/pull/945))
+- *(identity)* [**breaking**] verify external ID token signatures and align claim checks ([#923](https://github.com/udibo/oauth2/pull/923))
+- *(testing)* [**breaking**] check that a revoke racing a rotation leaves the family revocable ([#875](https://github.com/udibo/oauth2/pull/875))
 - harden BFF proxy paths, bound max_age=0 and limit passkey ceremonies ([#806](https://github.com/udibo/oauth2/pull/806))
+
+### Other
+
+- *(rust)* publish a Rust bump that never reached crates.io ([#1049](https://github.com/udibo/oauth2/pull/1049))
+- *(identity)* move duplicate lockout, rate-limit, MFA, passkey and OIDC tests to the shared suite ([#989](https://github.com/udibo/oauth2/pull/989))
+- *(release)* Rust crates [skip ci]
 
 ## [0.1.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.1.0...udibo-oauth2-testing-v0.1.1) - 2026-12-08
 

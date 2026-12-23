@@ -197,60 +197,10 @@ fn selects_the_verified_primary_email_from_user_emails() {
     assert_eq!(token.form("redirect_uri").as_deref(), Some(REDIRECT_URI));
 }
 
-#[test]
-fn prefers_a_verified_address_then_the_first_when_none_is_primary() {
-    let http = stub(Stub {
-        emails: Some(json!([
-            { "email": "first@example.com", "primary": false, "verified": false },
-            { "email": "verified@example.com", "primary": false, "verified": true },
-        ])),
-        ..Stub::default()
-    });
-    let profile = sign_in(&http).unwrap();
-    assert_eq!(profile.email.as_deref(), Some("verified@example.com"));
-    assert!(profile.email_verified);
-
-    let http = stub(Stub {
-        emails: Some(json!([
-            { "email": "first@example.com", "primary": false, "verified": false },
-            { "email": "second@example.com", "primary": false, "verified": false },
-        ])),
-        ..Stub::default()
-    });
-    let profile = sign_in(&http).unwrap();
-    assert_eq!(profile.email.as_deref(), Some("first@example.com"));
-    assert!(!profile.email_verified);
-}
-
-#[test]
-fn reports_email_verified_false_when_the_primary_email_is_unverified() {
-    let http = stub(Stub {
-        emails: Some(
-            json!([{ "email": "octocat@example.com", "primary": true, "verified": false }]),
-        ),
-        ..Stub::default()
-    });
-    let profile = sign_in(&http).unwrap();
-    assert_eq!(profile.email.as_deref(), Some("octocat@example.com"));
-    assert!(!profile.email_verified);
-}
-
 fn with_public_email() -> Value {
     let mut user = octocat();
     user["email"] = json!("octocat@public.example");
     user
-}
-
-#[test]
-fn falls_back_to_the_public_profile_email_unverified_when_user_emails_is_unavailable() {
-    let http = stub(Stub {
-        user: Some(with_public_email()),
-        emails_status: Some(403),
-        ..Stub::default()
-    });
-    let profile = sign_in(&http).unwrap();
-    assert_eq!(profile.email.as_deref(), Some("octocat@public.example"));
-    assert!(!profile.email_verified);
 }
 
 #[test]
@@ -274,18 +224,6 @@ fn falls_back_to_the_public_email_when_every_user_emails_entry_is_malformed() {
     let http = stub(Stub {
         user: Some(with_public_email()),
         emails: Some(json!([null, { "verified": true }])),
-        ..Stub::default()
-    });
-    let profile = sign_in(&http).unwrap();
-    assert_eq!(profile.email.as_deref(), Some("octocat@public.example"));
-    assert!(!profile.email_verified);
-}
-
-#[test]
-fn falls_back_to_the_public_email_when_user_emails_returns_a_non_array_body() {
-    let http = stub(Stub {
-        user: Some(with_public_email()),
-        emails: Some(json!({ "message": "Not Found" })),
         ..Stub::default()
     });
     let profile = sign_in(&http).unwrap();
@@ -342,13 +280,28 @@ fn surfaces_a_token_endpoint_error_body_diagnosably() {
 }
 
 #[test]
-fn refuses_a_user_without_an_id() {
-    let mut user = octocat();
-    user.as_object_mut().unwrap().remove("id");
-    let error = sign_in(&stub(Stub {
-        user: Some(user),
+fn refuses_a_user_id_that_is_not_a_positive_integer() {
+    for id in [
+        json!("octocat"),
+        json!(0),
+        json!(-1),
+        json!(1.5),
+        json!("0583231"),
+    ] {
+        let http = stub(Stub {
+            user: Some(json!({ "id": id, "login": "octocat" })),
+            ..Stub::default()
+        });
+        let error = sign_in(&http).unwrap_err();
+        assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError, "{id}");
+    }
+}
+
+#[test]
+fn accepts_a_user_id_given_as_decimal_text() {
+    let http = stub(Stub {
+        user: Some(json!({ "id": "583231", "login": "octocat" })),
         ..Stub::default()
-    }))
-    .unwrap_err();
-    assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
+    });
+    assert_eq!(sign_in(&http).unwrap().subject, "583231");
 }

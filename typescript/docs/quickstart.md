@@ -1,8 +1,12 @@
 # Quickstart: run auth for your application
 
-Two ways to see sign-in working, neither needing a Udibo account, an external
-database, or an email service:
+Use `@udibo/oauth2` from JavaScript or TypeScript on Node.js. The npm
+examples below run as plain JavaScript. They use local test data and need no
+Udibo account, external database or email service.
 
+- **[Call an API from a Node.js worker](#call-an-api-from-a-nodejs-worker)**
+  uses client credentials. Run one file to see an API reject a token with
+  the wrong scope and accept one with the right scope.
 - **[Start from npm](#start-from-npm-no-account)** installs the published
   package, runs a local development identity provider, and signs a user in to a
   small Hono app you write. It takes a few minutes and uses nothing from this
@@ -17,12 +21,11 @@ see [udibo.com](https://www.udibo.com/) for how to get one.
 
 ## Start from npm, no account
 
-You need Node.js 22.18 or later, which runs the TypeScript app file directly,
-and npm. The local identity provider is for development and CI only: its users,
-sessions, and tokens live in memory and vanish when it exits, its config file
-holds plaintext passwords, and it has no persistence. It is not a way to
-self-host a production identity service. To host authorization in production,
-see [host authorization for your app](guides/become-an-oauth-provider.md).
+Use Node.js 22 or later and npm. The local identity provider is for
+development and CI only. It keeps users, sessions and tokens in memory
+and loses them on exit. Its config file contains plaintext passwords.
+To host authorization in production,
+see [host authorization for your app](guides/host-an-authorization-server.md).
 
 ### Install
 
@@ -65,16 +68,15 @@ app below reads this same file, so the two cannot drift apart.
 
 ### Write the app
 
-Save this as `app.ts`. It reads `idp.json` from the directory you start it in and builds the `DirectClient`
-settings (`issuer`, `clientId`, `clientSecret`, `redirectUri`) from the issuer
-and the first client the provider declares, so changing the issuer or the client
-in one place changes it for both. Environment variables override each value,
-which is how the same code later points at a hosted issuer, and `DirectClient`
-discovers the provider's endpoints from the issuer. The values in `idp.json` are
-local demo values: never commit a real client secret, and set
-`AUTH_CLIENT_SECRET` from your secret store when you use a real registration.
+Save this as `app.js`. It runs on the server. Keep `idp.json` and the
+client secret out of the browser. The app reads `idp.json` from the
+current directory. It takes the issuer and the first client's ID, secret
+and callback URL from that file to configure `DirectClient`. Environment
+variables can override these values for a compatible issuer. The client
+discovers the issuer's endpoints. For a real registration, load
+`AUTH_CLIENT_SECRET` from your secret store. Never commit the secret.
 
-```ts
+```js
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { html } from "hono/html";
@@ -86,12 +88,8 @@ import {
   MemorySessionStore,
 } from "@udibo/oauth2/hono/bff";
 
-interface ProviderConfig {
-  issuer: string;
-  clients: { id: string; secret: string; redirectUris: string[] }[];
-}
-
-const idp: ProviderConfig = JSON.parse(readFileSync("idp.json", "utf8"));
+/** @type {{ issuer: string, clients: { id: string, secret: string, redirectUris: string[] }[] }} */
+const idp = JSON.parse(readFileSync("idp.json", "utf8"));
 const registered = idp.clients[0];
 
 const client = new DirectClient({
@@ -162,8 +160,11 @@ Start the provider in one terminal and the app in another:
 
 ```sh
 npx udibo-oauth2 idp dev --config idp.json
-node app.ts
+node app.js
 ```
+
+For TypeScript, save the same example as `app.ts` and run `node app.ts`
+with Node.js 22.18 or later. The project uses ES modules in both cases.
 
 Open <http://127.0.0.1:3100/>, select **Sign in**, and enter
 `alice@example.com` / `password` on the provider's page. You land on
@@ -197,8 +198,9 @@ Register a confidential web application with the hosted issuer. To try it with
 the app still running locally, register the callback
 `http://127.0.0.1:3100/auth/callback` and open the app at
 `http://127.0.0.1:3100/`. Set the four environment variables below and restart
-`node app.ts`. Select **Sign in** and sign in as a user of that issuer. On the
-first return, the app opens `/dashboard` and greets the signed-in user.
+the app with `node app.js` or `node app.ts`. Select **Sign in** and sign in as a
+user of that issuer. On the first return, the app opens `/dashboard` and
+greets the signed-in user.
 
 | Setting              | Local provider                        | Hosted issuer                                          |
 | -------------------- | ------------------------------------- | ------------------------------------------------------ |
@@ -288,10 +290,94 @@ Run its tests from the `typescript/` directory:
 pnpm --filter example-app-with-own-auth test
 ```
 
+## Call an API from a Node.js worker
+
+For a service that calls another service without a signed-in person,
+try client credentials. This Node.js example gives a worker two different
+tokens. The API requires `reports:read` on both requests.
+
+Use Node.js 22 or later and npm. In an empty directory, install the
+package for this JavaScript example.
+
+```sh
+npm init -y
+npm install @udibo/oauth2
+```
+
+Save the program as `worker.mjs`. Node treats `.mjs` files as ES modules.
+The custom fetch function routes requests to the API or the test issuer
+in memory. The issuer and API share a token store.
+
+```js
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { DirectClient } from "@udibo/oauth2/client";
+import { Scope } from "@udibo/oauth2/server";
+import { ResourceServer } from "@udibo/oauth2/server/resource";
+import { createMemoryAuthorizationServer } from "@udibo/oauth2/testing";
+
+const issuer = "https://login.example";
+const reports = "https://api.example/reports";
+const secret = randomUUID();
+const worker = { id: "worker", grants: ["client_credentials"] };
+const fixture = await createMemoryAuthorizationServer({
+  issuer,
+  clients: [{ client: worker, secret }],
+  scopesSupported: ["reports:read", "reports:export"],
+});
+const api = new ResourceServer({
+  services: { tokenService: fixture.services.tokenService },
+});
+
+const client = new DirectClient({
+  clientId: worker.id,
+  clientSecret: secret,
+  issuer,
+  async fetch(input, init) {
+    const request = new Request(input, init);
+    if (request.url !== reports) return fixture.fetch(request);
+    try {
+      const { client } = await api.authenticate(request, new Scope("reports:read"));
+      return Response.json({ caller: client.id });
+    } catch (error) {
+      return api.handleAuthError(error);
+    }
+  },
+});
+
+await client.getClientCredentialsToken({ scope: "reports:export" });
+const denied = await client.fetch(reports);
+assert.equal(denied.status, 403);
+assert.match(denied.headers.get("www-authenticate") ?? "", /insufficient_scope/);
+await client.getClientCredentialsToken({ scope: "reports:read" });
+const answer = await client.fetch(reports);
+assert.equal(answer.status, 200);
+assert.deepEqual(await answer.json(), { caller: "worker" });
+console.log(denied.status, answer.status);
+```
+
+Run the worker from the same directory.
+
+```sh
+node worker.mjs
+```
+
+Expect `403 200`. The first token allows exports only. The second allows
+reading reports. `client.fetch` supplies the access token on each request
+and the API returns the authenticated client ID.
+
+For TypeScript, save the same file as `worker.mts` and run
+`node worker.mts` with Node.js 22.18 or later.
+
+Keep the client secret on the worker. In a deployed system, restrict the
+scopes each client can request at the issuer. For an API with a separate
+token store, [choose a token reader](guides/protect-an-api.md). To check
+an issuer's signing keys, [test OpenID Connect discovery](guides/host-an-authorization-server.md#test-oidc-discovery-and-key-rotation-in-nodejs).
+
 ## Start your own application
 
 For an existing Hono app, use
-[host authorization for your app](guides/become-an-oauth-provider.md) and
+[host authorization for your app](guides/host-an-authorization-server.md) and
 [add login](guides/add-login.md). They explain which interfaces your database
 must implement and how to connect your existing session and login pages.
 

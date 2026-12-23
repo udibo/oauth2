@@ -3,6 +3,7 @@ package com.udibo.oauth2;
 import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
+import com.udibo.oauth2.http.HttpTransport;
 import com.udibo.oauth2.internal.Json;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -31,15 +32,7 @@ import org.jspecify.annotations.Nullable;
  * server and its grants use; a grant's services type is checked against the server's when the grant
  * is registered, so a server cannot be built with a grant its services do not serve.
  *
- * {@snippet :
- * AuthorizationServer<App, Person, MyServices> server =
- *     AuthorizationServer.<App, Person, MyServices>builder(
- *             AuthorizationServerContext.builder(services).issuer("https://auth.example.com").build())
- *         .grant(ClientCredentialsGrant.builder().build())
- *         .grant(RefreshTokenGrant.builder().build())
- *         .build();
- * HttpResponse response = server.handleTokenRequest(request);
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.AuthorizationServerSnippets" region="build"}
  *
  * <p>Endpoints answer every failure as an RFC 6749 error response and never throw one, except that
  * an {@link InterruptedException} propagates as cancellation.
@@ -252,6 +245,25 @@ public final class AuthorizationServer<
   public Map<AuthorizationServerEndpoint, String> resolveEndpoints(HttpRequest request)
       throws Exception {
     return resolvedEndpoints(authorizationContext(request));
+  }
+
+  /**
+   * An {@link HttpTransport} that dispatches requests to this server's handlers in-process, for a
+   * {@code DirectClient} pointed at a co-located authorization server: token refresh and every
+   * other client call become method calls.
+   *
+   * <p>Routing is by path against the endpoints the server resolves for each request: {@code POST}
+   * token, revocation, introspection and device authorization, {@code GET} JWKS, {@code GET} or
+   * {@code POST} UserInfo, and {@code GET} on the two discovery paths, which match literally. A
+   * request to an origin none of the resolved endpoints is on fails, so a client calling the wrong
+   * host does not reach the server. The authorization and end-session endpoints are not routed:
+   * both are browser navigations and need callbacks this transport has no access to. Any other path
+   * fails too, since a call landing here unexpectedly is a wiring bug.
+   *
+   * @return the transport
+   */
+  public HttpTransport localTransport() {
+    return new LocalTransport(this);
   }
 
   private static Map<AuthorizationServerEndpoint, String> resolvedEndpoints(

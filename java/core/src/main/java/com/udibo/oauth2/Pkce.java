@@ -16,11 +16,7 @@ import org.jspecify.annotations.Nullable;
  * challenge syntax is checked, but it has no {@link ChallengeMethod}, so a {@code plain} challenge
  * never verifies.
  *
- * {@snippet :
- * Secret verifier = Pkce.generateCodeVerifier();
- * String challenge = Pkce.codeChallenge(verifier); // send with code_challenge_method=S256
- * boolean ok = Pkce.verifyCodeChallenge(verifier, challenge, "S256"); // true
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="pkce"}
  */
 public final class Pkce {
   /** The shortest code verifier, in characters. */

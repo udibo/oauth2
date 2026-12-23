@@ -106,9 +106,9 @@
 //! ([`check_request_authority`](udibo_oauth2::authority::check_request_authority))
 //! before the server resolves its context.
 //!
-//! [protect an API]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md
-//! [sign users in with a backend-for-frontend]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-sign-in.md
-//! [host an authorization server]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md
+//! [protect an API]: https://www.udibo.com/docs/oauth2/rust/guides/protect-an-api
+//! [sign users in with a backend-for-frontend]: https://www.udibo.com/docs/oauth2/rust/guides/add-sign-in
+//! [host an authorization server]: https://www.udibo.com/docs/oauth2/rust/guides/host-an-authorization-server
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 use udibo_oauth2 as _;

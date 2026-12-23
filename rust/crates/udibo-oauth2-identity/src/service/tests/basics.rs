@@ -37,26 +37,6 @@ fn reset_password_applies_the_default_password_policy_without_burning_the_token(
     assert!(sign_in(&made.service, "a@b.co", "goodpass1").is_some());
 }
 
-#[test]
-fn sign_up_creates_a_user_and_sign_in_verifies_credentials() {
-    let made = make_service();
-    let user = sign_up(
-        &made.service,
-        "hunter2hunter2",
-        email_and_username("a@b.co", "alice"),
-    );
-    assert_eq!(
-        sign_in(&made.service, "a@b.co", "hunter2hunter2"),
-        Some(user.id.clone())
-    );
-    assert_eq!(
-        sign_in(&made.service, "alice", "hunter2hunter2"),
-        Some(user.id.clone())
-    );
-    assert_eq!(sign_in(&made.service, "a@b.co", "nope"), None);
-    assert_eq!(sign_in(&made.service, "ghost", "hunter2hunter2"), None);
-}
-
 struct CountingHasher {
     inner: Arc<dyn PasswordHasher>,
     hashes: Mutex<u32>,
@@ -205,19 +185,6 @@ fn service_with_clock() -> (Made, Arc<ManualClock>) {
         },
         clock,
     )
-}
-
-#[test]
-fn verify_email_reports_an_expired_token_distinctly() {
-    let (made, clock) = service_with_clock();
-    let user = sign_up(&made.service, "hunter2hunter2", email("a@b.co"));
-    run(made.service.request_email_verification(&user.id, "a@b.co")).unwrap();
-    let token = made.verifications.token(0);
-    clock.advance(Duration::from_secs(24 * 60 * 60 + 1));
-    assert_eq!(
-        run(made.service.verify_email(&token, Some(&user.id))).unwrap(),
-        VerifyEmailResult::Expired
-    );
 }
 
 #[test]

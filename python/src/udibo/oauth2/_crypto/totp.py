@@ -67,7 +67,11 @@ class GeneratedTotpSecret:
     """A new TOTP secret: the key bytes and their unpadded base32 for the authenticator."""
 
     secret: bytes
+    """The raw 20-byte (160-bit) secret key."""
     base32: Secret
+    """The secret encoded as unpadded RFC 4648 base32 — the form authenticator apps accept for
+    manual entry and the ``otpauth://`` URI carries. Call ``base32.expose()`` for its text.
+    """
 
 
 def generate_totp_secret() -> GeneratedTotpSecret:

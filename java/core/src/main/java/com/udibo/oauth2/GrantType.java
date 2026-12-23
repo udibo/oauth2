@@ -17,14 +17,7 @@ import java.util.stream.Collectors;
  * cannot be bypassed by spelling; {@code Authorization_Code} is an extension, not the authorization
  * code grant.
  *
- * {@snippet :
- * boolean exchange =
- *     switch (GrantType.parse(wireValue)) {
- *       case GrantType.Standard.TOKEN_EXCHANGE -> true;
- *       case GrantType.Standard standard -> false;
- *       case GrantType.Extension extension -> false;
- *     };
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="grant-type"}
  */
 public sealed interface GrantType permits GrantType.Standard, GrantType.Extension {
   /**

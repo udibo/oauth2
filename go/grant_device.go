@@ -35,8 +35,8 @@ func (s *AuthorizationServer) startDevice(ctx context.Context, c *AuthenticatedC
 	if !slices.Contains(c.Registration.GrantTypes, DeviceCodeGrantType) {
 		return nil, oauthFailure("unauthorized_client")
 	}
-	if form.Has("resource") || form.Has("authorization_details") {
-		return nil, oauthFailure("invalid_request")
+	if form.Has("resource") && s.options.Services.ResourcePolicy != nil {
+		return nil, oauthFailure("invalid_target")
 	}
 	scope, err := scopeParameter(form)
 	if err != nil {

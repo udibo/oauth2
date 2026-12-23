@@ -57,9 +57,23 @@ export interface SessionData {
   /**
    * The OP session id (`sid` claim from the id_token), when present. Used to
    * target a single session during OIDC Back-Channel Logout; matching falls
-   * back to the subject (`user.sub`) when the logout_token carries no `sid`.
+   * back to the subject ({@link sub}) when the logout_token carries no `sid`
+   * or the session recorded none.
    */
   sid?: string;
+  /**
+   * The OP subject (`sub` claim from the id_token), kept apart from
+   * {@link user}, which `HonoBffOptions.resolveUser` may replace with the
+   * application's own id. OIDC Back-Channel Logout matches on it. A session
+   * stored before this field existed falls back to `user.sub`.
+   */
+  sub?: string;
+  /**
+   * The OP issuer (`iss` claim from the id_token). With {@link sub}, it is
+   * what a refreshed id_token is checked against when the session no longer
+   * holds the id_token itself, as in {@link EncryptedCookieSessionStore}.
+   */
+  iss?: string;
   /** When the session was created (epoch ms). */
   createdAt: number;
   /** When the session was last updated (epoch ms). */
@@ -76,12 +90,34 @@ export interface SessionData {
  */
 export interface BackchannelLogoutStore {
   /**
-   * Destroy every session matching a validated logout_token. When `sid` is
-   * given, only the session(s) with that OP session id are destroyed; otherwise
-   * all sessions for `sub` are destroyed. Returns the number destroyed. Back a
-   * persistent implementation with an index on `sid`/`sub`.
+   * Destroy every session matching a validated logout_token; see
+   * {@link matchesLogout}. When `sid` is given, the session(s) with that OP
+   * session id are destroyed, and so are the sessions of `sub` that recorded
+   * no `sid`; otherwise all sessions for `sub` are destroyed. `sub` is the
+   * OP subject ({@link SessionData.sub}), not the application user that
+   * `resolveUser` returned. Returns the number destroyed. Back a persistent
+   * implementation with an index on `sid`/`sub`.
    */
   destroyByLogout(criteria: { sub?: string; sid?: string }): Promise<number>;
+}
+
+/**
+ * Whether a validated logout_token's `sub` and `sid` name a session: its OP
+ * session id equals `sid`, or, when the token has no `sid` or the session
+ * recorded none, its OP subject equals `sub`. The OP subject is
+ * {@link SessionData.sub}, falling back to `user.sub` for a session stored
+ * before that field existed. A {@link BackchannelLogoutStore} that filters in
+ * its own query applies the same rule.
+ */
+export function matchesLogout(
+  data: SessionData,
+  criteria: { sub?: string; sid?: string },
+): boolean {
+  const { sub, sid } = criteria;
+  if (sid !== undefined && data.sid === sid) return true;
+  if (sub === undefined) return false;
+  if (sid !== undefined && data.sid !== undefined) return false;
+  return (data.sub ?? data.user?.sub) === sub;
 }
 
 /** Whether a store implements the {@link BackchannelLogoutStore} capability. */
@@ -469,19 +505,13 @@ export class MemorySessionStore
   }
 
   /**
-   * Destroys the sessions a validated logout_token targets: the specific `sid`
-   * when given, otherwise every session for `sub`. Returns the number
-   * destroyed.
+   * Destroys the sessions a validated logout_token targets
+   * ({@link matchesLogout}). Returns the number destroyed.
    */
   destroyByLogout(criteria: { sub?: string; sid?: string }): Promise<number> {
-    const { sub, sid } = criteria;
     let destroyed = 0;
     for (const [id, data] of this.#sessions) {
-      const match =
-        sid !== undefined
-          ? data.sid === sid
-          : sub !== undefined && data.user?.sub === sub;
-      if (match) {
+      if (matchesLogout(data, criteria)) {
         this.#sessions.delete(id);
         destroyed++;
       }
@@ -631,6 +661,8 @@ export function restoreSessionData(stored: StoredSessionData): SessionData {
   return data;
 }
 
+const MAX_SEALED_SESSION_WITH_ID_TOKEN = 3800;
+
 /**
  * Stateless session store. The cookie value is the AES-GCM-encrypted
  * JSON-serialized {@link SessionData}. No server-side storage needed.
@@ -663,11 +695,17 @@ export function restoreSessionData(stored: StoredSessionData): SessionData {
  * in one cookie. Browsers are only required to store 4096 bytes per cookie, so
  * `HonoBff` refuses a session cookie whose name and value pass 3900 bytes and
  * throws `SessionCookieTooLargeError` instead of sending a cookie the browser
- * would drop. Sessions with ES256- or RS256-signed tokens typically fit, unless
- * the cached claims are large. Tokens signed
- * with ML-DSA do not: a single ML-DSA-44 ID token is about 3.7 KB before
- * encryption. Use a stateful {@link SessionStore} for any client whose ID
- * tokens or access tokens are signed with ML-DSA.
+ * would drop. The store keeps the id_token while the cookie value stays within
+ * 3,800 characters, leaving room for the cookie's name; past that, such as
+ * with an ML-DSA id_token, it keeps the id_token's claims but not the
+ * id_token, so an ML-DSA ID token fits. The access token always counts. An
+ * opaque or ES256-signed one typically fits, unless the cached claims are
+ * large; one signed with ML-DSA (3.9 KB or more) does not. For ML-DSA access
+ * tokens, use a stateful {@link SessionStore}.
+ *
+ * A session that does not keep its id_token sends no `id_token_hint` at
+ * RP-initiated logout, and a refreshed id_token is checked against the
+ * session's `iss` and `sub` rather than the earlier token.
  *
  * @example Rotating the secret with a grace window
  * ```ts
@@ -739,13 +777,25 @@ export class EncryptedCookieSessionStore
     ));
   }
 
-  /** Encrypts the session into the cookie value under the current secret; there is no server-side record. */
+  /**
+   * Encrypts the session into the cookie value under the current secret;
+   * there is no server-side record. The id_token is kept unless the cookie
+   * value would then pass 3,800 characters, such as with a post-quantum
+   * id_token; then it is left out and the session keeps its claims.
+   */
   async create(data: SessionData): Promise<string> {
-    const sealed: SealedSession = {
-      issuedAt: this.#clock.now(),
-      data: storedSessionData(data),
-    };
-    return await sealJson(await this.#key(0), sealed);
+    const stored = storedSessionData(data);
+    const key = await this.#key(0);
+    const issuedAt = this.#clock.now();
+    const sealed = await sealJson(key, { issuedAt, data: stored });
+    if (
+      stored.tokens.idToken === undefined ||
+      sealed.length <= MAX_SEALED_SESSION_WITH_ID_TOKEN
+    ) {
+      return sealed;
+    }
+    delete stored.tokens.idToken;
+    return await sealJson(key, { issuedAt, data: stored });
   }
 
   /**

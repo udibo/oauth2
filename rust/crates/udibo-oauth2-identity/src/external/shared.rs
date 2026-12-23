@@ -6,8 +6,7 @@ use std::time::{Duration, SystemTime};
 use bytes::Bytes;
 use http::{HeaderValue, Method, Request, Response};
 use serde_json::{Map, Value};
-use udibo_oauth2::clock::is_jwt_expired;
-use udibo_oauth2::crypto::timing_safe_equal_string;
+use udibo_oauth2::client::{IdTokenClaimRules, IdTokenRejectedKind, check_id_token_claims};
 use udibo_oauth2::error::OAuth2Error;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
@@ -69,16 +68,6 @@ pub(crate) fn describe(error: &dyn std::fmt::Display) -> String {
     sanitize_provider_text(&error.to_string())
 }
 
-/// A provider-chosen value for an error message: a string as it is,
-/// anything else as JSON, `undefined` when absent; bounded.
-pub(crate) fn quote_provider_value(value: Option<&Value>) -> String {
-    sanitize_provider_text(&match value {
-        Some(Value::String(text)) => text.clone(),
-        Some(other) => other.to_string(),
-        None => "undefined".to_owned(),
-    })
-}
-
 /// Drops one trailing `/`.
 pub(crate) fn strip_trailing_slash(value: &str) -> &str {
     value.strip_suffix('/').unwrap_or(value)
@@ -120,19 +109,7 @@ pub(crate) fn assert_authorization_response_issuer(
 pub(crate) const DUPLICATE_ISS_PROBLEM: &str =
     "the authorization response carries more than one `iss` (RFC 9207)";
 
-/// How [`OidcProvider`](super::OidcProvider) treats an ID token's `azp`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub enum AzpPolicy {
-    /// OpenID Connect Core 3.1.3.7: with several audiences or an `azp`
-    /// claim, `azp` must be this client id.
-    #[default]
-    Conditional,
-    /// Skip the check, for a provider that reports another authorized party
-    /// than the client redeeming the code (Google's cross-client identity).
-    /// `aud` is then the only check binding the token to this client.
-    Ignore,
-}
+pub use udibo_oauth2::client::AzpPolicy;
 
 /// The inputs of [`assert_id_token_claims`].
 pub(crate) struct IdTokenClaims<'a> {
@@ -147,104 +124,24 @@ pub(crate) struct IdTokenClaims<'a> {
 }
 
 /// OpenID Connect Core 3.1.3.7 claim checks, in order: `iss`, `aud`, `azp`,
-/// `exp` (required), `iat` and `nbf` (when present, not further ahead than
-/// the leeway) and `nonce` (when one was sent). The caller has already
+/// `exp` (required), `iat` (required) and `nbf` (when present), neither further
+/// ahead than the leeway, and `nonce` (when one was sent). The caller has already
 /// verified the token's signature.
 pub(crate) fn assert_id_token_claims(input: &IdTokenClaims<'_>) -> Result<(), ExternalAuthError> {
-    let fail = |message: String| {
-        ExternalAuthError::new(
-            input.provider,
-            ExternalAuthErrorCode::ProviderError,
-            message,
-        )
-    };
-    let claims = input.claims;
-    if claims.get("iss").and_then(Value::as_str) != Some(input.issuer) {
-        return Err(fail(format!(
-            "id_token \"iss\" is \"{}\" but the expected issuer is \"{}\" — the token was issued \
-             by a different provider, or the configured issuer points at a proxy or the wrong \
-             tenant.",
-            quote_provider_value(claims.get("iss")),
-            input.issuer
-        )));
+    let issuers = [input.issuer.to_owned()];
+    let mut rules = IdTokenClaimRules::new(&issuers, input.client_id, input.now)
+        .with_azp(input.azp)
+        .with_leeway(input.leeway);
+    if let Some(nonce) = input.expected_nonce {
+        rules = rules.with_nonce(nonce);
     }
-    let aud = claims.get("aud");
-    let audience_ok = match aud {
-        Some(Value::String(aud)) => aud == input.client_id,
-        Some(Value::Array(auds)) => auds.iter().any(|aud| aud.as_str() == Some(input.client_id)),
-        _ => false,
-    };
-    if !audience_ok {
-        return Err(fail(format!(
-            "id_token \"aud\" ({}) does not include clientId \"{}\" — the token was issued to a \
-             different client registration.",
-            quote_provider_value(aud),
-            input.client_id
-        )));
-    }
-    let audience_count = match aud {
-        Some(Value::Array(auds)) => auds.len(),
-        _ => 1,
-    };
-    let azp = claims.get("azp");
-    if input.azp == AzpPolicy::Conditional
-        && (audience_count > 1 || azp.is_some())
-        && azp.and_then(Value::as_str) != Some(input.client_id)
-    {
-        return Err(fail(format!(
-            "id_token \"azp\" ({}) is not this clientId \"{}\" — the token's authorized party is \
-             a different client (OpenID Connect Core §3.1.3.7).",
-            quote_provider_value(azp),
-            input.client_id
-        )));
-    }
-    let exp = claims.get("exp");
-    if is_jwt_expired(input.now, exp, input.leeway, true) {
-        return Err(fail(format!(
-            "id_token is expired or has no \"exp\" claim (exp={}) — reject per OpenID Connect \
-             Core §3.1.3.7. Ask the user to start again.",
-            quote_provider_value(exp)
-        )));
-    }
-    let latest = input
-        .now
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
-        .saturating_add(input.leeway.as_secs());
-    for name in ["iat", "nbf"] {
-        let Some(value) = claims.get(name) else {
-            continue;
+    check_id_token_claims(input.claims, &rules).map_err(|rejected| {
+        let code = match rejected.kind() {
+            IdTokenRejectedKind::NonceMismatch => ExternalAuthErrorCode::NonceMismatch,
+            _ => ExternalAuthErrorCode::ProviderError,
         };
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "seconds since 1970 fit an f64 exactly"
-        )]
-        let ahead = value.as_f64().is_none_or(|time| time > latest as f64);
-        if ahead {
-            return Err(fail(format!(
-                "id_token \"{name}\" ({}) is not a time at or before now plus {}s of clock \
-                 tolerance — the provider's clock is wrong, or the token is not valid yet.",
-                quote_provider_value(Some(value)),
-                input.leeway.as_secs()
-            )));
-        }
-    }
-    if let Some(expected) = input.expected_nonce {
-        let matches = claims
-            .get("nonce")
-            .and_then(Value::as_str)
-            .is_some_and(|nonce| timing_safe_equal_string(nonce, expected));
-        if !matches {
-            return Err(ExternalAuthError::new(
-                input.provider,
-                ExternalAuthErrorCode::NonceMismatch,
-                "id_token \"nonce\" does not match this sign-in attempt — possible token replay \
-                 or a mixed-up callback. Ask the user to start again.",
-            ));
-        }
-    }
-    Ok(())
+        ExternalAuthError::new(input.provider, code, rejected.message().to_owned())
+    })
 }
 
 /// Sends a GET with `headers` within the connector limits.
@@ -252,6 +149,16 @@ pub(crate) async fn get(
     http: &dyn HttpClient,
     url: &str,
     headers: &[(&str, &str)],
+) -> Result<Response<Bytes>, HttpError> {
+    get_limited(http, url, headers, limits()).await
+}
+
+/// [`get`] with its own limits, for a JWKS read.
+pub(crate) async fn get_limited(
+    http: &dyn HttpClient,
+    url: &str,
+    headers: &[(&str, &str)],
+    limits: HttpLimits,
 ) -> Result<Response<Bytes>, HttpError> {
     let mut builder = Request::builder().method(Method::GET).uri(url);
     for (name, value) in headers {
@@ -261,7 +168,7 @@ pub(crate) async fn get(
         );
     }
     let request = builder.body(Bytes::new()).map_err(HttpError::transport)?;
-    http.send(request, limits()).await
+    http.send(request, limits).await
 }
 
 /// `: <body>` for an error message, bounded, or empty for a blank body.
@@ -277,14 +184,98 @@ pub(crate) fn error_body_suffix(body: &[u8]) -> String {
 /// An [`HttpError`] reading `source`, as `provider_error`.
 pub(crate) fn read_failed(provider: &str, source: &str, error: HttpError) -> ExternalAuthError {
     let message = match &error {
-        HttpError::ResponseTooLarge { .. } => format!(
-            "{source} response exceeded {MAX_PROVIDER_RESPONSE_BYTES} bytes — refusing to parse a \
-             response this large."
+        HttpError::ResponseTooLarge { limit } => format!(
+            "{source} response exceeded {limit} bytes — refusing to parse a response this large."
         ),
         other => format!("could not reach {source} ({}). Try again.", describe(other)),
     };
     ExternalAuthError::new(provider, ExternalAuthErrorCode::ProviderError, message)
         .with_source(error)
+}
+
+/// Whether `value` may be a provider endpoint or issuer: an absolute `https`
+/// URL, or plain `http` only when the host is written exactly `localhost`,
+/// `127.0.0.1` or `[::1]` (any letter case, any port), for development. A URL
+/// with user information, a fragment or a backslash is refused, so every
+/// language reads the same host from it.
+pub(crate) fn is_provider_url(value: &str) -> bool {
+    if value.contains(['#', '\\']) {
+        return false;
+    }
+    let Ok(url) = url::Url::parse(value) else {
+        return false;
+    };
+    if !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(host) = url.host_str().filter(|host| !host.is_empty()) else {
+        return false;
+    };
+    match url.scheme() {
+        "https" => true,
+        "http" => matches!(host, "localhost" | "127.0.0.1" | "[::1]") && written_loopback(value),
+        _ => false,
+    }
+}
+
+/// Whether `value` may be the callback URI of an external sign-in: any URL
+/// [`is_provider_url`] accepts, or plain `http` on a subdomain of `localhost`
+/// written as dot-separated letters, digits and hyphens (such as
+/// `http://tenant.localhost:8000/callback`), for development, since browsers
+/// resolve every `*.localhost` name to loopback.
+pub(crate) fn is_callback_url(value: &str) -> bool {
+    if is_provider_url(value) {
+        return true;
+    }
+    if value.contains(['#', '\\']) {
+        return false;
+    }
+    let Ok(url) = url::Url::parse(value) else {
+        return false;
+    };
+    if url.scheme() != "http" || !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(authority) = strip_prefix_ignore_case(value, "http://") else {
+        return false;
+    };
+    let end = authority.find([':', '/', '?']).unwrap_or(authority.len());
+    let written = authority[..end].to_ascii_lowercase();
+    url.host_str() == Some(written.as_str()) && is_localhost_subdomain(&written)
+}
+
+fn is_localhost_subdomain(host: &str) -> bool {
+    let Some(labels) = host.strip_suffix(".localhost") else {
+        return false;
+    };
+    labels.split('.').all(|label| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    })
+}
+
+fn written_loopback(value: &str) -> bool {
+    let Some(authority) = strip_prefix_ignore_case(value, "http://") else {
+        return false;
+    };
+    ["localhost", "127.0.0.1", "[::1]"].iter().any(|host| {
+        strip_prefix_ignore_case(authority, host).is_some_and(|rest| {
+            rest.chars()
+                .next()
+                .is_none_or(|next| matches!(next, ':' | '/' | '?'))
+        })
+    })
+}
+
+fn strip_prefix_ignore_case<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
+    let head = value.get(..prefix.len())?;
+    head.eq_ignore_ascii_case(prefix)
+        .then(|| value.get(prefix.len()..))
+        .flatten()
 }
 
 /// `url` with each of `params` set as `URLSearchParams.set` does: the first

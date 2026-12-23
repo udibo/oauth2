@@ -41,16 +41,6 @@ jobs:
             | tee "$RUNNER_TEMP/go-results.json" | go run ./internal/contractcoverage
       - if: failure()
         run: test ! -f "$RUNNER_TEMP/go-results.json" || jq -r 'select(.Action == "output") | .Output' "$RUNNER_TEMP/go-results.json"
-      - name: Check coverage floors per package
-        run: go run ./internal/coveragefloor "$RUNNER_TEMP/go-coverage.out"
-      - name: Upload coverage
-        if: matrix.go == 'stable'
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
-        with:
-          files: ${{ runner.temp }}/go-coverage.out
-          flags: go
-          fail_ci_if_error: false
-          token: ${{ secrets.CODECOV_TOKEN }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 26
@@ -65,9 +55,26 @@ jobs:
         working-directory: typescript
       - run: pnpm install --frozen-lockfile --ignore-scripts
         working-directory: conformance/runner
-      - run: go test -count=1 -race -tags=interop ./interop
+      # The interop run serves the shared identity, server, client and BFF
+      # scenarios from in-process harnesses, so its coverage merges with the
+      # unit tests' before the floors apply.
+      - name: Shared suites and interop with coverage
+        shell: bash
+        run: |
+          coverpkg="$(go list ./... | grep -vE '/(examples|internal|cmd|interop|docs)(/|$)' | paste -sd, -)"
+          go test -count=1 -race -tags=interop -coverpkg="$coverpkg" -coverprofile="$RUNNER_TEMP/go-interop-coverage.out" ./interop
         env:
           GO_CONFORMANCE_REPORT_DIR: ${{ runner.temp }}/go-interop
+      - name: Check coverage floors per package
+        run: go run ./internal/coveragefloor "$RUNNER_TEMP/go-coverage.out" "$RUNNER_TEMP/go-interop-coverage.out"
+      - name: Upload coverage
+        if: matrix.go == 'stable'
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6.0.2
+        with:
+          files: ${{ runner.temp }}/go-coverage.out,${{ runner.temp }}/go-interop-coverage.out
+          flags: go
+          fail_ci_if_error: false
+          token: ${{ secrets.CODECOV_TOKEN }}
       - name: Upload shared runner reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -23,6 +23,7 @@ impl Check {
             "aud": CLIENT_ID,
             "sub": "user-1",
             "exp": NOW_SECONDS + 600,
+            "iat": NOW_SECONDS,
         });
         if let (Some(claims), Some(overrides)) = (claims.as_object_mut(), overrides.as_object()) {
             for (name, value) in overrides {
@@ -456,5 +457,68 @@ mod query_params {
             url,
             "https://idp.example/authorize?a=9&scope=x&b=3&c=new+value"
         );
+    }
+}
+
+#[test]
+fn allows_https_and_exact_loopback_http_provider_urls() {
+    for value in [
+        "https://idp.example/token",
+        "https://idp.example:8443/token?x=1",
+        "http://localhost/token",
+        "http://localhost:8080/token",
+        "http://LocalHost:8080/token",
+        "http://127.0.0.1:9000",
+        "http://[::1]:9000/token",
+    ] {
+        assert!(is_provider_url(value), "{value}");
+    }
+}
+
+#[test]
+fn refuses_other_provider_urls() {
+    for value in [
+        "http://idp.example/token",
+        "http://localhost.idp.example/token",
+        "http://127.0.0.2/token",
+        "http://127.1/token",
+        "http://0x7f000001/token",
+        "http://[0:0:0:0:0:0:0:1]/token",
+        "http://localhost:8080@idp.example/token",
+        "https://user@idp.example/token",
+        "https://idp.example/token#fragment",
+        "https://idp.example\\token",
+        "ftp://idp.example/token",
+        "/token",
+        "",
+    ] {
+        assert!(!is_provider_url(value), "{value}");
+    }
+}
+
+#[test]
+fn callback_urls_also_allow_http_on_localhost_subdomains() {
+    for value in [
+        "https://app.example/callback",
+        "http://localhost:3000/callback",
+        "http://tenant.localhost:3000/callback",
+        "http://Tenant-1.App.localhost/callback?x=1",
+    ] {
+        assert!(is_callback_url(value), "{value}");
+    }
+    for value in [
+        "http://app.localhost.test/callback",
+        "http://-app.localhost/callback",
+        "http://app-.localhost/callback",
+        "http://a..localhost/callback",
+        "http://user@tenant.localhost/callback",
+        "http://tenant.localhost/callback#fragment",
+        "http://tenant.localhost\\callback",
+        "http:tenant.localhost/callback",
+        "http://tenant.localhost:3000@idp.example/callback",
+        "ftp://tenant.localhost/callback",
+        "not a url",
+    ] {
+        assert!(!is_callback_url(value), "{value}");
     }
 }

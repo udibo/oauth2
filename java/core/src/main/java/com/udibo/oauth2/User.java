@@ -9,9 +9,7 @@ import java.util.Optional;
  * <p>The id is the {@code sub} of the user's tokens, so it never changes and never equals a client
  * id ({@link Client#subject(Client, User)}).
  *
- * {@snippet :
- * record Member(String id, String email) implements User {}
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="user"}
  */
 public interface User {
   /**

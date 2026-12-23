@@ -9,12 +9,13 @@ no loader.
 | --- | --- |
 | `pkce.json` | PKCE `S256` challenges, including RFC 7636 appendix B, and code verifier validation. |
 | `jwk-thumbprint.json` | RFC 7638 thumbprints for RSA, EC and OKP keys, including the RFC's own examples. |
-| `jws.json` | Compact JWS: deterministic RS256 signing, and ES256 and RS256 verification, including alg `none`, a mismatched alg, a wrong key, tampering, expiry, wrong issuer or audience, `nbf` and `typ`. |
+| `jws.json` | Compact JWS: deterministic RS256 signing, and ES256 and RS256 verification, including alg `none`, a mismatched alg, a wrong key, tampering, expiry, wrong issuer or audience, `nbf`, `typ`, missing RFC 9068 claims and ID-token-only claims. |
 | `pbkdf2.json` | PBKDF2-HMAC-SHA-256 password hashes at 100000 and 600000 iterations. |
 | `phc.json` | PHC string parsing. |
 | `legacy-password-hashes.json` | bcrypt, argon2 and scrypt hashes an account import may carry, for languages that ship those verifiers. |
 | `totp.json` | TOTP codes, including every RFC 6238 appendix B vector. |
 | `passkey-authenticator-data.json` | What each language's passkey parser reads from authenticator data, with per-language expectations where they differ on purpose: the malformed Ed25519 key Firefox 117 sent is accepted by TypeScript and refused by Rust. |
+| `passkey-ceremonies.json` | Whole passkey registrations and sign-ins replayed through each language's passkey service: browser responses captured for py_webauthn's own tests (an independent implementation, BSD-3-Clause, license in `third-party/py_webauthn-LICENSE`) and negatives derived from them, such as another origin, challenge or key, an altered signature, a sign count that does not grow and a changed backup-eligible flag, plus encodings two parsers could read differently (CBOR, client data JSON, COSE keys and DER signatures) that `spec/passkeys.yaml` rules name. |
 | `recovery-codes.json` | Recovery code format, normalization and stored hash. |
 | `bff-auth-request-cookie.json` | BFF pending sign-in cookies sealed by TypeScript and by Rust, which each language must open to exactly the same records. |
 | `bff-cookie-header.json` | Which value a BFF reads for a cookie name from a `Cookie` header with duplicates, quotes, escapes and malformed pairs. |

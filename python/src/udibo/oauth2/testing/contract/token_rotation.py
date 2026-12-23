@@ -60,8 +60,11 @@ class TokenRotationServices(Generic[ClientT, UserT]):
     """The services one handle on the store provides."""
 
     user_service: UserService[UserT]
+    """The users the store resolves through."""
     client_service: ClientService[ClientT, UserT]
+    """The clients the store resolves through."""
     token_store: ContractTokenStore[ClientT, UserT]
+    """The token store under test."""
 
 
 class _Unpersistable:
@@ -103,7 +106,12 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
     rotate_awaits_barrier: ClassVar[bool] = True
+    """``True`` when the store awaits the barrier inside a rotation; only a store that never awaits
+    there sets ``False``.
+    """
     blocked_after: ClassVar[float] = 0.1
     """Seconds a held case waits for a racing call to block before it releases the hold."""
 

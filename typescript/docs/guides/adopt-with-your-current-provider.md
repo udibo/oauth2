@@ -5,22 +5,21 @@ sign in. Replace the provider's SDK, or the OAuth library your own server is
 built on, and leave the issuer, the users and the client registrations as they
 are. Changing the authorization server then becomes a second, separate change.
 
-| Phase | What changes                                                | What stays                                        |
-| ----- | ----------------------------------------------------------- | ------------------------------------------------- |
-| A     | The code that speaks OAuth2 and OpenID Connect              | The issuer, users and client registrations; a hosted provider's sessions |
-| B     | The issuer the app trusts, its clients, and where users are | The application code from phase A                                        |
+| Phase | Change | Verify before continuing |
+| ----- | ------ | ------------------------ |
+| A | Replace the OAuth library. | Users can still sign in with the current issuer. The API accepts the expected access tokens. |
+| B | Register the app with the new issuer. | Callbacks, scopes, token validation and account mapping work with the new registration. |
 
 This guide covers phase A. Phase B is in
-[Move to another authorization server](migrate-from-another-provider.md#move-to-another-authorization-server).
+[Move to another authorization server](migrate-passwords.md#move-to-another-authorization-server).
 
-Doing phase A first keeps each change small enough to verify and to undo. If
-sign-in breaks against a hosted provider, the cause is the new code, because
-nothing at the provider moved. When the provider is your own server, phase A
-replaces that server's protocol handling too, and changes some behavior on
-purpose; see
+If sign-in fails in phase A, compare the callback, requested scopes and
+session handling with the previous deployment. When you run the
+authorization server yourself, check the server’s protocol behavior too.
+See
 [An authorization server built on another library](#an-authorization-server-built-on-another-library).
-When you later change issuers, the app is already tested on the code it
-will keep.
+Run the sign-in and API checks again with the new issuer in phase B.
+Different token formats or claims may require application changes.
 
 - **[Before you change code](#before-you-change-code)**
 - **[An app that signs in through a hosted provider](#an-app-that-signs-in-through-a-hosted-provider)**
@@ -158,9 +157,96 @@ differences the example met; compare each with your inventory:
   `login({ returnTo })` brings the user back to the page they left.
 - **An expired access token with no refresh token needs a new sign-in.**
   `getAccessToken()` throws `InvalidGrantError` in that case.
-- **The ID token is decoded, not verified.** The client reads the claims of
-  the `id_token` it received from its own token request. Verify a token that
-  reached you any other way with a JWT library.
+- **The ID token is verified.** The client checks the signature of every
+  `id_token` it receives against the provider's JWKS, then its issuer,
+  audience and expiry. With `issuer` the JWKS comes from discovery; with
+  explicit `endpoints`, set `endpoints.jwks` and `expectedIssuer`. Check a
+  token that reached you any other way with `client.verifyIdToken`.
+
+## Choose between two OpenID Connect providers
+
+For two providers, register one callback path per issuer and look up
+the configuration by a fixed name. Route a callback only to the client
+that started its sign-in. Use the issuer and subject together as the
+[account identifier](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability).
+
+With Node.js 22.18 or later, run `npm install @udibo/oauth2`,
+save the program as `providers.mts` and run `node providers.mts`.
+Both in-memory issuers use the same subject value.
+
+```ts
+import assert from "node:assert/strict";
+import {
+  DirectClient,
+  MemoryAuthRequestStorage,
+  MemoryRefreshTokenStorage,
+} from "@udibo/oauth2/client";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+const app = "https://app.example";
+const providers = new Map([
+  ["work", "https://work.example"],
+  ["community", "https://community.example"],
+]);
+
+function registration(name: string) {
+  const issuer = providers.get(name);
+  if (!issuer) throw new Error("Unknown provider");
+  return { issuer, redirectUri: app + "/callback/" + name, clientId: name };
+}
+
+async function login(name: string) {
+  const config = registration(name);
+  const tenant = await createFakeTenant({ issuer: config.issuer });
+  await tenant.addClient({ id: config.clientId, redirectUris: [config.redirectUri] });
+  await tenant.addUser({ id: "42", username: "ada" });
+  tenant.signInAs("42");
+
+  const client = new DirectClient({
+    ...config,
+    authRequestStorage: new MemoryAuthRequestStorage(),
+    refreshTokenStorage: new MemoryRefreshTokenStorage(),
+    fetch: (input, init) => tenant.fetch(new Request(input, init)),
+  });
+  const start = await client.login({ scope: "openid" });
+  const target = new URL(start.url);
+  assert.equal(target.origin, config.issuer);
+  assert.equal(target.searchParams.get("redirect_uri"), config.redirectUri);
+  const response = await tenant.fetch(new Request(target));
+  const location = response.headers.get("location");
+  assert.ok(location);
+  const callback = new URL(location);
+  assert.equal(callback.origin + callback.pathname, config.redirectUri);
+
+  const result = await client.handleAuthorizationCallback(callback.searchParams);
+  assert.ok(result.tokens.idToken);
+  const user = await client.getUser();
+  assert.ok(user?.sub);
+  return [config.issuer, user.sub] as const;
+}
+
+assert.throws(() => registration("other"), /Unknown provider/);
+const work = await login("work");
+const community = await login("community");
+assert.equal(work[1], community[1]);
+assert.notDeepEqual(work, community);
+console.log("Same subject, two accounts");
+```
+
+Expect `Same subject, two accounts`. The two clients send different
+callback URLs. They verify their ID tokens against different issuers.
+Using the subject by itself would join unrelated accounts.
+
+For a React app with a Spring backend, the frontend can send a fixed
+provider name to the backend. Have one side own the callback and keep
+the pending request bound to that browser. Keep the issuer configuration
+on that side. Reject unknown names before discovery. Never accept an issuer
+URL from the callback to choose a client.
+
+The test uses fresh stores for two separate sign-ins. When callbacks can
+reach a different server process, use shared storage for pending requests.
+[Choose the React callback route](react.md#choose-the-callback-route-in-react)
+before changing the registered URLs.
 
 ## An authorization server built on another library
 
@@ -173,7 +259,7 @@ On Express, the package's adapters take the place of the library's middleware:
 
 - **Endpoints.** Mount `ExpressAuthorizationServer`'s `routes()` before your
   body parsers.
-  [Mount the endpoints on Express](become-an-oauth-provider.md#mount-the-endpoints-on-express)
+  [Mount the endpoints on Express](host-an-authorization-server.md#mount-the-endpoints-on-express)
   has the wiring and the reason for the order.
 - **Protected routes.** Put them behind `ExpressResourceServer`'s `protect()`,
   as in [Protect an API, on Express](protect-an-api.md#on-express).
@@ -200,7 +286,7 @@ The token service must implement `rotate` for the refresh grant and
 atomic step: the claim of the old refresh token or the code and the save of
 the new token succeed or fail together.
 
-[Host authorization for your app](become-an-oauth-provider.md) describes each
+[Host authorization for your app](host-an-authorization-server.md) describes each
 service. Run your implementations through the package's contract suites before
 you rely on them; [Integration testing](testing.md) shows how. They exercise
 the cases a hand-written store most often gets wrong, such as two requests
@@ -274,4 +360,4 @@ version 0.57.0, the local token endpoint accepts cross-origin requests from
 the HTTP or HTTPS origin of a registered redirect URI.
 
 Then plan phase B as a separate change:
-[Move to another authorization server](migrate-from-another-provider.md#move-to-another-authorization-server).
+[Move to another authorization server](migrate-passwords.md#move-to-another-authorization-server).

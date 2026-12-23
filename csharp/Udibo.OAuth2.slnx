@@ -1,0 +1,30 @@
+<Solution>
+  <Folder Name="/adapters/">
+    <Project Path="adapters/Adapters.csproj" />
+  </Folder>
+  <Folder Name="/conformance/">
+    <Project Path="conformance/Udibo.OAuth2.Conformance.csproj" />
+  </Folder>
+  <Folder Name="/examples/">
+    <Project Path="examples/api-service/api-service.csproj" />
+    <Project Path="examples/app-with-external-auth/app-with-external-auth.csproj" />
+    <Project Path="examples/app-with-own-auth/app-with-own-auth.csproj" />
+    <Project Path="examples/jwt-bearer/jwt-bearer.csproj" />
+  </Folder>
+  <Folder Name="/fuzz/">
+    <Project Path="fuzz/Fuzz.csproj" />
+  </Folder>
+  <Folder Name="/scripts/">
+    <Project Path="scripts/SecretFlow/SecretFlow.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Udibo.OAuth2.AspNetCore/Udibo.OAuth2.AspNetCore.csproj" />
+    <Project Path="src/Udibo.OAuth2.Cli/Udibo.OAuth2.Cli.csproj" />
+    <Project Path="src/Udibo.OAuth2.Identity/Udibo.OAuth2.Identity.csproj" />
+    <Project Path="src/Udibo.OAuth2.Testing/Udibo.OAuth2.Testing.csproj" />
+    <Project Path="src/Udibo.OAuth2/Udibo.OAuth2.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tests.csproj" />
+  </Folder>
+</Solution>

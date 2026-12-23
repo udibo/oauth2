@@ -1,18 +1,34 @@
-# Application deployment checklist
+# OAuth security checklist for production
 
-> **Every language.** This page applies to the TypeScript and Rust
-> implementations alike. It names things the TypeScript way: types keep the
-> same names in Rust, methods and options use the same words in snake_case
-> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
-> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
-> `runXContractTests` is the macro `run_x_contract_tests!`.
-> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
-> Rust path. Where the languages differ, the page says so.
+Start with the requests your API must accept and refuse. Then check the
+credentials, shared state and policies behind those decisions. If Udibo
+hosts sign-in, review your client, backend for frontend (BFF) and API.
+Use the issuer and login sections when your app hosts those flows.
 
-Use the items that apply to your integration. For explanations, see
-[deploy your application](production-deployment.md). If Udibo hosts sign-in,
-review your client/BFF/API boundaries; the app-owned identity and issuer
-sections apply only when you host those flows.
+The checks apply across languages. The examples use specific ports and
+the checklist uses TypeScript names for shared concepts. See the
+[Rust export map](../rust/EXPORTS.md) or [choose your language](README.md#choose-your-language)
+for the corresponding API.
+
+## Check a read-only worker
+
+Use a test API with a reports collection. Require `reports:read` for
+`GET /reports` and `reports:write` for `POST /reports`. Configure
+[a machine client](README.md#issue-a-token-for-a-worker) for read access
+only. Make these checks on a direct bearer-token API in staging.
+
+| Request | Expect | Verify |
+| --- | --- | --- |
+| GET without credentials | `401` | A Bearer challenge in `WWW-Authenticate` reaches the caller. |
+| GET with an expired access token | `401` | The challenge reports `invalid_token`. |
+| GET with a valid read token for this API | `200` | Only the reports allowed by the worker's record policy appear. |
+| POST with that same read token | `403` | The challenge reports `insufficient_scope` and no report is created. |
+
+Check the result at the API and through the deployed proxy. The refusal
+must happen before any write. See [bearer token errors in RFC 6750](https://www.rfc-editor.org/rfc/rfc6750#section-3.1)
+and [the TypeScript responses](../typescript/docs/guides/protect-an-api.md#what-failures-look-like-on-the-wire).
+For a browser login, separately test the
+[callback and session across instances](production-deployment.md#trace-one-login-across-two-instances).
 
 ## Configuration and secrets
 
@@ -24,6 +40,51 @@ sections apply only when you host those flows.
       remain.
 - [ ] Client secrets, cookie keys, and signing keys stay on the backend and out
       of logs.
+
+### Check the anonymous request locally
+
+The C# and Ruby examples check the same unauthenticated request on
+`GET /notes`. Each expects a `401` response and a challenge.
+
+In C#:
+
+```csharp
+var issuer = new MemoryAuthorizationServer<IClient, IUser>(new());
+var api = new ResourceServer<IClient, IUser>(issuer.Tokens);
+using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example.org/notes");
+try
+{
+    await api.AuthenticateAsync(request, new() { Scope = Scope.Parse("notes:read") });
+    throw new InvalidOperationException("Anonymous access unexpectedly succeeded.");
+}
+catch (OAuth2Exception failure)
+{
+    using var response = api.CreateErrorResponse(failure);
+    if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized ||
+        !response.Headers.WwwAuthenticate.Any()) throw new InvalidOperationException();
+}
+```
+
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+reader = Object.new
+def reader.get_token(_presented) = nil
+api = Udibo::OAuth2::ResourceServer.new(token_reader: reader)
+request = Udibo::OAuth2::Request.new(method: "GET", url: "https://api.example.org/notes")
+answer = api.protect(request, required_scope: Udibo::OAuth2::Scope.parse("notes:read")) do
+  raise "anonymous request reached the application"
+end
+raise unless answer.status == 401 && answer.header("www-authenticate")
+```
+
+In C# the test issuer supplies an empty token store. Repeat this check against
+your deployed ASP.NET Core policy.
+
+Repeat the anonymous-request check through the deployed proxy to confirm
+it preserves the authentication challenge.
 
 ## Browser, BFF, and API
 
@@ -117,7 +178,9 @@ sections apply only when you host those flows.
 - [ ] Automatic rehash/import uses atomic `replaceCredential`; a failed
       comparison writes nothing, and the sign-in proceeds only if the password
       re-verifies against the credential now stored.
-- [ ] Rate limiting and lockout are explicitly configured and enforced.
+- [ ] Rate limiting and lockout are explicitly configured and enforced. An
+      identity service built without a sign-in rate limiter and a lockout puts
+      no limit on password guesses.
 - [ ] `DefaultRateLimiter` and `DefaultAccountLockout` use a `RateLimitStore` and a
       `LockoutStore` that every instance shares, with an atomic `increment`
       and a conditional `lock`.
@@ -142,6 +205,23 @@ sections apply only when you host those flows.
       requires account proof.
 - [ ] Apple callbacks accept form POSTs and use the required Secure,
       SameSite=None transient cookie.
+
+Check that the next attempt is refused after exhausting a test budget.
+Repeat the check across workers with a shared PdoWindowStore before rollout.
+
+In PHP:
+
+```php
+<?php
+use Udibo\OAuth2\Identity\DefaultRateLimiter;
+use Udibo\OAuth2\Store\MemoryRateLimitStore;
+
+$budget = new DefaultRateLimiter(new MemoryRateLimitStore(), limit: 10);
+for ($i = 0; $i < 10; ++$i) {
+    assert($budget->check('test-account')->allowed);
+}
+assert(!$budget->check('test-account')->allowed);
+```
 
 ## Verification and maintenance
 

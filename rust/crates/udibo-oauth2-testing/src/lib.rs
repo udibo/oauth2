@@ -2,11 +2,12 @@
 //! a real authorization server reached in-process, a clock you move by hand,
 //! BFF session fixtures, and the contract suites your own stores must pass.
 //!
-//! Add it as a dev-dependency:
+//! If your app uses `udibo-oauth2` 0.6, add the matching test helpers. Enable
+//! `bff` to [seed a session](https://www.udibo.com/docs/oauth2/rust/guides/testing#seed-a-bff-session).
 //!
 //! ```toml
 //! [dev-dependencies]
-//! udibo-oauth2-testing = { version = "0.1", features = ["bff"] }
+//! udibo-oauth2-testing = { version = "0.6", features = ["bff"] }
 //! ```
 //!
 //! # Example
@@ -84,7 +85,7 @@
 //! protected routes without an issuer and proving a store you wrote with its
 //! contract suite.
 //!
-//! [test your integration]: https://github.com/udibo/oauth2/blob/main/rust/docs/guides/testing.md
+//! [test your integration]: https://www.udibo.com/docs/oauth2/rust/guides/testing
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[cfg(feature = "bff")]

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Account sign-in, password recovery, MFA and passkeys for .NET applications.</Description>
+    <PackageTags>$(PackageTags) Passkeys MFA</PackageTags>
+    <PackageProjectUrl>https://www.udibo.com/docs/oauth2/csharp/guides/add-login</PackageProjectUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tests"/>
+    <InternalsVisibleTo Include="Fuzz"/>
+    <ProjectReference Include="../Udibo.OAuth2/Udibo.OAuth2.csproj"/>
+  </ItemGroup>
+</Project>

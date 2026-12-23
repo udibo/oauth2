@@ -40,7 +40,11 @@ const client: TestClient = { id: "app" };
 const user: TestUser = { id: "user-1", username: "ada" };
 
 async function setup(
-  options: { dpop?: DpopOptions | null; origin?: string | null } = {},
+  options: {
+    dpop?: DpopOptions | null;
+    origin?: string | null;
+    acceptBoundTokensAsBearer?: boolean;
+  } = {},
 ) {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService<{
@@ -68,6 +72,9 @@ async function setup(
       : {
           dpop: options.dpop ?? { replayStore: new MemoryDpopReplayStore() },
         }),
+    ...(options.acceptBoundTokensAsBearer === undefined
+      ? {}
+      : { acceptBoundTokensAsBearer: options.acceptBoundTokensAsBearer }),
   });
 
   async function issue(key?: ProofKey): Promise<string> {
@@ -274,8 +281,29 @@ describe("DPoP at a resource server", () => {
       expect(challenge).toBe('Bearer realm="Service"');
     });
 
-    it("accepts a bound token as a bearer token", async () => {
+    it("refuses a bound token as a bearer token", async () => {
       const { issue, call } = await setup({ dpop: null });
+
+      const { status, error, challenge } = await refusal(
+        await call(await issue(await generateProofKey()), "Bearer"),
+      );
+
+      expect(status).toBe(401);
+      expect(error).toBe("invalid_token");
+      expect(challenge).toContain('error="invalid_token"');
+    });
+
+    it("still accepts an unbound bearer token", async () => {
+      const { issue, call } = await setup({ dpop: null });
+
+      expect((await call(await issue(), "Bearer")).status).toBe(200);
+    });
+
+    it("accepts a bound token as a bearer token when acceptBoundTokensAsBearer is set", async () => {
+      const { issue, call } = await setup({
+        dpop: null,
+        acceptBoundTokensAsBearer: true,
+      });
 
       const response = await call(
         await issue(await generateProofKey()),
@@ -283,6 +311,19 @@ describe("DPoP at a resource server", () => {
       );
 
       expect(response.status).toBe(200);
+    });
+  });
+
+  describe("with the dpop option and acceptBoundTokensAsBearer", () => {
+    it("still refuses a bound token as a bearer token", async () => {
+      const { issue, call } = await setup({ acceptBoundTokensAsBearer: true });
+
+      const { status, error } = await refusal(
+        await call(await issue(await generateProofKey()), "Bearer"),
+      );
+
+      expect(status).toBe(401);
+      expect(error).toBe("invalid_token");
     });
   });
 });

@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { Secret } from "../models/secret.ts";
 import { assert, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
@@ -893,19 +894,25 @@ describe("MockOAuth2Provider + useOAuth2", () => {
   it("shows the user once an on-demand refresh revives a reloaded session", async () => {
     const refresh = new MemoryRefreshTokenStorage();
     await refresh.set(new Secret("rt-1"));
-    const claims = btoa(
-      JSON.stringify({
-        sub: "u-reloaded",
-        aud: "spa",
-        exp: Math.floor(Date.now() / 1000) + 3600,
-      }),
-    )
-      .replaceAll("+", "-")
-      .replaceAll("/", "_")
-      .replace(/=+$/, "");
+    const key = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const segment = (value: unknown) =>
+      Buffer.from(JSON.stringify(value)).toString("base64url");
+    const input = `${segment({ alg: "ES256" })}.${segment({
+      iss: "http://localhost",
+      sub: "u-reloaded",
+      aud: "spa",
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    })}`;
+    const idToken = `${input}.${nodeSign("sha256", Buffer.from(input), {
+      key: key.privateKey,
+      dsaEncoding: "ieee-p1363",
+    }).toString("base64url")}`;
     const client = new DirectClient({
       clientId: "spa",
       endpoints: { token: "http://localhost/token" },
+      idTokenKeys: { keys: [key.publicKey.export({ format: "jwk" })] },
+      expectedIssuer: "http://localhost",
       tokenStorage: new MemoryTokenStorage(),
       refreshTokenStorage: refresh,
       fetch: (() =>
@@ -916,7 +923,7 @@ describe("MockOAuth2Provider + useOAuth2", () => {
               token_type: "Bearer",
               expires_in: 3600,
               refresh_token: "rt-2",
-              id_token: `e30.${claims}.sig`,
+              id_token: idToken,
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           ),
@@ -1182,6 +1189,8 @@ describe("OAuth2Callback defaults", () => {
         authorization: "https://idp.test/authorize",
         token: "https://idp.test/token",
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
     });
     using _exchange = vi
       .spyOn(client, "handleAuthorizationCallback")
@@ -1222,6 +1231,8 @@ describe("OAuth2Callback defaults", () => {
           authorization: "https://idp.test/authorize",
           token: "https://idp.test/token",
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
       });
       using _exchange = vi
         .spyOn(client, "handleAuthorizationCallback")
@@ -2172,6 +2183,8 @@ describe("DirectClient default authorizationParams under React", () => {
         authorization: "http://localhost/authorize",
         token: "http://localhost/token",
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       authorizationParams: { audience: "https://api.example" },
     });
   }

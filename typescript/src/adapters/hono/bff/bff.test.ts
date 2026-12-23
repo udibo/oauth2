@@ -1,3 +1,4 @@
+import { generateKeyPairSync, sign as nodeSign } from "node:crypto";
 import { Secret } from "../../../models/secret.ts";
 import {
   assert,
@@ -16,6 +17,7 @@ import { FakeTime } from "../../../_test_fake-time.ts";
 import { Hono } from "hono";
 
 import { AuthorizationCodeGrant } from "../../../server/grants/authorization-code.ts";
+import { MemoryDpopReplayStore } from "../../../server/dpop.ts";
 import {
   RefreshTokenGrant,
   type TokenReuseEvent,
@@ -111,6 +113,24 @@ const RESERVED_AUTHORIZE_PARAMS = [
   "request",
   "request_uri",
 ];
+
+const testIdTokenKey = generateKeyPairSync("ec", { namedCurve: "P-256" });
+const publishedTestKey = {
+  ...testIdTokenKey.publicKey.export({ format: "jwk" }),
+  kid: "test",
+};
+
+/** An ES256 ID token signed by {@link publishedTestKey}. */
+function signTestIdToken(claims: Record<string, unknown>): string {
+  const segment = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
+  const input = `${segment({ alg: "ES256", kid: "test" })}.${segment(claims)}`;
+  const signature = nodeSign("sha256", Buffer.from(input), {
+    key: testIdTokenKey.privateKey,
+    dsaEncoding: "ieee-p1363",
+  });
+  return `${input}.${signature.toString("base64url")}`;
+}
 
 const testUser: TestUser = { id: "user-1", username: "demo" };
 const testClient: TestClient = {
@@ -259,6 +279,8 @@ async function buildFixture(
       token: TOKEN_URL,
       revocation: REVOKE_URL,
     },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://auth.example.com",
     fetch: localAuthServerFetch(authServer),
   });
 
@@ -376,6 +398,8 @@ describe("HonoBff", () => {
         revocation: REVOKE_URL,
         endSession: "https://idp.example/end_session",
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       fetch: localAuthServerFetch(fixture.authServer),
     });
   }
@@ -451,6 +475,8 @@ describe("HonoBff", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       return makeApp(
@@ -514,6 +540,21 @@ describe("HonoBff", () => {
           }),
         TypeError,
         "HonoBff needs a client without the `dpop` option",
+      );
+    });
+
+    it("refuses a client that cannot verify ID tokens", () => {
+      thrown(
+        () =>
+          makeBff({
+            client: new DirectClient({
+              clientId: testClient.id,
+              clientSecret: CLIENT_SECRET,
+              endpoints: { token: TOKEN_URL },
+            }),
+          }),
+        TypeError,
+        "ID tokens, which must be verified",
       );
     });
 
@@ -641,6 +682,7 @@ describe("HonoBff", () => {
       expect(cause.limit).toBe(3900);
       expect(cause.size).toBeGreaterThan(3900);
       expect(cause.message).toContain(`${cause.size} bytes`);
+      expect(cause.message).toContain("opaque access tokens");
       expect(cause.message).toContain("stateful SessionStore");
     });
 
@@ -657,7 +699,27 @@ describe("HonoBff", () => {
       assert(pair);
       expect(pair.length).toBeLessThanOrEqual(3900);
       const session = await readTestSession(bff, pair);
+      expect(session?.tokens.accessToken.expose()).toBe(tokens.accessToken);
       expect(session?.tokens.idToken?.expose()).toBe(tokens.idToken);
+    });
+
+    it("signs in with an ML-DSA-44 ID token and an ES256 access token in the session cookie", async () => {
+      const tokens = {
+        ...sizedTokens(ES256),
+        idToken: sizedTokens(ML_DSA_44).idToken,
+      };
+      using _signIn = issueOnSignIn(tokens);
+      const bff = encryptedCookieBff();
+      const res = await completeLogin(makeApp(bff));
+
+      expect(res.status).toBe(302);
+      const pair = jar(res).find((cookie) =>
+        cookie.startsWith("oauth2_session="),
+      );
+      assert(pair);
+      expect(pair.length).toBeLessThanOrEqual(3900);
+      const session = await readTestSession(bff, pair);
+      expect(session?.tokens.idToken).toBeUndefined();
     });
 
     it("signs in with ML-DSA-44 tokens when a stateful store keeps them", async () => {
@@ -758,6 +820,50 @@ describe("HonoBff", () => {
         expect(sessionCookies[0]).toMatch(/^oauth2_session=;.*Max-Age=0/);
       });
     }
+
+    it("keeps the iss and sub of a held ID token when a refresh drops it from the cookie", async () => {
+      const bff = encryptedCookieBff();
+      const signedIn = sizedTokens(ES256);
+      const cookie = await createTestSession(bff, {
+        tokens: { ...sizedBundle(signedIn), accessTokenExpiresAt: 0 },
+        refreshToken: "refresh-1",
+        user: { name: "Alex Rivera" },
+      });
+      using _refresh = vi
+        .spyOn(fixture.oauthClient, "exchangeRefreshToken")
+        .mockImplementation(() => {
+          const tokens = {
+            ...sizedTokens(ES256),
+            idToken: sizedTokens(ML_DSA_44).idToken,
+          };
+          return Promise.resolve({
+            tokens: { ...sizedBundle(tokens), tokenType: "Bearer" as const },
+            refreshToken: new Secret("refresh-2"),
+            raw: {
+              access_token: tokens.accessToken,
+              token_type: "Bearer",
+              id_token: tokens.idToken,
+              refresh_token: "refresh-2",
+            },
+          });
+        });
+      const app = makeApp(bff);
+      app.use("/api/*", bff.attachToken());
+      app.get("/api/me", (c) => c.text("ok"));
+
+      const res = await app.request("/api/me", { headers: { cookie } });
+      await res.body?.cancel();
+
+      expect(res.status).toBe(200);
+      const pair = jar(res).find((value) =>
+        value.startsWith("oauth2_session="),
+      );
+      assert(pair);
+      const session = await readTestSession(bff, pair);
+      expect(session?.tokens.idToken).toBeUndefined();
+      expect(session?.sub).toBe("9f1c2b7e-4d3a-4e8b-a6f0-2c5d8e1b3a79");
+      expect(session?.iss).toBe("https://auth.example.com");
+    });
 
     describe("at the 3900-byte limit for name and value", () => {
       const name = "app_session_cookie_with_a_long_name";
@@ -1914,6 +2020,8 @@ describe("HonoBff", () => {
           revocation: REVOKE_URL,
           endSession: `${ISSUER}/end_session`,
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       return new HonoBff({
@@ -2144,6 +2252,39 @@ describe("HonoBff", () => {
       });
     }
 
+    it("verifies with the client's verifyLogoutToken when no verifier is supplied", async () => {
+      const store = new MemorySessionStore();
+      const bff = new HonoBff({
+        ...memoryStores(),
+        client: fixture.oauthClient,
+        cookie: { secure: false },
+        defaultReturnTo: "/",
+        csrf: { enabled: false },
+        sessionStore: store,
+        backchannelLogout: {},
+      });
+      const verify = vi
+        .spyOn(fixture.oauthClient, "verifyLogoutToken")
+        .mockResolvedValueOnce({ sid: "S1" })
+        .mockRejectedValueOnce(new Error("did not verify"));
+      try {
+        const app = makeApp(bff);
+        const ended = await seed(store, { user: { sub: "user-1" }, sid: "S1" });
+        const res = await post(app, { logout_token: "signed-token" });
+        expect(res.status).toBe(200);
+        await res.body?.cancel();
+        expect(verify).toHaveBeenCalledWith("signed-token");
+        expect(await store.read(ended)).toBe(null);
+        const kept = await seed(store, { user: { sub: "user-2" }, sid: "S2" });
+        const refused = await post(app, { logout_token: "forged-token" });
+        expect(refused.status).toBe(400);
+        await refused.body?.cancel();
+        expect(await store.read(kept)).not.toBe(null);
+      } finally {
+        verify.mockRestore();
+      }
+    });
+
     it("is not mounted unless backchannelLogout is configured", async () => {
       const res = await makeApp(makeBff()).request("/auth/backchannel", {
         method: "POST",
@@ -2179,6 +2320,93 @@ describe("HonoBff", () => {
       await res.body?.cancel();
       expect(await store.read(target)).toBe(null);
       expect((await store.read(kept)) !== null).toStrictEqual(true);
+    });
+
+    it("matches the OP subject, not the user resolveUser returned", async () => {
+      const { bff, store } = makeBcBff(() => ({ sub: "op-1" }));
+      const app = makeApp(bff);
+      const target = await seed(store, { user: { sub: "app-7" }, sub: "op-1" });
+      const kept = await seed(store, { user: { sub: "op-1" }, sub: "op-2" });
+
+      const res = await post(app, { logout_token: "tok" });
+      expect(res.status).toBe(200);
+      await res.body?.cancel();
+      expect(await store.read(target)).toBe(null);
+      expect((await store.read(kept)) !== null).toStrictEqual(true);
+    });
+
+    it("ends a session that recorded no sid by the logout_token's sub", async () => {
+      const { bff, store } = makeBcBff(() => ({ sub: "op-1", sid: "S1" }));
+      const app = makeApp(bff);
+      const target = await seed(store, { sub: "op-1" });
+      const otherSid = await seed(store, { sub: "op-1", sid: "S2" });
+
+      const res = await post(app, { logout_token: "tok" });
+      expect(res.status).toBe(200);
+      await res.body?.cancel();
+      expect(await store.read(target)).toBe(null);
+      expect((await store.read(otherSid)) !== null).toStrictEqual(true);
+    });
+
+    it("refuses a replayed logout_token when a replay store is set", async () => {
+      const store = new MemorySessionStore();
+      const replayStore = new MemoryDpopReplayStore();
+      const spend = vi.spyOn(replayStore, "spend");
+      const app = makeApp(
+        new HonoBff({
+          ...memoryStores(),
+          client: fixture.oauthClient,
+          cookie: { secure: false },
+          defaultReturnTo: "/",
+          csrf: { enabled: false },
+          sessionStore: store,
+          backchannelLogout: {
+            verifyLogoutToken: () => ({ sub: "op-1" }),
+            replayStore,
+          },
+        }),
+      );
+      const exp = Math.floor(Date.now() / 1000) + 120;
+      const token = signTestIdToken({ jti: "j-1", exp, sub: "op-1" });
+      const first = await seed(store, { sub: "op-1" });
+
+      const res = await post(app, { logout_token: token });
+      expect(res.status).toBe(200);
+      await res.body?.cancel();
+      expect(await store.read(first)).toBe(null);
+      expect(spend).toHaveBeenCalledWith(
+        "logout-token:j-1",
+        new Date(exp * 1000),
+      );
+
+      const second = await seed(store, { sub: "op-1" });
+      const replayed = await post(app, { logout_token: token });
+      expect(replayed.status).toBe(400);
+      expect(replayed.headers.get("cache-control")).toBe("no-store");
+      expect(await replayed.json()).toStrictEqual({
+        error: "invalid_request",
+        error_description: "logout_token already used",
+      });
+      expect((await store.read(second)) !== null).toStrictEqual(true);
+
+      const unsigned = (claims: Record<string, unknown>) =>
+        `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.sig`;
+      for (const logoutToken of [
+        signTestIdToken({ sub: "op-1", exp }),
+        signTestIdToken({ sub: "op-1", jti: "", exp }),
+        unsigned({ jti: "j-2" }),
+        unsigned({ jti: "j-2", exp: "soon" }),
+        unsigned({ jti: "j-2", exp: 1e300 }),
+        "tok",
+      ]) {
+        const refused = await post(app, { logout_token: logoutToken });
+        expect(refused.status).toBe(400);
+        expect(await refused.json()).toStrictEqual({
+          error: "invalid_request",
+          error_description: "invalid logout_token",
+        });
+      }
+      expect((await store.read(second)) !== null).toStrictEqual(true);
     });
 
     it("rejects a missing logout_token (400)", async () => {
@@ -2408,6 +2636,8 @@ describe("HonoBff", () => {
           token: TOKEN_URL,
           revocation: REVOKE_URL,
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       const bff = new HonoBff({
@@ -3052,6 +3282,8 @@ describe("HonoBff", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       return makeApp(
@@ -3319,6 +3551,8 @@ describe("HonoBff", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: localAuthServerFetch(fixture.authServer),
       });
       return makeApp(
@@ -3369,18 +3603,15 @@ describe("HonoBff", () => {
   describe("ID token auth_time against a pinned max_age (OIDC Core §3.1.3.7)", () => {
     const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-    function segment(value: unknown): string {
-      return Buffer.from(JSON.stringify(value)).toString("base64url");
-    }
-
     function idTokenWith(claims: Record<string, unknown>): string {
-      return `${segment({ alg: "ES256" })}.${segment({
+      return signTestIdToken({
         iss: ISSUER,
         sub: testUser.id,
         aud: testClient.id,
+        iat: nowSeconds(),
         exp: nowSeconds() + 3600,
         ...claims,
-      })}.sig`;
+      });
     }
 
     function idTokenBff(
@@ -3394,6 +3625,8 @@ describe("HonoBff", () => {
           clientSecret: CLIENT_SECRET,
           redirectUri: REDIRECT_URI,
           endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+          idTokenKeys: { keys: [publishedTestKey] },
+          expectedIssuer: ISSUER,
           fetch: async (input, init) => {
             const res = await serverFetch(input, init);
             const url = input instanceof Request ? input.url : String(input);
@@ -3447,6 +3680,20 @@ describe("HonoBff", () => {
       expect(body.error_description).toContain(description);
       expect(cookieValue(res, "oauth2_session")).toBe(undefined);
     }
+
+    it("records the ID token's sub and sid apart from the resolved user", async () => {
+      const store = new MemorySessionStore();
+      const res = await finishSignIn(
+        idTokenBff(idTokenWith({ sid: "op-session-1" }), {
+          sessionStore: store,
+          resolveUser: () => ({ sub: "app-7" }),
+        }),
+      );
+      const data = await store.read(cookieValue(res, "oauth2_session")!);
+      expect(data?.user).toStrictEqual({ sub: "app-7" });
+      expect(data?.sub).toBe(testUser.id);
+      expect(data?.sid).toBe("op-session-1");
+    });
 
     it("opens a session when auth_time is within max_age", async () => {
       const res = await finishSignIn(
@@ -3608,6 +3855,8 @@ describe("HonoBff", () => {
             clientSecret: CLIENT_SECRET,
             redirectUri: REDIRECT_URI,
             endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+            idTokenKeys: { keys: [] },
+            expectedIssuer: "https://auth.example.com",
             fetch: serverFetch,
           }),
         }),
@@ -4883,15 +5132,14 @@ describe("HonoBff", () => {
       const store = new LiveSessionStore();
       const app = makeApp(makeBff({ sessionStore: store }));
       const earlier = cookieValue(await completeLogin(app), "oauth2_session")!;
-      const segment = (value: unknown) =>
-        Buffer.from(JSON.stringify(value)).toString("base64url");
-      const staleIdToken = `${segment({ alg: "ES256" })}.${segment({
+      const staleIdToken = signTestIdToken({
         iss: ISSUER,
         sub: testUser.id,
         aud: testClient.id,
+        iat: Math.floor(Date.now() / 1000),
         exp: Math.floor(Date.now() / 1000) + 3600,
         auth_time: Math.floor(Date.now() / 1000) - 3600,
-      })}.sig`;
+      });
       const serverFetch = localAuthServerFetch(fixture.authServer);
       const refusing = makeApp(
         makeBff({
@@ -4902,6 +5150,8 @@ describe("HonoBff", () => {
             clientSecret: CLIENT_SECRET,
             redirectUri: REDIRECT_URI,
             endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+            idTokenKeys: { keys: [publishedTestKey] },
+            expectedIssuer: ISSUER,
             fetch: async (input, init) => {
               const res = await serverFetch(input, init);
               const url = input instanceof Request ? input.url : String(input);
@@ -6315,6 +6565,8 @@ describe("HonoBff", () => {
           clientSecret: CLIENT_SECRET,
           redirectUri: REDIRECT_URI,
           endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+          idTokenKeys: { keys: [] },
+          expectedIssuer: "https://auth.example.com",
           fetch: () => Promise.reject(new TypeError("connection reset")),
         }),
         cookie: { secure: false },
@@ -6675,6 +6927,8 @@ describe("HonoBff", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: async (input, init) => {
           const request = new Request(input, init);
           const form = await request.clone().formData();
@@ -7040,6 +7294,8 @@ describe("HonoBff", () => {
           token: TOKEN_URL,
           revocation: REVOKE_URL,
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: async (input, init) => {
           const request = new Request(input, init);
           const form = await request.clone().formData();
@@ -7214,6 +7470,8 @@ describe("HonoBff", () => {
           token: TOKEN_URL,
           revocation: REVOKE_URL,
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: async (input, init) => {
           const request = new Request(input, init);
           const form = await request.clone().formData();
@@ -7272,6 +7530,8 @@ describe("HonoBff", () => {
             token: TOKEN_URL,
             revocation: REVOKE_URL,
           },
+          idTokenKeys: { keys: [] },
+          expectedIssuer: "https://auth.example.com",
           fetch: async (input, init) => {
             const request = new Request(input, init);
             const form = await request.clone().formData();

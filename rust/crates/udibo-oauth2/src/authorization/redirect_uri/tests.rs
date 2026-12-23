@@ -352,17 +352,21 @@ fn matches_an_os_assigned_port_against_a_registration_that_named_a_different_por
 
 #[test]
 fn matches_the_bracketed_ipv6_loopback_literal_on_any_port() {
-    for requested in [
-        "http://[::1]:53211/callback",
-        "http://[::1]/callback",
-        "http://[0:0:0:0:0:0:0:1]:9999/callback",
-    ] {
+    for requested in ["http://[::1]:53211/callback", "http://[::1]/callback"] {
         assert_eq!(
             matched(&["http://[::1]/callback"], requested),
             some("http://[::1]/callback"),
             "{requested}"
         );
     }
+    assert_eq!(
+        matched(
+            &["http://[::1]/callback"],
+            "http://[0:0:0:0:0:0:0:1]:9999/callback"
+        ),
+        None,
+        "another spelling of the address"
+    );
 }
 
 #[test]

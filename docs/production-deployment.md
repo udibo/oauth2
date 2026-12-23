@@ -1,19 +1,15 @@
-# Deploy your application
+# Deploy an OAuth client or authorization server
 
-> **Every language.** This page applies to the TypeScript and Rust
-> implementations alike. It names things the TypeScript way: types keep the
-> same names in Rust, methods and options use the same words in snake_case
-> (`replaceCredential` is `replace_credential`), an option TypeScript takes in
-> milliseconds (`maxAgeMs`) takes a `Duration` in Rust, and a contract suite
-> `runXContractTests` is the macro `run_x_contract_tests!`.
-> [`rust/EXPORTS.md`](../rust/EXPORTS.md) maps every TypeScript export to its
-> Rust path. Where the languages differ, the page says so.
+If a login starts on one instance and fails on another, check where you
+store the pending sign-in. The callback needs the original state and PKCE
+verifier even if the first process has stopped.
+[Trace one login across two instances](#trace-one-login-across-two-instances) before rollout.
 
-Use this guide for the application you are deploying. If Udibo hosts sign-in,
-you operate the client, BFF, sessions, and API. If your app hosts its own
-authorization server, you also operate its credential, code, token, and
-signing-key storage. The package provides protocol handling; your deployment
-supplies persistent storage, secrets, delivery, and application policy.
+If Udibo hosts sign-in, you operate the client, backend for frontend (BFF),
+sessions and API. If your app hosts its own authorization server, you also
+operate its credential, code, token and signing-key storage. This guide uses
+TypeScript names for shared concepts. See the [Rust export map](../rust/EXPORTS.md)
+or [choose your language](README.md#choose-your-language) for the API you use.
 
 ## Choose the integration boundary
 
@@ -54,6 +50,34 @@ Run the appropriate contract suite against your actual adapter: TypeScript's
 are in `@udibo/oauth2/testing/contract` and `@udibo/oauth2/hono/bff/testing`,
 Rust's in the `udibo-oauth2-testing` crate. Test concurrent
 callers against the database implementation, not just an in-memory substitute.
+
+### Trace one login across two instances
+
+Use two backend instances behind the same HTTPS application origin in
+staging. Keep the issuer, client registration and callback URL fixed. Use
+a test account. Have the load balancer route each step to the indicated
+instance, with session affinity off for this trace. Finish before the
+first token refresh. If you use encrypted-cookie sessions with rotating
+refresh tokens, keep sticky routing for normal traffic and test refresh
+separately with that routing in place.
+
+| Request | Instance | What a passing check shows |
+| --- | --- | --- |
+| Start sign-in | A | The browser leaves for the expected issuer. The app has saved the pending authorization. |
+| Return to the registered callback in the same browser | B | B verifies the pending state, exchanges the code with the matching PKCE verifier and establishes the session. |
+| Load a signed-in page after restarting A | A | A recognizes the session created by B and returns the test account's page. |
+| Sign out of the application | B | B clears the session cookie. With a shared server-side session store, it also invalidates the stored session. |
+| Request a protected page in the same browser | A | The application requires a new sign-in. Check the initial response before following redirects to an issuer that may still have its own session. |
+
+If the callback alone fails, inspect pending-request storage and its cookie
+settings. If only the next page fails, inspect session storage and key
+configuration. [Choose stores for both steps](#choosing-the-bffs-stores).
+A successful browser sign-out by itself says nothing about revocation of
+a copied encrypted cookie. Use server-side state when immediate revocation
+is a requirement.
+
+Record the instance, step and outcome. Keep callback URLs with parameters,
+cookies, codes and token values out of the trace.
 
 ## Configuration inventory
 
@@ -211,7 +235,7 @@ one process. Pick each one by where your requests can land:
 | Deployment                                                    | `sessionStore`                                         | `authRequestStorage`                                                  |
 | ------------------------------------------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
 | One long-lived process, tests, local development              | `MemorySessionStore`                                   | `MemoryAuthRequestStorageFactory`                                     |
-| Several instances or serverless isolates, no shared database  | `EncryptedCookieSessionStore`; against an authorization server that rotates refresh tokens it needs sticky routing, since only the instance that ran a refresh answers a pre-refresh cookie with the new session. It cannot hold tokens signed with ML-DSA, which do not fit in a cookie | `EncryptedCookieAuthRequestStorage`                                   |
+| Several instances or serverless isolates, no shared database  | `EncryptedCookieSessionStore`; against an authorization server that rotates refresh tokens it needs sticky routing, since only the instance that ran a refresh answers a pre-refresh cookie with the new session. It keeps an ML-DSA ID token's claims rather than the token, but cannot hold an access token signed with ML-DSA, which does not fit in a cookie | `EncryptedCookieAuthRequestStorage`                                   |
 | Several instances that need revocation, listings or back-channel logout | A `SessionStore` over a database or cache every instance shares, implementing `withRefreshLock` | `EncryptedCookieAuthRequestStorage`, or an `AuthRequestStorageFactory` over shared storage |
 
 Give each encrypted-cookie store a secret every instance shares, so any of them
@@ -260,10 +284,124 @@ fn cookie_stores() -> Result<CookieStores, Box<dyn std::error::Error>> {
 # fn main() {}
 ```
 
+In Python:
+
+```python no_run
+import os
+
+from udibo.oauth2.bff import EncryptedCookieAuthRequestStorage, EncryptedCookieSessionStore
+
+key_context = os.environ["OAUTH_CLIENT_ID"]
+session_store = EncryptedCookieSessionStore(
+    secret=os.environ["SESSION_SECRET"], key_context=key_context
+)
+auth_request_storage = EncryptedCookieAuthRequestStorage(
+    secret=os.environ["AUTH_REQUEST_SECRET"], key_context=key_context
+)
+```
+
+In Java:
+
+```java
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.bff.EncryptedCookieAuthRequestStorage;
+import com.udibo.oauth2.bff.EncryptedCookieSessionStore;
+
+final class CookieStores {
+  final EncryptedCookieSessionStore sessionStore;
+  final EncryptedCookieAuthRequestStorage authRequestStorage;
+
+  CookieStores() {
+    String keyContext = required("OAUTH_CLIENT_ID");
+    sessionStore =
+        EncryptedCookieSessionStore.builder(Secret.of(required("SESSION_SECRET")))
+            .keyContext(keyContext)
+            .build();
+    authRequestStorage =
+        EncryptedCookieAuthRequestStorage.builder(Secret.of(required("AUTH_REQUEST_SECRET")))
+            .keyContext(keyContext)
+            .build();
+  }
+
+  private static String required(String name) {
+    String value = System.getenv(name);
+    if (value == null) {
+      throw new IllegalStateException(name + " is not set.");
+    }
+    return value;
+  }
+}
+```
+
+In C#:
+
+```csharp
+// Test stand-ins for two independent values from protected configuration.
+var key = Secret.RandomToken();
+var binding = Secret.RandomToken();
+using var sessions = new EncryptedCookieSessionStore(key, keyContext: "notes-production");
+using var pending = new EncryptedCookieAuthRequestStorage(key, keyContext: "notes-production");
+var backend = new Bff(new()
+{
+    Origin = new("https://app.example.org"),
+    Issuer = new("https://accounts.example.org"),
+    ClientId = "notes", Sessions = sessions, CookiePending = pending,
+    SessionBinding = binding
+});
+```
+
+In Ruby:
+
+```ruby
+require "udibo/oauth2"
+
+Udibo::OAuth2::Bff.new(
+  origin: "https://app.example.org",
+  issuer: "https://accounts.example.org",
+  client_id: ENV.fetch("OAUTH_CLIENT_ID"),
+  cookie_secret: Udibo::OAuth2::Secret.new(ENV.fetch("SESSION_SECRET"))
+)
+```
+
+In C# keep both stores alive for the lifetime of the backend. Generate the
+cookie key and session binding once per application, each from at least 32
+random bytes. Load both from protected configuration on every replica so that a
+callback can reach a different instance. Use a transactional server-side store
+when requests must share an atomic claim.
+
+The Ruby BFF binds its encrypted cookies to the origin, issuer and client id
+and derives separate keys for sessions and pending authorizations. Supply
+at least 32 random bytes of secret material through the deployment secret
+manager. Use a server-side session store when you need back-channel logout.
+
+In PHP:
+
+```php
+<?php
+use Psr\Clock\ClockInterface;
+use Udibo\OAuth2\Bff\{EncryptedCookieSessionStore,EncryptedCookieAuthRequestStorage};
+use Udibo\OAuth2\Secret;
+
+$cookieStores = static function (
+    ClockInterface $clock,
+    string $clientId,
+    #[SensitiveParameter] Secret $sessionKey,
+    #[SensitiveParameter] Secret $requestKey,
+): array {
+    return [
+        new EncryptedCookieSessionStore($sessionKey, $clientId, $clock),
+        new EncryptedCookieAuthRequestStorage($requestKey, $clientId, $clock),
+    ];
+};
+```
+
 An unset `keyContext` means no binding. In TypeScript, check the value before
 passing it: an `undefined` read from a missing environment variable is accepted
 silently. In Rust, `std::env::var` fails on a missing variable and `build()`
-refuses an empty key context.
+refuses an empty key context. In Python, `os.environ[...]` raises `KeyError` on
+a missing variable and the stores refuse an empty `key_context`. In Java,
+`System.getenv` answers `null` for a missing variable, so check it as above;
+`build()` refuses an empty key context.
 
 `keyContext` is bound into the key each store derives, so a store opens only
 cookies sealed under the same secret and the same context. Without it, nothing
@@ -296,8 +434,9 @@ session listings, or backchannel logout. `EncryptedCookieSessionStore` is an
 alternative with a different contract: a copied cookie remains usable until
 expiry, even after logout clears the original browser's cookie. It also has to
 fit the whole session in one cookie of about 4 KB: sessions with ES256-signed
-tokens typically fit, but tokens signed with ML-DSA do not, and the BFF refuses
-the write with `SessionCookieTooLargeError` (`SessionCookieTooLarge` in Rust) rather than send a cookie the browser would drop.
+tokens typically fit, and an ID token that would not fit, such as one signed
+with ML-DSA, is left out while its claims are kept. An access token signed with
+ML-DSA does not fit, and the BFF refuses the write with `SessionCookieTooLargeError` (`SessionCookieTooLarge` in Rust) rather than send a cookie the browser would drop.
 Use a stateful `SessionStore` for a client whose tokens are signed with ML-DSA.
 See [session limitations](known-limitations.md#bff-sessions).
 
@@ -421,7 +560,7 @@ rotation tombstones long enough for your chosen replay-detection policy.
 Record request IDs, flow outcomes, authenticated client IDs, and stable error
 codes. Avoid logging raw request bodies on credential endpoints. Treat audit
 callbacks as observation: a callback whose errors are isolated is not an
-enforcement gate. Use the [extension reference](../typescript/docs/trigger-points.md) to check
+enforcement gate. Use the [extension reference](../typescript/docs/extension-points.md) to check
 when a callback runs and how failures propagate.
 
 Monitor failed callbacks, refresh rejection, storage errors, email-delivery

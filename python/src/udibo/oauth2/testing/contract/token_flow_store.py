@@ -32,8 +32,12 @@ class TokenFlowStoreContract:
     """
 
     clock: ClassVar[Clock] = SYSTEM_CLOCK
+    """The clock the store dates records by; a test clock lets the suite move time without sleeping.
+    """
     subject: ClassVar[str] = "user-1"
+    """The subject the suite's tokens are for."""
     other_subject: ClassVar[str] = "user-2"
+    """A second subject, distinct from ``subject``."""
 
     async def make_store(self) -> TokenFlowStore:
         """Return a store; it need not be empty."""

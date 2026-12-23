@@ -19,9 +19,7 @@ use udibo_oauth2::secret::SecretString;
 use crate::error::{IdentityError, IdentityErrorCode};
 use crate::events::{IdentityEvent, IdentityEventHook, MfaFailureReason, MfaMethod};
 use crate::mfa::*;
-use crate::rate_limit::{
-    DefaultRateLimiter, MemoryRateLimitStore, ProtectionMode, RateLimitResult, RateLimiter,
-};
+use crate::rate_limit::{DefaultRateLimiter, MemoryRateLimitStore, RateLimitResult, RateLimiter};
 use crate::test_support::ManualClock;
 
 const PERIOD: Duration = Duration::from_secs(30);
@@ -312,49 +310,6 @@ fn runs_the_full_lifecycle_enroll_verify_replay_reject_recover_regenerate_disabl
 }
 
 #[test]
-fn accepts_recovery_codes_in_any_case_and_without_separators() {
-    run(async {
-        let Setup { mfa, clock, .. } = setup();
-        let enrolled = enroll(&mfa, &clock, "u1").await;
-        let submitted = enrolled.recovery_codes[0]
-            .expose_secret()
-            .to_lowercase()
-            .replace('-', "");
-        assert_eq!(
-            mfa.verify("u1", &submitted, None).await.unwrap(),
-            recovered(9)
-        );
-    });
-}
-
-#[test]
-fn ignores_a_pending_secret_in_verify_until_enrollment_is_confirmed() {
-    run(async {
-        let Setup { mfa, clock, .. } = setup();
-        let started = start(&mfa, "u1").await;
-        assert_eq!(
-            mfa.verify("u1", &code(&started.base32, &clock), None)
-                .await
-                .unwrap(),
-            INVALID
-        );
-    });
-}
-
-#[test]
-fn rejects_a_wrong_confirmation_code_and_stays_unenrolled() {
-    run(async {
-        let Setup { mfa, .. } = setup();
-        start(&mfa, "u1").await;
-        assert_eq!(
-            mfa.confirm_enrollment("u1", "000000").await.unwrap(),
-            MfaEnrollmentConfirmation::NotConfirmed
-        );
-        assert!(!mfa.is_enrolled("u1").await.unwrap());
-    });
-}
-
-#[test]
 fn rejects_confirmation_when_no_enrollment_is_pending() {
     run(async {
         let Setup { mfa, .. } = setup();
@@ -362,23 +317,6 @@ fn rejects_confirmation_when_no_enrollment_is_pending() {
             mfa.confirm_enrollment("u1", "123456").await.unwrap(),
             MfaEnrollmentConfirmation::NotConfirmed
         );
-    });
-}
-
-#[test]
-fn refuses_enrollment_while_an_active_credential_exists() {
-    run(async {
-        let Setup { mfa, clock, .. } = setup();
-        enroll(&mfa, &clock, "u1").await;
-
-        let start_error = mfa
-            .start_enrollment("u1", "Udibo", "u1@example.com")
-            .await
-            .unwrap_err();
-        assert_eq!(start_error.code(), IdentityErrorCode::MfaAlreadyEnrolled);
-
-        let confirm_error = mfa.confirm_enrollment("u1", "000000").await.unwrap_err();
-        assert_eq!(confirm_error.code(), IdentityErrorCode::MfaAlreadyEnrolled);
     });
 }
 
@@ -420,49 +358,6 @@ fn does_not_confirm_with_a_code_for_a_pending_secret_that_was_replaced() {
 }
 
 #[test]
-fn rejects_the_confirmation_code_if_replayed_as_the_first_verification() {
-    run(async {
-        let Setup { mfa, clock, .. } = setup();
-        let started = start(&mfa, "u1").await;
-        let current = code(&started.base32, &clock);
-        confirmed_codes(mfa.confirm_enrollment("u1", &current).await.unwrap());
-        assert_eq!(mfa.verify("u1", &current, None).await.unwrap(), REPLAYED);
-    });
-}
-
-#[test]
-fn scopes_verification_to_the_requested_method() {
-    run(async {
-        let Setup { mfa, clock, .. } = setup();
-        let enrolled = enroll(&mfa, &clock, "u1").await;
-        let recovery = enrolled.recovery_codes[0].expose_secret();
-
-        assert_eq!(
-            mfa.verify("u1", recovery, Some(MfaMethod::Totp))
-                .await
-                .unwrap(),
-            INVALID
-        );
-        assert_eq!(
-            mfa.verify("u1", recovery, None).await.unwrap(),
-            recovered(9)
-        );
-
-        clock.advance(PERIOD);
-        assert_eq!(
-            mfa.verify(
-                "u1",
-                &code(&enrolled.base32, &clock),
-                Some(MfaMethod::Recovery)
-            )
-            .await
-            .unwrap(),
-            INVALID
-        );
-    });
-}
-
-#[test]
 fn leaves_the_replay_guard_unspent_when_a_totp_code_is_submitted_as_a_recovery_code() {
     run(async {
         let Setup { mfa, clock, .. } = setup();
@@ -480,25 +375,6 @@ fn leaves_the_replay_guard_unspent_when_a_totp_code_is_submitted_as_a_recovery_c
             mfa.verify("u1", &current, None).await.unwrap(),
             MfaVerification::Totp
         );
-    });
-}
-
-#[test]
-fn does_not_consume_a_recovery_code_when_the_attempt_is_scoped_to_totp() {
-    run(async {
-        let Setup { mfa, store, clock } = setup();
-        let enrolled = enroll(&mfa, &clock, "u1").await;
-        assert_eq!(
-            mfa.verify(
-                "u1",
-                enrolled.recovery_codes[0].expose_secret(),
-                Some(MfaMethod::Totp)
-            )
-            .await
-            .unwrap(),
-            INVALID
-        );
-        assert_eq!(store.get_recovery_hashes("u1").await.unwrap().len(), 10);
     });
 }
 
@@ -535,104 +411,6 @@ fn burns_recovery_codes_before_clearing_totp_so_a_failed_disable_fails_closed() 
                 .unwrap(),
             MfaVerification::Totp
         );
-    });
-}
-
-#[test]
-fn rate_limits_verify_per_user_and_throws_rate_limited_when_enforcing() {
-    run(async {
-        let Setup { mfa, clock, .. } = limited(1, Duration::from_secs(60));
-        let enrolled = enroll(&mfa, &clock, "u1").await;
-
-        assert_eq!(mfa.verify("u1", "000000", None).await.unwrap(), INVALID);
-        let error = mfa
-            .verify("u1", &code(&enrolled.base32, &clock), None)
-            .await
-            .unwrap_err();
-        assert_eq!(error.code(), IdentityErrorCode::RateLimited);
-        assert!(
-            error
-                .retry_after()
-                .is_some_and(|after| after > Duration::ZERO)
-        );
-    });
-}
-
-#[test]
-fn lets_attempts_through_in_log_only_protection_mode() {
-    run(async {
-        let events = Events::default();
-        let Setup { mfa, clock, .. } = {
-            let clock = ManualClock::new();
-            let store = Arc::new(FaultyStore::default());
-            let mfa = MfaService::new(store.clone())
-                .with_clock(clock.clone())
-                .with_rate_limiter(limiter(1, Duration::from_secs(60), &clock))
-                .with_protection_mode(ProtectionMode::LogOnly)
-                .with_event_hook(events.hook());
-            Setup { mfa, store, clock }
-        };
-        let enrolled = enroll(&mfa, &clock, "u1").await;
-
-        assert_eq!(mfa.verify("u1", "000000", None).await.unwrap(), INVALID);
-        clock.advance(PERIOD);
-        assert_eq!(
-            mfa.verify("u1", &code(&enrolled.base32, &clock), None)
-                .await
-                .unwrap(),
-            MfaVerification::Totp
-        );
-        let limited = events
-            .all()
-            .into_iter()
-            .find(|event| event.kind() == "mfa.verify.rate_limited");
-        let Some(IdentityEvent::MfaVerifyRateLimited { enforced, .. }) = limited else {
-            panic!("expected a rate-limited event");
-        };
-        assert!(!enforced);
-    });
-}
-
-#[test]
-fn emits_mfa_events_for_the_significant_outcomes() {
-    run(async {
-        let events = Events::default();
-        let Setup { mfa, clock, .. } = setup_with(|mfa| mfa.with_event_hook(events.hook()));
-        let enrolled = enroll(&mfa, &clock, "u1").await;
-
-        clock.advance(PERIOD);
-        mfa.verify("u1", &code(&enrolled.base32, &clock), None)
-            .await
-            .unwrap();
-        mfa.verify("u1", "000000", None).await.unwrap();
-        mfa.verify("u1", enrolled.recovery_codes[0].expose_secret(), None)
-            .await
-            .unwrap();
-        mfa.regenerate_recovery_codes("u1").await.unwrap();
-        mfa.disable("u1").await.unwrap();
-
-        assert_eq!(
-            events.kinds(),
-            [
-                "mfa.enrollment.confirmed",
-                "mfa.verify.succeeded",
-                "mfa.verify.failed",
-                "mfa.verify.succeeded",
-                "mfa.recovery_codes.regenerated",
-                "mfa.disabled",
-            ]
-        );
-        let all = events.all();
-        let Some(IdentityEvent::MfaVerifySucceeded {
-            method,
-            remaining_recovery_codes,
-            ..
-        }) = all.get(3)
-        else {
-            panic!("expected a succeeded event");
-        };
-        assert_eq!(*method, MfaMethod::Recovery);
-        assert_eq!(*remaining_recovery_codes, Some(9));
     });
 }
 
@@ -719,21 +497,6 @@ fn resets_the_rate_limit_window_on_successful_totp_verification() {
                     .unwrap(),
                 MfaVerification::Totp
             );
-        }
-    });
-}
-
-#[test]
-fn resets_the_rate_limit_window_on_successful_recovery_verification() {
-    run(async {
-        let Setup { mfa, clock, .. } = limited(2, Duration::from_secs(3600));
-        let enrolled = enroll(&mfa, &clock, "u1").await;
-        for code in enrolled.recovery_codes.iter().take(3) {
-            assert_eq!(mfa.verify("u1", "000000", None).await.unwrap(), INVALID);
-            assert!(matches!(
-                mfa.verify("u1", code.expose_secret(), None).await.unwrap(),
-                MfaVerification::Recovery { .. }
-            ));
         }
     });
 }
@@ -938,30 +701,6 @@ fn accepts_one_of_two_concurrent_redemptions_of_a_recovery_code_even_though_both
 }
 
 #[test]
-fn keeps_the_old_recovery_codes_when_regenerating_them_fails() {
-    run(async {
-        let Setup { mfa, store, clock } = setup();
-        let enrolled = enroll(&mfa, &clock, "u1").await;
-        clock.advance(PERIOD);
-        store.fail_set_recovery.store(true, Ordering::SeqCst);
-
-        let error = mfa.regenerate_recovery_codes("u1").await.unwrap_err();
-        assert_eq!(error.code(), IdentityErrorCode::Unexpected);
-
-        assert_eq!(
-            mfa.verify(
-                "u1",
-                enrolled.recovery_codes[0].expose_secret(),
-                Some(MfaMethod::Recovery)
-            )
-            .await
-            .unwrap(),
-            recovered(9)
-        );
-    });
-}
-
-#[test]
 fn rolls_back_activation_when_storing_recovery_codes_fails_so_enrollment_can_be_retried() {
     run(async {
         let Setup { mfa, store, clock } = setup();
@@ -983,99 +722,6 @@ fn rolls_back_activation_when_storing_recovery_codes_fails_so_enrollment_can_be_
                 .unwrap(),
         );
         assert!(mfa.is_enrolled("u1").await.unwrap());
-    });
-}
-
-#[test]
-fn labels_failed_verifications_with_a_reason_distinguishing_replay_from_a_wrong_code() {
-    run(async {
-        let events = Events::default();
-        let Setup { mfa, clock, .. } = setup_with(|mfa| mfa.with_event_hook(events.hook()));
-        let enrolled = enroll(&mfa, &clock, "u1").await;
-
-        clock.advance(PERIOD);
-        let current = code(&enrolled.base32, &clock);
-        assert_eq!(
-            mfa.verify("u1", &current, None).await.unwrap(),
-            MfaVerification::Totp
-        );
-        let replayed = mfa.verify("u1", &current, None).await.unwrap();
-        assert_eq!(replayed, REPLAYED);
-        let wrong = mfa.verify("u1", "000000", None).await.unwrap();
-        assert_eq!(wrong, INVALID);
-
-        let reasons: Vec<MfaFailureReason> = events
-            .all()
-            .into_iter()
-            .filter_map(|event| match event {
-                IdentityEvent::MfaVerifyFailed { reason, .. } => Some(reason),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            reasons,
-            [MfaFailureReason::Replayed, MfaFailureReason::Invalid]
-        );
-        let failed: Vec<MfaVerification> =
-            reasons.into_iter().map(MfaVerification::Failed).collect();
-        assert_eq!([replayed, wrong], failed.as_slice());
-    });
-}
-
-#[test]
-fn reports_a_no_credential_failure_as_invalid_on_both_result_and_event() {
-    run(async {
-        let events = Events::default();
-        let Setup { mfa, .. } = setup_with(|mfa| mfa.with_event_hook(events.hook()));
-
-        assert_eq!(mfa.verify("u1", "000000", None).await.unwrap(), INVALID);
-        let failed: Vec<IdentityEvent> = events
-            .all()
-            .into_iter()
-            .filter(|event| event.kind() == "mfa.verify.failed")
-            .collect();
-        assert_eq!(failed.len(), 1);
-        assert!(matches!(
-            failed.first(),
-            Some(IdentityEvent::MfaVerifyFailed {
-                reason: MfaFailureReason::Invalid,
-                ..
-            })
-        ));
-    });
-}
-
-#[test]
-fn reports_enrollment_status_across_none_pending_and_active() {
-    run(async {
-        let Setup { mfa, clock, .. } = setup();
-        assert_eq!(
-            mfa.enrollment_status("u1").await.unwrap(),
-            MfaEnrollmentStatus::None
-        );
-
-        let started = start(&mfa, "u1").await;
-        assert_eq!(
-            mfa.enrollment_status("u1").await.unwrap(),
-            MfaEnrollmentStatus::Pending
-        );
-        assert!(!mfa.is_enrolled("u1").await.unwrap());
-
-        confirmed_codes(
-            mfa.confirm_enrollment("u1", &code(&started.base32, &clock))
-                .await
-                .unwrap(),
-        );
-        assert_eq!(
-            mfa.enrollment_status("u1").await.unwrap(),
-            MfaEnrollmentStatus::Active
-        );
-
-        mfa.disable("u1").await.unwrap();
-        assert_eq!(
-            mfa.enrollment_status("u1").await.unwrap(),
-            MfaEnrollmentStatus::None
-        );
     });
 }
 

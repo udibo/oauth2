@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -170,14 +171,60 @@ func httpsURL(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(raw, "#\\")
 }
 
+// providerURL reports whether raw may be a provider endpoint, issuer or
+// callback URI: an https URL, or plain http only when the host is written
+// exactly localhost, 127.0.0.1 or [::1] (any letter case, any port).
+func providerURL(raw string) bool {
+	if httpsURL(raw) {
+		return true
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.User != nil || strings.ContainsAny(raw, "#\\") {
+		return false
+	}
+	host := strings.ToLower(u.Host)
+	if i := strings.LastIndex(host, ":"); i >= 0 && !strings.HasSuffix(host, "]") {
+		host = host[:i]
+	}
+	if host != "localhost" && host != "127.0.0.1" && host != "[::1]" {
+		return false
+	}
+	rest := raw[len("http://"):]
+	if len(rest) < len(host) || !strings.EqualFold(rest[:len(host)], host) {
+		return false
+	}
+	rest = rest[len(host):]
+	return rest == "" || strings.ContainsRune(":/?", rune(rest[0]))
+}
+
+// callbackURL reports whether raw may be a callback URI: any URL providerURL
+// accepts, or plain http on a subdomain of localhost written as dot-separated
+// letters, digits and hyphens (tenant.localhost), since browsers resolve every
+// such name to loopback.
+func callbackURL(raw string) bool {
+	if providerURL(raw) {
+		return true
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || u.User != nil || strings.ContainsAny(raw, "#\\") {
+		return false
+	}
+	return localhostSubdomainPrefix.MatchString(raw) && localhostSubdomain.MatchString(u.Hostname())
+}
+
+var (
+	localhostSubdomain       = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+localhost$`)
+	localhostSubdomainPrefix = regexp.MustCompile(`(?i)^http://([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+localhost([:/?]|$)`)
+)
+
 // Start creates state, a PKCE verifier and a nonce as the provider needs them
 // and returns the authorization URL.
 func (f *Flow) Start(ctx context.Context, o StartOptions) (*StartResult, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if !httpsURL(o.RedirectURI) {
-		return nil, &Error{f.info.ID, Configuration, "register an HTTPS callback URI"}
+	if !callbackURL(o.RedirectURI) {
+		return nil, &Error{f.info.ID, Configuration, "register an HTTPS callback URI, or plain http on localhost, a *.localhost host, 127.0.0.1 or [::1]"}
 	}
 	scopes := o.Scopes
 	if scopes == nil {
@@ -198,7 +245,7 @@ func (f *Flow) Start(ctx context.Context, o StartOptions) (*StartResult, error) 
 	if err != nil {
 		return nil, err
 	}
-	if !httpsURL(target) {
+	if !providerURL(target) {
 		return nil, &Error{f.info.ID, Configuration, "provider returned an invalid HTTPS authorization URL"}
 	}
 	tr.CreatedAt = f.options.Clock().UnixMilli()
@@ -219,7 +266,7 @@ func (f *Flow) Finish(ctx context.Context, q url.Values, tr Transient) (*Profile
 	if now.Before(created) || !now.Before(created.Add(f.options.MaxTransientAge)) {
 		return nil, &Error{id, TransientExpired, "sign-in attempt is outside its lifetime"}
 	}
-	if !httpsURL(tr.RedirectURI) || f.info.UsesPKCE && !oauth2.ValidVerifier(tr.CodeVerifier.Expose()) || f.info.UsesNonce && tr.Nonce == "" {
+	if !callbackURL(tr.RedirectURI) || f.info.UsesPKCE && !oauth2.ValidVerifier(tr.CodeVerifier.Expose()) || f.info.UsesNonce && tr.Nonce == "" {
 		return nil, &Error{id, InvalidCallback, "sign-in attempt is missing its callback binding"}
 	}
 	for _, k := range []string{"state", "code", "iss", "error", "error_description"} {

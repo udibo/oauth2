@@ -1655,3 +1655,216 @@ def test_skips_the_imported_hash_cases_without_imported_hashes(pytester: pytest.
             "TestReset::test_failed_reset_changes_nothing?sessions?",
         ],
     )
+
+
+_SESSION_STORE_PRELUDE = """
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+
+from udibo.oauth2.bff import MemorySessionStore
+from udibo.oauth2.testing.contract import SessionStoreContract
+"""
+
+
+def test_fails_a_session_store_whose_lock_passes_no_lease(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Leaseless(MemorySessionStore):
+            async def with_refresh_lock(self, cookie_value, refresh, /):
+                async def without_lease(_lease):
+                    return await refresh(None)
+
+                return await super().with_refresh_lock(cookie_value, without_lease)
+
+        class TestBroken(SessionStoreContract):
+            async def make_store(self):
+                return Leaseless(refresh_lease=timedelta(seconds=1))
+        """,
+        [
+            "TestBroken::test_lease_writes_while_the_lock_is_held",
+            "TestBroken::test_lease_refuses_once_its_call_settled",
+            "TestBroken::test_lease_cannot_act_while_a_later_call_holds_the_lock",
+            "TestBroken::test_lease_destroys_only_while_it_stores_the_refresh_token",
+            "TestBroken::test_lease_never_restores_a_destroyed_session",
+        ],
+        _SESSION_STORE_PRELUDE,
+        messages=("with_refresh_lock passed the refresh no lease",),
+    )
+
+
+def test_fails_a_session_store_that_advertises_an_unproven_max_age(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Advertising(MemorySessionStore):
+            max_age = timedelta(hours=1)
+
+        class TestBroken(SessionStoreContract):
+            async def make_store(self):
+                return Advertising()
+        """,
+        ["TestBroken::test_never_advertises_a_max_age_it_does_not_prove"],
+        _SESSION_STORE_PRELUDE,
+        messages=("Implement make_bounded_store",),
+    )
+
+
+def test_fails_a_session_store_that_drops_created_at(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Forgetful(MemorySessionStore):
+            async def create(self, data, /):
+                return await super().create(
+                    replace(data, created_at=datetime(1970, 1, 1, tzinfo=UTC))
+                )
+
+        class TestBroken(SessionStoreContract):
+            async def make_store(self):
+                return Forgetful()
+        """,
+        ["TestBroken::test_preserves_created_at"],
+        _SESSION_STORE_PRELUDE,
+    )
+
+
+def test_fails_a_session_store_whose_lock_lets_refreshes_overlap(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Unlocked(MemorySessionStore):
+            async def with_refresh_lock(self, cookie_value, refresh, /):
+                return await refresh(None)
+
+        class TestBroken(SessionStoreContract):
+            async def make_store(self):
+                return Unlocked()
+        """,
+        ["TestBroken::test_lock_runs_one_refresh_of_a_session_at_a_time"],
+        _SESSION_STORE_PRELUDE,
+        exact=False,
+    )
+
+
+def test_fails_a_bounded_session_store_that_never_ages_out(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Ageless(MemorySessionStore):
+            max_age = timedelta(seconds=1)
+
+        class TestBroken(SessionStoreContract):
+            async def make_store(self):
+                return Ageless()
+
+            async def make_bounded_store(self, max_age):
+                return Ageless()
+
+            async def wait(self, duration):
+                return None
+        """,
+        ["TestBroken::test_stops_reading_a_session_older_than_its_max_age"],
+        _SESSION_STORE_PRELUDE,
+    )
+
+
+def test_fails_a_session_store_with_one_lock_for_every_session(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        import asyncio
+
+        class OneLock(MemorySessionStore):
+            def __init__(self):
+                super().__init__()
+                self._one = asyncio.Lock()
+
+            async def with_refresh_lock(self, cookie_value, refresh, /):
+                await asyncio.sleep(0.01)  # a lock taken over the network
+                async with self._one:
+                    return await super().with_refresh_lock(cookie_value, refresh)
+
+        class TestBroken(SessionStoreContract):
+            async def make_store(self):
+                return OneLock()
+        """,
+        ["TestBroken::test_lock_does_not_hold_up_another_session"],
+        _SESSION_STORE_PRELUDE,
+    )
+
+
+def test_fails_a_session_store_whose_waiters_share_the_holders_outcome(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        import asyncio
+
+        class Sharing(MemorySessionStore):
+            def __init__(self):
+                super().__init__()
+                self._running = {}
+
+            async def with_refresh_lock(self, cookie_value, refresh, /):
+                await asyncio.sleep(0.01)
+                running = self._running.get(cookie_value)
+                if running is not None:
+                    return await asyncio.shield(running)
+                task = asyncio.ensure_future(super().with_refresh_lock(cookie_value, refresh))
+                self._running[cookie_value] = task
+                try:
+                    return await task
+                finally:
+                    del self._running[cookie_value]
+
+        class TestBroken(SessionStoreContract):
+            async def make_store(self):
+                return Sharing()
+        """,
+        [
+            "TestBroken::test_lock_runs_one_refresh_of_a_session_at_a_time",
+            "TestBroken::test_lock_runs_a_waiting_refresh_after_the_holder_raised",
+        ],
+        _SESSION_STORE_PRELUDE,
+        exact=False,
+    )
+
+
+def test_fails_a_session_store_that_keeps_the_lock_after_a_raise(
+    pytester: pytest.Pytester,
+) -> None:
+    _run_broken(
+        pytester,
+        """
+        import asyncio
+
+        class Sticky(MemorySessionStore):
+            def __init__(self):
+                super().__init__()
+                self._locks = {}
+
+            async def with_refresh_lock(self, cookie_value, refresh, /):
+                lock = self._locks.setdefault(cookie_value, asyncio.Lock())
+                await lock.acquire()
+                result = await super().with_refresh_lock(cookie_value, refresh)
+                lock.release()  # skipped when refresh raises
+                return result
+
+        class TestBroken(SessionStoreContract):
+            async def make_store(self):
+                return Sticky()
+        """,
+        [
+            "TestBroken::test_lock_runs_a_waiting_refresh_after_the_holder_raised",
+            "TestBroken::test_lock_is_released_when_the_refresh_raises",
+        ],
+        _SESSION_STORE_PRELUDE,
+    )

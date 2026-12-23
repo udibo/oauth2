@@ -20,7 +20,7 @@ import tools.jackson.core.json.JsonFactory;
  * Reads the shared files every implementation passes: {@code conformance/vectors/*.json} and {@code
  * spec/*.yaml}. The identity copy of core's test fixtures.
  */
-final class Fixtures {
+public final class Fixtures {
   private static final JsonFactory JSON = JsonFactory.builder().build();
 
   private Fixtures() {}

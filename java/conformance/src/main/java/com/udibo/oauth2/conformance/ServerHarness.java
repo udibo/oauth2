@@ -436,6 +436,7 @@ public final class ServerHarness {
     volatile Map<String, @Nullable Object> login;
     @Nullable AuthorizationServerServlet<HarnessClient, HarnessUser, Services> servlet;
     @Nullable OAuth2Filter<HarnessClient, HarnessUser> filter;
+    @Nullable OAuth2Filter<HarnessClient, HarnessUser> bearerOnlyFilter;
 
     Built(
         AuthorizationServer<HarnessClient, HarnessUser, Services> server,
@@ -540,7 +541,11 @@ public final class ServerHarness {
       return;
     }
     if (path.equals("/__resource")) {
-      resource(built, request, response);
+      resource(Objects.requireNonNull(built.filter), request, response);
+      return;
+    }
+    if (path.equals("/__resource/bearer-only")) {
+      resource(Objects.requireNonNull(built.bearerOnlyFilter), request, response);
       return;
     }
     Objects.requireNonNull(built.servlet).service(request, response);
@@ -933,6 +938,14 @@ public final class ServerHarness {
     Built built = new Built(server, resource.build(), users, devices, issuer, login);
     built.servlet = new AuthorizationServerServlet<>(server, authenticator(built), consent(built));
     built.filter = OAuth2Filter.builder(built.resource).build();
+    // The same resource built without DPoP, at its defaults.
+    built.bearerOnlyFilter =
+        OAuth2Filter.builder(
+                ResourceServer.<HarnessClient, HarnessUser>builder(store)
+                    .origin(origin)
+                    .clock(clock)
+                    .build())
+            .build();
     holder[0] = built;
     return built;
   }
@@ -1085,25 +1098,26 @@ public final class ServerHarness {
   }
 
   private static void resource(
-      Built built, HttpServletRequest request, HttpServletResponse response)
+      OAuth2Filter<HarnessClient, HarnessUser> filter,
+      HttpServletRequest request,
+      HttpServletResponse response)
       throws ServletException, IOException {
     if (!request.getMethod().equals("GET") && !request.getMethod().equals("HEAD")) {
       response.setStatus(405);
       response.setHeader("Allow", "GET, HEAD");
       return;
     }
-    Objects.requireNonNull(built.filter)
-        .doFilter(
-            request,
-            response,
-            (req, res) -> {
-              Token<HarnessClient, HarnessUser> token = OAuth2Filter.token(req);
-              Map<String, @Nullable Object> body = new LinkedHashMap<>();
-              body.put("sub", token.user() == null ? null : token.user().id());
-              body.put("client_id", token.client().id());
-              body.put("scope", token.scope() == null ? null : token.scope().toString());
-              reply((HttpServletResponse) res, 200, body);
-            });
+    filter.doFilter(
+        request,
+        response,
+        (req, res) -> {
+          Token<HarnessClient, HarnessUser> token = OAuth2Filter.token(req);
+          Map<String, @Nullable Object> body = new LinkedHashMap<>();
+          body.put("sub", token.user() == null ? null : token.user().id());
+          body.put("client_id", token.client().id());
+          body.put("scope", token.scope() == null ? null : token.scope().toString());
+          reply((HttpServletResponse) res, 200, body);
+        });
   }
 
   private static Map<String, @Nullable Object> error(String description) {

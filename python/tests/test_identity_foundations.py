@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 
+from udibo.oauth2._crypto import password as password_crypto
 from udibo.oauth2._crypto.encoding import encode_base64url
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.http import Request, Response
@@ -116,6 +117,34 @@ class TestPbkdf2PasswordHasher:
         assert await FAST.verify("hunter2hunter2", legacy)
         assert not await FAST.verify("wrong-password", legacy)
         assert Pbkdf2PasswordHasher().needs_rehash(legacy)
+
+    async def test_fills_lower_cost_verification_to_the_current_work_budget(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        calls: list[int] = []
+        original_hash_password = password_crypto.hash_password
+
+        def recording_hash_password(password: str, salt: str, iterations: int) -> str:
+            calls.append(iterations)
+            return original_hash_password(password, salt, iterations)
+
+        salt = "equalization-test-salt"
+        credential = PasswordCredential(
+            salt=salt,
+            hash=original_hash_password("right-password", salt, 2),
+            params=PasswordHashParams(algorithm=PBKDF2_SHA256, iterations=2),
+        )
+        monkeypatch.setattr(password_crypto, "hash_password", recording_hash_password)
+        current = Pbkdf2PasswordHasher(iterations=6)
+
+        assert not await current.verify("wrong-password", credential)
+        assert calls == [2, 5]
+        calls.clear()
+        assert await current.verify("right-password", credential)
+        assert calls == [2, 5]
+        calls.clear()
+        await current.hash("new-password")
+        assert calls == [6, 1]
 
     async def test_refuses_a_credential_recorded_under_another_algorithm(self) -> None:
         credential = await FAST.hash("hunter2hunter2")

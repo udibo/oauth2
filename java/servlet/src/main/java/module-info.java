@@ -7,6 +7,7 @@
 module com.udibo.oauth2.servlet {
   requires transitive com.udibo.oauth2;
   requires transitive jakarta.servlet;
+  requires static transitive com.udibo.oauth2.identity;
   requires static transitive org.jspecify;
 
   exports com.udibo.oauth2.servlet;

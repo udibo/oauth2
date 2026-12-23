@@ -1,7 +1,7 @@
 [project]
 name = "udibo-oauth2"
-version = "0.1.0"
-description = "OAuth 2.0 and OpenID Connect for Python: resource server, client and authorization server."
+version = "0.4.0"
+description = "OAuth 2.0 and OpenID Connect for Python. Client, authorization server and resource server with FastAPI, Django and Flask adapters."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -9,15 +9,18 @@ authors = [{ name = "Udibo" }]
 requires-python = ">=3.11"
 dependencies = [
   "ada-url>=4.1",
-  "aiohttp>=3.12",
+  "aiohttp>=3.14",
   "cryptography>=48",
   "typing-extensions>=4.12",
   "udibo-http-error>=0.1.0,<0.2",
 ]
-keywords = ["oauth2", "oauth", "openid-connect", "oidc", "dpop", "asgi", "fastapi", "authorization-server"]
+keywords = ["oauth2", "oauth", "openid-connect", "oidc", "dpop", "asgi", "fastapi", "django", "flask", "pkce", "authorization-server", "resource-server"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Framework :: AsyncIO",
+  "Framework :: Django",
+  "Framework :: FastAPI",
+  "Framework :: Flask",
   "Intended Audience :: Developers",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
@@ -32,17 +35,23 @@ classifiers = [
   "Typing :: Typed",
 ]
 
-# Extras (django, flask, cli) are added as each one lands.
 [project.optional-dependencies]
 fastapi = ["fastapi>=0.115"]
 identity = ["argon2-cffi>=25.1"]
 testing = ["pytest>=8.4", "pytest-asyncio>=1.2"]
+django = ["django>=5.2"]
+flask = ["flask>=3.1"]
+
+[project.scripts]
+udibo-oauth2 = "udibo.oauth2.cli:main"
 
 [project.entry-points.pytest11]
 udibo-oauth2 = "udibo.oauth2.testing.contract._plugin"
 
 [project.urls]
-Homepage = "https://github.com/udibo/oauth2"
+Homepage = "https://www.udibo.com/docs/oauth2/python"
+Documentation = "https://www.udibo.com/docs/oauth2/python/quickstart"
+Changelog = "https://github.com/udibo/oauth2/blob/main/python/CHANGELOG.md"
 Source = "https://github.com/udibo/oauth2/tree/main/python"
 Issues = "https://github.com/udibo/oauth2/issues"
 
@@ -54,11 +63,14 @@ build-backend = "uv_build"
 module-name = "udibo.oauth2"
 
 [tool.uv]
+# The release-age rule every language follows. Never lower it.
 exclude-newer = "3 days"
-
-# Until udibo-http-error is on PyPI, development and CI pin it by revision.
-[tool.uv.sources]
-udibo-http-error = { git = "https://github.com/udibo/http-error", subdirectory = "python", rev = "59e52d84954e36a7bbb55614f958571cbf97b9fe" }
+# The one exemption: udibo-http-error is published by the same owner, so a
+# release of it can be used as soon as it is on PyPI.
+exclude-newer-package = { udibo-http-error = false }
+# Sphinx before 9.2 caps docutils below 0.23, but CVE-2026-144963 and
+# CVE-2026-144966 are fixed only from 0.23.1. The reference build checks it.
+override-dependencies = ["docutils>=0.23.1"]
 
 [dependency-groups]
 dev = [
@@ -76,6 +88,17 @@ dev = [
   "ruff>=0.14",
   "types-pyyaml>=6.0",
   "argon2-cffi>=25.1",
+  "django>=5.2",
+  "flask>=3.1",
+  "django-stubs>=5.2",
+  "uvicorn>=0.35",
+  "djangorestframework>=3.16",
+  "djangorestframework-stubs>=3.16",
+  "requests>=2.34",
+]
+docs = [
+    "furo>=2025.12",
+    "sphinx>=8.2",
 ]
 
 [tool.ruff]
@@ -88,18 +111,23 @@ ignore = ["D105", "D107", "D203", "D213", "D401", "PLR0913", "TRY003", "TRY004",
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["D", "S", "PLR", "N818", "TRY301", "PT017", "E501"]
+"examples/**/test_*.py" = ["D", "S", "PLR", "E501"]
+# Examples read top to bottom: one factory builds the app, and public methods
+# implement documented protocols.
+"examples/**" = ["D102", "PLR0915", "PLC0415"]
 # Each case's docstring carries its full [contract:<id>] tag.
 "src/udibo/oauth2/testing/contract/**" = ["E501", "S101", "PLR"]
 
 [tool.mypy]
 strict = true
 python_version = "3.11"
-mypy_path = "src"
+mypy_path = "src:conformance:examples/api-service:examples/app-with-own-auth:examples/app-with-external-auth"
 explicit_package_bases = true
 namespace_packages = true
 
 [tool.pyright]
-include = ["src", "tests", "conformance"]
+include = ["src", "tests", "conformance", "examples"]
+extraPaths = ["examples/api-service", "examples/app-with-own-auth", "examples/app-with-external-auth"]
 pythonVersion = "3.11"
 typeCheckingMode = "strict"
 
@@ -107,7 +135,8 @@ typeCheckingMode = "strict"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 addopts = ["--strict-markers", "--doctest-modules", "--import-mode=importlib"]
-testpaths = ["tests", "src"]
+testpaths = ["tests", "src", "examples"]
+pythonpath = ["examples/api-service", "examples/app-with-own-auth", "examples/app-with-external-auth"]
 xfail_strict = true
 
 [tool.coverage.run]

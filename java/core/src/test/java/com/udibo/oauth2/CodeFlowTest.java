@@ -12,6 +12,9 @@ import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
 import com.udibo.oauth2.http.HttpTransportException;
+import com.udibo.oauth2.internal.Json;
+import com.udibo.oauth2.internal.Jwk;
+import com.udibo.oauth2.internal.Jws;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -23,6 +26,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.junit.jupiter.api.Test;
 
 class CodeFlowTest {
@@ -62,14 +66,28 @@ class CodeFlowTest {
 
   private static String metadata(String extra) {
     return "{\"issuer\":\"https://as.example\",\"token_endpoint\":\"https://as.example/token\","
-        + "\"authorization_endpoint\":\"https://as.example/authorize?prompt=login&state=x\""
+        + "\"authorization_endpoint\":\"https://as.example/authorize?prompt=login&state=x\","
+        + "\"jwks_uri\":\"https://as.example/jwks\""
         + extra
         + "}";
   }
 
   private static Stub discovery(String extra) {
     return new Stub()
-        .route(ISSUER + "/.well-known/oauth-authorization-server", 200, metadata(extra));
+        .route(ISSUER + "/.well-known/oauth-authorization-server", 200, metadata(extra))
+        .route(ISSUER + "/jwks", 200, Json.write(Map.of("keys", List.of(publicKey()))));
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Map<String, Object> privateKey() {
+    return (Map<String, Object>)
+        ((Map<String, Object>) Fixtures.vector("jws.json").get("keys")).get("es256-a");
+  }
+
+  private static Map<String, Object> publicKey() {
+    Map<String, Object> jwk = new LinkedHashMap<>(privateKey());
+    jwk.remove("d");
+    return jwk;
   }
 
   private static DirectClient client(Stub stub) {
@@ -84,12 +102,27 @@ class CodeFlowTest {
     return values;
   }
 
+  /**
+   * An ES256 ID token signed by the issuer's key, with {@code sub} and {@code iat} added when the
+   * claims leave them out; a payload that is not an object stays unsigned.
+   */
   private static String jwt(String claims) {
-    Base64.Encoder b64 = Base64.getUrlEncoder().withoutPadding();
-    return b64.encodeToString("{\"alg\":\"ES256\"}".getBytes(StandardCharsets.UTF_8))
-        + "."
-        + b64.encodeToString(claims.getBytes(StandardCharsets.UTF_8))
-        + ".sig";
+    Object parsed = Json.parse(claims);
+    if (!(parsed instanceof Map<?, ?> object)) {
+      Base64.Encoder b64 = Base64.getUrlEncoder().withoutPadding();
+      return b64.encodeToString("{\"alg\":\"ES256\"}".getBytes(StandardCharsets.UTF_8))
+          + "."
+          + b64.encodeToString(claims.getBytes(StandardCharsets.UTF_8))
+          + ".sig";
+    }
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("sub", "u1");
+    payload.put("iat", NOW.getEpochSecond());
+    object.forEach((k, v) -> payload.put((String) k, v));
+    return Jws.sign(
+        Map.of("alg", "ES256", "kid", Objects.requireNonNull(privateKey().get("kid"))),
+        payload,
+        Jwk.importPrivate(privateKey()));
   }
 
   private static UpstreamOAuth2Exception upstream(org.junit.jupiter.api.function.Executable call) {
@@ -142,7 +175,11 @@ class CodeFlowTest {
     assertTrue(result.scopeForwarded());
     assertEquals(Presence.ofNull(), result.maxAge(), "no max_age was requested");
 
-    HttpRequest exchange = stub.sent.get(stub.sent.size() - 1);
+    HttpRequest exchange =
+        stub.sent.stream()
+            .filter(r -> r.uri().toString().equals(ISSUER + "/token"))
+            .findFirst()
+            .orElseThrow();
     Map<String, List<String>> form = new LinkedHashMap<>();
     for (Map.Entry<String, String> pair : FormUrl.parse(stub.body(stub.sent.indexOf(exchange)))) {
       form.computeIfAbsent(pair.getKey(), k -> new ArrayList<>()).add(pair.getValue());
@@ -355,7 +392,12 @@ class CodeFlowTest {
       jwt("{\"iss\":\"https://evil.example\",\"aud\":\"app\",\"exp\":1767229200}"),
       jwt("{\"iss\":\"https://as.example\",\"aud\":\"other\",\"exp\":1767229200}"),
       jwt("{\"iss\":\"https://as.example\",\"aud\":[\"other\"],\"exp\":1767229200}"),
-      jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":1767225600}"),
+      jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":1767225479}"),
+      jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":1767229200,\"iat\":1767225721}"),
+      jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":1767229200,\"nbf\":1767225721}"),
+      jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":1767229200,\"iat\":null}"),
+      jwt("{\"iss\":\"https://as.example\",\"aud\":[\"x\",\"app\"],\"exp\":1767229200}"),
+      jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"azp\":\"x\",\"exp\":1767229200}"),
       jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\"}"),
       jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":null}"),
       jwt("[1]"),
@@ -388,7 +430,8 @@ class CodeFlowTest {
                 200,
                 "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"id_token\":\""
                     + jwt(
-                        "{\"iss\":\"https://as.example\",\"aud\":[\"x\",\"app\"],\"exp\":1767229200}")
+                        "{\"iss\":\"https://as.example\",\"aud\":[\"x\",\"app\"],\"azp\":\"app\","
+                            + "\"exp\":1767225481,\"iat\":1767225719}")
                     + "\"}");
     DirectClient client = client(stub);
     String state = start(client);
@@ -404,6 +447,164 @@ class CodeFlowTest {
             .transport(stub)
             .build();
     upstream(() -> noIssuer.exchangeAuthorizationCode("c", REDIRECT, Pkce.generateCodeVerifier()));
+  }
+
+  @Test
+  void aRefreshedIdTokenKeepsTheOriginalIssuerAndSubject() throws Exception {
+    String original = jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":1767229200}");
+    String[] refused = {
+      jwt("{\"sub\":\"u2\",\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":1767229200}"),
+      jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":1767229200,\"sub\":null}"),
+    };
+    for (String token : refused) {
+      DirectClient client = client(refreshAnswering(token));
+      assertEquals(
+          ErrorCode.Standard.SERVER_ERROR,
+          upstream(() ->
+                  client.refresh(
+                      Secret.of("rt"), null, VerifyIssuerOptions.DEFAULTS, Secret.of(original)))
+              .code(),
+          token);
+      assertNotNull(
+          client.refresh(Secret.of("rt"), null).idToken(),
+          "without the original the subject is not compared");
+    }
+    String same = jwt("{\"iss\":\"https://as.example\",\"aud\":\"app\",\"exp\":1767229300}");
+    assertEquals(
+        same,
+        Objects.requireNonNull(
+                client(refreshAnswering(same))
+                    .refresh(
+                        Secret.of("rt"), null, VerifyIssuerOptions.DEFAULTS, Secret.of(original))
+                    .idToken())
+            .expose());
+  }
+
+  private static Stub refreshAnswering(String idToken) {
+    return discovery("")
+        .route(
+            ISSUER + "/token",
+            200,
+            "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"refresh_token\":\"rt\","
+                + "\"id_token\":\""
+                + idToken
+                + "\"}");
+  }
+
+  @Test
+  void anOriginMovesTheAuthorizeUrlAndTheAcceptedIssuer() throws Exception {
+    String atOrigin = "https://preview.example";
+    String movedRedirect = atOrigin + "/callback";
+    String idToken =
+        jwt("{\"iss\":\"https://preview.example\",\"aud\":\"app\",\"exp\":1767229200}");
+    Stub stub =
+        discovery(",\"authorization_response_iss_parameter_supported\":true")
+            .route(
+                ISSUER + "/token",
+                200,
+                "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"refresh_token\":\"rt\","
+                    + "\"id_token\":\""
+                    + idToken
+                    + "\"}");
+    DirectClient client = client(stub);
+    String url =
+        client.authorize(
+            storage,
+            BINDING,
+            AuthorizeOptions.builder(movedRedirect).origin("HTTPS://Preview.Example:443/").build());
+    assertTrue(url.startsWith(atOrigin + "/authorize?prompt=login&"), url);
+    String state = query(url).get("state").get(0);
+    String callback = movedRedirect + "?code=c&iss=https%3A%2F%2Fpreview.example&state=" + state;
+    assertEquals(
+        ErrorCode.Standard.INVALID_REQUEST,
+        upstream(() -> client.callback(storage, BINDING, movedRedirect, callback)).code(),
+        "the moved issuer needs the origin");
+    String again =
+        query(
+                client.authorize(
+                    storage,
+                    BINDING,
+                    AuthorizeOptions.builder(movedRedirect).origin(atOrigin).build()))
+            .get("state")
+            .get(0);
+    CodeExchange exchange =
+        client.callback(
+            storage,
+            BINDING,
+            movedRedirect,
+            movedRedirect + "?code=c&iss=https%3A%2F%2Fpreview.example&state=" + again,
+            VerifyIssuerOptions.atOrigin(atOrigin));
+    assertEquals("at", exchange.token().accessToken().expose());
+
+    assertEquals(
+        ErrorCode.Standard.SERVER_ERROR,
+        upstream(() -> client.refresh(Secret.of("rt"), null)).code(),
+        "a refreshed ID token at the origin needs the origin");
+    assertEquals(
+        "rt",
+        Objects.requireNonNull(
+                client
+                    .refresh(Secret.of("rt"), null, VerifyIssuerOptions.atOrigin(atOrigin))
+                    .refreshToken())
+            .expose());
+    assertEquals(
+        ErrorCode.Standard.SERVER_ERROR,
+        upstream(() -> client.exchangeAuthorizationCode("c", REDIRECT, Pkce.generateCodeVerifier()))
+            .code());
+    assertNotNull(
+        client.exchangeAuthorizationCode(
+            "c", REDIRECT, Pkce.generateCodeVerifier(), VerifyIssuerOptions.atOrigin(atOrigin)));
+
+    for (String bad :
+        List.of(
+            "http://preview.example",
+            "https://preview.example/path",
+            "https://user@preview.example",
+            "https://preview.example?x",
+            "https://preview.example#x",
+            "preview.example",
+            "https://[bad")) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              client.authorize(
+                  storage, BINDING, AuthorizeOptions.builder(movedRedirect).origin(bad).build()),
+          bad);
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> client.refresh(Secret.of("rt"), null, VerifyIssuerOptions.atOrigin("ftp://x")));
+    assertEquals(
+        "https://preview.example/tenant",
+        DirectClient.issuerAtOrigin("https://as.example/tenant", "https://preview.example"));
+    assertEquals(
+        "https://preview.example:8443/a?b#c",
+        DirectClient.withOrigin("https://as.example/a?b#c", "https://preview.example:8443"));
+  }
+
+  @Test
+  void aCallerVerifiedIdTokenIsOnlyCheckedToBeAString() throws Exception {
+    String expired = jwt("{\"iss\":\"https://evil.example\",\"aud\":\"app\",\"exp\":1}");
+    Stub stub =
+        discovery("")
+            .route(
+                ISSUER + "/token",
+                200,
+                "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"id_token\":\""
+                    + expired
+                    + "\"}");
+    DirectClient client =
+        com.udibo.oauth2.internal.ClientAccess.idTokenVerifiedByCaller(DirectClient.builder("app"))
+            .issuer(ISSUER)
+            .clock(CLOCK)
+            .transport(stub)
+            .build();
+    assertEquals(
+        expired,
+        client
+            .exchangeAuthorizationCode("c", REDIRECT, Pkce.generateCodeVerifier())
+            .idToken()
+            .expose());
   }
 
   @Test
@@ -433,7 +634,9 @@ class CodeFlowTest {
     }
     assertThrows(
         IllegalArgumentException.class,
-        () -> new AuthorizeOptions(REDIRECT, null, Map.of(), Presence.of(-1L), null, null, null));
+        () ->
+            new AuthorizeOptions(
+                REDIRECT, null, Map.of(), Presence.of(-1L), null, null, null, null));
     assertThrows(
         IllegalArgumentException.class,
         () -> client.callback(storage, Secret.of(""), REDIRECT, REDIRECT));

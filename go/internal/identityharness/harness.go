@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/udibo/oauth2/go/identity"
+	"github.com/udibo/oauth2/go/identity/external"
+	"github.com/udibo/oauth2/go/identity/passkey"
 )
 
 const startMS = 1_000_000_000_000
@@ -67,6 +69,9 @@ var faultPoints = []string{
 	"delivery.send",
 	"mfa_store.confirm", "mfa_store.rotate_recovery", "mfa_store.advance",
 	"mfa_store.spend_recovery", "mfa_store.disable", "mfa_store.get",
+	"passkey_store.list", "passkey_store.find", "passkey_store.add",
+	"passkey_store.record_use", "passkey_store.rename", "passkey_store.remove",
+	"challenge_store.put", "challenge_store.take",
 }
 
 // errorCodes are the identity error codes an error fault may name
@@ -187,9 +192,11 @@ type config struct {
 	Legacy              *struct {
 		ID string `json:"id"`
 	} `json:"legacy"`
-	MFA    *mfaConfig        `json:"mfa"`
-	Mail   *mailConfig       `json:"mail"`
-	Faults map[string]*fault `json:"faults"`
+	MFA      *mfaConfig        `json:"mfa"`
+	Mail     *mailConfig       `json:"mail"`
+	External *externalConfig   `json:"external"`
+	Passkeys *passkeysConfig   `json:"passkeys"`
+	Faults   map[string]*fault `json:"faults"`
 }
 
 type resolverConfig struct {
@@ -253,16 +260,19 @@ type mfaConfig struct {
 
 // state is one configured harness: services over fault-injecting stores.
 type state struct {
-	h        *Handler
-	service  *identity.Service[profile, user]
-	users    *users
-	lockout  identity.AccountLockout
-	locks    *identity.MemoryLockoutStore
-	limiter  identity.RateLimiter
-	rates    *identity.MemoryRateLimitStore
-	mfa      *identity.MFAService
-	mfaStore *identity.MemoryMFAStore
-	tokens   *identity.MemoryTokenFlowStore
+	h           *Handler
+	service     *identity.Service[profile, user]
+	users       *users
+	lockout     identity.AccountLockout
+	locks       *identity.MemoryLockoutStore
+	limiter     identity.RateLimiter
+	rates       *identity.MemoryRateLimitStore
+	mfa         *identity.MFAService
+	mfaStore    *identity.MemoryMFAStore
+	tokens      *identity.MemoryTokenFlowStore
+	external    *externalState
+	passkeys    *passkey.Service
+	passkeyRPID string
 }
 
 // Handler is the identity harness. Construct it with New.
@@ -286,6 +296,11 @@ type Handler struct {
 	brokenMu     sync.Mutex
 	brokenStatus int
 	broken       string
+
+	// unmapped lists requests the external transport refused because no fake
+	// upstream stands in for their host; the runner fails the scenario.
+	unmappedMu sync.Mutex
+	unmapped   []string
 }
 
 func (h *Handler) fail(status int, msg string) {
@@ -539,6 +554,9 @@ func (st *state) invoke(ctx context.Context, c call, record bool) map[string]any
 			answer["before_answers"] = before
 		}
 	}
+	if unmapped := h.takeUnmapped(); len(unmapped) > 0 {
+		answer["unmapped"] = unmapped
+	}
 	answer["now_ms"] = h.nowMS()
 	return answer
 }
@@ -548,6 +566,9 @@ type beforeKey struct{}
 // errorAnswer serialises an outermost identity error with the library's own
 // status; anything else is "unexpected".
 func errorAnswer(err error) map[string]any {
+	if e, ok := err.(*external.Error); ok {
+		return map[string]any{"code": string(e.Code), "message": e.Message}
+	}
 	e, ok := err.(*identity.AccountError)
 	if !ok {
 		return map[string]any{"code": "unexpected"}
@@ -777,6 +798,17 @@ func (h *Handler) build(c config) (*state, error) {
 	}
 	if st.mfa, err = identity.NewMFAService(mfaOpts); err != nil {
 		return nil, err
+	}
+	if c.External != nil {
+		if st.external, err = h.buildExternal(c.External); err != nil {
+			return nil, err
+		}
+	}
+	if c.Passkeys != nil {
+		if st.passkeys, err = h.buildPasskeys(st, c.Passkeys, limiter); err != nil {
+			return nil, err
+		}
+		st.passkeyRPID = c.Passkeys.RPID
 	}
 	return st, nil
 }

@@ -14,7 +14,7 @@ from __future__ import annotations
 import inspect
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import TYPE_CHECKING, Final, Generic, Literal, cast
 
@@ -165,7 +165,7 @@ class AuthenticatedContext(Generic[ClientT, UserT]):
 
 @dataclass(frozen=True, slots=True)
 class _Presented:
-    access_token: str
+    access_token: str = field(repr=False)
     scheme: Literal["Bearer", "DPoP"]
 
 
@@ -230,9 +230,46 @@ class ResourceServer(Generic[ClientT, UserT]):
 
     Give it ``services`` for one authorization server, or ``resolve`` to
     pick the services (and origin) per request; giving both is refused.
+
+    Example:
+        >>> import asyncio
+        >>> from udibo.oauth2 import Client
+        >>> from udibo.oauth2.client import AuthorizationServerEndpoints, DirectClient
+        >>> from udibo.oauth2.http import Request
+        >>> from udibo.oauth2.server import ResourceServer, ResourceServerServices
+        >>> from udibo.oauth2.testing import (
+        ...     MemoryAuthorizationServerClientSeed, create_memory_authorization_server,
+        ... )
+        >>> async def main() -> str:
+        ...     oauth = await create_memory_authorization_server(clients=[
+        ...         MemoryAuthorizationServerClientSeed(
+        ...             client=Client(id="worker", grants=("client_credentials",)), secret="s"
+        ...         )
+        ...     ])
+        ...     async with DirectClient(
+        ...         client_id="worker",
+        ...         client_secret="s",
+        ...         endpoints=AuthorizationServerEndpoints(token="http://localhost/oauth2/token"),
+        ...         transport=oauth.transport,
+        ...     ) as client:
+        ...         token = await client.get_client_credentials_token()
+        ...     api = ResourceServer(
+        ...         services=ResourceServerServices(token_service=oauth.services.token_service)
+        ...     )
+        ...     request = Request(
+        ...         method="GET",
+        ...         url="https://api.example.com/reports",
+        ...         headers=(("authorization", f"Bearer {token.access_token.expose()}"),),
+        ...     )
+        ...     context = await api.authenticate(request)
+        ...     return context.client.id
+        >>> asyncio.run(main())
+        'worker'
+
     """
 
     __slots__ = (
+        "_accept_bound_tokens_as_bearer",
         "_clock",
         "_clock_skew",
         "_dpop",
@@ -266,6 +303,7 @@ class ResourceServer(Generic[ClientT, UserT]):
         dpop_url: Callable[[Request, ResourceServerContext[ClientT, UserT]], str | None]
         | None = None,
         throw_on_error: bool = False,
+        accept_bound_tokens_as_bearer: bool = False,
     ) -> None:
         """Create a resource server.
 
@@ -289,12 +327,19 @@ class ResourceServer(Generic[ClientT, UserT]):
                 by default the origin plus the request's path.
             throw_on_error: Raise the refusal from :meth:`handle_error`
                 instead of answering it.
+            accept_bound_tokens_as_bearer: Accept a DPoP-bound token (one
+                with a ``confirmation``, the ``cnf.jkt`` claim) presented as
+                ``Bearer`` when ``dpop`` is not set. Off by default: a bound
+                token is meant to be used only with a proof of its key (RFC
+                9449 section 7.1), so a stolen one must not work as a plain
+                bearer token. Ignored with ``dpop``, which always refuses it.
 
         Raises:
             ValueError: For both or neither of ``services`` and ``resolve``,
                 ``origin`` beside ``resolve``, a realm that is not printable
                 ASCII, or an option out of range.
-            TypeError: For a ``resolve`` or ``scope_satisfies`` that is not callable.
+            TypeError: For a ``resolve`` or ``scope_satisfies`` that is not
+                callable, or an ``accept_bound_tokens_as_bearer`` that is not a bool.
 
         """
         if scope_satisfies is not None and not callable(scope_satisfies):
@@ -311,6 +356,9 @@ class ResourceServer(Generic[ClientT, UserT]):
         """Whether :meth:`handle_error` raises the refusal instead of answering it."""
         self._resolve = self._resolver_of(services, origin, resolve)
         self._dpop = dpop
+        if not isinstance(accept_bound_tokens_as_bearer, bool):  # pyright: ignore[reportUnnecessaryIsInstance]
+            raise TypeError("accept_bound_tokens_as_bearer must be a bool")
+        self._accept_bound_tokens_as_bearer = accept_bound_tokens_as_bearer
         self._dpop_url = dpop_url or self._request_dpop_url
         self._clock = clock
 
@@ -539,11 +587,13 @@ class ResourceServer(Generic[ClientT, UserT]):
         context: ResourceServerContext[ClientT, UserT],
     ) -> None:
         dpop = self._dpop
-        if dpop is None:
-            return
         if presented.scheme == "Bearer":
-            if token.confirmation is not None:
+            if token.confirmation is not None and (
+                dpop is not None or not self._accept_bound_tokens_as_bearer
+            ):
                 raise InvalidTokenError("DPoP-bound token presented as bearer")
+            return
+        if dpop is None:
             return
         if token.confirmation is None:
             raise InvalidTokenError("token is not DPoP-bound")

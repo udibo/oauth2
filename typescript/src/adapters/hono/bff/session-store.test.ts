@@ -12,6 +12,7 @@ import {
 import {
   DEFAULT_SESSION_MAX_AGE_MS,
   EncryptedCookieSessionStore,
+  matchesLogout,
   MemorySessionStore,
   type RefreshLease,
   type SessionData,
@@ -206,6 +207,77 @@ describe("EncryptedCookieSessionStore bounded lifetime", () => {
     const store = new EncryptedCookieSessionStore({ secret, maxAgeMs: 60_000 });
     expect(sessionStoreMaxAgeMs(store)).toBe(60_000);
     expect(sessionStoreMaxAgeMs(new MemorySessionStore())).toBe(undefined);
+  });
+});
+
+describe("EncryptedCookieSessionStore and the ID token", () => {
+  function withIdToken(data: SessionData, length: number): SessionData {
+    return {
+      ...data,
+      tokens: { ...data.tokens, idToken: new Secret("x".repeat(length)) },
+    };
+  }
+
+  it("keeps an ID token that fits in the cookie", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const store = new EncryptedCookieSessionStore({ secret });
+    const data = withIdToken(
+      makeSessionData({ iss: "https://op.example", sub: "u1" }),
+      900,
+    );
+    const cookie = await store.create(data);
+    expect(await store.read(cookie)).toStrictEqual(data);
+    expect(await store.read(await store.update(cookie, data))).toStrictEqual(
+      data,
+    );
+  });
+
+  it("keeps the session's claims but not an ID token that would not fit", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const store = new EncryptedCookieSessionStore({ secret });
+    const data = makeSessionData({ iss: "https://op.example", sub: "u1" });
+    const large = withIdToken(data, 4000);
+    const cookie = await store.create(large);
+    expect(cookie.length).toBeLessThan(1000);
+    expect(await store.read(cookie)).toStrictEqual(data);
+    expect(await store.read(await store.update(cookie, large))).toStrictEqual(
+      data,
+    );
+  });
+
+  it("keeps the ID token up to a 3,800-character cookie and not past it", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const store = new EncryptedCookieSessionStore({ secret });
+    const data = makeSessionData();
+    let kept: string | undefined;
+    for (let length = 2400; length < 3000; length++) {
+      const cookie = await store.create(withIdToken(data, length));
+      const read = await store.read(cookie);
+      if (read?.tokens.idToken === undefined) {
+        assert(kept, "dropped an ID token from the first length tried");
+        expect(kept.length).toBeLessThanOrEqual(3800);
+        expect(kept.length).toBeGreaterThan(3790);
+        return;
+      }
+      kept = cookie;
+    }
+    assert.fail("never dropped the ID token");
+  });
+
+  it("reads back the ID token of a cookie sealed with one", async () => {
+    const secret = crypto.getRandomValues(new Uint8Array(32));
+    const key = await deriveCookieKey(secret, SESSION_COOKIE_KEY_INFO);
+    const store = new EncryptedCookieSessionStore({ secret });
+    const data = makeSessionData();
+    const withIdToken: SessionData = {
+      ...data,
+      tokens: { ...data.tokens, idToken: new Secret("id-token") },
+    };
+    const sealed = await sealJson(key, {
+      issuedAt: Date.now(),
+      data: storedSessionData(withIdToken),
+    });
+    expect(await store.read(sealed)).toStrictEqual(withIdToken);
   });
 });
 
@@ -579,5 +651,46 @@ describe("MemorySessionStore refresh lease", () => {
 
     await holder;
     expect(await waiter).toBe(releasedAt);
+  });
+});
+
+describe("matchesLogout", () => {
+  const session = (data: Partial<SessionData>) => makeSessionData(data);
+
+  it("matches a session by sid", () => {
+    expect(matchesLogout(session({ sid: "S1" }), { sid: "S1" })).toBe(true);
+    expect(matchesLogout(session({ sid: "S2" }), { sid: "S1" })).toBe(false);
+  });
+
+  it("does not fall back to sub when the session recorded another sid", () => {
+    expect(
+      matchesLogout(session({ sid: "S2", sub: "op-1" }), {
+        sid: "S1",
+        sub: "op-1",
+      }),
+    ).toBe(false);
+  });
+
+  it("falls back to sub when the session recorded no sid", () => {
+    expect(
+      matchesLogout(session({ sub: "op-1" }), { sid: "S1", sub: "op-1" }),
+    ).toBe(true);
+    expect(matchesLogout(session({ sub: "op-1" }), { sid: "S1" })).toBe(false);
+  });
+
+  it("matches the OP subject before the resolved user", () => {
+    const resolved = session({ sub: "op-1", user: { sub: "app-7" } });
+    expect(matchesLogout(resolved, { sub: "op-1" })).toBe(true);
+    expect(matchesLogout(resolved, { sub: "app-7" })).toBe(false);
+  });
+
+  it("falls back to user.sub for a session stored without sub", () => {
+    expect(
+      matchesLogout(session({ user: { sub: "op-1" } }), { sub: "op-1" }),
+    ).toBe(true);
+  });
+
+  it("matches nothing without sub or sid", () => {
+    expect(matchesLogout(session({ sub: "op-1", sid: "S1" }), {})).toBe(false);
   });
 });

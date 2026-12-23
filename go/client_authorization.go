@@ -282,7 +282,26 @@ func (c *DirectClient) RefreshWithScope(ctx context.Context, refresh string, sco
 
 // RefreshResult preserves the original response even when the existing refresh
 // credential must be retained in the local token bundle.
-func (c *DirectClient) RefreshResult(ctx context.Context, refresh string, scope Scope) (result *ClientExchange, failure error) {
+func (c *DirectClient) RefreshResult(ctx context.Context, refresh string, scope Scope) (*ClientExchange, error) {
+	return c.RefreshWithOptions(ctx, refresh, RefreshExchangeOptions{Scope: scope})
+}
+
+// RefreshExchangeOptions are the optional inputs of a refresh exchange.
+type RefreshExchangeOptions struct {
+	// Scope narrows the access requested; empty keeps the granted scope.
+	Scope Scope
+	// IDToken is the ID token held from the earlier exchange. When set, an ID
+	// token in the refresh response must carry the same iss and sub (OpenID
+	// Connect Core 1.0 §12.2), or the refresh fails with ErrInvalidIDToken.
+	IDToken Secret
+}
+
+// RefreshWithOptions runs a refresh exchange and returns the whole response.
+// Pass the session's ID token in IDToken so a refreshed ID token is checked
+// against it.
+//
+//	next, err := client.RefreshWithOptions(ctx, session.RefreshToken.Expose(), oauth2.RefreshExchangeOptions{IDToken: session.IDToken})
+func (c *DirectClient) RefreshWithOptions(ctx context.Context, refresh string, o RefreshExchangeOptions) (result *ClientExchange, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if refresh == "" {
 		return nil, errors.New("missing refresh token")
@@ -292,10 +311,10 @@ func (c *DirectClient) RefreshResult(ctx context.Context, refresh string, scope 
 		return nil, err
 	}
 	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {refresh}}
-	if scope.Present() {
-		form.Set("scope", scope.String())
+	if o.Scope.Present() {
+		form.Set("scope", o.Scope.String())
 	}
-	t, err := c.exchangeResult(ctx, target, form)
+	t, err := c.exchangeResultWithOriginal(ctx, target, form, o.IDToken)
 	if err != nil {
 		return nil, err
 	}
@@ -412,14 +431,36 @@ func (c *DirectClient) DoResource(ctx context.Context, req *http.Request, resour
 
 // DoResourceWithRefresh retries once after the resource answers 401 with an
 // invalid_token challenge. A request body must be replayable for a retry.
+// Its refresh holds no ID token, so it does not compare a refreshed ID token
+// with the session's; a caller holding one uses DoResourceWithRefreshFunc with
+// RefreshWithOptions instead.
 // Persist the returned credential even when sending the retried request fails.
 // Callers serialize refreshes for each session.
 func (c *DirectClient) DoResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken) (response *http.Response, nextToken *ClientToken, failure error) {
 	return c.doResourceWithRefresh(ctx, req, origin, token, c.Refresh)
 }
 
+// DoResourceWithRefreshFunc is DoResourceWithRefresh with the refresh exchange
+// supplied by the caller, such as one that passes the session's ID token in
+// RefreshExchangeOptions. An error from refresh, or a nil token, is returned
+// with the original token and the request is not retried.
+//
+//	res, next, err := client.DoResourceWithRefreshFunc(ctx, req, origin, token, func(ctx context.Context, refresh string) (*oauth2.ClientToken, error) {
+//		exchange, err := client.RefreshWithOptions(ctx, refresh, oauth2.RefreshExchangeOptions{IDToken: session.IDToken})
+//		if err != nil {
+//			return nil, err
+//		}
+//		return exchange.Token, nil
+//	})
+func (c *DirectClient) DoResourceWithRefreshFunc(ctx context.Context, req *http.Request, origin string, token *ClientToken, refresh func(ctx context.Context, refreshToken string) (*ClientToken, error)) (response *http.Response, nextToken *ClientToken, failure error) {
+	return c.doResourceWithRefresh(ctx, req, origin, token, refresh)
+}
+
 func (c *DirectClient) doResourceWithRefresh(ctx context.Context, req *http.Request, origin string, token *ClientToken, refresh func(context.Context, string) (*ClientToken, error)) (response *http.Response, nextToken *ClientToken, failure error) {
 	defer finishClientExchange(ctx, &failure)
+	if refresh == nil {
+		return nil, token, errors.New("missing refresh function")
+	}
 	res, err := c.DoResource(ctx, req, origin, token)
 	if err != nil {
 		return nil, token, err
@@ -436,6 +477,9 @@ func (c *DirectClient) doResourceWithRefresh(ctx context.Context, req *http.Requ
 		}
 	}
 	rotated, err := refresh(ctx, token.RefreshToken.Expose())
+	if err == nil && rotated == nil {
+		err = errors.New("refresh returned no token")
+	}
 	if err != nil {
 		if retry.Body != nil {
 			retry.Body.Close()

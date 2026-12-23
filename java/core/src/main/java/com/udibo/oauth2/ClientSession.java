@@ -378,7 +378,7 @@ public final class ClientSession {
       // Spend the refresh token in durable storage before presenting it.
       replace(withoutRefreshToken(old));
     }
-    return client.refresh(refreshToken, scope);
+    return client.refresh(refreshToken, scope, VerifyIssuerOptions.DEFAULTS, old.idToken());
   }
 
   static ClientToken withoutRefreshToken(ClientToken token) {

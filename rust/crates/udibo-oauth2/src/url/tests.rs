@@ -27,6 +27,17 @@ fn rejects_absolute_protocol_relative_and_backslash_urls() {
 }
 
 #[test]
+fn rejects_a_protocol_relative_url_naming_the_resolution_host() {
+    for value in [
+        "//safe-return-to.invalid",
+        "//SAFE-RETURN-TO.INVALID/next",
+        "/\\safe-return-to.invalid",
+    ] {
+        assert_eq!(safe(Some(value)), "/", "{value:?}");
+    }
+}
+
+#[test]
 fn rejects_missing_and_non_path_values() {
     assert_eq!(safe(None), "/");
     assert_eq!(safe(Some("")), "/");

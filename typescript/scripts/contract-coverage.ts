@@ -22,11 +22,14 @@ export const LANGUAGE_SOURCES: Readonly<Record<string, string>> = {
   typescript: "typescript/src",
   rust: "rust",
   python: "python",
+  ruby: "ruby",
+  php: "php",
 };
 
-const SOURCE_EXTENSIONS = /\.(ts|tsx|rs|py)$/;
+const SOURCE_EXTENSIONS = /\.(ts|tsx|rs|py|rb|php)$/;
 const SKIPPED_DIRECTORIES = new Set([
   "node_modules",
+  "vendor",
   "target",
   "dist",
   ".git",

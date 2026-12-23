@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer;
 import com.udibo.oauth2.AuthorizeOptions;
 import com.udibo.oauth2.ClientAuthMethod;
 import com.udibo.oauth2.ClientToken;
+import com.udibo.oauth2.DeviceAuthorizationResponse;
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.DpopKey;
 import com.udibo.oauth2.MemoryAuthRequestStorage;
@@ -13,6 +14,7 @@ import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.UpstreamOAuth2Exception;
+import com.udibo.oauth2.VerifyIssuerOptions;
 import com.udibo.oauth2.crypto.Crypto;
 import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpRequest;
@@ -225,7 +227,13 @@ public final class ClientHarness {
         }
         Object scope = body.get("scope");
         token =
-            current.client().refresh(refresh, scope instanceof String s ? Scope.parse(s) : null);
+            current
+                .client()
+                .refresh(
+                    refresh,
+                    scope instanceof String s ? Scope.parse(s) : null,
+                    VerifyIssuerOptions.DEFAULTS,
+                    held.idToken());
         yield tokenResponse();
       }
       case "revoke" -> {
@@ -241,6 +249,33 @@ public final class ClientHarness {
         yield Map.of();
       }
       case "request" -> resourceRequest(current, body);
+      case "device_authorize" -> {
+        Object scope = body.get("scope");
+        DeviceAuthorizationResponse started =
+            current
+                .client()
+                .startDeviceAuthorization(scope instanceof String s ? Scope.parse(s) : null);
+        Map<String, @Nullable Object> result = new LinkedHashMap<>();
+        result.put("device_code", started.deviceCode().expose());
+        result.put("user_code", started.userCode());
+        result.put("verification_uri", started.verificationUri());
+        if (started.verificationUriComplete() != null) {
+          result.put("verification_uri_complete", started.verificationUriComplete());
+        }
+        result.put(
+            "expires_in", Duration.between(clock.instant(), started.expiresAt()).toSeconds());
+        result.put("interval", started.interval().toSeconds());
+        yield result;
+      }
+      case "device_poll" -> {
+        long interval = body.get("interval") instanceof Long seconds ? seconds : 5;
+        token =
+            current
+                .client()
+                .pollDeviceToken(
+                    Secret.of(text(body, "device_code")), Duration.ofSeconds(interval), null);
+        yield tokenResponse();
+      }
       default -> throw new Local("no client command " + command);
     };
   }
@@ -267,6 +302,22 @@ public final class ClientHarness {
                 throw new Local(
                     "token_endpoint_auth_method " + method + " is not supported by DirectClient");
           });
+    }
+    if (body.get("endpoints") instanceof Map<?, ?> endpoints) {
+      for (Map.Entry<?, ?> entry : endpoints.entrySet()) {
+        String name =
+            switch (String.valueOf(entry.getKey())) {
+              case "authorization" -> "authorization_endpoint";
+              case "token" -> "token_endpoint";
+              case "jwks" -> "jwks_uri";
+              case "device_authorization" -> "device_authorization_endpoint";
+              default -> throw new Local("endpoint " + entry.getKey() + " is not supported");
+            };
+        if (!(entry.getValue() instanceof String url)) {
+          throw new Local("endpoint " + entry.getKey() + " must be a URL");
+        }
+        builder.endpoint(name, url);
+      }
     }
     if (body.get("timeout_ms") instanceof Long timeout) {
       builder.requestTimeout(Duration.ofMillis(timeout));

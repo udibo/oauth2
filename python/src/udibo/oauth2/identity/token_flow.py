@@ -58,12 +58,22 @@ class TokenFlowRecord:
     """
 
     token_hash: str = field(repr=False)
+    """SHA-256 hex digest of the raw token; the storage key and at-rest form."""
     purpose: str
+    """What the token authorizes (e.g. ``TokenPurpose.PASSWORD_RESET``)."""
     subject: str
+    """The subject the token acts on (typically a user id)."""
     expires_at: datetime
+    """Expiry."""
     created_at: datetime
+    """Created."""
     data: Mapping[str, object] | None = field(default=None, repr=False)
+    """Optional extra payload (e.g. the email being verified, a sign-in link's browser binding). A
+    store must persist the whole object, every key included: identity flows enforce checks
+    against keys beyond ``email``.
+    """
     consumed_at: datetime | None = None
+    """When consumed, or ``None`` while still usable."""
 
 
 class TokenFlowStore(Protocol):

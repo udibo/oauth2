@@ -144,6 +144,8 @@ it("release: a fresh login clears the previous grant's refresh token", async () 
       authorization: "https://server.test/authorize",
       token: "https://server.test/token",
     },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://auth.example.com",
     refreshTokenStorage,
     fetch: () =>
       Promise.resolve(
@@ -361,6 +363,8 @@ it("release: backchannel logout wins against an in-flight BFF refresh", async ()
     clientId: "bff",
     clientSecret: "secret",
     endpoints: { token: "https://issuer.test/token" },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://issuer.test",
   });
   using _refresh = vi
     .spyOn(client, "exchangeRefreshToken")
@@ -434,6 +438,8 @@ for (const fails of [false, true]) {
         authorization: "https://server.test/authorize",
         token: "https://server.test/token",
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       authRequestStorage: new MemoryAuthRequestStorage(),
       refreshTokenStorage,
       tokenStorage,
@@ -507,6 +513,8 @@ it("release: refresh waits for an asynchronous login save to finish", async () =
       authorization: "https://server.test/authorize",
       token: "https://server.test/token",
     },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://auth.example.com",
     tokenStorage,
     refreshTokenStorage,
     fetch: (_url, init) => {
@@ -577,6 +585,8 @@ it("release: refresh queued behind login remains single-flight", async () => {
       authorization: "https://server.test/authorize",
       token: "https://server.test/token",
     },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://auth.example.com",
     tokenStorage,
     refreshTokenStorage,
     fetch: (_url, init) => {

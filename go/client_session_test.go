@@ -226,7 +226,7 @@ func TestCustomPendingLifetime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "https://issuer.example", AuthorizationEndpoint: "https://issuer.example/auth", ClientID: "app", Clock: clock, AuthRequestTTL: time.Minute})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "https://issuer.example", AuthorizationEndpoint: "https://issuer.example/auth", IDTokenKeys: &oauth2.IDTokenKeySet{URL: "https://issuer.example/jwks"}, ClientID: "app", Clock: clock, AuthRequestTTL: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}

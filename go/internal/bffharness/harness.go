@@ -2,6 +2,7 @@
 package bffharness
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -120,7 +121,11 @@ func (h *Handler) configure(r *http.Request) error {
 		SessionStore      string        `json:"session_store"`
 		BackchannelLogout *struct {
 			MaxBodyBytes *int64 `json:"max_body_bytes"`
+			Replay       bool
 		} `json:"backchannel_logout"`
+		ResolveUser *struct {
+			Sub string
+		} `json:"resolve_user"`
 		Cookie struct {
 			SameSite string `json:"same_site"`
 			Secure   *bool
@@ -180,11 +185,26 @@ func (h *Handler) configure(r *http.Request) error {
 	}
 	if config := c.BackchannelLogout; config != nil {
 		o.BackchannelLogout = &bff.BackchannelLogoutOptions{Store: sessions}
+		if config.Replay {
+			o.BackchannelLogout.Replay = oauth2.NewMemoryDPoPReplayStore(now)
+		}
 		if limit := config.MaxBodyBytes; limit != nil {
 			if *limit <= 0 {
 				return errors.New("invalid logout body limit")
 			}
 			o.BackchannelLogout.MaxBodyBytes = *limit
+		}
+	}
+	if resolve := c.ResolveUser; resolve != nil {
+		if resolve.Sub == "" {
+			return errors.New("invalid resolve_user")
+		}
+		sub, err := json.Marshal(resolve.Sub)
+		if err != nil {
+			return err
+		}
+		o.ResolveUser = func(context.Context, *oauth2.ClientToken) (map[string]json.RawMessage, error) {
+			return map[string]json.RawMessage{"sub": sub}, nil
 		}
 	}
 	if c.RefreshSkew != nil {

@@ -10,9 +10,12 @@ two paths share the BFF and resource server, so you can move between them.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.1", features = ["authorization"] }
-udibo-oauth2-axum = { version = "0.1", features = ["authorization"] }
+udibo-oauth2 = { version = "0.7", features = ["authorization"] }
+udibo-oauth2-axum = { version = "0.7", features = ["authorization"] }
 ```
+
+Before mounting the Axum routes, [check the issuer metadata](../../README.md#test-a-rust-oauth2-server-in-20-lines)
+and confirm the URLs for tokens and public keys.
 
 ## The pieces
 
@@ -261,7 +264,10 @@ The router serves each endpoint at the issuer's origin: `/authorize`,
 `/token`, `/.well-known/openid-configuration` and so on, which is where the
 metadata documents say they are. To mount them elsewhere, such as under
 `/oauth2`, return the matching URLs from the context's `endpoints`, and keep
-the metadata documents at the issuer's root. The client credentials, device authorization (RFC 8628),
+the metadata documents at the issuer's root. [Test a custom Axum token
+route](axum.md) against the URL that discovery returns.
+
+The client credentials, device authorization (RFC 8628),
 password and token exchange (RFC 8693) grants turn on the same way.
 
 ## Turn on OpenID Connect

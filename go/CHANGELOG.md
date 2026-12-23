@@ -1,5 +1,159 @@
 # Changelog
 
+## [v0.21.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.21.0) (2026-12-19)
+
+### Features
+
+- accept related passkey origins and *.localhost callbacks (#1547) (be46d39f)
+
+## [v0.20.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.20.0) (2026-12-18)
+
+### Features
+
+- expose subject-bound sign-in codes in Go, Rust and C# (#1546) (2fd16a87)
+
+### Bug fixes
+
+- spend the same PBKDF2 work on legacy and current password checks (#1540) (872dd340)
+
+## [v0.19.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.3) (2026-12-18)
+
+### Bug fixes
+
+- hold invalid sign-in code checks to the failed sign-in floor (#1539) (f5ae4486)
+
+## [v0.19.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.2) (2026-12-18)
+
+### Bug fixes
+
+- record an attempt when no sign-in code is active (#1541) (3c945fbf)
+
+## [v0.19.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.1) (2026-12-12)
+
+### Bug fixes
+
+- check a refreshed ID token's subject before the proxy retries (#1099) (6f471b18)
+
+## [v0.19.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.0) (2026-12-12)
+
+### Features
+
+- post-quantum ID tokens in cookie-session BFFs (#1098) (b473605f)
+
+## [v0.18.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.18.2) (2026-12-11)
+
+### Bug fixes
+
+- bump golang.org/x/net to v0.64.0 for GO-2026-7051 (#1080) (3a938e62)
+
+## [v0.18.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.18.1) (2026-12-10)
+
+### Bug fixes
+
+- pass an upstream redirect back through the BFF proxy (#1077) (1b62a8ec)
+
+## [v0.18.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.18.0) (2026-12-10)
+
+### Breaking changes
+
+- a loopback redirect URI matches only as written (#1064) (805b4b0e)
+
+## [v0.17.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.17.0) (2026-12-10)
+
+### Breaking changes
+
+- refuse DPoP-bound tokens presented as Bearer by default (#1075) (4811c4a2)
+
+## [v0.16.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.16.0) (2026-12-10)
+
+### Features
+
+- match back-channel logout on the OP subject and refuse replayed logout tokens (#1074) (c83049f7)
+
+## [v0.15.8](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.8) (2026-12-10)
+
+### Bug fixes
+
+- never match a redirect host with an invalid punycode label (#1057) (f2e8d535)
+
+## [v0.15.7](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.7) (2026-12-10)
+
+### Bug fixes
+
+- keep proxied Locations same-origin and responses private (#1052) (40b9ee2a)
+
+## [v0.15.6](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.6) (2026-12-10)
+
+### Bug fixes
+
+- ignore resource on grants that do not read it (#1051) (0ee7bc4a)
+
+## [v0.15.5](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.5) (2026-12-10)
+
+### Bug fixes
+
+- ignore dpop_jkt at the token endpoint (#1041) (8d5222e2)
+
+## [v0.15.4](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.4) (2026-12-10)
+
+### Bug fixes
+
+- ignore resource on device authorization without a resource policy (#1036) (aa41742b)
+
+## [v0.15.3](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.3) (2026-12-10)
+
+### Bug fixes
+
+- evict the oldest pending sign-in from the encrypted login cookie (#1032) (cfe2951a)
+
+## [v0.15.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.2) (2026-12-10)
+
+### Bug fixes
+
+- ignore resource at /authorize without resource indicators (#1014) (b02da3ef)
+
+## [v0.15.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.1) (2026-12-09)
+
+### Bug fixes
+
+- refuse passkey encodings two parsers could read differently (#985) (fae1318b)
+
+## [v0.15.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.15.0) (2026-12-09)
+
+### Breaking changes
+
+- passkey scenarios in the shared identity suite (#981) (c1b47ea1)
+
+## [v0.14.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.14.0) (2026-12-09)
+
+### Breaking changes
+
+- passkey ceremony vectors and one relying-party origin rule across languages (#974) (c2de515a)
+
+## [v0.13.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.13.0) (2026-12-09)
+
+### Breaking changes
+
+- fixed-host provider scenarios and one callback URI rule across languages (#969) (b5616501)
+
+## [v0.12.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.12.0) (2026-12-09)
+
+### Breaking changes
+
+- align the generic OAuth 2.0 connector across languages (#964) (9b42430e)
+
+## [v0.11.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.11.0) (2026-12-09)
+
+### Breaking changes
+
+- verify ID token signatures in token responses (#948) (3fd7a68e)
+
+## [v0.10.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.10.1) (2026-12-09)
+
+### Bug fixes
+
+- align external ID token, JWKS and UserInfo checks (#934) (dd0b9f49)
+
 ## [v0.10.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.10.0) (2026-12-09)
 
 ### Breaking changes

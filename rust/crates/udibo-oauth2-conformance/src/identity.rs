@@ -28,7 +28,11 @@
 //! `IdentityService::request_sign_in_link`,
 //! `IdentityService::consume_sign_in_link`,
 //! `IdentityService::request_sign_in_code`,
-//! `IdentityService::verify_sign_in_code`.
+//! `IdentityService::verify_sign_in_code`, and the `external` and
+//! `passkeys` ops' exports listed in those modules.
+
+mod external;
+mod passkeys;
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -117,6 +121,16 @@ const OPS: &[&str] = &[
     "consume_sign_in_link",
     "request_sign_in_code",
     "verify_sign_in_code",
+    "external.start",
+    "external.finish",
+    "external.alter_transient",
+    "passkeys.start_registration",
+    "passkeys.finish_registration",
+    "passkeys.start_authentication",
+    "passkeys.finish_authentication",
+    "passkeys.list",
+    "passkeys.rename",
+    "passkeys.remove",
 ];
 
 /// Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info`
@@ -159,6 +173,25 @@ const OP_ARGS: &[(&str, &[&str])] = &[
     ),
     ("request_sign_in_code", &["email"]),
     ("verify_sign_in_code", &["email", "code"]),
+    ("external.start", &["redirect_uri", "scopes", "prompt"]),
+    ("external.finish", &["params", "transient"]),
+    ("external.alter_transient", &["transient", "set"]),
+    (
+        "passkeys.start_registration",
+        &["user_id", "name", "display_name"],
+    ),
+    (
+        "passkeys.finish_registration",
+        &["ceremony_id", "user_id", "response", "name"],
+    ),
+    ("passkeys.start_authentication", &["user_id"]),
+    (
+        "passkeys.finish_authentication",
+        &["ceremony_id", "response", "user_id"],
+    ),
+    ("passkeys.list", &["user_id"]),
+    ("passkeys.rename", &["user_id", "credential_id", "name"]),
+    ("passkeys.remove", &["user_id", "credential_id"]),
 ];
 
 /// Names a missing or extra argument, so a scenario mistake is a 400, never
@@ -187,6 +220,8 @@ fn arg_problem(op: &str, args: &Value) -> Option<String> {
 enum OpError {
     /// The library refused or failed.
     Identity(IdentityError),
+    /// The external sign-in flow refused or failed.
+    External(udibo_oauth2_identity::external::ExternalAuthError),
     /// The scenario sent arguments the op does not take: HTTP 400.
     BadArgs(String),
     /// The harness met a case it cannot serialise: HTTP 500.
@@ -238,6 +273,14 @@ const FAULT_POINTS: &[&str] = &[
     "mfa_store.spend_recovery",
     "mfa_store.disable",
     "mfa_store.get",
+    "passkey_store.list",
+    "passkey_store.find",
+    "passkey_store.add",
+    "passkey_store.record_use",
+    "passkey_store.rename",
+    "passkey_store.remove",
+    "challenge_store.put",
+    "challenge_store.take",
 ];
 
 /// Refuses a fault at a point the harness does not wrap, a `before` call to
@@ -515,6 +558,8 @@ struct Config {
     legacy: Option<LegacyConfig>,
     mfa: Option<MfaConfig>,
     mail: Option<MailConfig>,
+    external: Option<external::ExternalConfig>,
+    passkeys: Option<passkeys::PasskeysConfig>,
     #[serde(default)]
     faults: HashMap<String, Fault>,
 }
@@ -569,6 +614,9 @@ struct Harness {
     sink: Mutex<Sink>,
     /// Set when a call cannot be answered as the library's outcome.
     broken: Mutex<Option<(StatusCode, String)>>,
+    /// Requests the external transport refused because no fake upstream
+    /// stands in for their host; the runner fails the scenario.
+    unmapped: Arc<Mutex<Vec<String>>>,
 }
 
 #[derive(Clone, Debug)]
@@ -610,6 +658,7 @@ impl Harness {
             faults: Mutex::new(Faults::default()),
             sink: Mutex::new(Sink::default()),
             broken: Mutex::new(None),
+            unmapped: Arc::default(),
         }
     }
 
@@ -673,6 +722,12 @@ impl Harness {
                 Err(OpError::Identity(error)) => {
                     answer.insert("error".into(), error_answer(&error));
                 }
+                Err(OpError::External(error)) => {
+                    answer.insert(
+                        "error".into(),
+                        json!({ "code": error.code().as_str(), "message": error.message() }),
+                    );
+                }
                 Err(OpError::BadArgs(message)) => self.fail(StatusCode::BAD_REQUEST, message),
                 Err(OpError::Harness(message)) => {
                     self.fail(StatusCode::INTERNAL_SERVER_ERROR, message);
@@ -692,6 +747,10 @@ impl Harness {
                 if !mine.before.is_empty() {
                     answer.insert("before_answers".into(), Value::Array(mine.before));
                 }
+            }
+            let unmapped = std::mem::take(&mut *lock(&self.unmapped));
+            if !unmapped.is_empty() {
+                answer.insert("unmapped".into(), json!(unmapped));
             }
             answer.insert("now_ms".into(), json!(self.now_ms()));
             Value::Object(answer)
@@ -969,6 +1028,18 @@ impl Harness {
             mfa = mfa.with_rate_limiter(limiter(limit));
         }
 
+        let passkeys = config
+            .passkeys
+            .map(|passkeys| {
+                let limit = passkeys.rate_limit.map(limiter);
+                passkeys::build(passkeys, Arc::clone(&clock), &Arc::downgrade(self), limit)
+            })
+            .transpose()?;
+        let external = config
+            .external
+            .map(|external| external::build(external, clock, Arc::clone(&self.unmapped)))
+            .transpose()?;
+
         Ok(State {
             service,
             users,
@@ -978,6 +1049,8 @@ impl Harness {
             rates,
             mfa,
             mfa_store,
+            external,
+            passkeys,
         })
     }
 }
@@ -992,6 +1065,8 @@ struct State {
     rates: Arc<MemoryRateLimitStore>,
     mfa: MfaService,
     mfa_store: Arc<MemoryMfaStore>,
+    external: Option<external::ExternalState>,
+    passkeys: Option<passkeys::PasskeysState>,
 }
 
 fn identity_error(code: &str) -> IdentityError {
@@ -1686,6 +1761,12 @@ fn codes_json(codes: &[udibo_oauth2::secret::SecretString]) -> Value {
 }
 
 async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
+    if let Some(result) = external::run(state.external.as_ref(), op, raw.clone()).await {
+        return result;
+    }
+    if let Some(result) = passkeys::run(state.passkeys.as_ref(), op, raw.clone()).await {
+        return result;
+    }
     match op {
         "users.get" => {
             #[derive(Deserialize)]

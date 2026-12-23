@@ -113,6 +113,27 @@ def _is_serialised_origin(origin: object) -> bool:
     return url is not None and url.protocol in ("https:", "http:") and url.origin == origin
 
 
+def _secure_origin_host(origin: object) -> str | None:
+    url = parse_url(origin) if isinstance(origin, str) else None
+    if url is None or url.origin != origin:
+        return None
+    host = url.hostname
+    secure = url.protocol == "https:" or (
+        url.protocol == "http:" and (host == "localhost" or host.endswith(".localhost"))
+    )
+    return host if secure else None
+
+
+def _is_secure_origin(origin: object) -> bool:
+    return _secure_origin_host(origin) is not None
+
+
+def _is_relying_party_origin(origin: object, rp_id: str) -> bool:
+    host = _secure_origin_host(origin)
+    rp = rp_id.lower()
+    return host is not None and (host == rp or host.endswith(f".{rp}"))
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class PasskeyRelyingParty:
     """The site passkeys are registered for.
@@ -124,6 +145,13 @@ class PasskeyRelyingParty:
             ``https://login.example.com``.
         top_origins: The top-level origins allowed to embed a cross-origin
             ceremony; none by default, so a cross-origin ceremony is refused.
+        related_origins: Origins on other domains that use this id through
+            WebAuthn related origin requests, such as
+            ``https://login.shop.example`` for the id ``login.example.com``. A
+            response from one is accepted like one from ``origins``. Browsers
+            allow it only when ``https://{id}/.well-known/webauthn`` lists the
+            origin, so publish that document with the same list. None by
+            default.
 
     """
 
@@ -131,22 +159,46 @@ class PasskeyRelyingParty:
     name: str
     origins: tuple[str, ...]
     top_origins: tuple[str, ...] = ()
+    related_origins: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Freeze the origin lists and check them.
 
         Raises:
             ValueError: Without an id or an origin, given one string in place
-                of a list of origins, or when a top origin is
-                not a serialised http or https origin.
+                of a list of origins, when an origin is not a serialised https
+                origin (or http on ``localhost`` or a ``*.localhost`` host) on
+                the id or a subdomain of it, when a related origin is not a
+                serialised https origin (or http on ``localhost`` or a
+                ``*.localhost`` host), or when a top origin is not a
+                serialised http or https origin.
 
         """
-        if isinstance(self.origins, str) or isinstance(self.top_origins, str):  # pyright: ignore[reportUnnecessaryIsInstance]
-            raise ValueError("relying_party origins and top_origins take a list of origins")
+        if (
+            isinstance(self.origins, str)  # pyright: ignore[reportUnnecessaryIsInstance]
+            or isinstance(self.top_origins, str)  # pyright: ignore[reportUnnecessaryIsInstance]
+            or isinstance(self.related_origins, str)  # pyright: ignore[reportUnnecessaryIsInstance]
+        ):
+            raise ValueError(
+                "relying_party origins, top_origins and related_origins take a list of origins"
+            )
         object.__setattr__(self, "origins", tuple(self.origins))
         object.__setattr__(self, "top_origins", tuple(self.top_origins))
+        object.__setattr__(self, "related_origins", tuple(self.related_origins))
         if not self.id or not self.origins:
             raise ValueError("relying_party needs an id and at least one origin")
+        for origin in self.origins:
+            if not _is_relying_party_origin(origin, self.id):
+                raise ValueError(
+                    "relying_party.origins must hold serialised https origins (or "
+                    f"http on localhost or *.localhost) on the id or a subdomain of it: {origin!r}"
+                )
+        for origin in self.related_origins:
+            if not _is_secure_origin(origin):
+                raise ValueError(
+                    "relying_party.related_origins must hold serialised https origins (or "
+                    f"http on localhost or *.localhost): {origin!r}"
+                )
         for origin in self.top_origins:
             if not _is_serialised_origin(origin):
                 raise ValueError(
@@ -175,63 +227,91 @@ class PasskeyRelyingPartyEntity(TypedDict):
     """``PublicKeyCredentialRpEntity``: the site, as registration options name it."""
 
     name: str
+    """The site's display name."""
     id: str
+    """The relying party id, a registrable domain."""
 
 
 class PasskeyUserEntity(TypedDict):
     """``PublicKeyCredentialUserEntityJSON``: the account, with ``id`` base64url-encoded."""
 
     id: str
+    """The base64url user handle."""
     name: str
+    """The account name, such as an email address."""
     displayName: str
+    """The name shown to the user."""
 
 
 class PasskeyCredentialParameter(TypedDict):
     """``PublicKeyCredentialParameters``: one signature algorithm offered, by COSE id."""
 
     alg: int
+    """The COSE algorithm id."""
     type: str
+    """Always ``public-key``."""
 
 
 class PasskeyCredentialDescriptor(TypedDict):
     """``PublicKeyCredentialDescriptorJSON``: a passkey to exclude or allow."""
 
     id: str
+    """The base64url credential id."""
     type: str
+    """Always ``public-key``."""
     transports: list[str]
+    """Transport hints stored with the passkey."""
 
 
 class PasskeyAuthenticatorSelection(TypedDict):
     """``AuthenticatorSelectionCriteria``: what kind of authenticator to use."""
 
     residentKey: str
+    """Whether a discoverable credential is ``required``, ``preferred`` or ``discouraged``."""
     requireResidentKey: bool
+    """Whether a discoverable credential is required (the Level 1 form of ``residentKey``)."""
     userVerification: str
+    """``required``, ``preferred`` or ``discouraged``."""
 
 
 class PasskeyRegistrationOptions(TypedDict):
     """``PublicKeyCredentialCreationOptionsJSON``: send it to the browser as JSON."""
 
     challenge: str
+    """The base64url challenge to sign."""
     rp: PasskeyRelyingPartyEntity
+    """The relying party."""
     user: PasskeyUserEntity
+    """The account the passkey is created for."""
     pubKeyCredParams: list[PasskeyCredentialParameter]
+    """The signature algorithms accepted, most preferred first."""
     timeout: int
+    """How long the browser waits, in milliseconds."""
     attestation: str
+    """The attestation conveyance preference; ``none``."""
     excludeCredentials: list[PasskeyCredentialDescriptor]
+    """The user's existing passkeys, so an authenticator does not register twice."""
     authenticatorSelection: PasskeyAuthenticatorSelection
+    """What kind of authenticator to use."""
     extensions: dict[str, object]
+    """Client extension inputs, such as ``credProps``."""
     hints: list[str]
+    """Hints for the browser's UI, such as ``client-device`` or ``hybrid``."""
 
 
 class PasskeyAuthenticationOptions(TypedDict):
     """``PublicKeyCredentialRequestOptionsJSON``: send it to the browser as JSON."""
 
     rpId: str
+    """The relying party id the passkey must belong to."""
     challenge: str
+    """The base64url challenge to sign."""
     allowCredentials: NotRequired[list[PasskeyCredentialDescriptor]]
+    """The user's passkeys, when signing in a known user; absent for a discoverable sign-in."""
     timeout: int
+    """How long the browser waits, in milliseconds."""
     userVerification: str
+    """``required``, ``preferred`` or ``discouraged``."""
 
 
 PasskeyRegistrationResponse: TypeAlias = Mapping[str, Any]
@@ -261,7 +341,9 @@ class PasskeyRegistered:
     """A stored passkey, and whether the authenticator verified the user."""
 
     passkey: Passkey
+    """The passkey as stored."""
     user_verified: bool
+    """Whether the authenticator verified the user (UV flag)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -269,6 +351,7 @@ class PasskeyRegistrationRefused:
     """A refused registration."""
 
     reason: PasskeyRegistrationFailureReason
+    """Why the registration was refused."""
 
 
 PasskeyRegistration: TypeAlias = PasskeyRegistered | PasskeyRegistrationRefused
@@ -297,6 +380,7 @@ class PasskeyRejected:
     """A refused sign-in."""
 
     reason: PasskeyVerifyFailureReason
+    """Why the sign-in was refused."""
 
 
 PasskeyVerification: TypeAlias = PasskeyVerified | PasskeyRejected
@@ -419,6 +503,28 @@ class PasskeyService:
     challenges; a per-user cap; sign-count clone detection; rate limiting;
     and ``passkey.*`` events. Verification is this library's own, on
     pyca/cryptography, as ``spec/passkeys.yaml`` describes.
+
+    Example:
+        >>> import asyncio
+        >>> from udibo.oauth2.identity.passkeys import (
+        ...     MemoryPasskeyChallengeStore,
+        ...     MemoryPasskeyStore,
+        ...     PasskeyRelyingParty,
+        ...     PasskeyService,
+        ...     PasskeyUser,
+        ... )
+        >>> passkeys = PasskeyService(
+        ...     store=MemoryPasskeyStore(), challenges=MemoryPasskeyChallengeStore()
+        ... )
+        >>> site = PasskeyRelyingParty(
+        ...     id="login.example.com", name="Example", origins=("https://login.example.com",)
+        ... )
+        >>> ceremony = asyncio.run(passkeys.start_registration(
+        ...     relying_party=site, user=PasskeyUser(id="user-1", name="ada@example.com")
+        ... ))
+        >>> ceremony.options["rp"]
+        {'name': 'Example', 'id': 'login.example.com'}
+
     """
 
     __slots__ = (
@@ -807,7 +913,7 @@ class PasskeyService:
     def _expected(self, challenge: str, relying_party: PasskeyRelyingParty) -> _webauthn.Expected:
         return _webauthn.Expected(
             challenge=challenge,
-            origins=relying_party.origins,
+            origins=relying_party.origins + relying_party.related_origins,
             top_origins=relying_party.top_origins,
             rp_id=relying_party.id,
             require_user_verification=self._user_verification is PasskeyUserVerification.REQUIRED,

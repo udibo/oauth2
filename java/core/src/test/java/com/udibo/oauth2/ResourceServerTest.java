@@ -253,6 +253,26 @@ class ResourceServerTest {
   }
 
   @Test
+  void acceptBoundTokensAsBearerOptsOutOnlyWithoutDpop() throws Exception {
+    tokens.put("b1", token("b1").confirmation(new TokenConfirmation(key.thumbprint())).build());
+    assertEquals(
+        "b1",
+        builder()
+            .acceptBoundTokensAsBearer(true)
+            .build()
+            .authenticate(get("Authorization", "Bearer b1"))
+            .accessToken()
+            .expose());
+    ResourceServer<App, Member> withDpop =
+        builder()
+            .origin(API + "/")
+            .dpop(DpopVerifier.builder().clock(CLOCK).replayStore((k, e) -> true).build())
+            .acceptBoundTokensAsBearer(true)
+            .build();
+    refused(withDpop, get("Authorization", "Bearer b1"), ErrorCode.Standard.INVALID_TOKEN);
+  }
+
+  @Test
   void passesOnANonceChallenge() throws Exception {
     tokens.put("b1", token("b1").confirmation(new TokenConfirmation(key.thumbprint())).build());
     ResourceServer<App, Member> server = dpopServer(n -> "n1".equals(n) ? null : "n1");

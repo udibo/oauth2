@@ -95,6 +95,10 @@ class TokenRequestBinding:
     """The binding the server verified for a token request: the DPoP key, if any."""
 
     confirmation: TokenConfirmation | None = None
+    """The key of the request's valid DPoP proof (RFC 9449). A grant that receives it binds the
+    tokens it issues to that key by passing it to ``generate_token`` in ``extensions``. The token
+    endpoint refuses a token that a client with ``dpop_bound_access_tokens`` receives unbound.
+    """
 
 
 class Grant(Protocol[_ClientT, _ServicesT_contra]):
@@ -227,12 +231,31 @@ class GenerateTokenRequest(Generic[ClientT, UserT]):
     """What :func:`generate_token` issues a token for."""
 
     client: ClientT
+    """The client the token is issued to."""
     user: UserT | None = None
+    """The resource owner. Omit it for a token the client holds as its own resource owner (client
+    credentials, RFC 6749 §4.4); such a token is never issued a refresh token, whatever
+    ``allow_refresh_token`` says.
+    """
     scope: Scope | None = None
+    """The granted scope."""
     authentication_context: AuthenticationContext | None = None
+    """Verified authentication event evidence, snapshotted before generation and carried to storage.
+    Omit it when unknown; it is discarded for tokens with no user.
+    """
     family_expires_at: datetime | None = None
+    """The ceiling of an existing rotation family the token joins (the refresh grant passes it). The
+    expiries are clamped to it before the access token string is generated, so a signed token's
+    ``exp`` matches the stored expiry.
+    """
     resource: str | None = None
+    """The exact URI accepted by the resource policy, retained in the token and passed to the
+    generator.
+    """
     extensions: AccessTokenExtensions | None = None
+    """Claims the token states, such as token exchange's ``actor`` or a DPoP key's ``confirmation``;
+    retained in the token and passed to the generator.
+    """
 
 
 async def generate_token(

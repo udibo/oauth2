@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>OAuth 2.0 and OpenID Connect for .NET clients, authorization servers and protected APIs.</Description>
+    <PackageTags>$(PackageTags) PKCE Resource-Server</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="public-suffix-list.txt" LogicalName="Udibo.OAuth2.public-suffix-list.txt"/>
+    <InternalsVisibleTo Include="Tests"/>
+    <InternalsVisibleTo Include="Udibo.OAuth2.AspNetCore"/>
+    <InternalsVisibleTo Include="Udibo.OAuth2.Cli"/>
+    <InternalsVisibleTo Include="Udibo.OAuth2.Identity"/>
+    <InternalsVisibleTo Include="Udibo.OAuth2.Testing"/>
+    <PackageReference Include="Udibo.HttpError"/>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions"/>
+    <PackageReference Include="BouncyCastle.Cryptography"/>
+  </ItemGroup>
+</Project>

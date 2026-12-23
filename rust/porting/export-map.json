@@ -1208,6 +1208,9 @@
     "adapters/hono/bff/session-store.ts#sessionStoreMaxAgeMs": {
       "skip": "`SessionStore::max_age()`."
     },
+    "adapters/hono/bff/session-store.ts#matchesLogout": {
+      "name": "LogoutCriteria::matches"
+    },
     "adapters/hono/bff/session-store.ts#supportsBackchannelLogout": {
       "skip": "`SessionStore::backchannel_logout()` answers the capability or `None`."
     },
@@ -1242,10 +1245,10 @@
       "note": "A trait the fixture type implements; `new` builds a fresh fixture per case."
     },
     "identity/otp.ts#RequestOtpOptions": {
-      "skip": "`EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments; `OtpDelivery` replaces `onDeliver`."
+      "skip": "`EmailOtpService::request(email, purpose, &delivery)` takes the fields as arguments, and `request_for_subject` adds `subject`; `OtpDelivery` replaces `onDeliver`."
     },
     "identity/otp.ts#VerifyOtpOptions": {
-      "skip": "`EmailOtpService::verify(email, purpose, code)` takes the fields as arguments."
+      "skip": "`EmailOtpService::verify(email, purpose, code)` takes the fields as arguments, and `verify_for_subject` adds `subject`."
     },
     "identity/token-flow.ts#TokenPurpose": {
       "note": "A unit struct of `&str` constants (`TokenPurpose::PASSWORD_RESET`); purposes are plain strings, so applications can add their own."

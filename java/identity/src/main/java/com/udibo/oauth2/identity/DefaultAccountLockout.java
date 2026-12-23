@@ -96,7 +96,8 @@ public final class DefaultAccountLockout implements AccountLockout {
     if (failures < maxAttempts) {
       return LockoutAttempt.unlocked(failures);
     }
-    @Nullable Instant lockedUntil = store.lock(userId, failures, now.plus(lockDuration), now);
+    @Nullable Instant lockedUntil =
+        store.lock(userId, failures, Instants.plus(now, lockDuration), now);
     if (lockedUntil == null) {
       // A sign-in cleared the count between the increment and the lock: count once more.
       return recounted ? LockoutAttempt.unlocked(failures) : count(userId, now, true);

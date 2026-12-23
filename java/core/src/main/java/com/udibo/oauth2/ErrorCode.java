@@ -16,14 +16,7 @@ import java.util.stream.Stream;
  * comparison cannot be bypassed by spelling; codes compare exactly and case-sensitively. The
  * library only ever emits {@link Standard} codes.
  *
- * {@snippet :
- * String handling =
- *     switch (ErrorCode.of(wireValue)) {
- *       case ErrorCode.Standard.INVALID_GRANT -> "sign in again";
- *       case ErrorCode.Standard code -> "failed with " + code.status();
- *       case ErrorCode.Other other -> "unknown error " + other.value();
- *     };
- * }
+ * {@snippet class="com.udibo.oauth2.snippets.ValueSnippets" region="error-code"}
  */
 public sealed interface ErrorCode permits ErrorCode.Standard, ErrorCode.Other {
   /**

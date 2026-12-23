@@ -24,8 +24,9 @@
 //! A registration whose host is a **loopback IP literal** (`127.0.0.1` or
 //! `[::1]`) is the one other departure from exact matching: RFC 8252 section
 //! 7.3 requires any port to be allowed at request time, because a native app
-//! binds a port the operating system assigns. Only the port is relaxed, and
-//! only for the IP literals: `localhost` is a name resolved by a host file
+//! binds a port the operating system assigns. Only the port is relaxed, to a
+//! canonical decimal port from 1 to 65535, and only for the IP literals as
+//! written (another spelling such as `127.1` never matches): `localhost` is a name resolved by a host file
 //! this server does not control (RFC 8252 section 8.3), so it keeps exact
 //! matching.
 //!
@@ -304,23 +305,57 @@ pub fn check_redirect_uri_pattern(
 // RFC 8252 section 7.3 IP literals only; `localhost` is excluded per section 8.3.
 const LOOPBACK_HOSTNAMES: [&str; 2] = ["127.0.0.1", "[::1]"];
 
+// RFC 8252 section 7.3 compares the text as sent: only the port may differ,
+// and it must be a canonical decimal port from 1 to 65535.
 fn matches_loopback(registration: &str, redirect_uri: &str) -> bool {
     if is_redirect_uri_pattern(registration) {
         return false;
     }
-    let (Ok(registered), Ok(url)) = (Url::parse(registration), Url::parse(redirect_uri)) else {
+    let (Some(registered), Some(requested)) =
+        (split_redirect(registration), split_redirect(redirect_uri))
+    else {
         return false;
     };
-    if !LOOPBACK_HOSTNAMES.contains(&hostname(&registered)) {
+    if registered.0 != requested.0 || registered.2 != requested.2 {
         return false;
     }
-    registered.scheme() == url.scheme()
-        && hostname(&registered) == hostname(&url)
-        && registered.username() == url.username()
-        && password(&registered) == password(&url)
-        && registered.path() == url.path()
-        && search(&registered) == search(&url)
-        && hash(&registered) == hash(&url)
+    let (Some((registered_host, _)), Some((requested_host, port))) =
+        (split_authority(registered.1), split_authority(requested.1))
+    else {
+        return false;
+    };
+    LOOPBACK_HOSTNAMES.contains(&registered_host)
+        && requested_host == registered_host
+        && (port.is_empty() || port.strip_prefix(':').is_some_and(canonical_port))
+}
+
+fn split_redirect(raw: &str) -> Option<(&str, &str, &str)> {
+    let (scheme, after) = raw.split_once("://")?;
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let end = after.find(['/', '?', '#']).unwrap_or(after.len());
+    let (authority, rest) = after.split_at(end);
+    Some((scheme, authority, rest))
+}
+
+fn split_authority(authority: &str) -> Option<(&str, &str)> {
+    let (host, port) = if authority.starts_with('[') {
+        let end = authority.find(']')?;
+        authority.split_at(end + 1)
+    } else {
+        authority
+            .find(':')
+            .map_or((authority, ""), |colon| authority.split_at(colon))
+    };
+    (port.is_empty() || port.starts_with(':')).then_some((host, port))
+}
+
+fn canonical_port(port: &str) -> bool {
+    !port.starts_with('0')
+        && port
+            .parse::<u16>()
+            .is_ok_and(|n| n > 0 && n.to_string() == port)
 }
 
 fn matches_pattern(
@@ -378,9 +413,11 @@ fn matches_pattern(
 /// section 3.1.2.3), and an exact match always wins.
 ///
 /// A registration whose host is a **loopback IP literal**, `127.0.0.1` or
-/// `[::1]` after URL parsing normalizes forms like `127.1` and
-/// `[0:0:0:0:0:0:0:1]`, is tried next and matches the request on every part
-/// except the port (RFC 8252 section 7.3). `localhost` is not covered.
+/// `[::1]` as written, is tried next and matches the request text on every
+/// part except the port (RFC 8252 section 7.3), which must be a canonical
+/// decimal port from 1 to 65535. Another spelling of the address (`127.1`,
+/// `[0:0::1]`, a trailing dot), user information or an upper-case scheme
+/// never matches, and `localhost` is not covered.
 ///
 /// Only if neither matches are the pattern registrations tried, under the
 /// rules of [`check_redirect_uri_pattern`] plus these:

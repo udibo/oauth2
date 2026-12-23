@@ -70,7 +70,8 @@ public final class DirectApplicationClient implements OAuth2Client {
             login.maxAge(),
             returnTo,
             login.replacesSession(),
-            login.scopeForwarded()));
+            login.scopeForwarded(),
+            login.origin()));
   }
 
   @Override

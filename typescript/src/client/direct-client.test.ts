@@ -273,6 +273,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: "https://app.example/configured/cb",
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
       });
       const { url } = await client.login({
         redirectUri: "https://app.example/derived/cb",
@@ -291,6 +293,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         ...options,
       });
     }
@@ -468,6 +472,8 @@ describe("DirectClient", () => {
             "&response_type=token",
           token: TOKEN_URL,
         },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
       });
       const { url, state } = await client.login();
       const params = new URL(url).searchParams;
@@ -526,6 +532,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
 
@@ -564,6 +572,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
       const begin = await client.login();
@@ -606,6 +616,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
       const begin = await client.login();
@@ -994,6 +1006,8 @@ describe("DirectClient", () => {
         refreshTokenStorage: new MemoryRefreshTokenStorage(),
         clientId: testPublicClient.id,
         endpoints: { token: TOKEN_URL, deviceAuthorization: DEVICE_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
       const res = await client.startDeviceAuthorization({ scope: "read" });
@@ -1009,6 +1023,8 @@ describe("DirectClient", () => {
         clientId: testClient.id,
         clientSecret: CLIENT_SECRET,
         endpoints: { token: TOKEN_URL, deviceAuthorization: DEVICE_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
       const res = await client.startDeviceAuthorization({ scope: "read" });
@@ -1138,6 +1154,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         authRequestStorage: storage,
       });
       await rejection(
@@ -1178,6 +1196,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         authRequestTtlMs: 30 * 60_000,
         fetch: respondingWith(() =>
           jsonResponse({ access_token: "at-1", token_type: "Bearer" }),
@@ -1200,6 +1220,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         authRequestTtlMs: 30 * 60_000,
         fetch: respondingWith(() =>
           jsonResponse({ access_token: "at-1", token_type: "Bearer" }),
@@ -1229,6 +1251,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         authRequestStorage: storage,
         fetch: sink.fetch,
       });
@@ -1262,6 +1286,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         authRequestStorage: storage,
         fetch: respondingWith(() =>
           jsonResponse({ error: "invalid_grant" }, 400),
@@ -1284,6 +1310,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: (input, init) => {
           const url = new URL(
             typeof input === "string" || input instanceof URL
@@ -1373,6 +1401,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: (input, init) => {
           if (urlOf(input) === `${ISSUER}/api/me`) {
             sent = new Request(input, init).headers;
@@ -1405,6 +1435,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: async (input, init) => {
           if (urlOf(input) !== `${ISSUER}/api/items`) {
             return await fixture.fetchImpl(input, init);
@@ -1451,6 +1483,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: (input, init) => {
           if (urlOf(input) !== `${ISSUER}/api/me`) {
             return fixture.fetchImpl(input, init);
@@ -1541,6 +1575,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
       const begin = await client.login();
@@ -1605,6 +1641,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
       const begin = await beforeReload.login();
@@ -1846,6 +1884,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       };
 
@@ -1872,6 +1912,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
 
@@ -1943,6 +1985,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
 
@@ -1959,6 +2003,8 @@ describe("DirectClient", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch,
       });
 
@@ -1974,6 +2020,8 @@ describe("DirectClient", () => {
         clientSecret: CLIENT_SECRET,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
       const perRequest = new MemoryAuthRequestStorage();
@@ -2001,6 +2049,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
         authRequestStorage,
       });
@@ -2014,6 +2064,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch,
         authRequestStorage,
       });
@@ -2030,6 +2082,8 @@ describe("DirectClient", () => {
       const client = new DirectClient({
         clientId: testPublicClient.id,
         endpoints: { token: TOKEN_URL, deviceAuthorization: DEVICE_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch,
       });
 
@@ -2047,6 +2101,8 @@ describe("DirectClient", () => {
         clientId: testPublicClient.id,
         redirectUri: REDIRECT_URI,
         endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+        idTokenKeys: { keys: [] },
+        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
         authRequestStorage: new MemoryAuthRequestStorage(),
         refreshTokenStorage: new MemoryRefreshTokenStorage(),
@@ -2330,6 +2386,8 @@ function publicClient(fetchImpl: typeof fetch): DirectClient {
       userInfo: `${ISSUER}/userinfo`,
       deviceAuthorization: DEVICE_URL,
     },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://auth.example.com",
     fetch: fetchImpl,
     refreshTokenStorage: seededRefreshStore(),
   });
@@ -2342,8 +2400,45 @@ function seededRefreshStore(): MemoryRefreshTokenStorage {
 }
 
 describe("DirectClient response hardening", () => {
-  it("keeps no expiry for an expires_in that is not a positive number of seconds", async () => {
-    const issued = async (expiresIn: unknown) => {
+  it("refuses an expires_in that is not a non-negative integer (RFC 6749 §5.1)", async () => {
+    for (const expiresIn of [
+      "soon",
+      "",
+      -60,
+      3600.5,
+      true,
+      [],
+      {},
+      null,
+      1e306,
+      "3600",
+      "1e3",
+      "Infinity",
+    ]) {
+      const client = new DirectClient({
+        clientId: "spa",
+        clientSecret: CLIENT_SECRET,
+        endpoints: { token: TOKEN_URL },
+        fetch: respondingWith(() =>
+          jsonResponse({
+            access_token: "at-1",
+            token_type: "Bearer",
+            expires_in: expiresIn,
+          }),
+        ).fetch,
+      });
+      const error = await rejection(
+        () => client.getClientCredentialsToken(),
+        ServerError,
+      );
+      expect(error.message, JSON.stringify(expiresIn)).toContain(
+        '"expires_in"',
+      );
+    }
+  });
+
+  it("treats an expires_in of 0 as already expired and counts whole seconds otherwise", async () => {
+    const issued = async (expiresIn: number) => {
       const client = new DirectClient({
         clientId: "spa",
         clientSecret: CLIENT_SECRET,
@@ -2358,36 +2453,41 @@ describe("DirectClient response hardening", () => {
       });
       return (await client.getClientCredentialsToken()).accessTokenExpiresAt;
     };
-
-    for (const expiresIn of [
-      "soon",
-      "",
-      -60,
-      0,
-      true,
-      [],
-      {},
-      null,
-      1e306,
-      "1e308",
-      "3600.",
-      ".5",
-      "1e3",
-      " 3600",
-      "0x10",
-      "+60",
-      "-60",
-      "Infinity",
-    ]) {
-      expect(await issued(expiresIn), JSON.stringify(expiresIn)).toBe(
-        undefined,
-      );
-    }
     const before = Date.now();
-    for (const expiresIn of [3600, "3600"]) {
-      const expiresAt = await issued(expiresIn);
-      expect(expiresAt).toBeGreaterThanOrEqual(before + 3_600_000);
-      expect(expiresAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
+    const expired = await issued(0);
+    expect(expired).toBeGreaterThanOrEqual(before);
+    expect(expired).toBeLessThanOrEqual(Date.now());
+    const expiresAt = await issued(3600);
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 3_600_000);
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + 3_600_000);
+  });
+
+  it("refuses a non-string scope and an empty or non-string refresh_token", async () => {
+    for (const extra of [
+      { scope: ["read"] },
+      { scope: null },
+      { refresh_token: "" },
+      { refresh_token: 7 },
+    ]) {
+      const client = new DirectClient({
+        clientId: "spa",
+        clientSecret: CLIENT_SECRET,
+        endpoints: { token: TOKEN_URL },
+        fetch: respondingWith(() =>
+          jsonResponse({
+            access_token: "at-1",
+            token_type: "Bearer",
+            ...extra,
+          }),
+        ).fetch,
+      });
+      const error = await rejection(
+        () => client.getClientCredentialsToken(),
+        ServerError,
+      );
+      expect(error.message, JSON.stringify(extra)).toContain(
+        `"${Object.keys(extra)[0]}"`,
+      );
     }
   });
 
@@ -2741,6 +2841,8 @@ describe("DirectClient unavailable endpoints", () => {
         userInfo: `${endpoint.url}userinfo`,
         deviceAuthorization: `${endpoint.url}device_authorization`,
       },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       tokenStorage: seededTokenStore(),
       refreshTokenStorage: seededRefreshStore(),
     });
@@ -3047,6 +3149,7 @@ describe("DirectClient endpoint URL schemes", () => {
     "deviceAuthorization",
     "userInfo",
     "endSession",
+    "jwks",
   ] as const;
   const refusedUrls = [
     "javascript:alert(document.domain)",
@@ -3220,6 +3323,8 @@ describe("DirectClient endpoint URL schemes", () => {
       authRequestStorage: new MemoryAuthRequestStorage(),
       clientId: "spa",
       endpoints: { authorization: "https://auth.example.com/authorize" },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       redirectUri: "https://app.example.com/callback",
       ...options,
     });
@@ -3280,6 +3385,8 @@ describe("DirectClient endpoint URL schemes", () => {
           clientId: "spa",
           allowInsecureEndpoints: true,
           endpoints: { [name]: privateNetworkUrl },
+          ...(name === "jwks" ? {} : { idTokenKeys: { keys: [] } }),
+          expectedIssuer: "https://auth.example.com",
         });
         expect(client.isConfidential).toBe(false);
       },
@@ -3677,6 +3784,8 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
       clientId: testPublicClient.id,
       redirectUri: REDIRECT_URI,
       endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       fetch: provider.fetch,
     });
 
@@ -3815,6 +3924,8 @@ describe("DirectClient OpenID Connect authentication errors", () => {
       clientId: testPublicClient.id,
       redirectUri: REDIRECT_URI,
       endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
       fetch: fetchImpl,
     });
   }

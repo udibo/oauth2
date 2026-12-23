@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,6 +101,14 @@ func TestVerifyIDToken(t *testing.T) {
 }
 
 func TestIDTokenClaimsAtTokenEndpoint(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	upstream := httptest.NewServer(mux)
 	defer upstream.Close()
@@ -107,39 +116,72 @@ func TestIDTokenClaimsAtTokenEndpoint(t *testing.T) {
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"token_type": "Bearer", "access_token": "access", "refresh_token": "next", "id_token": <-issued})
 	})
-	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: upstream.URL, TokenEndpoint: upstream.URL + "/token", ClientID: "web", ClientSecret: oauth2.MustSecret("secret"), AllowLoopbackHTTP: true, Clock: func() time.Time { return time.UnixMilli(1000999) }})
+	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, Use: "sig", KeyID: "k", Algorithm: "ES256"}}})
+	})
+	clock := func() time.Time { return time.UnixMilli(1000999) }
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: upstream.URL, TokenEndpoint: upstream.URL + "/token", IDTokenKeys: &oauth2.IDTokenKeySet{URL: upstream.URL + "/jwks"}, ClientID: "web", ClientSecret: oauth2.MustSecret("secret"), AllowLoopbackHTTP: true, Clock: clock})
 	if err != nil {
 		t.Fatal(err)
 	}
+	sign := func(t *testing.T, signingKey *ecdsa.PrivateKey, claims map[string]any) string {
+		t.Helper()
+		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: signingKey}, (&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", "k"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, err := json.Marshal(claims)
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed, err := signer.Sign(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := signed.CompactSerialize()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
 	for _, tc := range []struct {
-		name  string
-		iss   string
-		aud   any
-		exp   any
-		valid bool
+		name     string
+		iss      string
+		aud      any
+		exp      any
+		wrongKey bool
+		unsigned bool
+		valid    bool
 	}{
-		{"valid", upstream.URL, "web", 1001, true},
-		{"multiple audiences", upstream.URL, []string{"api", "web"}, 1001, true},
-		{"fractional expiry", upstream.URL, "web", 1000.5, true},
-		{"wrong issuer", "https://other.test", "web", 1001, false},
-		{"wrong audience", upstream.URL, []string{"api"}, 1001, false},
-		{"expired by the tolerance", upstream.URL, "web", 880, false},
-		{"expired within the tolerance", upstream.URL, "web", 881, true},
-		{"missing exp", upstream.URL, "web", nil, false},
-		{"invalid exp", upstream.URL, "web", "1001", false},
+		{name: "valid", iss: upstream.URL, aud: "web", exp: 1001, valid: true},
+		{name: "multiple audiences", iss: upstream.URL, aud: []string{"api", "web"}, exp: 1001, valid: true},
+		{name: "fractional expiry", iss: upstream.URL, aud: "web", exp: 1000.5, valid: true},
+		{name: "wrong issuer", iss: "https://other.test", aud: "web", exp: 1001},
+		{name: "wrong audience", iss: upstream.URL, aud: []string{"api"}, exp: 1001},
+		{name: "expired by the tolerance", iss: upstream.URL, aud: "web", exp: 880},
+		{name: "expired within the tolerance", iss: upstream.URL, aud: "web", exp: 881, valid: true},
+		{name: "missing exp", iss: upstream.URL, aud: "web"},
+		{name: "invalid exp", iss: upstream.URL, aud: "web", exp: "1001"},
+		{name: "foreign signature", iss: upstream.URL, aud: "web", exp: 1001, wrongKey: true},
+		{name: "unsigned", iss: upstream.URL, aud: "web", exp: 1001, unsigned: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			claims := map[string]any{"iss": tc.iss, "aud": tc.aud}
 			if tc.exp != nil {
 				claims["exp"] = tc.exp
 			}
-			payload, err := json.Marshal(claims)
-			if err != nil {
-				t.Fatal(err)
+			signingKey := key
+			if tc.wrongKey {
+				signingKey = other
 			}
-			// These transport-level tests exercise claim checks independently of
-			// the signature checks in TestVerifyIDToken.
-			raw := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256"}`)) + "." + base64.RawURLEncoding.EncodeToString(payload) + ".c2ln"
+			raw := sign(t, signingKey, claims)
+			if tc.unsigned {
+				payload, err := json.Marshal(claims)
+				if err != nil {
+					t.Fatal(err)
+				}
+				raw = base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"ES256","kid":"k"}`)) + "." + base64.RawURLEncoding.EncodeToString(payload) + ".c2ln"
+			}
 			for _, exchange := range []func() (*oauth2.ClientToken, error){
 				func() (*oauth2.ClientToken, error) { return c.ClientCredentialsToken(t.Context(), oauth2.Scope{}) },
 				func() (*oauth2.ClientToken, error) { return c.Refresh(t.Context(), "original") },
@@ -159,4 +201,94 @@ func TestIDTokenClaimsAtTokenEndpoint(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a client without an issuer refuses an ID token", func(t *testing.T) {
+		bare, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{TokenEndpoint: upstream.URL + "/token", ClientID: "web", ClientSecret: oauth2.MustSecret("secret"), AllowLoopbackHTTP: true, Clock: clock})
+		if err != nil {
+			t.Fatal(err)
+		}
+		issued <- sign(t, key, map[string]any{"iss": upstream.URL, "aud": "web", "exp": 1001})
+		if token, err := bare.ClientCredentialsToken(t.Context(), oauth2.Scope{}); token != nil || !errors.Is(err, oauth2.ErrInvalidIDToken) {
+			t.Fatal("unverifiable ID token accepted", err)
+		}
+	})
+}
+
+func TestFixedSignInEndpointsNeedIDTokenKeys(t *testing.T) {
+	for _, o := range []oauth2.DirectClientOptions{
+		{Issuer: "https://issuer.example", AuthorizationEndpoint: "https://issuer.example/authorize", TokenEndpoint: "https://issuer.example/token", ClientID: "web", Clock: time.Now},
+		{Issuer: "https://issuer.example", DeviceAuthorizationEndpoint: "https://issuer.example/device", TokenEndpoint: "https://issuer.example/token", ClientID: "web", Clock: time.Now},
+		{DeviceAuthorizationEndpoint: "https://issuer.example/device", TokenEndpoint: "https://issuer.example/token", ClientID: "web", Clock: time.Now},
+	} {
+		if _, err := oauth2.NewDirectClient(o); err == nil || !strings.Contains(err.Error(), "IDTokenKeys") {
+			t.Fatal("a sign-in client without ID token keys was built", err)
+		}
+	}
+	if _, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "https://issuer.example", AuthorizationEndpoint: "https://issuer.example/authorize", TokenEndpoint: "https://issuer.example/token", IDTokenKeys: &oauth2.IDTokenKeySet{URL: "https://issuer.example/jwks"}, ClientID: "web", Clock: time.Now}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRefreshedIDTokenKeepsTheOriginalSubject(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	upstream := httptest.NewServer(mux)
+	defer upstream.Close()
+	issued := make(chan map[string]string, 1)
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(<-issued)
+	})
+	mux.HandleFunc("/jwks", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{Key: &key.PublicKey, Use: "sig", KeyID: "k", Algorithm: "ES256"}}})
+	})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: upstream.URL, TokenEndpoint: upstream.URL + "/token", IDTokenKeys: &oauth2.IDTokenKeySet{URL: upstream.URL + "/jwks"}, ClientID: "web", ClientSecret: oauth2.MustSecret("secret"), AllowLoopbackHTTP: true, Clock: func() time.Time { return time.UnixMilli(1000999) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sign := func(sub string) string {
+		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key}, (&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", "k"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		payload, _ := json.Marshal(map[string]any{"iss": upstream.URL, "aud": "web", "sub": sub, "exp": 1200})
+		signed, err := signer.Sign(payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := signed.CompactSerialize()
+		return raw
+	}
+	original := oauth2.MustSecret(sign("user-1"))
+	response := func(idToken string) map[string]string {
+		r := map[string]string{"token_type": "Bearer", "access_token": "access", "refresh_token": "next"}
+		if idToken != "" {
+			r["id_token"] = idToken
+		}
+		return r
+	}
+	for _, tc := range []struct {
+		name    string
+		idToken string
+		ok      bool
+	}{
+		{"same subject", sign("user-1"), true},
+		{"no new ID token", "", true},
+		{"another subject", sign("user-2"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			issued <- response(tc.idToken)
+			got, err := c.RefreshWithOptions(t.Context(), "refresh", oauth2.RefreshExchangeOptions{IDToken: original})
+			if tc.ok != (err == nil) || (err != nil && !errors.Is(err, oauth2.ErrInvalidIDToken)) || tc.ok != (got != nil) {
+				t.Fatal("refresh with the original ID token", err)
+			}
+		})
+	}
+	t.Run("an unreadable original refuses the new ID token", func(t *testing.T) {
+		issued <- response(sign("user-1"))
+		if _, err := c.RefreshWithOptions(t.Context(), "refresh", oauth2.RefreshExchangeOptions{IDToken: oauth2.MustSecret("not-a-jwt")}); !errors.Is(err, oauth2.ErrInvalidIDToken) {
+			t.Fatal(err)
+		}
+	})
 }

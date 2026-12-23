@@ -36,6 +36,20 @@ class RateLimitsTest {
   }
 
   @Test
+  void aWindowAtTheLargestDurationSaturatesInsteadOfOverflowing() throws Exception {
+    Instant now = Instant.parse("2026-01-01T00:00:00Z");
+    MemoryRateLimitStore store = new MemoryRateLimitStore();
+    RateLimitWindow window =
+        store.increment("k", Duration.ofSeconds(Long.MAX_VALUE, 999_999_999), now);
+    assertEquals(new RateLimitWindow(1, Instant.MAX), window);
+    assertEquals(
+        2,
+        store
+            .increment("k", Duration.ofSeconds(Long.MAX_VALUE), now.plus(Duration.ofDays(3650)))
+            .count());
+  }
+
+  @Test
   void isANoOpWithoutALimiter() throws Exception {
     assertNull(RateLimits.enforce(null, "k", "m", ProtectionMode.ENFORCE));
   }

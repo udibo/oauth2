@@ -1,0 +1,83 @@
+name: Ruby CI
+on:
+  pull_request:
+    paths: ['ruby/**', 'spec/**', 'docs/**', 'conformance/**', 'typescript/src/**', 'typescript/scripts/_exports.ts', '.github/workflows/ruby*.yml', 'codecov.yml']
+  push:
+    branches: [main]
+    paths: ['ruby/**', 'spec/**', 'docs/**', 'conformance/**', 'typescript/src/**', 'typescript/scripts/_exports.ts', '.github/workflows/ruby*.yml', 'codecov.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: ruby
+    shell: bash
+env:
+  BUNDLE_FROZEN: 'true'
+jobs:
+  lowest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: ruby
+          ruby-version: "3.4"
+          bundler-cache: true
+      - run: bash scripts/lowest.sh
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: ${{ matrix.ruby == 'head' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ['3.4', '4.0', head]
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          working-directory: ruby
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
+        with:
+          package_json_file: conformance/runner/package.json
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: conformance/runner
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: typescript
+      - run: node scripts/export-map.ts --check
+      - run: bundle exec ruby scripts/error_catalog.rb --check
+      - run: bundle exec ruby scripts/protocol.rb --check
+      - run: bundle exec ruby scripts/public_suffix.rb --check
+      - run: bundle exec ruby scripts/licenses.rb
+      - name: Measure unit, shared, interoperability and documentation coverage
+        run: bash scripts/measure.sh ${{ matrix.ruby == '3.4' && '--cross' || '' }}
+      - run: ruby scripts/coverage.rb | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build and install using only the interpreter's default gems
+        run: bash scripts/consumer.sh
+      - name: Exercise Rails sign-in and logout in Chrome
+        if: matrix.ruby == '3.4'
+        working-directory: typescript
+        run: CHROME_BIN="$(command -v google-chrome)" node --input-type=module < ../ruby/examples/browser.mjs
+      - if: matrix.ruby == '3.4'
+        run: |
+          bundle exec rubocop
+          bundle exec steep check
+          bundle exec bundle-audit check --update
+      - if: matrix.ruby == '3.4'
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f
+        with:
+          files: ruby/coverage/coverage.json
+          flags: ruby
+          token: ${{ secrets.CODECOV_TOKEN }}
