@@ -37,7 +37,7 @@
 - [Documentation index](docs/index.md): every Python guide by task
 - [Protect an API](docs/guides/protect-an-api.md): accept access tokens on FastAPI or any ASGI app
 - [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions and protected routes
-- [Use Udibo's identity service](docs/guides/use-udibo.md): point the same code at a Udibo tenant
+- [Use Udibo's identity service](docs/guides/use-udibo.md): connect to a Udibo tenant
 - [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service
 - [Run an OAuth2 server in FastAPI](docs/guides/fastapi.md): test discovery at the issuer root and a token request on a mounted ASGI app
 - [Add an OAuth2 server endpoint to Django](docs/guides/django.md): check the token route and a CSRF-protected form in one URLconf

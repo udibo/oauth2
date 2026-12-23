@@ -68,9 +68,9 @@ exclude-newer = "3 days"
 # The one exemption: udibo-http-error is published by the same owner, so a
 # release of it can be used as soon as it is on PyPI.
 exclude-newer-package = { udibo-http-error = false }
-# Sphinx for older Pythons caps docutils below its security fixes, and Read the
-# Docs builds on 3.13.
-dependency-groups.docs = { requires-python = ">=3.13" }
+# Sphinx before 9.2 caps docutils below 0.23, but CVE-2026-144963 and
+# CVE-2026-144966 are fixed only from 0.23.1. The reference build checks it.
+override-dependencies = ["docutils>=0.23.1"]
 
 [dependency-groups]
 dev = [
@@ -98,7 +98,7 @@ dev = [
 ]
 docs = [
     "furo>=2025.12",
-    "sphinx>=9.2",
+    "sphinx>=8.2",
 ]
 
 [tool.ruff]

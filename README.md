@@ -4,9 +4,38 @@ Udibo OAuth2 provides eight implementations of OAuth 2.0 and OpenID Connect.
 Each runs the same conformance suite. JavaScript and TypeScript share
 the `@udibo/oauth2` package.
 
-Choose a language for its setup guide, a package for installation details
-or a directory for source code and examples. If you need an issuer,
+If you need an issuer,
 [compare ways to run identity](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+
+## What you can build
+
+- **Protect an API.** Check access tokens and require scopes on each route.
+- **Add sign-in.** Sign users in with OpenID Connect through a
+  backend-for-frontend, which keeps tokens out of the browser.
+- **Host an authorization server.** Issue tokens from your own storage with the
+  authorization code grant and PKCE, client credentials, refresh tokens, the
+  device authorization grant and token exchange, with token revocation,
+  introspection, DPoP and discovery metadata.
+- **Run your own login.** Add passwords, MFA, passkeys, passwordless sign-in and
+  Google, Apple, GitHub or any OpenID provider.
+
+## Install
+
+| Language | Command or coordinate |
+| --- | --- |
+| TypeScript and JavaScript | `npm install @udibo/oauth2` |
+| Rust | `cargo add udibo-oauth2` |
+| Go | `go get github.com/udibo/oauth2/go@latest` |
+| Python | `pip install udibo-oauth2` |
+| Java | `com.udibo:udibo-oauth2` ([Gradle and Maven setup](java/README.md#install)) |
+| C# | `dotnet add package Udibo.OAuth2` |
+| PHP | `composer require udibo/oauth2` |
+| Ruby | `bundle add udibo-oauth2` |
+
+## Guides, packages and source
+
+Choose a language for its setup guide, a package for installation details
+or a directory for source code and examples.
 
 | Language | Package | Directory |
 | --- | --- | --- |

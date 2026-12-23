@@ -82,7 +82,7 @@ jobs:
       - name: Every public field is documented
         run: uv run python scripts/doc_lint.py
       - name: The API reference builds without a warning
-        run: uv run --isolated --python 3.13 --group docs python -m sphinx -W --keep-going -q -b html reference reference/_build/html
+        run: uv run --group docs python -m sphinx -W --keep-going -q -b html reference reference/_build/html
       - name: Every TypeScript export has a Python row
         run: node scripts/export-map.ts --check
       # A case may join conformance/contracts/untested/python.yaml only when it
@@ -96,12 +96,8 @@ jobs:
           uv run python -m tests._contract_coverage "$BASE"
       - name: Audit the locked dependencies
         run: |
-          uv export --python 3.13 --format requirements.txt --no-emit-project --all-groups --quiet > "$RUNNER_TEMP/requirements.txt"
-          # pip-audit skips what the running Python would not install: 3.11 is the
-          # package's minimum, and 3.13 builds the docs.
-          for python in 3.11 3.13; do
-            uv run --isolated --python "$python" pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
-          done
+          uv export --format requirements.txt --no-emit-project --all-groups --quiet > "$RUNNER_TEMP/requirements.txt"
+          uv run pip-audit --strict --disable-pip --no-deps -r "$RUNNER_TEMP/requirements.txt"
       - name: Every runtime dependency is under a permissive licence
         run: uv run python scripts/check_licenses.py
       - name: Build and install the wheel and sdist in a clean consumer, every module and extra
