@@ -109,7 +109,7 @@ describe("the freshness workflow", () => {
   const runsPackageCode = (job: Job): boolean =>
     job.steps.some(
       (step) =>
-        /\b(pnpm|npm|npx|node|yarn|bun|tsx)\b|node_modules/.test(
+        /\b(pnpm|npm|npx|node|yarn|bun|tsx|python3?|ruby|php)\b|node_modules/.test(
           step.run ?? "",
         ) || (step.uses ?? "").startsWith("./"),
     );
