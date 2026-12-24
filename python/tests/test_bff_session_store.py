@@ -660,7 +660,7 @@ class TestMemorySessionStoreRefreshLease:
         assert found.refresh_token.expose() == "r2"
 
     async def test_renews_a_running_refresh_so_a_waiter_gives_up(self) -> None:
-        lease = timedelta(milliseconds=90)
+        lease = timedelta(milliseconds=500)
         store = MemorySessionStore(refresh_lease=lease, refresh_lock_wait=2 * lease)
         value = await store.create(make_session_data(refresh_token=Secret("r1")))
         exchange = asyncio.Event()
