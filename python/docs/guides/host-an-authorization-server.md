@@ -8,6 +8,10 @@ If you only need users to sign in, a hosted provider such as Udibo saves you
 running and patching this server; see [Sign users in](add-sign-in.md). The
 two paths share the BFF and resource server, so you can move between them.
 
+If you are moving from another Python library, see
+[Authlib alternatives](https://www.udibo.com/docs/identity/compare/authlib-alternatives) or
+[Django OAuth Toolkit alternatives](https://www.udibo.com/docs/identity/compare/django-oauth-toolkit-alternatives).
+
 ```sh
 pip install udibo-oauth2
 ```

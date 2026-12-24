@@ -13,6 +13,9 @@ server, so you can move between them.
 `AuthorizationServerServlet` in `com.udibo:udibo-oauth2-servlet` serves it,
 and the Spring Boot starter registers that servlet for you.
 
+If you use Spring today, see
+[Spring Authorization Server alternatives](https://www.udibo.com/docs/identity/compare/spring-authorization-server-alternatives).
+
 ## The pieces
 
 | Piece                               | What it does                                                                              |
