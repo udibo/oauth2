@@ -76,8 +76,9 @@ below.
 
 ## Run the repository examples
 
-From the repository's `php/` directory, run `composer install` with
-development dependencies. The following commands use that checkout.
+Running these needs PHP 8.4.1 or later, which the locked development
+dependencies require. From the repository's `php/` directory, run
+`composer install` with development dependencies. The following commands use that checkout.
 Each program exits silently when its assertions pass.
 
 ## Protect a route

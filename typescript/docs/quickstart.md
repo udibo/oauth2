@@ -33,7 +33,7 @@ see [host authorization for your app](guides/host-an-authorization-server.md).
 mkdir local-signin && cd local-signin
 npm init -y
 npm pkg set type=module
-npm install @udibo/oauth2@latest hono @hono/node-server
+npm install @udibo/oauth2@latest hono@4 @hono/node-server
 ```
 
 `@latest` installs the current release. If a later release changes an option
