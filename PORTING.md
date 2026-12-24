@@ -303,8 +303,7 @@ withdrawn rule keeps its number and says so.
     one whose name ends in a dot with a 400 (`invalid_request` where the
     response is an OAuth error), so a host has one spelling. Middleware that
     only attaches a session's token may leave the check to the handler behind
-    it when it calls no resolver, the TypeScript Express adapter reports the
-    refusal as a server error, and Ruby builds every request URL from a
+    it when it calls no resolver, and Ruby builds every request URL from a
     configured origin instead.
 18. **Async and cancellation are native:** promises and `AbortSignal`,
     futures dropped to cancel, `context.Context` first, `CancellationToken`.

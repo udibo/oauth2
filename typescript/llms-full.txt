@@ -2469,9 +2469,10 @@ Express 4 or 5 without depending on `express` themselves.
 The request URL the core and your `resolve` see is built from the `Host` header
 and `req.originalUrl`. Under `trust proxy`, only an exact
 `X-Forwarded-Proto: https` switches it to `https`; any other value leaves it
-`http`. The adapter passes an error to `next`, rather than guess, for a missing
-or repeated `Host`, a `Host` carrying anything beyond a host and port or naming
-a host that ends in `.`, a request target that
+`http`. A host name ending in `.` is answered with a 400 `invalid_request`
+before `resolve` runs, or passed to `next` with `throwOnError`. The adapter
+passes an error to `next`, rather than guess, for a missing
+or repeated `Host`, a `Host` carrying anything beyond a host and port, a request target that
 resolves to another host or carries a backslash or a `.` or `..` segment, and a `req.hostname` that differs from `Host` — as
 Express reports when `trust proxy` reads an `X-Forwarded-Host`. Behind a proxy,
 forward the original `Host` header. The URL keeps the request's percent-encoding while
@@ -12126,9 +12127,8 @@ forwarded headers.
 Send the public host name to the application, without a trailing dot. The
 library's routes refuse a request whose host name ends in a dot, so a proxy
 must not forward an upstream name such as `app.svc.cluster.local.` as `Host`.
-The answer is `400`, except that the Express adapter reports it as a server
-error and the Ruby BFF, which builds URLs from its configured origin, ignores
-the request's host.
+The answer is `400`, except that the Ruby BFF, which builds URLs from its
+configured origin, ignores the request's host.
 
 Generic OIDC connectors rely on direct TLS token exchange for ID-token
 integrity. They validate claims but do not verify signatures. Configure trusted

@@ -373,6 +373,25 @@ describe.each(EXPRESS_VERSIONS)("ExpressResourceServer on %s", (_, express) => {
     expect(resolvedUrls).toStrictEqual([]);
   });
 
+  it("answers 400 to a Host whose host name ends in a dot before resolving services", async () => {
+    const app = express();
+    app.use("/api", server.protect());
+    meRoute(app);
+    const origin = await serve(app);
+    const { port } = new URL(origin);
+
+    for (const host of [`localhost.:${port}`, `127.0.0.1.:${port}`]) {
+      expect(
+        await rawGet(origin, "/api/me", {
+          authorization: "Bearer read-token",
+          host,
+        }),
+        host,
+      ).toBe(400);
+    }
+    expect(resolvedUrls).toStrictEqual([]);
+  });
+
   it("refuses a backslash target that would resolve to another host", async () => {
     const app = express();
     app.use(server.protect());

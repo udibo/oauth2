@@ -9,6 +9,7 @@ import {
   ENDPOINT_METHODS,
   ENDPOINT_PATHS,
 } from "../../server/authorization-server.ts";
+import { requestTarget } from "../../_test_server.ts";
 import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
@@ -687,6 +688,64 @@ describe.each(EXPRESS_VERSIONS)(
       expect(refused.headers.get("www-authenticate")).toBe(
         'Bearer realm="Service"',
       );
+    });
+
+    it("answers a Host whose host name ends in a dot with a 400 invalid_request before any callback", async () => {
+      const server = await createServer();
+      const app = express();
+      const { errors, handler } = recordErrors();
+      let authentications = 0;
+      app.use(
+        "/oauth2",
+        server.routes({
+          authenticateUser: () => {
+            authentications++;
+            return Promise.resolve({ user: testUser });
+          },
+        }),
+      );
+      app.use(handler);
+      const origin = await serve(app);
+      const host = `localhost.:${new URL(origin).port}`;
+
+      for (const [method, path] of [
+        ["GET", "/oauth2/authorize?client_id=web"],
+        ["POST", "/oauth2/token"],
+        ["GET", "/oauth2/.well-known/oauth-authorization-server"],
+      ]) {
+        const refused = await requestTarget(origin, path, {
+          method,
+          headers: { host },
+        });
+        expect(refused.status, path).toBe(400);
+        expect(JSON.parse(refused.body), path).toStrictEqual({
+          error: "invalid_request",
+          error_description: "request host ends in a dot",
+        });
+      }
+      expect(authentications).toBe(0);
+      expect(errors).toStrictEqual([]);
+    });
+
+    it("passes a refused host to next when throwOnError is set", async () => {
+      const server = await createServer();
+      const app = express();
+      const { errors, handler } = recordErrors();
+      server.throwOnError = true;
+      app.use("/oauth2", server.routes({ authenticateUser: signedIn }));
+      app.use(handler);
+      const origin = await serve(app);
+
+      const refused = await requestTarget(origin, "/oauth2/jwks", {
+        headers: { host: "localhost." },
+      });
+      expect(refused.status).toBe(500);
+      expect(errors).toStrictEqual([
+        expect.objectContaining({
+          status: 400,
+          message: "request host ends in a dot",
+        }),
+      ]);
     });
 
     it("passes an error authenticateUser throws to next", async () => {

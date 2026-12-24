@@ -38,11 +38,28 @@ describe("toFetchRequest on a request without Express's fields", () => {
     "app.example?x",
     "b.exa\tmple",
     "app.example@evil.example",
-    "app.example.",
-    "app.example.:8080",
+    "app.example/evil.",
+    "app.example?x.:80",
   ])("refuses the Host %j", (host) => {
     expect(() => toFetchRequest(nodeRequest(host, "/"), "stream")).toThrow(
       "The Host header is not a plain host and port.",
+    );
+  });
+
+  it.each([
+    "app.example.",
+    "app.example.:8080",
+    "app.example.:",
+    "app.example%2e",
+    "127.0.0.1.",
+    "127.0.0.1.:8080",
+    "127.0.0.1%2E:8080",
+  ])("refuses the Host %j as the client's error", (host) => {
+    expect(() => toFetchRequest(nodeRequest(host, "/"), "stream")).toThrow(
+      expect.objectContaining({
+        status: 400,
+        message: "request host ends in a dot",
+      }),
     );
   });
 
