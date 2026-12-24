@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/udibo/oauth2/go"
+	"github.com/udibo/oauth2/go/internal/requesthost"
 	"github.com/udibo/oauth2/go/internal/textlen"
 )
 
@@ -270,6 +271,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if requesthost.EndsInDot(r.Host) {
+		writeJSON(w, 400, map[string]string{"error": "invalid_request"})
+		return
+	}
 	backchannel := r.Method == http.MethodPost && r.URL.Path == h.opts.Paths.Backchannel && h.opts.BackchannelLogout != nil
 	if !backchannel && r.Method != "GET" && r.Method != "HEAD" {
 		origins := r.Header.Values("Origin")

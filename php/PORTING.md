@@ -664,6 +664,11 @@ and validation. The metadata test evaluates the full condition matrix in
   its value, including an explicit null for no limit. Only a legacy record
   with the field absent falls back to the current configuration. Check
   auth_time after signature verification and before resolving the user.
+- Rules 8 and 14. A Strict session cookie stays off the cross-site callback.
+  While other sign-ins are pending, a callback therefore appends the session
+  it opened to the login-state cookie and the next callback ends it. The
+  suffix is internal, so BrowserRequestsInterface never sees it. A sealed
+  session cookie has no stored session to end and records nothing.
 
 ## Direct client grants and claims
 

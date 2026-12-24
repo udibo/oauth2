@@ -179,6 +179,10 @@ documentation describes as the stronger path. The provider keeps its own
 browser session, so the next sign-in completes without asking for a password
 again. To see the sign-in page again, also open <http://127.0.0.1:9000/logout>.
 
+To add a sign-in button to this app, [build a React account page
+in JavaScript or TypeScript](guides/react.md#run-a-react-login-example-in-javascript).
+It uses the same provider and callback URL.
+
 ### Use `127.0.0.1` everywhere
 
 Open the app at `127.0.0.1`, not `localhost`. A redirect URI is compared exactly
@@ -380,6 +384,11 @@ For an existing Hono app, use
 [host authorization for your app](guides/host-an-authorization-server.md) and
 [add login](guides/add-login.md). They explain which interfaces your database
 must implement and how to connect your existing session and login pages.
+
+For an Express server, [test the OAuth2 token
+endpoint](guides/express.md#test-the-express-token-endpoint).
+Register the token handler before `express.urlencoded()` so it can
+read the original form body.
 
 For a new React app, start with the
 [React Router template](../templates/react-router/README.md). For an API without

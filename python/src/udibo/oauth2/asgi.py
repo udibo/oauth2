@@ -56,6 +56,7 @@ _BAD_REQUEST: Final = Response(
 # encode, so a re-encoded path matches the URL a client builds.
 _SAFE_PATH: Final = "/!$&'()*+,;=:@-._~|^[]"
 _HOST: Final = re.compile(r"(?:[A-Za-z0-9\-._~!$&'()*+,;=%]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]{1,5})?")
+_TRAILING_DOT: Final = re.compile(r"(?:\.|%2[Ee])(?::[0-9]*)?\Z")
 
 
 class MalformedRequestError(ValueError):
@@ -75,6 +76,14 @@ class _Disconnected(Exception):  # noqa: N818 - control flow, never raised to ca
     pass
 
 
+def _checked_host(host: str) -> str:
+    if _HOST.fullmatch(host) is None:
+        raise MalformedRequestError(f"{host!r} is not a valid Host")
+    if _TRAILING_DOT.search(host) is not None:
+        raise MalformedRequestError(f"{host!r} ends in a dot")
+    return host
+
+
 def _host(scope: Scope, scheme: str) -> str:
     hosts = [value for name, value in scope.get("headers", ()) if name == b"host"]
     if len(hosts) > 1:
@@ -90,9 +99,7 @@ def _host(scope: Scope, scheme: str) -> str:
         host = name if port in {None, default} else f"{name}:{port}"
         if ":" in name and not name.startswith("["):
             host = f"[{name}]" if port in {None, default} else f"[{name}]:{port}"
-    if _HOST.fullmatch(host) is None:
-        raise MalformedRequestError(f"{host!r} is not a valid Host")
-    return host
+    return _checked_host(host)
 
 
 def _path(scope: Scope) -> str:
@@ -165,7 +172,8 @@ async def request_from_asgi(
     still-encoded path there has it encoded twice.
 
     The ``Host`` header must be one host and optional port: a value that
-    would move the path, add userinfo or repeat is refused.
+    would move the path, add userinfo or repeat is refused, and so is a host
+    name that ends in a dot, so a handler sees one spelling of its host.
 
     Raises:
         RequestBodyTooLargeError: When the body passes ``max_body_bytes``.

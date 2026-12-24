@@ -9,6 +9,125 @@ If you have a backend, use `BffClient` to keep tokens on the server.
 Mount the backend using [the integration guide](use-udibo.md) or the
 [app-owned authorization example](../../examples/hono/app-with-own-auth/README.md).
 
+## Run a React login example in JavaScript
+
+Add a public account page to the [local Node.js app](../quickstart.md#start-from-npm-no-account).
+React shows the current user. The backend for frontend (BFF) handles
+`/auth/callback` and keeps the OAuth tokens on the server. The same
+component works in a TypeScript project.
+
+Follow the quickstart through **Write the app**. Use the local test
+provider and its example configuration. In that directory, run
+`npm install react@19 react-dom@19` and `npm install -D esbuild`.
+
+### Serve the page from Node.js
+
+Save this as `account-routes.js`. Serve only the page and its compiled
+script. Serving the whole directory would expose `idp.json`.
+
+```js
+import { readFileSync } from "node:fs";
+import { Hono } from "hono";
+import { html } from "hono/html";
+
+export const accountRoutes = new Hono();
+accountRoutes.get("/account", (c) =>
+  c.html(html`<!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Your account</title>
+        <script defer src="/account.js"></script>
+      </head>
+      <body>
+        <main id="root"></main>
+        <noscript>This account page needs JavaScript.</noscript>
+      </body>
+    </html>`),
+);
+accountRoutes.get("/account.js", (c) =>
+  c.body(readFileSync("account.js", "utf8"), 200, {
+    "Content-Type": "text/javascript; charset=utf-8",
+  }),
+);
+```
+
+In `app.js`, add `import { accountRoutes } from "./account-routes.js";`
+to the imports. Just after `app.route("/auth", bff.routes());`, add
+`app.route("/", accountRoutes);`.
+
+### Show the session and a sign-in button
+
+Save this as `account.jsx`. A 401 from `/auth/session` means the visitor
+can sign in. A failed request can also leave the client signed out.
+Listen for the error event so a service failure offers a retry.
+
+```tsx
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { BffClient } from "@udibo/oauth2/client";
+import { OAuth2Provider, useOAuth2 } from "@udibo/oauth2/react";
+
+const client = new BffClient();
+
+function Account() {
+  const { user, isAuthenticated, isLoading, error, login, logout } = useOAuth2();
+  const [unavailable, setUnavailable] = useState(false);
+  // A non-401 session error emits an event and returns a signed-out session.
+  useEffect(() => client.subscribe((event) => {
+    if (event.type === "error") setUnavailable(true);
+  }), []);
+
+  if (isLoading) return <p role="status">Checking your session…</p>;
+  if (unavailable || error) {
+    return <p role="alert">Could not load your session. <a href="/account">Try again</a></p>;
+  }
+  if (!isAuthenticated) {
+    return <button onClick={() => login({ returnTo: "/account" })}>Sign in</button>;
+  }
+  return (
+    <>
+      <h1>Hello, {String(user?.name ?? user?.sub ?? "there")}</h1>
+      <button onClick={() => logout({ returnTo: "/account" })}>Sign out</button>
+    </>
+  );
+}
+
+const root = document.getElementById("root");
+if (!root) throw new Error("Missing root element");
+createRoot(root).render(
+  <OAuth2Provider client={client}>
+    <Account />
+  </OAuth2Provider>,
+);
+```
+
+Build the browser script from the same directory.
+
+```sh
+npx esbuild account.jsx --bundle --jsx=automatic --outfile=account.js
+```
+
+For TypeScript, save the same component as `account.tsx` and use
+`account.tsx` in the build command. Keep the output name `account.js`.
+The build compiles JSX. Run your project's type checker separately.
+
+### Check sign-in, reload and sign-out
+
+1. [Start the provider and app](../quickstart.md#run-it) in separate
+   terminals. Open <http://127.0.0.1:3100/account> in a fresh browser
+   session. Use `127.0.0.1` throughout.
+2. Choose **Sign in** and use the quickstart's local test account.
+   Expect **Hello, Alice Example** on `/account`. Reload and check that
+   the same name appears.
+3. Choose **Sign out**. The page should offer **Sign in** again. The
+   provider may still remember the user. Signing out here ends the app
+   session.
+
+The account page is public. Enforce permissions on the server for
+[each protected API request](protect-an-api.md).
+
 ## Provide the client once
 
 ```tsx

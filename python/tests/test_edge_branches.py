@@ -71,8 +71,10 @@ class TestAbsoluteUrl:
             ("https", "exa mple.com", "/"),
             ("https", "example.com", "*"),
             ("https", "user@example.com", "/"),
+            ("https", "example.com.", "/"),
+            ("https", "example.com.:8443", "/"),
         ],
-        ids=["scheme", "host", "target", "userinfo"],
+        ids=["scheme", "host", "target", "userinfo", "dotted host", "dotted host and port"],
     )
     def test_refuses_what_does_not_make_an_http_url(
         self, scheme: str, host: str, target: str

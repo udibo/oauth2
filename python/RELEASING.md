@@ -57,7 +57,11 @@ release workflow runs the tests again and the clean-consumer install:
    automation rule that activates tags matching `^python/v\d+\.\d+\.\d+$`;
    each Python release then gets its own reference.
 
-## Release steps (after the owner asks)
+## First release steps (done for 0.1.0)
+
+These describe the first releases, when pushing the tag by hand published it.
+It no longer does: `udibo/http-error` tags with its `tag-release.yml` workflow,
+and `udibo-oauth2` releases itself (below).
 
 1. **udibo-http-error.** Confirm `python/pyproject.toml` says `0.1.0`, then
    tag `main` with `python/v0.1.0` in `udibo/http-error`. The workflow tests,
@@ -91,9 +95,10 @@ runs `scripts/release.py`:
   `BREAKING CHANGE:`) a minor before 1.0 and a major after.
 - It bumps `pyproject.toml`, `uv.lock` and the agent skill, adds a
   `CHANGELOG.md` section listing the commits, commits
-  `chore(release): python/vX.Y.Z [skip ci]` to `main`, tags it and creates
-  the GitHub release. It then starts the workflow on the tag, which tests,
-  builds and publishes to PyPI with attestations.
+  `chore(release): python/vX.Y.Z [skip ci]` to `main`, tags it with the
+  `release` environment's deploy key and creates the GitHub release. It then
+  starts the workflow on the tag, which tests, builds and publishes to PyPI
+  with attestations. A pushed tag starts nothing by itself.
 - To write the notes by hand, bump `pyproject.toml` and the skill and add the
   `CHANGELOG.md` section in a pull request; when it merges, that version is
   tagged and published as it is.

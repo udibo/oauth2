@@ -1,4 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -98,12 +100,16 @@ describe("the freshness workflow", () => {
       ),
       "utf8",
     ),
-  ) as { permissions: Record<string, string>; jobs: Record<string, Job> };
+  ) as {
+    env: Record<string, string>;
+    permissions: Record<string, string>;
+    jobs: Record<string, Job>;
+  };
   const jobs = Object.entries(workflow.jobs);
   const runsPackageCode = (job: Job): boolean =>
     job.steps.some(
       (step) =>
-        /\b(pnpm|npm|npx|node|yarn|bun|tsx)\b|node_modules/.test(
+        /\b(pnpm|npm|npx|node|yarn|bun|tsx|python3?|ruby|php)\b|node_modules/.test(
           step.run ?? "",
         ) || (step.uses ?? "").startsWith("./"),
     );
@@ -155,13 +161,41 @@ describe("the freshness workflow", () => {
     );
   });
 
-  it("stages nothing but the generated snapshot", () => {
+  it("stages nothing but every port's generated snapshot", () => {
     const script = workflow.jobs
       .propose!.steps.map((step) => step.run ?? "")
       .join("\n");
     expect(script.match(/git add [^\n]*/g)).toEqual([
-      "git add typescript/src/server/public-suffix/rules.ts rust/crates/udibo-oauth2/src/public_suffix/rules.rs php/resources/public-suffix.json",
+      "git add $SNAPSHOT_FILES",
     ]);
+  });
+
+  it("lists every file in the repository that holds the snapshot's hash", () => {
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const copies = execFileSync(
+      "git",
+      ["grep", "-l", "-F", publicSuffixListInfo.sha256],
+      { cwd: root, encoding: "utf8" },
+    );
+    expect(workflow.env.SNAPSHOT_FILES!.split(" ").toSorted()).toEqual(
+      copies.trim().split("\n").toSorted(),
+    );
+  });
+
+  it("regenerates each port's copy with that port's own script", () => {
+    const script = workflow.jobs
+      .freshness!.steps.map((step) => step.run ?? "")
+      .join("\n");
+    for (const command of [
+      "cd typescript && pnpm psl:update",
+      "cd csharp && node scripts/public-suffix.ts",
+      "cd java && node scripts/public-suffix.ts",
+      "cd php && node scripts/public-suffix.ts --write",
+      "cd python && python3 scripts/public_suffix.py",
+      "cd ruby && ruby scripts/public_suffix.rb",
+    ]) {
+      expect(script).toContain(`(${command})`);
+    }
   });
 
   it("falls back to an issue only when a failed check produced no pull request", () => {

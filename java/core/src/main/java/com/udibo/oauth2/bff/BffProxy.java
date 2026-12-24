@@ -6,6 +6,7 @@ import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
 import com.udibo.oauth2.http.SocketHttpTransport;
+import com.udibo.oauth2.internal.Challenges;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
@@ -22,8 +23,9 @@ import org.jspecify.annotations.Nullable;
  * proxy. It refuses a credentialed call without the CSRF header, answers {@code 401} without a
  * session, refreshes a token near expiry first, and retries once after a refresh when the upstream
  * answers {@code invalid_token}. Only {@link #DEFAULT_FORWARD_HEADERS} (or the configured list)
- * reach the upstream; its {@code Set-Cookie} never reaches the browser, and a {@code Location} on
- * the upstream is mapped back under the mount prefix.
+ * reach the upstream; its {@code Set-Cookie} and {@code Access-Control-*} headers never reach the
+ * browser, a {@code Location} on the upstream is mapped back under the mount prefix, and the
+ * response is marked {@code private} so no shared cache keeps it.
  *
  * <p>Build one with {@link Bff#proxy}, and mount {@link #handle} at the prefix.
  */
@@ -246,7 +248,8 @@ public final class BffProxy {
 
   /**
    * Whether an upstream answer is {@code 401} with a Bearer challenge naming {@code
-   * error="invalid_token"}: the token expired or was revoked early, so a refresh may help.
+   * error="invalid_token"}: the token expired or was revoked early, so a refresh may help. Another
+   * scheme's {@code invalid_token}, or one inside a quoted value, does not count.
    *
    * @param status the upstream's status
    * @param headers the upstream's headers
@@ -256,23 +259,7 @@ public final class BffProxy {
     if (status != 401) {
       return false;
     }
-    String challenge = String.join(", ", headers.all("www-authenticate")).toLowerCase(Locale.ROOT);
-    String rest = challenge;
-    int at;
-    while ((at = rest.indexOf("error")) >= 0) {
-      String after = rest.substring(at + "error".length()).stripLeading();
-      if (after.startsWith("=")) {
-        String value = after.substring(1).stripLeading();
-        if (value.startsWith("\"")) {
-          value = value.substring(1);
-        }
-        if (value.startsWith("invalid_token")) {
-          return true;
-        }
-      }
-      rest = after;
-    }
-    return false;
+    return Challenges.reportsError(headers.all("www-authenticate"), "Bearer", "invalid_token");
   }
 
   private HttpHeaders downstreamHeaders(HttpHeaders upstream, boolean hasBody, String url) {
@@ -290,7 +277,9 @@ public final class BffProxy {
     HttpHeaders.Builder headers = HttpHeaders.builder();
     for (HttpHeaders.Field field : upstream.fields()) {
       String name = field.name().toLowerCase(Locale.ROOT);
-      if (denied.contains(name)) {
+      // The BFF's origin decides its own CORS policy: an upstream that reflects
+      // Access-Control-Allow-Origin must not open the cookie-authenticated proxy.
+      if (denied.contains(name) || name.startsWith("access-control-")) {
         continue;
       }
       String value =
@@ -314,29 +303,53 @@ public final class BffProxy {
         out.set("vary", existing + ", Cookie");
       }
     }
-    List<String> cacheControl = built.all("cache-control");
-    if (cacheControl.isEmpty()) {
-      out.set("cache-control", "private");
-    } else {
-      String existing = String.join(", ", cacheControl);
-      boolean isPrivate = false;
-      for (String directive : existing.split(",", -1)) {
-        String d = directive.strip().toLowerCase(Locale.ROOT);
-        isPrivate |= d.equals("private") || d.equals("no-store") || d.startsWith("private=");
-      }
-      if (!isPrivate) {
-        out.set("cache-control", "private, " + existing);
-      }
-    }
+    out.set("cache-control", privateCacheControl(built.all("cache-control")));
     out.set("x-content-type-options", "nosniff");
     return out.build();
   }
 
-  /** Maps an upstream URL under the base back under the mount prefix; leaves any other alone. */
+  // RFC 9111 section 3.5 covers the upstream Authorization, not the browser's cookie. Only a bare
+  // private or no-store keeps shared caches out: private="x" hides only those fields.
+  private static String privateCacheControl(List<String> upstream) {
+    List<String> directives = new ArrayList<>();
+    for (String directive : String.join(",", upstream).split(",", -1)) {
+      if (!directive.isBlank()) {
+        directives.add(directive.strip());
+      }
+    }
+    for (String directive : directives) {
+      if (directive.equalsIgnoreCase("private") || directive.equalsIgnoreCase("no-store")) {
+        return String.join(", ", directives);
+      }
+    }
+    directives.removeIf(directive -> {
+      String lower = directive.toLowerCase(Locale.ROOT);
+      return lower.equals("public") || lower.startsWith("s-maxage");
+    });
+    directives.add(0, "private");
+    return String.join(", ", directives);
+  }
+
+  /**
+   * Maps an upstream URL under the base back under the mount prefix; leaves any other alone, and
+   * one the browser would then read as another site ({@code //host}).
+   */
   private String rewriteUpstreamUrl(String value, String upstreamUrl) {
     URI resolved;
     try {
-      resolved = new URI(upstreamUrl).resolve(new URI(value));
+      URI reference = new URI(value);
+      URI target = new URI(upstreamUrl);
+      // RFC 3986 section 5.2.2: a reference with no path keeps the base's, and its query unless the
+      // reference has one. URI.resolve drops both.
+      boolean pathless =
+          !reference.isAbsolute()
+              && reference.getRawAuthority() == null
+              && reference.getRawPath().isEmpty();
+      String kept = target.getRawPath();
+      if (reference.getRawQuery() == null && target.getRawQuery() != null) {
+        kept += "?" + target.getRawQuery();
+      }
+      resolved = target.resolve(pathless ? new URI(kept + value) : reference);
     } catch (URISyntaxException | IllegalArgumentException e) {
       return value;
     }
@@ -348,7 +361,7 @@ public final class BffProxy {
     if (basePath.endsWith("/")) {
       basePath = basePath.substring(0, basePath.length() - 1);
     }
-    String path = resolved.getRawPath() == null ? "" : resolved.getRawPath();
+    String path = resolved.getRawPath() == null ? "" : withoutDotSegments(resolved.getRawPath());
     boolean underBase =
         basePath.isEmpty()
             || path.equals(basePath)
@@ -360,12 +373,36 @@ public final class BffProxy {
     if (suffix.isEmpty()) {
       suffix = "/";
     }
+    String rewritten = mountPrefix + suffix;
+    if (rewritten.startsWith("//")) {
+      return value;
+    }
     String query = resolved.getRawQuery();
     String fragment = resolved.getRawFragment();
-    return mountPrefix
-        + suffix
+    return rewritten
         + (query == null || query.isEmpty() ? "" : "?" + query)
         + (fragment == null || fragment.isEmpty() ? "" : "#" + fragment);
+  }
+
+  // A browser reads %2e as a dot, so both spellings are resolved as it would resolve them.
+  private static String withoutDotSegments(String path) {
+    List<String> kept = new ArrayList<>();
+    String[] segments = path.split("/", -1);
+    for (int i = 0; i < segments.length; i++) {
+      String segment = segments[i].replaceAll("(?i)%2e", ".");
+      boolean parent = segment.equals("..");
+      if (!parent && !segment.equals(".")) {
+        kept.add(segments[i]);
+        continue;
+      }
+      if (parent && kept.size() > 1) {
+        kept.remove(kept.size() - 1);
+      }
+      if (i == segments.length - 1) {
+        kept.add("");
+      }
+    }
+    return String.join("/", kept);
   }
 
   private static HttpResponse invalidToken(String description) {

@@ -154,9 +154,12 @@ Run the [Vitest storage contracts](https://www.udibo.com/docs/oauth2/typescript/
 against an isolated database. The token suite calls `revoke` eight times
 concurrently for one refresh token. Exactly one call should return `true`.
 
+## Choose an integration
+
 | What you need | How to add it |
 | --- | --- |
 | An Express token endpoint | [Mount the handler before body parsers](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/express.md) |
+| A Node.js OAuth2 client | [Call an API from a JavaScript worker](https://www.udibo.com/docs/oauth2/typescript/quickstart#call-an-api-from-a-nodejs-worker) or [test a simulated PKCE callback](https://www.udibo.com/docs/oauth2/typescript/guides/use-udibo#test-server-side-pkce-in-typescript) |
 | A Passport.js OAuth2 client in Express | [Test callback state and PKCE](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/passport.md) |
 | An app with sign-in, consent and its own issuer | [Run the Hono example](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth) |
 | A TypeScript OpenID Connect provider | [Configure signing keys, discovery, JWKS and UserInfo](https://www.udibo.com/docs/oauth2/typescript/guides/host-an-authorization-server#turning-on-oidc-issuance) |
@@ -449,8 +452,8 @@ on the wire.
   parallel and check that a 401 shows a signed-out page.
 - [Next.js App Router](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md): mount session and login
   endpoints and verify the PKCE redirect before connecting an issuer.
-- [React integration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md): session state, rendering guards, and
-  app-owned forms.
+- [React integration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md) covers session state, rendering guards and
+  app-owned forms. [Run the React login example in JavaScript or TypeScript](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md#run-a-react-login-example-in-javascript).
 - [Integration testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md): route fixtures, persistent store
   contracts, and browser checks.
 - [Change signing algorithms and token formats](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md):
@@ -684,22 +687,26 @@ configure and verify that behavior for your application if you need it.
 
 ## Test server-side PKCE in TypeScript
 
+This Node.js example runs in plain JavaScript and TypeScript.
 `DirectClient` from `@udibo/oauth2/client` supports the authorization
 code flow with [S256 PKCE](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2)
 on a Node.js server. Its `login` method stores a verifier and sends a
 challenge in the browser URL. `handleAuthorizationCallback` takes the
 pending record once and exchanges the code with the verifier.
 
-Test the client before setting up a browser session. The
+### Run the Node.js client with PKCE
+
+This test runs locally without a hosted account. The
 [fake tenant](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md#an-app-built-on-a-udibo-identity-tenant) handles
 discovery and both redirects in memory. This example registers a public
 client to isolate the PKCE check. A confidential backend also authenticates
 the client.
 
-With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.125.0`.
-Save the following as `pkce.mts` and run `node pkce.mts`.
+With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.126.0`.
+For JavaScript, save the program as `pkce.mjs` and run `node pkce.mjs`.
+For TypeScript, save the same program as `pkce.mts` and run `node pkce.mts`.
 
-```ts
+```js
 import assert from "node:assert/strict";
 import {
   DirectClient,
@@ -963,6 +970,10 @@ documentation describes as the stronger path. The provider keeps its own
 browser session, so the next sign-in completes without asking for a password
 again. To see the sign-in page again, also open <http://127.0.0.1:9000/logout>.
 
+To add a sign-in button to this app, [build a React account page
+in JavaScript or TypeScript](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md#run-a-react-login-example-in-javascript).
+It uses the same provider and callback URL.
+
 ### Use `127.0.0.1` everywhere
 
 Open the app at `127.0.0.1`, not `localhost`. A redirect URI is compared exactly
@@ -1165,6 +1176,11 @@ For an existing Hono app, use
 [add login](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-login.md). They explain which interfaces your database
 must implement and how to connect your existing session and login pages.
 
+For an Express server, [test the OAuth2 token
+endpoint](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/express.md#test-the-express-token-endpoint).
+Register the token handler before `express.urlencoded()` so it can
+read the original form body.
+
 For a new React app, start with the
 [React Router template](https://github.com/udibo/oauth2/blob/main/typescript/templates/react-router/README.md). For an API without
 a browser frontend, use [protect an API](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md).
@@ -1193,11 +1209,13 @@ Use Node.js 22.18 or later. Install Express and the OAuth2 package.
 npm install express@5 @udibo/oauth2
 ```
 
-Save the following as `check.mts` and run `node check.mts`. The listener
-uses a free loopback port. A temporary worker requests an access token,
-then the same server checks an ordinary form through Express's parser.
+For JavaScript, save this as `check.mjs` and run `node check.mjs`.
+For TypeScript, save the same program as `check.mts` and run `node check.mts`.
+The listener uses a free loopback port. A temporary worker requests an
+access token, then the same server checks an ordinary form through the
+Express parser.
 
-```ts
+```js
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -1461,13 +1479,15 @@ compiler.
 npm install @udibo/oauth2 @nestjs/common@11 @nestjs/core@11 @nestjs/platform-express@11 reflect-metadata rxjs
 ```
 
-Save the program as `check.mts` and run `node check.mts`. It sends requests
-only to an ephemeral loopback listener. The static issuer
-`https://login.example` represents the public origin a reverse proxy would
+For JavaScript, save this as `check.mjs` and run `node check.mjs`.
+For TypeScript, save the same program as `check.mts` and run `node check.mts`.
+
+The program sends requests only to a temporary loopback listener.
+The static issuer `https://login.example` represents the public origin a reverse proxy would
 expose. The assertions check what a client would learn from the discovery
 document.
 
-```ts
+```js
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -1549,13 +1569,14 @@ at the public controller path, including the global prefix. For
 `@Controller("reports")` and `app.setGlobalPrefix("api")`, that path is
 `/api/reports`. A middleware mount at `/reports` would miss the request.
 
-Use the Node.js and NestJS dependencies above. Save this separate program
-as `reports.mts` and run `node reports.mts`. It calls the
+Use the dependencies above. For JavaScript, save this separate program as
+`reports.mjs` and run `node reports.mjs`. For TypeScript, save it as
+`reports.mts` and run `node reports.mts`. The program calls the
 [NestJS decorators](https://docs.nestjs.com/controllers) as functions
 so Node.js can run it without a decorator compiler. The API listens
 on loopback. A test issuer supplies JWTs and public keys in memory.
 
-```ts
+```js
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { Controller, Get } from "@nestjs/common";
@@ -1585,7 +1606,9 @@ class Reports {
   }
 }
 Controller("reports")(Reports);
-Get()(Reports.prototype, "list", Object.getOwnPropertyDescriptor(Reports.prototype, "list")!);
+const list = Object.getOwnPropertyDescriptor(Reports.prototype, "list");
+assert(list);
+Get()(Reports.prototype, "list", list);
 
 const app = await NestFactory.create(
   { module: class AppModule {}, controllers: [Reports] },
@@ -1600,16 +1623,15 @@ try {
   const missing = await fetch(route);
   assert.equal(missing.status, 401);
   await missing.body?.cancel();
-  async function read(scope: string) {
-    const token = await tenant.issueAccessToken({ clientId: "web", userId: "42", scope });
-    return fetch(route, { headers: { Authorization: "Bearer " + token } });
-  }
-  const denied = await read("billing:read");
+  const caller = { clientId: "web", userId: "42" };
+  const billing = await tenant.issueAccessToken({ ...caller, scope: "billing:read" });
+  const denied = await fetch(route, { headers: { Authorization: "Bearer " + billing } });
   assert.equal(denied.status, 403);
   assert.match(denied.headers.get("www-authenticate") ?? "", /insufficient_scope/);
   await denied.body?.cancel();
   assert.equal(reads, 0);
-  const allowed = await read("reports:read");
+  const reports = await tenant.issueAccessToken({ ...caller, scope: "reports:read" });
+  const allowed = await fetch(route, { headers: { Authorization: "Bearer " + reports } });
   assert.equal(allowed.status, 200);
   assert.deepEqual(await allowed.json(), { reports: [] });
   assert.equal(reads, 1);
@@ -1676,6 +1698,8 @@ supplies.
 
 To test the public metadata first, [check discovery and key rotation in
 Node.js](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#test-oidc-discovery-and-key-rotation-in-nodejs).
+If another issuer signs users in, [test a Node.js OAuth2 client
+with PKCE](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#test-server-side-pkce-in-typescript) locally.
 
 ## The seams: your entities, your storage
 
@@ -6094,12 +6118,15 @@ Use Node.js 22.18 or later and Fastify 5.
 npm install fastify@5 @udibo/oauth2
 ```
 
-Save this as `check.mts` and run `node check.mts`. A local test tenant signs
-three access tokens. It answers discovery and key requests in memory.
+For JavaScript, save this as `check.mjs` and run `node check.mjs`.
+For TypeScript, save the same program as `check.mts` and run `node check.mts`.
+
+A local test tenant signs three access tokens. It answers discovery and
+key requests in memory.
 [Fastify injection](https://fastify.dev/docs/latest/Guides/Testing/) exercises
 the route without opening a port.
 
-```ts
+```js
 import assert from "node:assert/strict";
 import Fastify from "fastify";
 import { Scope } from "@udibo/oauth2/server";
@@ -6141,25 +6168,28 @@ app.get("/reports", async (request, reply) => {
   }
 });
 
-async function read(clientId: string, scope: string) {
-  const token = await tenant.issueAccessToken({ clientId, userId: "42", scope });
-  return app.inject({
-    url: "/reports",
-    headers: { authorization: "Bearer " + token },
-  });
-}
-
 try {
-  const wrongApi = await read("other", "reports:read");
-  assert.equal(wrongApi.statusCode, 401);
-  assert.match(String(wrongApi.headers["www-authenticate"]), /invalid_token/);
-  const wrongScope = await read("web", "reports:export");
-  assert.equal(wrongScope.statusCode, 403);
-  assert.match(String(wrongScope.headers["www-authenticate"]), /insufficient_scope/);
-  const ok = await read("web", "reports:read");
-  assert.equal(ok.statusCode, 200);
-  assert.equal(ok.json().clientId, "web");
-  console.log(wrongApi.statusCode, wrongScope.statusCode, ok.statusCode);
+  const checks = [
+    { clientId: "other", scope: "reports:read", status: 401, error: /invalid_token/ },
+    { clientId: "web", scope: "reports:export", status: 403, error: /insufficient_scope/ },
+    { clientId: "web", scope: "reports:read", status: 200 },
+  ];
+  const results = [];
+  for (const { clientId, scope, status, error } of checks) {
+    const token = await tenant.issueAccessToken({ clientId, userId: "42", scope });
+    const response = await app.inject({
+      url: "/reports",
+      headers: { authorization: "Bearer " + token },
+    });
+    assert.equal(response.statusCode, status);
+    if (error) {
+      assert.match(String(response.headers["www-authenticate"]), error);
+    } else {
+      assert.equal(response.json().clientId, "web");
+    }
+    results.push(response.statusCode);
+  }
+  console.log(...results);
 } finally {
   await app.close();
 }
@@ -6730,8 +6760,10 @@ which page to render.
 
 # Start OAuth sign-in with the Next.js App Router
 
-Put the session, login and callback endpoints in
-`app/auth/[...path]/route.ts`. Export `GET` and `POST` from that file.
+For OpenID Connect (OIDC) login, put the session, login and callback
+endpoints in
+`app/auth/[...path]/route.js` for JavaScript or `route.ts` for TypeScript.
+Export `GET` and `POST` from that file.
 The [Next.js Route Handler](https://nextjs.org/docs/app/api-reference/file-conventions/route)
 receives a Web `Request`. Pass it to the same Hono app for both methods.
 The backend for frontend (BFF) keeps the OAuth tokens on the server.
@@ -6744,81 +6776,136 @@ requests reach the handlers.
 
 ## Check the two routes locally
 
-With Node.js 22.18 or later, install `@udibo/oauth2` and `hono`, save
-the example as `check.mts` and run `node check.mts`. It invokes the
-handlers in memory. No issuer account or running Next.js app is needed.
-The issuer URLs are fixed test inputs. The code stops before following
-the browser redirect.
+Check the login and callback routes in a scratch directory outside `app/`.
+Probe `/auth/session` before and after. Use Node.js 24.15 or later in the
+24.x line, or Node.js 26.
 
-```ts
+```sh
+npm install @udibo/oauth2 hono@4
+npm install --save-dev jsdom@30
+```
+
+Save the program as `check.mjs` and run `node check.mjs`. For TypeScript,
+save it as `check.mts`, change the handler declaration to
+`export function GET(request: Request): Response | Promise<Response> {`
+and run `node check.mts`. Install `@types/jsdom` for type checking.
+
+The test calls both handlers in memory. A local issuer simulates a user
+signing in. A cookie jar acts as one browser. You can run this without
+a Next.js server or a provider account.
+
+```js
+import assert from "node:assert/strict";
 import { Hono } from "hono";
+import { CookieJar } from "jsdom";
 import { DirectClient } from "@udibo/oauth2/client";
 import {
   HonoBff,
   MemoryAuthRequestStorageFactory,
   MemorySessionStore,
 } from "@udibo/oauth2/hono/bff";
+import { createFakeTenant } from "@udibo/oauth2/testing";
+
+// Test setup only. Keep this file outside app/.
+const origin = "https://app.example";
+const issuer = "https://issuer.example";
+const callback = origin + "/auth/callback";
+const tenant = await createFakeTenant({ issuer });
+await tenant.addClient({ id: "web", redirectUris: [callback] });
+await tenant.addUser({ id: "42", username: "ada" });
+tenant.signInAs("42");
 
 const bff = new HonoBff({
   client: new DirectClient({
     clientId: "web",
-    expectedIssuer: "https://issuer.example",
-    redirectUri: "https://app.example/auth/callback",
-    endpoints: {
-      authorization: "https://issuer.example/authorize",
-      token: "https://issuer.example/token",
-      jwks: "https://issuer.example/jwks",
-    },
+    issuer,
+    redirectUri: callback,
+    fetch: (input, init) => tenant.fetch(new Request(input, init)),
   }),
+  scope: "openid",
   sessionStore: new MemorySessionStore(),
   authRequestStorage: new MemoryAuthRequestStorageFactory(),
   defaultReturnTo: "/",
 });
+
+// Route code. In the app, use your configured bff.
 const app = new Hono().route("/auth", bff.routes());
 
 export const runtime = "nodejs";
-export function GET(request: Request): Response | Promise<Response> {
+/** @param {Request} request */
+export function GET(request) {
   return app.fetch(request);
 }
 export const POST = GET;
 
-// Test only. Keep these requests outside the route module.
-const session = await GET(new Request("https://app.example/auth/session"));
-const body = await session.json();
-if (body.isAuthenticated !== false || body.user !== null) {
-  throw new Error("Expected a signed-out session");
-}
-if (!session.headers.get("Cache-Control")?.includes("no-store")) {
-  throw new Error("Session responses must stay private");
-}
-const login = await POST(
-  new Request("https://app.example/auth/login", {
-    method: "POST",
-    headers: { Origin: "https://app.example" },
-  }),
-);
+// Requests for the test only.
+const wrong = await GET(new Request(origin + "/api/auth/callback"));
+const empty = await GET(new Request(callback));
+assert.equal(wrong.status, 404);
+assert.equal(empty.status, 400);
+assert.equal((await empty.json()).error, "invalid_request");
+
+const sessions = origin + "/auth/session";
+const before = await GET(new Request(sessions));
+assert.equal(before.status, 200);
+assert.equal((await before.json()).isAuthenticated, false);
+assert.match(before.headers.get("Cache-Control") ?? "", /no-store/);
+
+const login = await POST(new Request(origin + "/auth/login", {
+  method: "POST",
+  headers: { Origin: origin },
+}));
+assert.equal(login.status, 302);
 const redirect = new URL(login.headers.get("Location") ?? "");
-if (
-  redirect.origin + redirect.pathname !== "https://issuer.example/authorize" ||
-  redirect.searchParams.get("redirect_uri") !==
-    "https://app.example/auth/callback" ||
-  redirect.searchParams.get("code_challenge_method") !== "S256"
-) {
-  throw new Error("Unexpected authorization redirect");
+assert.equal(redirect.origin + redirect.pathname, issuer + "/api/oauth2/authorize");
+assert.equal(redirect.searchParams.get("redirect_uri"), callback);
+assert.equal(redirect.searchParams.get("code_challenge_method"), "S256");
+assert.equal(redirect.searchParams.get("scope"), "openid");
+const jar = new CookieJar();
+for (const value of login.headers.getSetCookie()) {
+  jar.setCookieSync(value, origin + "/auth/login");
 }
-console.log(session.status, body.isAuthenticated, login.status);
+
+const approval = await tenant.fetch(new Request(redirect));
+assert.equal(approval.status, 302);
+const back = new URL(approval.headers.get("Location") ?? "");
+assert.equal(back.origin + back.pathname, callback);
+const done = await GET(new Request(back, {
+  headers: { cookie: jar.getCookieStringSync(callback) },
+}));
+assert.equal(done.status, 302);
+assert.equal(done.headers.get("Location"), "/");
+for (const value of done.headers.getSetCookie()) {
+  jar.setCookieSync(value, callback);
+}
+
+const session = await GET(new Request(sessions, {
+  headers: { cookie: jar.getCookieStringSync(sessions), "x-csrf": "1" },
+}));
+assert.equal(session.status, 200);
+const body = await session.json();
+assert.equal(body.isAuthenticated, true);
+assert.equal(body.user.iss, issuer);
+assert.equal(body.user.sub, "42");
+const other = await GET(new Request(sessions));
+assert.equal((await other.json()).isAuthenticated, false);
+console.log(wrong.status, empty.status, login.status, done.status, body.user.sub);
 ```
 
-Expect `200 false 302`. The session probe returns an anonymous result
-with caching disabled. The login request redirects to the issuer,
-including the exact callback URL and the S256 PKCE challenge method.
-A 404 on both requests points to a path mismatch. A 302 to a different
-callback points to the registered application or client configuration.
+Expect `404 400 302 302 42`.
+
+- `404` means the Hono app has no route at `/api/auth/callback`.
+- `400` means `/auth/callback` reached the handler without a code or state.
+- Login redirects to the issuer with `openid` and S256 PKCE. The callback
+  redirects back to `/`. Both responses have status `302`.
+- The session now identifies user `42` at the expected issuer. An
+  independent request without the browser's cookies remains signed out.
 
 ## Deploy the route
 
-Use the exports above the test comment in your server route. Replace the
-test values and in-memory stores before serving users.
+Configure a `bff` for your app, import `Hono` and copy only the route
+code from `const app` through `export const POST = GET;`. Keep the test
+issuer, in-memory stores, cookie jar and test requests out of `app/`.
 
 1. [Register the callback](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#what-you-need) for each environment.
    Configure the public HTTPS origin, including a port if needed. Set the
@@ -6852,6 +6939,125 @@ before protecting any routes.
 If you have a backend, use `BffClient` to keep tokens on the server.
 Mount the backend using [the integration guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md) or the
 [app-owned authorization example](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-own-auth/README.md).
+
+## Run a React login example in JavaScript
+
+Add a public account page to the [local Node.js app](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#start-from-npm-no-account).
+React shows the current user. The backend for frontend (BFF) handles
+`/auth/callback` and keeps the OAuth tokens on the server. The same
+component works in a TypeScript project.
+
+Follow the quickstart through **Write the app**. Use the local test
+provider and its example configuration. In that directory, run
+`npm install react@19 react-dom@19` and `npm install -D esbuild`.
+
+### Serve the page from Node.js
+
+Save this as `account-routes.js`. Serve only the page and its compiled
+script. Serving the whole directory would expose `idp.json`.
+
+```js
+import { readFileSync } from "node:fs";
+import { Hono } from "hono";
+import { html } from "hono/html";
+
+export const accountRoutes = new Hono();
+accountRoutes.get("/account", (c) =>
+  c.html(html`<!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Your account</title>
+        <script defer src="/account.js"></script>
+      </head>
+      <body>
+        <main id="root"></main>
+        <noscript>This account page needs JavaScript.</noscript>
+      </body>
+    </html>`),
+);
+accountRoutes.get("/account.js", (c) =>
+  c.body(readFileSync("account.js", "utf8"), 200, {
+    "Content-Type": "text/javascript; charset=utf-8",
+  }),
+);
+```
+
+In `app.js`, add `import { accountRoutes } from "./account-routes.js";`
+to the imports. Just after `app.route("/auth", bff.routes());`, add
+`app.route("/", accountRoutes);`.
+
+### Show the session and a sign-in button
+
+Save this as `account.jsx`. A 401 from `/auth/session` means the visitor
+can sign in. A failed request can also leave the client signed out.
+Listen for the error event so a service failure offers a retry.
+
+```tsx
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { BffClient } from "@udibo/oauth2/client";
+import { OAuth2Provider, useOAuth2 } from "@udibo/oauth2/react";
+
+const client = new BffClient();
+
+function Account() {
+  const { user, isAuthenticated, isLoading, error, login, logout } = useOAuth2();
+  const [unavailable, setUnavailable] = useState(false);
+  // A non-401 session error emits an event and returns a signed-out session.
+  useEffect(() => client.subscribe((event) => {
+    if (event.type === "error") setUnavailable(true);
+  }), []);
+
+  if (isLoading) return <p role="status">Checking your session…</p>;
+  if (unavailable || error) {
+    return <p role="alert">Could not load your session. <a href="/account">Try again</a></p>;
+  }
+  if (!isAuthenticated) {
+    return <button onClick={() => login({ returnTo: "/account" })}>Sign in</button>;
+  }
+  return (
+    <>
+      <h1>Hello, {String(user?.name ?? user?.sub ?? "there")}</h1>
+      <button onClick={() => logout({ returnTo: "/account" })}>Sign out</button>
+    </>
+  );
+}
+
+const root = document.getElementById("root");
+if (!root) throw new Error("Missing root element");
+createRoot(root).render(
+  <OAuth2Provider client={client}>
+    <Account />
+  </OAuth2Provider>,
+);
+```
+
+Build the browser script from the same directory.
+
+```sh
+npx esbuild account.jsx --bundle --jsx=automatic --outfile=account.js
+```
+
+For TypeScript, save the same component as `account.tsx` and use
+`account.tsx` in the build command. Keep the output name `account.js`.
+The build compiles JSX. Run your project's type checker separately.
+
+### Check sign-in, reload and sign-out
+
+1. [Start the provider and app](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#run-it) in separate
+   terminals. Open <http://127.0.0.1:3100/account> in a fresh browser
+   session. Use `127.0.0.1` throughout.
+2. Choose **Sign in** and use the quickstart's local test account.
+   Expect **Hello, Alice Example** on `/account`. Reload and check that
+   the same name appears.
+3. Choose **Sign out**. The page should offer **Sign in** again. The
+   provider may still remember the user. Signing out here ends the app
+   session.
+
+The account page is public. Enforce permissions on the server for
+[each protected API request](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md).
 
 ## Provide the client once
 
@@ -7518,6 +7724,12 @@ client/reader constructor or run the
 For an API, [choose how to validate access tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md).
 Then [test the audience and scope checks in Fastify](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/fastify.md) or
 [check expiry with a shared clock](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md#control-time).
+
+With JavaScript enabled, open the [JWT decoder](https://www.udibo.com/tools/jwt).
+Choose **Use example**, then **Decode and verify**. Compare the claims
+with the Fastify example. The signature matches the sample key and
+the scope includes `reports:read`, but `aud` is `reports`. The route
+requires `https://reports.example` and must reject the sample.
 
 | Helper                                                            | Purpose                                                               |
 | ----------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -11907,6 +12119,13 @@ proxy to preserve the external origin in a trusted way and forward the request
 headers required by your CSRF policy. Do not trust arbitrary client-supplied
 forwarded headers.
 
+Send the public host name to the application, without a trailing dot. The
+library's routes refuse a request whose host name ends in a dot, so a proxy
+must not forward an upstream name such as `app.svc.cluster.local.` as `Host`.
+The answer is `400`, except that the Express adapter reports it as a server
+error and the Ruby BFF, which builds URLs from its configured origin, ignores
+the request's host.
+
 Generic OIDC connectors rely on direct TLS token exchange for ID-token
 integrity. They validate claims but do not verify signatures. Configure trusted
 issuers, retain endpoint HTTPS checks, and never use these connectors to accept
@@ -14963,6 +15182,10 @@ semantic-release from Conventional Commits (see
   `{ "breaking": true, "release": "minor" }`, so a `feat!:` commit cuts a minor
   rather than a major, and a packaging test pins that mapping. Moving to 1.0 is
   a deliberate decision, not a side effect of a breaking commit.
+
+Upgrading from 0.104 or later? [Check which changes affect your
+application](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md). For 0.103 or earlier, start with
+[the cross-language upgrade guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md).
 
 ### From 1.0
 

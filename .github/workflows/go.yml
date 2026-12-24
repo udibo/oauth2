@@ -1,7 +1,6 @@
 name: Go CI
 on:
   pull_request:
-    paths: ['go/**', 'typescript/src/**', 'typescript/conformance/**', 'typescript/package.json', 'typescript/jsr.json', 'typescript/scripts/_exports.ts', 'typescript/pnpm*.yaml', 'spec/**', 'conformance/**', '.github/workflows/go.yml']
   push:
     branches: [main]
     paths: ['go/**', 'typescript/src/**', 'typescript/conformance/**', 'typescript/package.json', 'typescript/jsr.json', 'typescript/scripts/_exports.ts', 'typescript/pnpm*.yaml', 'spec/**', 'conformance/**', '.github/workflows/go.yml']
@@ -12,7 +11,42 @@ defaults:
   run:
     working-directory: go
 jobs:
+  # A pull request that changes nothing the Go package reads skips every
+  # job below; skipped jobs still satisfy the required gate.
+  changes:
+    name: Detect Go changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.diff.outputs.go }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the changed paths
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE"...HEAD)"
+          if grep -qE '^(go/|typescript/(src|conformance)/|typescript/(package|jsr)\.json$|typescript/scripts/_exports\.ts$|typescript/pnpm[^/]*\.yaml$|spec/|conformance/|\.github/workflows/go\.yml$)' <<< "$changed"; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -96,6 +130,8 @@ jobs:
   # registry upload: the tag is the release, and the proxy is asked to fetch it.
   fuzz:
     name: Fuzz the Go parsers and endpoints
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -117,7 +153,7 @@ jobs:
     needs: [test, fuzz]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     # The release environment holds DEPLOY_KEY, which pushes the changelog
-    # commit to main the way semantic-release does for TypeScript.
+    # commit and the tag the way semantic-release does for TypeScript.
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -177,7 +213,7 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
           SHA: ${{ steps.commit.outputs.sha }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" > /dev/null
+          git push origin "$SHA:refs/tags/$TAG"
           gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f name="Go ${TAG#go/}" \
             -F body=@"$RUNNER_TEMP/notes.md" -f make_latest=false > /dev/null
       - name: Ask the Go module proxy to fetch the release
@@ -191,3 +227,24 @@ jobs:
             sleep $((attempt * 15))
           done
           echo "::warning::proxy.golang.org has not fetched $TAG yet; it will on first use"
+
+  # One check for branch protection: fails when any Go job failed or was
+  # cancelled, and passes when they all passed or were skipped.
+  gate:
+    name: Go CI
+    needs: [changes, test, fuzz]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Fail when a Go job failed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac

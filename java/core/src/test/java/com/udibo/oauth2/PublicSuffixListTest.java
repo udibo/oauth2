@@ -98,7 +98,9 @@ class PublicSuffixListTest {
             "eu-west-1.elasticbeanstalk.com",
             "deed.page",
             "ferrite.run",
-            "threadedstack.dev"),
+            "threadedstack.dev",
+            "uk.app",
+            "usercontent.me"),
         true);
     assertPublicSuffixes(
         List.of("myorg.deno.net", "myuser.github.io", "mybucket.s3.amazonaws.com"), false);
@@ -106,8 +108,10 @@ class PublicSuffixListTest {
 
   @Test
   void appliesWildcardAndExceptionRules() {
-    assertPublicSuffixes(List.of("ck", "foo.ck", "x.r.appspot.com", "tenant.loop32.app"), true);
-    assertPublicSuffixes(List.of("x.foo.ck", "r.appspot.com", "app.tenant.loop32.app"), false);
+    assertPublicSuffixes(
+        List.of("ck", "foo.ck", "x.r.appspot.com", "tenant.loop32.app", "team.strw.app"), true);
+    assertPublicSuffixes(
+        List.of("x.foo.ck", "r.appspot.com", "app.tenant.loop32.app", "strw.app"), false);
     assertPublicSuffixes(List.of("www.ck", "anything.www.ck"), false);
   }
 

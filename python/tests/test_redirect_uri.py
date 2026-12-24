@@ -143,14 +143,20 @@ def test_public_suffix_classification() -> None:
             "deed.page",
             "ferrite.run",
             "threadedstack.dev",
+            "uk.app",
+            "usercontent.me",
         ],
         True,
     )
     assert_public_suffixes(
         ["myorg.deno.net", "myuser.github.io", "mybucket.s3.amazonaws.com"], False
     )
-    assert_public_suffixes(["ck", "foo.ck", "x.r.appspot.com", "tenant.loop32.app"], True)
-    assert_public_suffixes(["x.foo.ck", "r.appspot.com", "app.tenant.loop32.app"], False)
+    assert_public_suffixes(
+        ["ck", "foo.ck", "x.r.appspot.com", "tenant.loop32.app", "team.strw.app"], True
+    )
+    assert_public_suffixes(
+        ["x.foo.ck", "r.appspot.com", "app.tenant.loop32.app", "strw.app"], False
+    )
     assert_public_suffixes(["www.ck", "anything.www.ck"], False)
     assert is_public_suffix("notarealtldanywhere") is True
     assert is_public_suffix("example.notarealtldanywhere") is False

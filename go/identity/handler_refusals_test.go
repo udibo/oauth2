@@ -121,3 +121,34 @@ func TestAccountRoutesAnswerServerErrorsForInconsistentAccountResults(t *testing
 		t.Error("unreadable body", w.Code, w.Body.String())
 	}
 }
+
+func TestAccountRoutesRefuseAHostEndingInADotBeforeTheRateLimitHook(t *testing.T) {
+	const origin = "https://identity.example"
+	limited := 0
+	h, err := identity.NewHandler(&scriptedAccounts{}, identity.HandlerOptions{
+		Origin:        origin,
+		SessionUserID: func(context.Context, *http.Request) (string, error) { return "user", nil },
+		Authenticated: func(w http.ResponseWriter, _ *http.Request, _, _ string) { w.WriteHeader(204) },
+		RateLimit:     func(context.Context, *http.Request) error { limited++; return nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(host string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/signin", strings.NewReader("{}"))
+		r.Host = host
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", origin)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	for _, host := range []string{"identity.example.", "identity.example.:8443"} {
+		if w := send(host); w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_request") || limited != 0 {
+			t.Errorf("%q: %d %s after %d hook calls", host, w.Code, w.Body, limited)
+		}
+	}
+	if send("identity.example"); limited != 1 {
+		t.Errorf("an ordinary host reached the hook %d times", limited)
+	}
+}

@@ -142,6 +142,17 @@ export function assertHonoRequestAuthority(c: Context): void {
   assertRequestAuthority(c.req.raw, nodeServerTarget(c.env));
 }
 
+/**
+ * Whether the request's URL or `Host` header names a host that ends in `.`, a
+ * second spelling of the same host.
+ */
+export function honoHostEndsInDot(c: Context): boolean {
+  return (
+    new URL(c.req.url).hostname.endsWith(".") ||
+    /(?:\.|%2e)(?=[:,\s]|$)/i.test(c.req.header("host") ?? "")
+  );
+}
+
 function nodeServerTarget(env: unknown): string | undefined {
   if (typeof env !== "object" || env === null || !("incoming" in env)) {
     return undefined;

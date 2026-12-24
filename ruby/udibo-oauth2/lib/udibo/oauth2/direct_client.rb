@@ -914,8 +914,10 @@ module Udibo
 
       def challenge?(field, scheme, error)
         selected = false
-        field.gsub(/"(?:[^"\\]|\\.)*"/) { |value| value == %("#{error}") ? error : '"..."' }
-             .split(",").any? do |part|
+        unquoted = field.gsub(/"(?:[^"\\]|\\.)*"/) { |value| value == %("#{error}") ? error : "..." }
+        return false if unquoted.include?('"')
+
+        unquoted.split(",").any? do |part|
           value = part.strip
           match = /\A([^\s=]+)\s+(?!\s*=)(.*)\z/.match(value)
           if match

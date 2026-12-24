@@ -17,6 +17,8 @@ supplies.
 
 To test the public metadata first, [check discovery and key rotation in
 Node.js](#test-oidc-discovery-and-key-rotation-in-nodejs).
+If another issuer signs users in, [test a Node.js OAuth2 client
+with PKCE](use-udibo.md#test-server-side-pkce-in-typescript) locally.
 
 ## The seams: your entities, your storage
 
