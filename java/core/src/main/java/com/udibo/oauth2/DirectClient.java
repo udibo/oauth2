@@ -311,7 +311,9 @@ public final class DirectClient {
 
     /**
      * The signature algorithms {@link DirectClient#verifyIdToken} accepts; {@link
-     * DirectClient#DEFAULT_ID_TOKEN_ALGORITHMS} by default.
+     * DirectClient#DEFAULT_ID_TOKEN_ALGORITHMS} by default. Name {@code ML-DSA-44}, {@code
+     * ML-DSA-65} or {@code ML-DSA-87} to accept post-quantum ID tokens, which needs JDK 24 or
+     * later.
      *
      * @param algorithms JWS algorithm names
      * @return this builder
@@ -326,12 +328,19 @@ public final class DirectClient {
      *
      * @return the client
      * @throws IllegalArgumentException when the configuration is unsafe or incomplete: an empty
-     *     client id, no issuer and no endpoint, an endpoint that is not HTTPS, an issuer with a
-     *     query, a secret with {@link ClientAuthMethod#NONE} or a secret method without one
+     *     client id, an ID token algorithm this JDK lacks, no issuer and no endpoint, an endpoint
+     *     that is not HTTPS, an issuer with a query, a secret with {@link ClientAuthMethod#NONE} or
+     *     a secret method without one
      */
     public DirectClient build() {
       if (idTokenAlgorithms.isEmpty() || !Jws.ALGORITHMS.containsAll(idTokenAlgorithms)) {
         throw new IllegalArgumentException("unsupported or empty ID token algorithm list");
+      }
+      for (String algorithm : idTokenAlgorithms) {
+        if (!Jws.isAvailable(algorithm)) {
+          throw new IllegalArgumentException(
+              "verifying " + algorithm + " ID tokens needs JDK 24 or later");
+        }
       }
       if (clientId.isEmpty()) {
         throw new IllegalArgumentException("a client id is required");

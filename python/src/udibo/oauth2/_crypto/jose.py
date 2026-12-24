@@ -14,6 +14,7 @@ Everything here runs on pyca/cryptography. Verification answers ``False`` or
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import uuid
 from collections.abc import Callable, Mapping
@@ -241,6 +242,16 @@ def _check_use(jwk: Jwk, operation: str) -> None:
         or len(set(cast("list[str]", ops))) != len(ops)
     ):
         raise JwkError(f'the JWK\'s "key_ops" does not allow {operation}')
+
+
+@functools.cache
+def ml_dsa_supported(alg: str) -> bool:
+    """Whether the OpenSSL that ``cryptography`` uses implements this ML-DSA level."""
+    try:
+        _MLDSA_GENERATE[alg]()
+    except UnsupportedAlgorithm:
+        return False
+    return True
 
 
 def public_key_from_jwk(jwk: Jwk, alg: str) -> PublicKey:

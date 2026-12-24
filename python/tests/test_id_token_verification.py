@@ -8,6 +8,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from tests._fake_auth_server import (
@@ -25,8 +26,15 @@ from tests._fake_auth_server import (
     unsigned_jwt,
 )
 from udibo.oauth2 import ServerError
+from udibo.oauth2._crypto import jose
 from udibo.oauth2._crypto.encoding import encode_base64url
-from udibo.oauth2._crypto.jose import SigningKey, generate_signing_key, sign_jwt
+from udibo.oauth2._crypto.jose import (
+    SigningAlgorithm,
+    SigningKey,
+    generate_signing_key,
+    ml_dsa_supported,
+    sign_jwt,
+)
 from udibo.oauth2._id_token_keys import MAX_JWKS_KEYS, static_keys
 from udibo.oauth2.client import (
     AuthorizationServerEndpoints,
@@ -79,8 +87,16 @@ async def refused(awaitable: Any, detail: str, *, message: str = ID_TOKEN_REFUSE
             TypeError,
             "either `endpoints.jwks` or `id_token_keys`",
         ),
-        ({"issuer": ISSUER, "id_token_algorithms": ["HS256"]}, ValueError, '"HS256" cannot'),
-        ({"issuer": ISSUER, "id_token_algorithms": ["none"]}, ValueError, '"none" cannot'),
+        (
+            {"issuer": ISSUER, "id_token_algorithms": ["HS256"]},
+            ValueError,
+            '"HS256" is not supported',
+        ),
+        (
+            {"issuer": ISSUER, "id_token_algorithms": ["none"]},
+            ValueError,
+            '"none" is not supported',
+        ),
         ({"issuer": ISSUER, "id_token_algorithms": "RS256"}, TypeError, "not one string"),
         ({"issuer": ISSUER, "id_token_algorithms": []}, ValueError, "at least one"),
         ({"endpoints": endpoints(jwks=JWKS_URL)}, ValueError, "needs `expected_issuer`"),
@@ -427,6 +443,59 @@ async def test_refuses_an_rsa_key_below_2048_bits() -> None:
     server.override("/jwks", json_response(200, {"keys": [jwk]}))
     token = sign_jwt(key, {"iss": ISSUER, "aud": "app", "exp": NOW_S + 60, "iat": NOW_S})
     await refused(client_for(server).verify_id_token(token), "has no RS256 key")
+
+
+ML_DSA_LEVELS: tuple[SigningAlgorithm, ...] = ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
+
+
+def _ml_dsa_server(**member: Any) -> tuple[FakeAuthServer, str]:
+    key = generate_signing_key("ML-DSA-44")
+    jwk = {**key.public_jwk, **member}
+    server = FakeAuthServer()
+    server.override(
+        "/jwks", json_response(200, {"keys": [{k: v for k, v in jwk.items() if v is not None}]})
+    )
+    claims = {"iss": ISSUER, "aud": "app", "sub": "u", "exp": NOW_S + 60, "iat": NOW_S}
+    return server, sign_jwt(key, claims)
+
+
+@pytest.mark.parametrize("alg", ML_DSA_LEVELS)
+async def test_verifies_an_ml_dsa_token_when_its_level_is_named(alg: SigningAlgorithm) -> None:
+    key = generate_signing_key(alg)
+    server = FakeAuthServer()
+    server.override("/jwks", json_response(200, {"keys": [dict(key.public_jwk)]}))
+    claims = {"iss": ISSUER, "aud": "app", "sub": "u", "exp": NOW_S + 60, "iat": NOW_S}
+    token = sign_jwt(key, claims)
+    client = client_for(server, id_token_algorithms=[alg])
+    assert (await client.verify_id_token(token))["sub"] == "u"
+    header, _, signature = token.split(".")
+    other = encode_base64url(json.dumps({**claims, "sub": "other"}).encode())
+    await refused(client.verify_id_token(f"{header}.{other}.{signature}"), "did not verify")
+
+
+async def test_refuses_an_ml_dsa_token_unless_its_level_is_named() -> None:
+    server, token = _ml_dsa_server()
+    await refused(client_for(server).verify_id_token(token), "alg is not allowed")
+
+
+@pytest.mark.parametrize("alg", [None, "ML-DSA-65", "ES256"])
+async def test_an_akp_key_must_name_the_tokens_ml_dsa_level(alg: str | None) -> None:
+    server, token = _ml_dsa_server(alg=alg)
+    client = client_for(server, id_token_algorithms=ML_DSA_LEVELS)
+    await refused(client.verify_id_token(token), "has no ML-DSA-44 key")
+
+
+def test_ml_dsa_without_openssl_support_is_refused_at_construction(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
+    def unsupported() -> object:
+        raise UnsupportedAlgorithm("ML-DSA is not supported by this backend")
+
+    monkeypatch.setattr(jose, "_MLDSA_GENERATE", {"ML-DSA-44": unsupported})
+    ml_dsa_supported.cache_clear()
+    request.addfinalizer(ml_dsa_supported.cache_clear)
+    with pytest.raises(ValueError, match=r'"ML-DSA-44" needs an OpenSSL .* \(3\.5 or later\)'):
+        client_for(FakeAuthServer(), id_token_algorithms=["ML-DSA-44"])
 
 
 @pytest.mark.parametrize(

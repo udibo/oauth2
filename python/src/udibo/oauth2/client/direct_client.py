@@ -47,11 +47,10 @@ from udibo.oauth2._crypto.encoding import decode_base64url
 from udibo.oauth2._id_token_claims import OriginalClaims, id_token_claims_problem
 from udibo.oauth2._id_token_keys import (
     DEFAULT_ID_TOKEN_ALGORITHMS,
-    SUPPORTED_ID_TOKEN_ALGORITHMS,
     IdTokenKeySet,
     JwksUri,
+    id_token_algorithms_problem,
     static_keys,
-    unsupported_id_token_algorithms,
 )
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.basic_auth import encode_basic_auth
@@ -423,7 +422,9 @@ class DirectClient:
                 in-process issuer, tests, or a deployment that cannot reach
                 the issuer's JWKS. Rotation is then the application's job.
             id_token_algorithms: The ``alg`` values an ``id_token`` may be
-                signed with; ES256 and RS256 by default. With ``issuer``,
+                signed with; ES256 and RS256 by default. Name ``ML-DSA-44``,
+                ``ML-DSA-65`` or ``ML-DSA-87`` to accept post-quantum ID
+                tokens, which needs OpenSSL 3.5 or later. With ``issuer``,
                 only those the discovery document also lists in
                 ``id_token_signing_alg_values_supported`` (when it lists any)
                 are accepted. Symmetric algorithms and ``none`` never are.
@@ -2099,12 +2100,9 @@ def _assert_id_token_settings(
         raise ValueError("expected_issuer must be a non-empty issuer identifier")
     if isinstance(id_token_algorithms, str):
         raise TypeError("id_token_algorithms is a sequence of algorithm names, not one string")
-    unsupported = unsupported_id_token_algorithms(id_token_algorithms or ())
-    if unsupported:
-        raise ValueError(
-            f'id_token_algorithms: "{unsupported[0]}" cannot be verified; use '
-            f"{' or '.join(SUPPORTED_ID_TOKEN_ALGORITHMS)}"
-        )
+    problem = id_token_algorithms_problem(id_token_algorithms or ())
+    if problem is not None:
+        raise ValueError(f"id_token_algorithms: {problem}")
     if (
         issuer is None
         and expected_issuer is None

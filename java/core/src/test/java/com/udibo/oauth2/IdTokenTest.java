@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpLimits;
@@ -29,6 +30,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Verifying ID tokens and checking the authentication age a max_age asked for. */
 class IdTokenTest {
@@ -301,6 +304,64 @@ class IdTokenTest {
         IllegalArgumentException.class,
         () ->
             DirectClient.builder("app").issuer(ISSUER).idTokenAlgorithms(Set.of("HS256")).build());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"ML-DSA-44", "ML-DSA-65", "ML-DSA-87"})
+  void verifiesAnMlDsaTokenOnlyWhenItsLevelIsNamed(String alg) throws Exception {
+    assumeTrue(Jws.isAvailable(alg), "ML-DSA needs JDK 24+");
+    SigningKey key = SigningKey.generate(SigningAlgorithm.fromValue(alg).orElseThrow());
+    publish(key.publicJwk());
+    String idToken = key.signJwt(claims(), Map.of("typ", "JWT"));
+    DirectClient named = accepting(alg);
+    assertEquals("user-1", assertDoesNotThrowClaims(named, idToken).get("sub"));
+    assertEquals(InvalidIdTokenException.Reason.INVALID, refused(token(idToken), null).reason());
+    String[] parts = idToken.split("\\.", -1);
+    String other =
+        Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(
+                Json.write(with(c -> c.put("sub", "user-2"))).getBytes(StandardCharsets.UTF_8));
+    assertThrows(
+        InvalidIdTokenException.class,
+        () -> named.verifyIdToken(token(parts[0] + "." + other + "." + parts[2]), null));
+  }
+
+  @Test
+  void anAkpKeyMustNameTheTokensMlDsaLevel() throws Exception {
+    assumeTrue(Jws.isAvailable("ML-DSA-44"), "ML-DSA needs JDK 24+");
+    SigningKey key = SigningKey.generate(SigningAlgorithm.ML_DSA_44);
+    String idToken = key.signJwt(claims(), Map.of("typ", "JWT"));
+    Map<String, Object> unnamed = new LinkedHashMap<>(key.publicJwk());
+    unnamed.remove("alg");
+    Map<String, Object> mislabeled = new LinkedHashMap<>(key.publicJwk());
+    mislabeled.put("alg", "ML-DSA-65");
+    for (Map<String, Object> jwk : List.of(unnamed, mislabeled)) {
+      publish(jwk);
+      DirectClient client = accepting("ML-DSA-44", "ML-DSA-65");
+      assertThrows(InvalidIdTokenException.class, () -> client.verifyIdToken(token(idToken), null));
+    }
+  }
+
+  @Test
+  void refusesMlDsaAtConstructionBelowJdk24() {
+    assumeTrue(!Jws.isAvailable("ML-DSA-44"));
+    IllegalArgumentException e =
+        assertThrows(IllegalArgumentException.class, () -> accepting("ML-DSA-44"));
+    assertEquals("verifying ML-DSA-44 ID tokens needs JDK 24 or later", e.getMessage());
+  }
+
+  private void publish(Map<String, ?> jwk) {
+    server.documents.put(ISSUER + "/jwks", Json.write(Map.of("keys", List.of(jwk))));
+  }
+
+  private DirectClient accepting(String... algorithms) {
+    return DirectClient.builder("app")
+        .issuer(ISSUER)
+        .clock(CLOCK)
+        .transport(server)
+        .idTokenAlgorithms(Set.of(algorithms))
+        .build();
   }
 
   private static Map<String, Object> assertDoesNotThrowClaims(DirectClient client, String idToken)
