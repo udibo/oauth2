@@ -17,6 +17,8 @@ import {
   type RequireConditions,
 } from "../../models/authorization.ts";
 import type { Scope } from "../../models/scope.ts";
+import { InvalidRequestError, isOAuth2Error } from "../../errors.ts";
+import { oauth2ErrorResponse } from "../../server/_error-response.ts";
 import type { AuthenticatedContext } from "../../server/resource-server.ts";
 import { ResourceServer } from "../../server/resource-server.ts";
 import {
@@ -79,18 +81,20 @@ export type BodySource = "stream" | "parsed";
 
 const BODYLESS_METHODS = new Set(["GET", "HEAD"]);
 const FORM_TYPE = "application/x-www-form-urlencoded";
+// Read from the header because the URL parser drops the dot after an IPv4 address.
+const DOTTED_HOST = /^[^/?#@\\]*(?:\.|%2e)(?::\d*)?$/;
 
 /**
  * Builds the web {@link Request} the core servers read from an Express
  * request: the full original URL, every header as received, and the body as
  * `source` says.
  *
+ * @throws {InvalidRequestError} When the host name in `Host` ends in `.`.
  * @throws {Error} When `Host` is missing, repeated, or not a plain host and
- * port (a host ending in `.` is not plain), when
- * `req.hostname` or the request target would give the URL another host, when
- * the target has a backslash or a `.` or `..` segment, which the URL would
- * read differently from the path Express routes on, or,
- * with `stream`, when a body parser already read the body.
+ * port, when `req.hostname` or the request target would give the URL another
+ * host, when the target has a backslash or a `.` or `..` segment, which the
+ * URL would read differently from the path Express routes on, or, with
+ * `stream`, when a body parser already read the body.
  */
 export function toFetchRequest(
   req: ExpressRequestLike,
@@ -143,11 +147,11 @@ function requestUrl(req: ExpressRequestLike): URL {
   }
   const scheme = req.protocol === "https" ? "https" : "http";
   const origin = new URL(`${scheme}://${host}`);
+  if (origin.hostname.endsWith(".") || DOTTED_HOST.test(host)) {
+    throw new InvalidRequestError("request host ends in a dot");
+  }
   const defaultPort = scheme === "https" ? "443" : "80";
-  if (
-    origin.hostname.endsWith(".") ||
-    (host !== origin.host && host !== `${origin.host}:${defaultPort}`)
-  ) {
+  if (host !== origin.host && host !== `${origin.host}:${defaultPort}`) {
     throw new Error("The Host header is not a plain host and port.");
   }
   if (
@@ -228,17 +232,28 @@ export async function sendFetchResponse(
 /**
  * Wraps a core handler as Express middleware that writes its response, and
  * passes anything it throws to `next` (Express 4 does not catch a rejected
- * handler on its own).
+ * handler on its own). A request {@link toFetchRequest} refuses with an
+ * OAuth2 error is answered with it, unless `server` has `throwOnError` set.
  */
 export function fetchHandler<
   Req extends ExpressRequestLike,
   Res extends ExpressResponseLike,
 >(
+  server: { readonly throwOnError: boolean },
   handle: (request: Request, req: Req, res: Res) => Promise<Response>,
 ): ExpressMiddleware<Req, Res> {
   return (req, res, next) => {
     Promise.resolve()
-      .then(() => handle(toFetchRequest(req, "stream"), req, res))
+      .then(() => {
+        let request: Request;
+        try {
+          request = toFetchRequest(req, "stream");
+        } catch (error) {
+          if (server.throwOnError || !isOAuth2Error(error)) throw error;
+          return oauth2ErrorResponse(error);
+        }
+        return handle(request, req, res);
+      })
       .then((response) => sendFetchResponse(res, response))
       .catch(next);
   };

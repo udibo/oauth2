@@ -255,7 +255,7 @@ class ExpressAuthorizationServerClass<
    * Mount at `POST /token`, before any body parser.
    */
   tokenHandler(): ExpressMiddleware {
-    return fetchHandler((request) => this.handleTokenRequest(request));
+    return fetchHandler(this, (request) => this.handleTokenRequest(request));
   }
 
   /**
@@ -271,7 +271,7 @@ class ExpressAuthorizationServerClass<
     options: ExpressAuthorizeHandlerOptions<App, Req, Res>,
   ): ExpressMiddleware<Req, Res> {
     const { authenticateUser, handleConsent } = options;
-    return fetchHandler<Req, Res>((request, req, res) =>
+    return fetchHandler<Req, Res>(this, (request, req, res) =>
       this.handleAuthorizeRequest(
         request,
         (_request, authentication) =>
@@ -296,7 +296,9 @@ class ExpressAuthorizationServerClass<
    * Mount at `POST /revoke`, before any body parser.
    */
   revocationHandler(): ExpressMiddleware {
-    return fetchHandler((request) => this.handleRevocationRequest(request));
+    return fetchHandler(this, (request) =>
+      this.handleRevocationRequest(request),
+    );
   }
 
   /**
@@ -304,7 +306,9 @@ class ExpressAuthorizationServerClass<
    * Mount at `POST /introspect`, before any body parser.
    */
   introspectionHandler(): ExpressMiddleware {
-    return fetchHandler((request) => this.handleIntrospectionRequest(request));
+    return fetchHandler(this, (request) =>
+      this.handleIntrospectionRequest(request),
+    );
   }
 
   /**
@@ -312,7 +316,7 @@ class ExpressAuthorizationServerClass<
    * Mount at `GET /.well-known/oauth-authorization-server`.
    */
   metadataHandler(): ExpressMiddleware {
-    return fetchHandler((request) => this.handleMetadataRequest(request));
+    return fetchHandler(this, (request) => this.handleMetadataRequest(request));
   }
 
   /**
@@ -321,7 +325,9 @@ class ExpressAuthorizationServerClass<
    * is not configured.
    */
   oidcMetadataHandler(): ExpressMiddleware {
-    return fetchHandler((request) => this.handleOidcMetadataRequest(request));
+    return fetchHandler(this, (request) =>
+      this.handleOidcMetadataRequest(request),
+    );
   }
 
   /**
@@ -329,7 +335,7 @@ class ExpressAuthorizationServerClass<
    * Mount at `GET /jwks`. 404s when OIDC issuance is not configured.
    */
   jwksHandler(): ExpressMiddleware {
-    return fetchHandler((request) => this.handleJwksRequest(request));
+    return fetchHandler(this, (request) => this.handleJwksRequest(request));
   }
 
   /**
@@ -337,7 +343,7 @@ class ExpressAuthorizationServerClass<
    * Mount at `GET`/`POST /userinfo`, before any body parser.
    */
   userInfoHandler(): ExpressMiddleware {
-    return fetchHandler((request) => this.handleUserInfoRequest(request));
+    return fetchHandler(this, (request) => this.handleUserInfoRequest(request));
   }
 
   /**
@@ -346,7 +352,9 @@ class ExpressAuthorizationServerClass<
    * unless the server was constructed with an `endSession` callback.
    */
   endSessionHandler(): ExpressMiddleware {
-    return fetchHandler((request) => this.handleEndSessionRequest(request));
+    return fetchHandler(this, (request) =>
+      this.handleEndSessionRequest(request),
+    );
   }
 
   /**
@@ -354,7 +362,7 @@ class ExpressAuthorizationServerClass<
    * Mount at `POST /device_authorization`, before any body parser.
    */
   deviceAuthorizationHandler(): ExpressMiddleware {
-    return fetchHandler((request) =>
+    return fetchHandler(this, (request) =>
       this.handleDeviceAuthorizationRequest(request),
     );
   }
