@@ -9,6 +9,10 @@ If you want Udibo to host sign-in, use [the managed-service guide](use-udibo.md)
 instead. This guide covers an application's authorization server, not an
 identity platform or hosted-service control plane.
 
+If you are choosing between Node.js servers, see
+[node-oidc-provider alternatives](https://www.udibo.com/docs/identity/compare/node-oidc-provider-alternatives) or
+[@jmondi/oauth2-server alternatives](https://www.udibo.com/docs/identity/compare/jmondi-oauth2-server-alternatives).
+
 Start with the [quickstart](../quickstart.md). The runnable reference is
 [Hono with own auth](../../examples/hono/app-with-own-auth/README.md). The
 snippets below show how to replace its development configuration with your
