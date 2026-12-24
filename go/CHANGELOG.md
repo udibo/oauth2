@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.22.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.22.0) (2026-12-24)
+
+### Features
+
+- opt-in introspection cache in Go, Rust, Python and Java (#1614) (912047f7)
+
 ## [v0.21.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.21.1) (2026-12-24)
 
 ### Bug fixes
