@@ -1,3 +1,9 @@
+## [0.129.0](https://github.com/udibo/oauth2/compare/0.128.2...0.129.0) (2026-12-24)
+
+### Features
+
+* **hono:** support Hono 5 ([#1624](https://github.com/udibo/oauth2/issues/1624)) ([3ef4093](https://github.com/udibo/oauth2/commit/3ef40932fbb6f420b36bf1e64ef0e5c3fa6f96ea)), closes [#1621](https://github.com/udibo/oauth2/issues/1621)
+
 ## [0.128.2](https://github.com/udibo/oauth2/compare/0.128.1...0.128.2) (2026-12-24)
 
 ### Bug Fixes
