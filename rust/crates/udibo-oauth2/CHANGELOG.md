@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.8.0...udibo-oauth2-v0.8.1) - 2026-12-24
+
+### Fixed
+
+- agree on request and key fetch timeouts ([#826](https://github.com/udibo/oauth2/pull/826))
+
 ## [0.8.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.7.0...udibo-oauth2-v0.8.0) - 2026-12-24
 
 ### Added
