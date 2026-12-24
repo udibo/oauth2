@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- feat: verify ML-DSA ID tokens in the Rust, Python, Java and Ruby clients (#1613)
+
 ## 0.2.2
 
 - fix(server): refresh the Public Suffix List in every language (#1611)
