@@ -62,6 +62,8 @@ final class SpecTest extends TestCase
             'resource_server_clock_skew' => self::parameter(ResourceServer::class, 'clockSkewSeconds'),
             'jwks_token_reader_clock_skew' => self::parameter(JwksTokenReader::class, 'clockSkewSeconds'),
             'id_token_clock_tolerance' => self::constantValue(IdTokenVerifier::class, 'CLOCK_TOLERANCE_SECONDS'),
+            'request_timeout' => intdiv(self::parameter(ClientHttp::class, 'timeoutMs'), 1000),
+            'jwks_fetch_timeout' => intdiv(self::parameter(JwksTokenReader::class, 'fetchTimeoutMs'), 1000),
             'realm' => self::parameter(ResourceServer::class, 'realm'),
             'discovery_cache_control' => self::constantValue(AuthorizationServer::class, 'DISCOVERY_CACHE'),
             'jwks_cache_control' => self::constantValue(AuthorizationServer::class, 'JWKS_CACHE'),

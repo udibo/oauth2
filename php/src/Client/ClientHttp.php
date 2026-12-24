@@ -15,6 +15,8 @@ final readonly class ClientHttp
     public const MAX_KEY_SET_BYTES = 262144;
     /** @internal Bound protocol responses. */
     public const MAX_RESPONSE_BYTES = 65536;
+    /** @internal Default deadline of one call to an authorization server. */
+    public const DEFAULT_TIMEOUT_MS = 10000;
 
     /** @var \Closure(): int */
     private \Closure $ticks;
@@ -28,7 +30,7 @@ final readonly class ClientHttp
         private ClientInterface $client,
         private RequestFactoryInterface $requests,
         private StreamFactoryInterface $streams,
-        private int $timeoutMs = 10000,
+        private int $timeoutMs = self::DEFAULT_TIMEOUT_MS,
         private bool $allowPrivateNetwork = true,
         ?\Closure $monotonicNanoseconds = null,
     ) {
@@ -64,8 +66,9 @@ final readonly class ClientHttp
     }
 
     /** @internal */
-    public function send(#[\SensitiveParameter] RequestInterface $request, ?int $limit = null, bool $successOnly = false): ResponseInterface
+    public function send(#[\SensitiveParameter] RequestInterface $request, ?int $limit = null, bool $successOnly = false, ?int $deadlineMs = null): ResponseInterface
     {
+        $timeoutMs = min($deadlineMs ?? $this->timeoutMs, $this->timeoutMs);
         self::endpoint((string) $request->getUri());
         $start = ($this->ticks)();
         if (!$this->allowPrivateNetwork) {
@@ -79,12 +82,12 @@ final readonly class ClientHttp
         }
         try {
             $response = $this->client instanceof NetworkGuardInterface
-                ? $this->client->sendBounded($request, $this->timeoutMs, $this->allowPrivateNetwork)
+                ? $this->client->sendBounded($request, $timeoutMs, $this->allowPrivateNetwork)
                 : $this->client->sendRequest($request);
         } catch (\Psr\Http\Client\ClientExceptionInterface) {
             throw new \RuntimeException('OAuth HTTP request failed');
         }
-        $this->checkTime($start);
+        $this->checkTime($start, $timeoutMs);
         if ($limit === null || ($successOnly && ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300))) {
             return $response;
         }
@@ -92,7 +95,7 @@ final readonly class ClientHttp
         $body = '';
         while (true) {
             $chunk = $stream->read(8192);
-            $this->checkTime($start);
+            $this->checkTime($start, $timeoutMs);
             if ($chunk === '' && $stream->eof()) {
                 break;
             }
@@ -107,9 +110,9 @@ final readonly class ClientHttp
         return $response->withBody($this->streams->createStream($body));
     }
 
-    private function checkTime(int $start): void
+    private function checkTime(int $start, int $timeoutMs): void
     {
-        if (($this->ticks)() - $start >= $this->timeoutMs * 1000000) {
+        if (($this->ticks)() - $start >= $timeoutMs * 1000000) {
             throw new \RuntimeException('OAuth HTTP deadline exceeded');
         }
     }
@@ -136,9 +139,9 @@ final readonly class ClientHttp
         throw $last ?? new \LogicException('Missing discovery candidates');
     }
     /** @internal Fetch bounded discovery metadata or signing keys. */
-    public function json(#[\SensitiveParameter] RequestInterface $request): \stdClass
+    public function json(#[\SensitiveParameter] RequestInterface $request, ?int $deadlineMs = null): \stdClass
     {
-        return self::decode($this->send($request->withHeader('Accept', 'application/json'), self::MAX_KEY_SET_BYTES));
+        return self::decode($this->send($request->withHeader('Accept', 'application/json'), self::MAX_KEY_SET_BYTES, deadlineMs: $deadlineMs));
     }
 
     /** @internal Decode a buffered protocol response. */

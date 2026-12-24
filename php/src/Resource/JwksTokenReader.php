@@ -18,6 +18,9 @@ use Udibo\OAuth2\Store\TokenReaderInterface;
  */
 final class JwksTokenReader implements TokenReaderInterface
 {
+    /** @internal Default deadline of one key set fetch. */
+    public const FETCH_TIMEOUT_MS = 5000;
+
     /** @var list<\stdClass> */
     private array $keys = [];
     private ?int $attempt = null;
@@ -26,7 +29,9 @@ final class JwksTokenReader implements TokenReaderInterface
     private readonly array $algorithms;
 
     /**
-     * Supply a transport with a five-second deadline. A failed refresh never extends key lifetime.
+     * A key set fetch is refused after $fetchTimeoutMs, or the ClientHttp deadline if that is shorter.
+     * A PSR-18 transport cannot be interrupted, so give it a timeout no longer than this.
+     * A failed refresh never extends key lifetime.
      * @param TokenProjection<TClient,TUser> $projection Application claim mappers.
      * @param list<string>|null $algorithms Optional subset of supported signing algorithms.
      */
@@ -42,13 +47,14 @@ final class JwksTokenReader implements TokenReaderInterface
         private readonly int $cacheAgeSeconds = 600,
         private readonly int $maxStaleSeconds = 86400,
         private readonly int $minFetchIntervalSeconds = 30,
+        private readonly int $fetchTimeoutMs = self::FETCH_TIMEOUT_MS,
     ) {
         ClientHttp::endpoint($jwksUri);
         $supported = ['RS256','RS384','RS512','PS256','PS384','PS512','ES256','ES384','ES512'];
         if (PHP_VERSION_ID >= 80400 && OPENSSL_VERSION_NUMBER >= 0x30500000) {
             array_push($supported, 'ML-DSA-44', 'ML-DSA-65', 'ML-DSA-87');
         }
-        if ($maxStaleSeconds < $minFetchIntervalSeconds || $issuer === '' || $audience === '' || $algorithms === [] || min($clockSkewSeconds, $cacheAgeSeconds, $maxStaleSeconds, $minFetchIntervalSeconds) < 0) {
+        if ($maxStaleSeconds < $minFetchIntervalSeconds || $issuer === '' || $audience === '' || $algorithms === [] || $fetchTimeoutMs <= 0 || min($clockSkewSeconds, $cacheAgeSeconds, $maxStaleSeconds, $minFetchIntervalSeconds) < 0) {
             throw new \InvalidArgumentException('Invalid issuer, audience, algorithms or key cache policy');
         }
         $allowed = [];
@@ -113,7 +119,7 @@ final class JwksTokenReader implements TokenReaderInterface
         if ($this->attempt === null || $now - $this->attempt >= $this->minFetchIntervalSeconds) {
             $this->attempt = $now;
             try {
-                $doc = $this->http->json($this->http->request('GET', $this->jwksUri));
+                $doc = $this->http->json($this->http->request('GET', $this->jwksUri), $this->fetchTimeoutMs);
                 if (!is_array($doc->keys ?? null) || count($doc->keys) > 128) {
                     throw new \UnexpectedValueException('Invalid public key set');
                 }

@@ -10,8 +10,10 @@ import pytest
 from tests._shared import spec
 from udibo import oauth2
 from udibo.oauth2 import defaults, endpoints, errors
+from udibo.oauth2.client._http import REQUEST_TIMEOUT
 from udibo.oauth2.clock import is_jwt_expired, is_past
 from udibo.oauth2.presence import ABSENT
+from udibo.oauth2.server.jwks_token_reader import DEFAULT_JWKS_FETCH_TIMEOUT
 
 ERRORS = spec("errors.yaml")
 DEFAULTS = spec("defaults.yaml")
@@ -66,12 +68,14 @@ def test_defaults_match_the_spec() -> None:
         "resource_server_clock_skew": defaults.DEFAULT_RESOURCE_SERVER_CLOCK_SKEW,
         "jwks_token_reader_clock_skew": defaults.DEFAULT_JWKS_TOKEN_READER_CLOCK_SKEW,
         "id_token_clock_tolerance": defaults.DEFAULT_ID_TOKEN_CLOCK_TOLERANCE,
+        "request_timeout": timedelta(seconds=REQUEST_TIMEOUT),
+        "jwks_fetch_timeout": DEFAULT_JWKS_FETCH_TIMEOUT,
         "realm": defaults.DEFAULT_REALM,
         "discovery_cache_control": defaults.DEFAULT_DISCOVERY_CACHE_CONTROL,
         "jwks_cache_control": defaults.DEFAULT_JWKS_CACHE_CONTROL,
     }
     assert {entry["name"] for entry in DEFAULTS["defaults"]} == set(names)
-    assert len(names) == len(defaults.__all__)
+    assert len(names) == len(defaults.__all__) + 2  # the two timeouts live by their users
     for entry in DEFAULTS["defaults"]:
         ours = names[entry["name"]]
         if entry["unit"] == "seconds":

@@ -25,8 +25,10 @@ type JWKSOptions struct {
 	Lookup                    ModelLookup
 	Project                   ClaimProjection
 	Clock                     Clock
-	HTTPClient                *http.Client
-	AllowLoopbackHTTP         bool
+	// HTTPClient's Timeout bounds each fetch; a nil client or a zero
+	// Timeout means five seconds.
+	HTTPClient        *http.Client
+	AllowLoopbackHTTP bool
 	// Algorithms defaults to ES256 and RS256. Only asymmetric algorithms are supported.
 	Algorithms []string
 	// Types lists accepted access-token media types. A nil list selects at+jwt.
@@ -64,6 +66,8 @@ const unknownKeyRefetchInterval = 30 * time.Second
 // refetch may keep verifying, so a key the issuer has withdrawn stops being
 // trusted even while its key endpoint is unreachable.
 const jwksMaxStale = 24 * time.Hour
+
+const defaultJWKSFetchTimeout = 5 * time.Second
 
 // NewJWKSTokenReader checks o and returns a reader.
 func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
@@ -118,7 +122,11 @@ func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 		}
 		o.Types = append(o.Types, name, "application/"+name)
 	}
-	return &JWKSTokenReader{options: o, skew: skew, http: &DirectClient{http: protocolHTTPClient(o.HTTPClient)}, keys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
+	client := protocolHTTPClient(o.HTTPClient)
+	if o.HTTPClient == nil || o.HTTPClient.Timeout <= 0 {
+		client.Timeout = defaultJWKSFetchTimeout
+	}
+	return &JWKSTokenReader{options: o, skew: skew, http: &DirectClient{http: client}, keys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
 }
 
 func (r *JWKSTokenReader) load(ctx context.Context) (json.RawMessage, error) {

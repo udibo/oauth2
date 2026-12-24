@@ -294,7 +294,7 @@ public sealed class JwksTokenReaderOptions
     /// <summary>Leeway for expiry and not-before times.</summary>
     public TimeSpan ClockSkew { get; init; } = TimeSpan.FromSeconds(ProtocolDefaults.JwksTokenReaderClockSkew);
     /// <summary>Deadline for each discovery or key request.</summary>
-    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(5);
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(ProtocolDefaults.JwksFetchTimeout);
     /// <summary>Age after which a read starts a background refresh.</summary>
     public TimeSpan CacheMaxAge { get; init; } = TimeSpan.FromMinutes(10);
     /// <summary>Hard limit on serving a previously retrieved key set.</summary>

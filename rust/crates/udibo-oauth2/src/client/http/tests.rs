@@ -114,3 +114,14 @@ fn reads_at_most_the_spec_max_response_bytes() {
         .unwrap();
     assert_eq!(MAX_RESPONSE_BYTES.to_string(), value);
 }
+
+#[test]
+fn request_timeout_matches_the_spec() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../spec/defaults.yaml");
+    let spec = std::fs::read_to_string(path).unwrap();
+    let entry = format!(
+        "  - name: request_timeout\n    value: {}\n    unit: seconds\n",
+        REQUEST_TIMEOUT.as_secs()
+    );
+    assert!(spec.contains(&entry));
+}

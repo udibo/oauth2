@@ -18,5 +18,11 @@ class AuthorizationServerDefaultsTest {
     assertEquals(
         ((Number) values.get("max_request_body_bytes")).intValue(),
         AuthorizationServer.DEFAULT_MAX_BODY_BYTES);
+    assertEquals(
+        ((Number) values.get("request_timeout")).longValue(),
+        DirectClient.DEFAULT_REQUEST_TIMEOUT.toSeconds());
+    assertEquals(
+        ((Number) values.get("jwks_fetch_timeout")).longValue(),
+        JwksTokenReader.DEFAULT_FETCH_TIMEOUT.toSeconds());
   }
 }

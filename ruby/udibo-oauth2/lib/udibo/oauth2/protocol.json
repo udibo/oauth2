@@ -30,6 +30,8 @@
     "max_access_token_bytes": 7900,
     "resource_server_clock_skew": 0,
     "jwks_token_reader_clock_skew": 30,
+    "request_timeout": 10,
+    "jwks_fetch_timeout": 5,
     "id_token_clock_tolerance": 120,
     "realm": "Service",
     "discovery_cache_control": "no-store",
