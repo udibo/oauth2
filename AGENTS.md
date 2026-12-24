@@ -34,10 +34,6 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
   release that fixes a high or critical advisory, since users will want to
   upgrade urgently; each bypass needs the owner's approval and exempts that
   exact version.
-  - **Temporary, while the owner is preparing the launch** (since 2026-12-23): a
-    trusted release may also bypass the wait to unblock our work, whatever its
-    severity, still with the owner's approval. Remove this bullet when the owner
-    ends it.
 - Ask the owner through your tool's question prompt, with options and the
   recommended one first, never only in prose, where a question is easy to miss.
 - When a PR needs the owner's sign-off, do not ask for a review of the whole
