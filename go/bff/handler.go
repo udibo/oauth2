@@ -398,11 +398,11 @@ func (h *Handler) pendingCookieAge() int {
 }
 
 func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
-	pending := h.readBrowserCookie(r, pendingCookie)
+	state := parseLoginState(h.readBrowserCookie(r, pendingCookie))
 	if h.cookieRequests != nil {
-		pending = sealedBrowserBinding
-	} else if pending == "" {
-		pending = cookieID()
+		state = loginState{binding: sealedBrowserBinding}
+	} else if state.binding == "" {
+		state = loginState{binding: cookieID()}
 	}
 	old := h.readBrowserCookie(r, sessionCookie)
 	store := &loginRequests{AuthRequestStorage: h.opts.AuthRequests, returnTo: limitedReturnPath(r.URL.Query().Get("return_to"), h.opts.DefaultReturnTo, h.opts.MaxReturnToLength)}
@@ -415,7 +415,7 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 		}
 		old = ""
 	}
-	binding := browserBinding(pending, old)
+	binding := browserBinding(state.binding, old)
 	options := oauth2.StoredAuthorizationOptions{Scope: h.opts.Scope}
 	if h.opts.LoginOptions != nil {
 		supplied, err := h.opts.LoginOptions(r.Context(), r)
@@ -435,15 +435,30 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) error {
 		failure, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "server_error", Cause: err})
 		return failure.Write(w, oauth2.ProblemDetailsFormat)
 	}
+	var pending string
 	if h.cookieRequests != nil {
 		pending, err = h.cookieRequests.sealed(h.cookieName(pendingCookie))
 		if err != nil {
 			return err
 		}
+	} else {
+		authorize, err := url.Parse(target)
+		if err != nil {
+			return err
+		}
+		state.add(authorize.Query().Get("state"))
+		pending = state.String()
 	}
 	h.putCookie(w, pendingCookie, pending, h.pendingCookieAge())
 	http.Redirect(w, r, target, http.StatusFound)
 	return nil
+}
+
+// A Strict session cookie stays off a cross-site callback, so a later pending
+// sign-in can only end this session if the Lax pending cookie names it.
+func (h *Handler) recordsSessionForPendingSignIns(cookie string) bool {
+	return h.opts.SharedSessions == nil && h.opts.SessionCookieSameSite == http.SameSiteStrictMode &&
+		!h.opts.Cookie.Ephemeral && textlen.UTF16(cookie) <= maxRecordedSessionIDLength
 }
 
 func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
@@ -451,8 +466,9 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 	if pending == "" {
 		return errRequest
 	}
+	state := parseLoginState(pending)
 	if h.cookieRequests != nil {
-		pending = sealedBrowserBinding
+		state = loginState{binding: sealedBrowserBinding}
 	}
 	old := h.readBrowserCookie(r, sessionCookie)
 	redirect := h.opts.Origin + h.opts.Paths.Callback
@@ -464,7 +480,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 			store.presentedSession = h.previousCookieKey(old)
 		}
 	}
-	token, err := h.opts.Client.CallbackStored(r.Context(), store, browserBinding(pending, boundSession), redirect, redirect+"?"+r.URL.RawQuery)
+	token, err := h.opts.Client.CallbackStored(r.Context(), store, browserBinding(state.binding, boundSession), redirect, redirect+"?"+r.URL.RawQuery)
 	if err != nil {
 		if errors.Is(err, oauth2.ErrAuthenticationAge) {
 			return &callbackRefusal{code: "login_required", cause: err}
@@ -552,13 +568,27 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	if h.cookieRequests != nil && len(h.cookieRequests.rows) > 0 {
+	if !attach && state.session != "" && state.session != old && state.session != cookie {
+		if err = h.opts.Sessions.Destroy(r.Context(), state.session); err != nil {
+			_ = h.opts.Sessions.Destroy(context.WithoutCancel(r.Context()), cookie)
+			return err
+		}
+	}
+	state.remove(r.URL.Query().Get("state"))
+	switch {
+	case h.cookieRequests != nil && len(h.cookieRequests.rows) > 0:
 		remaining, err := h.cookieRequests.sealed(h.cookieName(pendingCookie))
 		if err != nil {
 			return err
 		}
 		h.putCookie(w, pendingCookie, remaining, h.pendingCookieAge())
-	} else {
+	case h.cookieRequests == nil && len(state.pending) > 0:
+		state.session = ""
+		if h.recordsSessionForPendingSignIns(cookie) {
+			state.session = cookie
+		}
+		h.putCookie(w, pendingCookie, state.String(), h.pendingCookieAge())
+	default:
 		h.putCookie(w, pendingCookie, "", -1)
 	}
 	if !attach || cookie != old {

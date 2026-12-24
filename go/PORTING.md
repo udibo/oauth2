@@ -521,7 +521,11 @@ Both middleware paths share the proxy's refresh lease and support DPoP.
 The browser receives an opaque Secure, HttpOnly cookie with SameSite=Lax by
 default. Applications may set `SessionCookieSameSite`. The pending cookie
 uses Lax to survive the return from the issuer. For Strict sessions the
-server records the previous session at login so the callback can replace it. The
+server records the previous session at login so the callback can replace it. With
+server-side pending requests, the pending cookie also lists the digests of up to
+three pending states and stays until they complete; between parallel Strict
+sign-ins it names the session the last callback opened, which the next one ends.
+The
 callback is bound to the browser's pending cookie, PKCE state and original
 session. By default the handler keeps up to 10,000 live requests in memory.
 Replicas can share `bff.Options.AuthRequests` and `Sessions`. The request

@@ -1,7 +1,1 @@
-[
-  {
-    "id": "bff.callback.parallel-strict-sign-ins-leave-one-session",
-    "reason": "Go clears the login-state cookie after the first callback when pending requests are kept on the server, so a second sign-in pending in the same browser answers 400 and only the first one completes.",
-    "issue": "https://github.com/udibo/oauth2/issues/1603"
-  }
-]
+[]
