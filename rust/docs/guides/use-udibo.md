@@ -10,10 +10,10 @@ issuer and the expected audience. Plan how to map accounts and end old
 sessions. Your app may need code changes if the claims or token format
 differ.
 
-You need a Udibo account to register your application; see
-[udibo.com](https://www.udibo.com/) for how to get one. To develop without
-one, use [the local identity provider](run-a-local-identity-provider.md) or
-the [`app-with-external-auth` example](../../examples/app-with-external-auth/).
+You need a Udibo account to register your application; [create one
+free](https://www.udibo.com/create-account). To develop without one, use
+[the local identity provider](run-a-local-identity-provider.md) or the
+[`app-with-external-auth` example](../../examples/app-with-external-auth/).
 
 ## What you need
 

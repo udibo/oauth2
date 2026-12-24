@@ -23,8 +23,8 @@ cargo run -p example-api-service
 cargo run -p example-app-with-external-auth
 ```
 
-The external-auth app signs users in at the own-auth app, as it would at any
-OpenID provider, and its BFF forwards calls to the API service with the
+The external-auth app on <http://localhost:8003/> signs users in at the
+own-auth app, as it would at any OpenID provider, and its BFF forwards calls to the API service with the
 user's access token. Each example's README says what to try next.
 
 ## Follow a sign-in

@@ -15,9 +15,9 @@ Udibo account, external database or email service.
   repository and runs a larger workspace example with its own login pages, an
   authorization server, a BFF, and a protected API.
 
-If you want Udibo to host sign-in, use
-[the managed-service guide](guides/use-udibo.md). It requires a Udibo account;
-see [udibo.com](https://www.udibo.com/) for how to get one.
+If you want Udibo to host sign-in, use [the managed-service
+guide](guides/use-udibo.md). It requires a Udibo account; [create one
+free](https://www.udibo.com/create-account).
 
 ## Start from npm, no account
 
@@ -33,7 +33,7 @@ see [host authorization for your app](guides/host-an-authorization-server.md).
 mkdir local-signin && cd local-signin
 npm init -y
 npm pkg set type=module
-npm install @udibo/oauth2@latest hono @hono/node-server
+npm install @udibo/oauth2@latest hono@4 @hono/node-server
 ```
 
 `@latest` installs the current release. If a later release changes an option
