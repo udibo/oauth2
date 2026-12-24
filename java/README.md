@@ -23,7 +23,7 @@ With Gradle:
 
 ```kotlin
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.3.2"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.4.0"))
   implementation("com.udibo:udibo-oauth2-servlet")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }
@@ -37,7 +37,7 @@ With Maven:
     <dependency>
       <groupId>com.udibo</groupId>
       <artifactId>udibo-oauth2-bom</artifactId>
-      <version>0.3.2</version>
+      <version>0.4.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>

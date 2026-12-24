@@ -7,6 +7,18 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.4.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.4.0) (2026-12-24)
+
+### Features
+
+- opt-in introspection cache in Go, Rust, Python and Java (#1614) (912047f7)
+- verify ML-DSA ID tokens in the Rust, Python, Java and Ruby clients (#1613) (977152bf)
+
+### Bug fixes
+
+- refresh the Public Suffix List in every language (#1611) (440cf67e)
+- refuse a request host that ends in a dot before application hooks (#1612) (619b96be)
+
 ## [0.3.2](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.3.2) (2026-12-24)
 
 ### Bug fixes
