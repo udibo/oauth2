@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.7.0...udibo-oauth2-v0.8.0) - 2026-12-24
+
+### Added
+
+- opt-in introspection cache in Go, Rust, Python and Java ([#1614](https://github.com/udibo/oauth2/pull/1614))
+- verify ML-DSA ID tokens in the Rust, Python, Java and Ruby clients ([#1613](https://github.com/udibo/oauth2/pull/1613))
+
+### Fixed
+
+- *(server)* refresh the Public Suffix List in every language ([#1611](https://github.com/udibo/oauth2/pull/1611))
+- refuse a request host that ends in a dot before application hooks ([#1612](https://github.com/udibo/oauth2/pull/1612))
+
+### Other
+
+- *(rust)* install the released 0.7 crates from the readmes ([#1573](https://github.com/udibo/oauth2/pull/1573))
+
 ## [0.6.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.5.0...udibo-oauth2-v0.6.0) - 2026-12-12
 
 ### Added
