@@ -55,7 +55,7 @@ def safe_return_to(
     >>> safe_return_to("//evil.com"), safe_return_to(None, "/home")
     ('/', '/home')
     """
-    if not value or not value.startswith("/"):
+    if not value or not value.startswith("/") or value.startswith(("//", "/\\")):
         return fallback
     if utf16_length(value) > max_length:
         return fallback
