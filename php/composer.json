@@ -10,7 +10,7 @@
     },
     "license": "MIT",
     "extra": {
-        "release-version": "0.2.2"
+        "release-version": "0.2.3"
     },
     "require": {
         "php": "^8.3",

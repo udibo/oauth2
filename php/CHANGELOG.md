@@ -1,5 +1,11 @@
 # Changes
 
+## [0.2.3](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.2.3) (2026-12-24)
+
+### Bug fixes
+
+- agree on request and key fetch timeouts (#826) (193e3f20)
+
 ## [0.2.2](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.2.2) (2026-12-24)
 
 ### Bug fixes
