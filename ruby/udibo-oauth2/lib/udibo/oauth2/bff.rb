@@ -21,7 +21,8 @@ module Udibo
       RECORDED_SESSION = ".s~"
       private_constant :CONFIG, :ROUTES, :Session, :ERRORS, :HOP, :MAX_RECORDED_SESSION_ID_LENGTH, :RECORDED_SESSION
 
-      # Use a fixed public origin for callback URLs, cookie keys and logout checks.
+      # Use a fixed public origin for callback URLs, cookie keys and logout checks. ID and logout
+      # tokens may use the algorithms in id_token_algorithms, as DirectClient takes them.
       # @example
       #   Udibo::OAuth2::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
       def initialize(origin:, issuer:, client_id:, client_secret: nil, scope: nil, api_upstream: nil, api_prefix: "/api",
@@ -34,6 +35,7 @@ module Udibo
                      csrf: CONFIG.fetch("csrf_enabled"), cookie_secret: nil, session_store: nil,
                      cookie_max_age: DEFAULT_SESSION_MAX_AGE_MS / 1000, max_pending: 3,
                      auth_request_storage: nil, backchannel_logout: nil, resolve_user: nil, on_callback_error: nil,
+                     id_token_algorithms: DirectClient::DEFAULT_ID_TOKEN_ALGORITHMS,
                      clock: Clock.new, transport: nil,
                      allow_insecure_endpoints: false)
         uri = URI.parse(origin)
@@ -116,7 +118,7 @@ module Udibo
                       clock: clock, allow_insecure_endpoints: allow_insecure_endpoints,
                       transport: transport || NetHttpTransport.new,
                       discovery_cache: MemoryDiscoveryCache.new(clock: clock),
-                      id_token_keys: IdTokenKeys.new(clock),
+                      id_token_keys: IdTokenKeys.new(clock), id_token_algorithms: id_token_algorithms,
                       redirect_uri: origin + @paths.fetch(:callback) }.freeze
         @verifier = new_client
       end

@@ -41,8 +41,10 @@ const MIN_RSA_BITS: usize = 2048;
 /// The ID token algorithms verified unless told otherwise.
 pub const DEFAULT_ID_TOKEN_ALGORITHMS: &[&str] = &["ES256", "RS256"];
 
-/// The ID token algorithms this crate can verify.
-pub const SUPPORTED_ID_TOKEN_ALGORITHMS: &[&str] = &["ES256", "RS256"];
+/// The ID token algorithms this crate can verify. The ML-DSA levels (FIPS
+/// 204) are off until [`IdTokenKeySet::with_algorithms`] names them.
+pub const SUPPORTED_ID_TOKEN_ALGORITHMS: &[&str] =
+    &["ES256", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"];
 
 type Jwks = Arc<Vec<Map<String, Value>>>;
 
@@ -156,6 +158,9 @@ fn algorithm(alg: &str) -> Option<(PublicKeyAlgorithm, &'static str, Option<&'st
     match alg {
         "ES256" => Some((PublicKeyAlgorithm::Es256, "EC", Some("P-256"))),
         "RS256" => Some((PublicKeyAlgorithm::Rs256, "RSA", None)),
+        "ML-DSA-44" => Some((PublicKeyAlgorithm::MlDsa44, "AKP", None)),
+        "ML-DSA-65" => Some((PublicKeyAlgorithm::MlDsa65, "AKP", None)),
+        "ML-DSA-87" => Some((PublicKeyAlgorithm::MlDsa87, "AKP", None)),
         _ => None,
     }
 }
@@ -261,6 +266,8 @@ impl IdTokenKeySet {
     }
 
     /// Accepts only `algorithms` (default [`DEFAULT_ID_TOKEN_ALGORITHMS`]).
+    /// Name an ML-DSA level here to accept post-quantum ID tokens; its `AKP`
+    /// key must carry the same `alg` as the token (RFC 9964).
     ///
     /// # Errors
     ///
@@ -573,7 +580,8 @@ impl IdTokenKeySet {
                         && (kty != "RSA"
                             || text("n").is_some_and(|n| rsa_modulus_bits(n) >= MIN_RSA_BITS))
                         && crv.is_none_or(|crv| text("crv") == Some(crv))
-                        && jwk.get("alg").is_none_or(|_| text("alg") == Some(alg_name))
+                        && (text("alg") == Some(alg_name)
+                            || (kty != "AKP" && !jwk.contains_key("alg")))
                         && jwk.get("use").is_none_or(|_| text("use") == Some("sig"))
                         && jwk.get("key_ops").is_none_or(|ops| {
                             ops.as_array().is_some_and(|ops| {

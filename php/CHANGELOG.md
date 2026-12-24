@@ -1,5 +1,12 @@
 # Changes
 
+## [0.2.2](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.2.2) (2026-12-24)
+
+### Bug fixes
+
+- refresh the Public Suffix List in every language (#1611) (440cf67e)
+- refuse a request host that ends in a dot before application hooks (#1612) (619b96be)
+
 ## [0.2.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.2.1) (2026-12-24)
 
 ### Bug fixes

@@ -297,11 +297,24 @@ Checked on 4 December 2026:
 
 - **This package.** `JwksTokenReader` and `CombinedTokenReader` verify ML-DSA
   JWTs on Node.js 24.7 or later in TypeScript, and with either crypto backend
-  in Rust. The TypeScript `DirectClient`, and the BFFs built on it, verify
-  ML-DSA ID tokens when `idTokenAlgorithms` names the level, on Node.js 24.7 or
-  later; so does the Go `DirectClient` (`IDTokenAlgorithms`) on Go 1.27 or
-  later. The Rust, Java, Python and Ruby clients verify ES256 and RS256 ID tokens
-  only.
+  in Rust. Every language's `DirectClient`, and the BFFs built on it, verify
+  ES256 and RS256 ID tokens by default, and ML-DSA ones once you name the
+  level. The published key must be an `AKP` JWK whose `alg` is the token's.
+
+  | Language   | Setting                                  | Needs                   |
+  | ---------- | ---------------------------------------- | ----------------------- |
+  | TypeScript | `idTokenAlgorithms`                      | Node.js 24.7            |
+  | Rust       | `IdTokenKeySet::with_algorithms`         | either crypto backend   |
+  | Go         | `IDTokenAlgorithms`                      | Go 1.27                 |
+  | Python     | `id_token_algorithms`                    | OpenSSL 3.5             |
+  | Java       | `DirectClient.Builder.idTokenAlgorithms` | JDK 24                  |
+  | C#         | `IdTokenAlgorithms`                      | `MLDsa.IsSupported`     |
+  | PHP        | `idTokenAlgorithms`                      | PHP 8.4 and OpenSSL 3.5 |
+  | Ruby       | `id_token_algorithms`                    | OpenSSL 3.5             |
+
+  Outside TypeScript, naming a level the runtime lacks fails when you build the
+  client. TypeScript refuses the ID token instead.
+
 - **[jose](https://github.com/panva/jose) for JavaScript.** Version 6.2.19
   verifies this package's ML-DSA tokens against its JWKS, and this package
   verifies tokens jose signs; this package's tests check both directions. It

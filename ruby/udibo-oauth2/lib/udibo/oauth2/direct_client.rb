@@ -6,15 +6,19 @@ module Udibo
   module OAuth2
     # One synchronous OAuth client session. Keep separate sessions for separate users.
     class DirectClient
+      # The ID token signature algorithms accepted unless id_token_algorithms names others.
+      DEFAULT_ID_TOKEN_ALGORITHMS = %w[ES256 RS256].freeze
+
       # Configure discovery or explicitly supply string-keyed endpoint URLs.
-      # HTTP and private destinations each require an explicit opt-in.
+      # HTTP and private destinations each require an explicit opt-in. Name ML-DSA-44, ML-DSA-65 or
+      # ML-DSA-87 in id_token_algorithms to accept post-quantum ID tokens; it needs OpenSSL 3.5.
       # @example
       #   Udibo::OAuth2::DirectClient.new(issuer: "https://issuer.example", client_id: "app",
       #                                  redirect_uri: "https://app.example/cb")
       def initialize(issuer:, client_id:, redirect_uri: nil, client_secret: nil, token_endpoint_auth_method: nil,
                      endpoints: nil, clock: Clock.new, transport: nil, discovery_cache: nil,
                      auth_request_storage: nil, token_storage: MemoryTokenStorage.new, refresh_token_storage: nil,
-                     timeout: DEFAULTS.fetch("request_timeout"),
+                     timeout: DEFAULTS.fetch("request_timeout"), id_token_algorithms: DEFAULT_ID_TOKEN_ALGORITHMS,
                      allow_private_network: false, allow_insecure_endpoints: false, dpop: false)
         raise ArgumentError, "invalid client id" unless client_id.is_a?(String) && !client_id.empty?
         if client_secret && (!client_secret.is_a?(Secret) || client_secret.expose.empty?)
@@ -24,6 +28,7 @@ module Udibo
         raise ArgumentError, "invalid deadline" unless timeout.is_a?(Numeric) && timeout.finite? && timeout.positive?
         raise ArgumentError, "invalid policy" unless [allow_insecure_endpoints, dpop].all? { |v| [true, false].include?(v) }
 
+        @id_token_algorithms = checked_id_token_algorithms(id_token_algorithms)
         @insecure = allow_insecure_endpoints
         origin = endpoint(issuer)
         raise ArgumentError, "invalid issuer" if origin.query
@@ -806,13 +811,23 @@ module Udibo
         result.freeze
       end
 
+      def checked_id_token_algorithms(names)
+        supported = DEFAULT_ID_TOKEN_ALGORITHMS + JwsKey::ML.keys
+        unless names.is_a?(Array) && names.any? && (names - supported).empty?
+          raise ArgumentError, "id_token_algorithms must name one or more of #{supported.join(', ')}"
+        end
+
+        names.each { |name| JwsKey.from_seed("\0" * 32, name) if JwsKey::ML.key?(name) }
+        names.map { |name| name.dup.freeze }.freeze
+      end
+
       def verify_id(token, nonce, max_age)
         raise TransportError, "invalid ID token" unless token.bytesize <= 16_384
 
         header = JSON.parse(Crypto.decode(token.partition(".").first), object_class: UniqueMembers,
                                                                        allow_duplicate_key: false)
         algorithm = header.fetch("alg")
-        raise TransportError, "invalid signing algorithm" unless %w[RS256 ES256].include?(algorithm)
+        raise TransportError, "invalid signing algorithm" unless @id_token_algorithms.include?(algorithm)
 
         keys = id_token_key_set(header["kid"])
 

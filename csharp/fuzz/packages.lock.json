@@ -38,7 +38,7 @@
       "udibo.oauth2.identity": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.2.1, )"
+          "Udibo.OAuth2": "[0.2.2, )"
         }
       },
       "BouncyCastle.Cryptography": {

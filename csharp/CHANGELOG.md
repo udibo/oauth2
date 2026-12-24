@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.2
+
+- fix(server): refresh the Public Suffix List in every language (#1611)
+- fix: refuse a request host that ends in a dot before application hooks (#1612)
+
 ## 0.2.1
 
 - chore(deps): clear the C# and Java advisories (#1610)
