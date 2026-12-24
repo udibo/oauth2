@@ -18,6 +18,8 @@ internal static class ProtocolDefaults
     internal static int MaxAccessTokenBytes => 7900;
     internal static int ResourceServerClockSkew => 0;
     internal static int JwksTokenReaderClockSkew => 30;
+    internal static int RequestTimeout => 10;
+    internal static int JwksFetchTimeout => 5;
     internal static int IdTokenClockTolerance => 120;
     internal static string Realm => "Service";
     internal static string DiscoveryCacheControl => "no-store";

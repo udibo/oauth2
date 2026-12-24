@@ -51,6 +51,7 @@ import {
   signJwt,
   StaticSigningKeyProvider,
 } from "./server/signing-keys.ts";
+import { JWKS_FETCH_TIMEOUT_MS, REQUEST_TIMEOUT_MS } from "./client/_http.ts";
 import { ID_TOKEN_EXPIRY_LEEWAY_SECONDS } from "./identity/external/_shared.ts";
 import { ID_TOKEN_CLOCK_TOLERANCE_SECONDS } from "./client/_id-token.ts";
 import { TestPasskeyAuthenticator } from "./testing/passkey-authenticator.ts";
@@ -636,6 +637,8 @@ describe("TypeScript matches spec/defaults.yaml", () => {
       "max_access_token_bytes",
       "resource_server_clock_skew",
       "jwks_token_reader_clock_skew",
+      "request_timeout",
+      "jwks_fetch_timeout",
       "id_token_clock_tolerance",
       "realm",
       "discovery_cache_control",
@@ -678,6 +681,16 @@ describe("TypeScript matches spec/defaults.yaml", () => {
       refresh_token_lifetime: specDefault("refresh_token_lifetime"),
       device_code_lifetime: specDefault("device_code_lifetime"),
       device_code_interval: specDefault("device_code_interval"),
+    });
+  });
+
+  it("uses the request and JWKS fetch timeouts", () => {
+    expect({
+      request_timeout: REQUEST_TIMEOUT_MS / 1000,
+      jwks_fetch_timeout: JWKS_FETCH_TIMEOUT_MS / 1000,
+    }).toEqual({
+      request_timeout: specDefault("request_timeout"),
+      jwks_fetch_timeout: specDefault("jwks_fetch_timeout"),
     });
   });
 

@@ -14,7 +14,7 @@ module Udibo
       def initialize(issuer:, client_id:, redirect_uri: nil, client_secret: nil, token_endpoint_auth_method: nil,
                      endpoints: nil, clock: Clock.new, transport: nil, discovery_cache: nil,
                      auth_request_storage: nil, token_storage: MemoryTokenStorage.new, refresh_token_storage: nil,
-                     timeout: 10,
+                     timeout: DEFAULTS.fetch("request_timeout"),
                      allow_private_network: false, allow_insecure_endpoints: false, dpop: false)
         raise ArgumentError, "invalid client id" unless client_id.is_a?(String) && !client_id.empty?
         if client_secret && (!client_secret.is_a?(Secret) || client_secret.expose.empty?)

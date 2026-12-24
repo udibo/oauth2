@@ -64,10 +64,36 @@ final class ResourceAdapterTest extends TestCase
         }
     }
 
+    public function testKeySetFetchGivesUpAfterFiveSeconds(): void
+    {
+        foreach ([4_999 => true, 5_000 => false] as $elapsedMs => $accepted) {
+            $ticks = 0;
+            $keys = json_encode(['keys' => []]);
+            $transport = $this->createStub(ClientInterface::class);
+            $transport->method('sendRequest')->willReturnCallback(static function () use (&$ticks, $elapsedMs, $keys) {
+                $ticks += $elapsedMs * 1_000_000;
+                return new Response(200, [], $keys);
+            });
+            $http = new ClientHttp($transport, $this->factory, $this->factory, monotonicNanoseconds: static function () use (&$ticks): int {
+                return $ticks;
+            });
+            $reader = new JwksTokenReader($http, $this->clock, $this->suite->issuer, $this->suite->audience, 'https://as.test/keys', TokenProjection::standard());
+            $token = rtrim(strtr(base64_encode('{"alg":"RS256","typ":"at+jwt"}'), '+/', '-_'), '=') . '.e30.c2ln';
+            try {
+                self::assertNull($reader->getToken($token));
+                self::assertTrue($accepted);
+            } catch (OAuth2Error $error) {
+                self::assertFalse($accepted);
+                self::assertSame('temporarily_unavailable', $error->error->value);
+            }
+        }
+    }
+
     public function testInvalidAdapterConfiguration(): void
     {
         $this->refused(fn() => $this->jwks(['none']));
         $this->refused(fn() => $this->jwks(stale: 1));
+        $this->refused(fn() => new JwksTokenReader($this->http, $this->clock, $this->suite->issuer, $this->suite->audience, 'https://as.test/keys', TokenProjection::standard(), fetchTimeoutMs: 0));
         $this->refused(fn() => $this->introspection(''));
         $this->refused(fn() => $this->server($this->jwks(), $this->verifier));
         $this->refused(fn() => $this->server(fn() => null, origin: 'https://rp.test'));

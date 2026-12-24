@@ -5,7 +5,8 @@ module Udibo
     # Helpers for the two remote token formats. Parse network data once,
     # then give the same immutable document to the application callbacks.
     class RemoteTokenReader
-      def initialize(get_client:, max_response_bytes:, get_user: nil, transport: NetHttpTransport.new, timeout: 5)
+      def initialize(get_client:, max_response_bytes:, get_user: nil, transport: NetHttpTransport.new,
+                     timeout: DEFAULTS.fetch("jwks_fetch_timeout"))
         unless timeout.is_a?(Numeric) && timeout.finite? && timeout.positive? &&
                max_response_bytes.is_a?(Integer) && max_response_bytes.positive?
           raise ArgumentError, "invalid token reader limits"

@@ -46,6 +46,9 @@ export const MAX_RESPONSE_BYTES: number = 64 * 1024;
 /** Wall-clock budget for one call, covering the connect and the body read. */
 export const REQUEST_TIMEOUT_MS = 10_000;
 
+/** Default budget for one JWKS or discovery fetch by a token reader. */
+export const JWKS_FETCH_TIMEOUT_MS = 5_000;
+
 const ERROR_CLASS_BY_CODE: Record<string, OAuth2ErrorClassType> = {
   access_denied: AccessDeniedError,
   account_selection_required: AccountSelectionRequiredError,

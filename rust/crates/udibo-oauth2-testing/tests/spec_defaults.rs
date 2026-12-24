@@ -23,7 +23,7 @@ use udibo_oauth2::authorization::signing_keys::{
 use udibo_oauth2::authorization::{AuthorizationServer, DEFAULT_MAX_BODY_BYTES};
 use udibo_oauth2::models::{Client, SigningAlgorithm, User};
 use udibo_oauth2::resource::{
-    DEFAULT_CLOCK_SKEW, DEFAULT_JWT_CLOCK_SKEW, DEFAULT_MAX_INTROSPECTION_RESPONSE_BYTES,
+    DEFAULT_CLOCK_SKEW, DEFAULT_JWKS_TIMEOUT, DEFAULT_JWT_CLOCK_SKEW, DEFAULT_MAX_INTROSPECTION_RESPONSE_BYTES,
     DEFAULT_MAX_KEY_SET_BYTES, DEFAULT_MAX_TOKEN_BODY_BYTES, DEFAULT_REALM,
 };
 use udibo_oauth2::services::{
@@ -152,6 +152,7 @@ fn rust_defaults() -> BTreeMap<String, String> {
             "jwks_token_reader_clock_skew",
             seconds(DEFAULT_JWT_CLOCK_SKEW),
         ),
+        ("jwks_fetch_timeout", seconds(DEFAULT_JWKS_TIMEOUT)),
         ("realm", DEFAULT_REALM.to_owned()),
         ("discovery_cache_control", metadata),
         ("jwks_cache_control", jwks),
@@ -195,9 +196,11 @@ fn every_default_matches_the_spec() {
     let mut spec = spec_defaults();
     assert_eq!(
         spec.len(),
-        19,
+        21,
         "a default was added to or removed from the spec"
     );
+    // Crate-private: `client/http/tests.rs` checks it.
+    spec.remove("request_timeout");
     if cfg!(not(feature = "identity")) {
         spec.remove("pbkdf2_iterations");
         spec.remove("pbkdf2_legacy_iterations");

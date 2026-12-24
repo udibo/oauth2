@@ -25,6 +25,7 @@ import {
   assertMaxBodyBytes,
   DEFAULT_MAX_KEY_SET_BYTES,
 } from "../utils/_body.ts";
+import { JWKS_FETCH_TIMEOUT_MS } from "../client/_http.ts";
 import { toArrayBuffer } from "../utils/_buffer.ts";
 import { base64urlDecode } from "../utils/crypto.ts";
 import {
@@ -566,7 +567,7 @@ export class JwksTokenReader<
         "`maxStaleMs` must be zero or more and at least `minFetchIntervalMs`",
       );
     }
-    this.#fetchTimeoutMs = options.fetchTimeoutMs ?? 5_000;
+    this.#fetchTimeoutMs = options.fetchTimeoutMs ?? JWKS_FETCH_TIMEOUT_MS;
     this.#maxResponseBytes =
       options.maxResponseBytes ?? DEFAULT_MAX_KEY_SET_BYTES;
     assertMaxBodyBytes(this.#maxResponseBytes, "maxResponseBytes");

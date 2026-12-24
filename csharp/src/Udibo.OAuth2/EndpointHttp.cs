@@ -69,7 +69,7 @@ internal sealed class EndpointHttp
     {
         this.http = http ?? throw new ArgumentNullException(nameof(http));
         this.clock = clock;
-        this.timeout = timeout ?? TimeSpan.FromSeconds(10);
+        this.timeout = timeout ?? TimeSpan.FromSeconds(ProtocolDefaults.RequestTimeout);
         if (this.timeout <= TimeSpan.Zero || this.timeout.TotalMilliseconds > uint.MaxValue - 1) throw new ArgumentOutOfRangeException(nameof(timeout));
     }
 

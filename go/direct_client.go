@@ -217,8 +217,10 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	return &DirectClient{options: o, http: client, cache: cache, discoveryMemo: memo, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1), idKeysFailed: new(atomic.Int64)}, nil
 }
 
+const defaultRequestTimeout = 10 * time.Second
+
 func protocolHTTPClient(source *http.Client) *http.Client {
-	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Timeout: defaultRequestTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if source != nil {
 		client.Transport = source.Transport
 		if source.Timeout > 0 {

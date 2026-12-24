@@ -345,6 +345,12 @@ func TestSpecDefaults(t *testing.T) {
 	got["resource_server_clock_skew"] = seconds(resourceSkew(t))
 	got["jwks_token_reader_clock_skew"] = seconds(jwksSkew(t))
 	got["id_token_clock_tolerance"] = seconds(oauth2.DefaultIDTokenClockTolerance)
+	got["request_timeout"] = seconds(oauth2.SpecRequestTimeout)
+	defaultReader, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{Issuer: specIssuer, Audience: "api", Clock: specClock, Lookup: oauth2.ModelLookup{Client: func(_ context.Context, id string) (oauth2.Client, error) { return registeredClient(id), nil }}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got["jwks_fetch_timeout"] = seconds(oauth2.SpecJWKSFetchTimeout(defaultReader))
 	got["realm"] = resourceRealm(t)
 	_, header := metadata(t, s, "/.well-known/oauth-authorization-server")
 	got["discovery_cache_control"] = header.Get("Cache-Control")

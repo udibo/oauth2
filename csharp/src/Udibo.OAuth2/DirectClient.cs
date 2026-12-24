@@ -65,7 +65,7 @@ public sealed class DirectClientOptions
     /// are for isolated tests only. The caller disposes it after all sign-ins finish.</summary>
     public RandomNumberGenerator? LoginRandom { get; init; }
     /// <summary>Deadline per HTTP exchange. Defaults to ten seconds.</summary>
-    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
+    public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(ProtocolDefaults.RequestTimeout);
     /// <summary>Allow HTTP beyond local development hosts. Use only for controlled tests.</summary>
     public bool AllowInsecureEndpoints { get; init; }
 }
