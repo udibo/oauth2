@@ -4,11 +4,11 @@ Udibo handles sign-in and issues tokens for your application. Your backend
 completes the OAuth2 callback, maintains an application session, and protects
 application data.
 
-You need a Udibo account to register your application; [create one
-free](https://www.udibo.com/create-account). To develop without an account,
-use the [local identity provider](run-a-local-identity-provider.md) or the
-[external-auth
-example](../../examples/hono/app-with-external-auth/README.md).
+You need a Udibo account to register your application; see
+[udibo.com](https://www.udibo.com/) for how to get one. To develop without an
+account, use the [local identity provider](run-a-local-identity-provider.md) or
+the
+[external-auth example](../../examples/hono/app-with-external-auth/README.md).
 
 ## What you need
 

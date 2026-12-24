@@ -6,9 +6,7 @@ issuers, check the new client registration and the API's expected token
 format. Plan separately for account mapping and [active sessions](adopt-with-your-current-provider.md#before-you-change-code).
 Changing the client settings alone does not move users or sessions.
 
-You need a Udibo account to register your application. [Create one
-free](https://www.udibo.com/create-account). To develop without one, use
-[the local identity provider](run-a-local-identity-provider.md).
+You need a Udibo account to register your application. See [udibo.com](https://www.udibo.com/) for how to get one. To develop without one, use [the local identity provider](run-a-local-identity-provider.md).
 
 ## What you need
 

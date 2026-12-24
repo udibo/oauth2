@@ -42,7 +42,7 @@ has its own guides.
 
 Udibo's managed identity service hosts sign-in for you, so your application
 only handles the callback, its session and its API. It requires a Udibo
-account; [create one free](https://www.udibo.com/create-account). Everything
+account; see [udibo.com](https://www.udibo.com/) for how to get one. Everything
 else here runs in your own application without an account.
 
 ## Issue a token for a worker

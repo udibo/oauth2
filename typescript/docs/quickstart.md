@@ -15,9 +15,9 @@ Udibo account, external database or email service.
   repository and runs a larger workspace example with its own login pages, an
   authorization server, a BFF, and a protected API.
 
-If you want Udibo to host sign-in, use [the managed-service
-guide](guides/use-udibo.md). It requires a Udibo account; [create one
-free](https://www.udibo.com/create-account).
+If you want Udibo to host sign-in, use
+[the managed-service guide](guides/use-udibo.md). It requires a Udibo account;
+see [udibo.com](https://www.udibo.com/) for how to get one.
 
 ## Start from npm, no account
 
