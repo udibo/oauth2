@@ -11,9 +11,9 @@ from tests._shared import spec
 from udibo import oauth2
 from udibo.oauth2 import defaults, endpoints, errors
 from udibo.oauth2.client._http import REQUEST_TIMEOUT
-from udibo.oauth2.server.jwks_token_reader import DEFAULT_JWKS_FETCH_TIMEOUT
 from udibo.oauth2.clock import is_jwt_expired, is_past
 from udibo.oauth2.presence import ABSENT
+from udibo.oauth2.server.jwks_token_reader import DEFAULT_JWKS_FETCH_TIMEOUT
 
 ERRORS = spec("errors.yaml")
 DEFAULTS = spec("defaults.yaml")
