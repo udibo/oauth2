@@ -6,7 +6,7 @@ The testing gem supplies an in-memory store for two opaque access tokens.
 You can run the example without a server or account.
 
 With Ruby 3.4 or later and Bundler, start in an empty directory. Run
-`bundle init` and `bundle add udibo-oauth2-testing --version "~> 0.2.0"`.
+`bundle init` and `bundle add udibo-oauth2-testing`.
 The testing gem installs the matching core gem. Save the code as
 `notes.rb` and run `bundle exec ruby notes.rb`.
 

@@ -15,8 +15,8 @@ Udibo hosts the sign-in flow and issues tokens. Your app handles its callback,
 keeps its own session, and validates access to its API. You do not need to
 implement password storage, MFA enrollment, or an authorization server.
 
-You need a Udibo account; see [udibo.com](https://www.udibo.com/) for how to get
-one. If you already have an account, start with
+You need a Udibo account, which you can
+[create here](https://www.udibo.com/create-account). If you already have an account, start with
 [the integration guide](guides/use-udibo.md).
 
 To verify the client without an account,

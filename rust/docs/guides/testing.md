@@ -7,9 +7,9 @@ a dev-dependency:
 
 ```toml
 [dev-dependencies]
-udibo-oauth2-testing = { version = "0.7", features = ["bff", "tenant"] }
-udibo-oauth2 = { version = "0.7", features = ["authorization", "bff", "resource"] }
-udibo-oauth2-axum = { version = "0.7", features = ["resource"] }
+udibo-oauth2-testing = { version = "0.8", features = ["bff", "tenant"] }
+udibo-oauth2 = { version = "0.8", features = ["authorization", "bff", "resource"] }
+udibo-oauth2-axum = { version = "0.8", features = ["resource"] }
 axum = "0.8"
 http = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
@@ -127,9 +127,9 @@ Run `cargo new mcp-check`. Replace the dependencies section in
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.7", features = ["resource"] }
-udibo-oauth2-axum = { version = "0.7", features = ["resource"] }
-udibo-oauth2-testing = { version = "0.7", features = ["tenant"] }
+udibo-oauth2 = { version = "0.8", features = ["resource"] }
+udibo-oauth2-axum = { version = "0.8", features = ["resource"] }
+udibo-oauth2-testing = { version = "0.8", features = ["tenant"] }
 axum = { version = "0.8", default-features = false, features = ["json", "original-uri"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt"] }

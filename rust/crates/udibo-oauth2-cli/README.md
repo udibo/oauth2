@@ -1,6 +1,6 @@
 # udibo-oauth2-cli
 
-Install with `cargo install udibo-oauth2-cli --version 0.7.0 --locked`.
+Install with `cargo install udibo-oauth2-cli --locked`.
 The `udibo-oauth2` command line: operator commands for OAuth 2.0 and OpenID Connect deployments built on [`udibo-oauth2`](https://crates.io/crates/udibo-oauth2).
 
 ```sh

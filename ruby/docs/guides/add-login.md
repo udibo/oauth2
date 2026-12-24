@@ -6,7 +6,7 @@ separate from profile data. The following single-account fixture demonstrates
 the methods exercised during a first sign-up and a later sign-in.
 
 With Ruby 3.4 or later and Bundler, run `bundle init` in an empty
-directory, then `bundle add udibo-oauth2-identity --version "~> 0.2.0"`.
+directory, then `bundle add udibo-oauth2-identity`.
 Save the first example as `login.rb` and run `bundle exec ruby login.rb`.
 It exits silently when the same account signs up and signs in.
 

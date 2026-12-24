@@ -25,8 +25,8 @@ extensions; `tsc` builds the npm package and the same files publish to JSR.
   Udibo or hosting authorization for their own app. Keep hosted-platform
   internals and business operations out of the package docs. Do not label
   Udibo's hosted service or its pricing as beta, preview, provisional or new;
-  point readers to https://www.udibo.com/ for getting an account, and do not
-  imply self-serve signup is available.
+  where a reader needs an account, link
+  https://www.udibo.com/create-account.
 - Public docs explain package usage. Do not add per-document changelogs or
   internal-business frontmatter; release history belongs in `CHANGELOG.md`.
 - Follow Conventional Commits and the PR template. Squash-merge your own PR

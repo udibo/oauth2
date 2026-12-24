@@ -5,7 +5,7 @@ mail sender. Keep the HTTP response identical whether or not the address
 exists. This test captures delivery in memory and completes one sign-in.
 
 With Ruby 3.4 or later and Bundler, run `bundle init` in an empty
-directory, then `bundle add udibo-oauth2-identity --version "~> 0.2.0"`.
+directory, then `bundle add udibo-oauth2-identity`.
 Save this example as `mail.rb` and run `bundle exec ruby mail.rb`. It
 exits silently when the service accepts the code. Append the link example
 to the same file to reuse the test mailbox.

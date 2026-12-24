@@ -21,7 +21,7 @@ With the .NET 10 SDK, run these commands in an empty directory.
 
 ```sh
 dotnet new web --framework net10.0
-dotnet add package Udibo.OAuth2.AspNetCore --version 0.1.0
+dotnet add package Udibo.OAuth2.AspNetCore
 ```
 
 Replace `Program.cs` and run `dotnet run --no-launch-profile`.

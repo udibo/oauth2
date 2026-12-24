@@ -36,8 +36,8 @@ keys in memory.
 ```sh
 dotnet new web -n ApiCheck --framework net10.0
 cd ApiCheck
-dotnet add package Udibo.OAuth2.Testing --version 0.1.0
-dotnet add package Udibo.OAuth2.AspNetCore --version 0.1.0
+dotnet add package Udibo.OAuth2.Testing
+dotnet add package Udibo.OAuth2.AspNetCore
 ```
 
 Replace `Program.cs` with this file and run `dotnet run --no-launch-profile`.

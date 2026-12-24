@@ -78,8 +78,8 @@ Run `node worker.mjs` to call an API in memory. The example needs no
 TypeScript compiler or external account.
 
 The package also connects your app to Udibo's managed identity service, which
-requires a Udibo account; see [udibo.com](https://www.udibo.com/) for how to get
-one. The self-hosted examples run locally without a hosted account.
+requires a Udibo account, which you can
+[create here](https://www.udibo.com/create-account). The self-hosted examples run locally without a hosted account.
 
 ## Choose your path
 
@@ -381,8 +381,8 @@ Udibo hosts the sign-in flow and issues tokens. Your app handles its callback,
 keeps its own session, and validates access to its API. You do not need to
 implement password storage, MFA enrollment, or an authorization server.
 
-You need a Udibo account; see [udibo.com](https://www.udibo.com/) for how to get
-one. If you already have an account, start with
+You need a Udibo account, which you can
+[create here](https://www.udibo.com/create-account). If you already have an account, start with
 [the integration guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md).
 
 To verify the client without an account,
@@ -488,8 +488,8 @@ Udibo handles sign-in and issues tokens for your application. Your backend
 completes the OAuth2 callback, maintains an application session, and protects
 application data.
 
-You need a Udibo account to register your application; see
-[udibo.com](https://www.udibo.com/) for how to get one. To develop without an
+You need a Udibo account to register your application;
+[create one](https://www.udibo.com/create-account) if you have none. To develop without an
 account, use the [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md) or
 the
 [external-auth example](https://github.com/udibo/oauth2/blob/main/typescript/examples/hono/app-with-external-auth/README.md).
@@ -702,7 +702,7 @@ discovery and both redirects in memory. This example registers a public
 client to isolate the PKCE check. A confidential backend also authenticates
 the client.
 
-With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.126.0`.
+With Node.js 22.18 or later, run `npm install @udibo/oauth2`.
 For JavaScript, save the program as `pkce.mjs` and run `node pkce.mjs`.
 For TypeScript, save the same program as `pkce.mts` and run `node pkce.mts`.
 
@@ -807,8 +807,8 @@ Udibo account, external database or email service.
   authorization server, a BFF, and a protected API.
 
 If you want Udibo to host sign-in, use
-[the managed-service guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md). It requires a Udibo account;
-see [udibo.com](https://www.udibo.com/) for how to get one.
+[the managed-service guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md). It requires a Udibo account,
+which you can [create here](https://www.udibo.com/create-account).
 
 ## Start from npm, no account
 

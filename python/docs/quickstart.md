@@ -10,7 +10,7 @@ examples](#run-the-examples).
 Install the package in a fresh virtual environment.
 
 ```sh
-python -m pip install "udibo-oauth2==0.4.0"
+python -m pip install "udibo-oauth2"
 ```
 
 Save this as `sign_in.py` and run `python sign_in.py`. The test

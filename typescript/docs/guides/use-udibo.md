@@ -4,8 +4,8 @@ Udibo handles sign-in and issues tokens for your application. Your backend
 completes the OAuth2 callback, maintains an application session, and protects
 application data.
 
-You need a Udibo account to register your application; see
-[udibo.com](https://www.udibo.com/) for how to get one. To develop without an
+You need a Udibo account to register your application;
+[create one](https://www.udibo.com/create-account) if you have none. To develop without an
 account, use the [local identity provider](run-a-local-identity-provider.md) or
 the
 [external-auth example](../../examples/hono/app-with-external-auth/README.md).
@@ -218,7 +218,7 @@ discovery and both redirects in memory. This example registers a public
 client to isolate the PKCE check. A confidential backend also authenticates
 the client.
 
-With Node.js 22.18 or later, run `npm install @udibo/oauth2@0.126.0`.
+With Node.js 22.18 or later, run `npm install @udibo/oauth2`.
 For JavaScript, save the program as `pkce.mjs` and run `node pkce.mjs`.
 For TypeScript, save the same program as `pkce.mts` and run `node pkce.mts`.
 

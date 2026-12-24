@@ -13,8 +13,8 @@ Run `node worker.mjs` to call an API in memory. The example needs no
 TypeScript compiler or external account.
 
 The package also connects your app to Udibo's managed identity service, which
-requires a Udibo account; see [udibo.com](https://www.udibo.com/) for how to get
-one. The self-hosted examples run locally without a hosted account.
+requires a Udibo account, which you can
+[create here](https://www.udibo.com/create-account). The self-hosted examples run locally without a hosted account.
 
 ## Choose your path
 
