@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.3
+
+- fix: agree on request and key fetch timeouts (#826)
+
 ## 0.2.2
 
 - fix(server): refresh the Public Suffix List in every language (#1611)
