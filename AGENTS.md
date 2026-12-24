@@ -29,6 +29,11 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
   language; concept names match, cased per language. [`PORTING.md`](PORTING.md)
   holds the conventions every language follows; read it before designing a
   public API in any language.
+- Dependency versions wait three days after publication before we take them, as
+  protection against a compromised release. Bypass the wait only for a trusted
+  release that fixes a high or critical advisory, since users will want to
+  upgrade urgently; each bypass needs the owner's approval and exempts that
+  exact version.
 - Ask the owner through your tool's question prompt, with options and the
   recommended one first, never only in prose, where a question is easy to miss.
 - When a PR needs the owner's sign-off, do not ask for a review of the whole
