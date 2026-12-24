@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.21.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.21.1) (2026-12-24)
+
+### Bug fixes
+
+- close the Go and Python conformance gaps (#1608) (ec6f28ce)
+- refuse a request host that ends in a dot before application hooks (#1612) (619b96be)
+
 ## [v0.21.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.21.0) (2026-12-19)
 
 ### Features
