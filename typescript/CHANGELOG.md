@@ -1,3 +1,9 @@
+## [0.128.0](https://github.com/udibo/oauth2/compare/0.127.0...0.128.0) (2026-12-24)
+
+### Features
+
+* opt-in introspection cache in Go, Rust, Python and Java ([#1614](https://github.com/udibo/oauth2/issues/1614)) ([912047f](https://github.com/udibo/oauth2/commit/912047f7df2041d82b2f7af431d87d9c2b1adca1)), closes [#1101](https://github.com/udibo/oauth2/issues/1101)
+
 ## [0.127.0](https://github.com/udibo/oauth2/compare/0.126.0...0.127.0) (2026-12-24)
 
 ### Features
