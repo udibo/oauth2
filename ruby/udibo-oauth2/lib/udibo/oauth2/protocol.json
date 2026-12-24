@@ -121,33 +121,23 @@
   "fields": [
     {
       "name": "issuer",
-      "when": [
-
-      ]
+      "when": []
     },
     {
       "name": "authorization_endpoint",
-      "when": [
-
-      ]
+      "when": []
     },
     {
       "name": "token_endpoint",
-      "when": [
-
-      ]
+      "when": []
     },
     {
       "name": "revocation_endpoint",
-      "when": [
-
-      ]
+      "when": []
     },
     {
       "name": "introspection_endpoint",
-      "when": [
-
-      ]
+      "when": []
     },
     {
       "name": "device_authorization_endpoint",
@@ -157,15 +147,11 @@
     },
     {
       "name": "grant_types_supported",
-      "when": [
-
-      ]
+      "when": []
     },
     {
       "name": "token_endpoint_auth_methods_supported",
-      "when": [
-
-      ],
+      "when": [],
       "value": [
         "client_secret_basic",
         "client_secret_post",
@@ -180,9 +166,7 @@
     },
     {
       "name": "response_types_supported",
-      "when": [
-
-      ]
+      "when": []
     },
     {
       "name": "authorization_response_iss_parameter_supported",
