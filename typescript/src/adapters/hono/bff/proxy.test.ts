@@ -911,6 +911,48 @@ describe("HonoBff.proxy", () => {
       expect(upstream.calls.length).toBe(0);
     });
 
+    it("refuses a request host that ends in a dot before the origin resolver, a refresh or the upstream", async () => {
+      const idp = createIdp();
+      const hosts: string[] = [];
+      const bff = makeBff(idp, {
+        resolveOrigin: (c) => {
+          hosts.push(new URL(c.req.url).hostname);
+          return ISSUER;
+        },
+      });
+      const upstream = createUpstream(() => new Response("[]"));
+      const app = makeApp(bff, UPSTREAM, {
+        stripPrefix: "/api",
+        fetch: upstream.fetch,
+      });
+      app.use("/attached/*", bff.attachToken());
+      app.get("/attached/me", (c) => c.text("reached"));
+      const cookie = await seed(bff.sessionStore, {
+        tokens: {
+          accessToken: new Secret("access-1"),
+          tokenType: "Bearer",
+          accessTokenExpiresAt: Date.now() - 5_000,
+        },
+      });
+
+      const headers = { ...cookieHeader(cookie), ...CSRF };
+      for (const path of ["/api/things", "/attached/me"]) {
+        for (const [origin, host] of [
+          ["https://app.example.:8443", undefined],
+          ["https://app.example", "app.example.:8443"],
+        ] as const) {
+          const res = await app.request(origin + path, {
+            headers: host ? { ...headers, host } : headers,
+          });
+          expect(res.status, `${origin}${path}`).toBe(400);
+          expect((await res.json()).error).toBe("invalid_request");
+        }
+      }
+      expect(hosts).toStrictEqual([]);
+      expect(idp.refreshTokensSeen).toStrictEqual([]);
+      expect(upstream.calls.length).toBe(0);
+    });
+
     it("refreshes proactively when the access token is near expiry", async () => {
       const idp = createIdp();
       const bff = makeBff(idp);

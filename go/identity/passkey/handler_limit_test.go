@@ -84,6 +84,38 @@ func TestHandlerLimitsFailedAnonymousAssertionsWith429(t *testing.T) {
 	assertLimited(t, post(h, "/authenticate/finish", bad))
 }
 
+func TestHandlerRefusesAHostEndingInADotBeforeItsHooks(t *testing.T) {
+	clock := func() time.Time { return time.Unix(1_800_000_000, 0) }
+	store, err := passkey.NewMemoryStore(clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := passkey.New(passkey.Options{RPID: rp, Name: "Example", Origins: []string{origin}, Store: store, Challenges: store, Clock: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := 0
+	h, err := s.Handler(passkey.HandlerOptions{
+		Session: func(context.Context, *http.Request, bool) (passkey.BrowserSession, error) {
+			sessions++
+			return passkey.BrowserSession{Binding: "browser"}, nil
+		},
+		Authenticated: func(http.ResponseWriter, *http.Request, passkey.Verification) { t.Fatal("unexpected sign-in") },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"app.example.", "app.example.:8443"} {
+		dotted := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { r.Host = host; h.ServeHTTP(w, r) })
+		if w := post(dotted, "/authenticate/start", map[string]any{}); w.Code != 400 || sessions != 0 {
+			t.Errorf("%q: %d %s after %d session lookups", host, w.Code, w.Body, sessions)
+		}
+	}
+	if w := post(h, "/authenticate/start", map[string]any{}); w.Code != 200 || sessions != 1 {
+		t.Errorf("an ordinary host: %d %s after %d session lookups", w.Code, w.Body, sessions)
+	}
+}
+
 func TestMemoryStoreRefusesCeremoniesPastItsCap(t *testing.T) {
 	store, err := passkey.NewMemoryStore(func() time.Time { return time.Unix(1_800_000_000, 0) })
 	if err != nil {

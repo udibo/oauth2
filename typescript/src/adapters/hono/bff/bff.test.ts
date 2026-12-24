@@ -2280,6 +2280,16 @@ describe("HonoBff", () => {
         expect(refused.status).toBe(400);
         await refused.body?.cancel();
         expect(await store.read(kept)).not.toBe(null);
+        const dotted = await app.request(
+          "https://app.example./auth/backchannel",
+          {
+            method: "POST",
+            body: new URLSearchParams({ logout_token: "signed-token" }),
+          },
+        );
+        expect(dotted.status).toBe(400);
+        expect((await dotted.json()).error).toBe("invalid_request");
+        expect(verify).toHaveBeenCalledTimes(2);
       } finally {
         verify.mockRestore();
       }
@@ -4363,6 +4373,29 @@ describe("HonoBff", () => {
         error: "temporarily_unavailable",
         error_description: UNCHECKED_ISSUER,
       });
+    });
+
+    it("refuses a request host that ends in a dot before calling an application hook", async () => {
+      const hosts: string[] = [];
+      const app = makeApp(
+        makeBff({
+          resolveOrigin: (c) => {
+            hosts.push(new URL(c.req.url).hostname);
+            return ISSUER;
+          },
+          onCallbackError: (c, error) => {
+            hosts.push(new URL(c.req.url).hostname);
+            return c.json({ error: error.error }, 400);
+          },
+        }),
+      );
+
+      for (const path of ["login", "callback?error=x", "logout", "session"]) {
+        const res = await app.request(`https://app.example.:8443/auth/${path}`);
+        expect(res.status, path).toBe(400);
+        expect((await res.json()).error, path).toBe("invalid_request");
+      }
+      expect(hosts).toStrictEqual([]);
     });
 
     it("reports a resolveOrigin throw at the callback as server_error", async () => {

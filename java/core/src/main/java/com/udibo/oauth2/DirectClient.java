@@ -7,6 +7,7 @@ import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
 import com.udibo.oauth2.http.HttpTransportException;
 import com.udibo.oauth2.http.SocketHttpTransport;
+import com.udibo.oauth2.internal.Challenges;
 import com.udibo.oauth2.internal.Hosts;
 import com.udibo.oauth2.internal.Json;
 import com.udibo.oauth2.internal.Jws;

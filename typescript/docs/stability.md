@@ -22,6 +22,10 @@ semantic-release from Conventional Commits (see
   rather than a major, and a packaging test pins that mapping. Moving to 1.0 is
   a deliberate decision, not a side effect of a breaking commit.
 
+Upgrading from 0.104 or later? [Check which changes affect your
+application](upgrade-to-1.0.md). For 0.103 or earlier, start with
+[the cross-language upgrade guide](upgrade-to-the-standard.md).
+
 ### From 1.0
 
 - Breaking changes ship only in **majors**, batched rather than dribbled.

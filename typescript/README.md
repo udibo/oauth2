@@ -89,9 +89,12 @@ Run the [Vitest storage contracts](https://www.udibo.com/docs/oauth2/typescript/
 against an isolated database. The token suite calls `revoke` eight times
 concurrently for one refresh token. Exactly one call should return `true`.
 
+## Choose an integration
+
 | What you need | How to add it |
 | --- | --- |
 | An Express token endpoint | [Mount the handler before body parsers](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/express.md) |
+| A Node.js OAuth2 client | [Call an API from a JavaScript worker](https://www.udibo.com/docs/oauth2/typescript/quickstart#call-an-api-from-a-nodejs-worker) or [test a simulated PKCE callback](https://www.udibo.com/docs/oauth2/typescript/guides/use-udibo#test-server-side-pkce-in-typescript) |
 | A Passport.js OAuth2 client in Express | [Test callback state and PKCE](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/passport.md) |
 | An app with sign-in, consent and its own issuer | [Run the Hono example](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth) |
 | A TypeScript OpenID Connect provider | [Configure signing keys, discovery, JWKS and UserInfo](https://www.udibo.com/docs/oauth2/typescript/guides/host-an-authorization-server#turning-on-oidc-issuance) |

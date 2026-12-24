@@ -47,6 +47,7 @@ public static class AuthorizationRouting
             group.Map(endpoint.Path, (RequestDelegate)InvokeAsync);
             async Task InvokeAsync(HttpContext context)
             {
+                if (await RefuseDottedHostAsync(context).ConfigureAwait(false)) return;
                 var server = context.RequestServices.GetRequiredService<AuthorizationServer<TClient, TUser>>();
                 Task<HttpResponseMessage> ProcessAsync(HttpRequestMessage request, CancellationToken ct) => handle(server, request, ct);
                 await DispatchAsync(context, ProcessAsync).ConfigureAwait(false);
@@ -70,6 +71,7 @@ public static class AuthorizationRouting
     {
         var ct = rawAddress == null ? context.RequestAborted : cancellationToken;
         var incoming = context.Request;
+        if (await RefuseDottedHostAsync(context).ConfigureAwait(false)) return;
         using var request = new HttpRequestMessage(HttpMethod.Parse(incoming.Method), rawAddress ?? new Uri(incoming.GetEncodedUrl()));
         if (rawAddress == null ? HttpMethods.IsPost(incoming.Method) :
             context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpRequestBodyDetectionFeature>()?.CanHaveBody ??
@@ -95,6 +97,20 @@ public static class AuthorizationRouting
         }
         await response.Content.CopyToAsync(context.Response.Body, ct).ConfigureAwait(false);
     }
+
+    private static async Task<bool> RefuseDottedHostAsync(HttpContext context)
+    {
+        if (!HostEndsInDot(context.Request)) return false;
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.ContentType = "application/json";
+        await context.Response.WriteAsync("{\"error\":\"invalid_request\",\"error_description\":\"request host ends in a dot\"}", context.RequestAborted).ConfigureAwait(false);
+        return true;
+    }
+
+    /// <summary>One spelling of a host reaches handlers and hooks.</summary>
+    internal static bool HostEndsInDot(HttpRequest request) =>
+        request.Host.Host.EndsWith('.') || request.Host.Host.EndsWith("%2e", StringComparison.OrdinalIgnoreCase);
 
     private sealed class BorrowedBody(Stream input) : HttpContent
     {

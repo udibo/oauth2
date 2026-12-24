@@ -508,6 +508,35 @@ describe("honoIdentityRoutes", () => {
     expect(reset.status).toStrictEqual(200);
   });
 
+  it("refuses a request host that ends in a dot before reading the session", async () => {
+    const hosts: string[] = [];
+    const { app } = build(
+      true,
+      undefined,
+      { enabled: false },
+      undefined,
+      (c) => {
+        hosts.push(new URL(c.req.url).hostname);
+        return null;
+      },
+    );
+    const verify = (host: string) =>
+      app.request(`https://${host}/auth/email/verify`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: "t" }),
+      });
+
+    for (const host of ["app.example.", "app.example.:8443"]) {
+      const refused = await verify(host);
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toStrictEqual({ error: "invalid_request" });
+    }
+    expect(hosts).toStrictEqual([]);
+    await (await verify("app.example")).body?.cancel();
+    expect(hosts).toStrictEqual(["app.example"]);
+  });
+
   it("does not mount email verify without a sessionUserId reader", async () => {
     const { app, service, sent, verifiedCalls } = build(
       true,

@@ -61,6 +61,53 @@ class BrowserTest < Minitest::Test
     assert_equal [%w[x-test value]], bff.send(:filtered, request)
   end
 
+  def test_upstream_cors_headers_are_dropped
+    bff = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web")
+    reply = OAuth::Response.new(status: 200, headers: [%w[Access-Control-Allow-Origin https://other.example],
+                                                       %w[access-control-allow-credentials true], %w[x-up 1]])
+
+    assert_equal [%w[x-up 1]], bff.send(:filtered, reply)
+  end
+
+  def test_an_upstream_url_is_mapped_only_under_the_mount
+    bff = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
+                         api_upstream: "https://api.example/v1")
+
+    { "https://api.example/v1/next?a=1" => "/api/next?a=1", "?page=2" => "/api/items?page=2",
+      "https://api.example/v1/../auth/logout" => nil, "https://api.example/v1/%2e%2e/auth" => nil,
+      "https://internal.example/v1/x" => nil, "https://user@api.example/v1/x" => nil,
+      "http://[" => nil }.each do |value, expected|
+      mapped = bff.send(:mounted_url, "https://api.example/v1/items", value)
+      expected.nil? ? assert_nil(mapped, value) : assert_equal(expected, mapped, value)
+    end
+  end
+
+  def test_an_invalid_token_challenge_is_read_by_scheme_and_quoting
+    client = OAuth::DirectClient.allocate
+
+    { 'Bearer error="invalid_token"' => true, 'Basic realm="x", bearer error=invalid_token' => true,
+      'Bearer realm="api", DPoP error="invalid_token"' => false,
+      'Bearer error="insufficient_scope", error_description="error=invalid_token"' => false,
+      'Bearer realm="x, error=invalid_token' => false }.each do |field, expected|
+      assert_equal expected, client.send(:challenge?, field, "Bearer", "invalid_token"), field
+    end
+  end
+
+  def test_login_state_carries_a_recorded_session
+    bff = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
+                         same_site: "Strict")
+    session = OAuth::Secret.new("a.s~b/é")
+    key, recorded = bff.send(:login_state, bff.send(:with_recorded, "browser.s~key", session))
+
+    assert_equal "browser.s~key", key
+    assert_equal session.expose, recorded.expose
+    assert_equal ["browser", nil], bff.send(:login_state, "browser")
+    assert_equal ["browser.s~!", nil], bff.send(:login_state, "browser.s~!")
+    [OAuth::Crypto.base64url("x" * 513), OAuth::Crypto.base64url("\xff".b), ""].each do |ignored|
+      assert_equal ["browser", nil], bff.send(:login_state, "browser.s~#{ignored}")
+    end
+  end
+
   def test_cookie_header
     SharedInputs.vector("bff-cookie-header").fetch("cases").each do |row|
       value = Browser.cookie(row["cookie"], row["cookie_name"])

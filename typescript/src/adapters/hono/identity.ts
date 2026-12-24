@@ -50,6 +50,7 @@ import {
   isIdentityError,
 } from "../../identity/errors.ts";
 import type { IdentityService, IdentityUser } from "../../identity/service.ts";
+import { honoHostEndsInDot } from "./_common.ts";
 import {
   assertMaxBodyBytes,
   DEFAULT_MAX_BODY_BYTES,
@@ -306,6 +307,8 @@ function sameOriginGuard(options: HonoIdentityCsrfOptions): MiddlewareHandler {
  * {@link HonoIdentityOptions.csrf}, which is on unless you pass
  * `csrf: { enabled: false }`.
  *
+ * Every route answers `400` when the request's host name ends in `.`.
+ *
  * Every route reads at most {@link HonoIdentityOptions.maxBodyBytes} of its
  * body and answers a larger one with `413`.
  *
@@ -337,6 +340,10 @@ export function honoIdentityRoutes<U extends IdentityUser>(
       "csrf must be an options object; pass { enabled: false } to turn it off",
     );
   }
+  app.use("*", async (c, next) => {
+    if (honoHostEndsInDot(c)) return c.json({ error: "invalid_request" }, 400);
+    await next();
+  });
   if (options.csrf?.enabled !== false) {
     app.use("*", sameOriginGuard(options.csrf ?? {}));
   }

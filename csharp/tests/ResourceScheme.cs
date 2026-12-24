@@ -60,6 +60,13 @@ public sealed class ResourceScheme
         using var forbidden = await http.GetAsync(new Uri("/admin", UriKind.Relative), ct);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         Assert.Contains("scope=\"admin\"", forbidden.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);
+        using (var dotted = new HttpRequestMessage(HttpMethod.Get, new Uri("/", UriKind.Relative)))
+        {
+            dotted.Headers.Host = "localhost.";
+            using var refused = await http.SendAsync(dotted, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("invalid_request", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
         http.DefaultRequestHeaders.Authorization = new("Bearer", "unknown");
         using var invalid = await http.GetAsync(new Uri("/", UriKind.Relative), ct);
         Assert.Contains("invalid_token", invalid.Headers.WwwAuthenticate.ToString(), StringComparison.Ordinal);

@@ -76,6 +76,8 @@ module Udibo::OAuth2
     Session: untyped
     ERRORS: Array[String]
     HOP: Array[String]
+    MAX_RECORDED_SESSION_ID_LENGTH: Integer
+    RECORDED_SESSION: String
     DEFAULT_PROXY_FORWARD_HEADERS: Array[String]
     @forward: Array[String]
     attr_reader clock: Jwt::_Clock
@@ -114,11 +116,15 @@ module Udibo::OAuth2
     def cookie: (String, String, Integer) -> [String, String]
     def redirect: (String, headers, ?status: Integer) -> Response
     def return_to: (parameters) -> String
-    def login: (Request, parameters, String?) -> Response
+    def login: (Request, parameters, String?, String?) -> Response
+    def recordable: (String?) -> Secret?
+    def login_state: (String?) -> [String?, Secret?]
+    def with_recorded: (String, Secret?) -> String
+    def replace: (Array[String?], untyped) -> String
     def consume: (Request, String?, String?) -> [parameters, String]?
     def complete_callback: (Request, parameters, String?, String?) -> (Response | Error)
     def callback: (Request, parameters, String?, String?) -> Response
-    def save: (untyped, String?) -> String
+    def save: (untyped) -> String
     def lookup: (String?) -> untyped
     def session_info: (untyped) -> Response
     def same_origin?: (Request) -> bool
@@ -128,5 +134,6 @@ module Udibo::OAuth2
     def filtered: (Request | Response) -> headers
     def with_client: [A] (String?, untyped) { (BrowserClient) -> A } -> A
     def forward: (Request, String?, untyped) -> Response
+    def mounted_url: (String, String) -> String?
   end
 end

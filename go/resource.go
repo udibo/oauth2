@@ -315,6 +315,9 @@ func resourceMiddleware(check resourceCheck, format ErrorFormat, next http.Handl
 }
 
 func verifyResource(ctx context.Context, r *http.Request, reader TokenReader, clock Clock, allows func(Scope) bool, origin string, verifier *DPoPVerifier, settings resourceProtection) (*Token, *Error) {
+	if err := checkRequestHost(r); err != nil {
+		return nil, ProtocolError(err)
+	}
 	failure := func(code string, _ bool) *Error {
 		h := make(http.Header)
 		status := errorCodes[code].status

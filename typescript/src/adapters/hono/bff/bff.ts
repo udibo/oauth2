@@ -94,6 +94,7 @@ import type { HonoAuthorizationServer } from "../authorization-server.ts";
 import type { HonoResourceServer } from "../resource-server.ts";
 import {
   assertHonoRequestAuthority,
+  honoHostEndsInDot,
   OAUTH2_CONTEXT_KEY,
   respondInContext,
 } from "../_common.ts";
@@ -1961,6 +1962,8 @@ export class HonoBff {
   loginHandler(): Handler {
     return async (c) => {
       this.#noStore(c);
+      if (honoHostEndsInDot(c))
+        return c.json({ error: "invalid_request" }, 400);
       const returnTo = this.#safeReturnTo(c.req.query("return_to"));
       const origin = this.#options.resolveOrigin?.(c);
       const requested = authorizeParamsForRequest(
@@ -2004,6 +2007,8 @@ export class HonoBff {
   callbackHandler(): Handler {
     return async (c) => {
       this.#noStore(c);
+      if (honoHostEndsInDot(c))
+        return c.json({ error: "invalid_request" }, 400);
       const params = new URL(c.req.url).searchParams;
 
       const fail = (error: BffCallbackError) =>
@@ -2215,6 +2220,8 @@ export class HonoBff {
   logoutHandler(): Handler {
     return async (c) => {
       this.#noStore(c);
+      if (honoHostEndsInDot(c))
+        return c.json({ error: "invalid_request" }, 400);
       const cookieValue = readCookie(c, this.#cookieName);
       if (cookieValue && this.#csrf) {
         const ok =
@@ -2283,6 +2290,8 @@ export class HonoBff {
   sessionHandler(): Handler {
     return async (c) => {
       this.#noStore(c);
+      if (honoHostEndsInDot(c))
+        return c.json({ error: "invalid_request" }, 400);
       const cookieValue = readCookie(c, this.#cookieName);
       if (!cookieValue) {
         return c.json({ isAuthenticated: false, user: null });
@@ -2378,6 +2387,8 @@ export class HonoBff {
   backchannelHandler(): Handler {
     return async (c) => {
       c.header("Cache-Control", "no-store");
+      if (honoHostEndsInDot(c))
+        return c.json({ error: "invalid_request" }, 400);
       const opts = this.#options.backchannelLogout;
       if (!opts) return c.json({ error: "not_supported" }, 400);
 
@@ -2783,6 +2794,8 @@ export class HonoBff {
    */
   attachToken(): MiddlewareHandler {
     return async (c, next) => {
+      if (honoHostEndsInDot(c))
+        return c.json({ error: "invalid_request" }, 400);
       const inboundAuth = c.req.header("Authorization") ?? "";
       if (/^bearer\s+\S/i.test(inboundAuth)) {
         await next();
@@ -3021,6 +3034,8 @@ export class HonoBff {
       : (options.stripPrefix ?? "");
 
     return async (c) => {
+      if (honoHostEndsInDot(c))
+        return c.json({ error: "invalid_request" }, 400);
       if (this.#csrf && this.#hasSessionCookie(c) && !this.#csrfHeaderOk(c)) {
         return this.#csrfReject(c);
       }

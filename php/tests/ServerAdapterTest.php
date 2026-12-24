@@ -297,6 +297,40 @@ final class ServerAdapterTest extends TestCase
         self::assertSame($override, json_decode((string) $data->getBody())->token_endpoint);
     }
 
+    public function testAHostEndingInADotReachesNoServiceResolver(): void
+    {
+        $resolved = 0;
+        $services = $this->services();
+        $server = new AuthorizationServer(static function () use (&$resolved, $services) {
+            $resolved++;
+            return $services;
+        }, $this->http, $this->http);
+        $url = 'https://issuer.example/.well-known/oauth-authorization-server/app';
+        foreach (['issuer.example.','issuer.example.:8443'] as $host) {
+            $response = $server->handle(new ServerRequest('GET', str_replace('issuer.example', $host, $url)));
+            self::assertSame(400, $response->getStatusCode());
+            self::assertSame('invalid_request', json_decode((string) $response->getBody())->error);
+            self::assertSame(400, $server->handle(new ServerRequest('GET', $url, ['Host' => $host]))->getStatusCode());
+            self::assertSame(400, $server->handle(new ServerRequest('GET', parse_url($url, PHP_URL_PATH), ['Host' => $host]))->getStatusCode());
+        }
+        foreach (['issuer.example%2E','issuer.example.:80a',['issuer.example.','other.example']] as $host) {
+            self::assertSame(400, $server->handle(new ServerRequest('GET', $url, ['Host' => $host]))->getStatusCode());
+        }
+        self::assertSame(400, $server->handle(new ServerRequest('GET', str_replace('issuer.example', 'issuer.example.', $url), ['Host' => 'backend:8080']))->getStatusCode());
+        self::assertSame(0, $resolved);
+        self::assertSame(200, $server->handle(new ServerRequest('GET', $url))->getStatusCode());
+        self::assertSame(1, $resolved);
+    }
+
+    public function testAProxiedRequestWhosePortOrHostDiffersFromItsHostHeaderIsServed(): void
+    {
+        $server = new AuthorizationServer($this->services(), $this->http, $this->http);
+        $path = '/.well-known/oauth-authorization-server/app';
+        foreach (['http://issuer.example:8080' => 'issuer.example','https://issuer.example:80' => 'issuer.example','https://issuer.example' => 'backend:8080'] as $origin => $host) {
+            self::assertSame(200, $server->handle(new ServerRequest('GET', $origin . $path, ['Host' => $host]))->getStatusCode());
+        }
+    }
+
     public function testConfigurationRefusals(): void
     {
         $key = self::key();

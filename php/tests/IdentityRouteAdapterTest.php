@@ -32,6 +32,25 @@ final class IdentityRouteAdapterTest extends TestCase
     {
         return new IdentityRoutes($this->identity, $this->factory, $this->factory, ...$options);
     }
+    public function testAHostEndingInADotReachesNoCallback(): void
+    {
+        $called = 0;
+        $routes = $this->routes(sessionUserId: static function () use (&$called) {
+            $called++;
+            return null;
+        });
+        $send = fn(string $host) => $routes->process(new ServerRequest('POST', "https://$host/email/verify", ['Content-Type' => 'application/json'], '{"token":"t"}'), $this->next);
+        foreach (['app.example.','app.example.:8443'] as $host) {
+            $response = $send($host);
+            self::assertSame(400, $response->getStatusCode());
+            self::assertSame('invalid_request', json_decode((string) $response->getBody())->error);
+        }
+        self::assertSame(0, $called);
+        $send('app.example');
+        self::assertSame(1, $called);
+        $routes->process(new ServerRequest('POST', 'http://app.example:8080/email/verify', ['Host' => 'app.example','Content-Type' => 'application/json'], '{"token":"t"}'), $this->next);
+        self::assertSame(2, $called);
+    }
     public function testMountsAndBrowserHeaders(): void
     {
         $routes = $this->routes(prefix: '/auth', csrf: new IdentityCsrfOptions(allowedOrigins: ['https://trusted.example']));

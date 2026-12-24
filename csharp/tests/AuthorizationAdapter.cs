@@ -41,7 +41,9 @@ public sealed class AuthorizationAdapter
                 Headers = [new("Set-Cookie", "a=one"), new("Set-Cookie", "b=two"), new("Connection", "X-Internal"), new("X-Internal", "private")]
             })
         });
+        var resolved = 0;
         builder.Services.AddUdiboOAuth2AuthorizationServer(server);
+        builder.Services.AddTransient(_ => { resolved++; return server; });
         var app = builder.Build();
         await using var lifetime = app.ConfigureAwait(true);
         app.Use(async (HttpContext context, RequestDelegate next) =>
@@ -63,6 +65,16 @@ public sealed class AuthorizationAdapter
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(["before=three", "a=one", "b=two"], response.Headers.GetValues("Set-Cookie"));
         Assert.False(response.Headers.Contains("X-Internal"));
+        resolved = 0;
+        foreach (var host in new[] { "localhost.", "localhost.:8443" })
+        {
+            using var dotted = new HttpRequestMessage(HttpMethod.Get, new Uri("/accounts/end_session", UriKind.Relative));
+            dotted.Headers.Host = host;
+            using var refused = await http.SendAsync(dotted, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("\"error\":\"invalid_request\"", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
+        Assert.Equal(0, resolved);
         await app.StopAsync(ct);
     }
 }

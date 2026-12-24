@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/udibo/oauth2/go/identity"
+	"github.com/udibo/oauth2/go/internal/requesthost"
 	"io"
 	"mime"
 	"net/http"
@@ -58,6 +59,10 @@ func (s *Service) Handler(o HandlerOptions) (http.Handler, error) {
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")
 			fail(405)
+			return
+		}
+		if requesthost.EndsInDot(r.Host) {
+			fail(400)
 			return
 		}
 		origins := r.Header.Values("Origin")

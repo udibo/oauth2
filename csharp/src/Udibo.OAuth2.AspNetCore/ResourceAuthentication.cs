@@ -96,6 +96,8 @@ internal sealed class ResourceHandler<TClient, TUser>(IOptionsMonitor<ResourceAu
         var server = Options.Server!;
         try
         {
+            if (AuthorizationRouting.HostEndsInDot(Request))
+                throw new OAuth2Exception(ErrorCode.InvalidRequest, new() { Message = "request host ends in a dot" });
             using var message = new HttpRequestMessage(HttpMethod.Parse(Request.Method), Request.GetEncodedUrl());
             foreach (var header in Request.Headers)
                 message.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
