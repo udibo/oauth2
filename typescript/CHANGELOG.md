@@ -1,3 +1,14 @@
+## [0.127.0](https://github.com/udibo/oauth2/compare/0.126.0...0.127.0) (2026-12-24)
+
+### Features
+
+* verify ML-DSA ID tokens in the Rust, Python, Java and Ruby clients ([#1613](https://github.com/udibo/oauth2/issues/1613)) ([977152b](https://github.com/udibo/oauth2/commit/977152bfa311351d869b98ef05c3b4eb7f667d6c)), closes [#1097](https://github.com/udibo/oauth2/issues/1097)
+
+### Bug Fixes
+
+* **server:** refresh the Public Suffix List in every language ([#1611](https://github.com/udibo/oauth2/issues/1611)) ([440cf67](https://github.com/udibo/oauth2/commit/440cf67ebcdec1b82fd1296a38d89d73b1109ea6))
+* refuse a request host that ends in a dot before application hooks ([#1612](https://github.com/udibo/oauth2/issues/1612)) ([619b96b](https://github.com/udibo/oauth2/commit/619b96bee8d1c3b36de9633c9840c22f118c9dfd))
+
 ## [0.126.0](https://github.com/udibo/oauth2/compare/0.125.1...0.126.0) (2026-12-19)
 
 ### Features
