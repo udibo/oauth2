@@ -6,7 +6,7 @@
  * See [the full Hono sign-in app](https://www.udibo.com/docs/oauth2/typescript/examples/hono/app-with-own-auth#running-it).
  *
  * Test a client credentials grant without a user or a listening socket.
- * With Node.js 22.18 or later, run `npm install @udibo/oauth2 hono@4`,
+ * With Node.js 22.18 or later, run `npm install @udibo/oauth2 hono`,
  * save this as `routes.mts` and run `node routes.mts`. Expect
  * `401 200 reports`. The first API call lacks a token. The second sends
  * a token issued to the reports client, so `getContext(c)` identifies

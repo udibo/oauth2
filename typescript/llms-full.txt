@@ -824,7 +824,7 @@ see [host authorization for your app](https://github.com/udibo/oauth2/blob/main/
 mkdir local-signin && cd local-signin
 npm init -y
 npm pkg set type=module
-npm install @udibo/oauth2@latest hono@4 @hono/node-server
+npm install @udibo/oauth2@latest hono @hono/node-server
 ```
 
 `@latest` installs the current release. If a later release changes an option
@@ -5702,7 +5702,7 @@ Why can a valid JWT get a 403 in Hono? The token may lack the scope
 delegated to the client, or the person may lack a permission in the
 active organization. Check both before publishing a report.
 
-With Node.js 22.18 or later, run `npm install @udibo/oauth2 hono@4`.
+With Node.js 22.18 or later, run `npm install @udibo/oauth2 hono`.
 Save this as `publish.mts` and run `node publish.mts`. The
 [Hono test requests](https://hono.dev/docs/guides/testing) stay in memory.
 The same person belongs to two organizations and can publish in only one.
@@ -6438,7 +6438,7 @@ token for each resource.
 | `REPORTS` | `reports-web` | `https://reports.example` |
 | `BILLING` | `billing-web` | `https://billing.example` |
 
-With Node.js 26, run `npm install @udibo/oauth2 @angular/core@22 rxjs@7 hono@4`.
+With Node.js 26, run `npm install @udibo/oauth2 @angular/core@22 rxjs@7 hono`.
 Save the example as `clients.mts` and run `node clients.mts`. It sets up
 two [Angular injection tokens](https://angular.dev/api/core/InjectionToken)
 and signs in to a local test issuer through both registrations. Each
@@ -6635,7 +6635,7 @@ to other apps yourself, see [Host an authorization server](https://github.com/ud
 
 Try the complete trip from the Vue link to a signed-in page. Use
 Node.js 24.15+ on the 24.x line or Node.js 26. Run
-`npm install @udibo/oauth2 vue@3 hono@4 jsdom@30`, save this as
+`npm install @udibo/oauth2 vue@3 hono jsdom@30`, save this as
 `start.mts` and run `node start.mts`. A local test issuer stands in for
 the provider. The test uses [Hono requests in memory](https://hono.dev/docs/guides/testing)
 and a cookie jar to simulate one browser visiting the Node app.
@@ -6786,7 +6786,7 @@ Probe `/auth/session` before and after. Use Node.js 24.15 or later in the
 24.x line, or Node.js 26.
 
 ```sh
-npm install @udibo/oauth2 hono@4
+npm install @udibo/oauth2 hono
 npm install --save-dev jsdom@30
 ```
 

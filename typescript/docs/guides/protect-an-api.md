@@ -850,7 +850,7 @@ Why can a valid JWT get a 403 in Hono? The token may lack the scope
 delegated to the client, or the person may lack a permission in the
 active organization. Check both before publishing a report.
 
-With Node.js 22.18 or later, run `npm install @udibo/oauth2 hono@4`.
+With Node.js 22.18 or later, run `npm install @udibo/oauth2 hono`.
 Save this as `publish.mts` and run `node publish.mts`. The
 [Hono test requests](https://hono.dev/docs/guides/testing) stay in memory.
 The same person belongs to two organizations and can publish in only one.

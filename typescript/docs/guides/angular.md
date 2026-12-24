@@ -202,7 +202,7 @@ token for each resource.
 | `REPORTS` | `reports-web` | `https://reports.example` |
 | `BILLING` | `billing-web` | `https://billing.example` |
 
-With Node.js 26, run `npm install @udibo/oauth2 @angular/core@22 rxjs@7 hono@4`.
+With Node.js 26, run `npm install @udibo/oauth2 @angular/core@22 rxjs@7 hono`.
 Save the example as `clients.mts` and run `node clients.mts`. It sets up
 two [Angular injection tokens](https://angular.dev/api/core/InjectionToken)
 and signs in to a local test issuer through both registrations. Each
