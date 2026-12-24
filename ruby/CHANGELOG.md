@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- fix: agree on request and key fetch timeouts (#826)
+
 ## 0.3.0
 
 - feat: verify ML-DSA ID tokens in the Rust, Python, Java and Ruby clients (#1613)
