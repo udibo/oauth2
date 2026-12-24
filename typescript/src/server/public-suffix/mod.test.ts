@@ -66,6 +66,8 @@ describe("isPublicSuffix", () => {
         "deed.page",
         "ferrite.run",
         "threadedstack.dev",
+        "uk.app",
+        "usercontent.me",
       ],
       true,
     );
@@ -80,11 +82,11 @@ describe("isPublicSuffix", () => {
 
   it("applies wildcard rules", () => {
     assertPublicSuffixes(
-      ["ck", "foo.ck", "x.r.appspot.com", "tenant.loop32.app"],
+      ["ck", "foo.ck", "x.r.appspot.com", "tenant.loop32.app", "team.strw.app"],
       true,
     );
     assertPublicSuffixes(
-      ["x.foo.ck", "r.appspot.com", "app.tenant.loop32.app"],
+      ["x.foo.ck", "r.appspot.com", "app.tenant.loop32.app", "strw.app"],
       false,
     );
   });
