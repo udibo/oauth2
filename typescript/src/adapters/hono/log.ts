@@ -59,7 +59,8 @@ function summary(
  * callback codes and state stay out of logs. Logs method, redacted target,
  * response status and elapsed milliseconds; does not log headers or bodies.
  * Paths and parameter names remain visible. A request whose handler throws
- * something Hono does not answer (a non-`Error`) is still logged, as `500`.
+ * something other than an `Error` is still logged, with the status Hono 5
+ * answers it with, or as `500` on Hono 4, which lets it reject.
  *
  * A request this middleware sees while it is handling another one (the app
  * calling its own `fetch` from a handler or a server-rendered page's loader) is

@@ -289,10 +289,15 @@ describe("requestLogger", () => {
       throw "not an Error";
     });
 
-    await expect(
+    // Hono 4 rejects with a non-Error; Hono 5 answers it through onError.
+    const status = await Promise.resolve(
       app.request("https://app.example.com/throws?token=secret"),
-    ).rejects.toBe("not an Error");
+    ).then(
+      (response) => response.status,
+      () => 500,
+    );
 
+    expect(status).toBe(500);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(
       /^--> GET \/throws\?token=\[redacted\] 500 \d+ms$/,

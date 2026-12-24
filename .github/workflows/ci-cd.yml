@@ -170,6 +170,14 @@ jobs:
       - name: Verify the package publishes to JSR (dry run)
         if: needs.changes.outputs.typescript == 'true' && (matrix.node == 24)
         run: pnpm jsr:dry-run
+      # The lockfile holds Hono 4, so this keeps the other supported major
+      # working. It rewrites package.json, so it stays the job's last step.
+      - name: Type-check and test against Hono 5
+        if: needs.changes.outputs.typescript == 'true' && (matrix.node == 24)
+        run: |
+          pnpm add --workspace-root --save-dev hono@^5.0.4
+          pnpm exec tsc --noEmit
+          pnpm exec vitest run src
 
   react-browser:
     name: React browser tests

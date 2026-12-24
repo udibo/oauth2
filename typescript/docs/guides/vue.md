@@ -79,7 +79,7 @@ to other apps yourself, see [Host an authorization server](host-an-authorization
 
 Try the complete trip from the Vue link to a signed-in page. Use
 Node.js 24.15+ on the 24.x line or Node.js 26. Run
-`npm install @udibo/oauth2 vue@3 hono@4 jsdom@30`, save this as
+`npm install @udibo/oauth2 vue@3 hono jsdom@30`, save this as
 `start.mts` and run `node start.mts`. A local test issuer stands in for
 the provider. The test uses [Hono requests in memory](https://hono.dev/docs/guides/testing)
 and a cookie jar to simulate one browser visiting the Node app.

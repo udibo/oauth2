@@ -21,7 +21,7 @@ Probe `/auth/session` before and after. Use Node.js 24.15 or later in the
 24.x line, or Node.js 26.
 
 ```sh
-npm install @udibo/oauth2 hono@4
+npm install @udibo/oauth2 hono
 npm install --save-dev jsdom@30
 ```
 

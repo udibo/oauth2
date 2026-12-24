@@ -84,7 +84,10 @@ function storageApp(options: EncryptedCookieAuthRequestStorageOptions) {
   const store = new EncryptedCookieAuthRequestStorage(options);
   const app = new Hono();
   app.post("/set", async (c) => {
-    const body = await c.req.json();
+    const body = await c.req.json<{
+      state: string;
+      value: StoredAuthRequestRecord;
+    }>();
     await store
       .forRequest(c)
       .set(body.state, restoreAuthRequestRecord(body.value));
