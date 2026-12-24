@@ -191,7 +191,7 @@ token with [client credentials](host-an-authorization-server.md#test-client-cred
 If a person needs to sign in, [compare the user and worker requests](#can-i-establish-an-oauth-session-with-python-requests).
 
 For the worker case, run
-`python -m pip install "udibo-oauth2[testing]==0.4.0" "requests>=2.34"`,
+`python -m pip install "udibo-oauth2[testing]" "requests>=2.34"`,
 save this as `reports.py` and run `python reports.py`. The issuer and
 API share an in-memory token store. Requests
 [prepares](https://requests.readthedocs.io/en/latest/user/advanced/#prepared-requests)

@@ -6,9 +6,9 @@ session. Send only the options to the browser. This example substitutes
 a test authenticator for the browser and verifies real signatures.
 
 With Ruby 3.4 or later and Bundler, run `bundle init` in an empty
-directory, then `bundle add udibo-oauth2-identity --version "~> 0.2.0"`.
+directory, then `bundle add udibo-oauth2-identity`.
 For the test authenticator, also run
-`bundle add udibo-oauth2-testing --version "~> 0.2.0"`.
+`bundle add udibo-oauth2-testing`.
 Save this example as `passkeys.rb` and run `bundle exec ruby passkeys.rb`.
 It exits silently after registering a passkey and verifying the user.
 Append the later examples to the same file in order to reuse the device.

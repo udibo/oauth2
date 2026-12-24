@@ -5,7 +5,7 @@ Try the local identity provider and signing key commands with the
 in a project directory and print the help for each command.
 
 ```sh
-dotnet tool install Udibo.OAuth2.Cli --version 0.1.0 --tool-path ./tools
+dotnet tool install Udibo.OAuth2.Cli --tool-path ./tools
 ./tools/udibo-oauth2 idp dev --help
 ./tools/udibo-oauth2 oidc keygen --help
 ./tools/udibo-oauth2 oidc rotate --help

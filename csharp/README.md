@@ -23,7 +23,7 @@ With the .NET 10 SDK, create a test project.
 ```sh
 dotnet new web -n IssuerCheck --framework net10.0
 cd IssuerCheck
-dotnet add package Udibo.OAuth2.Testing --version 0.1.0
+dotnet add package Udibo.OAuth2.Testing
 ```
 
 Replace `Program.cs` with the following code. Run

@@ -186,7 +186,7 @@ Test both decisions before connecting a live worker. This example uses
 [in-process tenant](testing.md#test-an-app-that-signs-in-with-udibo).
 The fixture recognizes both scopes but only grants read to this client.
 
-Install `python -m pip install "udibo-oauth2[testing]==0.4.0"` in a
+Install `python -m pip install "udibo-oauth2[testing]"` in a
 Python 3.11+ environment. Save this as `service.py` and run
 `python service.py`.
 

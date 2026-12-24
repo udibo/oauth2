@@ -15,8 +15,8 @@ notes with what to change.
 
 ### While 0.x
 
-Pin with a compatible-release specifier, such as `udibo-oauth2~=0.1.0`, which
-never pulls in `0.2`.
+Pin with a compatible-release specifier, such as `udibo-oauth2~=0.5.0`, which
+never pulls in `0.6`.
 
 - A **minor** (`0.X.0`) may break the API.
 - A **patch** (`0.x.Y`) keeps the API, subject to the security exception

@@ -7,7 +7,7 @@ Ruby 3.4 or later is required. Keep all Udibo OAuth2 gems on the same version.
 ## Check a password length rule
 
 In a new directory, run `bundle init` and
-`bundle add udibo-oauth2-identity --version "~> 0.2.0"`.
+`bundle add udibo-oauth2-identity`.
 Save this as `policy.rb` and run `bundle exec ruby policy.rb`.
 
 ```ruby

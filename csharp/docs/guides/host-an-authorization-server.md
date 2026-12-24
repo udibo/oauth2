@@ -29,8 +29,8 @@ Create a .NET 10 Web project and install both packages.
 ```sh
 dotnet new web -n RouteCheck --framework net10.0
 cd RouteCheck
-dotnet add package Udibo.OAuth2.Testing --version 0.1.0
-dotnet add package Udibo.OAuth2.AspNetCore --version 0.1.0
+dotnet add package Udibo.OAuth2.Testing
+dotnet add package Udibo.OAuth2.AspNetCore
 ```
 
 Replace `Program.cs` with the following code. Put `using Udibo.OAuth2;`,

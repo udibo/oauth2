@@ -15,7 +15,7 @@ With the .NET 10 SDK, run these commands in an empty directory.
 
 ```sh
 dotnet new console --framework net10.0
-dotnet add package Udibo.OAuth2.Testing --version 0.1.0
+dotnet add package Udibo.OAuth2.Testing
 ```
 
 Replace `Program.cs` and run `dotnet run`.

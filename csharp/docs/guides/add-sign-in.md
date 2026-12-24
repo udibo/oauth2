@@ -53,7 +53,7 @@ authentication as well.
 ```sh
 dotnet new web -n SignInCheck --framework net10.0
 cd SignInCheck
-dotnet add package Udibo.OAuth2.Testing --version 0.1.0
+dotnet add package Udibo.OAuth2.Testing
 ```
 
 Replace `Program.cs` with the following code. Put `using Udibo.OAuth2;`
