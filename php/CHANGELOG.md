@@ -1,5 +1,11 @@
 # Changes
 
+## [0.2.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.2.1) (2026-12-24)
+
+### Bug fixes
+
+- align BFF proxy responses and session replacement across ports (#1604) (f8375896)
+
 ## [0.2.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.2.0) (2026-12-19)
 
 ### Features
