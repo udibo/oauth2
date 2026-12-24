@@ -5,7 +5,7 @@ description: Protect an ASP.NET Core API, connect a .NET app to an issuer, or im
 
 # Integrate OAuth with .NET
 
-Package version: 0.2.1
+Package version: 0.2.2
 
 Use matching package versions on .NET 10 or later. Until publication use
 the repository build and [local test instructions](../../AGENTS.md).
