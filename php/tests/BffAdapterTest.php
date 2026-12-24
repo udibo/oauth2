@@ -273,6 +273,21 @@ final class BffAdapterTest extends TestCase
         }
     }
 
+    public function testAHostEndingInADotReachesNoCallbackHook(): void
+    {
+        $called = 0;
+        $app = $this->build(new MemorySessionStore($this->clock), onCallbackError: static function () use (&$called) {
+            $called++;
+            return new Response(422);
+        });
+        $path = '/auth/callback?iss=https://issuer.test&error=registration_not_supported';
+        self::assertSame(400, $app->handle(new ServerRequest('GET', 'https://app.test.' . $path))->getStatusCode());
+        self::assertSame(400, $app->handle(new ServerRequest('GET', $path, ['Host' => 'app.test.:8443']))->getStatusCode());
+        self::assertSame(0, $called);
+        self::assertSame(422, $app->handle(new ServerRequest('GET', 'https://app.test' . $path))->getStatusCode());
+        self::assertSame(1, $called);
+    }
+
     public function testCallbackHookReceivesOnlyRecognizedRefusals(): void
     {
         $app = $this->build(new MemorySessionStore($this->clock), onCallbackError: static fn($request, $error) => new Response(422, [], $error->error->value));

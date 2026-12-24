@@ -6,7 +6,8 @@ namespace Udibo\OAuth2\Identity;
 
 use Psr\Http\Message\{ServerRequestInterface,ResponseInterface,ResponseFactoryInterface,StreamFactoryInterface};
 use Psr\Http\Server\{MiddlewareInterface,RequestHandlerInterface};
-use Udibo\OAuth2\{Secret,Text};
+use Udibo\OAuth2\{OAuth2Error,Secret,Text};
+use Udibo\OAuth2\Resource\RequestAuthority;
 
 /**
  * PSR-15 identity endpoints. The application callback checks additional factors and starts a session.
@@ -14,6 +15,8 @@ use Udibo\OAuth2\{Secret,Text};
  */
 final readonly class IdentityRoutes implements MiddlewareInterface
 {
+    use RequestAuthority;
+
     /** @var array<string,string> */
     private array $routes;
     /**
@@ -74,6 +77,11 @@ final readonly class IdentityRoutes implements MiddlewareInterface
         $action = $this->routes[$request->getUri()->getPath()] ?? null;
         if ($action === null) {
             return $handler->handle($request);
+        }
+        try {
+            $this->checkHostSpelling($request);
+        } catch (OAuth2Error) {
+            return $this->error('invalid_request', 400);
         }
         if (!$this->csrf->accepts($request)) {
             return $this->error('forbidden_origin', 403);

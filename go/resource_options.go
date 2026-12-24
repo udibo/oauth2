@@ -152,6 +152,9 @@ func NewResourceServer(o ResourceServerOptions) (*ResourceServer, error) {
 		}
 	} else {
 		server.check = func(ctx context.Context, r *http.Request) (*Token, *Error) {
+			if err := checkRequestHost(r); err != nil {
+				return nil, ProtocolError(err)
+			}
 			s, err := o.Resolve(ctx, r)
 			if err != nil {
 				return nil, ProtocolError(err)

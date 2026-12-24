@@ -16,8 +16,8 @@ type AuthorizationServerResolver func(context.Context, *http.Request) (*Authoriz
 // resolution failure goes through the ordinary OAuth error boundary.
 func (resolve AuthorizationServerResolver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var s *AuthorizationServer
-	var err error
-	if resolve != nil {
+	err := checkRequestHost(r)
+	if err == nil && resolve != nil {
 		s, err = resolve(r.Context(), r)
 	}
 	if err == nil && s != nil {

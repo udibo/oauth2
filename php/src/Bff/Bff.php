@@ -366,6 +366,7 @@ final readonly class Bff implements RequestHandlerInterface
     public function handle(#[\SensitiveParameter] ServerRequestInterface $request): ResponseInterface
     {
         try {
+            $this->checkHostSpelling($request);
             return $this->dispatch($request);
         } catch (SessionUnavailable) {
             return $this->problem(401, 'invalid_token');

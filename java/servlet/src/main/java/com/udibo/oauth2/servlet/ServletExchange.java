@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -25,6 +26,8 @@ import org.jspecify.annotations.Nullable;
  */
 @SuppressWarnings("exports") // jakarta.servlet is provided by the container.
 public final class ServletExchange {
+  private static final Pattern TRAILING_DOT = Pattern.compile("(?:\\.|%2[Ee])(?::[0-9]*)?$");
+
   private ServletExchange() {}
 
   /**
@@ -38,7 +41,8 @@ public final class ServletExchange {
    * @param formBodyTokens whether to read form body tokens
    * @param maxFormBytes the largest form body to read them from
    * @return the request
-   * @throws OAuth2Exception {@code invalid_request} when the request URL is malformed
+   * @throws OAuth2Exception {@code invalid_request} when the request URL is malformed, or its host
+   *     name ends in a dot, so handlers see one spelling of their host
    */
   public static HttpRequest request(
       HttpServletRequest request, boolean formBodyTokens, int maxFormBytes) {
@@ -52,6 +56,11 @@ public final class ServletExchange {
       uri = new URI(url.toString());
     } catch (URISyntaxException e) {
       throw OAuth2Exception.of(ErrorCode.Standard.INVALID_REQUEST, "the request URL is malformed");
+    }
+    String authority = uri.getRawAuthority();
+    if (authority != null && TRAILING_DOT.matcher(authority).find()) {
+      throw OAuth2Exception.of(
+          ErrorCode.Standard.INVALID_REQUEST, "the request host ends in a dot");
     }
     HttpRequest.Builder b = HttpRequest.builder(request.getMethod(), uri);
     for (String name : Collections.list(request.getHeaderNames())) {
@@ -76,7 +85,8 @@ public final class ServletExchange {
    * @param request the servlet request
    * @param maxBodyBytes the endpoint's body limit
    * @return the request
-   * @throws OAuth2Exception {@code invalid_request} when the request URL is malformed
+   * @throws OAuth2Exception {@code invalid_request} when the request URL is malformed, or its host
+   *     name ends in a dot, so handlers see one spelling of their host
    * @throws IOException when reading the body fails
    */
   public static HttpRequest request(HttpServletRequest request, int maxBodyBytes)

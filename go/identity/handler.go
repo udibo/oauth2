@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/udibo/oauth2/go/internal/jsonobject"
+	"github.com/udibo/oauth2/go/internal/requesthost"
 )
 
 // PasswordAccounts connects the browser routes to the application's account
@@ -191,6 +192,10 @@ func NewHandler(accounts PasswordAccounts, o HandlerOptions) (http.Handler, erro
 		if r.Method != http.MethodPost {
 			w.Header().Set("Allow", "POST")
 			accountFailure(w, 405, "invalid_request")
+			return
+		}
+		if requesthost.EndsInDot(r.Host) {
+			accountFailure(w, 400, "invalid_request")
 			return
 		}
 		origin, site := r.Header.Values("Origin"), r.Header.Values("Sec-Fetch-Site")

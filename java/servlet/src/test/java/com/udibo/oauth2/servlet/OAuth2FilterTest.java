@@ -294,6 +294,28 @@ class OAuth2FilterTest {
   }
 
   @Test
+  void refusesAHostNameThatEndsInADot() throws Exception {
+    OAuth2Filter<App, Member> filter = OAuth2Filter.builder(server()).build();
+    for (String host : List.of("api.example.", "api.example.:8443", "api.example%2E")) {
+      FakeRequest request = new FakeRequest().header("Authorization", "Bearer t1");
+      request.url = "https://" + host + "/posts";
+      FakeResponse response = new FakeResponse();
+      Chain chain = new Chain();
+      filter.doFilter(request.proxy(), response.proxy(), chain);
+      assertNull(chain.request);
+      assertEquals(400, response.status);
+      assertTrue(response.body().contains("\"error\":\"invalid_request\""));
+    }
+    for (String host : List.of("api.example", "api.example:8443", "127.0.0.1:80", "[::1]:80")) {
+      FakeRequest request = new FakeRequest().header("Authorization", "Bearer t1");
+      request.url = "https://" + host + "/posts";
+      Chain chain = new Chain();
+      filter.doFilter(request.proxy(), new FakeResponse().proxy(), chain);
+      assertTrue(chain.request != null, host);
+    }
+  }
+
+  @Test
   void enforcesConditions() throws Exception {
     OAuth2Filter<App, Member> filter =
         OAuth2Filter.builder(server())

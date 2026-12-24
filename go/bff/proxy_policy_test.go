@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,6 +36,16 @@ func TestProxyPolicy(t *testing.T) {
 	cookie, err := (bff.TestSessions{Handler: h}).Create(t.Context(), bff.Session{Tokens: bff.TokenBundle{AccessToken: oauth2.MustSecret("from-session"), TokenType: "Bearer"}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, host := range []string{"app.example.", "app.example.:443"} {
+		r := httptest.NewRequest("GET", "/docs/resource", nil)
+		r.Host = host
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "invalid_request") || len(observed) != 0 {
+			t.Errorf("%q: %d %s", host, w.Code, w.Body)
+		}
 	}
 	send := func(method, path string, csrf bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)

@@ -10,14 +10,25 @@ use Udibo\OAuth2\{ErrorCode,OAuth2Error};
 /** @internal Compare PSR-7 authorities before resolving any credentials. */
 trait RequestAuthority
 {
+    /** Refuse a host spelled with a trailing dot, whether the URI or the Host header names it. */
+    private function checkHostSpelling(#[\SensitiveParameter] ServerRequestInterface $request): void
+    {
+        foreach ([$request->getUri()->getHost(), $request->getHeaderLine('Host')] as $host) {
+            if (preg_match('/(?:\.|%2e)(?=[:,\s]|$)/i', $host) === 1) {
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
+            }
+        }
+    }
+
     private function checkAuthority(#[\SensitiveParameter] ServerRequestInterface $request): void
     {
+        $this->checkHostSpelling($request);
         $uri = $request->getUri();
         $host = strtolower($uri->getHost());
         $header = strtolower($request->getHeaderLine('Host'));
         $target = $request->getRequestTarget();
         $absolute = !str_starts_with($target, '/') && $target !== '*';
-        if (str_ends_with($host, '.') || $uri->getUserInfo() !== '' || ($absolute && !$request->hasHeader('Host'))) {
+        if ($uri->getUserInfo() !== '' || ($absolute && !$request->hasHeader('Host'))) {
             throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
         $authority = $host . ($uri->getPort() === null ? '' : ':' . $uri->getPort());

@@ -42,6 +42,14 @@ public sealed class BffAdapter
         Assert.Equal(HttpStatusCode.OK, session.StatusCode);
         using var api = await http.GetAsync(new Uri("/api/items", UriKind.Relative), ct);
         Assert.Equal(HttpStatusCode.Unauthorized, api.StatusCode);
+        foreach (var path in new[] { "/account/current", "/auth/callback?error=x", "/api/items" })
+        {
+            using var dotted = new HttpRequestMessage(HttpMethod.Get, new Uri(path, UriKind.Relative));
+            dotted.Headers.Host = "app.example.";
+            using var refused = await http.SendAsync(dotted, ct);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Contains("request host ends in a dot", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        }
         var context = new DefaultHttpContext();
         await backend.HandleBffAsync(context, ct);
         Assert.Equal(400, context.Response.StatusCode);
