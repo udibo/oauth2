@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- fix(server): refresh the Public Suffix List in every language (#1611)
+
 ## 0.2.1
 
 - fix: align BFF proxy responses and session replacement across ports (#1604)
