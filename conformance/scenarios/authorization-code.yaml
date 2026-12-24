@@ -400,7 +400,7 @@ scenarios:
     steps:
       - request:
           path: /authorize
-          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, resource: ["https://api.example/", "https://other.example/"], code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs, code_challenge_method: S256 }
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: read, state: s, resource: ["https://api.example/", "https://other.example/"], code_challenge: abcdefghijklmnopqrstuvwxyzabcdefghijklmnopq, code_challenge_method: S256 }
         expect:
           status: 302
           location:

@@ -33,6 +33,8 @@ def test_accepts_same_origin_paths() -> None:
         "http://evil.com/path",
         "//evil.com",
         "/\\evil.com",
+        "//safe-return-to.invalid/x",
+        "/\\safe-return-to.invalid/x",
         None,
         "",
         "relative/path",
