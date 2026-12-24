@@ -98,7 +98,9 @@ from udibo.oauth2.server.grants.token_exchange import (
     TokenExchangeGrant,
 )
 from udibo.oauth2.server.introspection_token_reader import (
+    DEFAULT_INTROSPECTION_CACHE_MAX_ENTRIES,
     DEFAULT_INTROSPECTION_TIMEOUT,
+    MAX_INTROSPECTION_CACHE_TTL,
     IntrospectionTokenReader,
 )
 from udibo.oauth2.server.jwks_token_reader import (
@@ -193,6 +195,7 @@ __all__ = [
     "ASGI_CONTEXT_KEY",
     "ASGI_SERVER_KEY",
     "BEARER_TOKEN",
+    "DEFAULT_INTROSPECTION_CACHE_MAX_ENTRIES",
     "DEFAULT_INTROSPECTION_TIMEOUT",
     "DEFAULT_JWKS_CACHE_MAX_AGE",
     "DEFAULT_JWKS_FETCH_TIMEOUT",
@@ -204,6 +207,7 @@ __all__ = [
     "DEFAULT_SIGNING_ALGORITHMS",
     "DPOP_SIGNING_ALGORITHMS",
     "DPOP_TOKEN",
+    "MAX_INTROSPECTION_CACHE_TTL",
     "SIGNING_ALGORITHMS",
     "TOKEN_EXCHANGE_GRANT_TYPE",
     "TOKEN_EXCHANGE_PARAMETERS",

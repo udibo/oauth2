@@ -473,12 +473,14 @@ should not be enabled for new deployments.
   request unless you opt in to caching.** It takes `fetchTimeoutMs` (default
   5000, matching `JwksTokenReader`), so an endpoint that accepts connections and
   then stops answering fails at the deadline rather than hanging. By default
-  every authenticated request costs a round trip. In TypeScript, `cacheTtlMs`
-  (at most 300000, five minutes) reuses an active answer for that long, never
+  every authenticated request costs a round trip. `cacheTtlMs` (`CacheTTL` in Go,
+  `with_cache_ttl` in Rust, `cache_ttl` in Python, `cacheTtl` in Java,
+  `cache_ttl_ms` in Ruby, `CacheLifetime` in C#; PHP has no cache; at most
+  300000, five minutes) reuses an active answer for that long, never
   past the token's `exp`; for that window a revoked token, or one whose user
   lost a permission, role, organization or second factor, still
-  authenticates. The cache holds up to `cacheMaxEntries` answers, each kept as
-  JSON text of at most `maxResponseBytes`. The
+  authenticates. The cache holds up to `cacheMaxEntries` answers, each read
+  from a response of at most `maxResponseBytes`. The
   `fetch` injection seam remains the escape hatch for mTLS, retries, or a
   different bound; note that an injected `fetch` which ignores `AbortSignal`
   also ignores `fetchTimeoutMs`. Transport failures and timeouts both map to

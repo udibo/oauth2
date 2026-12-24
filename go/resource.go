@@ -14,6 +14,7 @@ import (
 
 // IntrospectionTokenReader verifies opaque credentials against a trusted
 // RFC 7662 endpoint. Configure Issuer and Audience to require those claims.
+// Share one reader by pointer: it must not be copied after its first use.
 type IntrospectionTokenReader struct {
 	Client *DirectClient
 	Lookup ModelLookup
@@ -25,6 +26,19 @@ type IntrospectionTokenReader struct {
 	Timeout          time.Duration
 	MaxResponseBytes int64
 	Issuer, Audience string
+	// CacheTTL reuses an active answer for the same token for up to this long
+	// instead of calling the endpoint again. Zero, the default, introspects every
+	// request; MaxIntrospectionCacheTTL is the most. A reused answer is checked
+	// and projected again on every request, and never outlives the token's exp.
+	// The cache is keyed by a SHA-256 digest, never the token. For up to CacheTTL,
+	// a token the authorization server revoked, or whose user lost a permission,
+	// still authenticates here, so keep it short where that matters.
+	CacheTTL time.Duration
+	// CacheMaxEntries bounds the cached answers, dropping the oldest first. Zero
+	// selects DefaultIntrospectionCacheMaxEntries.
+	CacheMaxEntries int
+
+	cache introspectionCache
 }
 
 // ClaimProjection constructs application models from a verified claim set.
@@ -36,13 +50,7 @@ type ClaimProjection struct {
 func (p ClaimProjection) lookup(fallback ModelLookup, data map[string]json.RawMessage) ModelLookup {
 	// Application callbacks get independent snapshots so an extension decoder
 	// cannot overwrite protocol evidence or another callback's inputs.
-	snapshot := func() map[string]json.RawMessage {
-		out := make(map[string]json.RawMessage, len(data))
-		for k, v := range data {
-			out[k] = bytes.Clone(v)
-		}
-		return out
-	}
+	snapshot := func() map[string]json.RawMessage { return cloneClaims(data) }
 	if p.Client != nil {
 		fallback.Client = func(ctx context.Context, _ string) (Client, error) { return p.Client(ctx, snapshot()) }
 	}
@@ -111,6 +119,9 @@ func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) 
 	if r.Timeout < 0 || r.MaxResponseBytes < 0 || r.MaxResponseBytes == math.MaxInt64 {
 		return nil, errors.New("invalid introspection request limits")
 	}
+	if err := r.checkCacheLimits(); err != nil {
+		return nil, err
+	}
 	timeout := r.Timeout
 	if timeout == 0 {
 		timeout = 5 * time.Second
@@ -121,7 +132,9 @@ func (r *IntrospectionTokenReader) GetToken(ctx context.Context, access string) 
 	}
 	requestCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	data, err := r.Client.introspect(requestCtx, access, limit)
+	data, err := r.cached(access, func() (map[string]json.RawMessage, error) {
+		return r.Client.introspect(requestCtx, access, limit)
+	})
 	if err != nil {
 		e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
 		return nil, e

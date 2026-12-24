@@ -124,8 +124,12 @@ tokens = IntrospectionTokenReader(
 )
 ```
 
-The reader asks on every request; cache answers until the token's `exp` if
-the issuer's load matters. `CombinedTokenReader(jwt=..., introspection=...)`
+The reader asks on every request, so a revoked token stops working at once. If
+the issuer's load matters, `cache_ttl=timedelta(seconds=30)` reuses an active answer for up to the
+time you set, at most five minutes and never past the token's `exp`. For that
+long, a token that was revoked, or whose user lost a permission, still works.
+
+`CombinedTokenReader(jwt=..., introspection=...)`
 accepts both: it sends a token shaped like a JWT whose header `typ` it expects
 to the JWT reader, and every other token to introspection. A JWT the JWT
 reader refuses is refused, not introspected.
