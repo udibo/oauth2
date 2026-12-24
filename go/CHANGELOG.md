@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.22.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.22.1) (2026-12-24)
+
+### Bug fixes
+
+- agree on request and key fetch timeouts (#826) (193e3f20)
+
 ## [v0.22.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.22.0) (2026-12-24)
 
 ### Features
