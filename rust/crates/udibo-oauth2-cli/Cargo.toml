@@ -2,6 +2,7 @@
 name = "udibo-oauth2-cli"
 description = "Run a local OpenID Connect provider for development and CI, generate signing keys and rotate them for an OAuth 2.0 issuer."
 readme = "README.md"
+exclude = ["tests/", "tests.rs"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

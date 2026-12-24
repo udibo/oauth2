@@ -2,6 +2,7 @@
 name = "udibo-oauth2"
 description = "OAuth 2.0 and OpenID Connect for Rust. Issue tokens, verify API access or sign users in with a client or backend for frontend."
 readme = "README.md"
+exclude = ["tests/", "tests.rs", "testdata/"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

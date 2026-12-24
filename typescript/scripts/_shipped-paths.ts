@@ -46,9 +46,12 @@ export function isShipped(file: string): boolean {
   );
 }
 
-/** Whether a commit that changed `files` (repository-root paths) changed the published package, so it can release it. */
+/** Generated from the guides, the shared `docs/` included, so on its own it changes with another language's feature. */
+const BUNDLED_GUIDES = "typescript/llms-full.txt";
+
+/** Whether a commit that changed `files` (repository-root paths) changed the published package, so it can release it. The bundled guides alone do not: they ship with the next release. */
 export function touchesReleasePaths(files: readonly string[]): boolean {
-  return files.some(isShipped);
+  return files.some((file) => file !== BUNDLED_GUIDES && isShipped(file));
 }
 
 /** The repository-root paths that commit `hash` changed. */

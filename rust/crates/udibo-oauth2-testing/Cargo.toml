@@ -2,6 +2,7 @@
 name = "udibo-oauth2-testing"
 description = "Test OAuth 2.0 and OpenID Connect integrations in Rust with an in-process authorization server, a manual clock and storage contract tests."
 readme = "README.md"
+exclude = ["tests/", "tests.rs"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
