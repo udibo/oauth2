@@ -78,6 +78,19 @@ describe("touchesReleasePaths", () => {
     expect(touchesReleasePaths([])).toBe(false);
   });
 
+  it("leaves the bundled guides for the next release unless another published file changed", () => {
+    expect(isShipped("typescript/llms-full.txt")).toBe(true);
+    expect(
+      touchesReleasePaths(["typescript/llms-full.txt", "docs/hardening.md"]),
+    ).toBe(false);
+    expect(
+      touchesReleasePaths([
+        "typescript/llms-full.txt",
+        "typescript/docs/getting-started.md",
+      ]),
+    ).toBe(true);
+  });
+
   it("covers every file the JSR publish includes and skips what it excludes", () => {
     const { publish } = readJson<{
       publish: { include: string[]; exclude: string[] };

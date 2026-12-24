@@ -2,6 +2,7 @@
 name = "udibo-oauth2-axum"
 description = "Axum middleware, extractors and routes for OAuth 2.0 APIs, authorization servers and backends for frontends."
 readme = "README.md"
+exclude = ["tests/", "tests.rs"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

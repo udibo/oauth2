@@ -88,8 +88,9 @@ build; set it locally to match.
   publish fails, running the workflow on main (on request) publishes what is
   unpublished.
   `test:`, `ci:`, `docs:` and other `chore:` commits release
-  nothing. Releases stay off unless the repository variable
-  `RUST_RELEASE_ENABLED` is `true`. Never publish by hand or change that
-  variable without an explicit request. Rust commits never cut a TypeScript
+  nothing. Each published crate's `exclude` keeps `tests/` and `tests.rs`
+  out, so changing only those never releases it. Releases stay off unless the
+  repository variable `RUST_RELEASE_ENABLED` is `true`. Never publish by hand
+  or change that variable without an explicit request. Rust commits never cut a TypeScript
   release: semantic-release counts only `typescript/`, `spec/` and
   `conformance/`.

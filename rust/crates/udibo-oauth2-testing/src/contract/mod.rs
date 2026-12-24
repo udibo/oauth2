@@ -24,7 +24,8 @@
 //! The cases themselves need no particular runtime.
 //!
 //! The crate's own tests run every suite against the in-memory stores; see
-//! `tests/memory_contracts.rs` for a complete fixture.
+//! [`memory_contracts.rs`](https://github.com/udibo/oauth2/blob/main/rust/crates/udibo-oauth2-testing/tests/memory_contracts.rs)
+//! for a complete fixture.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

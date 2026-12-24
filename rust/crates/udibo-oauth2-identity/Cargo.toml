@@ -2,6 +2,7 @@
 name = "udibo-oauth2-identity"
 description = "Add sign-in, passkeys, MFA, account recovery and password migration to a Rust OAuth 2.0 authorization server."
 readme = "README.md"
+exclude = ["tests/", "tests.rs"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
