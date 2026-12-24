@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- fix: align BFF proxy responses and session replacement across ports (#1604)
+- docs(ruby): use the published 0.2 gems in setup examples (#1570)
+
 ## 0.2.0
 
 - feat(identity): accept related passkey origins and *.localhost callbacks (#1547)
