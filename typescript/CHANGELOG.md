@@ -1,3 +1,9 @@
+## [0.128.2](https://github.com/udibo/oauth2/compare/0.128.1...0.128.2) (2026-12-24)
+
+### Bug Fixes
+
+* agree on request and key fetch timeouts ([#826](https://github.com/udibo/oauth2/issues/826)) ([193e3f2](https://github.com/udibo/oauth2/commit/193e3f20ecad4a3a54d20476c6646f7f4c431459))
+
 ## [0.128.1](https://github.com/udibo/oauth2/compare/0.128.0...0.128.1) (2026-12-24)
 
 ### Bug Fixes
