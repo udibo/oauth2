@@ -1,3 +1,9 @@
+## [0.128.1](https://github.com/udibo/oauth2/compare/0.128.0...0.128.1) (2026-12-24)
+
+### Bug Fixes
+
+* **express:** answer a host name ending in a dot with 400 ([#1617](https://github.com/udibo/oauth2/issues/1617)) ([488fbdc](https://github.com/udibo/oauth2/commit/488fbdc9538abb2e97a1de028631fabfac0df493))
+
 ## [0.128.0](https://github.com/udibo/oauth2/compare/0.127.0...0.128.0) (2026-12-24)
 
 ### Features
