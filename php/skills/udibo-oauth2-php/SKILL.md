@@ -2,10 +2,10 @@
 name: udibo-oauth2-php
 description: Use Udibo OAuth2 protocol values safely in PHP applications.
 metadata:
-  version: "0.2.1"
+  version: "0.2.2"
 ---
 
-The intended first release is udibo/oauth2:0.2.1. Check [package status](../../README.md)
+The intended first release is udibo/oauth2:0.2.2. Check [package status](../../README.md)
 before depending on it. Preserve repeated fields with Text::form(), check scopes
 by containment and keep credentials in Secret until a trusted wire boundary.
 
