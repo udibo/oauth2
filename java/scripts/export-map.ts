@@ -676,6 +676,10 @@ function issue(n: number): string {
   return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
 }
 
+// Implemented, but conformance/identity-ops.yaml still marks the ops that
+// call them pending for Java until the identity harness serves them.
+const harnessPending: Record<string, number> = {};
+
 function codeSpans(text: string): string {
   let out = "";
   let i = 0;
@@ -696,6 +700,9 @@ function codeSpans(text: string): string {
 
 function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
+  if (Object.hasOwn(harnessPending, name)) {
+    return [`${implemented[name]!}; identity harness ops pending`, `Pending ${issue(harnessPending[name]!)}`];
+  }
   if (Object.hasOwn(implemented, name)) return [implemented[name]!, "Available"];
   if (Object.hasOwn(languageSpecific, name)) return [languageSpecific[name]!, "Language-specific"];
   if (file === "errors.ts" && name.endsWith("Error")) {
@@ -704,6 +711,8 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
     return ["Browser API", "TypeScript"];
   }
+  if (specifier.includes("/hono/bff")) return ["Pending", issue(748)];
+  if (specifier.includes("/hono/identity")) return ["Pending", issue(745)];
   if (specifier.includes("/resource-server")) {
     // Java has no Hono or Express; the servlet filter is the framework adapter.
     return ["servlet.OAuth2Filter (udibo-oauth2-servlet): OAuth2Filter.token and OAuth2Filter.authorization read the request", "Language-specific"];
@@ -718,8 +727,21 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
       return ["servlet.RequestLogFilter (udibo-oauth2-servlet): new RequestLogFilter() logs through System.Logger; new RequestLogFilter(sink) takes a Consumer<String>", "Language-specific"];
     }
   }
+  if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Pending", issue(744)];
+  if (specifier.includes("/testing/contract")) return ["Pending", issue(737)];
+  if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
+  if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
+  if (specifier.includes("/identity")) return ["Pending", issue(745)];
   // The browser-side BFF client talks to a BFF from a web page; Java runs the BFF itself.
   if (["BffClient", "BffClientOptions", "BffEndpoints"].includes(name)) return ["Browser UI", "TypeScript"];
+  if (/^Bff/.test(name)) return ["Pending", issue(748)];
+  if (/^(AuthorizationServer|AuthorizationCode)/.test(name)) return ["Pending", issue(742)];
+  if (specifier.includes("/client")) return ["Pending", issue(738)];
+  if (specifier.endsWith("/crypto")) return ["Pending", issue(733)];
+  if (file.includes("/grants/")) return ["Pending", issue(742)];
+  if (file.startsWith("server/services/")) return ["Pending", issue(737)];
+  if (file.startsWith("server/")) return ["Pending", issue(742)];
+  if (specifier.includes("/testing")) return ["Pending", issue(750)];
   return ["Pending", issue(731)];
 }
 
