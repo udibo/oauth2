@@ -21,7 +21,13 @@ interface Job {
   defaults?: unknown;
   outputs?: Record<string, string>;
   strategy?: { matrix: { directory?: string[] } };
-  steps?: { id?: string; run?: string; env?: Record<string, string> }[];
+  steps?: {
+    id?: string;
+    run?: string;
+    uses?: string;
+    env?: Record<string, string>;
+    with?: Record<string, unknown>;
+  }[];
 }
 interface Workflow {
   on: { pull_request?: object | null; schedule?: { cron: string }[] };
@@ -38,6 +44,54 @@ const readWorkflow = (file: string): Workflow =>
       "utf8",
     ),
   ) as Workflow;
+
+/** The outputs a job's `diff` step sets to true for a commit that changes `paths`. */
+function trueOutputs(
+  job: Job | undefined,
+  event: string,
+  paths: string[],
+  base?: string,
+): string[] {
+  const repository = mkdtempSync(join(tmpdir(), "workflow-changes-"));
+  const git = (...args: string[]): string =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=ci", "-c", "user.email=ci@example.test", ...args],
+      {
+        cwd: repository,
+        encoding: "utf8",
+      },
+    );
+  try {
+    git("init", "-q");
+    git("commit", "-qm", "base", "--allow-empty");
+    const parent = git("rev-parse", "HEAD").trim();
+    for (const path of paths) {
+      mkdirSync(join(repository, dirname(path)), { recursive: true });
+      writeFileSync(join(repository, path), "change\n");
+    }
+    git("add", "-A");
+    git("commit", "-qm", "change", "--allow-empty");
+    const output = join(repository, "github-output");
+    const script =
+      job?.steps?.find((step) => step.id === "diff")?.run ?? "exit 1";
+    execFileSync("bash", ["-e", "-c", script], {
+      cwd: repository,
+      env: {
+        PATH: process.env.PATH,
+        EVENT: event,
+        BASE: base ?? parent,
+        GITHUB_OUTPUT: output,
+      },
+    });
+    return readFileSync(output, "utf8")
+      .split("\n")
+      .filter((line) => line.endsWith("=true"))
+      .map((line) => line.slice(0, -"=true".length));
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
+  }
+}
 
 const LANGUAGE_GATES = [
   ["csharp.yml", "C# CI"],
@@ -150,6 +204,85 @@ describe("dependency audit workflow", () => {
       new Set(lockfiles),
     );
   });
+
+  const LANGUAGE_AUDITS = [
+    ["rust", "deny", "cargo deny --locked check"],
+    ["go", "test", "govulncheck@"],
+    ["java", "supply-chain", "osv-scanner-action@"],
+    ["python", "check", "pip-audit"],
+    ["ruby", "test", "bundle-audit check --update"],
+    ["php", "test", "composer audit"],
+    ["csharp", "test", "dotnet restore --locked-mode"],
+  ] as const;
+
+  const auditStep = (job: Job | undefined, command: string) =>
+    job?.steps?.find((step) =>
+      `${step.run ?? ""}${step.uses ?? ""}`.includes(command),
+    );
+
+  it.each(LANGUAGE_AUDITS)(
+    "repeats the %s advisory check, and fails when it does",
+    (language, source, command) => {
+      const daily = jobs[language];
+      expect(
+        auditStep(readWorkflow(`${language}.yml`).jobs[source], command),
+      ).toBeDefined();
+      expect(auditStep(daily, command)).toBeDefined();
+      for (const part of [daily, ...(daily?.steps ?? [])]) {
+        expect(part).not.toHaveProperty("continue-on-error");
+      }
+    },
+  );
+
+  it("audits with the tool versions each language's own workflow uses", () => {
+    const pins = (job: Job | undefined): string[] =>
+      (job?.steps ?? []).flatMap((step) => [
+        ...(step.uses ? [step.uses] : []),
+        ...(step.run?.match(/govulncheck@\S+/) ?? []),
+        ...(["tool", "tools", "version"] as const).flatMap((key) =>
+          step.with?.[key] === undefined ? [] : [`${step.with[key]}`],
+        ),
+      ]);
+    for (const [language, source] of LANGUAGE_AUDITS) {
+      const own = pins(readWorkflow(`${language}.yml`).jobs[source]);
+      const daily = pins(jobs[language]);
+      expect(daily.length, language).toBeGreaterThan(1);
+      expect(own, language).toEqual(expect.arrayContaining(daily));
+    }
+  });
+
+  it("audits the lockfiles of the Rust and Ruby fuzz projects", () => {
+    expect(
+      auditStep(
+        jobs.rust,
+        "cargo deny --manifest-path fuzz/Cargo.toml --config deny.toml check advisories",
+      ),
+    ).toBeDefined();
+    expect(auditStep(jobs.ruby, "bundle-audit check fuzz")).toBeDefined();
+  });
+
+  it("audits every language daily, and on a pull request only when it changes this workflow", () => {
+    for (const [language] of LANGUAGE_AUDITS) {
+      expect(jobs[language], language).toMatchObject({
+        needs: "changes",
+        if: "needs.changes.outputs.workflow == 'true'",
+      });
+    }
+    const workflow = ".github/workflows/dependency-audit.yml";
+    expect(trueOutputs(jobs.changes, "schedule", [])).toEqual(["workflow"]);
+    expect(trueOutputs(jobs.changes, "workflow_dispatch", [])).toEqual([
+      "workflow",
+    ]);
+    expect(
+      trueOutputs(jobs.changes, "pull_request", ["go/go.mod", workflow]),
+    ).toEqual(["workflow"]);
+    expect(
+      trueOutputs(jobs.changes, "pull_request", [
+        "go/go.mod",
+        ".github/workflows/go.yml",
+      ]),
+    ).toEqual([]);
+  });
 });
 
 describe("conformance workflow", () => {
@@ -165,51 +298,11 @@ describe("conformance workflow", () => {
   ];
   const { changes, ...suites } = readWorkflow("conformance.yml").jobs;
 
-  function languagesFor(
+  const languagesFor = (
     event: string,
     paths: string[],
     base?: string,
-  ): string[] {
-    const repository = mkdtempSync(join(tmpdir(), "conformance-changes-"));
-    const git = (...args: string[]): string =>
-      execFileSync(
-        "git",
-        ["-c", "user.name=ci", "-c", "user.email=ci@example.test", ...args],
-        {
-          cwd: repository,
-          encoding: "utf8",
-        },
-      );
-    try {
-      git("init", "-q");
-      git("commit", "-qm", "base", "--allow-empty");
-      const parent = git("rev-parse", "HEAD").trim();
-      for (const path of paths) {
-        mkdirSync(join(repository, dirname(path)), { recursive: true });
-        writeFileSync(join(repository, path), "change\n");
-      }
-      git("add", "-A");
-      git("commit", "-qm", "change", "--allow-empty");
-      const output = join(repository, "github-output");
-      const script =
-        changes?.steps?.find((step) => step.id === "diff")?.run ?? "exit 1";
-      execFileSync("bash", ["-e", "-c", script], {
-        cwd: repository,
-        env: {
-          PATH: process.env.PATH,
-          EVENT: event,
-          BASE: base ?? parent,
-          GITHUB_OUTPUT: output,
-        },
-      });
-      return readFileSync(output, "utf8")
-        .split("\n")
-        .filter((line) => line.endsWith("=true"))
-        .map((line) => line.slice(0, -"=true".length));
-    } finally {
-      rmSync(repository, { recursive: true, force: true });
-    }
-  }
+  ): string[] => trueOutputs(changes, event, paths, base);
 
   it.each([
     { what: "one language", paths: ["go/oauth2.go"], expected: ["go"] },
