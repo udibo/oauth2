@@ -26,9 +26,7 @@ use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
 use bytes::Bytes;
-use http::header::{
-    CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE, VARY,
-};
+use http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE, VARY};
 use http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use http_body_util::{BodyExt as _, Limited};
 use serde_json::{Map, Value, json};
@@ -62,7 +60,7 @@ use udibo_oauth2_testing::{MemoryClientService, MemoryContext, MemoryUserService
 use url::form_urlencoded;
 
 use super::claims::{claims_for_scope, claims_supported_by};
-use super::config::{self, ConsentMode, DevIdpClient, DevIdpConfig};
+use super::config::{self, ConsentMode, DevIdpClient, DevIdpConfig, DevIdpUser};
 use super::pages::{
     LoginPage, add_page_security_headers, consent_page, html_response, login_page, message_page,
     status_page,
@@ -102,10 +100,6 @@ pub(crate) fn is_loopback_hostname(hostname: &str) -> bool {
             .is_ok_and(|address| address.octets()[0] == 127)
 }
 
-fn is_wildcard(address: IpAddr) -> bool {
-    address.is_unspecified()
-}
-
 /// A seeded user.
 #[derive(Clone, Debug)]
 pub(crate) struct IdpUser {
@@ -115,6 +109,14 @@ pub(crate) struct IdpUser {
 }
 
 impl IdpUser {
+    fn from_config(user: &DevIdpUser) -> Self {
+        Self {
+            id: user.id.clone(),
+            username: user.username.clone(),
+            claims: user.claims.clone(),
+        }
+    }
+
     /// The user's claims with `preferred_username` first, as tokens see
     /// them; a seeded `preferred_username` claim wins.
     fn claims(&self) -> Map<String, Value> {
@@ -330,7 +332,7 @@ pub(crate) struct Provider {
 }
 
 /// What an error says, without its code.
-fn message_of(error: &udibo_oauth2::error::OAuth2Error) -> String {
+pub(crate) fn message_of(error: &udibo_oauth2::error::OAuth2Error) -> String {
     error
         .description()
         .map_or_else(|| error.to_string(), str::to_owned)
@@ -437,11 +439,7 @@ async fn check_clients_can_be_signed(
             .iter()
             .any(|grant| grant != "client_credentials");
         for user in &config.users {
-            let seeded = IdpUser {
-                id: user.id.clone(),
-                username: user.username.clone(),
-                claims: user.claims.clone(),
-            };
+            let seeded = IdpUser::from_config(user);
             let mut options = CheckClientTokenSizesOptions::new(signing_keys, issuer)
                 .with_subject(&user.id)
                 .with_id_token_claims(seeded.claims());
@@ -491,14 +489,7 @@ fn build_state(
     for user in &config.users {
         memory
             .users
-            .add(
-                IdpUser {
-                    id: user.id.clone(),
-                    username: user.username.clone(),
-                    claims: user.claims.clone(),
-                },
-                &user.password,
-            )
+            .add(IdpUser::from_config(user), &user.password)
             .map_err(fail)?;
     }
     for client in &config.clients {
@@ -521,14 +512,7 @@ fn build_state(
     let seeded_claims: Vec<Map<String, Value>> = config
         .users
         .iter()
-        .map(|user| {
-            IdpUser {
-                id: user.id.clone(),
-                username: user.username.clone(),
-                claims: user.claims.clone(),
-            }
-            .claims()
-        })
+        .map(|user| IdpUser::from_config(user).claims())
         .collect();
     let mut builder = AuthorizationServer::builder(StaticResolver::new(memory))
         .scopes_supported(config.scopes_supported.clone())
@@ -1010,17 +994,6 @@ impl Provider {
         self.state().server.max_body_bytes()
     }
 
-    fn checked_body<'a>(&self, request: &'a Request) -> Result<&'a [u8], Failure> {
-        let max = self.max_body_bytes();
-        if request.body().len() > max {
-            return Err(Failure {
-                status: StatusCode::PAYLOAD_TOO_LARGE,
-                message: format!("request body exceeds {max} bytes"),
-            });
-        }
-        Ok(request.body())
-    }
-
     async fn current_user(&self, state: &State, request: &Request) -> Option<IdpUser> {
         let session = read_cookie(request.headers(), SESSION_COOKIE)
             .and_then(|id| lock(&state.sessions).get(&id).cloned())?;
@@ -1032,7 +1005,7 @@ impl Provider {
         state: &State,
         request: &Request,
     ) -> Result<Response, Failure> {
-        let form = parse_form(self.checked_body(request)?);
+        let form = parse_form(request.body());
         let return_to = safe(form_value(&form, "return_to").as_deref());
         let purpose = lock(&state.form_tokens).take(form_value(&form, "form_token").as_deref());
         if purpose != Some(FormPurpose::Login) {
@@ -1097,7 +1070,7 @@ impl Provider {
         let Some(user) = self.current_user(state, request).await else {
             return Ok(redirect("/login", None));
         };
-        let form = parse_form(self.checked_body(request)?);
+        let form = parse_form(request.body());
         let return_to = safe(form_value(&form, "return_to").as_deref());
         let target = return_to.parse::<Uri>().ok();
         let client_id = target
@@ -1146,7 +1119,7 @@ impl Provider {
 
     async fn end_session(&self, state: &State, request: &Request) -> Result<Response, Failure> {
         let params = if request.method() == Method::POST {
-            parse_form(self.checked_body(request)?)
+            parse_form(request.body())
         } else {
             form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
                 .into_owned()
@@ -1154,18 +1127,7 @@ impl Provider {
         };
         let requested =
             form_value(&params, "post_logout_redirect_uri").filter(|uri| !uri.is_empty());
-        let query: String = form_urlencoded::Serializer::new(String::new())
-            .extend_pairs(&params)
-            .finish();
-        let uri = format!("{}?{query}", request.uri().path());
-        let mut forwarded = Request::new(Bytes::new());
-        *forwarded.uri_mut() = uri
-            .parse()
-            .map_err(|_| Failure::bad_request("invalid logout request"))?;
-        *forwarded.headers_mut() = request.headers().clone();
-        forwarded.headers_mut().remove(CONTENT_TYPE);
-        forwarded.headers_mut().remove(CONTENT_LENGTH);
-        let response = state.server.handle_end_session_request(&forwarded).await;
+        let response = state.server.handle_end_session_request(request).await;
         if response.status() == StatusCode::FOUND {
             let (mut parts, body) = response.into_parts();
             parts.status = StatusCode::SEE_OTHER;
@@ -1216,7 +1178,7 @@ impl Provider {
     }
 
     async fn admin_session(&self, state: &State, request: &Request) -> Result<Response, Failure> {
-        let body = read_json_body(self.checked_body(request)?)?;
+        let body = read_json_body(request.body())?;
         let user = self.requested_user(state, &body).await?;
         let id = random_token(16);
         lock(&state.sessions).insert(id.clone(), Session::new(user.id.clone(), None));
@@ -1236,7 +1198,7 @@ impl Provider {
     }
 
     async fn admin_tokens(&self, state: &State, request: &Request) -> Result<Response, Failure> {
-        let body = read_json_body(self.checked_body(request)?)?;
+        let body = read_json_body(request.body())?;
         let user = self.requested_user(state, &body).await?;
         let Some(client_id) = body.get("clientId").and_then(Value::as_str) else {
             return Err(Failure::bad_request("\"clientId\" is required"));
@@ -1334,10 +1296,7 @@ impl Provider {
                     "confidential": client.secret.is_some(),
                     "redirectUris": client.redirect_uris,
                     "grants": client.grants,
-                    "accessTokenFormat": match client.access_token_format {
-                        config::AccessTokenFormat::Jwt => "jwt",
-                        config::AccessTokenFormat::Opaque => "opaque",
-                    },
+                    "accessTokenFormat": client.access_token_format.as_str(),
                     "audience": client.jwt_audience(),
                 })
             })
@@ -1588,11 +1547,10 @@ pub(crate) fn router(provider: Arc<Provider>) -> Router {
         let provider = provider.clone();
         async move {
             let (parts, body) = request.into_parts();
-            let limit = provider.max_body_bytes().saturating_add(1);
-            let body = match Limited::new(body, limit).collect().await {
+            let max = provider.max_body_bytes();
+            let body = match Limited::new(body, max).collect().await {
                 Ok(collected) => collected.to_bytes(),
                 Err(_) => {
-                    let max = limit.saturating_sub(1);
                     return json_error(
                         StatusCode::PAYLOAD_TOO_LARGE,
                         &format!("request body exceeds {max} bytes"),
@@ -1671,7 +1629,7 @@ pub(crate) async fn start(options: StartOptions) -> Result<Listening, String> {
     };
     let url = format!("http://{host}:{}", address.port());
     let issuer = config.issuer.clone().unwrap_or_else(|| {
-        let host = if is_wildcard(address.ip()) {
+        let host = if address.ip().is_unspecified() {
             "localhost"
         } else {
             &host
@@ -1682,7 +1640,7 @@ pub(crate) async fn start(options: StartOptions) -> Result<Listening, String> {
     let state = build_state(&config, &signing_keys, &issuer)?;
     let provider = Arc::new(Provider {
         quick_sign_in: loopback,
-        served_hosts: (loopback || !is_wildcard(address.ip()))
+        served_hosts: (loopback || !address.ip().is_unspecified())
             .then(|| served_hosts(&issuer, address, &config.hostname, loopback)),
         cors_origins: config::cors_origins_of(&config),
         config,

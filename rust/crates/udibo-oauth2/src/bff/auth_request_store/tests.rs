@@ -5,21 +5,13 @@ use serde_json::json;
 
 use super::*;
 use crate::bff::SESSION_COOKIE_KEY_INFO;
+use crate::clock::tests::Fixed;
 use crate::crypto::derive_seal_key;
 
 const SECRET: &[u8] = b"test-secret-at-least-32-bytes-long!!";
 const OTHER_SECRET: &[u8] = b"another-secret-at-least-32-bytes-long";
 const NAME: &str = "oauth2_auth_request";
 const NOW_MS: u64 = 1_800_000_000_000;
-
-#[derive(Debug)]
-struct At(SystemTime);
-
-impl Clock for At {
-    fn now(&self) -> SystemTime {
-        self.0
-    }
-}
 
 fn ms(value: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_millis(value)
@@ -35,7 +27,7 @@ fn insecure() -> CookieOptions {
 fn builder(secret: &[u8]) -> EncryptedCookieAuthRequestStorageBuilder {
     EncryptedCookieAuthRequestStorage::builder(secret.to_vec())
         .cookie(insecure())
-        .clock(Arc::new(At(ms(NOW_MS))))
+        .clock(Arc::new(Fixed(ms(NOW_MS))))
 }
 
 fn storage() -> EncryptedCookieAuthRequestStorage {
@@ -178,7 +170,7 @@ fn opens_a_cookie_the_typescript_package_sealed_before_key_context_existed() {
     let unbound = EncryptedCookieAuthRequestStorage::builder(
         b"fixture-secret-at-least-32-bytes-long!!".to_vec(),
     )
-    .clock(Arc::new(At(ms(NOW_MS + 1_000))))
+    .clock(Arc::new(Fixed(ms(NOW_MS + 1_000))))
     .build()
     .unwrap();
     assert_same(
@@ -473,7 +465,7 @@ fn names_the_cookie_by_its_prefix_rules() {
 #[test]
 fn round_trips_under_the_prefixed_default_name() {
     let storage = EncryptedCookieAuthRequestStorage::builder(SECRET.to_vec())
-        .clock(Arc::new(At(ms(NOW_MS))))
+        .clock(Arc::new(Fixed(ms(NOW_MS))))
         .build()
         .unwrap();
     let value = record(NOW_MS);
@@ -573,7 +565,7 @@ fn opens_the_shared_auth_request_cookie_vectors() {
         file["secret"].as_str().unwrap().as_bytes().to_vec(),
     )
     .key_context(file["key_context"].as_str().unwrap())
-    .clock(Arc::new(At(ms(file["now_ms"].as_u64().unwrap()))))
+    .clock(Arc::new(Fixed(ms(file["now_ms"].as_u64().unwrap()))))
     .build()
     .unwrap();
     let pending = file["pending"].as_object().unwrap();

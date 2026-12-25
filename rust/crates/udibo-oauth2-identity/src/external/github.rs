@@ -9,6 +9,7 @@ use udibo_oauth2::pkce::generate_code_challenge;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::transport::HttpClient;
 
+use super::oauth2::string_member;
 use super::shared::{
     assert_authorization_response_issuer, describe, get, read_failed, with_query_params,
 };
@@ -267,27 +268,20 @@ impl ExternalProvider for GithubProvider {
                 .or_else(|| entries.iter().find(|entry| entry.verified))
                 .or_else(|| entries.first())
         });
-        let public_email = user.get("email").and_then(Value::as_str).map(str::to_owned);
-        let profile = ExternalProfile {
-            provider: "github".to_owned(),
-            subject,
-            email: chosen.map(|entry| entry.email.clone()).or(public_email),
-            email_verified: chosen.is_some_and(|entry| entry.verified),
-            name: user.get("name").and_then(Value::as_str).map(str::to_owned),
-            picture: user
-                .get("avatar_url")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            given_name: None,
-            family_name: None,
-            raw: Map::new(),
-        };
+        let public_email = string_member(&user, "email");
         if let Some(emails @ Value::Array(_)) = emails {
             user.insert("emails".to_owned(), emails);
         }
         Ok(ExternalProfile {
+            provider: "github".to_owned(),
+            subject,
+            email: chosen.map(|entry| entry.email.clone()).or(public_email),
+            email_verified: chosen.is_some_and(|entry| entry.verified),
+            name: string_member(&user, "name"),
+            picture: string_member(&user, "avatar_url"),
+            given_name: None,
+            family_name: None,
             raw: user,
-            ..profile
         })
     }
 }

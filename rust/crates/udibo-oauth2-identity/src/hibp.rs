@@ -171,16 +171,13 @@ impl BreachedPasswordValidator {
         let breached = body.split('\n').any(|line| {
             let mut fields = js_trim(line).split(':');
             fields.next() == Some(suffix)
-                && breach_count(fields.next()).is_some_and(|count| count >= self.threshold as f64)
+                && fields
+                    .next()
+                    .map(js_number)
+                    .is_some_and(|count| count >= self.threshold as f64)
         });
         Ok(breached.then(|| BREACHED_MESSAGE.to_owned()))
     }
-}
-
-/// The count after a matching suffix, read as JavaScript's `Number` reads
-/// it; a missing field matches nothing.
-fn breach_count(field: Option<&str>) -> Option<f64> {
-    field.map(js_number)
 }
 
 #[async_trait]

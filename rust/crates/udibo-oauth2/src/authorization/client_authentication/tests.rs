@@ -312,10 +312,6 @@ fn reads_header_bytes_that_are_not_utf_8_as_latin_1() {
     let presented =
         extract_client_credentials(&map, &form(&[("client_id", "public-client")])).unwrap();
     assert_eq!(presented.credentials.client_id, "public-client");
-    map.insert(
-        AUTHORIZATION,
-        HeaderValue::from_bytes(b"Bearer \xff").unwrap(),
-    );
     assert_eq!(
         extract_client_credentials(&map, &Form::default())
             .unwrap_err()

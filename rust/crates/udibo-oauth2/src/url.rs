@@ -162,7 +162,7 @@ pub fn login_continuation(return_to: Option<&str>, options: &LoginContinuationOp
 }
 
 /// Percent-encodes UTF-8 bytes as `encodeURIComponent` does.
-fn encode_uri_component(value: &str) -> String {
+pub(crate) fn encode_uri_component(value: &str) -> String {
     use std::fmt::Write as _;
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {

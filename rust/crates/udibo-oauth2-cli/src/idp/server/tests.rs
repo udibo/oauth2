@@ -53,19 +53,29 @@ impl Ran {
     }
 }
 
-async fn provider_with(config: DevIdpConfig) -> Arc<Provider> {
-    provider(config).await
+async fn start_with(
+    config: DevIdpConfig,
+    admin_token: Option<&str>,
+    allow_remote_access: bool,
+) -> Result<Listening, String> {
+    start(StartOptions {
+        config: DevIdpConfig { port: 0, ..config },
+        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
+        admin_token: admin_token.map(str::to_owned),
+        allow_remote_access,
+    })
+    .await
+}
+
+fn bound_to(hostname: &str) -> DevIdpConfig {
+    DevIdpConfig {
+        hostname: hostname.to_owned(),
+        ..default_config()
+    }
 }
 
 async fn provider(config: DevIdpConfig) -> Arc<Provider> {
-    let listening = start(StartOptions {
-        config: DevIdpConfig { port: 0, ..config },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: Some(ADMIN_TOKEN.to_owned()),
-        allow_remote_access: false,
-    })
-    .await
-    .unwrap();
+    let listening = start_with(config, Some(ADMIN_TOKEN), false).await.unwrap();
     listening.provider
 }
 
@@ -156,36 +166,16 @@ fn treats_only_loopback_names_and_addresses_as_loopback() {
 
 #[tokio::test]
 async fn refuses_a_non_loopback_bind_without_the_opt_in() {
-    let config = DevIdpConfig {
-        hostname: "0.0.0.0".to_owned(),
-        port: 0,
-        ..default_config()
-    };
-    let error = start(StartOptions {
-        config,
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: false,
-    })
-    .await
-    .err()
-    .unwrap();
+    let error = start_with(bound_to("0.0.0.0"), None, false)
+        .await
+        .err()
+        .unwrap();
     assert!(error.starts_with("refusing to bind 0.0.0.0"), "{error}");
 }
 
 #[tokio::test]
 async fn pins_the_issuer_to_the_bound_address_and_serves_discovery() {
-    let listening = start(StartOptions {
-        config: DevIdpConfig {
-            port: 0,
-            ..default_config()
-        },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: false,
-    })
-    .await
-    .unwrap();
+    let listening = start_with(default_config(), None, false).await.unwrap();
     assert_eq!(listening.issuer(), listening.url);
     assert_eq!(listening.admin_token().len(), 22);
     let ran = send(
@@ -201,18 +191,7 @@ async fn pins_the_issuer_to_the_bound_address_and_serves_discovery() {
 
 #[tokio::test]
 async fn ignores_a_forged_host_when_stamping_the_issuer() {
-    let listening = start(StartOptions {
-        config: DevIdpConfig {
-            hostname: "0.0.0.0".to_owned(),
-            port: 0,
-            ..default_config()
-        },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: true,
-    })
-    .await
-    .unwrap();
+    let listening = start_with(bound_to("0.0.0.0"), None, true).await.unwrap();
     let ran = send(
         &listening.provider,
         get("/.well-known/openid-configuration")
@@ -264,33 +243,24 @@ async fn refuses_a_host_that_is_not_this_server_while_bound_to_loopback() {
 
 #[tokio::test]
 async fn answers_the_configured_issuer_host() {
-    let mut config = default_config();
-    config.issuer = Some("http://idp.test:9000".to_owned());
-    let provider = provider(config).await;
-    for host in ["idp.test:9000"] {
-        let ran = send(
-            &provider,
-            get("/jwks")
-                .header("host", host)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(ran.status, StatusCode::OK, "{host}");
-    }
-    let mut config = default_config();
-    config.issuer = Some("https://idp.test".to_owned());
-    let provider = provider_with(config).await;
-    for host in ["idp.test", "idp.test:443"] {
-        let ran = send(
-            &provider,
-            get("/jwks")
-                .header("host", host)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(ran.status, StatusCode::OK, "{host}");
+    for (issuer, hosts) in [
+        ("http://idp.test:9000", &["idp.test:9000"][..]),
+        ("https://idp.test", &["idp.test", "idp.test:443"]),
+    ] {
+        let mut config = default_config();
+        config.issuer = Some(issuer.to_owned());
+        let provider = provider(config).await;
+        for host in hosts {
+            let ran = send(
+                &provider,
+                get("/jwks")
+                    .header("host", *host)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(ran.status, StatusCode::OK, "{host}");
+        }
     }
 }
 
@@ -322,15 +292,7 @@ async fn refuses_a_client_asking_for_an_algorithm_the_provider_has_no_key_for() 
         }],
     }))
     .unwrap();
-    let error = start(StartOptions {
-        config: DevIdpConfig { port: 0, ..config },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: false,
-    })
-    .await
-    .err()
-    .unwrap();
+    let error = start_with(config, None, false).await.err().unwrap();
     assert!(
         error.starts_with(
             "client rs asks for RS256 ID tokens, but the provider has no RS256 signing key"
@@ -470,7 +432,7 @@ async fn names_what_is_wrong_with_an_admin_token_request() {
 #[tokio::test]
 async fn issues_jwt_access_tokens_with_the_clients_audience() {
     let mut config = default_config();
-    config.clients[0].access_token_format = config::AccessTokenFormat::Jwt;
+    config.clients[0].access_token_format = AccessTokenFormat::Jwt;
     config.clients[0].audience = Some("https://api.example.com".to_owned());
     let provider = provider(config).await;
     let ran = send(
@@ -854,18 +816,15 @@ async fn issues_a_password_grant_refresh_token_only_with_the_refresh_grant() {
     }
 }
 
-fn post_form(path: &str, body: &str) -> http::Request<Body> {
-    form(path, None, body)
-}
-
 #[tokio::test]
 async fn refuses_a_sign_in_post_without_a_form_token_the_server_issued() {
     let provider = provider(default_config()).await;
     for token in ["", "&form_token=forged"] {
         let ran = send(
             &provider,
-            post_form(
+            form(
                 "/login",
+                None,
                 &format!("return_to=%2F&as=alice%40example.com{token}"),
             ),
         )
@@ -884,11 +843,11 @@ async fn accepts_a_sign_in_form_token_once() {
         login_token(&provider).await
     );
     assert_eq!(
-        send(&provider, post_form("/login", &body)).await.status,
+        send(&provider, form("/login", None, &body)).await.status,
         StatusCode::SEE_OTHER
     );
     assert_eq!(
-        send(&provider, post_form("/login", &body)).await.status,
+        send(&provider, form("/login", None, &body)).await.status,
         StatusCode::FORBIDDEN
     );
 }
@@ -913,25 +872,15 @@ fn expires_form_tokens_and_keeps_at_most_a_thousand() {
 
 #[tokio::test]
 async fn turns_one_click_sign_in_off_when_bound_beyond_loopback() {
-    let listening = start(StartOptions {
-        config: DevIdpConfig {
-            hostname: "0.0.0.0".to_owned(),
-            port: 0,
-            ..default_config()
-        },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: true,
-    })
-    .await
-    .unwrap();
+    let listening = start_with(bound_to("0.0.0.0"), None, true).await.unwrap();
     let provider = listening.provider;
     let page = send(&provider, get("/login").body(Body::empty()).unwrap()).await;
     assert!(!page.body.contains(r#"name="as""#));
     let ran = send(
         &provider,
-        post_form(
+        form(
             "/login",
+            None,
             &format!(
                 "return_to=%2F&as=alice%40example.com&form_token={}",
                 form_token_of(&page.body)
@@ -1128,7 +1077,7 @@ async fn shows_the_sign_in_page_for_a_signed_out_post_to_authorize() {
     let provider = provider(default_config()).await;
     let authorize = fresh_authorize("dev-public-client");
     let query = authorize.split_once('?').unwrap().1.to_owned();
-    let ran = send(&provider, post_form("/authorize", &query)).await;
+    let ran = send(&provider, form("/authorize", None, &query)).await;
     assert_eq!(ran.status, StatusCode::OK, "{}", ran.body);
     assert!(ran.body.contains(r#"id="sign-in-form""#));
 }
@@ -1194,18 +1143,10 @@ async fn sends_no_cors_header_to_an_origin_it_does_not_know() {
 
 #[tokio::test]
 async fn refuses_a_caller_chosen_admin_token_shorter_than_sixteen_characters() {
-    let error = start(StartOptions {
-        config: DevIdpConfig {
-            port: 0,
-            ..default_config()
-        },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: Some("fifteen-chars!!".to_owned()),
-        allow_remote_access: false,
-    })
-    .await
-    .err()
-    .unwrap();
+    let error = start_with(default_config(), Some("fifteen-chars!!"), false)
+        .await
+        .err()
+        .unwrap();
     assert_eq!(error, "the admin token must be at least 16 characters");
 }
 
@@ -1229,7 +1170,6 @@ fn two_clients() -> DevIdpConfig {
         "clients": [
             { "id": "app-a", "secret": "a-secret", "redirectUris": ["http://localhost:3001/a"], "grants": ["authorization_code"] },
             { "id": "app-b", "secret": "b-secret", "redirectUris": ["http://localhost:3002/b"], "grants": ["authorization_code"] },
-            { "id": "app-c", "secret": "c-secret", "redirectUris": ["http://localhost:3002/b"], "grants": ["authorization_code"] },
         ],
     }))
     .unwrap()
@@ -1307,9 +1247,8 @@ async fn follows_the_client_an_id_token_hint_names_at_logout() {
 
 #[tokio::test]
 async fn refuses_to_redirect_when_the_id_token_hint_is_not_this_providers() {
+    let foreign = id_token_for(&provider(two_clients()).await, "app-a").await;
     let provider = provider(two_clients()).await;
-    let other = provider_with(two_clients()).await;
-    let foreign = id_token_for(&other, "app-a").await;
     let mut forged = id_token_for(&provider, "app-a").await;
     forged.push('A');
     let a = "http://localhost:3001/a";
@@ -1341,23 +1280,11 @@ fn answers_only_the_bound_address_and_issuer_beyond_loopback() {
 
 #[tokio::test]
 async fn checks_the_host_on_every_bind_but_a_wildcard() {
-    let start_on = |hostname: &str| {
-        let hostname = hostname.to_owned();
-        async move {
-            start(StartOptions {
-                config: DevIdpConfig {
-                    hostname,
-                    port: 0,
-                    ..default_config()
-                },
-                signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-                admin_token: None,
-                allow_remote_access: true,
-            })
+    let start_on = async |hostname: &str| {
+        start_with(bound_to(hostname), None, true)
             .await
             .unwrap()
             .provider
-        }
     };
     assert!(start_on("0.0.0.0").await.served_hosts.is_none());
     assert!(start_on("127.0.0.1").await.served_hosts.is_some());
@@ -1370,8 +1297,9 @@ async fn refuses_a_consent_post_without_a_session_cookie() {
     let provider = provider(config).await;
     let ran = send(
         &provider,
-        post_form(
+        form(
             "/consent",
+            None,
             "return_to=%2Fauthorize%3Fclient_id%3Ddev-client&decision=approve&form_token=",
         ),
     )

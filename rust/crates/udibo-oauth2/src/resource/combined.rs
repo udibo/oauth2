@@ -114,24 +114,7 @@ mod tests {
 
     use super::*;
     use crate::crypto::base64url_encode;
-    use crate::models::Client;
-
-    #[derive(Clone, Debug)]
-    struct TestClient;
-
-    impl Client for TestClient {
-        fn id(&self) -> &str {
-            "client"
-        }
-    }
-
-    #[derive(Clone, Debug)]
-    struct App;
-
-    impl OAuth2Types for App {
-        type Client = TestClient;
-        type User = String;
-    }
+    use crate::resource::tests::{App, TestClient};
 
     #[derive(Debug, Default)]
     struct Recording {

@@ -7,7 +7,8 @@ use async_trait::async_trait;
 
 use super::grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 use super::issue::{
-    GenerateTokenRequest, accept_scope, binding_extensions, generate_token, settle_code_exchange,
+    GenerateTokenRequest, accept_scope, binding_extensions, generate_token, invalid_grant,
+    settle_code_exchange,
 };
 use crate::OAuth2Types;
 use crate::authorization::{AuthenticatedClient, DeviceAuthorizationContext};
@@ -195,10 +196,6 @@ async fn record_poll<T: OAuth2Types>(
         Ok(None) => Err(invalid_grant(DEVICE_CODE_ALREADY_USED)),
         Ok(Some(_)) | Err(_) => Err(error.into()),
     }
-}
-
-fn invalid_grant(description: &'static str) -> OAuth2Error {
-    OAuth2Error::new(ErrorCode::InvalidGrant, description)
 }
 
 #[async_trait]

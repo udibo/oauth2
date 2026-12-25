@@ -7,7 +7,8 @@ use async_trait::async_trait;
 
 use super::grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 use super::issue::{
-    GenerateTokenRequest, binding_extensions, cap_refresh_token, generate_token, parse_scope,
+    GenerateTokenRequest, binding_extensions, cap_refresh_token, generate_token, invalid_grant,
+    parse_scope,
 };
 use super::resource_indicator::{assert_stored_resource, resource_indicator_of};
 use crate::OAuth2Types;
@@ -41,9 +42,6 @@ pub struct TokenReuseEvent<T: OAuth2Types> {
 /// Told each time the refresh token grant revokes a family for a replayed
 /// refresh token, for audit logs or alerts. An error it returns is logged,
 /// never answered.
-///
-/// A failing hook is logged and changes nothing: the revocation it reports
-/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnTokenReuse<T: OAuth2Types, C>: Send + Sync {
     /// Called after the family was revoked.
@@ -213,10 +211,6 @@ where
     fn is_past(&self, at: SystemTime) -> bool {
         is_stored_expired(self.clock.now(), at, Duration::ZERO)
     }
-}
-
-fn invalid_grant(description: &'static str) -> OAuth2Error {
-    OAuth2Error::new(ErrorCode::InvalidGrant, description)
 }
 
 #[async_trait]

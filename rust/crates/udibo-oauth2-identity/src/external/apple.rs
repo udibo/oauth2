@@ -21,6 +21,7 @@ use super::apple_client_secret::{
     AppleClientSecretFactory, AppleClientSecretOptions, AppleClientSecretSource,
 };
 use super::id_token_keys::ProviderKeySet;
+use super::oauth2::string_member;
 use super::shared::{
     AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaims,
     assert_authorization_response_issuer, assert_id_token_claims, with_query_params,
@@ -125,10 +126,7 @@ fn profile_from_claims(claims: Map<String, Value>) -> Result<ExternalProfile, Ex
         .filter(|subject| !subject.is_empty())
         .ok_or_else(|| provider_error("Apple id_token is missing the required \"sub\" claim."))?;
     let mut profile = ExternalProfile::new(APPLE_ID, subject);
-    profile.email = claims
-        .get("email")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    profile.email = string_member(&claims, "email");
     profile.email_verified = is_apple_true(claims.get("email_verified"));
     profile.raw = claims;
     Ok(profile)

@@ -150,16 +150,6 @@ pub(crate) async fn get(
     url: &str,
     headers: &[(&str, &str)],
 ) -> Result<Response<Bytes>, HttpError> {
-    get_limited(http, url, headers, limits()).await
-}
-
-/// [`get`] with its own limits, for a JWKS read.
-pub(crate) async fn get_limited(
-    http: &dyn HttpClient,
-    url: &str,
-    headers: &[(&str, &str)],
-    limits: HttpLimits,
-) -> Result<Response<Bytes>, HttpError> {
     let mut builder = Request::builder().method(Method::GET).uri(url);
     for (name, value) in headers {
         builder = builder.header(
@@ -168,7 +158,7 @@ pub(crate) async fn get_limited(
         );
     }
     let request = builder.body(Bytes::new()).map_err(HttpError::transport)?;
-    http.send(request, limits).await
+    http.send(request, limits()).await
 }
 
 /// `: <body>` for an error message, bounded, or empty for a blank body.

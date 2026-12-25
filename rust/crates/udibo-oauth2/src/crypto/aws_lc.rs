@@ -87,18 +87,7 @@ fn pbkdf2_algorithm(algorithm: HashAlgorithm) -> pbkdf2::Algorithm {
 }
 
 fn ec_point(jwk: &Jwk) -> Result<Vec<u8>, CryptoError> {
-    ec_point_of::<32>(jwk, "P-256")
-}
-
-fn ec_point_of<const N: usize>(jwk: &Jwk, curve: &str) -> Result<Vec<u8>, CryptoError> {
-    jwk.expect_type("EC", Some(curve))?;
-    let x = jwk::fixed::<N>(jwk.x.as_ref())?;
-    let y = jwk::fixed::<N>(jwk.y.as_ref())?;
-    let mut point = Vec::with_capacity(1 + 2 * N);
-    point.push(0x04);
-    point.extend_from_slice(&x);
-    point.extend_from_slice(&y);
-    Ok(point)
+    jwk::sec1_point::<32>(jwk, "P-256")
 }
 
 fn strip_leading_zeros(bytes: Vec<u8>) -> Vec<u8> {
@@ -114,14 +103,6 @@ fn rsa_public(jwk: &Jwk) -> Result<(Vec<u8>, Vec<u8>), CryptoError> {
         return Err(CryptoError::InvalidKey);
     }
     Ok((n, e))
-}
-
-fn ml_dsa_jwk(algorithm: SignatureAlgorithm, jwk: &Jwk) -> Result<(), CryptoError> {
-    jwk.expect_type("AKP", None)?;
-    if jwk.alg.as_deref() != Some(algorithm.as_str()) {
-        return Err(CryptoError::InvalidKey);
-    }
-    Ok(())
 }
 
 fn rsa_private_jwk(key: &rsa::KeyPair) -> Result<Jwk, CryptoError> {
@@ -332,10 +313,10 @@ impl Provider for AwsLc {
             SignatureAlgorithm::MlDsa44
             | SignatureAlgorithm::MlDsa65
             | SignatureAlgorithm::MlDsa87 => {
-                ml_dsa_jwk(algorithm, jwk)?;
+                jwk::ml_dsa_jwk(algorithm, jwk)?;
                 let key = ml_dsa_from_seed(algorithm, jwk::fixed::<32>(jwk.private.as_ref())?)?;
                 if let Some(public) = &jwk.public
-                    && *public != jwk::encode(Self::public_bytes(&key))
+                    && Self::public_jwk(&key).public.as_ref() != Some(public)
                 {
                     return Err(CryptoError::InvalidKey);
                 }
@@ -404,10 +385,14 @@ impl Provider for AwsLc {
                 x: Some(jwk::encode(pair.public_key().as_ref())),
                 ..Jwk::default()
             },
-            SigningKey::MlDsa { algorithm, .. } => Jwk {
+            SigningKey::MlDsa {
+                algorithm,
+                key_pair,
+                ..
+            } => Jwk {
                 kty: "AKP".into(),
                 alg: Some(algorithm.as_str().into()),
-                public: Some(jwk::encode(Self::public_bytes(key))),
+                public: Some(jwk::encode(key_pair.public_key().as_ref())),
                 ..Jwk::default()
             },
         }
@@ -456,11 +441,11 @@ impl Provider for AwsLc {
             SignatureAlgorithm::Es256 | SignatureAlgorithm::Es384 | SignatureAlgorithm::Es512 => {
                 let (point, algorithm) = match algorithm {
                     SignatureAlgorithm::Es384 => (
-                        ec_point_of::<48>(jwk, "P-384")?,
+                        jwk::sec1_point::<48>(jwk, "P-384")?,
                         &signature::ECDSA_P384_SHA384_FIXED,
                     ),
                     SignatureAlgorithm::Es512 => (
-                        ec_point_of::<66>(jwk, "P-521")?,
+                        jwk::sec1_point::<66>(jwk, "P-521")?,
                         &signature::ECDSA_P521_SHA512_FIXED,
                     ),
                     _ => (ec_point(jwk)?, &signature::ECDSA_P256_SHA256_FIXED),
@@ -494,7 +479,7 @@ impl Provider for AwsLc {
             SignatureAlgorithm::MlDsa44
             | SignatureAlgorithm::MlDsa65
             | SignatureAlgorithm::MlDsa87 => {
-                ml_dsa_jwk(algorithm, jwk)?;
+                jwk::ml_dsa_jwk(algorithm, jwk)?;
                 let public = jwk::member(jwk.public.as_ref())?;
                 let verification = ml_dsa_verification(algorithm).ok_or(CryptoError::InvalidKey)?;
                 signature::UnparsedPublicKey::new(verification, &public)
@@ -524,17 +509,6 @@ impl Provider for AwsLc {
                         .verify(data, signature_bytes)
                         .is_ok()
                 }),
-        }
-    }
-}
-
-impl AwsLc {
-    fn public_bytes(key: &SigningKey) -> &[u8] {
-        match key {
-            SigningKey::Es256(pair) => pair.public_key().as_ref(),
-            SigningKey::Rs256(_) => &[],
-            SigningKey::EdDsa(pair) => pair.public_key().as_ref(),
-            SigningKey::MlDsa { key_pair, .. } => key_pair.public_key().as_ref(),
         }
     }
 }

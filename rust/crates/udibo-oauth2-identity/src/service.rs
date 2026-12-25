@@ -775,7 +775,7 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
             ttls: self.ttls.unwrap_or_default(),
             otp,
             password_policy: self.password_policy,
-            limiters: Limiters {
+            limiters: IdentityRateLimiters {
                 sign_in: pick(limiters.sign_in),
                 password_reset: mail(limiters.password_reset),
                 email_verification: mail(limiters.email_verification),
@@ -789,15 +789,6 @@ impl<S: IdentityUserStore> IdentityServiceBuilder<S> {
             monotonic: self.monotonic,
         })
     }
-}
-
-struct Limiters {
-    sign_in: Option<Arc<dyn RateLimiter>>,
-    password_reset: Option<Arc<dyn RateLimiter>>,
-    email_verification: Option<Arc<dyn RateLimiter>>,
-    account_unlock: Option<Arc<dyn RateLimiter>>,
-    sign_in_link: Option<Arc<dyn RateLimiter>>,
-    sign_in_code: Option<Arc<dyn RateLimiter>>,
 }
 
 /// The identity flows over an application-owned [`IdentityUserStore`]:
@@ -829,7 +820,7 @@ pub struct IdentityService<S: IdentityUserStore> {
     ttls: IdentityTtls,
     otp: Option<EmailOtpService>,
     password_policy: PasswordPolicy,
-    limiters: Limiters,
+    limiters: IdentityRateLimiters,
     lockout: Option<Arc<dyn AccountLockout>>,
     enforce: bool,
     event_hook: Option<Arc<dyn IdentityEventHook>>,
@@ -881,12 +872,6 @@ enum Outcome {
     WrongPassword,
     NotChecked,
     Refused,
-}
-
-enum LegacyCheck {
-    Verified,
-    Rejected,
-    NotChecked,
 }
 
 enum Consumed<R> {
@@ -1885,33 +1870,25 @@ impl<S: IdentityUserStore> IdentityService<S> {
                 code,
             )
             .await?;
-        let (Some(user), Some(_)) = (user, code_address) else {
-            self.hold_to_floor(started, async {
-                self.emit(IdentityEvent::SigninCodeFailed {
-                    email,
-                    reason: SignInCodeFailureReason::UnknownEmail,
+        let verified = match (user, code_address, result) {
+            (Some(user), Some(_), VerifyOtpResult::Success) => Ok(user),
+            (Some(_), Some(_), VerifyOtpResult::Expired) => Err(SignInCodeFailureReason::Expired),
+            (Some(_), Some(_), VerifyOtpResult::Locked) => Err(SignInCodeFailureReason::Locked),
+            (Some(_), Some(_), VerifyOtpResult::Invalid) => Err(SignInCodeFailureReason::Invalid),
+            _ => Err(SignInCodeFailureReason::UnknownEmail),
+        };
+        let user = match verified {
+            Ok(user) => user,
+            Err(reason) => {
+                self.hold_to_floor(started, async {
+                    self.emit(IdentityEvent::SigninCodeFailed { email, reason })
+                        .await;
+                    Ok(())
                 })
-                .await;
-                Ok(())
-            })
-            .await?;
-            return Ok(VerifySignInCodeResult::Invalid);
+                .await?;
+                return Ok(VerifySignInCodeResult::Invalid);
+            }
         };
-        let reason = match result {
-            VerifyOtpResult::Success => None,
-            VerifyOtpResult::Expired => Some(SignInCodeFailureReason::Expired),
-            VerifyOtpResult::Locked => Some(SignInCodeFailureReason::Locked),
-            VerifyOtpResult::Invalid => Some(SignInCodeFailureReason::Invalid),
-        };
-        if let Some(reason) = reason {
-            self.hold_to_floor(started, async {
-                self.emit(IdentityEvent::SigninCodeFailed { email, reason })
-                    .await;
-                Ok(())
-            })
-            .await?;
-            return Ok(VerifySignInCodeResult::Invalid);
-        }
         if let Err(error) = self.reset_throttle(Flow::SignInCode, &email).await {
             log_persist_failure("sign-in code throttle reset", &error);
         }
@@ -2027,12 +2004,7 @@ impl<S: IdentityUserStore> IdentityService<S> {
     }
 
     async fn reject_sign_in(&self, started: Instant) -> Option<S::User> {
-        let remaining = self
-            .failed_sign_in_floor
-            .saturating_sub((self.monotonic)().saturating_duration_since(started));
-        if !remaining.is_zero() {
-            (self.sleep)(remaining).await;
-        }
+        let _ = self.hold_to_floor(started, async { Ok(()) }).await;
         None
     }
 
@@ -2161,21 +2133,17 @@ impl<S: IdentityUserStore> IdentityService<S> {
             return Ok(Outcome::WrongPassword);
         };
         let verifier = find_legacy_verifier(&self.legacy_verifiers, &legacy_hash);
-        let check = match verifier {
-            Some(verifier) => match verifier.verify(password, &legacy_hash).await {
-                Ok(true) => LegacyCheck::Verified,
-                Ok(false) => LegacyCheck::Rejected,
-                Err(_) => LegacyCheck::NotChecked,
-            },
-            None => LegacyCheck::Rejected,
+        let verified = match verifier {
+            Some(verifier) => verifier.verify(password, &legacy_hash).await,
+            None => Ok(false),
         };
-        let verifier = match (verifier, check) {
-            (Some(verifier), LegacyCheck::Verified) => verifier,
-            (_, check) => {
+        let verifier = match (verifier, verified) {
+            (Some(verifier), Ok(true)) => verifier,
+            (_, verified) => {
                 self.equalize_timing(password).await;
-                return Ok(match check {
-                    LegacyCheck::NotChecked => Outcome::NotChecked,
-                    _ => Outcome::WrongPassword,
+                return Ok(match verified {
+                    Err(_) => Outcome::NotChecked,
+                    Ok(_) => Outcome::WrongPassword,
                 });
             }
         };

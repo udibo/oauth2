@@ -77,9 +77,6 @@ pub struct RotatedOutRevocation<T: OAuth2Types> {
 /// Told each time revocation of a rotated-out refresh token revokes its
 /// family, for audit logs or session cleanup. An error it returns is logged,
 /// never answered.
-///
-/// A failing hook is logged and changes nothing: the revocation it reports
-/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnRotatedOutRevocation<T: OAuth2Types, C>: Send + Sync {
     /// Called after the family was revoked.
@@ -650,7 +647,9 @@ fn config_error(description: String) -> OAuth2Error {
     OAuth2Error::new(ErrorCode::Server, description)
 }
 
-fn invalid_request(description: impl Into<std::borrow::Cow<'static, str>>) -> OAuth2Error {
+pub(super) fn invalid_request(
+    description: impl Into<std::borrow::Cow<'static, str>>,
+) -> OAuth2Error {
     OAuth2Error::new(ErrorCode::InvalidRequest, description)
 }
 
@@ -1184,12 +1183,7 @@ where
         }
         response.aud = token.resource.clone().map(Audience::One);
         response.act = token.actor.clone();
-        response.cnf = token
-            .confirmation
-            .as_ref()
-            .map(|confirmation| TokenConfirmation {
-                jkt: confirmation.jkt.clone(),
-            });
+        response.cnf = token.confirmation.clone();
         response.scope = token.scope.as_ref().map(ToString::to_string);
         response.iss = context
             .issuer()
@@ -1605,6 +1599,17 @@ where
             .ok_or_else(|| OAuth2Error::new(ErrorCode::NotFound, "OIDC issuance is not enabled"))
     }
 
+    fn check_body_size(&self, request: &Request) -> Result<(), OAuth2Error> {
+        if request.body().len() > self.max_body_bytes {
+            return Err(invalid_request(format!(
+                "request body exceeds {} bytes",
+                self.max_body_bytes
+            ))
+            .with_status(StatusCode::PAYLOAD_TOO_LARGE));
+        }
+        Ok(())
+    }
+
     fn read_form(&self, request: &Request) -> Result<Form, OAuth2Error> {
         if !request
             .method()
@@ -1619,13 +1624,7 @@ where
                 "content-type header must be application/x-www-form-urlencoded",
             ));
         }
-        if request.body().len() > self.max_body_bytes {
-            return Err(invalid_request(format!(
-                "request body exceeds {} bytes",
-                self.max_body_bytes
-            ))
-            .with_status(StatusCode::PAYLOAD_TOO_LARGE));
-        }
+        self.check_body_size(request)?;
         if extract_essence(&content_type).as_deref() != Some(FORM_CONTENT_TYPE) {
             return Err(invalid_request(
                 "body must be application/x-www-form-urlencoded",

@@ -5,15 +5,14 @@
 //! the client's refusal.
 
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures_executor::block_on;
 use serde_json::{Map, Value, json};
-use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::transport::{HttpClient, HttpError};
 
 use super::test_support::{
-    FakeHttp, Sent, json as reply_json, respond, sign_test_id_token, test_jwks,
+    FakeHttp, Sent, json as reply_json, now_seconds, respond, segment, sign_test_id_token,
+    test_jwks,
 };
 use super::*;
 
@@ -95,17 +94,6 @@ fn assert_connector_limits(http: &FakeHttp) {
         };
         assert_eq!(sent.limits.max_response_bytes, expected, "{}", sent.url);
     }
-}
-
-fn segment(value: &Value) -> String {
-    base64url_encode(value.to_string().as_bytes())
-}
-
-fn now_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
 }
 
 fn oidc(user_info: impl Fn() -> Reply + Send + Sync + 'static) -> (Arc<FakeHttp>, OidcProvider) {

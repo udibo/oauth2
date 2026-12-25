@@ -114,13 +114,9 @@ pub trait JwtAccessTokenMapper<T: OAuth2Types>: Send + Sync {
     }
 }
 
-struct KeyEntry {
-    jwk: Jwk,
-}
-
 #[derive(Default)]
 struct KeyCache {
-    entries: Arc<[KeyEntry]>,
+    entries: Arc<[Jwk]>,
     jwks_uri: Option<Url>,
     fetched_at: Option<SystemTime>,
     last_attempt_at: Option<SystemTime>,
@@ -301,9 +297,7 @@ impl<T: OAuth2Types, M, H> JwksTokenReader<T, M, H> {
         for name in algorithms {
             let name = name.as_ref();
             let algorithm = SignatureAlgorithm::from_jose(name)
-                .filter(|algorithm| {
-                    ACCEPTED_ALGORITHMS.contains(algorithm) && algorithm.as_str() == name
-                })
+                .filter(|algorithm| ACCEPTED_ALGORITHMS.contains(algorithm))
                 .ok_or_else(|| config_error(format!("unsupported algorithm: {name}")))?;
             accepted.push(algorithm);
         }
@@ -497,8 +491,7 @@ impl<T: OAuth2Types, M, H> JwksTokenReader<T, M, H> {
         let entries = Arc::clone(&self.lock_cache().entries);
         entries
             .iter()
-            .filter(|entry| {
-                let jwk = &entry.jwk;
+            .filter(|jwk| {
                 kid.is_none_or(|kid| jwk.kid.as_deref() == Some(kid))
                     && jwk
                         .alg
@@ -509,7 +502,7 @@ impl<T: OAuth2Types, M, H> JwksTokenReader<T, M, H> {
                         .curve()
                         .is_none_or(|curve| jwk.crv.as_deref() == Some(curve))
             })
-            .map(|entry| entry.jwk.clone())
+            .cloned()
             .collect()
     }
 }
@@ -579,9 +572,7 @@ fn usable_for_verification(jwk: &Map<String, Value>) -> bool {
     alg.is_none_or(|alg| {
         alg.as_str()
             .and_then(SignatureAlgorithm::from_jose)
-            .is_some_and(|algorithm| {
-                ACCEPTED_ALGORITHMS.contains(&algorithm) && alg.as_str() == Some(algorithm.as_str())
-            })
+            .is_some_and(|algorithm| ACCEPTED_ALGORITHMS.contains(&algorithm))
     })
 }
 
@@ -717,12 +708,11 @@ where
         let Some(Value::Array(keys)) = body.get("keys") else {
             return Err(config_error("jwks response has no `keys` array"));
         };
-        let entries: Arc<[KeyEntry]> = keys
+        let entries: Arc<[Jwk]> = keys
             .iter()
             .filter_map(Value::as_object)
             .filter(|jwk| usable_for_verification(jwk))
             .filter_map(|jwk| serde_json::from_value(Value::Object(jwk.clone())).ok())
-            .map(|jwk| KeyEntry { jwk })
             .collect();
         let mut cache = self.lock_cache();
         cache.entries = entries;
@@ -813,9 +803,7 @@ where
             .header
             .get("alg")
             .and_then(Value::as_str)
-            .and_then(|alg| {
-                SignatureAlgorithm::from_jose(alg).filter(|algorithm| algorithm.as_str() == alg)
-            })
+            .and_then(SignatureAlgorithm::from_jose)
             .filter(|algorithm| self.algorithms.contains(algorithm))
         else {
             return Ok(None);

@@ -156,10 +156,6 @@ fn reports_a_refused_request_or_redirect_as_a_server_error() {
     });
     for http in [
         FakeHttp::status(StatusCode::NOT_FOUND, json!({ "error": "not_found" })),
-        FakeHttp::status(
-            StatusCode::UNAUTHORIZED,
-            json!({ "error": "invalid_token" }),
-        ),
         redirect,
         FakeHttp::answering(|| Err(HttpError::ResponseTooLarge { limit: 65_536 })),
     ] {

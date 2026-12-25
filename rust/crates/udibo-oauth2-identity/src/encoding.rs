@@ -119,7 +119,6 @@ pub(crate) fn js_length(value: &str) -> usize {
 
 /// Percent-encodes UTF-8 bytes as JavaScript's `encodeURIComponent` does.
 pub(crate) fn encode_uri_component(value: &str) -> String {
-    use std::fmt::Write as _;
     let mut out = String::with_capacity(value.len());
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte) {

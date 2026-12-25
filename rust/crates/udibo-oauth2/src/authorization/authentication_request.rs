@@ -2,9 +2,11 @@
 //! (`prompt`, `max_age`, `acr_values`) and the check of an authentication
 //! against them.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
 use super::Form;
+use super::server::invalid_request;
+use crate::clock::epoch_millis;
 use crate::error::{ErrorCode, OAuth2Error};
 use crate::models::{AuthenticationContext, AuthenticationRequest};
 
@@ -52,10 +54,6 @@ fn space_delimited(value: Option<&str>) -> Vec<String> {
         }
     }
     values
-}
-
-fn invalid_request(description: &'static str) -> OAuth2Error {
-    OAuth2Error::new(ErrorCode::InvalidRequest, description)
 }
 
 /// Validates the `prompt`, `max_age` and `acr_values` of an authorization
@@ -112,16 +110,6 @@ pub fn parse_authentication_request(
     })
 }
 
-fn epoch_seconds(now: SystemTime) -> i128 {
-    match now.duration_since(UNIX_EPOCH) {
-        Ok(elapsed) => i128::from(elapsed.as_secs()),
-        Err(before) => {
-            let before = before.duration();
-            -i128::from(before.as_secs()) - i128::from(before.subsec_nanos() > 0)
-        }
-    }
-}
-
 /// Why `outcome` does not satisfy `request`, as an `error_description`, or
 /// `None` when it does.
 pub(crate) fn authentication_shortfall(
@@ -143,7 +131,7 @@ pub(crate) fn authentication_shortfall(
     else {
         return Some("max_age requires the time the user authenticated");
     };
-    let age = epoch_seconds(now) - i128::from(auth_time);
+    let age = epoch_millis(now).div_euclid(1000) - i128::from(auth_time);
     if age < -MAX_AUTH_TIME_SKEW_SECONDS {
         return Some("the user's authentication time is in the future");
     }

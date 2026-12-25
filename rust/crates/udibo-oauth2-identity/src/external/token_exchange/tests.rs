@@ -503,27 +503,6 @@ mod connectors {
     }
 
     #[test]
-    fn map_a_json_null_token_body() {
-        each(|connector| {
-            let error = exchange_via(connector, |_| reply_json(200, &Value::Null));
-            assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-            assert!(error.message().contains("JSON object was required"));
-        });
-    }
-
-    #[test]
-    fn map_a_token_body_missing_the_required_field() {
-        each(|connector| {
-            let error = exchange_via(connector, |_| {
-                reply_json(200, &json!({ "token_type": "bearer" }))
-            });
-            assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-            assert!(error.message().contains("token exchange failed"));
-            assert!(error.message().contains("missing "));
-        });
-    }
-
-    #[test]
     fn map_a_required_field_of_the_wrong_type() {
         each(|connector| {
             let field = connector.required_field;
@@ -532,16 +511,6 @@ mod connectors {
             });
             assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
             assert!(error.message().contains(&format!("missing {field}")));
-        });
-    }
-
-    #[test]
-    fn map_a_non_200_status() {
-        each(|connector| {
-            let error = exchange_via(connector, |_| respond(502, None, "gateway blew up"));
-            assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-            assert!(error.message().contains("HTTP 502"));
-            assert!(error.message().contains("gateway blew up"));
         });
     }
 

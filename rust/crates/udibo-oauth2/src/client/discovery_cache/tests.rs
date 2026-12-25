@@ -7,30 +7,11 @@ use futures_util::FutureExt;
 use futures_util::future::join_all;
 
 use super::*;
+use crate::client::direct::tests::yield_once;
+use crate::clock::tests::ManualClock;
 use crate::error::ErrorCode;
 
 const MINUTE: Duration = Duration::from_secs(60);
-
-#[derive(Debug)]
-struct TestClock(Mutex<SystemTime>);
-
-impl TestClock {
-    fn new() -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
-        )))
-    }
-
-    fn advance(&self, by: Duration) {
-        *self.0.lock().unwrap() += by;
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
-}
 
 #[derive(Default)]
 struct Loads(AtomicUsize);
@@ -57,21 +38,7 @@ impl Loads {
     }
 }
 
-async fn yield_once() {
-    let mut yielded = false;
-    std::future::poll_fn(|context| {
-        if yielded {
-            std::task::Poll::Ready(())
-        } else {
-            yielded = true;
-            context.waker().wake_by_ref();
-            std::task::Poll::Pending
-        }
-    })
-    .await;
-}
-
-fn cache(clock: &Arc<TestClock>) -> MemoryDiscoveryCache {
+fn cache(clock: &Arc<ManualClock>) -> MemoryDiscoveryCache {
     MemoryDiscoveryCache::new().with_clock(Arc::clone(clock) as Arc<dyn Clock>)
 }
 
@@ -81,7 +48,7 @@ fn resolve(cache: &MemoryDiscoveryCache, loads: &Loads, issuer: &str) -> Discove
 
 #[test]
 fn loads_once_and_serves_the_entry_until_the_ttl_passes() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock);
     let loads = Loads::default();
     let first = resolve(&cache, &loads, "https://auth.example");
@@ -97,7 +64,7 @@ fn loads_once_and_serves_the_entry_until_the_ttl_passes() {
 
 #[test]
 fn never_expires_without_a_ttl() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock).with_ttl(None);
     let loads = Loads::default();
     assert_eq!(
@@ -111,7 +78,7 @@ fn never_expires_without_a_ttl() {
 
 #[test]
 fn does_not_cache_a_failed_load() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock);
     let loads = Loads::default();
     let error = block_on(cache.resolve("https://a.example", loads.fail())).unwrap_err();
@@ -123,7 +90,7 @@ fn does_not_cache_a_failed_load() {
 
 #[test]
 fn concurrent_misses_share_one_load() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock);
     let loads = Loads::default();
     let entries =
@@ -137,7 +104,7 @@ fn concurrent_misses_share_one_load() {
 
 #[test]
 fn concurrent_misses_share_a_failed_load() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock);
     let loads = Loads::default();
     let failing = || -> DiscoveryLoad<'_> {
@@ -168,7 +135,7 @@ fn never_finishes(loads: &Loads) -> DiscoveryLoad<'_> {
 
 #[test]
 fn a_waiter_runs_the_load_itself_when_the_loader_is_cancelled() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock);
     let loads = Loads::default();
     let mut loader = Box::pin(cache.resolve("https://a.example", never_finishes(&loads)));
@@ -184,7 +151,7 @@ fn a_waiter_runs_the_load_itself_when_the_loader_is_cancelled() {
 
 #[test]
 fn a_cancelled_caller_leaves_no_load_behind() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock);
     let loads = Loads::default();
     let mut loader = Box::pin(cache.resolve("https://a.example", never_finishes(&loads)));
@@ -198,7 +165,7 @@ fn a_cancelled_caller_leaves_no_load_behind() {
 
 #[test]
 fn evicts_the_least_recently_used_issuer_over_the_cap() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock).with_max_entries(NonZeroUsize::new(2));
     let loads = Loads::default();
     resolve(&cache, &loads, "https://a.example");
@@ -214,7 +181,7 @@ fn evicts_the_least_recently_used_issuer_over_the_cap() {
 
 #[test]
 fn holds_100_issuers_by_default() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock);
     let loads = Loads::default();
     for index in 0..101 {
@@ -225,7 +192,7 @@ fn holds_100_issuers_by_default() {
 
 #[test]
 fn delete_and_clear_force_a_new_load() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = cache(&clock);
     let loads = Loads::default();
     resolve(&cache, &loads, "https://a.example");
@@ -238,7 +205,7 @@ fn delete_and_clear_force_a_new_load() {
 
 #[test]
 fn a_shared_handle_resolves_through_the_same_cache() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let cache = Arc::new(cache(&clock));
     let loads = Loads::default();
     block_on(cache.resolve("https://a.example", loads.load("https://a.example"))).unwrap();

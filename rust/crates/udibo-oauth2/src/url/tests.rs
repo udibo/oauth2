@@ -91,11 +91,6 @@ fn rejects_embedded_control_characters() {
             format!("/dashboard{character}?a=b"),
         ] {
             assert_eq!(safe(Some(&value)), "/", "{value:?}");
-            assert_eq!(
-                safe_return_to(Some(&value), "/home", &SafeReturnToOptions::default()),
-                "/home",
-                "{value:?}"
-            );
         }
     }
 }

@@ -9,16 +9,8 @@
 use std::time::{Duration, SystemTime};
 
 use super::*;
+use crate::clock::tests::Fixed;
 use crate::crypto::{Jwk, base64url_decode, jwk_thumbprint};
-
-#[derive(Debug)]
-struct At(SystemTime);
-
-impl Clock for At {
-    fn now(&self) -> SystemTime {
-        self.0
-    }
-}
 
 fn decode(segment: &str) -> Value {
     serde_json::from_slice(&base64url_decode(segment).unwrap()).unwrap()
@@ -28,7 +20,7 @@ fn decode(segment: &str) -> Value {
 fn signs_a_proof_naming_the_request_with_a_fresh_jti() {
     let key = DpopKey::generate().unwrap();
     let url = Url::parse("https://API.example.com:443/orders?page=2#top").unwrap();
-    let clock = At(SystemTime::UNIX_EPOCH + Duration::from_millis(1_700_000_000_999));
+    let clock = Fixed(SystemTime::UNIX_EPOCH + Duration::from_millis(1_700_000_000_999));
     let claims = DpopProofClaims::new("get", &url)
         .with_access_token("access-token")
         .with_nonce("server-nonce")

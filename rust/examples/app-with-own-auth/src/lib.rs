@@ -46,14 +46,14 @@ use udibo_oauth2_identity::delivery::DeliveryHooks;
 use udibo_oauth2_identity::password::{PasswordHasher as _, PasswordIdentityService};
 use udibo_oauth2_identity::password_policy::PasswordPolicy;
 use udibo_oauth2_identity::service::IdentityService;
-use udibo_oauth2_identity::token_flow::TokenFlowService;
+use udibo_oauth2_identity::token_flow::{MemoryTokenFlowStore, TokenFlowService};
 use udibo_oauth2_testing::{
     MemoryAuthorizationCodeService, MemoryClientService, MemoryDeviceAuthorizationService,
     MemoryTokenStore, MemoryUserService,
 };
 
 pub use crate::config::Config;
-use crate::identity::{AppSessions, DemoUsers, Mailbox, token_flow_store};
+use crate::identity::{AppSessions, DemoUsers, Mailbox};
 use crate::seams::{SeamGenerator, SeamTokenStore, Seams};
 use crate::server::{
     DEMO_CLIENT_ID, DEMO_CLIENT_SECRET, Demo, DemoContext, DemoTokenPolicy, LocalHttpClient,
@@ -202,7 +202,6 @@ impl App {
         let local = {
             let token = server.clone();
             let revoke = server.clone();
-            let introspect = server.clone();
             LocalHttpClient::new(vec![
                 (
                     "/oauth2/token".to_owned(),
@@ -216,13 +215,6 @@ impl App {
                     handle(move |request| {
                         let server = revoke.clone();
                         async move { server.handle_revocation_request(&request).await }
-                    }),
-                ),
-                (
-                    "/oauth2/introspect".to_owned(),
-                    handle(move |request| {
-                        let server = introspect.clone();
-                        async move { server.handle_introspection_request(&request).await }
                     }),
                 ),
             ])
@@ -286,7 +278,7 @@ impl App {
         let mut delivery = DeliveryHooks::default();
         delivery.send_password_reset = Some(mailbox.hook("password-reset"));
         delivery.send_email_verification = Some(mailbox.hook("email-verification"));
-        let flow_tokens = TokenFlowService::new(token_flow_store());
+        let flow_tokens = TokenFlowService::new(Arc::new(MemoryTokenFlowStore::new()));
         let identity = Arc::new(
             IdentityService::builder(users.clone(), tokio_sleep())
                 .tokens(flow_tokens.clone())

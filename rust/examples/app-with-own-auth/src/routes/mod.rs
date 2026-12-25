@@ -22,6 +22,7 @@ use udibo_oauth2::url::{SafeReturnToOptions, safe_return_to};
 use udibo_oauth2_axum::authorization::AuthorizationRoutes;
 
 use crate::App;
+use crate::html::escape_html;
 use crate::server::ISSUER_SESSION;
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
@@ -145,4 +146,19 @@ pub(crate) fn query(uri: &http::Uri, name: &str) -> Option<String> {
     url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes())
         .find(|(key, _)| key == name)
         .map(|(_, value)| value.into_owned())
+}
+
+pub(crate) type Form = (http::request::Parts, HashMap<String, String>);
+
+pub(crate) async fn read_form(request: Request) -> Result<Form, Box<Response>> {
+    let (parts, body) = request.into_parts();
+    let bytes = read_body(body).await?;
+    let fields = form(&parts.headers, &bytes);
+    Ok((parts, fields))
+}
+
+pub(crate) fn error_line(error: Option<&str>) -> String {
+    error
+        .map(|error| format!(r#"<p style="color:red">{}</p>"#, escape_html(error)))
+        .unwrap_or_default()
 }

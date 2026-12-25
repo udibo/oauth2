@@ -61,11 +61,6 @@ impl Seams {
         *self.hook.lock().unwrap_or_else(PoisonError::into_inner) = Some(hook);
     }
 
-    /// Stops running the hook.
-    pub fn clear(&self) {
-        *self.hook.lock().unwrap_or_else(PoisonError::into_inner) = None;
-    }
-
     pub(crate) async fn reach(&self, point: Point) {
         let hook = self
             .hook

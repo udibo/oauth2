@@ -330,7 +330,7 @@ pub(crate) fn session_to_json(data: &SessionData) -> Value {
     Value::Object(session)
 }
 
-fn optional_string(object: &Map<String, Value>, key: &str) -> Option<Option<String>> {
+pub(crate) fn optional_string(object: &Map<String, Value>, key: &str) -> Option<Option<String>> {
     match object.get(key) {
         None | Some(Value::Null) => Some(None),
         Some(Value::String(value)) => Some(Some(value.clone())),

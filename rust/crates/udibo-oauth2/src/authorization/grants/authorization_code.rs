@@ -7,7 +7,8 @@ use async_trait::async_trait;
 
 use super::grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 use super::issue::{
-    GenerateTokenRequest, accept_scope, binding_extensions, generate_token, settle_code_exchange,
+    GenerateTokenRequest, accept_scope, binding_extensions, generate_token, invalid_grant,
+    settle_code_exchange,
 };
 use super::resource_indicator::{assert_stored_resource, resource_indicator_of};
 use crate::OAuth2Types;
@@ -48,9 +49,6 @@ pub struct CodeReuseEvent<T: OAuth2Types> {
 /// Told each time a replayed code revokes the tokens issued from it, for
 /// audit logs or alerts. An error it returns is logged, never answered: the
 /// replay is always answered `invalid_grant`.
-///
-/// A failing hook is logged and changes nothing: the revocation it reports
-/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnCodeReuse<T: OAuth2Types, C>: Send + Sync {
     /// Called after the code's tokens were revoked.
@@ -512,10 +510,6 @@ struct CodeReplay<'a, T: OAuth2Types> {
     client: &'a T::Client,
     method: ClientAuthMethod,
     code_verifier: Option<&'a str>,
-}
-
-fn invalid_grant(description: &'static str) -> OAuth2Error {
-    OAuth2Error::new(ErrorCode::InvalidGrant, description)
 }
 
 fn non_empty(value: Option<&str>) -> Option<String> {

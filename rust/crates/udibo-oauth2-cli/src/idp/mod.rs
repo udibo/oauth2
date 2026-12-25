@@ -12,7 +12,7 @@ use udibo_oauth2::authorization::signing_keys::SigningKey;
 use crate::arguments::shown_argument;
 use crate::cli::{CommandError, Output};
 use config::{ConsentMode, DevIdpConfig};
-use server::{ADMIN_TOKEN_HEADER, Listening, MIN_ADMIN_TOKEN_LENGTH, StartOptions};
+use server::{ADMIN_TOKEN_HEADER, Listening, MIN_ADMIN_TOKEN_LENGTH, StartOptions, message_of};
 
 const SIGNING_KEY_VARIABLE: &str = "IDP_SIGNING_KEY";
 const ADMIN_TOKEN_VARIABLE: &str = "IDP_ADMIN_TOKEN";
@@ -123,13 +123,7 @@ fn import_signing_keys(value: &Value) -> Result<Vec<SigningKey>, CommandError> {
             let jwk: &Map<String, Value> = jwk
                 .as_object()
                 .ok_or_else(|| CommandError::new("a signing key must be a JWK object"))?;
-            SigningKey::from_jwk(jwk).map_err(|error| {
-                CommandError::new(
-                    error
-                        .description()
-                        .map_or_else(|| error.to_string(), str::to_owned),
-                )
-            })
+            SigningKey::from_jwk(jwk).map_err(|error| CommandError::new(message_of(&error)))
         })
         .collect()
 }

@@ -16,19 +16,16 @@ use http::header::{
 use http::request::Parts;
 use http::{Method, StatusCode};
 use indexmap::IndexMap;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use url::Url;
 
 use super::auth_request_store::AuthRequestStorageFactory;
 use super::config::{
     AuthorizeParamProblem, BackchannelLogout, BffCallbackError, BffConfigError, BffCookieOptions,
     BffPaths, CookieMaxAge, CsrfOptions, OnCallbackError, RESERVED_AUTHORIZE_PARAMS, ResolveOrigin,
-    ResolveUser, RotatedCookieGrace, SessionCookieTooLarge, SessionMode, Spawn, same_site_default,
+    ResolveUser, RotatedCookieGrace, SessionCookieTooLarge, SessionMode, Spawn,
 };
-use super::cookies::{
-    CookieAttributes, CookieJar, MAX_COOKIE_AGE, SameSite, encode_uri_component,
-    resolve_cookie_name,
-};
+use super::cookies::{CookieAttributes, CookieJar, MAX_COOKIE_AGE, SameSite, resolve_cookie_name};
 use super::rotated::{Pending, RotatedCookies};
 use super::session_store::{
     DEFAULT_SESSION_MAX_AGE, LogoutCriteria, RefreshLease, SessionData, SessionStore,
@@ -43,6 +40,7 @@ use crate::client::{
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{base64url_decode, base64url_encode, sha256_hash, timing_safe_equal_string};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError, error_response};
+use crate::url::encode_uri_component;
 use crate::url::{
     LoginContinuationOptions, SafeReturnToOptions, login_continuation, safe_return_to,
 };
@@ -385,8 +383,7 @@ impl BffBuilder {
             return Err(BffConfigError::UnverifiedIdTokens);
         }
         let paths = resolve_paths(self.paths, self.backchannel.is_some())?;
-        let mut cookie =
-            CookieAttributes::resolve(&self.cookie.cookie, same_site_default(&self.cookie));
+        let mut cookie = CookieAttributes::resolve(&self.cookie.cookie, SameSite::Lax);
         cookie.http_only = self.cookie.http_only.unwrap_or(true);
         let cookie_name = resolve_cookie_name(
             &self.cookie.cookie,
@@ -540,23 +537,29 @@ fn resolve_paths(paths: BffPaths, backchannel_mounted: bool) -> Result<BffPaths,
         return Ok(resolved);
     }
     let prefix = format!("{base_path}/");
-    let stray: Vec<String> = [
-        ("login", &resolved.login),
-        ("callback", &resolved.callback),
-        ("logout", &resolved.logout),
-        ("session", &resolved.session),
-        ("backchannel", &resolved.backchannel),
-    ]
-    .into_iter()
-    .filter(|(name, _)| *name != "backchannel" || backchannel_mounted)
-    .filter(|(_, path)| !path.starts_with(&prefix))
-    .map(|(name, path)| format!("{name} ({path:?})"))
-    .collect();
+    let stray: Vec<String> = mounted_routes(&resolved, backchannel_mounted)
+        .into_iter()
+        .filter(|(_, path)| !path.starts_with(&prefix))
+        .map(|(name, path)| format!("{name} ({path:?})"))
+        .collect();
     if stray.is_empty() {
         Ok(resolved)
     } else {
         Err(BffConfigError::StrayPaths { base_path, stray })
     }
+}
+
+fn mounted_routes(paths: &BffPaths, backchannel_mounted: bool) -> Vec<(&'static str, &str)> {
+    let mut routes = vec![
+        ("login", paths.login.as_str()),
+        ("callback", &paths.callback),
+        ("logout", &paths.logout),
+        ("session", &paths.session),
+    ];
+    if backchannel_mounted {
+        routes.push(("backchannel", &paths.backchannel));
+    }
+    routes
 }
 
 fn check_route_paths(paths: &BffPaths, backchannel_mounted: bool) -> Result<(), BffConfigError> {
@@ -566,17 +569,7 @@ fn check_route_paths(paths: &BffPaths, backchannel_mounted: bool) -> Result<(), 
             problem: "must start with \"/\" (or be \"\")",
         });
     }
-    let routes = [
-        ("login", &paths.login),
-        ("callback", &paths.callback),
-        ("logout", &paths.logout),
-        ("session", &paths.session),
-        ("backchannel", &paths.backchannel),
-    ];
-    let mounted: Vec<_> = routes
-        .into_iter()
-        .filter(|(name, _)| *name != "backchannel" || backchannel_mounted)
-        .collect();
+    let mounted = mounted_routes(paths, backchannel_mounted);
     for (index, (name, path)) in mounted.iter().enumerate() {
         if !path.starts_with('/') {
             return Err(BffConfigError::Path {
@@ -890,25 +883,22 @@ impl Bff {
         let parts = parts_of(request);
         let jar = Arc::new(CookieJar::from_headers(&parts.headers));
         let url = request_url(&parts);
-        let failure = match inner.issuer_refusal(&parts, &url).await {
-            Some(refusal) => Some(refusal),
+        let error = match inner.issuer_refusal(&parts, &url).await {
+            Some(refusal) => refusal,
             None => match self.complete_callback(&parts, &jar, &url).await {
                 Ok(target) => return finish(&jar, no_store(redirect_to(&target))),
-                Err(error) => Some(error),
+                Err(error) => error,
             },
         };
-        let response = match failure {
-            None => redirect_to(&inner.default_return_to),
-            Some(error) => match &inner.on_callback_error {
-                Some(hook) => hook.on_callback_error(&parts, error).await,
-                None => json_response(
-                    StatusCode::BAD_REQUEST,
-                    &json!({
-                        "error": error.error,
-                        "error_description": error.error_description,
-                    }),
-                ),
-            },
+        let response = match &inner.on_callback_error {
+            Some(hook) => hook.on_callback_error(&parts, error).await,
+            None => json_response(
+                StatusCode::BAD_REQUEST,
+                &json!({
+                    "error": error.error,
+                    "error_description": error.error_description,
+                }),
+            ),
         };
         finish(&jar, no_store(response))
     }
@@ -2222,17 +2212,9 @@ impl AuthRequestStorage for Recording {
 }
 
 fn parts_of(request: &Request) -> Parts {
-    let mut builder = http::Request::builder()
-        .method(request.method().clone())
-        .uri(request.uri().clone())
-        .version(request.version());
-    if let Some(headers) = builder.headers_mut() {
-        headers.extend(request.headers().clone());
-    }
-    match builder.body(()) {
-        Ok(rebuilt) => rebuilt.into_parts().0,
-        Err(_) => http::Request::new(()).into_parts().0,
-    }
+    let mut parts = request.clone().into_parts().0;
+    parts.extensions.clear();
+    parts
 }
 
 /// The URL the browser reached: the request's absolute URI, else its
@@ -2250,9 +2232,7 @@ fn request_url(parts: &Parts) -> Url {
         .or_else(|| parts.uri.authority().map(|authority| authority.as_str()))
         .unwrap_or("localhost");
     let path = parts.uri.path_and_query().map_or("/", |path| path.as_str());
-    Url::parse(&format!("http://{host}{path}"))
-        .or_else(|_| Url::parse("http://localhost/"))
-        .unwrap_or_else(|_| unreachable_url())
+    Url::parse(&format!("http://{host}{path}")).unwrap_or_else(|_| unreachable_url())
 }
 
 #[allow(clippy::unwrap_used, reason = "a literal URL that always parses")]
@@ -2349,11 +2329,6 @@ fn temporarily_unavailable() -> Response {
         .with_status(StatusCode::BAD_GATEWAY)
         .with_expose(true),
     )
-}
-
-#[allow(dead_code, reason = "kept for the session probe body")]
-fn object(map: Map<String, Value>) -> Value {
-    Value::Object(map)
 }
 
 /// The replay key (`logout-token:<jti>`) and expiry (`exp`) of a verified

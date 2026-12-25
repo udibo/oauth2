@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
-use udibo_oauth2::models::SigningAlgorithm;
+use udibo_oauth2::models::{AccessTokenFormat, SigningAlgorithm};
 
 use crate::keygen::{algorithm_names, parse_algorithm};
 
@@ -38,13 +38,6 @@ pub(crate) struct DevIdpUser {
     pub(crate) claims: Map<String, Value>,
 }
 
-/// How a client's access tokens are minted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AccessTokenFormat {
-    Opaque,
-    Jwt,
-}
-
 /// A client registered at startup.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DevIdpClient {
@@ -65,10 +58,7 @@ impl DevIdpClient {
     /// The `aud` of this client's JWT access tokens, `None` when they are
     /// opaque.
     pub(crate) fn jwt_audience(&self) -> Option<&str> {
-        match self.access_token_format {
-            AccessTokenFormat::Jwt => Some(self.audience.as_deref().unwrap_or(&self.id)),
-            AccessTokenFormat::Opaque => None,
-        }
+        self.audience.as_deref()
     }
 
     /// Every URI the end-session endpoint accepts as this client's

@@ -188,16 +188,8 @@ fn takes_flag_equals_value_a_single_current_key_object_and_keys_without_alg() {
         "keys.json",
         &json(&serde_json::json!({ "current": es, "previous": [rs] })),
     );
-    let ran = rotate(
-        &[
-            "--keys=".to_owned() + &keys,
-            "--stdout".to_owned(),
-            "--token-lifetime=60".to_owned(),
-        ]
-        .iter()
-        .map(String::as_str)
-        .collect::<Vec<_>>(),
-    );
+    let keys_flag = format!("--keys={keys}");
+    let ran = rotate(&[&keys_flag, "--stdout", "--token-lifetime=60"]);
     assert_eq!(ran.code, 0, "{}", ran.stderr);
     let rotated: Value = serde_json::from_str(&ran.stdout).unwrap();
     assert_eq!(rotated["current"][0]["alg"], "ES256");
@@ -244,60 +236,27 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
     let algs = "ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87";
     let lifetime = "--token-lifetime must be a positive whole number of seconds up to 315360000 (10 years), got:";
     let base = ["--out", out.as_str(), "--token-lifetime", "60"];
-    let with = |first: &[&str], extra: &[&str]| -> Vec<String> {
-        first
-            .iter()
-            .chain(base.iter())
-            .chain(extra.iter())
-            .map(|arg| (*arg).to_owned())
-            .collect()
-    };
-    let cases: Vec<(Vec<String>, String)> = vec![
+    let with = |first, extra| [first, &base[..], extra].concat();
+    let cases: Vec<(Vec<&str>, String)> = vec![
         (with(&[], &[]), "oidc rotate needs --keys <file>".into()),
         (
-            vec!["--keys".into(), good.clone(), "--out".into(), out.clone()],
+            vec!["--keys", &good, "--out", &out],
             "oidc rotate needs --token-lifetime <seconds>".into(),
         ),
         (
-            vec![
-                "--keys".into(),
-                good.clone(),
-                "--out".into(),
-                out.clone(),
-                "--token-lifetime".into(),
-                "soon".into(),
-            ],
+            with(&["--keys", &good], &["--token-lifetime", "soon"]),
             format!("{lifetime} soon"),
         ),
         (
-            vec![
-                "--keys".into(),
-                good.clone(),
-                "--out".into(),
-                out.clone(),
-                "--token-lifetime".into(),
-                "0".into(),
-            ],
+            with(&["--keys", &good], &["--token-lifetime", "0"]),
             format!("{lifetime} 0"),
         ),
         (
-            vec![
-                "--keys".into(),
-                good.clone(),
-                "--out".into(),
-                out.clone(),
-                "--token-lifetime".into(),
-                "315360001".into(),
-            ],
+            with(&["--keys", &good], &["--token-lifetime", "315360001"]),
             format!("{lifetime} 315360001"),
         ),
         (
-            vec![
-                "--keys".into(),
-                good.clone(),
-                "--token-lifetime".into(),
-                "60".into(),
-            ],
+            vec!["--keys", &good, "--token-lifetime", "60"],
             "oidc rotate writes private keys: pass --out <file>, or --stdout to print them".into(),
         ),
         (
@@ -341,14 +300,7 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
             format!("could not read the --keys file ({not_found})"),
         ),
         (
-            vec![
-                "--keys".into(),
-                good.clone(),
-                "--out".into(),
-                no_dir,
-                "--token-lifetime".into(),
-                "60".into(),
-            ],
+            with(&["--keys", &good], &["--out", &no_dir]),
             format!("could not write the --out file ({no_dir_error})"),
         ),
         (
@@ -357,32 +309,21 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
         ),
         (
             vec![
-                "--keys".into(),
-                good.clone(),
-                "--out".into(),
-                "--stdout".into(),
-                "--token-lifetime".into(),
-                "60".into(),
+                "--keys",
+                &good,
+                "--out",
+                "--stdout",
+                "--token-lifetime",
+                "60",
             ],
             "--out needs a value".into(),
         ),
         (
-            vec![
-                "--keys".into(),
-                pasted.clone(),
-                "--stdout".into(),
-                "--token-lifetime".into(),
-                "60".into(),
-            ],
+            vec!["--keys", &pasted, "--stdout", "--token-lifetime", "60"],
             "--keys takes the path of a key set file, not the key itself".into(),
         ),
         (
-            vec![
-                pasted.clone(),
-                "--stdout".into(),
-                "--token-lifetime".into(),
-                "60".into(),
-            ],
+            vec![&pasted, "--stdout", "--token-lifetime", "60"],
             "oidc rotate does not take (not shown)".into(),
         ),
         (
@@ -390,19 +331,11 @@ fn refuses_malformed_input_and_arguments_without_writing_anything() {
             format!("oidc rotate --alg must be one of {algs}, got: (not shown)"),
         ),
         (
-            vec![
-                "--keys".into(),
-                good.clone(),
-                "--out".into(),
-                out.clone(),
-                "--token-lifetime".into(),
-                pasted.clone(),
-            ],
+            with(&["--keys", &good], &["--token-lifetime", &pasted]),
             format!("{lifetime} (not shown)"),
         ),
     ];
     for (args, message) in cases {
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let ran = rotate(&args);
         assert_eq!(ran.code, 1, "{args:?}");
         assert_eq!(ran.stderr, format!("error: {message}\n"), "{args:?}");

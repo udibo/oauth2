@@ -7,7 +7,6 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use axum::Router;
-use axum::body::to_bytes;
 use axum::extract::{Request, State};
 use axum::response::{IntoResponse as _, Response};
 use bytes::Bytes;
@@ -30,8 +29,8 @@ use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClie
 use udibo_oauth2_axum::bff::{BffRoutes, ReqwestProxyClient, tokio_spawn};
 
 use crate::clock::HarnessClock;
+use crate::control::{json_response, read_json};
 
-const MAX_CONTROL_BODY_BYTES: usize = 1 << 20;
 const COOKIE_SECRET: &[u8] = b"conformance-bff-cookie-secret-0123456789abcdef";
 
 /// The body of `POST /__conformance/bff/configure`.
@@ -167,15 +166,6 @@ pub fn router(origin: String) -> Router {
     Router::new().fallback(dispatch).with_state(harness)
 }
 
-fn json_response(status: StatusCode, body: &Value) -> Response {
-    (
-        status,
-        [(http::header::CONTENT_TYPE, "application/json")],
-        body.to_string(),
-    )
-        .into_response()
-}
-
 fn invalid(description: &str) -> Response {
     json_response(
         StatusCode::BAD_REQUEST,
@@ -209,11 +199,7 @@ async fn dispatch(State(harness): State<Arc<Harness>>, request: Request) -> Resp
             &json!({ "error": "invalid_request", "error_description": "control requests are POST" }),
         );
     }
-    let body = match to_bytes(request.into_body(), MAX_CONTROL_BODY_BYTES).await {
-        Ok(bytes) if bytes.is_empty() => Value::Null,
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        Err(_) => Value::Null,
-    };
+    let body = read_json(request.into_body()).await;
     match path.as_str() {
         "/__conformance/clock" => {
             let clock = harness.clock();

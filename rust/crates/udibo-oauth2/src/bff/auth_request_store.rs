@@ -5,7 +5,9 @@ use std::time::{Duration, SystemTime};
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 
-use super::cookie_session::{CookieStoreConfigError, cookie_keys, epoch_ms, from_epoch_ms};
+use super::cookie_session::{
+    CookieStoreConfigError, cookie_keys, epoch_ms, from_epoch_ms, optional_string,
+};
 use super::cookies::{CookieAttributes, CookieJar, CookieOptions, SameSite, resolve_cookie_name};
 use crate::client::{
     AuthRequestRecord, AuthRequestStorage, MemoryAuthRequestStorage, RecordedMaxAge,
@@ -423,17 +425,12 @@ pub(crate) fn record_to_json(record: &AuthRequestRecord) -> Value {
 /// Reads a sealed record; `None` for any member of the wrong type.
 pub(crate) fn record_from_json(value: &Value) -> Option<AuthRequestRecord> {
     let object = value.as_object()?;
-    let optional_string = |key: &str| match object.get(key) {
-        None | Some(Value::Null) => Some(None),
-        Some(Value::String(text)) => Some(Some(text.clone())),
-        Some(_) => None,
-    };
     let code_verifier = object.get("codeVerifier")?.as_str()?;
     let created_at: SystemTime = from_epoch_ms(object.get("createdAt")?)?;
     let mut record = AuthRequestRecord::new(code_verifier, created_at);
-    record.return_to = optional_string("returnTo")?;
-    record.scope = optional_string("scope")?;
-    record.replaces_session = optional_string("replacesSession")?.map(Into::into);
+    record.return_to = optional_string(object, "returnTo")?;
+    record.scope = optional_string(object, "scope")?;
+    record.replaces_session = optional_string(object, "replacesSession")?.map(Into::into);
     record.max_age = match object.get("maxAge") {
         None => RecordedMaxAge::NotRecorded,
         Some(Value::Null) => RecordedMaxAge::NotRequested,

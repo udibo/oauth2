@@ -150,22 +150,13 @@ pub trait MfaStore: Send + Sync {
 
 /// What [`MfaService::start_enrollment`] answers. `Debug` redacts both
 /// fields, since each carries the secret.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct MfaEnrollmentStart {
     /// The pending secret as base32, for manual entry.
     pub base32: SecretString,
     /// The `otpauth://` URI to render as a QR code.
     pub otpauth_uri: SecretString,
-}
-
-impl fmt::Debug for MfaEnrollmentStart {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("MfaEnrollmentStart")
-            .field("base32", &self.base32)
-            .field("otpauth_uri", &self.otpauth_uri)
-            .finish()
-    }
 }
 
 /// What [`MfaService::confirm_enrollment`] answers.

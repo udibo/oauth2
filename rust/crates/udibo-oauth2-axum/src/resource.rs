@@ -226,7 +226,7 @@ where
         let (mut parts, body) = request.into_parts();
         let routed_uri = parts.uri.clone();
         restore_target(&mut parts)?;
-        let mut presented = Request::from_parts(clone_head(&parts), Bytes::new());
+        let mut presented = Request::from_parts(parts.clone(), Bytes::new());
         let body = if self.server.presented_token(&presented).is_none() && is_form_post(&parts) {
             let limit = self.server.max_token_body_bytes().saturating_add(1);
             let bytes = match Limited::new(body, limit).collect().await {
@@ -404,14 +404,4 @@ fn is_form_post(parts: &Parts) -> bool {
             .get(CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.contains("application/x-www-form-urlencoded"))
-}
-
-fn clone_head(parts: &Parts) -> Parts {
-    let mut head = http::Request::new(());
-    *head.method_mut() = parts.method.clone();
-    *head.uri_mut() = parts.uri.clone();
-    *head.version_mut() = parts.version;
-    *head.headers_mut() = parts.headers.clone();
-    *head.extensions_mut() = parts.extensions.clone();
-    head.into_parts().0
 }

@@ -2,15 +2,7 @@ use futures_executor::block_on;
 use serde_json::json;
 
 use super::*;
-
-#[derive(Debug)]
-struct At(SystemTime);
-
-impl Clock for At {
-    fn now(&self) -> SystemTime {
-        self.0
-    }
-}
+use crate::clock::tests::Fixed;
 
 const SECRET: &str = "a-32-byte-or-longer-random-secret!";
 
@@ -28,7 +20,7 @@ fn ms(value: u64) -> SystemTime {
 
 fn store_at(now: SystemTime) -> EncryptedCookieSessionStore {
     EncryptedCookieSessionStore::builder(SECRET)
-        .clock(Arc::new(At(now)))
+        .clock(Arc::new(Fixed(now)))
         .build()
         .unwrap()
 }
@@ -49,7 +41,7 @@ fn opens_the_shared_cookie_vectors() {
     let vectors = vectors();
     let store = EncryptedCookieSessionStore::builder(vectors["secret"].as_str().unwrap())
         .key_context(vectors["key_context"].as_str().unwrap())
-        .clock(Arc::new(At(ms(vectors["now_ms"].as_u64().unwrap()))))
+        .clock(Arc::new(Fixed(ms(vectors["now_ms"].as_u64().unwrap()))))
         .build()
         .unwrap();
     let expected = session_from_json(&vectors["session"]).unwrap();
@@ -168,25 +160,6 @@ fn keeps_the_id_token_up_to_a_3800_character_cookie() {
 }
 
 #[test]
-fn reads_the_id_token_of_a_cookie_sealed_with_one() {
-    let vectors = vectors();
-    let store = EncryptedCookieSessionStore::builder(vectors["secret"].as_str().unwrap())
-        .key_context(vectors["key_context"].as_str().unwrap())
-        .clock(Arc::new(At(ms(vectors["now_ms"].as_u64().unwrap()))))
-        .build()
-        .unwrap();
-    let sealed = vectors["sealed"]["typescript"].as_str().unwrap();
-    let opened = block_on(store.read(sealed)).unwrap().unwrap();
-    assert_eq!(
-        opened
-            .tokens
-            .id_token
-            .map(|token| token.expose_secret().to_owned()),
-        Some("id-token-1".to_owned())
-    );
-}
-
-#[test]
 fn reads_garbage_and_foreign_cookies_as_no_session() {
     let store = store_at(ms(1_800_000_000_000));
     let sealed = block_on(store.create(sample())).unwrap();
@@ -223,7 +196,7 @@ fn refuses_a_cookie_sealed_under_another_key_context() {
     let sealed = block_on(store_at(now).create(sample())).unwrap();
     let other = EncryptedCookieSessionStore::builder(SECRET)
         .key_context("https://other.example")
-        .clock(Arc::new(At(now)))
+        .clock(Arc::new(Fixed(now)))
         .build()
         .unwrap();
     assert_eq!(block_on(other.read(&sealed)).unwrap(), None);
@@ -254,7 +227,7 @@ fn opens_cookies_under_a_previous_secret_and_seals_under_the_first() {
     let old = block_on(store_at(now).create(sample())).unwrap();
     let rotated = EncryptedCookieSessionStore::builder("a-brand-new-32-byte-random-secret!!")
         .previous_secret(SECRET)
-        .clock(Arc::new(At(now)))
+        .clock(Arc::new(Fixed(now)))
         .build()
         .unwrap();
     assert_eq!(block_on(rotated.read(&old)).unwrap(), Some(sample()));

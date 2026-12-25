@@ -150,20 +150,6 @@ impl SignatureAlgorithm {
         }
     }
 
-    /// Whether the provider can only verify this algorithm, never sign with it.
-    pub(crate) fn verify_only(self) -> bool {
-        matches!(
-            self,
-            Self::Es384
-                | Self::Es512
-                | Self::Rs384
-                | Self::Rs512
-                | Self::Ps256
-                | Self::Ps384
-                | Self::Ps512
-        )
-    }
-
     /// The JWK `kty` keys for this algorithm carry.
     pub(crate) fn key_type(self) -> &'static str {
         match self {
@@ -344,10 +330,6 @@ pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
 }
 
 /// A random version 4 UUID, as `crypto.randomUUID()` returns.
-#[cfg_attr(
-    not(any(feature = "authorization", feature = "client")),
-    allow(dead_code, reason = "used by the authorization and client features")
-)]
 pub(crate) fn random_uuid() -> String {
     let mut bytes = crate::crypto::random_bytes::<16>();
     if let Some(byte) = bytes.get_mut(6) {

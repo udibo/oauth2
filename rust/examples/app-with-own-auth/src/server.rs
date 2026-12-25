@@ -158,7 +158,7 @@ fn issuer_session() -> Option<String> {
     ISSUER_SESSION.try_with(Clone::clone).ok().flatten()
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -661,8 +661,8 @@ type Handle = Arc<
         + Sync,
 >;
 
-/// An [`HttpClient`] that answers the token, revocation and introspection
-/// endpoints by calling the authorization server in-process, so the BFF's
+/// An [`HttpClient`] that answers the token and revocation endpoints
+/// by calling the authorization server in-process, so the BFF's
 /// code exchanges and refreshes open no socket.
 pub struct LocalHttpClient {
     handlers: Vec<(String, Handle)>,

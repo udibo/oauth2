@@ -7,7 +7,6 @@ use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 use axum::Router;
-use axum::body::to_bytes;
 use axum::extract::{Request, State};
 use axum::response::{IntoResponse as _, Response};
 use bytes::Bytes;
@@ -26,8 +25,7 @@ use udibo_oauth2::models::TokenType;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClient};
 
 use crate::clock::HarnessClock;
-
-const MAX_CONTROL_BODY_BYTES: usize = 1 << 20;
+use crate::control::{json_response, read_json};
 
 fn request_limits() -> HttpLimits {
     HttpLimits::new(Duration::from_secs(30), 1 << 20)
@@ -143,15 +141,6 @@ pub fn router(_origin: String) -> Router {
     Router::new().fallback(dispatch).with_state(harness)
 }
 
-fn json_response(status: StatusCode, body: &Value) -> Response {
-    (
-        status,
-        [(http::header::CONTENT_TYPE, "application/json")],
-        body.to_string(),
-    )
-        .into_response()
-}
-
 fn failure_response(failure: &Failure) -> Response {
     let (code, description) = match failure {
         Failure::Local(message) => ("client_error".to_owned(), message.clone()),
@@ -190,11 +179,7 @@ async fn dispatch(State(harness): State<Arc<Harness>>, request: Request) -> Resp
             &json!({ "error": "invalid_request", "error_description": "control requests are POST" }),
         );
     }
-    let body = match to_bytes(request.into_body(), MAX_CONTROL_BODY_BYTES).await {
-        Ok(bytes) if bytes.is_empty() => Value::Null,
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        Err(_) => Value::Null,
-    };
+    let body = read_json(request.into_body()).await;
     if path == "/__conformance/clock" {
         let clock = harness.clock();
         return match clock.apply(&body) {

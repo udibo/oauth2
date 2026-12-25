@@ -191,7 +191,6 @@ macro_rules! backend_tests {
                     let alg = case["alg"].as_str().unwrap();
                     let algorithm = SignatureAlgorithm::from_jose(alg).unwrap();
                     assert_eq!(algorithm.as_str(), alg);
-                    assert_eq!(algorithm.verify_only(), alg != "EdDSA", "{alg}");
                     let jwk: Jwk = serde_json::from_value(case["jwk"].clone()).unwrap();
                     let signature = b64(case["signature"].as_str().unwrap());
                     let key = <$backend>::verifying_key_from_jwk(algorithm, &jwk).unwrap();
@@ -200,7 +199,7 @@ macro_rules! backend_tests {
                     let mut flipped = signature.clone();
                     flipped[0] ^= 1;
                     assert!(!<$backend>::verify(&key, message, &flipped), "{alg}");
-                    if algorithm.verify_only() {
+                    if alg != "EdDSA" {
                         assert_eq!(
                             <$backend>::generate_signing_key(algorithm).err(),
                             Some(CryptoError::Unsupported),

@@ -5,7 +5,8 @@
 //! [`DemoUsers`] is the application's user store: the user records live in
 //! the authorization server's [`MemoryUserService`], and the password
 //! credentials, the email index and the verified flags beside them. Tokens
-//! are single use and hashed at rest in a [`MemoryTokenFlowStore`]; a
+//! are single use and hashed at rest in a
+//! [`MemoryTokenFlowStore`](udibo_oauth2_identity::token_flow::MemoryTokenFlowStore); a
 //! completed reset ends every session the user had, through
 //! [`AppSessions`].
 //!
@@ -15,7 +16,7 @@
 //! same whether or not the address has an account.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -27,15 +28,10 @@ use udibo_oauth2_identity::error::IdentityError;
 use udibo_oauth2_identity::password::PasswordCredential;
 use udibo_oauth2_identity::service::{IdentityUserStore, ReplaceCredentialBinding};
 use udibo_oauth2_identity::session::RevocableSessionService;
-use udibo_oauth2_identity::token_flow::MemoryTokenFlowStore;
 use udibo_oauth2_testing::{MemoryTokenStore, MemoryUserService};
 
-use crate::server::{Demo, DemoUser, SessionBoundCodes, SessionBoundDevices};
+use crate::server::{Demo, DemoUser, SessionBoundCodes, SessionBoundDevices, lock};
 use crate::sessions::IdpSessions;
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 fn email_key(email: &str) -> String {
     email.trim().to_lowercase()
@@ -370,9 +366,4 @@ impl DeliveryHook for MailboxHook {
 #[allow(clippy::print_stdout, reason = "the example's mailer is the console")]
 fn tracing_print(kind: &str, to: &str, url: &str) {
     println!("[{kind}] link for {to}:\n  {url}");
-}
-
-/// A token flow store, for building the service and validating links.
-pub fn token_flow_store() -> Arc<MemoryTokenFlowStore> {
-    Arc::new(MemoryTokenFlowStore::new())
 }

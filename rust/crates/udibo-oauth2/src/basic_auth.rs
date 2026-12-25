@@ -1,7 +1,5 @@
 //! HTTP Basic authentication of OAuth 2.0 clients (RFC 6749 section 2.3.1).
 
-use std::fmt::Write as _;
-
 use base64::Engine as _;
 use base64::alphabet;
 use base64::engine::general_purpose::STANDARD;
@@ -92,19 +90,7 @@ fn form_url_decode(value: &str) -> String {
 }
 
 fn form_url_encode(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for byte in value.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'*' => {
-                out.push(char::from(byte));
-            }
-            b' ' => out.push('+'),
-            _ => {
-                let _ = write!(out, "%{byte:02X}");
-            }
-        }
-    }
-    out
+    url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
 fn split_name_pass(value: &str) -> Option<(&str, &str)> {

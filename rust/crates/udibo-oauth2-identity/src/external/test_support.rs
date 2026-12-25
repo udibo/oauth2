@@ -1,10 +1,12 @@
 //! A scripted [`HttpClient`] for the connector tests.
 
 use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
 use http::{HeaderMap, Method, Request, Response, StatusCode};
 use serde_json::Value;
+use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
 /// A request the fake received.
@@ -144,4 +146,16 @@ pub(crate) fn sign_test_id_token(claims: &Value) -> String {
     header.insert("alg".into(), Value::from("ES256"));
     header.insert("kid".into(), Value::from(TEST_KID));
     test_signing_key().sign_jwt(claims, &header).unwrap()
+}
+
+/// `value` as one base64url segment of a JWS.
+pub(crate) fn segment(value: &Value) -> String {
+    base64url_encode(value.to_string().as_bytes())
+}
+
+pub(crate) fn now_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
 }

@@ -103,23 +103,12 @@ pub enum AuthorizationFailure {
 /// assert!(!authorization.in_organization(Some(&OrganizationMatch::Id("acme".into()))));
 /// assert!(!authorization.has_role("admin")); // an organization role
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Authorization {
     scope: Option<Scope>,
     roles: IndexSet<String>,
     permissions: IndexSet<String>,
     organization: Option<OrganizationContext>,
-}
-
-impl Default for Authorization {
-    fn default() -> Self {
-        Self {
-            scope: None,
-            roles: IndexSet::new(),
-            permissions: IndexSet::new(),
-            organization: None,
-        }
-    }
 }
 
 impl Authorization {

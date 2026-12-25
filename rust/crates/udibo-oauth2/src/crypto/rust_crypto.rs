@@ -55,19 +55,8 @@ fn biguint(bytes: &[u8]) -> Result<BoxedUint, CryptoError> {
 }
 
 fn ec_verifying_key(jwk: &Jwk) -> Result<ecdsa::VerifyingKey, CryptoError> {
-    let point = sec1_point::<32>(jwk, "P-256")?;
+    let point = jwk::sec1_point::<32>(jwk, "P-256")?;
     ecdsa::VerifyingKey::from_sec1_bytes(&point).map_err(|_| CryptoError::InvalidKey)
-}
-
-fn sec1_point<const N: usize>(jwk: &Jwk, curve: &str) -> Result<Vec<u8>, CryptoError> {
-    jwk.expect_type("EC", Some(curve))?;
-    let x = jwk::fixed::<N>(jwk.x.as_ref())?;
-    let y = jwk::fixed::<N>(jwk.y.as_ref())?;
-    let mut point = Vec::with_capacity(1 + 2 * N);
-    point.push(0x04);
-    point.extend_from_slice(&x);
-    point.extend_from_slice(&y);
-    Ok(point)
 }
 
 fn rsa_verify(
@@ -91,14 +80,6 @@ fn rsa_verify(
         SignatureAlgorithm::Ps512 => verify_with!(pss, Sha512),
         _ => verify_with!(pkcs1v15, Sha256),
     }
-}
-
-fn ml_dsa_jwk(algorithm: SignatureAlgorithm, jwk: &Jwk) -> Result<(), CryptoError> {
-    jwk.expect_type("AKP", None)?;
-    if jwk.alg.as_deref() != Some(algorithm.as_str()) {
-        return Err(CryptoError::InvalidKey);
-    }
-    Ok(())
 }
 
 fn ml_dsa_signing<P: MlDsaParams>(seed: &[u8; 32]) -> Box<ml_dsa::SigningKey<P>> {
@@ -296,7 +277,7 @@ impl Provider for RustCrypto {
             SignatureAlgorithm::MlDsa44
             | SignatureAlgorithm::MlDsa65
             | SignatureAlgorithm::MlDsa87 => {
-                ml_dsa_jwk(algorithm, jwk)?;
+                jwk::ml_dsa_jwk(algorithm, jwk)?;
                 let key = ml_dsa_from_seed(algorithm, &jwk::fixed::<32>(jwk.private.as_ref())?);
                 if let Some(public) = &jwk.public
                     && Self::public_jwk(&key).public.as_ref() != Some(public)
@@ -399,13 +380,13 @@ impl Provider for RustCrypto {
         match algorithm {
             SignatureAlgorithm::Es256 => Ok(VerifyingKey::Es256(Box::new(ec_verifying_key(jwk)?))),
             SignatureAlgorithm::Es384 => {
-                let point = sec1_point::<48>(jwk, "P-384")?;
+                let point = jwk::sec1_point::<48>(jwk, "P-384")?;
                 p384::ecdsa::VerifyingKey::from_sec1_bytes(&point)
                     .map(|key| VerifyingKey::Es384(Box::new(key)))
                     .map_err(|_| CryptoError::InvalidKey)
             }
             SignatureAlgorithm::Es512 => {
-                let point = sec1_point::<66>(jwk, "P-521")?;
+                let point = jwk::sec1_point::<66>(jwk, "P-521")?;
                 p521::ecdsa::VerifyingKey::from_sec1_bytes(&point)
                     .map(|key| VerifyingKey::Es512(Box::new(key)))
                     .map_err(|_| CryptoError::InvalidKey)
@@ -440,7 +421,7 @@ impl Provider for RustCrypto {
             SignatureAlgorithm::MlDsa44
             | SignatureAlgorithm::MlDsa65
             | SignatureAlgorithm::MlDsa87 => {
-                ml_dsa_jwk(algorithm, jwk)?;
+                jwk::ml_dsa_jwk(algorithm, jwk)?;
                 let public = jwk::member(jwk.public.as_ref())?;
                 Ok(match algorithm {
                     SignatureAlgorithm::MlDsa44 => {

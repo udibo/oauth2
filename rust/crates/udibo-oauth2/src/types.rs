@@ -1,11 +1,11 @@
-//! [`OAuth2Types`], which names an application's client, user and scope types.
+//! [`OAuth2Types`], which names an application's client and user types.
 
 use std::fmt::Debug;
 
 use crate::models::{Client, User};
 
-/// The client, user and scope types an application uses, named once instead
-/// of as three generic parameters on every model and service.
+/// The client and user types an application uses, named once instead of as two
+/// generic parameters on every model and service.
 ///
 /// # Example
 ///

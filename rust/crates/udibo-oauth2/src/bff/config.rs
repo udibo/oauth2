@@ -5,7 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 
-use super::cookies::{CookieConfigError, CookieOptions, SameSite};
+use super::cookies::{CookieConfigError, CookieOptions};
 use crate::client::{TokenBundle, UserInfoClaims};
 use crate::dpop::DpopReplayStore;
 use crate::error::ServiceError;
@@ -571,8 +571,4 @@ impl From<CookieConfigError> for BffConfigError {
     fn from(error: CookieConfigError) -> Self {
         Self::Cookie(error)
     }
-}
-
-pub(crate) fn same_site_default(options: &BffCookieOptions) -> SameSite {
-    options.cookie.same_site.unwrap_or(SameSite::Lax)
 }

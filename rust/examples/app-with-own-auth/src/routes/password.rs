@@ -12,7 +12,7 @@ use http::StatusCode;
 use udibo_oauth2_identity::error::IdentityErrorCode;
 use udibo_oauth2_identity::token_flow::TokenPurpose;
 
-use super::{field, form, page, query};
+use super::{error_line, field, page, query, read_form};
 use crate::App;
 use crate::html::escape_html;
 
@@ -35,12 +35,10 @@ pub(crate) fn router(app: &Arc<App>) -> axum::Router {
 }
 
 async fn request_reset(app: Arc<App>, request: Request) -> Response {
-    let (parts, body) = request.into_parts();
-    let bytes = match super::read_body(body).await {
-        Ok(bytes) => bytes,
+    let (_, form) = match read_form(request).await {
+        Ok(form) => form,
         Err(response) => return *response,
     };
-    let form = form(&parts.headers, &bytes);
     let email = field(&form, "email").trim();
     if !email.is_empty() {
         let _ = app.identity.request_password_reset(email).await;
@@ -65,12 +63,10 @@ async fn show(app: Arc<App>, request: Request) -> Response {
 }
 
 async fn reset(app: Arc<App>, request: Request) -> Response {
-    let (parts, body) = request.into_parts();
-    let bytes = match super::read_body(body).await {
-        Ok(bytes) => bytes,
+    let (_, form) = match read_form(request).await {
+        Ok(form) => form,
         Err(response) => return *response,
     };
-    let form = form(&parts.headers, &bytes);
     let token = field(&form, "token");
     match app
         .identity
@@ -115,9 +111,7 @@ fn forgot_password_page(message: Option<&str>) -> String {
 }
 
 fn reset_page(token: &str, error: Option<&str>) -> String {
-    let error = error
-        .map(|error| format!(r#"<p style="color:red">{}</p>"#, escape_html(error)))
-        .unwrap_or_default();
+    let error = error_line(error);
     let token = escape_html(token);
     format!(
         r#"<!doctype html>

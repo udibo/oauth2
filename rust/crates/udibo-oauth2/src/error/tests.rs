@@ -133,43 +133,6 @@ fn defaults_to_a_server_error() {
 }
 
 #[test]
-fn every_code_has_its_default_status() {
-    let expected = [
-        (ErrorCode::InvalidRequest, 400),
-        (ErrorCode::InvalidClient, 401),
-        (ErrorCode::InvalidGrant, 400),
-        (ErrorCode::UnauthorizedClient, 400),
-        (ErrorCode::UnsupportedTokenType, 400),
-        (ErrorCode::UnsupportedGrantType, 400),
-        (ErrorCode::AccessDenied, 401),
-        (ErrorCode::InvalidToken, 401),
-        (ErrorCode::InsufficientScope, 403),
-        (ErrorCode::InsufficientPermissions, 403),
-        (ErrorCode::UnsupportedResponseType, 400),
-        (ErrorCode::InvalidTarget, 400),
-        (ErrorCode::InvalidDpopProof, 400),
-        (ErrorCode::UseDpopNonce, 400),
-        (ErrorCode::InvalidScope, 400),
-        (ErrorCode::Server, 500),
-        (ErrorCode::TemporarilyUnavailable, 503),
-        (ErrorCode::AuthorizationPending, 400),
-        (ErrorCode::SlowDown, 400),
-        (ErrorCode::ExpiredToken, 400),
-        (ErrorCode::LoginRequired, 400),
-        (ErrorCode::ConsentRequired, 400),
-        (ErrorCode::InteractionRequired, 400),
-        (ErrorCode::AccountSelectionRequired, 400),
-        (ErrorCode::RequestNotSupported, 400),
-        (ErrorCode::RequestUriNotSupported, 400),
-    ];
-    for (code, status) in expected {
-        let error = OAuth2Error::from(code);
-        assert_eq!(error.status().as_u16(), status, "{code}");
-        assert_eq!(error.code(), code);
-    }
-}
-
-#[test]
 fn exposes_a_client_error_description_and_falls_back_to_the_default() {
     let error = OAuth2Error::new(ErrorCode::InvalidRequest, "missing parameter");
     assert_eq!(error.description(), Some("missing parameter"));

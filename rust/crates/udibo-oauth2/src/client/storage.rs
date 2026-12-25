@@ -40,7 +40,7 @@ pub struct TokenBundle {
     pub scope: Option<String>,
     /// `DPoP` when the token is bound to the client's DPoP key.
     pub token_type: TokenType,
-    /// The OpenID Connect ID token, which the client does not verify.
+    /// The OpenID Connect ID token, which the client verified on receipt.
     pub id_token: Option<SecretString>,
 }
 

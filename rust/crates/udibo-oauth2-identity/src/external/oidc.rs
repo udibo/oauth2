@@ -21,6 +21,7 @@ use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
 use super::id_token_keys::{ProviderKeySet, access_token_hash};
+use super::oauth2::string_member;
 use super::shared::{
     AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaims,
     assert_authorization_response_issuer, assert_id_token_claims, describe, describe_oauth2_error,
@@ -583,10 +584,6 @@ fn merge_user_info(claims: &mut Map<String, Value>, mut info: Map<String, Value>
     }
 }
 
-fn string(claims: &Map<String, Value>, name: &str) -> Option<String> {
-    claims.get(name).and_then(Value::as_str).map(str::to_owned)
-}
-
 #[async_trait::async_trait]
 impl ExternalProvider for OidcProvider {
     fn id(&self) -> &str {
@@ -684,7 +681,7 @@ impl ExternalProvider for OidcProvider {
         if let Some(info) = user_info {
             merge_user_info(&mut claims, info);
         }
-        let Some(subject) = string(&claims, "sub").filter(|sub| !sub.is_empty()) else {
+        let Some(subject) = string_member(&claims, "sub").filter(|sub| !sub.is_empty()) else {
             return Err(self.fail(
                 ExternalAuthErrorCode::ProviderError,
                 "id_token is missing the required \"sub\" claim.".to_owned(),
@@ -693,12 +690,12 @@ impl ExternalProvider for OidcProvider {
         Ok(ExternalProfile {
             provider: self.id.clone(),
             subject,
-            email: string(&claims, "email"),
+            email: string_member(&claims, "email"),
             email_verified: claims.get("email_verified") == Some(&Value::Bool(true)),
-            name: string(&claims, "name"),
-            given_name: string(&claims, "given_name"),
-            family_name: string(&claims, "family_name"),
-            picture: string(&claims, "picture"),
+            name: string_member(&claims, "name"),
+            given_name: string_member(&claims, "given_name"),
+            family_name: string_member(&claims, "family_name"),
+            picture: string_member(&claims, "picture"),
             raw: claims,
         })
     }

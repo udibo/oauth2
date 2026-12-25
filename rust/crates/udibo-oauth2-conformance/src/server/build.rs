@@ -531,10 +531,6 @@ impl EndSession<App> for SignOut {
     }
 }
 
-fn into_axum(response: Response) -> axum::response::Response {
-    response.map(Body::from)
-}
-
 /// `GET /__resource`: the verified token's subject, client and scope.
 async fn resource(Protected(authenticated): Protected<App>) -> axum::response::Response {
     let body = json!({
@@ -546,7 +542,7 @@ async fn resource(Protected(authenticated): Protected<App>) -> axum::response::R
     response
         .headers_mut()
         .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    into_axum(response)
+    response.map(Body::from)
 }
 
 /// Builds the authorization server, its stores and its routes from `seed`.

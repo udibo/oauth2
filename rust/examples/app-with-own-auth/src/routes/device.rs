@@ -10,7 +10,7 @@ use http::StatusCode;
 use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{DeviceAuthorizationKey, DeviceAuthorizationService as _};
 
-use super::{field, form, page, query, redirect};
+use super::{error_line, field, page, query, read_form, redirect};
 use crate::App;
 use crate::html::{encode_component, escape_html};
 
@@ -49,12 +49,10 @@ async fn show(app: Arc<App>, request: Request) -> Response {
 }
 
 async fn submit(app: Arc<App>, request: Request) -> Response {
-    let (parts, body) = request.into_parts();
-    let bytes = match super::read_body(body).await {
-        Ok(bytes) => bytes,
+    let (parts, form) = match read_form(request).await {
+        Ok(form) => form,
         Err(response) => return *response,
     };
-    let form = form(&parts.headers, &bytes);
     let user_code = field(&form, "user_code").trim().to_owned();
     let decision = field(&form, "decision");
     let Some(user_id) = app.idp.user_id(&parts.headers) else {
@@ -112,9 +110,7 @@ async fn submit(app: Arc<App>, request: Request) -> Response {
 
 fn entry_page(user_code: Option<&str>, error: Option<&str>) -> String {
     let code = escape_html(user_code.unwrap_or_default());
-    let error = error
-        .map(|error| format!(r#"<p style="color:red">{}</p>"#, escape_html(error)))
-        .unwrap_or_default();
+    let error = error_line(error);
     format!(
         r#"<!doctype html>
 <title>Authorize a device</title>

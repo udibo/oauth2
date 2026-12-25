@@ -154,26 +154,16 @@ mod generate {
     }
 
     #[test]
-    fn names_an_empty_team_id_in_a_configuration_error() {
-        let pem = p8_pem(&p256(), true);
-        let error =
-            configuration_error(&AppleClientSecretOptions::new("  ", KEY_ID, CLIENT_ID, pem));
-        assert!(error.message().contains("team id"));
-    }
-
-    #[test]
-    fn names_an_empty_key_id_in_a_configuration_error() {
-        let pem = p8_pem(&p256(), true);
-        let error =
-            configuration_error(&AppleClientSecretOptions::new(TEAM_ID, "", CLIENT_ID, pem));
-        assert!(error.message().contains("key id"));
-    }
-
-    #[test]
-    fn names_an_empty_services_id_in_a_configuration_error() {
-        let pem = p8_pem(&p256(), true);
-        let error = configuration_error(&AppleClientSecretOptions::new(TEAM_ID, KEY_ID, "", pem));
-        assert!(error.message().contains("Services ID"));
+    fn names_an_empty_identifier_in_a_configuration_error() {
+        for (team, key, client, named) in [
+            ("  ", KEY_ID, CLIENT_ID, "team id"),
+            (TEAM_ID, "", CLIENT_ID, "key id"),
+            (TEAM_ID, KEY_ID, "", "Services ID"),
+        ] {
+            let pem = p8_pem(&p256(), true);
+            let error = configuration_error(&AppleClientSecretOptions::new(team, key, client, pem));
+            assert!(error.message().contains(named));
+        }
     }
 
     #[test]
@@ -328,28 +318,10 @@ mod generate {
 
     #[test]
     fn rejects_a_public_point_that_is_not_the_private_keys() {
-        let key = p256();
-        let other = p256();
-        let jwk = key.to_jwk().unwrap();
-        let other_jwk = other.to_jwk().unwrap();
-        let mut ec_key = [tlv(0x02, &[1]), tlv(0x04, &jwk_bytes(&jwk, "d"))].concat();
-        let point = [
-            vec![0, 4],
-            jwk_bytes(&other_jwk, "x"),
-            jwk_bytes(&other_jwk, "y"),
-        ]
-        .concat();
-        ec_key.extend(tlv(0xa1, &tlv(0x03, &point)));
-        let algorithm = [tlv(0x06, EC_PUBLIC_KEY_OID), tlv(0x06, P256_OID)].concat();
-        let info = tlv(
-            0x30,
-            &[
-                tlv(0x02, &[0]),
-                tlv(0x30, &algorithm),
-                tlv(0x04, &tlv(0x30, &ec_key)),
-            ]
-            .concat(),
-        );
+        let (scalar, _) = real_parts();
+        let (_, other_point) = real_parts();
+        let ec = ec_key(&scalar, &other_point, None);
+        let info = pkcs8(EC_PUBLIC_KEY_OID, P256_OID, &ec, &[]);
         let error = configuration_error(&options(STANDARD.encode(info)));
         assert!(error.message().contains("P-256"));
     }
