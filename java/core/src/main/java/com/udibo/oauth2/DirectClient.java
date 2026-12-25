@@ -64,7 +64,6 @@ public final class DirectClient {
           "jwks_uri");
 
   private final @Nullable String issuer;
-  private final @Nullable String configuredIssuer;
   private final String clientId;
   private final @Nullable Secret clientSecret;
   private final ClientAuthMethod authMethod;
@@ -100,7 +99,6 @@ public final class DirectClient {
   private volatile @Nullable String reportedIssuer;
 
   private DirectClient(Builder b) {
-    this.configuredIssuer = b.issuer;
     this.issuer = b.issuer == null ? null : trimSlashes(b.issuer);
     this.clientId = b.clientId;
     this.clientSecret = b.clientSecret;
@@ -1221,16 +1219,16 @@ public final class DirectClient {
 
   /**
    * Whether {@code iss} is the issuer, or the issuer moved to {@code origin}. The metadata decides
-   * whether the issuer ends in a slash; without any, both spellings of the configured one pass.
+   * whether the issuer ends in a slash; while none has been read, either spelling passes.
    */
   private boolean acceptedIssuer(String iss, @Nullable String origin) {
-    if (issuer == null || configuredIssuer == null) {
+    if (issuer == null) {
       return false;
     }
     String reported = reportedIssuer;
     return reported != null
         ? names(iss, reported, origin)
-        : names(iss, configuredIssuer, origin) || names(iss, issuer, origin);
+        : names(iss, issuer, origin) || names(iss, issuer + "/", origin);
   }
 
   private static boolean names(String iss, String issuer, @Nullable String origin) {

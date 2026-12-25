@@ -398,28 +398,34 @@ class CodeFlowTest {
   }
 
   @Test
-  void withoutMetadataEitherSpellingOfAnIssuerThatEndsInASlashIsAccepted() throws Exception {
-    Stub stub = new Stub().route(ISSUER + "/jwks", 200, jwks());
-    DirectClient client =
-        DirectClient.builder("app")
-            .issuer(ISSUER + "/")
-            .endpoint("authorization_endpoint", ISSUER + "/authorize")
-            .endpoint("token_endpoint", ISSUER + "/token")
-            .endpoint("jwks_uri", ISSUER + "/jwks")
-            .clock(CLOCK)
-            .transport(stub)
-            .build();
-    for (String iss : List.of(ISSUER, ISSUER + "/")) {
-      stub.route(ISSUER + "/token", 200, issued(iss));
-      assertNotNull(
-          client
-              .callback(
-                  storage,
-                  BINDING,
-                  REDIRECT,
-                  REDIRECT + "?code=c&iss=" + FormUrl.encode(iss) + "&state=" + start(client))
-              .token()
-              .idToken());
+  void aFixedAuthorizationEndpointAcceptsEitherSpellingOfAnIssuerThatEndsInASlash()
+      throws Exception {
+    for (String configured : List.of(ISSUER, ISSUER + "/")) {
+      for (String iss : List.of(ISSUER, ISSUER + "/")) {
+        Stub stub =
+            new Stub()
+                .route(ISSUER + "/jwks", 200, jwks())
+                .route(ISSUER + "/token", 200, issued(iss));
+        DirectClient client =
+            DirectClient.builder("app")
+                .issuer(configured)
+                .endpoint("authorization_endpoint", ISSUER + "/authorize")
+                .endpoint("token_endpoint", ISSUER + "/token")
+                .endpoint("jwks_uri", ISSUER + "/jwks")
+                .clock(CLOCK)
+                .transport(stub)
+                .build();
+        String state = start(client);
+        assertNotNull(
+            client
+                .callback(
+                    storage,
+                    BINDING,
+                    REDIRECT,
+                    REDIRECT + "?code=c&iss=" + FormUrl.encode(iss) + "&state=" + state)
+                .token()
+                .idToken());
+      }
     }
   }
 
