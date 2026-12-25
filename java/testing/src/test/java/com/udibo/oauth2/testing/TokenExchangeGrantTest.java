@@ -201,10 +201,7 @@ class TokenExchangeGrantTest {
         refused(grant, subject(subject, "actor_token", foreign, "actor_token_type", AT))
             .description());
     saved(
-        Token.<App, Person>builder(Secret.of("ex"), AGENT)
-            .user(USER)
-            .exchangedFrom("abc")
-            .build());
+        Token.<App, Person>builder(Secret.of("ex"), AGENT).user(USER).exchangedFrom("abc").build());
     assertEquals(
         ErrorCode.Standard.INVALID_GRANT,
         refused(grant, subject(subject, "actor_token", "ex", "actor_token_type", AT)).code());
