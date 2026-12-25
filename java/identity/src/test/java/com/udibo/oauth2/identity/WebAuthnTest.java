@@ -21,11 +21,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.udibo.oauth2.crypto.Crypto;
 import com.udibo.oauth2.identity.PasskeyFixtures.TestKey;
-import com.udibo.oauth2.identity.WebAuthn.AssertionInput;
 import com.udibo.oauth2.identity.WebAuthn.Ceremony;
 import com.udibo.oauth2.identity.WebAuthn.Expected;
 import com.udibo.oauth2.identity.WebAuthn.Invalid;
-import com.udibo.oauth2.identity.WebAuthn.RegistrationInput;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -527,13 +525,14 @@ class WebAuthnTest {
         byte[] authData, byte[] credentialId, List<PasskeyAlgorithm> allowed) throws Invalid {
       String id = Crypto.base64urlEncode(credentialId);
       return WebAuthn.verifyRegistration(
-          new RegistrationInput(
+          new PasskeyRegistrationResponse(
               id,
               id,
               "public-key",
               clientData("webauthn.create", ""),
               attestationObject(authData),
-              List.of("internal", "", "x".repeat(33), "hybrid")),
+              List.of("internal", "", "x".repeat(33), "hybrid"),
+              null),
           expected(),
           allowed);
     }
@@ -586,13 +585,14 @@ class WebAuthnTest {
           Invalid.class,
           () ->
               WebAuthn.verifyRegistration(
-                  new RegistrationInput(
+                  new PasskeyRegistrationResponse(
                       noId,
                       noId,
                       "public-key",
                       clientData("webauthn.create", ""),
                       attestationObject(authData(RP_ID, 0x41, 0, attestedTail(empty, cose))),
-                      List.of()),
+                      List.of(),
+                      null),
                   expected(),
                   PasskeyAlgorithm.DEFAULTS));
     }
@@ -610,13 +610,14 @@ class WebAuthnTest {
             Invalid.class,
             () ->
                 WebAuthn.verifyRegistration(
-                    new RegistrationInput(
+                    new PasskeyRegistrationResponse(
                         fields[0],
                         fields[1],
                         fields[2],
                         clientData("webauthn.create", ""),
                         attestationObject(data),
-                        List.of()),
+                        List.of(),
+                        null),
                     expected(),
                     PasskeyAlgorithm.DEFAULTS));
       }
@@ -646,13 +647,14 @@ class WebAuthnTest {
 
     private void verify(String id, byte[] attestation) throws Invalid {
       WebAuthn.verifyRegistration(
-          new RegistrationInput(
+          new PasskeyRegistrationResponse(
               id,
               id,
               "public-key",
               clientData("webauthn.create", ""),
               Crypto.base64urlEncode(attestation),
-              List.of()),
+              List.of(),
+              null),
           expected(),
           PasskeyAlgorithm.DEFAULTS);
     }
@@ -664,13 +666,14 @@ class WebAuthnTest {
       List<String> many = List.of("a", "b", "c", "d", "e", "f", "g", "h", "i", "j");
       WebAuthn.VerifiedRegistration verified =
           WebAuthn.verifyRegistration(
-              new RegistrationInput(
+              new PasskeyRegistrationResponse(
                   id,
                   id,
                   "public-key",
                   clientData("webauthn.create", ""),
                   attestationObject(authData(RP_ID, 0x41, 0, attestedTail(CREDENTIAL_ID, cose))),
-                  many),
+                  many,
+                  null),
               expected(),
               PasskeyAlgorithm.DEFAULTS);
       assertEquals(many.subList(0, 8), verified.transports());
@@ -685,13 +688,15 @@ class WebAuthnTest {
       System.arraycopy(sha256(Crypto.base64urlDecode(clientData)), 0, signed, authData.length, 32);
       String id = Crypto.base64urlEncode(CREDENTIAL_ID);
       return WebAuthn.verifyAssertion(
-          new AssertionInput(
+          new PasskeyAuthenticationResponse(
               id,
               id,
               "public-key",
               clientData,
               Crypto.base64urlEncode(authData),
-              Crypto.base64urlEncode(key.sign(signed))),
+              Crypto.base64urlEncode(key.sign(signed)),
+              PasskeyAuthenticationResponse.UserHandle.ABSENT,
+              null),
           expected(),
           storedKey);
     }

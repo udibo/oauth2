@@ -2112,14 +2112,8 @@ public final class Bff {
     return false;
   }
 
-  /** The origin the request names, from an absolute request URI or else its {@code Host}. */
   private static @Nullable String requestOrigin(HttpRequest request) {
-    URI uri = request.uri();
-    if (uri.isAbsolute()) {
-      return origin(uri.toString());
-    }
-    String host = request.headers().first("host").orElse("localhost");
-    return origin("http://" + host + "/");
+    return origin(request.uri().toString());
   }
 
   /**

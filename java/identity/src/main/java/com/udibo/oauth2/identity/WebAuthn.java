@@ -144,42 +144,6 @@ final class WebAuthn {
     }
   }
 
-  /**
-   * The fields of a registration response the verifier reads.
-   *
-   * @param id the credential id
-   * @param rawId the raw id, base64url
-   * @param type the credential type
-   * @param clientDataJson the client data, base64url
-   * @param attestationObject the attestation object, base64url
-   * @param transports the reported transports
-   */
-  record RegistrationInput(
-      String id,
-      String rawId,
-      String type,
-      String clientDataJson,
-      String attestationObject,
-      List<String> transports) {}
-
-  /**
-   * The fields of an authentication response the verifier reads.
-   *
-   * @param id the credential id
-   * @param rawId the raw id, base64url
-   * @param type the credential type
-   * @param clientDataJson the client data, base64url
-   * @param authenticatorData the authenticator data, base64url
-   * @param signature the signature, base64url
-   */
-  record AssertionInput(
-      String id,
-      String rawId,
-      String type,
-      String clientDataJson,
-      String authenticatorData,
-      String signature) {}
-
   /** A COSE key, read and imported. */
   record CoseKey(PasskeyAlgorithm algorithm, PublicKey key) {}
 
@@ -404,7 +368,8 @@ final class WebAuthn {
    * key's algorithm checked against {@code allowed}.
    */
   static VerifiedRegistration verifyRegistration(
-      RegistrationInput input, Expected expected, List<PasskeyAlgorithm> allowed) throws Invalid {
+      PasskeyRegistrationResponse input, Expected expected, List<PasskeyAlgorithm> allowed)
+      throws Invalid {
     byte[] attestationBytes = decodeField(input.attestationObject());
     Cbor attestation;
     try {
@@ -464,7 +429,8 @@ final class WebAuthn {
    * backup-eligibility rules are the caller's.
    */
   static VerifiedAssertion verifyAssertion(
-      AssertionInput input, Expected expected, byte[] storedPublicKey) throws Invalid {
+      PasskeyAuthenticationResponse input, Expected expected, byte[] storedPublicKey)
+      throws Invalid {
     credentialTypeAndId(input.id(), input.rawId(), input.type());
     byte[] clientData = checkClientData(input.clientDataJson(), Ceremony.GET, expected);
     byte[] authData = decodeField(input.authenticatorData());

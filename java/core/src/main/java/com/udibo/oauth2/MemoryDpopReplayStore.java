@@ -2,9 +2,7 @@ package com.udibo.oauth2;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 
 /**
@@ -67,11 +65,7 @@ public final class MemoryDpopReplayStore implements DpopReplayStore {
   }
 
   private void prune(Instant now) {
-    for (Iterator<Map.Entry<String, Instant>> it = spent.entrySet().iterator(); it.hasNext(); ) {
-      if (!now.isBefore(it.next().getValue())) {
-        it.remove();
-      }
-    }
+    spent.values().removeIf(expiresAt -> !now.isBefore(expiresAt));
   }
 
   @Override

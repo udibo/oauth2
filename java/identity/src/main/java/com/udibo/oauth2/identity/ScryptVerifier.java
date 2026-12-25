@@ -91,21 +91,8 @@ public final class ScryptVerifier implements LegacyPasswordVerifier {
     return "ScryptVerifier[id=" + id + ", maxConcurrent=" + slots.limit() + "]";
   }
 
-  private static final class Parsed {
-    final int cost;
-    final int blockSize;
-    final int parallelism;
-    final byte[] salt;
-    final byte[] expected;
-
-    Parsed(int cost, int blockSize, int parallelism, byte[] salt, byte[] expected) {
-      this.cost = cost;
-      this.blockSize = blockSize;
-      this.parallelism = parallelism;
-      this.salt = salt;
-      this.expected = expected;
-    }
-  }
+  @SuppressWarnings("ArrayRecordComponent")
+  private record Parsed(int cost, int blockSize, int parallelism, byte[] salt, byte[] expected) {}
 
   private @Nullable Parsed parse(String phc) {
     if (phc.length() > Pbkdf2Verifier.MAX_ENCODED_LENGTH

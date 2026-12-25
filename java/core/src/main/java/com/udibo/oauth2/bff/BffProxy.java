@@ -135,7 +135,7 @@ public final class BffProxy {
    * the CSRF guard, {@code 400} for a path that hides a dot segment, {@code 401} without a session,
    * {@code 502} when a refresh or the upstream is unavailable.
    *
-   * @param request the browser's request, its URI absolute or a path with a query
+   * @param request the browser's request
    * @return the response for the browser, with the BFF's cookies
    * @throws com.udibo.oauth2.OAuth2Exception when the session store fails
    * @throws InterruptedException when the thread is interrupted
@@ -148,7 +148,7 @@ public final class BffProxy {
     }
     String url;
     try {
-      url = upstreamUrl(request.uri());
+      url = ProxyUrl.resolve(base, request.uri().toString(), stripPrefix);
     } catch (ProxyUrl.RefusedPath e) {
       return Bff.finish(jar, Bff.errorJson(400, "invalid_request", "invalid proxy path"));
     }
@@ -218,18 +218,6 @@ public final class BffProxy {
       throw e;
     } catch (Exception e) {
       return null;
-    }
-  }
-
-  private String upstreamUrl(URI uri) throws ProxyUrl.RefusedPath {
-    String raw = uri.toString();
-    try {
-      return ProxyUrl.resolve(base, raw, stripPrefix);
-    } catch (ProxyUrl.RefusedPath e) {
-      if (uri.isAbsolute()) {
-        throw e;
-      }
-      return ProxyUrl.resolve(base, "http://localhost" + raw, stripPrefix);
     }
   }
 

@@ -164,13 +164,6 @@ subprojects {
         if (snippets.isDirectory) {
             (options as StandardJavadocDocletOptions).addStringOption("-snippet-path", snippets.path)
         }
-        // A project starts with only module-info.java until its first class lands, and
-        // javadoc refuses a module with nothing to document.
-        onlyIf("the project has classes") {
-            (it as Javadoc).source.any {
-                it.name != "module-info.java" && it.name != "package-info.java"
-            }
-        }
         (options as StandardJavadocDocletOptions).apply {
             addBooleanOption("Xdoclint:all", true)
             addBooleanOption("Werror", true)

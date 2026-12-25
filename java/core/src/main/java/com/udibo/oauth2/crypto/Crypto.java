@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.HexFormat;
 
 /**
@@ -13,8 +14,6 @@ import java.util.HexFormat;
  * {@snippet class="com.udibo.oauth2.snippets.CryptoSnippets" region="crypto"}
  */
 public final class Crypto {
-  private static final char[] BASE64URL =
-      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".toCharArray();
   private static final SecureRandom RANDOM = new SecureRandom();
 
   private Crypto() {}
@@ -26,21 +25,7 @@ public final class Crypto {
    * @return the encoded text
    */
   public static String base64urlEncode(byte[] bytes) {
-    StringBuilder out = new StringBuilder((bytes.length * 4 + 2) / 3);
-    int buffer = 0;
-    int bits = 0;
-    for (byte b : bytes) {
-      buffer = ((buffer << 8) | (b & 0xFF)) & 0xFFFF;
-      bits += 8;
-      while (bits >= 6) {
-        bits -= 6;
-        out.append(BASE64URL[(buffer >> bits) & 0x3F]);
-      }
-    }
-    if (bits > 0) {
-      out.append(BASE64URL[(buffer << (6 - bits)) & 0x3F]);
-    }
-    return out.toString();
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
 
   /**

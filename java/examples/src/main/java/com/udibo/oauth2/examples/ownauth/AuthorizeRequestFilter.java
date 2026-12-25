@@ -36,11 +36,11 @@ final class AuthorizeRequestFilter implements Filter {
             idp != null && sessions.isLive(idp) ? idp : null,
             Web.cookie(cookies, Consents.COOKIE),
             http.getQueryString());
-    IssuerSession.Binding binding = IssuerSession.bind(bound);
+    IssuerSession.bind(bound);
     try {
       chain.doFilter(request, response);
     } finally {
-      binding.close();
+      IssuerSession.clear();
     }
   }
 }

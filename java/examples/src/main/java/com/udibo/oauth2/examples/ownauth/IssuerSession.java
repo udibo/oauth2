@@ -31,27 +31,16 @@ public record IssuerSession(
   }
 
   /**
-   * Binds {@code session} to this thread until the answer is closed.
+   * Binds {@code session} to this thread until {@link #clear}.
    *
    * @param session what to bind
-   * @return closes the binding, restoring what was bound before
    */
-  public static Binding bind(IssuerSession session) {
-    IssuerSession previous = CURRENT.get();
+  public static void bind(IssuerSession session) {
     CURRENT.set(session);
-    return () -> {
-      if (previous == null) {
-        CURRENT.remove();
-      } else {
-        CURRENT.set(previous);
-      }
-    };
   }
 
-  /** A binding that {@link #close} ends. */
-  @FunctionalInterface
-  public interface Binding extends AutoCloseable {
-    @Override
-    void close();
+  /** Ends this thread's binding. */
+  public static void clear() {
+    CURRENT.remove();
   }
 }

@@ -790,20 +790,17 @@ public final class AuthorizationServer<
     boolean silent = requested.prompts("none");
 
     UserAuthentication<U> outcome = authenticateUser.authenticate(request, authentication);
-    UserAuthentication.SignedIn<U> signedIn =
-        switch (outcome) {
-          case UserAuthentication.Reply<U> reply -> {
-            if (!silent) {
-              yield null;
-            }
-            throw OAuth2Exception.of(ErrorCode.Standard.LOGIN_REQUIRED, "the user must sign in");
-          }
-          case UserAuthentication.Denied<U> denied ->
-              throw OAuth2Exception.of(ErrorCode.Standard.ACCESS_DENIED, "authentication required");
-          case UserAuthentication.SignedIn<U> user -> user;
-        };
-    if (signedIn == null) {
-      return ((UserAuthentication.Reply<U>) outcome).response();
+    UserAuthentication.SignedIn<U> signedIn;
+    switch (outcome) {
+      case UserAuthentication.Reply<U> reply -> {
+        if (!silent) {
+          return reply.response();
+        }
+        throw OAuth2Exception.of(ErrorCode.Standard.LOGIN_REQUIRED, "the user must sign in");
+      }
+      case UserAuthentication.Denied<U> denied ->
+          throw OAuth2Exception.of(ErrorCode.Standard.ACCESS_DENIED, "authentication required");
+      case UserAuthentication.SignedIn<U> user -> signedIn = user;
     }
     String shortfall =
         requested.shortfall(
