@@ -271,13 +271,17 @@ jobs:
         uses: Swatinem/rust-cache@63fed3e2fecf6f7b51dc6f043341b79ef82a9ae7 # v2.9.2
         with:
           workspaces: rust
-      # Every pair of features, each with a crypto backend. A crate with no
-      # backend features of its own (identity) is checked as is.
-      - name: Check every pair of features
+      # Every feature on its own beside each crypto backend. A crate with no
+      # backend features of its own (identity) is checked in pairs as is. A pull
+      # request leaves out `aws-lc-rs`, which `default` is an alias of, and
+      # `fips`, which the lint and test jobs build with every feature on; a push
+      # to main checks both.
+      - name: Check every feature with each crypto backend
         run: >-
           cargo hack check --locked --workspace --all-targets
           --feature-powerset --depth 2
           --at-least-one-of aws-lc-rs,rust-crypto
+          ${{ github.event_name == 'pull_request' && '--exclude-features aws-lc-rs,fips' || '' }}
 
   consumer:
     name: Build each example as a standalone consumer project
