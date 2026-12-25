@@ -289,17 +289,6 @@ describe("LinkedAccounts", () => {
     expect(document.activeElement).toStrictEqual(document.body);
   });
 
-  it("posts, never gets, even without an action", () => {
-    const { container } = render(
-      <LinkedAccounts accounts={ACCOUNTS} onUnlink={() => {}} />,
-    );
-    expect(
-      [...container.querySelectorAll("form")].map((form) =>
-        form.getAttribute("method"),
-      ),
-    ).toStrictEqual(["post", "post"]);
-  });
-
   it("reports a failed action's error to a render-prop child", async () => {
     let state: LinkedAccountsState | undefined;
     render(

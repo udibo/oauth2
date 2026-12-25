@@ -300,16 +300,13 @@ def form(fields: dict[str, str]) -> bytes:
 
 class TestBackChannelLogout:
     def make_bc_bff(
-        self, fixture: Fixture, verify: Any, max_body_bytes: int | None = None
+        self, fixture: Fixture, verify: Any, **options: Any
     ) -> tuple[Bff, MemorySessionStore]:
         store = MemorySessionStore(clock=fixture.clock)
-        options = (
-            BackchannelLogoutOptions(verify_logout_token=verify)
-            if max_body_bytes is None
-            else BackchannelLogoutOptions(verify_logout_token=verify, max_body_bytes=max_body_bytes)
-        )
         bff = fixture.make_bff(
-            session_store=store, default_return_to="/", backchannel_logout=options
+            session_store=store,
+            default_return_to="/",
+            backchannel_logout=BackchannelLogoutOptions(verify_logout_token=verify, **options),
         )
         return bff, store
 
@@ -353,14 +350,8 @@ class TestBackChannelLogout:
         assert await store.read(kept) is not None
 
     async def test_refuses_a_spent_jti_with_a_replay_store(self, fixture: Fixture) -> None:
-        store = MemorySessionStore(clock=fixture.clock)
-        bff = fixture.make_bff(
-            session_store=store,
-            default_return_to="/",
-            backchannel_logout=BackchannelLogoutOptions(
-                verify_logout_token=_user_1,
-                replay_store=MemoryDpopReplayStore(clock=fixture.clock),
-            ),
+        bff, store = self.make_bc_bff(
+            fixture, _user_1, replay_store=MemoryDpopReplayStore(clock=fixture.clock)
         )
         exp = int(fixture.clock.now().timestamp()) + 120
         token = _unsigned_logout_token({"jti": "j-1", "exp": exp})
@@ -397,14 +388,8 @@ class TestBackChannelLogout:
     async def test_refuses_a_token_without_jti_or_exp_with_a_replay_store(
         self, fixture: Fixture, claims: dict[str, object]
     ) -> None:
-        store = MemorySessionStore(clock=fixture.clock)
-        bff = fixture.make_bff(
-            session_store=store,
-            default_return_to="/",
-            backchannel_logout=BackchannelLogoutOptions(
-                verify_logout_token=_user_1,
-                replay_store=MemoryDpopReplayStore(clock=fixture.clock),
-            ),
+        bff, store = self.make_bc_bff(
+            fixture, _user_1, replay_store=MemoryDpopReplayStore(clock=fixture.clock)
         )
         kept = await store_session(store, fixture.clock, user={"sub": "user-1"})
         token = _unsigned_logout_token(claims)
@@ -414,14 +399,8 @@ class TestBackChannelLogout:
         assert await store.read(kept) is not None
 
     async def test_refuses_a_malformed_token_with_a_replay_store(self, fixture: Fixture) -> None:
-        store = MemorySessionStore(clock=fixture.clock)
-        bff = fixture.make_bff(
-            session_store=store,
-            default_return_to="/",
-            backchannel_logout=BackchannelLogoutOptions(
-                verify_logout_token=_user_1,
-                replay_store=MemoryDpopReplayStore(clock=fixture.clock),
-            ),
+        bff, _ = self.make_bc_bff(
+            fixture, _user_1, replay_store=MemoryDpopReplayStore(clock=fixture.clock)
         )
         for token in ("tok", "a.!!.c", "a.bm90IGpzb24.c", "a.WzFd.c"):
             response = await self.post(bff, {"logout_token": token})
@@ -518,7 +497,7 @@ class TestBackChannelLogout:
         self, fixture: Fixture, max_body_bytes: Any
     ) -> None:
         with pytest.raises(ValueError, match="max_body_bytes"):
-            self.make_bc_bff(fixture, _no_subject, max_body_bytes)
+            self.make_bc_bff(fixture, _no_subject, max_body_bytes=max_body_bytes)
 
 
 DEFAULT_LIMIT = 64 * 1024
@@ -576,21 +555,16 @@ def http_scope(
 
 
 class TestBackChannelBodyLimit:
-    def counting_bff(
-        self, fixture: Fixture, max_body_bytes: int | None = None
-    ) -> tuple[Bff, list[str]]:
+    def counting_bff(self, fixture: Fixture, **options: Any) -> tuple[Bff, list[str]]:
         verified: list[str] = []
 
         def verify(token: str) -> BackchannelLogoutSubject:
             verified.append(token)
             return BackchannelLogoutSubject(sub="user-1")
 
-        options = (
-            BackchannelLogoutOptions(verify_logout_token=verify)
-            if max_body_bytes is None
-            else BackchannelLogoutOptions(verify_logout_token=verify, max_body_bytes=max_body_bytes)
+        bff = fixture.make_bff(
+            backchannel_logout=BackchannelLogoutOptions(verify_logout_token=verify, **options)
         )
-        bff = fixture.make_bff(backchannel_logout=options)
         return bff, verified
 
     async def serve(self, bff: Bff, body: bytes) -> AsgiWire:
@@ -629,7 +603,7 @@ class TestBackChannelBodyLimit:
         assert verified == []
 
     async def test_applies_a_configured_max_body_bytes(self, fixture: Fixture) -> None:
-        bff, verified = self.counting_bff(fixture, 512)
+        bff, verified = self.counting_bff(fixture, max_body_bytes=512)
         assert (await self.serve(bff, padded_logout(512))).status == 200
         self.assert_refused(await self.serve(bff, padded_logout(513)))
         assert verified == ["tok"]

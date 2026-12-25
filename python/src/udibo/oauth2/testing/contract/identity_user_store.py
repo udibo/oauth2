@@ -17,7 +17,7 @@ from udibo.oauth2.identity.service import (
     IdentityUserStore,
     ReplaceCredentialBinding,
 )
-from udibo.oauth2.testing.contract._base import contract_suite, race
+from udibo.oauth2.testing.contract._base import contract_suite, count_of, race
 
 __all__ = [
     "IdentityResetStep",
@@ -269,7 +269,7 @@ class IdentityUserStoreContract(Generic[U]):
         """Resets the credential and revokes every session of the user, and only that user [contract:identity-user-store/resets-credential-revokes-every-session]."""
         store = await self.make_store()
         user, other, sessions, other_session = await self._reset_setup(store)
-        assert _count(await store.reset_credential(user.id, _fresh(_REPLACEMENT))) == 2, (
+        assert count_of(await store.reset_credential(user.id, _fresh(_REPLACEMENT))) == 2, (
             "reset_credential must report the sessions it revoked"
         )
         assert await store.get_credential(user.id) == _REPLACEMENT
@@ -284,7 +284,7 @@ class IdentityUserStoreContract(Generic[U]):
         assert await self.is_session_live(store, other_session) is True, (
             "reset_credential must not revoke another user's sessions"
         )
-        assert _count(await store.reset_credential(user.id, _fresh(_REPLACEMENT))) == 0
+        assert count_of(await store.reset_credential(user.id, _fresh(_REPLACEMENT))) == 0
 
     @pytest.mark.parametrize("step", list(IdentityResetStep))
     async def test_failed_reset_changes_nothing(self, step: IdentityResetStep) -> None:
@@ -363,8 +363,3 @@ class IdentityUserStoreContract(Generic[U]):
         )
         assert await store.get_legacy_credential(other.id) == _OTHER_IMPORTED
         assert await store.get_credential(user.id) == _ORIGINAL
-
-
-def _count(value: object) -> object:
-    assert type(value) is int, "a count must be an int, not a bool or another number"
-    return value

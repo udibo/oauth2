@@ -698,7 +698,6 @@ public interface TokenRotationContract<
           + " closes [contract:token-rotation/independent-handles/rotates-token-after-writer-closes]")
   default void rotatesAcrossHandles() throws Exception {
     S store = newStore(new HoldPoint());
-    assumeTrue(openHandle(store) != null, "no openHandle");
     String family = familyId();
     RefreshToken<C, U> parent = member(family);
     S writer = openOrAbort(store);
@@ -737,7 +736,6 @@ public interface TokenRotationContract<
           + " [contract:token-rotation/independent-handles/one-successor-n-handles]")
   default void oneSuccessorAcrossHandles() throws Exception {
     S store = newStore(new HoldPoint());
-    assumeTrue(openHandle(store) != null, "no openHandle");
     String family = familyId();
     RefreshToken<C, U> parent = member(family);
     S writer = openOrAbort(store);

@@ -401,22 +401,9 @@ describe("createFakeTenant", () => {
 
   it("issues no code when nobody is signed in", async () => {
     tenant.signInAs(null);
-    const authorize = new URL(url("/api/oauth2/authorize"));
-    authorize.search = new URLSearchParams({
-      response_type: "code",
-      client_id: APP.id,
-      redirect_uri: REDIRECT,
-      state: "s",
-      code_challenge: await generateCodeChallenge(generateCodeVerifier()),
-      code_challenge_method: "S256",
-    }).toString();
-    const response = await fetch(authorize, { redirect: "manual" });
-    await response.body?.cancel();
-    const location = response.headers.get("location");
-    expect(
-      location && new URL(location).searchParams.has("code"),
-      `answered ${response.status} ${location}`,
-    ).toBeFalsy();
+    const callback = await authorizeWith({});
+    expect(callback.searchParams.get("error")).toStrictEqual("access_denied");
+    expect(callback.searchParams.has("code")).toBeFalsy();
   });
 
   it("serves UserInfo for the signed-in person", async () => {
@@ -777,6 +764,17 @@ describe("createFakeTenant's organization and account APIs", () => {
     expect(response.status).toStrictEqual(200);
   }
 
+  function refresh(token: string, client = APP): Promise<Response> {
+    return fetch(url("/api/oauth2/token"), {
+      method: "POST",
+      headers: { authorization: encodeBasicAuth(client.id, client.secret) },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: token,
+      }),
+    });
+  }
+
   it("keeps a third-party app's credentials apart from the login session they came from", async () => {
     const person = await addPerson();
     const phoneBrowser: Browser = {};
@@ -827,14 +825,7 @@ describe("createFakeTenant's organization and account APIs", () => {
     tenant.signInAs(person);
     const issued = await authorizeTokens();
     await revoke(issued.refresh_token!, PARTNER);
-    const refreshed = await fetch(url("/api/oauth2/token"), {
-      method: "POST",
-      headers: { authorization: encodeBasicAuth(PARTNER.id, PARTNER.secret) },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        refresh_token: issued.refresh_token!,
-      }),
-    });
+    const refreshed = await refresh(issued.refresh_token!, PARTNER);
     await refreshed.body?.cancel();
     expect(refreshed.ok, "another app refreshed this app's token").toBeFalsy();
     expect((await sessionsOf(issued.access_token)).length).toStrictEqual(1);
@@ -846,26 +837,12 @@ describe("createFakeTenant's organization and account APIs", () => {
     const issued = await authorizeTokens();
     tenant.signInAs(person, { userAgent: "Laptop Browser" });
     const onLaptop = await authorize();
-    const rotated = await fetch(url("/api/oauth2/token"), {
-      method: "POST",
-      headers: { authorization: encodeBasicAuth(APP.id, APP.secret) },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        refresh_token: issued.refresh_token!,
-      }),
-    });
+    const rotated = await refresh(issued.refresh_token!);
     expect(rotated.status).toStrictEqual(200);
     const successor = await rotated.json();
     expect((await sessionsOf(onLaptop)).length).toStrictEqual(2);
 
-    const replayed = await fetch(url("/api/oauth2/token"), {
-      method: "POST",
-      headers: { authorization: encodeBasicAuth(APP.id, APP.secret) },
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        refresh_token: issued.refresh_token!,
-      }),
-    });
+    const replayed = await refresh(issued.refresh_token!);
     await replayed.body?.cancel();
     expect(replayed.status).toStrictEqual(400);
     expect(
@@ -963,13 +940,7 @@ describe("createFakeTenant's organization and account APIs", () => {
   });
 
   it("refuses to define a role that shadows a built-in tier", () => {
-    let thrown: unknown;
-    try {
-      tenant.defineOrganizationRole({ slug: "owner" });
-    } catch (error) {
-      thrown = error;
-    }
-    assert(thrown instanceof Error, "defining owner did not throw");
+    thrown(() => tenant.defineOrganizationRole({ slug: "owner" }), Error);
   });
 
   it("pages the members listing twenty at a time by default", async () => {
@@ -1106,13 +1077,7 @@ describe("createFakeTenant's organization and account APIs", () => {
   });
 
   it("refuses to link an account to a person it does not know", () => {
-    let thrown: unknown;
-    try {
-      tenant.linkAccount("nobody", { provider: "github" });
-    } catch (error) {
-      thrown = error;
-    }
-    assert(thrown instanceof Error, "linking to nobody did not throw");
+    thrown(() => tenant.linkAccount("nobody", { provider: "github" }), Error);
   });
 
   async function permitted(

@@ -27,9 +27,9 @@ from udibo.oauth2.cli._arguments import looks_like_json, shown_argument
 ALGORITHMS = "ES256, RS256, ML-DSA-44, ML-DSA-65, ML-DSA-87"
 
 
-def spawn_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+def run_python(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "udibo.oauth2.cli", *args],
+        [sys.executable, *args],
         cwd=cwd,
         env={
             "PATH": os.environ.get("PATH", ""),
@@ -41,6 +41,10 @@ def spawn_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProces
         text=True,
         check=False,
     )
+
+
+def spawn_cli(*args: str, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    return run_python("-m", "udibo.oauth2.cli", *args, cwd=cwd)
 
 
 class TestKeygenProcess:
@@ -72,46 +76,22 @@ class TestKeygenProcess:
         assert json.loads(result.stdout)["d"] not in result.stderr
 
     def test_writes_only_the_key_to_stdout_when_stderr_is_closed(self) -> None:
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "import os, runpy, sys; os.close(2); sys.stderr = None; "
-                "sys.argv = ['udibo-oauth2', 'oidc', 'keygen']; "
-                "runpy.run_module('udibo.oauth2.cli', run_name='__main__')",
-            ],
-            env={
-                "PATH": os.environ.get("PATH", ""),
-                "PYTHONPATH": os.pathsep.join(sys.path),
-                # Windows needs SYSTEMROOT to load its socket provider.
-                **{name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ},
-            },
-            capture_output=True,
-            text=True,
-            check=False,
+        result = run_python(
+            "-c",
+            "import os, runpy, sys; os.close(2); sys.stderr = None; "
+            "sys.argv = ['udibo-oauth2', 'oidc', 'keygen']; "
+            "runpy.run_module('udibo.oauth2.cli', run_name='__main__')",
         )
         assert result.returncode == 0
         assert result.stdout.count("\n") == 1
         assert json.loads(result.stdout)["alg"] == "ES256"
 
     def test_fails_when_stdout_is_closed(self) -> None:
-        result = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "import os, runpy, sys; os.close(1); sys.stdout = None; "
-                "sys.argv = ['udibo-oauth2', 'oidc', 'keygen']; "
-                "runpy.run_module('udibo.oauth2.cli', run_name='__main__')",
-            ],
-            env={
-                "PATH": os.environ.get("PATH", ""),
-                "PYTHONPATH": os.pathsep.join(sys.path),
-                # Windows needs SYSTEMROOT to load its socket provider.
-                **{name: os.environ[name] for name in ("SYSTEMROOT",) if name in os.environ},
-            },
-            capture_output=True,
-            text=True,
-            check=False,
+        result = run_python(
+            "-c",
+            "import os, runpy, sys; os.close(1); sys.stdout = None; "
+            "sys.argv = ['udibo-oauth2', 'oidc', 'keygen']; "
+            "runpy.run_module('udibo.oauth2.cli', run_name='__main__')",
         )
         assert result.returncode == 1
         assert result.stderr == "error: could not write the output (EBADF)\n"

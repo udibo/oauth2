@@ -152,13 +152,19 @@ func TestApplicationSessionStates(t *testing.T) {
 	if state, err := app.RenewSession(t.Context()); err != nil || state.IsAuthenticated {
 		t.Fatal("renew without credentials", state, err)
 	}
-	broken := &seededCredentials{load: errors.New("store down")}
+	broken := &seededCredentials{token: &oauth2.ClientToken{AccessToken: oauth2.MustSecret("a"), RefreshToken: oauth2.MustSecret("r")}}
 	c, _ := oauth2.NewDirectClient(oauth2.DirectClientOptions{TokenEndpoint: srv.URL + "/token", ClientID: "app", Clock: clock, HTTPClient: srv.Client()})
-	if s, err := c.OpenSession(t.Context(), broken, "browser"); err == nil {
-		a, _ := s.ApplicationClient(oauth2.LoginOptions{RedirectURI: "https://app.example/cb"}, "https://api.example")
-		if _, err := a.RenewSession(t.Context()); err == nil {
-			t.Error("renew with a failing store")
-		}
+	s, err := c.OpenSession(t.Context(), broken, "browser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.ApplicationClient(oauth2.LoginOptions{RedirectURI: "https://app.example/cb"}, "https://api.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken.load = errors.New("store down")
+	if _, err := a.RenewSession(t.Context()); err == nil {
+		t.Error("renew with a failing store")
 	}
 }
 

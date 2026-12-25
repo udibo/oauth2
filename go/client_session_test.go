@@ -3,6 +3,7 @@ package oauth2_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -237,7 +238,7 @@ func TestCustomPendingLifetime(t *testing.T) {
 	}
 	u, _ := url.Parse(start)
 	now = now.Add(time.Minute)
-	if _, err = c.CallbackStored(t.Context(), store, "browser", redirect, redirect+"?code=x&iss=https://issuer.example&state="+url.QueryEscape(u.Query().Get("state"))); err == nil {
-		t.Fatal("expired persisted login accepted")
+	if _, err = c.CallbackStored(t.Context(), store, "browser", redirect, redirect+"?code=x&iss=https://issuer.example&state="+url.QueryEscape(u.Query().Get("state"))); !errors.Is(err, oauth2.ErrInvalidCallback) {
+		t.Fatal("expired persisted login accepted", err)
 	}
 }

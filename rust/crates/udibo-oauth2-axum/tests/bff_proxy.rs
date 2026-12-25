@@ -332,8 +332,6 @@ async fn sends_the_request_body_upstream() {
 async fn does_not_follow_upstream_redirects() {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use udibo_oauth2_axum::bff::ReqwestProxyClient;
-
     let followed = Arc::new(AtomicUsize::new(0));
     let hits = followed.clone();
     let upstream = axum::Router::new()
@@ -348,22 +346,9 @@ async fn does_not_follow_upstream_redirects() {
                 async { "followed" }
             }),
         );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = listener.local_addr().unwrap();
-    let server = tokio::spawn(async move { axum::serve(listener, upstream).await });
+    let (base, server) = serve(upstream).await;
     let (bff, cookie) = bff().await;
-    let handler = BffRoutes::new(bff)
-        .proxy(
-            &format!("http://{address}/v1"),
-            ProxyOptions::new().strip_prefix("/api"),
-            Arc::new(ReqwestProxyClient::new().unwrap()),
-        )
-        .unwrap();
-    let response = axum::Router::new()
-        .fallback_service(handler)
-        .oneshot(request(Method::GET, &cookie, Body::empty()))
-        .await
-        .unwrap();
+    let response = through_reqwest(bff, &base, request(Method::GET, &cookie, Body::empty())).await;
     assert_eq!(response.status(), StatusCode::FOUND);
     assert_eq!(
         response.headers().get("location").unwrap(),

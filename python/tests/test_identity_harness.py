@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -16,17 +14,13 @@ from udibo.oauth2.testing.contract import (
     IdentityUserStoreContract,
 )
 
+from ._shared import load_script
+
 PATH = Path(__file__).parent.parent / "conformance" / "identity_harness.py"
 
 
 def load_harness() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("identity_harness", PATH)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["identity_harness"] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_script("identity_harness", PATH)
 
 
 HARNESS = load_harness()

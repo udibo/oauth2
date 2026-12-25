@@ -67,9 +67,7 @@ class TotpTest {
         new TotpVerification(true, step - 1), Totp.verify(BASE32, Secret.of(previous), now));
     assertEquals(TotpVerification.matched(step + 1), Totp.verify(BASE32, Secret.of(next), now));
     String twoBack = Totp.generateCode(BASE32, now.minusSeconds(60), TotpParams.DEFAULTS);
-    if (!twoBack.equals(previous) && !twoBack.equals(next)) {
-      assertFalse(Totp.verify(BASE32, Secret.of(twoBack), now).valid());
-    }
+    assertFalse(Totp.verify(BASE32, Secret.of(twoBack), now).valid());
     String spaced = next.substring(0, 3) + " " + next.substring(3);
     assertTrue(Totp.verify(BASE32, Secret.of(spaced), now, 1, TotpParams.DEFAULTS).valid());
   }

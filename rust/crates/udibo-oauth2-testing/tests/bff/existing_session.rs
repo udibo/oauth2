@@ -1,6 +1,4 @@
-//! `describe("a sign-in in a browser that already holds a session")`. The
-//! `/api/*` route answers through `attach_token` alone; the TypeScript
-//! cases also run the resource server's `protect`, which slice C adds.
+//! `describe("a sign-in in a browser that already holds a session")`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -666,7 +664,7 @@ fn keeps_only_the_earlier_session_when_destroying_it_fails_never_two() {
     let store = LiveStore::new();
     let app = live_app(&fixture, &store);
     let earlier = sign_in(&app, &fixture);
-    LiveStore::fail(&store.fail_destroy, true);
+    store.fail_destroy.store(true, Ordering::SeqCst);
 
     let response = sign_in_again(&app, &fixture, &earlier, "/auth/login");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -749,7 +747,7 @@ fn never_leaves_two_sessions_when_destroying_the_one_held_at_login_fails() {
     let store = LiveStore::new();
     let app = live_app(&fixture, &store);
     let earlier = sign_in(&app, &fixture);
-    LiveStore::fail(&store.fail_destroy, true);
+    store.fail_destroy.store(true, Ordering::SeqCst);
 
     let response = sign_in_again_without_callback_cookie(&app, &fixture, &earlier, None);
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
@@ -774,7 +772,7 @@ fn records_the_session_it_could_not_read_when_the_store_fails_at_login() {
     let fixture = fixture();
     let store = LiveStore::new();
     let (app, storage) = recording_app(&fixture, store.clone(), |bff| bff);
-    LiveStore::fail(&store.fail_read, true);
+    store.fail_read.store(true, Ordering::SeqCst);
 
     let response = login_with_session(&app, "session-id");
     assert_eq!(response.status(), StatusCode::FOUND);
@@ -791,7 +789,7 @@ fn leaves_the_browser_signed_out_when_creating_the_replacement_fails() {
     let store = LiveStore::new();
     let app = live_app(&fixture, &store);
     let earlier = sign_in(&app, &fixture);
-    LiveStore::fail(&store.fail_create, true);
+    store.fail_create.store(true, Ordering::SeqCst);
 
     let response = sign_in_again(&app, &fixture, &earlier, "/auth/login");
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);

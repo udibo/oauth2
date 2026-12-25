@@ -125,6 +125,19 @@ class Router:
         return sent
 
 
+async def run_app(app: ASGIApp, scope: Scope) -> list[Message]:
+    sent: list[Message] = []
+
+    async def receive() -> Message:
+        return {"type": "http.request"}
+
+    async def send(message: Message) -> None:
+        sent.append(message)
+
+    await app(scope, receive, send)
+    return sent
+
+
 def logged(router: Router) -> list[str]:
     lines: list[str] = []
     router.app = RequestLogger(router, emit=lines.append)
@@ -358,22 +371,16 @@ class TestRequestLogger:
 
         logger = RequestLogger(app, emit=lines.append)
 
-        async def receive() -> Message:
-            return {"type": "http.request"}
-
-        async def send(_message: Message) -> None:
-            return None
-
         scope = http_scope("/a%20b?x=1")
         scope["raw_path"] = b"/a%20b"
-        await logger(scope, receive, send)
+        await run_app(logger, scope)
         scope = http_scope("/b?y")
         del scope["raw_path"]
         scope["root_path"] = "/mount"
-        await logger(scope, receive, send)
+        await run_app(logger, scope)
         scope = http_scope("/b")
         scope["raw_path"] = b"*"
-        await logger(scope, receive, send)
+        await run_app(logger, scope)
         assert [re.sub(r"\d+ms", "Nms", line) for line in lines] == [
             "--> GET /a%20b?x=[redacted] 200 Nms",
             "--> GET /mount/b?y=[redacted] 200 Nms",
@@ -390,16 +397,10 @@ class TestRequestLogger:
             for message in messages:
                 await send(message)
 
-        async def receive() -> Message:
-            return {"type": "websocket.connect"}
-
-        async def send(_message: Message) -> None:
-            return None
-
         scope = http_scope(f"/ws?token={uuid.uuid4()}")
         scope["type"] = "websocket"
         del scope["method"]
-        await RequestLogger(app, emit=lines.append)(scope, receive, send)
+        await run_app(RequestLogger(app, emit=lines.append), scope)
         assert re.fullmatch(rf"--> GET /ws\?token=\[redacted\] {status} \d+ms", lines[0])
 
     async def test_passes_lifespan_through_without_a_line(self) -> None:
@@ -409,13 +410,7 @@ class TestRequestLogger:
         async def app(scope: Scope, _receive: Receive, _send: Send) -> None:
             seen.append(scope["type"])
 
-        async def receive() -> Message:
-            return {"type": "lifespan.startup"}
-
-        async def send(_message: Message) -> None:
-            return None
-
-        await RequestLogger(app, emit=lines.append)({"type": "lifespan"}, receive, send)
+        await run_app(RequestLogger(app, emit=lines.append), {"type": "lifespan"})
         assert seen == ["lifespan"]
         assert lines == []
 
@@ -428,16 +423,7 @@ class TestRequestLogger:
         lines = logged(router)
         scope = http_scope("/x")
         scope["method"] = method
-
-        async def receive() -> Message:
-            return {"type": "http.request"}
-
-        sent: list[Message] = []
-
-        async def send(message: Message) -> None:
-            sent.append(message)
-
-        await router.app(scope, receive, send)
+        sent = await run_app(router.app, scope)
         assert sent[0]["status"] == 200
         assert len(lines) == 1
         assert re.fullmatch(r"--> \[invalid method\] /x 200 \d+ms", lines[0])
@@ -472,13 +458,7 @@ class TestRequestLogger:
         scope = http_scope("/x?token=secret")
         scope.update(changes)
 
-        async def receive() -> Message:
-            return {"type": "http.request"}
-
-        async def send(_message: Message) -> None:
-            return None
-
-        await router.app(scope, receive, send)
+        await run_app(router.app, scope)
         assert re.fullmatch(r"--> GET \[unreadable target\] 200 \d+ms", lines[0])
         assert "secret" not in lines[0]
 
@@ -492,13 +472,7 @@ class TestRequestLogger:
         scope = http_scope("/x?token=secret")
         scope["raw_path"] = raw_path
 
-        async def receive() -> Message:
-            return {"type": "http.request"}
-
-        async def send(_message: Message) -> None:
-            return None
-
-        await RequestLogger(app, emit=lines.append)(scope, receive, send)
+        await run_app(RequestLogger(app, emit=lines.append), scope)
         assert len(lines) == 1
         assert "\n" not in lines[0]
         assert "\r" not in lines[0]
@@ -536,13 +510,7 @@ class TestRequestLogger:
             await send({"type": "http.response.debug", "info": {}})
             await send({"type": "http.response.pathsend", "path": "/tmp/x"})
 
-        async def receive() -> Message:
-            return {"type": "http.request"}
-
-        async def send(_message: Message) -> None:
-            return None
-
-        await RequestLogger(app, emit=lines.append)(http_scope("/f"), receive, send)
+        await run_app(RequestLogger(app, emit=lines.append), http_scope("/f"))
         assert re.fullmatch(r"--> GET /f 206 \d+ms", lines[0])
 
     @pytest.mark.parametrize("status", ["200", True, None])
@@ -553,13 +521,7 @@ class TestRequestLogger:
             await send({"type": "http.response.start", "status": status, "headers": []})
             await send({"type": "http.response.body", "body": b""})
 
-        async def receive() -> Message:
-            return {"type": "http.request"}
-
-        async def send(_message: Message) -> None:
-            return None
-
-        await RequestLogger(app, emit=lines.append)(http_scope("/s"), receive, send)
+        await run_app(RequestLogger(app, emit=lines.append), http_scope("/s"))
         assert re.fullmatch(r"--> GET /s 500 \d+ms", lines[0])
 
     async def test_logs_a_cancelled_request_as_500(self) -> None:
@@ -576,30 +538,6 @@ class TestRequestLogger:
         with pytest.raises(asyncio.CancelledError):
             await task
         assert re.fullmatch(r"--> GET /hangs 500 \d+ms", lines[0])
-
-    async def test_resolves_the_default_logger_per_line(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        router = Router()
-        router.routes["/x"] = ok()
-        router.app = RequestLogger(router)
-        records: list[logging.LogRecord] = []
-
-        class Collect(logging.Handler):
-            def emit(self, record: logging.LogRecord) -> None:
-                records.append(record)
-
-        handler = Collect()
-        target = logging.getLogger("udibo.oauth2.log")
-        target.addHandler(handler)
-        try:
-            with caplog.at_level(logging.INFO, logger="udibo.oauth2.log"):
-                await router.call("/x?token=secret")
-        finally:
-            target.removeHandler(handler)
-        assert next(record.getMessage() for record in records).startswith(
-            "--> GET /x?token=[redacted] 200 "
-        )
 
     def test_refuses_an_application_or_emit_that_is_not_callable(self) -> None:
         with pytest.raises(TypeError, match="ASGI application"):
@@ -777,15 +715,6 @@ class TestWsgiRequestLogger:
         router.logged().call("/retried")
         assert re.fullmatch(r"--> GET /retried 500 \d+ms", router.lines[0])
 
-    def test_logs_a_malformed_target_without_echoing_it(self) -> None:
-        router = WsgiRouter()
-        router.routes["/x"] = wsgi_ok()
-        logger = WsgiRequestLogger(router, emit=router.lines.append)
-        environ = environ_for("/x?token=secret")
-        environ["REQUEST_URI"] = "http://evil.example/x?token=secret"
-        logger(environ, lambda *_a: lambda _data: None)
-        assert re.fullmatch(r"--> GET \[unreadable target\] 200 \d+ms", router.lines[0])
-
     @pytest.mark.parametrize("method", ["GET\r\n--> POST /x 200 1ms", "G T", ""])
     def test_logs_a_method_that_is_not_a_token_as_invalid(self, method: str) -> None:
         router = WsgiRouter()
@@ -799,8 +728,13 @@ class TestWsgiRequestLogger:
 
     @pytest.mark.parametrize(
         "changes",
-        [{"PATH_INFO": "/\u20ac"}, {"RAW_URI": "*"}, {"RAW_URI": "http://evil.example/x?token=s"}],
-        ids=["non-latin-1", "asterisk", "absolute-form"],
+        [
+            {"PATH_INFO": "/\u20ac"},
+            {"RAW_URI": "*"},
+            {"RAW_URI": "http://evil.example/x?token=s"},
+            {"REQUEST_URI": "http://evil.example/x?token=s"},
+        ],
+        ids=["non-latin-1", "asterisk", "absolute-form", "request-uri"],
     )
     def test_logs_an_unreadable_target_without_failing_the_request(
         self, changes: dict[str, str]

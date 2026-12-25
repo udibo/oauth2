@@ -579,25 +579,11 @@ class TestAuthTimeAcrossInstances(AuthTimeHelpers):
     def rewriting(
         self, fixture: Fixture, rewrite: Callable[[AuthRequestRecord], AuthRequestRecord]
     ) -> Factory:
-        inner = MemoryAuthRequestStorage(clock=fixture.clock)
-
-        class Rewriting:
-            async def get(self, state: str, /) -> AuthRequestRecord | None:
-                return await inner.get(state)
-
+        class Rewriting(MemoryAuthRequestStorage):
             async def set(self, state: str, record: AuthRequestRecord, /) -> None:
-                await inner.set(state, rewrite(record))
+                await super().set(state, rewrite(record))
 
-            async def take(self, state: str, /) -> AuthRequestRecord | None:
-                return await inner.take(state)
-
-            async def delete(self, state: str, /) -> None:
-                await inner.delete(state)
-
-            async def clear(self) -> None:
-                await inner.clear()
-
-        return Factory(Rewriting())
+        return Factory(Rewriting(clock=fixture.clock))
 
     async def test_refuses_a_recorded_max_age_that_comes_back_as_text(
         self, fixture: Fixture

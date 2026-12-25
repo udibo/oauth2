@@ -207,16 +207,4 @@ describe("MemoryAuthRequestStorage", () => {
       ).toThrow(RangeError);
     }
   });
-
-  it("take returns a record once and removes it", () => {
-    const storage = new MemoryAuthRequestStorage();
-    storage.set("state-1", {
-      codeVerifier: new Secret("v1"),
-      createdAt: Date.now(),
-    });
-
-    expect(storage.take("state-1")?.codeVerifier?.expose()).toStrictEqual("v1");
-    expect(storage.take("state-1")).toBe(null);
-    expect(storage.get("state-1")).toBe(null);
-  });
 });

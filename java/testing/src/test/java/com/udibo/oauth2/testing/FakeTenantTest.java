@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.oauth2.AccessTokenFormat;
+import com.udibo.oauth2.BasicAuth;
 import com.udibo.oauth2.Form;
 import com.udibo.oauth2.GrantType;
 import com.udibo.oauth2.Pkce;
@@ -70,14 +71,6 @@ class FakeTenantTest {
   @SuppressWarnings("unchecked")
   static Map<String, @Nullable Object> asMap(@Nullable Object value) {
     return (Map<String, @Nullable Object>) java.util.Objects.requireNonNull(value);
-  }
-
-  static String basic(String id, Secret secret) {
-    String pair =
-        URLEncoder.encode(id, StandardCharsets.UTF_8)
-            + ":"
-            + URLEncoder.encode(secret.expose(), StandardCharsets.UTF_8);
-    return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
   }
 
   static String form(Map<String, String> fields) {
@@ -203,7 +196,7 @@ class FakeTenantTest {
       Reply token =
           post(
               "/api/oauth2/token",
-              basic(clientId, secret),
+              BasicAuth.encode(clientId, secret),
               params(
                   "grant_type",
                   "authorization_code",
@@ -220,7 +213,7 @@ class FakeTenantTest {
     Reply machineToken(String scope, String clientId, Secret secret) throws InterruptedException {
       return post(
           "/api/oauth2/token",
-          basic(clientId, secret),
+          BasicAuth.encode(clientId, secret),
           params("grant_type", "client_credentials", "scope", scope));
     }
   }
@@ -310,7 +303,7 @@ class FakeTenantTest {
     Map<String, @Nullable Object> introspect(Secret accessToken) throws InterruptedException {
       return http.post(
               "/api/oauth2/introspect",
-              basic(APP, APP_SECRET),
+              BasicAuth.encode(APP, APP_SECRET),
               params("token", accessToken.expose()))
           .map();
     }
@@ -776,7 +769,7 @@ class FakeTenantTest {
       Reply refused =
           http.post(
               "/api/oauth2/token",
-              basic(APP, APP_SECRET),
+              BasicAuth.encode(APP, APP_SECRET),
               params("grant_type", "authorization_code", "organization_id", "org-acme"));
       assertEquals(400, refused.status());
       assertEquals("invalid_request", refused.map().get("error"));
@@ -910,7 +903,10 @@ class FakeTenantTest {
     void revoke(Secret token, String clientId, Secret secret) throws InterruptedException {
       assertEquals(
           200,
-          http.post("/api/oauth2/revoke", basic(clientId, secret), params("token", token.expose()))
+          http.post(
+                  "/api/oauth2/revoke",
+                  BasicAuth.encode(clientId, secret),
+                  params("token", token.expose()))
               .status());
     }
 
@@ -943,6 +939,21 @@ class FakeTenantTest {
               Map.of("email", email, "role", role));
       assertEquals(201, offered.status(), String.valueOf(offered.body()));
       return offered.map();
+    }
+
+    Reply inviteReturningTo(Secret ownerToken, String organizationId, Object returnTo)
+        throws InterruptedException {
+      return http.call(
+          ownerToken,
+          "POST",
+          "/api/organizations/" + organizationId + "/invitations",
+          Map.of(
+              "email",
+              UUID.randomUUID() + "@example.com",
+              "role",
+              "member",
+              "return_to",
+              returnTo));
     }
 
     @Test
@@ -1110,7 +1121,7 @@ class FakeTenantTest {
       Reply refreshed =
           http.post(
               "/api/oauth2/token",
-              basic(PARTNER, PARTNER_SECRET),
+              BasicAuth.encode(PARTNER, PARTNER_SECRET),
               params("grant_type", "refresh_token", "refresh_token", refreshToken));
       assertNotEquals(200, refreshed.status(), "another app refreshed this app's token");
       assertEquals(1, sessionsOf(access(issued)).size());
@@ -1128,7 +1139,7 @@ class FakeTenantTest {
       Reply rotated =
           http.post(
               "/api/oauth2/token",
-              basic(APP, APP_SECRET),
+              BasicAuth.encode(APP, APP_SECRET),
               params("grant_type", "refresh_token", "refresh_token", refreshToken));
       assertEquals(200, rotated.status(), String.valueOf(rotated.body()));
       assertEquals(2, sessionsOf(onLaptop).size());
@@ -1136,7 +1147,7 @@ class FakeTenantTest {
       Reply replayed =
           http.post(
               "/api/oauth2/token",
-              basic(APP, APP_SECRET),
+              BasicAuth.encode(APP, APP_SECRET),
               params("grant_type", "refresh_token", "refresh_token", refreshToken));
       assertEquals(400, replayed.status());
       assertEquals(401, status(access(rotated.map())));
@@ -1376,35 +1387,13 @@ class FakeTenantTest {
       Secret ownerToken = mint(addPerson());
       String organizationId = createOrganization(ownerToken, "Returning");
       for (String returnTo : List.of("https://app.test/welcome", "/organization-invite")) {
-        Reply offered =
-            http.call(
-                ownerToken,
-                "POST",
-                "/api/organizations/" + organizationId + "/invitations",
-                Map.of(
-                    "email",
-                    UUID.randomUUID() + "@example.com",
-                    "role",
-                    "member",
-                    "return_to",
-                    returnTo));
+        Reply offered = inviteReturningTo(ownerToken, organizationId, returnTo);
         assertEquals(201, offered.status(), String.valueOf(offered.body()));
         assertEquals(returnTo, asMap(offered.map().get("invitation")).get("returnTo"));
       }
       for (Object returnTo :
           List.of("https://evil.test/", "//evil.test", "javascript:alert(1)", "", 5, "/\u0001")) {
-        Reply refused =
-            http.call(
-                ownerToken,
-                "POST",
-                "/api/organizations/" + organizationId + "/invitations",
-                Map.of(
-                    "email",
-                    UUID.randomUUID() + "@example.com",
-                    "role",
-                    "member",
-                    "return_to",
-                    returnTo));
+        Reply refused = inviteReturningTo(ownerToken, organizationId, returnTo);
         assertEquals(400, refused.status(), String.valueOf(returnTo));
       }
     }
@@ -2190,18 +2179,7 @@ class FakeTenantTest {
           List.of(
               new String[] {"https://app.test", "https://app.test/"},
               new String[] {"https://APP.test/a?b=c#d", "https://app.test/a?b=c#d"})) {
-        Reply offered =
-            http.call(
-                ownerToken,
-                "POST",
-                "/api/organizations/" + organizationId + "/invitations",
-                Map.of(
-                    "email",
-                    UUID.randomUUID() + "@example.com",
-                    "role",
-                    "member",
-                    "return_to",
-                    pair[0]));
+        Reply offered = inviteReturningTo(ownerToken, organizationId, pair[0]);
         assertEquals(201, offered.status(), pair[0]);
         assertEquals(pair[1], asMap(offered.map().get("invitation")).get("returnTo"));
       }
@@ -2211,18 +2189,7 @@ class FakeTenantTest {
               "mailto:a@app.test",
               "https://app.test/a b",
               "/" + "x".repeat(2048))) {
-        Reply reply =
-            http.call(
-                ownerToken,
-                "POST",
-                "/api/organizations/" + organizationId + "/invitations",
-                Map.of(
-                    "email",
-                    UUID.randomUUID() + "@example.com",
-                    "role",
-                    "member",
-                    "return_to",
-                    refused));
+        Reply reply = inviteReturningTo(ownerToken, organizationId, refused);
         assertEquals(400, reply.status(), refused);
       }
     }

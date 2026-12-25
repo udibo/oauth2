@@ -30,6 +30,8 @@ from udibo.oauth2.identity.passkeys._webauthn import (
     is_canonical_base64url,
     parse_authenticator_data,
     read_cose_key,
+    verify_assertion,
+    verify_registration,
 )
 
 AUTHENTICATOR_DATA = vector("passkey-authenticator-data.json")
@@ -485,10 +487,6 @@ def test_formats_the_aaguid_as_a_uuid() -> None:
 # Ceremonies
 
 
-def client_data(kind: str) -> bytes:
-    return f'{{"type":"{kind}","challenge":"{CHALLENGE}","origin":"{ORIGIN}"}}'.encode()
-
-
 def register(
     data: bytes, credential_id: bytes, *, require_uv: bool = False
 ) -> VerifiedRegistration:
@@ -499,7 +497,7 @@ def register(
             id=id_,
             raw_id=id_,
             type="public-key",
-            client_data_json=base64url_encode(client_data("webauthn.create")),
+            client_data_json=base64url_encode(create()),
             attestation_object=base64url_encode(attestation),
             transports=["usb", "", "x" * 33, *[f"t{i}" for i in range(10)]],
         ),
@@ -510,8 +508,6 @@ def register(
 def _register_input(
     response: RegistrationInput, *, require_uv: bool = False
 ) -> VerifiedRegistration:
-    from udibo.oauth2.identity.passkeys._webauthn import verify_registration  # noqa: PLC0415
-
     return verify_registration(response, expected(require_uv=require_uv), [PasskeyAlgorithm.EDDSA])
 
 
@@ -570,7 +566,7 @@ def test_refuses_an_attestation_object_that_is_not_well_formed(attestation: obje
                 id=id_,
                 raw_id=id_,
                 type="public-key",
-                client_data_json=base64url_encode(client_data("webauthn.create")),
+                client_data_json=base64url_encode(create()),
                 attestation_object=base64url_encode(encode(attestation)),
                 transports=[],
             )
@@ -584,9 +580,7 @@ def test_refuses_an_attestation_object_that_is_not_well_formed(attestation: obje
 def assert_with(
     key: ed25519.Ed25519PrivateKey, cose: bytes, data: bytes, *, require_uv: bool = False
 ) -> VerifiedAssertion:
-    from udibo.oauth2.identity.passkeys._webauthn import verify_assertion  # noqa: PLC0415
-
-    client = client_data("webauthn.get")
+    client = get()
     signature = key.sign(data + hashlib.sha256(client).digest())
     return verify_assertion(
         AssertionInput(
@@ -622,14 +616,10 @@ def test_verifies_assertions_only_for_this_rp_id_with_user_presence() -> None:
 def test_refuses_a_credential_of_another_type_or_mismatched_ids(
     id_: str, raw_id: str, kind: str
 ) -> None:
-    from udibo.oauth2.identity.passkeys._webauthn import verify_assertion  # noqa: PLC0415
-
     _, cose = ed25519_key()
     with pytest.raises(Invalid):
         verify_assertion(
-            AssertionInput(
-                id_, raw_id, kind, base64url_encode(client_data("webauthn.get")), "", ""
-            ),
+            AssertionInput(id_, raw_id, kind, base64url_encode(get()), "", ""),
             expected(),
             cose,
         )

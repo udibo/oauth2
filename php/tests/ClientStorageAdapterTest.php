@@ -8,8 +8,11 @@ use Udibo\OAuth2\Client\{MemoryTokenStorage,MemoryRefreshTokenStorage,StoredToke
 use Udibo\OAuth2\Identity\{IdentifierResolver,Pbkdf2PasswordHasher};
 use Udibo\OAuth2\Server\AuthenticationRequest;
 
+require_once __DIR__ . '/Support.php';
+
 final class ClientStorageAdapterTest extends TestCase
 {
+    use Refusals;
     public function testStoredDocumentPrecisionAndRedaction(): void
     {
         $tokens = new MemoryTokenStorage();
@@ -69,12 +72,7 @@ final class ClientStorageAdapterTest extends TestCase
             static fn() => Secret::randomToken(-1),
             static fn() => new AuthenticationRequest([], -1, [], new ClientRegistration('app'), null, '/'),
         ] as $attempt) {
-            try {
-                $attempt();
-                self::fail();
-            } catch (InvalidArgumentException $e) {
-                self::assertNotSame('', $e->getMessage());
-            }
+            self::assertNotSame('', $this->refusal($attempt, InvalidArgumentException::class)->getMessage());
         }
     }
 

@@ -7,7 +7,8 @@
 //! (`NonZeroUsize`) and "refuses a bare false from an untyped caller"
 //! (`without_csrf` takes no value). A cross-site GET answers axum's 405 for a
 //! POST-only route, where Hono answers 404. A multipart body answers 415,
-//! where Hono reads it.
+//! where Hono reads it. "awaits an async session lookup" needs no case: the
+//! hook returns a future, so the router cannot read the id without awaiting it.
 #![cfg(feature = "identity")]
 #![allow(
     clippy::unwrap_used,
@@ -601,57 +602,6 @@ async fn email_verify_refuses_another_accounts_session_keeping_the_token() {
 }
 
 #[tokio::test]
-async fn email_verify_awaits_an_async_session_lookup() {
-    let app = build(
-        Options {
-            with_session: false,
-            ..Options::default()
-        }
-        .routes(|routes| {
-            routes.session_user_id(|parts| async move {
-                tokio::task::yield_now().await;
-                Ok(parts
-                    .headers
-                    .get(SESSION_HEADER)
-                    .and_then(|value| value.to_str().ok())
-                    .map(str::to_owned))
-            })
-        }),
-    );
-    let user = app.sign_up("a@b.co").await;
-    let token = app.verification_token(&user).await;
-
-    let answer = app
-        .post_json(
-            "/auth/email/verify",
-            &json!({ "token": token }),
-            &session(&user),
-        )
-        .await;
-    assert_eq!(answer.json(), json!({ "ok": true, "userId": user.id }));
-}
-
-#[tokio::test]
-async fn hands_the_store_the_address_the_verification_token_was_issued_for() {
-    let app = build(Options::default());
-    let user = app.sign_up("a@b.co").await;
-    let token = app.verification_token(&user).await;
-
-    let answer = app
-        .post_json(
-            "/auth/email/verify",
-            &json!({ "token": token }),
-            &session(&user),
-        )
-        .await;
-    assert_eq!(answer.status, StatusCode::OK);
-    assert_eq!(
-        app.verified(),
-        [(user.id.clone(), Some("a@b.co".to_owned()))]
-    );
-}
-
-#[tokio::test]
 async fn accepts_form_encoded_bodies_too() {
     let app = build(Options::default());
     let answer = app
@@ -702,7 +652,7 @@ async fn answers_a_retry_after_in_whole_seconds_rounded_up() {
     let app = build(Options::default());
     *app.store.create_fails.lock().unwrap() = Some(|| {
         IdentityError::new(IdentityErrorCode::RateLimited)
-            .with_retry_after(Duration::from_millis(1_500))
+            .with_retry_after(Duration::from_nanos(1_000_500_000))
     });
     let answer = app
         .post_json(
@@ -926,23 +876,6 @@ async fn reads_no_fields_from_a_body_neither_json_nor_form() {
         .await;
     assert_eq!(answer.status, StatusCode::BAD_REQUEST);
     assert_eq!(answer.error(), "invalid_request");
-}
-
-#[tokio::test]
-async fn rounds_a_retry_after_up_from_its_exact_duration() {
-    let app = build(Options::default());
-    *app.store.create_fails.lock().unwrap() = Some(|| {
-        IdentityError::new(IdentityErrorCode::RateLimited)
-            .with_retry_after(Duration::from_nanos(1_000_500_000))
-    });
-    let answer = app
-        .post_json(
-            "/auth/signup",
-            &json!({ "password": "hunter2hunter2", "email": "slow@b.co" }),
-            &[],
-        )
-        .await;
-    assert_eq!(answer.headers["retry-after"], "2");
 }
 
 #[tokio::test]

@@ -37,9 +37,7 @@ from udibo.oauth2.server import (
 )
 from udibo.oauth2.server.services import AccessTokenRequest
 
-
-def header_of(jwt: str) -> dict[str, Any]:
-    return cast("dict[str, Any]", json.loads(decode_base64url(jwt.split(".", maxsplit=1)[0])))
+from ._shared import header_of
 
 
 def kid_header_of(jwt: str) -> str:
@@ -254,8 +252,11 @@ class TestSigningKeysForMoreThanOneAlgorithm:
             alg=rsa_key.alg,
             private_key=rsa_key.private_key,
         )
-        with pytest.raises(ValueError, match=f"share the kid {ec_key.kid}"):
+        message = f"two current signing keys share the kid {ec_key.kid}: give each key its own kid"
+        with pytest.raises(ValueError, match=message):
             StaticSigningKeyProvider([ec_key, twin])
+        with pytest.raises(ValueError, match=message):
+            RotatingSigningKeyProvider(current=[ec_key, twin])
 
     def test_refuses_a_bare_key_or_a_non_key_instead_of_a_key_list(self) -> None:
         first = generate_signing_key()
@@ -376,10 +377,6 @@ async def generate_and_verify(
 
 
 class TestJwtTokenGeneratorUserClaims:
-    def test_refuses_the_removed_subject_of_option(self) -> None:
-        with pytest.raises(TypeError):
-            jwt_token_generator(**cast("Any", {"subject_of": str}))
-
     async def test_states_the_user_id_as_sub_and_the_client_id_without_a_user(self) -> None:
         assert (await generate_and_verify(User(id="user-7")))["sub"] == "user-7"
         assert (await generate_and_verify(None))["sub"] == "client-1"
@@ -465,7 +462,7 @@ class TestJwtTokenGeneratorUserClaims:
 
     @pytest.mark.parametrize("budget", [0, -1, float("nan"), True, "100"])
     def test_refuses_a_budget_that_is_not_a_positive_number(self, budget: object) -> None:
-        with pytest.raises(ValueError, match="max_token_bytes"):
+        with pytest.raises(ValueError, match="max_token_bytes must be a positive number of bytes"):
             jwt_token_generator(
                 signing_keys=StaticSigningKeyProvider([generate_signing_key()]),
                 issuer="https://auth.example.com",

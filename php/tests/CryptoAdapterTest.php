@@ -8,8 +8,11 @@ use Udibo\OAuth2\{Absent, Expiry, Secret};
 use Udibo\OAuth2\Crypto\{Der, Jwk, SigningKey, VerificationKey};
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class CryptoAdapterTest extends TestCase
 {
+    use Refusals;
     private function suite(): stdClass
     {
         return json_decode(file_get_contents('../conformance/vectors/jws.json'), flags: JSON_THROW_ON_ERROR);
@@ -79,12 +82,7 @@ final class CryptoAdapterTest extends TestCase
 
     private function refused(callable $import): void
     {
-        try {
-            $import();
-            self::fail('Invalid key accepted');
-        } catch (InvalidArgumentException $e) {
-            self::assertNotSame('', $e->getMessage());
-        }
+        self::assertNotSame('', $this->refusal($import(...), InvalidArgumentException::class)->getMessage());
     }
 
     public function testOpenSslMlDsaProvider(): void
@@ -98,12 +96,7 @@ final class CryptoAdapterTest extends TestCase
             self::assertSame(54, strlen($der));
             self::assertSame(str_repeat("\0", $length), Der::mlDsaPublicBytes($alg, base64_encode($template)));
             foreach ([null,'%%%',base64_encode("x" . $template)] as $badPem) {
-                try {
-                    Der::mlDsaPublicBytes($alg, $badPem);
-                    self::fail();
-                } catch (RuntimeException) {
-                    $this->addToAssertionCount(1);
-                }
+                $this->refusal(static fn() => Der::mlDsaPublicBytes($alg, $badPem), RuntimeException::class);
             }
             $this->refused(static fn() => Der::mlDsaPublicBytes('unknown', ''));
 

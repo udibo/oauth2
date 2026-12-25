@@ -1,5 +1,7 @@
 package com.udibo.oauth2.testing.contract;
 
+import static com.udibo.oauth2.testing.contract.AuthRequestFixtures.accessOf;
+import static com.udibo.oauth2.testing.contract.AuthRequestFixtures.live;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -182,21 +184,6 @@ public interface DeviceCodeExchangeContract<
               "exchangeDeviceCode refused a token the suite expects it to save: "
                   + r.error().description());
     };
-  }
-
-  private static <C extends Client, U extends User> List<String> live(
-      DeviceCodeTokenStore<C, U> store, List<Token<C, U>> tokens) throws Exception {
-    List<String> found = new ArrayList<>();
-    for (Token<C, U> token : tokens) {
-      if (store.getToken(token.accessToken().expose()) != null) {
-        found.add(token.accessToken().expose());
-      }
-    }
-    return found;
-  }
-
-  private static String accessOf(@Nullable Token<?, ?> token) {
-    return token == null ? "none" : token.accessToken().expose();
   }
 
   private static boolean claimable(
@@ -450,7 +437,6 @@ public interface DeviceCodeExchangeContract<
           + " [contract:device-code-exchange/independent-handles/exchanges-authorization-after-writer-closes]")
   default void exchangesAcrossHandles() throws Exception {
     DeviceCodeExchangeContractServices<C, U, S> services = newServices(new HoldPoint());
-    assumeTrue(openHandle(services) != null, "no openHandle");
     DeviceAuthorization<C, U> authorization = approvedThroughClosedHandle(services);
     Token<C, U> token = tokenFor();
     DeviceCodeExchangeContractServices<C, U, S> reader = openOrAbort(services);
@@ -487,7 +473,6 @@ public interface DeviceCodeExchangeContract<
           + " [contract:device-code-exchange/independent-handles/hands-authorization-exactly-n-handles]")
   default void oneRedemptionAcrossHandles() throws Exception {
     DeviceCodeExchangeContractServices<C, U, S> services = newServices(new HoldPoint());
-    assumeTrue(openHandle(services) != null, "no openHandle");
     DeviceAuthorization<C, U> authorization = approvedThroughClosedHandle(services);
     List<Token<C, U>> tokens = new ArrayList<>();
     List<DeviceCodeExchangeContractServices<C, U, S>> handles = new ArrayList<>();

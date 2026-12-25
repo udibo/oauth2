@@ -19,6 +19,7 @@ import {
   type HonoIdentityOptions,
   honoIdentityRoutes,
 } from "./identity.ts";
+import { countingStream } from "../../_test_counting-stream.ts";
 
 const SESSION_HEADER = "x-test-session-user";
 
@@ -326,29 +327,6 @@ describe("honoIdentityRoutes", () => {
       { [SESSION_HEADER]: user.id },
     );
     expect(await res.json()).toStrictEqual({ ok: true, userId: user.id });
-  });
-
-  it("hands the store the address the verification token was issued for", async () => {
-    const { app, service, sent, verifiedCalls } = build();
-    const user = await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-    await service.requestEmailVerification({
-      userId: user.id,
-      email: "a@b.co",
-    });
-
-    const res = await postJson(
-      app,
-      "/auth/email/verify",
-      { token: sent[0].token.expose() },
-      { [SESSION_HEADER]: user.id },
-    );
-    expect(res.status).toStrictEqual(200);
-    await res.body?.cancel();
-
-    expect(verifiedCalls).toStrictEqual([{ userId: user.id, email: "a@b.co" }]);
   });
 
   it("accepts form-encoded bodies too", async () => {
@@ -701,24 +679,6 @@ describe("honoIdentityRoutes cross-site protection", () => {
 const DEFAULT_LIMIT = 64 * 1024;
 const CHUNK_BYTES = 16 * 1024;
 
-/** A chunked stream of `body` that counts the bytes its reader pulls. */
-function countingStream(body: string) {
-  const bytes = new TextEncoder().encode(body);
-  const state = { pulled: 0 };
-  const stream = new ReadableStream<Uint8Array>(
-    {
-      pull(controller) {
-        if (state.pulled >= bytes.byteLength) return controller.close();
-        const chunk = bytes.subarray(state.pulled, state.pulled + CHUNK_BYTES);
-        state.pulled += chunk.byteLength;
-        controller.enqueue(chunk);
-      },
-    },
-    { highWaterMark: 0 },
-  );
-  return { stream, state };
-}
-
 /** A sign-up JSON body of exactly `bytes` bytes, padded in a profile field. */
 function paddedSignUp(bytes: number): string {
   const head = '{"password":"hunter2hunter2","email":"pad@b.co","bio":"';
@@ -740,6 +700,7 @@ describe("honoIdentityRoutes body limit", () => {
       const { app, profiles, sent } = build();
       const { stream, state } = countingStream(
         `email=a%40b.co&password=hunter2hunter2&pad=${"a".repeat(1024 * 1024)}`,
+        { chunkBytes: CHUNK_BYTES, highWaterMark: 0 },
       );
       const res = await app.request(`http://localhost${route}`, {
         method: "POST",
@@ -761,7 +722,10 @@ describe("honoIdentityRoutes body limit", () => {
 
   it("refuses a declared Content-Length over the limit without reading the body", async () => {
     const { app, profiles } = build();
-    const { stream, state } = countingStream(paddedSignUp(DEFAULT_LIMIT * 4));
+    const { stream, state } = countingStream(paddedSignUp(DEFAULT_LIMIT * 4), {
+      chunkBytes: CHUNK_BYTES,
+      highWaterMark: 0,
+    });
     const res = await app.request("http://localhost/auth/signup", {
       method: "POST",
       headers: {

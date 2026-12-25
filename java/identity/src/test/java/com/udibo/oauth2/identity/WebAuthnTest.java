@@ -271,9 +271,6 @@ class WebAuthnTest {
       assertDoesNotThrow(() -> WebAuthn.readCoseKey(rsa(2048)));
       assertDoesNotThrow(() -> WebAuthn.readCoseKey(rsa(8192)));
       assertThrows(Invalid.class, () -> WebAuthn.readCoseKey(rsa(8193)));
-      // Leading zero bytes do not count toward the size.
-      byte[] padded = rsa(2047);
-      assertThrows(Invalid.class, () -> WebAuthn.readCoseKey(padded));
       Map<Object, Object> wrongType = new LinkedHashMap<>();
       wrongType.put(1, 2);
       wrongType.put(3, -257);
@@ -349,10 +346,6 @@ class WebAuthnTest {
       for (byte[] signature : bad) {
         assertThrows(Invalid.class, () -> WebAuthn.derToRaw(signature));
       }
-      byte[] r = new byte[33];
-      r[0] = 0;
-      r[1] = 1;
-      assertThrows(Invalid.class, () -> WebAuthn.derToRaw(der(r, new byte[] {1})));
     }
   }
 

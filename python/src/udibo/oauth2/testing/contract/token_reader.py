@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Generic
 
-from udibo.oauth2.models import ClientT, UserT
+from udibo.oauth2.models import ClientT, Token, UserT
 from udibo.oauth2.secret import SECRET_PLACEHOLDER
 from udibo.oauth2.server.services import TokenReader
 from udibo.oauth2.testing.contract._base import contract_suite
@@ -55,54 +55,40 @@ class TokenReaderContract(Generic[ClientT, UserT]):
     async def cleanup(self, fixture: TokenReaderFixture[ClientT, UserT]) -> None:
         """Release what :meth:`make_fixture` acquired."""
 
-    async def test_echoes_the_access_token(self) -> None:
-        """Echoes back the access token it was given [contract:token-reader/echoes-back-access-token-was]."""
+    async def _valid_token(
+        self,
+    ) -> tuple[TokenReaderFixture[ClientT, UserT], Token[ClientT, UserT]]:
         fixture = await self.make_fixture()
         try:
             token = await fixture.reader.get_token(fixture.valid_access_token)
         finally:
             await self.cleanup(fixture)
         assert token is not None
+        return fixture, token
+
+    async def test_echoes_the_access_token(self) -> None:
+        """Echoes back the access token it was given [contract:token-reader/echoes-back-access-token-was]."""
+        fixture, token = await self._valid_token()
         assert token.access_token.expose() == fixture.valid_access_token
 
     async def test_projects_the_client(self) -> None:
         """Projects the client the token was issued to [contract:token-reader/projects-client-token-was-issued]."""
-        fixture = await self.make_fixture()
-        try:
-            token = await fixture.reader.get_token(fixture.valid_access_token)
-        finally:
-            await self.cleanup(fixture)
-        assert token is not None
+        fixture, token = await self._valid_token()
         assert token.client.id == fixture.client_id
 
     async def test_projects_the_user(self) -> None:
         """Projects the user the token was issued for [contract:token-reader/projects-user-token-was-issued]."""
-        fixture = await self.make_fixture()
-        try:
-            token = await fixture.reader.get_token(fixture.valid_access_token)
-        finally:
-            await self.cleanup(fixture)
-        assert token is not None
+        fixture, token = await self._valid_token()
         assert (None if token.user is None else token.user.id) == fixture.user_id
 
     async def test_exposes_the_granted_scope(self) -> None:
         """Exposes the granted scope [contract:token-reader/exposes-granted-scope]."""
-        fixture = await self.make_fixture()
-        try:
-            token = await fixture.reader.get_token(fixture.valid_access_token)
-        finally:
-            await self.cleanup(fixture)
-        assert token is not None
+        fixture, token = await self._valid_token()
         assert (None if token.scope is None else str(token.scope)) == fixture.scope
 
     async def test_exposes_an_expiry_as_a_datetime(self) -> None:
         """Exposes an expiry as an aware datetime when the token carries one [contract:token-reader/exposes-expiry-date-token-carries]."""
-        fixture = await self.make_fixture()
-        try:
-            token = await fixture.reader.get_token(fixture.valid_access_token)
-        finally:
-            await self.cleanup(fixture)
-        assert token is not None
+        _, token = await self._valid_token()
         expires_at = token.access_token_expires_at
         assert expires_at is None or (
             isinstance(expires_at, datetime) and expires_at.utcoffset() is not None

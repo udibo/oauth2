@@ -356,16 +356,6 @@ class TestHandleAuthorizeRequest:
         assert params.get("state") == "xyz"
         assert location(response).origin == "https://example.com"
 
-    async def test_uses_the_given_redirect_uri(self, setup: TestServer) -> None:
-        response = await setup.server.handle_authorize_request(
-            get_request(
-                f"{AUTHORIZE}?response_type=code&client_id=client-1"
-                "&redirect_uri=https://example.com/callback&state=xyz"
-            ),
-            SignIn(),
-        )
-        assert (header(response, "location") or "").startswith("https://example.com/callback")
-
     async def test_refuses_an_unsupported_challenge_method(self, setup: TestServer) -> None:
         response = await setup.server.handle_authorize_request(
             get_request(

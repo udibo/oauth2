@@ -8,24 +8,6 @@ use super::*;
 use crate::otp::{EmailOtpService, MemoryOtpStore, OtpDelivery};
 use crate::token_flow::TokenPurpose;
 
-/// Makes the store's email lookup fold with `fold` before matching.
-fn fold_lookups(store: &Arc<Store>, fold: fn(&str) -> String) {
-    let weak = Arc::downgrade(store);
-    store.hooks().find_by_email = hook(move |address: String| {
-        let weak = weak.clone();
-        async move {
-            let store = weak.upgrade()?;
-            let state = store.state();
-            let found = state
-                .email_to_id
-                .get(&fold(&address))
-                .and_then(|id| state.by_id.get(id))
-                .cloned();
-            Some(Ok(found))
-        }
-    });
-}
-
 /// Folds full-width ASCII to ASCII, as NFKC does, then lower-cases.
 fn width_and_case_fold(address: &str) -> String {
     address

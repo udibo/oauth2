@@ -109,6 +109,15 @@ fn forwards_a_query_parameter_forwarded_params_names() {
 }
 
 #[test]
+fn keeps_the_case_of_a_forwarded_parameter_name() {
+    let url = authorize_url(
+        &app(|bff| bff.forwarded_param("inviteCode")),
+        "/auth/login?inviteCode=ok",
+    );
+    assert_eq!(all(&url, "inviteCode"), ["ok"]);
+}
+
+#[test]
 fn omits_a_forwarded_parameter_the_request_did_not_carry() {
     let url = authorize_url(
         &app(|bff| bff.forwarded_param("organization")),
@@ -440,25 +449,6 @@ fn keeps_concurrent_sign_ins_forwarded_values_apart() {
     let bob = url::Url::parse(&header(&bob, LOCATION).unwrap()).unwrap();
     assert_eq!(all(&alice, "organization"), ["alice-org"]);
     assert_eq!(all(&bob, "organization"), ["bob-org"]);
-}
-
-#[test]
-fn forwards_names_javascript_treats_as_object_properties() {
-    let url = authorize_url(
-        &app(|bff| bff.forwarded_param("toString")),
-        "/auth/login?toString=ok",
-    );
-    assert_eq!(all(&url, "toString"), ["ok"]);
-    let url = authorize_url(
-        &app(|bff| bff.forwarded_param("__proto__")),
-        "/auth/login?__proto__=configured",
-    );
-    assert_eq!(all(&url, "__proto__"), ["configured"]);
-    let url = authorize_url(
-        &app(|bff| bff.extra_param("__proto__", "configured")),
-        "/auth/login?__proto__=untrusted",
-    );
-    assert_eq!(all(&url, "__proto__"), ["configured"]);
 }
 
 #[test]

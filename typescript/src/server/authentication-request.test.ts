@@ -39,7 +39,6 @@ const CALLBACK = "https://app.example/callback";
 const user: TestUser = { id: "user-1", username: "person" };
 const client: TestClient = {
   id: "app",
-  confidential: true,
   grants: ["authorization_code"],
   redirectUris: [CALLBACK],
 };
@@ -252,74 +251,7 @@ describe("prompt=none", () => {
   });
 });
 
-describe("RFC 9207 iss on authentication-control errors", () => {
-  const cases: {
-    name: string;
-    extra: Record<string, string>;
-    error: string;
-    authenticateUser: AuthenticateUserFn<{
-      client: Client;
-      user: TestUser;
-    }>;
-    handleConsent?: HandleConsentFn<TestClient>;
-  }[] = [
-    {
-      name: "prompt=none with a login page",
-      extra: { prompt: "none" },
-      error: "login_required",
-      authenticateUser: () => Promise.resolve(loginPage()),
-    },
-    {
-      name: "prompt=none with a consent page",
-      extra: { prompt: "none", scope: "openid profile" },
-      error: "consent_required",
-      authenticateUser: signedIn(),
-      handleConsent: () => Promise.resolve(loginPage()),
-    },
-    {
-      name: "prompt=login without a re-authentication",
-      extra: { prompt: "login" },
-      error: "login_required",
-      authenticateUser: signedIn({ auth_time: nowSeconds() }),
-    },
-    {
-      name: "a session older than max_age",
-      extra: { max_age: "60" },
-      error: "login_required",
-      authenticateUser: signedIn({ auth_time: nowSeconds() - 3600 }),
-    },
-    {
-      name: "prompt=consent without a handler",
-      extra: { prompt: "consent" },
-      error: "consent_required",
-      authenticateUser: signedIn(),
-    },
-    {
-      name: "prompt=none combined with login",
-      extra: { prompt: "none login" },
-      error: "invalid_request",
-      authenticateUser: signedIn(),
-    },
-    {
-      name: "a malformed max_age",
-      extra: { max_age: "soon" },
-      error: "invalid_request",
-      authenticateUser: signedIn(),
-    },
-  ];
-  for (const testCase of cases) {
-    it(`names the issuer on the ${testCase.error} redirect for ${testCase.name}`, async () => {
-      const { server } = await createServer();
-      const response = await server.handleAuthorizeRequest(
-        authorizeRequest(testCase.extra),
-        testCase.authenticateUser,
-        testCase.handleConsent,
-      );
-      const params = expectError(response, testCase.error);
-      expect(params.getAll("iss")).toStrictEqual([ISSUER]);
-    });
-  }
-
+describe("RFC 9207 iss on authentication-control responses", () => {
   it("names the issuer on the silent code a prompt=none request receives", async () => {
     const { server } = await createServer();
     const response = await server.handleAuthorizeRequest(

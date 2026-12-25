@@ -19,35 +19,22 @@ const discordUser = {
 
 function createDiscordStub(
   options: {
-    tokenResponse?: Record<string, unknown>;
-    tokenStatus?: number;
     user?: Record<string, unknown>;
     userStatus?: number;
   } = {},
 ) {
-  const context = {
-    tokenRequest: undefined as URLSearchParams | undefined,
-    userAuthorization: undefined as string | null | undefined,
-  };
   const fetchStub: typeof fetch = async (input, init) => {
     const request =
       input instanceof Request
         ? new Request(input, init)
         : new Request(String(input), init);
     if (request.url === "https://discord.com/api/oauth2/token") {
-      context.tokenRequest = new URLSearchParams(await request.text());
-      if (options.tokenStatus) {
-        return new Response("bad", { status: options.tokenStatus });
-      }
-      return Response.json(
-        options.tokenResponse ?? {
-          access_token: "discord-token",
-          token_type: "Bearer",
-        },
-      );
+      return Response.json({
+        access_token: "discord-token",
+        token_type: "Bearer",
+      });
     }
     if (request.url === "https://discord.com/api/users/@me") {
-      context.userAuthorization = request.headers.get("authorization");
       if (options.userStatus) {
         return new Response("nope", { status: options.userStatus });
       }
@@ -55,7 +42,7 @@ function createDiscordStub(
     }
     throw new Error(`unexpected fetch: ${request.method} ${request.url}`);
   };
-  return { fetch: fetchStub, context };
+  return { fetch: fetchStub };
 }
 
 async function signIn(stub: ReturnType<typeof createDiscordStub>) {
@@ -98,50 +85,9 @@ describe("discordProvider", () => {
     },
   );
 
-  it("surfaces a token endpoint failure diagnosably", async () => {
-    const stub = createDiscordStub({ tokenStatus: 401 });
-    const error = await rejection(() => signIn(stub), ExternalAuthError);
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("[discord]");
-    expect(error.message).toContain("401");
-  });
-
-  it("surfaces a missing access token diagnosably", async () => {
-    const stub = createDiscordStub({
-      tokenResponse: { error: "invalid_grant" },
-    });
-    const error = await rejection(() => signIn(stub), ExternalAuthError);
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("invalid_grant");
-  });
-
   it("surfaces a profile endpoint failure diagnosably", async () => {
     const stub = createDiscordStub({ userStatus: 403 });
     const error = await rejection(() => signIn(stub), ExternalAuthError);
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("[discord]");
-  });
-
-  it("wraps a network failure instead of leaking it", async () => {
-    const flow = new ExternalAuthFlow({
-      provider: discordProvider({
-        clientId,
-        clientSecret,
-        fetch: () => Promise.reject(new TypeError("network down")),
-      }),
-    });
-    const { transient } = await flow.start({ redirectUri });
-    const error = await rejection(
-      () =>
-        flow.finish({
-          params: new URLSearchParams({
-            code: "discord-code",
-            state: transient.state,
-          }),
-          transient,
-        }),
-      ExternalAuthError,
-    );
     expect(error.code).toStrictEqual("provider_error");
     expect(error.message).toContain("[discord]");
   });

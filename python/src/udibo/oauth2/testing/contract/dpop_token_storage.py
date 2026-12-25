@@ -11,7 +11,7 @@ from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.models import Client, ClientT, RefreshToken, TokenConfirmation, UserT
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.server.services import ClientService, TokenStore, UserService
-from udibo.oauth2.testing.contract._base import ModelFactory, contract_suite
+from udibo.oauth2.testing.contract._base import RegistrationModelFactory, contract_suite
 
 __all__ = ["DpopTokenStorageContract", "DpopTokenStorageServices"]
 
@@ -38,10 +38,11 @@ class _Fixture(Generic[ClientT, UserT]):
 
 
 @contract_suite
-class DpopTokenStorageContract(ModelFactory[ClientT, UserT]):
+class DpopTokenStorageContract(RegistrationModelFactory[ClientT, UserT]):
     """The shared ``dpop-token-storage`` cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_services`, :meth:`add_user` and :meth:`add_client`.
+    The suite registers public clients, without a secret.
     A store that drops ``confirmation`` turns a sender-constrained token into
     a bearer token.
     """
@@ -52,20 +53,6 @@ class DpopTokenStorageContract(ModelFactory[ClientT, UserT]):
 
     async def make_services(self) -> DpopTokenStorageServices[ClientT, UserT]:
         """Return fresh, empty services."""
-        raise NotImplementedError
-
-    async def add_user(self, service: UserService[UserT], user: UserT, password: str) -> None:
-        """Register ``user`` with ``password``."""
-        raise NotImplementedError
-
-    async def add_client(
-        self,
-        service: ClientService[ClientT, UserT],
-        client: ClientT,
-        secret: str | None = None,
-        owner_user_id: str | None = None,
-    ) -> None:
-        """Register ``client``; the suite registers a public client, without a secret."""
         raise NotImplementedError
 
     def make_client(self, seq: int) -> ClientT:

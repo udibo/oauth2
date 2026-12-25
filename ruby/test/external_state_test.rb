@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
-require "udibo/oauth2/identity"
 
 class ExternalStateTest < Minitest::Test
   OAuth = Udibo::OAuth2

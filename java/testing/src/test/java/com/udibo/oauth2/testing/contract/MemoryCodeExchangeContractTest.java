@@ -1,34 +1,17 @@
 package com.udibo.oauth2.testing.contract;
 
-import com.udibo.oauth2.Client;
 import com.udibo.oauth2.Token;
-import com.udibo.oauth2.User;
 import com.udibo.oauth2.testing.ManualClock;
 import com.udibo.oauth2.testing.MemoryAuthorizationCodeService;
 import com.udibo.oauth2.testing.MemoryTokenStore;
+import com.udibo.oauth2.testing.contract.MemoryDeviceCodeExchangeContractTest.App;
+import com.udibo.oauth2.testing.contract.MemoryDeviceCodeExchangeContractTest.Person;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
 class MemoryCodeExchangeContractTest
-    implements CodeExchangeContract<
-        MemoryCodeExchangeContractTest.App,
-        MemoryCodeExchangeContractTest.Person,
-        MemoryTokenStore<
-            MemoryCodeExchangeContractTest.App, MemoryCodeExchangeContractTest.Person>> {
-  /** A client whose id fails to read when poisoned, so a store cannot persist its token. */
-  record App(String name, boolean poisoned) implements Client {
-    @Override
-    public String id() {
-      if (poisoned) {
-        throw new IllegalStateException("forced persistence failure");
-      }
-      return name;
-    }
-  }
-
-  record Person(String id) implements User {}
-
+    implements CodeExchangeContract<App, Person, MemoryTokenStore<App, Person>> {
   private final ManualClock clock = ManualClock.at(Instant.parse("2026-01-01T00:00:00Z"));
 
   @Override

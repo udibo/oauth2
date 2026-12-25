@@ -25,17 +25,8 @@ export interface TestUser {
   username: string;
 }
 
-/**
- * Client fixture shape used in the library's own tests. The
- * `confidential` field is structural-only — `MemoryClientService` infers
- * confidentiality from whether `add()` was called with a secret, not from
- * a flag. It's preserved here so existing fixture literals keep type-checking.
- */
 export interface TestClient extends Client {
   name?: string;
-  confidential?: boolean;
-  accessTokenLifetime?: number;
-  refreshTokenLifetime?: number;
   refreshTokenMaxLifetime?: number;
 }
 

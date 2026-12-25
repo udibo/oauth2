@@ -8,7 +8,7 @@ class to construct, so these tests call the shared functions directly.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, cast
 
 import pytest
@@ -50,48 +50,15 @@ from udibo.oauth2.server.services import (
     RejectScope,
     ScopeDecision,
 )
-from udibo.oauth2.testing import ManualClock
+from udibo.oauth2.testing import ManualClock, MemoryClientService, MemoryUserService
 
-from ._server_fixtures import basic_auth_header, token_request
+from ._server_fixtures import DelegatingPolicy, basic_auth_header, token_request
 
 TEST_CLIENT = Client(id="client-1")
 TEST_USER = User(id="user-1", username="testuser")
 
 
-class MockClientService:
-    """Clients with optional plain secrets and owners."""
-
-    def __init__(self) -> None:
-        self._clients: dict[str, tuple[Client, str | None]] = {}
-        self._users: dict[str, User] = {}
-
-    def add_client(
-        self, client: Client, secret: str | None = None, user: User | None = None
-    ) -> None:
-        self._clients[client.id] = (client, secret)
-        if user is not None:
-            self._users[client.id] = user
-
-    async def get(self, client_id: str, /) -> Client | None:
-        found = self._clients.get(client_id)
-        return None if found is None else found[0]
-
-    async def get_authenticated(
-        self, client_id: str, secret: str | None = None, /
-    ) -> Client | None:
-        found = self._clients.get(client_id)
-        if found is None:
-            return None
-        client, stored = found
-        if stored is None:
-            return None if secret else client
-        return client if secret == stored else None
-
-    async def get_user(self, client: Client, /) -> User | None:
-        return self._users.get(client.id)
-
-
-class DecidingPolicy:
+class DecidingPolicy(DelegatingPolicy):
     """The default policy with a fixed scope decision."""
 
     def __init__(
@@ -106,23 +73,6 @@ class DecidingPolicy:
         self, client: Client, user: User | None, scope: Scope | None, /
     ) -> ScopeDecision:
         return self._decision
-
-    async def access_token_expires_at(
-        self, client: Client, user: User | None, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.access_token_expires_at(client, user, scope)
-
-    async def refresh_token_expires_at(
-        self, client: Client, user: User, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.refresh_token_expires_at(client, user, scope)
-
-    async def refresh_token_family_expires_at(
-        self, client: Client, user: User | None, family_created_at: datetime, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.refresh_token_family_expires_at(
-            client, user, family_created_at, scope
-        )
 
 
 async def generate(
@@ -197,12 +147,6 @@ class TestAcceptScope:
         with pytest.raises(InvalidScopeError, match=r": scope required$"):
             await accept_scope(TEST_CLIENT, TEST_USER, None, DecidingPolicy(RejectScope()))
 
-    async def test_uses_the_policy_passed_per_call(self) -> None:
-        result = await accept_scope(
-            TEST_CLIENT, TEST_USER, Scope("read"), DecidingPolicy(GrantScope(Scope("alt")))
-        )
-        assert str(result) == "alt"
-
 
 class TestExtractClientCredentials:
     def test_extracts_basic_credentials(self) -> None:
@@ -250,8 +194,8 @@ class TestExtractClientCredentials:
 
 class TestAuthenticateRequestClient:
     async def test_returns_the_client_and_the_method_that_authenticated_it(self) -> None:
-        clients = MockClientService()
-        clients.add_client(TEST_CLIENT, "secret")
+        clients = MemoryClientService(user_service=MemoryUserService())
+        await clients.add(TEST_CLIENT, "secret")
         authenticated = await authenticate_request_client(
             post(basic_auth_header("client-1", "secret")), Form(), clients
         )
@@ -259,9 +203,9 @@ class TestAuthenticateRequestClient:
         assert authenticated.method == "client_secret_basic"
 
     async def test_names_a_public_clients_method_none(self) -> None:
-        clients = MockClientService()
+        clients = MemoryClientService(user_service=MemoryUserService())
         public = Client(id="public-client")
-        clients.add_client(public)
+        await clients.add(public)
         request = token_request({"client_id": "public-client"})
         authenticated = await authenticate_request_client(request, form_of(request), clients)
         assert isinstance(authenticated, AuthenticatedClient)
@@ -274,8 +218,8 @@ class TestAuthenticateRequestClient:
     async def test_refuses_an_unknown_client_or_wrong_secret(
         self, client_id: str, secret: str
     ) -> None:
-        clients = MockClientService()
-        clients.add_client(TEST_CLIENT, "secret")
+        clients = MemoryClientService(user_service=MemoryUserService())
+        await clients.add(TEST_CLIENT, "secret")
         with pytest.raises(InvalidClientError, match=r": client authentication failed$"):
             await authenticate_request_client(
                 post(basic_auth_header(client_id, secret)), Form(), clients
@@ -391,20 +335,8 @@ class TestGenerateToken:
         assert request.expires_at == family_expires_at
         assert request.resource == "https://api.example.com"
         assert request.extensions is extensions
+        assert token.access_token.expose() == "access"
         assert token.access_token_expires_at == family_expires_at
-
-    async def test_uses_the_generator_passed_per_call(self) -> None:
-        class Sentinel:
-            async def generate_access_token(self, request: object, /) -> str:
-                return "sentinel-access-token"
-
-            async def generate_refresh_token(self, request: object, /) -> str:
-                return "sentinel-refresh"
-
-        token = await generate(
-            GenerateTokenRequest(client=TEST_CLIENT, user=TEST_USER), token_generator=Sentinel()
-        )
-        assert token.access_token.expose() == "sentinel-access-token"
 
 
 def legacy(value: object) -> Any:

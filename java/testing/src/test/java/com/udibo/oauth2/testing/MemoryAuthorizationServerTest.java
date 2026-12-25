@@ -31,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -86,13 +87,7 @@ class MemoryAuthorizationServerTest {
   }
 
   private static String code(HttpResponse response) {
-    String location = response.headers().first("location").orElseThrow();
-    for (String pair : URI.create(location).getRawQuery().split("&", -1)) {
-      if (pair.startsWith("code=")) {
-        return pair.substring(5);
-      }
-    }
-    throw new AssertionError(location);
+    return Objects.requireNonNull(FakeTenantTest.codeOf(response), "no code in redirect");
   }
 
   @Test

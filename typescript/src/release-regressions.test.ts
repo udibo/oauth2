@@ -58,7 +58,7 @@ async function refreshFixture() {
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService({ userService });
   const tokenService = new MemoryTokenStore({ clientService, userService });
-  const client: TestClient = { id: "client-1", confidential: true };
+  const client: TestClient = { id: "client-1" };
   const user: TestUser = { id: "user-1", username: "user" };
   await userService.add(user, "password");
   await clientService.add(client, "secret");
@@ -125,7 +125,6 @@ it("release: another client cannot revoke a replayed token's family", async () =
   await rejection(() =>
     exchangeToken(grant, tokenRequest({ refresh_token: token.refreshToken }), {
       id: "client-2",
-      confidential: true,
     }),
   );
   expect(

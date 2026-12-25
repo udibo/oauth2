@@ -105,7 +105,7 @@ func New(ctx context.Context, o Options) (*Tenant, error) {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || o.Issuer != u.Scheme+"://"+u.Host {
 		return nil, errors.New("tenant requires a public HTTPS origin")
 	}
-	d, err := oauthtest.NewDirectory(ctx, nil, nil, identity.PasswordHasher{})
+	d, err := oauthtest.NewDirectory(ctx, nil, nil, identity.PasswordHasher{Iterations: 1000})
 	if err != nil {
 		return nil, err
 	}

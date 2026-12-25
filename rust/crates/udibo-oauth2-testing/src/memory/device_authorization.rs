@@ -170,23 +170,25 @@ impl<T: OAuth2Types> MemoryDeviceAuthorizationService<T> {
     fn decide(
         &self,
         key: DeviceAuthorizationKey<'_>,
-        method: Decision,
+        method: &str,
         apply: impl FnOnce(&mut Stored<Scope>),
     ) -> Result<String, OAuth2Error> {
         let mut records = lock(&self.records);
         let hash = records
             .find_key(key)
-            .ok_or_else(|| refused(method.not_found()))?;
+            .ok_or_else(|| refused(format!("{method}: device authorization not found")))?;
         let now = self.clock.now();
         let stored = records
             .by_device_code
             .get_mut(&hash)
-            .ok_or_else(|| refused(method.not_found()))?;
+            .ok_or_else(|| refused(format!("{method}: device authorization not found")))?;
         if stored.authorized || stored.denied {
-            return Err(refused(method.decided()));
+            return Err(refused(format!(
+                "{method}: device authorization already decided"
+            )));
         }
         if stored.expires_at <= now {
-            return Err(refused(method.expired()));
+            return Err(refused(format!("{method}: device authorization expired")));
         }
         apply(stored);
         Ok(hash)
@@ -205,35 +207,6 @@ impl<T: OAuth2Types> MemoryDeviceAuthorizationService<T> {
         self.hydrate(hash, device_code, user_code)
             .await?
             .ok_or_else(|| refused("device authorization not found"))
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Decision {
-    Approve,
-    Deny,
-}
-
-impl Decision {
-    fn not_found(self) -> &'static str {
-        match self {
-            Self::Approve => "approve: device authorization not found",
-            Self::Deny => "deny: device authorization not found",
-        }
-    }
-
-    fn decided(self) -> &'static str {
-        match self {
-            Self::Approve => "approve: device authorization already decided",
-            Self::Deny => "deny: device authorization already decided",
-        }
-    }
-
-    fn expired(self) -> &'static str {
-        match self {
-            Self::Approve => "approve: device authorization expired",
-            Self::Deny => "deny: device authorization expired",
-        }
     }
 }
 
@@ -351,7 +324,7 @@ where
         user: T::User,
         scope: Option<Scope>,
     ) -> Result<DeviceAuthorization<T>, ServiceError> {
-        let hash = self.decide(key, Decision::Approve, |stored| {
+        let hash = self.decide(key, "approve", |stored| {
             stored.authorized = true;
             stored.user_id = Some(user.id().into_owned());
             if scope.is_some() {
@@ -365,7 +338,7 @@ where
         &self,
         key: DeviceAuthorizationKey<'_>,
     ) -> Result<DeviceAuthorization<T>, ServiceError> {
-        let hash = self.decide(key, Decision::Deny, |stored| stored.denied = true)?;
+        let hash = self.decide(key, "deny", |stored| stored.denied = true)?;
         Ok(self.reread(&hash, key).await?)
     }
 

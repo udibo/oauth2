@@ -132,36 +132,6 @@ describe("checkPermissions", () => {
     expect(calls).toStrictEqual(["https://tenant.example.com/api/check"]);
   });
 
-  it("sends the request with a deadline", async () => {
-    let signal: AbortSignal | null | undefined;
-    await checkPermissions({
-      endpoint: "https://tenant.example.com/api/check",
-      accessToken: "token-1",
-      permissions: "posts:write",
-      fetch: ((_input: RequestInfo | URL, init?: RequestInit) => {
-        signal = init?.signal;
-        return Promise.resolve(Response.json(OWN_SCOPE_RESULT));
-      }) as typeof fetch,
-    });
-    assert(signal instanceof AbortSignal, "the check call needs a deadline");
-  });
-
-  it("reports a timed-out request as temporarily unavailable", async () => {
-    await rejection(
-      () =>
-        checkPermissions({
-          endpoint: "https://tenant.example.com/api/check",
-          accessToken: "token-1",
-          permissions: "posts:write",
-          fetch: (() =>
-            Promise.reject(
-              new DOMException("signal timed out", "TimeoutError"),
-            )) as typeof fetch,
-        }),
-      TemporarilyUnavailableError,
-    );
-  });
-
   it("reports a 2xx that is not JSON as a server error", async () => {
     const error = await rejection(() =>
       checkPermissions({

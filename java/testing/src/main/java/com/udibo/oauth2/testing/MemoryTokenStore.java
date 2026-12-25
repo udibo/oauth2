@@ -167,7 +167,7 @@ public final class MemoryTokenStore<C extends Client, U extends User>
   @Override
   public Token<C, U> save(Token<C, U> token) {
     synchronized (lock) {
-      putAccess(token, null, null);
+      commit(prepareAccess(token, null, null));
       return token;
     }
   }
@@ -175,7 +175,7 @@ public final class MemoryTokenStore<C extends Client, U extends User>
   @Override
   public RefreshToken<C, U> saveRefreshToken(RefreshToken<C, U> token) {
     synchronized (lock) {
-      putRefresh(token);
+      commit(prepareRefresh(token));
       return token;
     }
   }
@@ -226,15 +226,6 @@ public final class MemoryTokenStore<C extends Client, U extends User>
     if (issued != null && code != null) {
       byCode.computeIfAbsent(code, k -> new ArrayList<>()).add(issued);
     }
-  }
-
-  private void putAccess(
-      Token<C, U> token, @Nullable String refreshToken, @Nullable String familyId) {
-    commit(prepareAccess(token, refreshToken, familyId));
-  }
-
-  private void putRefresh(RefreshToken<C, U> token) {
-    commit(prepareRefresh(token));
   }
 
   @Override

@@ -7,7 +7,6 @@
 //! verifier can only fail with [`PasswordNotCheckedError`]; any other
 //! failure answers `Ok(false)`, which the wrong-password tests cover.
 
-use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use futures_util::future::{join, join_all};
@@ -16,9 +15,7 @@ use super::rehash::CountingLockout;
 use super::resolver::FnResolver;
 use super::timing::{CostedHasher, FLOOR, NATIVE_KDF, VirtualTime};
 use super::*;
-use crate::lockout::{
-    AccountLockout, DefaultAccountLockout, LockoutFailureResult, LockoutStatus, MemoryLockoutStore,
-};
+use crate::lockout::{AccountLockout, DefaultAccountLockout, LockoutFailureResult, LockoutStatus};
 
 const MAX_ATTEMPTS: u32 = 3;
 const IMPORTED: &str = "imported@b.co";
@@ -135,21 +132,13 @@ impl NotChecked {
     }
 }
 
-fn account_lockout() -> Arc<DefaultAccountLockout> {
-    Arc::new(
-        DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
-            .with_max_attempts(NonZeroU32::new(MAX_ATTEMPTS).unwrap())
-            .with_lock_duration(Duration::from_secs(60)),
-    )
-}
-
 fn make_not_checked_service(
     configure: impl FnOnce(IdentityServiceBuilder<Store>) -> IdentityServiceBuilder<Store>,
 ) -> NotChecked {
     let store = Store::new();
     let user_id = store.import_user(IMPORTED, &format!("remote${PASSWORD}"));
     let remote = Arc::new(Remote::default());
-    let lockout = account_lockout();
+    let lockout = account_lockout(MAX_ATTEMPTS);
     let events = Events::default();
     let service = configure(
         builder(&store)
@@ -368,7 +357,7 @@ impl AccountLockout for ReleaseAs {
 
 #[test]
 fn announces_the_lock_before_returning_the_error_when_the_release_itself_fails() {
-    let lockout = account_lockout();
+    let lockout = account_lockout(MAX_ATTEMPTS);
     let made = make_not_checked_service(|b| {
         b.lockout(Arc::new(ReleaseAs {
             inner: lockout.clone(),
@@ -430,7 +419,7 @@ fn never_keeps_a_failure_for_an_unchecked_attempt_on_a_counting_lockout() {
 
 #[test]
 fn keeps_the_attempt_counted_and_reports_the_lock_when_the_lockout_cannot_release_it() {
-    let lockout = account_lockout();
+    let lockout = account_lockout(MAX_ATTEMPTS);
     let made = make_not_checked_service(|b| {
         b.lockout(Arc::new(ReleaseAs {
             inner: lockout.clone(),

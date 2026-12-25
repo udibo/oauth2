@@ -8,8 +8,11 @@ use Udibo\OAuth2\Store\{MemoryTokenFlowStore,MemoryIdentitySessionService,Memory
 use Udibo\OAuth2\Testing\ManualClock;
 use Udibo\OAuth2\Secret;
 
+require_once __DIR__ . '/Support.php';
+
 final class MailAdapterTest extends TestCase
 {
+    use Refusals;
     public function testInvalidInputsAndRedaction(): void
     {
         $tokens = new TokenFlowService(new MemoryTokenFlowStore(), new ManualClock(new DateTimeImmutable()));
@@ -19,12 +22,7 @@ final class MailAdapterTest extends TestCase
         self::assertSame('https://rp.test/go?ui.tag=a&key=sensitive&ui.tag=b#done', $url->expose());
         self::assertSame(Secret::PLACEHOLDER, (string) $url);
         foreach ([fn() => DeliveryUrl::buildTokenUrl('https://rp.test', 'https://outside.test', $secret),fn() => DeliveryUrl::buildTokenUrl('https://rp.test', '//outside.test/', $secret),fn() => new IdentityTtl(0),fn() => $tokens->create('demo', 'u', 0),fn() => DeliveryUrl::forPurpose('https://name@host.test', TokenPurpose::PasswordReset, $secret)] as $invalid) {
-            try {
-                $invalid();
-                self::fail('Expected invalid configuration');
-            } catch (InvalidArgumentException $e) {
-                self::assertNotSame('', $e->getMessage());
-            }
+            self::assertNotSame('', $this->refusal($invalid, InvalidArgumentException::class)->getMessage());
         }
         foreach (TokenPurpose::cases() as $purpose) {
             $url = DeliveryUrl::forPurpose('https://app.example:8443/old?extra=1', $purpose, $secret);

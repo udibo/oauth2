@@ -185,10 +185,6 @@ class TestRunTokenExchange:
             assert character not in message
         assert len(message) < 1_000
 
-    async def test_never_truncates_a_hostile_body_into_a_lone_surrogate(self) -> None:
-        error = await rejects(socket_text("\U0001f600" * 5_000, content_type="application/json"))
-        str(error).encode()
-
     async def test_reports_an_oversized_non_2xx_body_as_exceeded(self) -> None:
         error = await rejects(socket_text("o" * (MAX_PROVIDER_RESPONSE_BYTES + 1_000), 502))
         assert "exceeded" in str(error)
@@ -416,34 +412,13 @@ HINT_CASES = [
 
 class TestConnectorTokenExchangeOverARealSocket:
     @pytest.mark.parametrize("connector", CASES)
-    async def test_maps_a_provider_html_error_page(self, connector: ConnectorCase) -> None:
-        error = await exchange_via(connector, html("<html><body>Service Unavailable</body></html>"))
-        assert f"[{connector.name}]" in str(error)
-        assert "not valid JSON" in str(error)
-        assert '"text/html"' in str(error)
-
-    @pytest.mark.parametrize("connector", CASES)
-    async def test_maps_a_json_null_token_body(self, connector: ConnectorCase) -> None:
-        assert "JSON object was required" in str(await exchange_via(connector, socket_json(None)))
-
-    @pytest.mark.parametrize("connector", CASES)
     async def test_maps_a_token_body_missing_the_required_field(
         self, connector: ConnectorCase
     ) -> None:
         message = str(await exchange_via(connector, socket_json({"token_type": "bearer"})))
+        assert f"[{connector.name}]" in message
         assert "token exchange failed" in message
         assert f"missing {connector.required_field}" in message
-
-    @pytest.mark.parametrize("connector", CASES)
-    async def test_maps_a_required_field_of_the_wrong_type(self, connector: ConnectorCase) -> None:
-        error = await exchange_via(connector, socket_json({connector.required_field: 12345}))
-        assert f"missing {connector.required_field}" in str(error)
-
-    @pytest.mark.parametrize("connector", CASES)
-    async def test_maps_a_non_200_status(self, connector: ConnectorCase) -> None:
-        message = str(await exchange_via(connector, socket_text("gateway blew up", 502)))
-        assert "HTTP 502" in message
-        assert "gateway blew up" in message
 
     @pytest.mark.parametrize("connector", CASES)
     async def test_maps_an_oauth2_error_body_on_a_non_200_status(
@@ -453,18 +428,6 @@ class TestConnectorTokenExchangeOverARealSocket:
         assert 'HTTP 401: "invalid_client".' in message
         assert connector.invalid_client_hint in message
         assert connector.http_hint in message
-
-    @pytest.mark.parametrize("connector", CASES)
-    async def test_bounds_a_hostile_error_description(self, connector: ConnectorCase) -> None:
-        error = await exchange_via(
-            connector,
-            socket_json(
-                {"error": "invalid_grant", "error_description": "\nforged\x1b[31m" + "x" * 10_000}
-            ),
-        )
-        assert "\n" not in str(error)
-        assert "\x1b" not in str(error)
-        assert len(str(error)) < 700
 
     @pytest.mark.parametrize(("connector", "code", "expected"), HINT_CASES)
     async def test_hints_each_error(

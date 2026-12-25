@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import importlib.util
 import signal
 import sys
 from pathlib import Path
@@ -15,6 +14,8 @@ from aiohttp.test_utils import TestClient, TestServer
 
 from udibo.oauth2 import TemporarilyUnavailableError
 
+from ._shared import load_script
+
 FIXED = {
     "authorization": "https://as.example/authorize",
     "token": "https://as.example/token",
@@ -24,13 +25,7 @@ PATH = Path(__file__).parent.parent / "conformance" / "client_harness.py"
 
 
 def load_harness() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("client_harness", PATH)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["client_harness"] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_script("client_harness", PATH)
 
 
 async def call(client: TestClient[Any, Any], path: str, body: object = None) -> tuple[int, Any]:

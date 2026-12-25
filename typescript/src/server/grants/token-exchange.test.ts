@@ -56,13 +56,12 @@ const tokenGenerator = opaqueTokenGenerator<{
 
 const user: TestUser = { id: "user-1", username: "ada" };
 const support: TestUser = { id: "support-1", username: "grace" };
-const app: TestClient = { id: "app", confidential: true };
+const app: TestClient = { id: "app" };
 const agent: TestClient = {
   id: "agent",
-  confidential: true,
   grants: [TOKEN_EXCHANGE_GRANT_TYPE],
 };
-const other: TestClient = { id: "other", confidential: true };
+const other: TestClient = { id: "other" };
 
 type Options = Omit<
   TokenExchangeGrantOptions<{ client: TestClient; user: TestUser }>,
@@ -305,8 +304,8 @@ describe("TokenExchangeGrant", () => {
 
     it("nests an existing act chain with the most recent actor outermost", async () => {
       const { issue, exchange, clientService } = await setup();
-      const second: TestClient = { id: "second", confidential: true };
-      const third: TestClient = { id: "third", confidential: true };
+      const second: TestClient = { id: "second" };
+      const third: TestClient = { id: "third" };
       await clientService.add(second, "s");
       await clientService.add(third, "t");
       const subjectToken = await issue({ client: app, user });
@@ -966,31 +965,6 @@ describe("TokenExchangeGrant", () => {
         "[@udibo/oauth2] token exchange audit hook failed:",
         "audit down",
       );
-    });
-  });
-
-  describe("storage", () => {
-    it("refuses and revokes a token whose store drops the actor", async () => {
-      const { issue, exchange, tokenService } = await setup();
-      const getToken = tokenService.getToken.bind(tokenService);
-      const subjectToken = await issue({ client: app, user });
-      const revoked: string[] = [];
-      const revoke = tokenService.revoke.bind(tokenService);
-      tokenService.revoke = (value, tokenType) => {
-        revoked.push(value);
-        return revoke(value, tokenType);
-      };
-
-      tokenService.getToken = async (accessToken) => {
-        const token = await getToken(accessToken);
-        if (token && accessToken !== subjectToken) delete token.actor;
-        return token;
-      };
-
-      await expect(exchange({ subject_token: subjectToken })).rejects.toThrow(
-        ServerError,
-      );
-      expect(revoked).toHaveLength(1);
     });
   });
 

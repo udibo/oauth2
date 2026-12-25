@@ -34,7 +34,12 @@ from udibo.oauth2.bff import (
     SessionData,
 )
 from udibo.oauth2.bff.testing import create_authenticated_test_session
-from udibo.oauth2.client import AuthorizationServerEndpoints, DirectClient, UserInfoClaims
+from udibo.oauth2.client import (
+    AuthorizationServerEndpoints,
+    AuthRequestRecord,
+    DirectClient,
+    UserInfoClaims,
+)
 from udibo.oauth2.client.storage import TokenBundle
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.server import (
@@ -252,7 +257,7 @@ class Fixture:
             return AuthenticatedUser(user=TEST_USER)
 
         response = await self.server.handle_authorize_request(
-            Request(method="GET", url=parse_url_absolute(authorize_url)), sign_in
+            Request(method="GET", url=URL(authorize_url, ISSUER).href), sign_in
         )
         assert response.status == 302, response.body
         location = header(response, "location")
@@ -260,8 +265,29 @@ class Fixture:
         return location
 
 
-def parse_url_absolute(url: str) -> str:
-    return URL(url, ISSUER).href
+class RecordingStorage:
+    def __init__(self) -> None:
+        self.by_state: dict[str, AuthRequestRecord] = {}
+        self.records: list[AuthRequestRecord] = []
+
+    async def get(self, state: str, /) -> AuthRequestRecord | None:
+        return self.by_state.get(state)
+
+    async def set(self, state: str, record: AuthRequestRecord, /) -> None:
+        self.by_state[state] = record
+        self.records.append(record)
+
+    async def take(self, state: str, /) -> AuthRequestRecord | None:
+        return self.by_state.pop(state, None)
+
+    async def delete(self, state: str, /) -> None:
+        self.by_state.pop(state, None)
+
+    async def clear(self) -> None:
+        self.by_state.clear()
+
+    def for_request(self, cookies: object) -> RecordingStorage:
+        return self
 
 
 async def build_fixture(
@@ -495,11 +521,8 @@ def secret_of(value: Secret | None) -> str | None:
 async def seed_session(
     bff: Bff,
     *,
-    access_token: str | None = None,
     expires_at: datetime | None | Literal["default"] = "default",
     refresh_token: str | None = None,
-    id_token: str | None = None,
-    scope: str | None = None,
     user: UserInfoClaims | None = None,
     created_at: datetime | None = None,
 ) -> str:
@@ -507,12 +530,10 @@ async def seed_session(
     now = bff.clock.now()
     data = SessionData(
         tokens=TokenBundle(
-            access_token=Secret(access_token or str(uuid.uuid4())),
+            access_token=Secret(str(uuid.uuid4())),
             access_token_expires_at=now + timedelta(hours=1)
             if expires_at == "default"
             else expires_at,
-            scope=scope,
-            id_token=None if id_token is None else Secret(id_token),
         ),
         refresh_token=None if refresh_token is None else Secret(refresh_token),
         user=user,

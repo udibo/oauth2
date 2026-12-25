@@ -38,6 +38,7 @@ import {
   type AuthRequestRecord,
   type AuthRequestStorage,
   DirectClient,
+  type DirectClientOptions,
   MemoryAuthRequestStorage,
 } from "../../../client/mod.ts";
 import { HonoAuthorizationServer } from "../authorization-server.ts";
@@ -72,6 +73,7 @@ import {
   opaqueTokenGenerator,
   type TokenPolicy,
 } from "../../../server/services/token.ts";
+import { countingStream } from "../../../_test_counting-stream.ts";
 
 const tokenGenerator = opaqueTokenGenerator<{
   client: TestClient;
@@ -135,7 +137,6 @@ function signTestIdToken(claims: Record<string, unknown>): string {
 const testUser: TestUser = { id: "user-1", username: "demo" };
 const testClient: TestClient = {
   id: "bff-client",
-  confidential: true,
   grants: ["authorization_code", "refresh_token"],
   redirectUris: [REDIRECT_URI],
 };
@@ -364,19 +365,35 @@ describe("HonoBff", () => {
   function makeCsrfBff(
     extra: Partial<ConstructorParameters<typeof HonoBff>[0]> = {},
   ) {
-    return new HonoBff({
-      client: fixture.oauthClient,
-      ...memoryStores(),
-      defaultReturnTo: "/home",
-      cookie: { secure: false },
-      ...extra,
-    });
+    return makeBff({ csrf: undefined, ...extra });
   }
 
   function makeApp(bff: HonoBff): Hono {
     const app = new Hono();
     app.route("/auth", bff.routes());
     return app;
+  }
+
+  function testClientFor(overrides: Partial<DirectClientOptions> = {}) {
+    return new DirectClient({
+      clientId: testClient.id,
+      clientSecret: CLIENT_SECRET,
+      redirectUri: REDIRECT_URI,
+      endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+      idTokenKeys: { keys: [] },
+      expectedIssuer: "https://auth.example.com",
+      fetch: localAuthServerFetch(fixture.authServer),
+      ...overrides,
+    });
+  }
+
+  function storageApp(
+    storage: AuthRequestStorage,
+    extra: Partial<ConstructorParameters<typeof HonoBff>[0]> = {},
+  ): Hono {
+    return makeApp(
+      makeBff({ authRequestStorage: { forRequest: () => storage }, ...extra }),
+    );
   }
 
   /**
@@ -462,6 +479,28 @@ describe("HonoBff", () => {
     });
   }
 
+  function fixtureResourceServer() {
+    return new HonoResourceServer({
+      resolve: () => ({ services: { tokenService: fixture.tokenService } }),
+    });
+  }
+
+  async function deadSession(bff: HonoBff): Promise<string> {
+    return await createTestSession(bff, {
+      refreshToken: "refresh-the-server-never-issued",
+      tokens: { accessTokenExpiresAt: Date.now() + 5_000 },
+    });
+  }
+
+  function sessionCookieCleared(res: Response): boolean {
+    return res.headers
+      .getSetCookie()
+      .some(
+        (cookie) =>
+          cookie.startsWith("oauth2_session=;") && cookie.includes("Max-Age=0"),
+      );
+  }
+
   describe("store configuration", () => {
     const SHARED_SECRET = "a-secret-every-instance-shares-32-bytes!";
 
@@ -470,15 +509,7 @@ describe("HonoBff", () => {
      * and its own store objects, sharing only configuration with its peers.
      */
     function instance(): Hono {
-      const client = new DirectClient({
-        clientId: testClient.id,
-        clientSecret: CLIENT_SECRET,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
-        fetch: localAuthServerFetch(fixture.authServer),
-      });
+      const client = testClientFor();
       return makeApp(
         new HonoBff({
           client,
@@ -926,16 +957,6 @@ describe("HonoBff", () => {
   });
 
   describe("MemoryAuthRequestStorageFactory", () => {
-    it("completes a sign-in on the instance that started it", async () => {
-      const app = makeApp(
-        makeBff({ authRequestStorage: new MemoryAuthRequestStorageFactory() }),
-      );
-      const res = await completeLogin(app, "/auth/login?return_to=/dashboard");
-      expect(res.status).toBe(302);
-      expect(res.headers.get("Location")).toBe("/dashboard");
-      expect(cookieValue(res, "oauth2_session")).toBeTruthy();
-    });
-
     it("holds at most maxEntries pending sign-ins", async () => {
       const app = makeApp(
         makeBff({
@@ -1038,13 +1059,6 @@ describe("HonoBff", () => {
       expect((await res.json()).isAuthenticated).toBe(true);
     });
 
-    it("allows an anonymous /auth/session probe (no cookie, no header)", async () => {
-      const { app } = csrfApp();
-      const res = await app.request("/auth/session");
-      expect(res.status).toBe(200);
-      expect((await res.json()).isAuthenticated).toBe(false);
-    });
-
     it("rejects a credentialed /auth/session without the header (403)", async () => {
       const { bff, app } = csrfApp();
       const cookie = await seedSession(bff);
@@ -1053,22 +1067,13 @@ describe("HonoBff", () => {
       await res.body?.cancel();
     });
 
-    it("accepts a credentialed /auth/session with the header", async () => {
-      const { bff, app } = csrfApp();
-      const cookie = await seedSession(bff);
-      const res = await app.request("/auth/session", {
-        headers: { cookie, ...CSRF },
-      });
-      expect(res.status).toBe(200);
-      expect((await res.json()).isAuthenticated).toBe(true);
-    });
-
     it("enriches the authenticated payload with sessionExpiresIn + logoutUrl (no tokens)", async () => {
       const { bff, app } = csrfApp();
       const cookie = await seedSession(bff);
       const res = await app.request("/auth/session", {
         headers: { cookie, ...CSRF },
       });
+      expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.isAuthenticated).toBe(true);
       expect(body.logoutUrl).toBe("/auth/logout");
@@ -1102,6 +1107,7 @@ describe("HonoBff", () => {
     it("keeps the anonymous payload minimal (backward compatible)", async () => {
       const { app } = csrfApp();
       const res = await app.request("/auth/session");
+      expect(res.status).toBe(200);
       expect(await res.json()).toStrictEqual({
         isAuthenticated: false,
         user: null,
@@ -1306,9 +1312,7 @@ describe("HonoBff", () => {
     });
 
     it("protect() rejects the cookie path without the header (403)", async () => {
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const bff = makeCsrfBff({ resourceServer });
       const app = new Hono();
       app.route("/auth", bff.routes());
@@ -1334,9 +1338,7 @@ describe("HonoBff", () => {
     });
 
     it("protect() lets an inbound bearer past the header requirement and authenticates it, not the session", async () => {
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const bff = makeCsrfBff({ resourceServer });
       const app = new Hono();
       app.use("/api/*", bff.protect());
@@ -1528,12 +1530,7 @@ describe("HonoBff", () => {
     }
 
     it("defaults to __Host- + SameSite=Lax + Secure + Path=/ when secure", async () => {
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
-      });
+      const bff = makeBff({ cookie: undefined });
       const setCookie = await setCookieAfterLogin(bff);
       expect(setCookie.includes("__Host-oauth2_session=")).toStrictEqual(true);
       expect(setCookie.includes("SameSite=Lax")).toStrictEqual(true);
@@ -1550,11 +1547,7 @@ describe("HonoBff", () => {
     });
 
     it("honors an explicit name and SameSite override", async () => {
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
+      const bff = makeBff({
         cookie: { name: "sess", sameSite: "Lax", secure: true },
       });
       const setCookie = await setCookieAfterLogin(bff);
@@ -1562,36 +1555,8 @@ describe("HonoBff", () => {
       expect(setCookie.includes("SameSite=Lax")).toStrictEqual(true);
     });
 
-    it("drops the __Host- prefix when cookie.domain is set without a name", () => {
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
-        cookie: { domain: "example.com" },
-      });
-      expect(bff.cookieName).toBe("oauth2_session");
-    });
-
-    it("drops the __Host- prefix when cookie.path is not / without a name", () => {
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
-        cookie: { path: "/app" },
-      });
-      expect(bff.cookieName).toBe("oauth2_session");
-    });
-
     it("emits a Domain-scoped cookie with no prefix for a domain deployment", async () => {
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
-        cookie: { domain: "example.com" },
-      });
+      const bff = makeBff({ cookie: { domain: "example.com" } });
       const setCookie = await setCookieAfterLogin(bff);
       expect(setCookie.includes("__Host-")).toStrictEqual(false);
       expect(setCookie.includes("__Secure-")).toStrictEqual(false);
@@ -1601,111 +1566,31 @@ describe("HonoBff", () => {
     });
 
     it("keeps the __Host- prefix when only SameSite and Max-Age are customized", () => {
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
+      const bff = makeBff({
         sessionMaxAgeMs: 3600 * 1000,
         cookie: { sameSite: "Lax", maxAge: 3600 },
       });
       expect(bff.cookieName).toBe("__Host-oauth2_session");
     });
 
-    it("throws when an explicit __Host- name is combined with a domain", () => {
-      thrown(
-        () =>
-          new HonoBff({
-            ...memoryStores(),
-            client: fixture.oauthClient,
-            defaultReturnTo: "/",
-            csrf: { enabled: false },
-            cookie: { name: "__Host-sess", domain: "example.com" },
-          }),
-        Error,
-        'cookie.domain is "example.com"',
-      );
-    });
-
-    it("throws when an explicit __Host- name is combined with a non-/ path", () => {
-      thrown(
-        () =>
-          new HonoBff({
-            ...memoryStores(),
-            client: fixture.oauthClient,
-            defaultReturnTo: "/",
-            csrf: { enabled: false },
-            cookie: { name: "__Host-sess", path: "/app" },
-          }),
-        Error,
-        'cookie.path is "/app"',
-      );
-    });
-
-    it("throws when an explicit __Host- name is combined with secure: false", () => {
-      thrown(
-        () =>
-          new HonoBff({
-            ...memoryStores(),
-            client: fixture.oauthClient,
-            defaultReturnTo: "/",
-            csrf: { enabled: false },
-            cookie: { name: "__Host-sess", secure: false },
-          }),
-        Error,
-        "cookie.secure is false",
-      );
-    });
-
-    it("throws when an explicit __Secure- name is combined with secure: false", () => {
-      thrown(
-        () =>
-          new HonoBff({
-            ...memoryStores(),
-            client: fixture.oauthClient,
-            defaultReturnTo: "/",
-            csrf: { enabled: false },
-            cookie: { name: "__Secure-sess", secure: false },
-          }),
-        Error,
-        '"__Secure-" prefix',
-      );
-    });
-
     it("matches the prefixes case-insensitively, as browsers do", () => {
       thrown(
         () =>
-          new HonoBff({
-            ...memoryStores(),
-            client: fixture.oauthClient,
-            defaultReturnTo: "/",
-            csrf: { enabled: false },
-            cookie: { name: "__host-sess", domain: "example.com" },
-          }),
+          makeBff({ cookie: { name: "__host-sess", domain: "example.com" } }),
         Error,
         '"__Host-" prefix',
       );
     });
 
     it("accepts an explicit __Host- name when every attribute satisfies it", () => {
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
+      const bff = makeBff({
         cookie: { name: "__Host-sess", secure: true, path: "/" },
       });
       expect(bff.cookieName).toBe("__Host-sess");
     });
 
     it("accepts an unprefixed explicit name alongside a domain", () => {
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
-        cookie: { name: "sess", domain: "example.com" },
-      });
+      const bff = makeBff({ cookie: { name: "sess", domain: "example.com" } });
       expect(bff.cookieName).toBe("sess");
     });
   });
@@ -1788,20 +1673,6 @@ describe("HonoBff", () => {
       );
     });
 
-    it("throws when a store outlives the cookie the BFF would write", () => {
-      thrown(
-        () =>
-          makeBff({
-            sessionStore: new EncryptedCookieSessionStore({
-              secret: crypto.getRandomValues(new Uint8Array(32)),
-              maxAgeMs: 30 * DAY_SECONDS * 1000,
-            }),
-          }),
-        Error,
-        "shorter than the session lifetime (2592000s)",
-      );
-    });
-
     it("points a store/cookie mismatch at sessionMaxAgeMs, the knob that was never set", () => {
       const error = thrown(
         () =>
@@ -1812,6 +1683,9 @@ describe("HonoBff", () => {
             }),
           }),
         Error,
+      );
+      expect(error.message).toContain(
+        "shorter than the session lifetime (2592000s)",
       );
       expect(
         error.message,
@@ -2010,19 +1884,13 @@ describe("HonoBff", () => {
     function makeRpBff(
       extra: Partial<ConstructorParameters<typeof HonoBff>[0]> = {},
     ) {
-      const client = new DirectClient({
-        clientId: testClient.id,
-        clientSecret: CLIENT_SECRET,
-        redirectUri: REDIRECT_URI,
+      const client = testClientFor({
         endpoints: {
           authorization: AUTHORIZE_URL,
           token: TOKEN_URL,
           revocation: REVOKE_URL,
           endSession: `${ISSUER}/end_session`,
         },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
-        fetch: localAuthServerFetch(fixture.authServer),
       });
       return new HonoBff({
         ...memoryStores(),
@@ -2217,12 +2085,7 @@ describe("HonoBff", () => {
       maxBodyBytes?: number,
     ) {
       const store = new MemorySessionStore();
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        cookie: { secure: false },
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
+      const bff = makeBff({
         sessionStore: store,
         backchannelLogout: {
           verifyLogoutToken: verify,
@@ -2254,12 +2117,7 @@ describe("HonoBff", () => {
 
     it("verifies with the client's verifyLogoutToken when no verifier is supplied", async () => {
       const store = new MemorySessionStore();
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        cookie: { secure: false },
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
+      const bff = makeBff({
         sessionStore: store,
         backchannelLogout: {},
       });
@@ -2363,12 +2221,7 @@ describe("HonoBff", () => {
       const replayStore = new MemoryDpopReplayStore();
       const spend = vi.spyOn(replayStore, "spend");
       const app = makeApp(
-        new HonoBff({
-          ...memoryStores(),
-          client: fixture.oauthClient,
-          cookie: { secure: false },
-          defaultReturnTo: "/",
-          csrf: { enabled: false },
+        makeBff({
           sessionStore: store,
           backchannelLogout: {
             verifyLogoutToken: () => ({ sub: "op-1" }),
@@ -2450,26 +2303,6 @@ describe("HonoBff", () => {
         return prefix + "a".repeat(bytes - prefix.length);
       }
 
-      function countingStream(form: string) {
-        const bytes = new TextEncoder().encode(form);
-        const state = { pulled: 0, cancelled: false };
-        const stream = new ReadableStream<Uint8Array>({
-          pull(controller) {
-            if (state.pulled >= bytes.byteLength) return controller.close();
-            const chunk = bytes.subarray(
-              state.pulled,
-              state.pulled + CHUNK_BYTES,
-            );
-            state.pulled += chunk.byteLength;
-            controller.enqueue(chunk);
-          },
-          cancel() {
-            state.cancelled = true;
-          },
-        });
-        return { stream, state };
-      }
-
       function makeCountingBff(maxBodyBytes?: number) {
         const verified: string[] = [];
         const { bff } = makeBcBff((token) => {
@@ -2528,7 +2361,9 @@ describe("HonoBff", () => {
 
       it("counts the bytes of a chunked body that carries no Content-Length", async () => {
         const { app, verified } = makeCountingBff();
-        const { stream } = countingStream(paddedLogout(1024 * 1024));
+        const { stream } = countingStream(paddedLogout(1024 * 1024), {
+          chunkBytes: CHUNK_BYTES,
+        });
         await withHttpServer(app, async (url) => {
           const res = await fetch(url, {
             method: "POST",
@@ -2543,7 +2378,10 @@ describe("HonoBff", () => {
 
       it("stops reading at the limit when Content-Length understates the body", async () => {
         const { app, verified } = makeCountingBff();
-        const { stream, state } = countingStream(paddedLogout(4 * 1024 * 1024));
+        const { stream, state } = countingStream(
+          paddedLogout(4 * 1024 * 1024),
+          { chunkBytes: CHUNK_BYTES },
+        );
         const res = await app.request("/auth/backchannel", {
           method: "POST",
           headers: { ...formHeaders, "content-length": "64" },
@@ -2561,7 +2399,9 @@ describe("HonoBff", () => {
 
       it("refuses a body whose Content-Length declares more than the limit without reading it", async () => {
         const { app, verified } = makeCountingBff();
-        const { stream, state } = countingStream(paddedLogout(1024 * 1024));
+        const { stream, state } = countingStream(paddedLogout(1024 * 1024), {
+          chunkBytes: CHUNK_BYTES,
+        });
         const res = await app.request("/auth/backchannel", {
           method: "POST",
           headers: { ...formHeaders, "content-length": `${1024 * 1024}` },
@@ -3042,22 +2882,6 @@ describe("HonoBff", () => {
       expect(paramNames(victim)).toStrictEqual(BASE_AUTHORIZE_PARAMS);
     });
 
-    it("gives a second request its own value for the same forwarded name", async () => {
-      const app = makeApp(makeBff({ forwardedParams: ["organization"] }));
-      const first = await authorizeUrl(app, "/auth/login?organization=first");
-      expect(first.searchParams.getAll("organization")).toStrictEqual([
-        "first",
-      ]);
-
-      const second = await authorizeUrl(app, "/auth/login?organization=second");
-      expect(second.searchParams.getAll("organization")).toStrictEqual([
-        "second",
-      ]);
-      expect(paramNames(second)).toStrictEqual(
-        [...BASE_AUTHORIZE_PARAMS, "organization"].sort(),
-      );
-    });
-
     it("keeps concurrent sign-ins' forwarded values apart", async () => {
       const app = makeApp(makeBff({ forwardedParams: ["organization"] }));
       const [alice, bob] = await Promise.all([
@@ -3168,24 +2992,7 @@ describe("HonoBff", () => {
     });
 
     it("records the configured scope when a forwarding request sends an empty scope", async () => {
-      const records = new Map<string, AuthRequestRecord>();
-      const storage: AuthRequestStorage = {
-        set: (state, value) => {
-          records.set(state, value);
-        },
-        get: (state) => records.get(state) ?? null,
-        take: (state) => {
-          const record = records.get(state) ?? null;
-          records.delete(state);
-          return record;
-        },
-        delete: (state) => {
-          records.delete(state);
-        },
-        clear: () => {
-          records.clear();
-        },
-      };
+      const storage = new MemoryAuthRequestStorage();
       const app = makeApp(
         makeBff({
           scope: "openid profile",
@@ -3195,28 +3002,11 @@ describe("HonoBff", () => {
       );
       const url = await authorizeUrl(app, "/auth/login?scope=");
       const state = url.searchParams.get("state")!;
-      expect(records.get(state)?.scope).toStrictEqual("openid profile");
+      expect(storage.get(state)?.scope).toStrictEqual("openid profile");
     });
 
     it("records a forwarded scope as the scope the authorization requested", async () => {
-      const records = new Map<string, AuthRequestRecord>();
-      const storage: AuthRequestStorage = {
-        set: (state, value) => {
-          records.set(state, value);
-        },
-        get: (state) => records.get(state) ?? null,
-        take: (state) => {
-          const record = records.get(state) ?? null;
-          records.delete(state);
-          return record;
-        },
-        delete: (state) => {
-          records.delete(state);
-        },
-        clear: () => {
-          records.clear();
-        },
-      };
+      const storage = new MemoryAuthRequestStorage();
       const app = makeApp(
         makeBff({
           scope: "openid profile",
@@ -3226,7 +3016,7 @@ describe("HonoBff", () => {
       );
       const url = await authorizeUrl(app, "/auth/login?scope=openid+email");
       const state = url.searchParams.get("state")!;
-      expect(records.get(state)?.scope).toStrictEqual("openid email");
+      expect(storage.get(state)?.scope).toStrictEqual("openid email");
     });
 
     it("sends one scope when a forwarded name differs from it only in case", async () => {
@@ -3283,28 +3073,6 @@ describe("HonoBff", () => {
   });
 
   describe("login handler", () => {
-    function boundedApp(
-      storage: AuthRequestStorage,
-      extra: Partial<ConstructorParameters<typeof HonoBff>[0]> = {},
-    ): Hono {
-      const client = new DirectClient({
-        clientId: testClient.id,
-        clientSecret: CLIENT_SECRET,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
-        fetch: localAuthServerFetch(fixture.authServer),
-      });
-      return makeApp(
-        makeBff({
-          client,
-          authRequestStorage: { forRequest: () => storage },
-          ...extra,
-        }),
-      );
-    }
-
     async function startLogin(app: Hono, path: string): Promise<string> {
       const res = await app.request(path);
       expect(res.status).toBe(302);
@@ -3314,7 +3082,7 @@ describe("HonoBff", () => {
 
     it("keeps the in-memory auth-request store at its cap under a burst of anonymous starts", async () => {
       const storage = new MemoryAuthRequestStorage({ maxEntries: 5 });
-      const app = boundedApp(storage);
+      const app = storageApp(storage);
       const states: string[] = [];
       for (let i = 0; i < 20; i++) {
         states.push(await startLogin(app, "/auth/login?return_to=/dashboard"));
@@ -3327,7 +3095,7 @@ describe("HonoBff", () => {
 
     it("stores defaultReturnTo instead of a return_to longer than 2048 characters", async () => {
       const storage = new MemoryAuthRequestStorage();
-      const app = boundedApp(storage);
+      const app = storageApp(storage);
       const longPath = `/${"a".repeat(12 * 1024)}`;
 
       const state = await startLogin(
@@ -3340,7 +3108,7 @@ describe("HonoBff", () => {
 
     it("honours a configured maxReturnToLength at login", async () => {
       const storage = new MemoryAuthRequestStorage();
-      const app = boundedApp(storage, { maxReturnToLength: 10 });
+      const app = storageApp(storage, { maxReturnToLength: 10 });
 
       const kept = await startLogin(app, "/auth/login?return_to=/dashboard");
       const dropped = await startLogin(
@@ -3359,16 +3127,6 @@ describe("HonoBff", () => {
           `maxReturnToLength ${maxReturnToLength}`,
         ).toThrow(RangeError);
       }
-    });
-
-    it("forwards prompt=none once forwardedParams names prompt (silent renew)", async () => {
-      const bff = makeBff({ forwardedParams: ["prompt"] });
-      const app = makeApp(bff);
-      const res = await app.request("/auth/login?prompt=none&return_to=/x");
-      expect(res.status).toBe(302);
-      const url = new URL(res.headers.get("Location")!);
-      expect(url.searchParams.get("prompt")).toBe("none");
-      await res.body?.cancel();
     });
 
     it("redirects to the authorize endpoint with PKCE + return_to preserved", async () => {
@@ -3408,18 +3166,6 @@ describe("HonoBff", () => {
 
       const res = await completeLogin(app);
       expect(res.headers.get("Location")).toBe("/home");
-    });
-
-    it("returns a JSON error when the callback URL carries ?error=...", async () => {
-      const bff = makeBff();
-      const app = makeApp(bff);
-
-      const res = await app.request(
-        "/auth/callback?error=access_denied&error_description=nope&state=x",
-      );
-      expect(res.status).toBe(400);
-      const body = await res.json();
-      expect(body.error).toBe("access_denied");
     });
 
     it("answers a callback error with a fixed description, never the authorization server's text", async () => {
@@ -3551,28 +3297,6 @@ describe("HonoBff", () => {
       );
       expect(res.headers.get("Location")).toBe("/home");
     });
-
-    function storageApp(
-      storage: AuthRequestStorage,
-      extra: Partial<ConstructorParameters<typeof HonoBff>[0]> = {},
-    ): Hono {
-      const client = new DirectClient({
-        clientId: testClient.id,
-        clientSecret: CLIENT_SECRET,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
-        fetch: localAuthServerFetch(fixture.authServer),
-      });
-      return makeApp(
-        makeBff({
-          client,
-          authRequestStorage: { forRequest: () => storage },
-          ...extra,
-        }),
-      );
-    }
 
     it("re-checks the stored return_to at the callback, falling back for one that is off-origin or past maxReturnToLength", async () => {
       for (const returnTo of ["https://evil.example/x", "/dashboard/x"]) {
@@ -3851,48 +3575,6 @@ describe("HonoBff", () => {
       );
       expect(res.status).toBe(302);
       expect(typeof cookieValue(res, "oauth2_session")).toBe("string");
-    });
-
-    it("refuses a missing ID token when the browser chooses the scope", async () => {
-      const serverFetch = localAuthServerFetch(fixture.authServer);
-      const app = makeApp(
-        makeBff({
-          scope: "openid",
-          forwardedParams: ["scope"],
-          extraParams: { max_age: "300" },
-          client: new DirectClient({
-            clientId: testClient.id,
-            clientSecret: CLIENT_SECRET,
-            redirectUri: REDIRECT_URI,
-            endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-            idTokenKeys: { keys: [] },
-            expectedIssuer: "https://auth.example.com",
-            fetch: serverFetch,
-          }),
-        }),
-      );
-      const loginRes = await app.request("/auth/login?scope=profile");
-      const authorizeUrl = new URL(loginRes.headers.get("Location")!);
-      await loginRes.body?.cancel();
-      authorizeUrl.searchParams.delete("max_age");
-      const response = await fixture.authServer.handleAuthorizeRequest(
-        new Request(authorizeUrl),
-        () =>
-          Promise.resolve({
-            user: testUser,
-            authenticationContext: { auth_time: nowSeconds() - 86_400 },
-          }),
-      );
-      const callback = response.headers.get("Location")!;
-      expect(new URL(callback).searchParams.has("code")).toBe(true);
-
-      await expectRefused(
-        await app.request(
-          callback.slice(ISSUER.length),
-          withCookies(undefined, jar(loginRes)),
-        ),
-        "auth_time",
-      );
     });
 
     it("checks the strictest max_age when two spellings are pinned", async () => {
@@ -4300,21 +3982,6 @@ describe("HonoBff", () => {
       );
     }
 
-    it("reports a discovery failure at the callback as server_error", async () => {
-      const app = discoveryFailingApp(() =>
-        Promise.resolve(new Response(null, { status: 503 })),
-      );
-
-      const res = await app.request(
-        `/auth/callback?code=abc&state=x&iss=${encodeURIComponent(ISSUER)}`,
-      );
-      expect(res.status).toBe(400);
-      expect(await res.json()).toStrictEqual({
-        error: "server_error",
-        error_description: UNCHECKED_ISSUER,
-      });
-    });
-
     it("keeps the discovery endpoint's own error out of the callback response", async () => {
       const sentinel = "sentinel-text-from-the-discovery-endpoint";
       const app = discoveryFailingApp(() =>
@@ -4360,17 +4027,24 @@ describe("HonoBff", () => {
       expect(text).not.toContain("access_denied");
     });
 
-    it("reports an unreachable discovery endpoint at the callback as temporarily_unavailable", async () => {
-      const app = discoveryFailingApp(() =>
-        Promise.reject(new TypeError("fetch failed")),
-      );
-
-      const res = await app.request(
+    it.each<[string, string, typeof fetch]>([
+      [
+        "an unreachable discovery endpoint",
+        "temporarily_unavailable",
+        () => Promise.reject(new TypeError("fetch failed")),
+      ],
+      [
+        "a discovery endpoint answering 503",
+        "server_error",
+        () => Promise.resolve(new Response(null, { status: 503 })),
+      ],
+    ])("reports %s at the callback as %s", async (_, error, fetchImpl) => {
+      const res = await discoveryFailingApp(fetchImpl).request(
         `/auth/callback?code=abc&state=x&iss=${encodeURIComponent(ISSUER)}`,
       );
       expect(res.status).toBe(400);
       expect(await res.json()).toStrictEqual({
-        error: "temporarily_unavailable",
+        error,
         error_description: UNCHECKED_ISSUER,
       });
     });
@@ -4424,7 +4098,6 @@ describe("HonoBff", () => {
       const PREVIEW = "http://preview.localhost";
       const previewClient: TestClient = {
         id: "preview-bff",
-        confidential: true,
         grants: ["authorization_code"],
         redirectUris: [REDIRECT_URI, `${PREVIEW}/auth/callback`],
       };
@@ -5354,74 +5027,9 @@ describe("HonoBff", () => {
         (stored?.tokens.accessToken?.expose().length ?? 0) > 0,
       ).toStrictEqual(true);
     });
-
-    it("keeps a remember-me cookie's attributes by never re-setting an unchanged value", async () => {
-      const sharedStore = new MemorySessionStore();
-      const now = Date.now();
-      const loginSessionId = await sharedStore.create({
-        tokens: { accessToken: new Secret(""), tokenType: "Bearer" },
-        createdAt: now,
-        updatedAt: now,
-      });
-      const { tokenService } = fixture;
-      fixture.lifetimes.accessTokenLifetime = 1;
-      const bff = makeBff({
-        sessionStore: sharedStore,
-        sessionMode: "shared",
-        cookie: { name: "session_id", secure: false },
-        refreshSkewSeconds: 60,
-      });
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService } }),
-      });
-      const app = makeApp(bff);
-      app.use("/api/*", bff.attachToken(), resourceServer.protect());
-      app.get("/api/me", (c) => c.json({ ok: true }));
-
-      await completeLogin(app, "/auth/login?return_to=/welcome", {
-        headers: { cookie: `session_id=${loginSessionId}` },
-      });
-      const refreshed = await app.request("/api/me", {
-        headers: { cookie: `session_id=${loginSessionId}`, "x-csrf": "1" },
-      });
-      expect(refreshed.status).toBe(200);
-      expect(
-        refreshed.headers.get("set-cookie"),
-        "a token refresh that keeps the cookie value must not re-stamp the cookie either",
-      ).toBe(null);
-      const stored = await sharedStore.read(loginSessionId);
-      expect(
-        (stored?.tokens.accessToken?.expose().length ?? 0) > 0,
-      ).toStrictEqual(true);
-    });
-
-    it("falls back to creating a session when no cookie is present at callback", async () => {
-      const sharedStore = new MemorySessionStore();
-      const bff = makeBff({
-        sessionStore: sharedStore,
-        sessionMode: "shared",
-        sessionMaxAgeMs: 60 * 1000,
-        cookie: { name: "session_id", secure: false },
-      });
-      const app = makeApp(bff);
-
-      const cbRes = await completeLogin(app);
-      expect(cbRes.status).toBe(302);
-      expect(typeof cookieValue(cbRes, "session_id")).toStrictEqual("string");
-    });
   });
 
   describe("session probe", () => {
-    it("returns isAuthenticated=false when there's no cookie", async () => {
-      const bff = makeBff();
-      const app = makeApp(bff);
-
-      const res = await app.request("/auth/session");
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body).toStrictEqual({ isAuthenticated: false, user: null });
-    });
-
     it("returns isAuthenticated=true and the user claims after login", async () => {
       const bff = makeBff({
         resolveUser: () => ({ id: "user-1", plan: "enterprise" }),
@@ -5558,23 +5166,6 @@ describe("HonoBff", () => {
 
       expect((await res.json()).isAuthenticated).toBe(true);
       expect(res.headers.get("set-cookie")).toBe(null);
-    });
-
-    it("leaves the session's age to the app in sessionMode: shared", async () => {
-      const bff = makeBff({
-        sessionMode: "shared",
-        sessionMaxAgeMs: 60 * 1000,
-        cookie: { name: "session_id", secure: false },
-      });
-      const app = makeRenderingApp(bff);
-      const cookie = await createTestSession(bff, {
-        user: { sub: testUser.id },
-        createdAt: Date.now() - 3_600_000,
-      });
-
-      const res = await app.request("/page", { headers: { cookie } });
-
-      expect((await res.json()).isAuthenticated).toBe(true);
     });
 
     it("sets no caching policy, leaving the page's own to the app", async () => {
@@ -5756,9 +5347,7 @@ describe("HonoBff", () => {
   describe("attachToken middleware", () => {
     it("attaches Authorization: Bearer to in-process API calls", async () => {
       const bff = makeBff();
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const app = new Hono();
       app.route("/auth", bff.routes());
       app.use("/api/*", bff.attachToken(), resourceServer.protect());
@@ -5774,9 +5363,7 @@ describe("HonoBff", () => {
 
     it("attaches Authorization even when raw request headers are immutable", async () => {
       const bff = makeBff();
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const app = new Hono();
       app.route("/auth", bff.routes());
       app.use("/api/*", bff.attachToken(), resourceServer.protect());
@@ -5799,9 +5386,7 @@ describe("HonoBff", () => {
 
     it("attaches Authorization behind a Node adapter that leaves the native Request global, keeping the method and body", async () => {
       const bff = makeBff();
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const app = new Hono();
       app.use("/api/*", bff.attachToken(), resourceServer.protect());
       app.all("/api/echo", async (c) =>
@@ -5859,82 +5444,12 @@ describe("HonoBff", () => {
       });
     });
 
-    it("refreshes the access token when it's near expiry and updates the session", async () => {
+    function refreshingApp(extra: Partial<HonoBffOptions> = {}): {
+      app: Hono;
+      store: MemorySessionStore;
+    } {
       const { tokenService } = fixture;
       fixture.lifetimes.accessTokenLifetime = 1;
-
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        cookie: { secure: false },
-        defaultReturnTo: "/",
-        refreshSkewSeconds: 60,
-      });
-
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService } }),
-      });
-      const app = new Hono();
-      app.route("/auth", bff.routes());
-      app.use("/api/*", bff.attachToken(), resourceServer.protect());
-      app.get("/api/me", (c) => c.json({ ok: true }));
-
-      const cbRes = await completeLogin(app);
-      const sess = cookieValue(cbRes, "oauth2_session")!;
-
-      const res = await app.request("/api/me", {
-        headers: { cookie: `oauth2_session=${sess}`, "x-csrf": "1" },
-      });
-      expect(res.status).toBe(200);
-
-      expect(
-        res.headers.get("set-cookie"),
-        "a stateful store keeps the cookie value, so nothing needs re-setting",
-      ).toBe(null);
-      const refreshed = await bff.sessionStore.read(sess);
-      expect(
-        (refreshed?.tokens.accessToken?.expose().length ?? 0) > 0,
-      ).toStrictEqual(true);
-    });
-
-    it("re-sets the cookie when a stateless store rotates its value on refresh", async () => {
-      const { tokenService } = fixture;
-      fixture.lifetimes.accessTokenLifetime = 1;
-
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        cookie: { secure: false },
-        defaultReturnTo: "/",
-        refreshSkewSeconds: 60,
-        sessionStore: new EncryptedCookieSessionStore({
-          secret: "0123456789abcdef0123456789abcdef",
-        }),
-      });
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService } }),
-      });
-      const app = new Hono();
-      app.route("/auth", bff.routes());
-      app.use("/api/*", bff.attachToken(), resourceServer.protect());
-      app.get("/api/me", (c) => c.json({ ok: true }));
-
-      const cbRes = await completeLogin(app);
-      const sess = cookieValue(cbRes, "oauth2_session")!;
-
-      const res = await app.request("/api/me", {
-        headers: { cookie: `oauth2_session=${sess}`, "x-csrf": "1" },
-      });
-      expect(res.status).toBe(200);
-      const rotated = cookieValue(res, "oauth2_session");
-      expect(typeof rotated).toStrictEqual("string");
-      expect(rotated !== sess).toStrictEqual(true);
-    });
-
-    it("keeps the session's ID token when a refresh response carries none", async () => {
-      const { tokenService } = fixture;
-      fixture.lifetimes.accessTokenLifetime = 1;
-
       const store = new MemorySessionStore();
       const bff = new HonoBff({
         ...memoryStores(),
@@ -5944,6 +5459,7 @@ describe("HonoBff", () => {
         csrf: { enabled: false },
         refreshSkewSeconds: 60,
         sessionStore: store,
+        ...extra,
       });
       const resourceServer = new HonoResourceServer({
         resolve: () => ({ services: { tokenService } }),
@@ -5952,6 +5468,11 @@ describe("HonoBff", () => {
       app.route("/auth", bff.routes());
       app.use("/api/*", bff.attachToken(), resourceServer.protect());
       app.get("/api/me", (c) => c.json({ ok: true }));
+      return { app, store };
+    }
+
+    it("keeps the session's ID token when a refresh response carries none", async () => {
+      const { app, store } = refreshingApp();
 
       const cbRes = await completeLogin(app);
       const sess = cookieValue(cbRes, "oauth2_session")!;
@@ -6017,26 +5538,7 @@ describe("HonoBff", () => {
     });
 
     it("replaces the session's ID token with the one a refresh response carries", async () => {
-      const { tokenService } = fixture;
-      fixture.lifetimes.accessTokenLifetime = 1;
-
-      const store = new MemorySessionStore();
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        cookie: { secure: false },
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
-        refreshSkewSeconds: 60,
-        sessionStore: store,
-      });
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService } }),
-      });
-      const app = new Hono();
-      app.route("/auth", bff.routes());
-      app.use("/api/*", bff.attachToken(), resourceServer.protect());
-      app.get("/api/me", (c) => c.json({ ok: true }));
+      const { app, store } = refreshingApp();
 
       const cbRes = await completeLogin(app);
       const sess = cookieValue(cbRes, "oauth2_session")!;
@@ -6071,28 +5573,9 @@ describe("HonoBff", () => {
     });
 
     it("keeps the session's sid across a refresh so back-channel logout still matches", async () => {
-      const { tokenService } = fixture;
-      fixture.lifetimes.accessTokenLifetime = 1;
-
-      const store = new MemorySessionStore();
-      const bff = new HonoBff({
-        ...memoryStores(),
-        client: fixture.oauthClient,
-        cookie: { secure: false },
-        defaultReturnTo: "/",
-        csrf: { enabled: false },
-        refreshSkewSeconds: 60,
-        sessionStore: store,
+      const { app, store } = refreshingApp({
         backchannelLogout: { verifyLogoutToken: () => ({ sid: "S1" }) },
       });
-
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService } }),
-      });
-      const app = new Hono();
-      app.route("/auth", bff.routes());
-      app.use("/api/*", bff.attachToken(), resourceServer.protect());
-      app.get("/api/me", (c) => c.json({ ok: true }));
 
       const cbRes = await completeLogin(app);
       const sess = cookieValue(cbRes, "oauth2_session")!;
@@ -6125,9 +5608,7 @@ describe("HonoBff", () => {
 
   describe("protect convenience", () => {
     it("composes attachToken + resourceServer.protect against a HonoResourceServer", async () => {
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const bff = makeBff({ resourceServer });
 
       const app = new Hono();
@@ -6211,9 +5692,7 @@ describe("HonoBff", () => {
     });
 
     it("works after an upstream middleware has already consumed the request body", async () => {
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const bff = makeBff({ resourceServer });
       const app = new Hono();
       app.route("/auth", bff.routes());
@@ -6246,9 +5725,7 @@ describe("HonoBff", () => {
     });
 
     it("returns 401 when no session cookie is attached", async () => {
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const bff = makeBff({ resourceServer });
       const app = new Hono();
       app.use("/api/*", bff.protect());
@@ -6259,9 +5736,7 @@ describe("HonoBff", () => {
     });
 
     it("accepts a direct Authorization: Bearer token (machine-to-machine) with no session cookie", async () => {
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const bff = makeBff({ resourceServer });
       const app = new Hono();
       app.use("/api/*", bff.protect());
@@ -6281,9 +5756,7 @@ describe("HonoBff", () => {
     });
 
     it("rejects an invalid inbound bearer token with 401", async () => {
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const bff = makeBff({ resourceServer });
       const app = new Hono();
       app.use("/api/*", bff.protect());
@@ -6361,39 +5834,11 @@ describe("HonoBff", () => {
     });
 
     it("rejects with a clear error when constructed without resourceServer", () => {
-      const bff = makeBff();
-      let thrown: unknown;
-      try {
-        bff.protect();
-      } catch (err) {
-        thrown = err;
-      }
-      expect(thrown instanceof Error).toStrictEqual(true);
-      expect(
-        (thrown as Error).message.includes("resourceServer"),
-      ).toStrictEqual(true);
+      thrown(() => makeBff().protect(), Error, "resourceServer");
     });
 
     it("requireScope rejects with a clear error when constructed without resourceServer", () => {
-      const bff = makeBff();
-      let thrown: unknown;
-      try {
-        bff.requireScope("read");
-      } catch (err) {
-        thrown = err;
-      }
-      expect(thrown instanceof Error).toStrictEqual(true);
-      expect(
-        (thrown as Error).message.includes("resourceServer"),
-      ).toStrictEqual(true);
-    });
-
-    it("requireScope delegates to the configured resource server's guard", () => {
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
-      const bff = makeBff({ resourceServer });
-      expect(typeof bff.requireScope("read")).toBe("function");
+      thrown(() => makeBff().requireScope("read"), Error, "resourceServer");
     });
   });
 
@@ -6593,13 +6038,7 @@ describe("HonoBff", () => {
     ): HonoBff {
       return new HonoBff({
         ...memoryStores(),
-        client: new DirectClient({
-          clientId: testClient.id,
-          clientSecret: CLIENT_SECRET,
-          redirectUri: REDIRECT_URI,
-          endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-          idTokenKeys: { keys: [] },
-          expectedIssuer: "https://auth.example.com",
+        client: testClientFor({
           fetch: () => Promise.reject(new TypeError("connection reset")),
         }),
         cookie: { secure: false },
@@ -6636,9 +6075,7 @@ describe("HonoBff", () => {
     });
 
     it("answers 502 from protect instead of signing the user out", async () => {
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const store = new MemorySessionStore();
       const bff = unavailableBff({ sessionStore: store, resourceServer });
       const cookie = await expiringSession(bff);
@@ -6659,28 +6096,9 @@ describe("HonoBff", () => {
   describe("auth errors keep the session cookie a refresh set", () => {
     function refusedRefreshBff(): HonoBff {
       return makeBff({
-        resourceServer: new HonoResourceServer({
-          resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-        }),
+        resourceServer: fixtureResourceServer(),
         refreshSkewSeconds: 60,
       });
-    }
-
-    async function deadSession(bff: HonoBff): Promise<string> {
-      return await createTestSession(bff, {
-        refreshToken: "refresh-the-server-never-issued",
-        tokens: { accessTokenExpiresAt: Date.now() + 5_000 },
-      });
-    }
-
-    function sessionCookieCleared(res: Response): boolean {
-      return res.headers
-        .getSetCookie()
-        .some(
-          (cookie) =>
-            cookie.startsWith("oauth2_session=;") &&
-            cookie.includes("Max-Age=0"),
-        );
     }
 
     it("clears the session cookie on protect()'s 401", async () => {
@@ -6693,6 +6111,8 @@ describe("HonoBff", () => {
       const res = await app.request("/api/me", { headers: { cookie } });
 
       expect(res.status).toBe(401);
+      expect(res.headers.get("www-authenticate")).toMatch(/^Bearer/);
+      expect(res.headers.get("content-type")).toContain("json");
       await res.body?.cancel();
       expect(
         sessionCookieCleared(res),
@@ -6704,9 +6124,7 @@ describe("HonoBff", () => {
     it("clears the session cookie when attachToken() hands off to a resource server's 401", async () => {
       const bff = refusedRefreshBff();
       const cookie = await deadSession(bff);
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const app = new Hono();
       app.use("/api/*", bff.attachToken(), resourceServer.protect());
       app.get("/api/me", (c) => c.json({ ok: true }));
@@ -6720,9 +6138,7 @@ describe("HonoBff", () => {
 
     it("keeps a refreshed cookie on a scope check's 403", async () => {
       fixture.lifetimes.accessTokenLifetime = 1;
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const bff = makeBff({
         resourceServer,
         refreshSkewSeconds: 60,
@@ -6747,21 +6163,6 @@ describe("HonoBff", () => {
         "the browser must receive the cookie sealing the rotated refresh " +
           "token, or its next request replays the old one",
       ).toStrictEqual(true);
-    });
-
-    it("keeps the challenge on the 401 it clears the cookie on", async () => {
-      const bff = refusedRefreshBff();
-      const cookie = await deadSession(bff);
-      const app = new Hono();
-      app.use("/api/*", bff.protect());
-      app.get("/api/me", (c) => c.json({ ok: true }));
-
-      const res = await app.request("/api/me", { headers: { cookie } });
-
-      expect(res.status).toBe(401);
-      expect(res.headers.get("www-authenticate")).toMatch(/^Bearer/);
-      expect(res.headers.get("content-type")).toContain("json");
-      await res.body?.cancel();
     });
   });
 
@@ -6799,27 +6200,10 @@ describe("HonoBff", () => {
       return app;
     }
 
-    async function refusedSession(bff: HonoBff): Promise<string> {
-      return await createTestSession(bff, {
-        refreshToken: "refresh-the-server-never-issued",
-        tokens: { accessTokenExpiresAt: Date.now() + 5_000 },
-      });
-    }
-
-    function sessionCookieCleared(res: Response): boolean {
-      return res.headers
-        .getSetCookie()
-        .some(
-          (cookie) =>
-            cookie.startsWith("oauth2_session=;") &&
-            cookie.includes("Max-Age=0"),
-        );
-    }
-
     it("signs out when the session ended before the refused destroy", async () => {
       const store = new RacedLeaseStore();
       const bff = makeBff({ sessionStore: store, refreshSkewSeconds: 60 });
-      const cookie = await refusedSession(bff);
+      const cookie = await deadSession(bff);
       store.race = (value) => store.destroy(value);
 
       const res = await echoApp(bff).request("/api/token", {
@@ -6838,7 +6222,7 @@ describe("HonoBff", () => {
     it("uses the tokens a peer stored before the refused destroy", async () => {
       const store = new RacedLeaseStore();
       const bff = makeBff({ sessionStore: store, refreshSkewSeconds: 60 });
-      const cookie = await refusedSession(bff);
+      const cookie = await deadSession(bff);
       store.race = async (value) => {
         const session = await store.read(value);
         assert(session !== null);
@@ -6955,13 +6339,7 @@ describe("HonoBff", () => {
       afterRefreshExchange: () => Promise<unknown> = () => Promise.resolve(),
     ): Hono {
       const authServerFetch = localAuthServerFetch(fixture.authServer);
-      const client = new DirectClient({
-        clientId: testClient.id,
-        clientSecret: CLIENT_SECRET,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+      const client = testClientFor({
         fetch: async (input, init) => {
           const request = new Request(input, init);
           const form = await request.clone().formData();
@@ -6984,9 +6362,7 @@ describe("HonoBff", () => {
         csrf: { enabled: false },
         refreshSkewSeconds: 60,
       });
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const app = new Hono();
       app.route("/auth", bff.routes());
       app.use("/api/*", bff.attachToken(), resourceServer.protect());
@@ -7140,16 +6516,6 @@ describe("HonoBff", () => {
 
       function stall(time: FakeTime): void {
         vi.setSystemTime(time.now + 3 * LEASE_MS);
-      }
-
-      function sessionCookieCleared(res: Response): boolean {
-        return res.headers
-          .getSetCookie()
-          .some(
-            (cookie) =>
-              cookie.startsWith("oauth2_session=;") &&
-              cookie.includes("Max-Age=0"),
-          );
       }
 
       it("lets the instance that took over refresh, and the former holder use its tokens when it resumes", async () => {
@@ -7318,17 +6684,12 @@ describe("HonoBff", () => {
     /** One instance over a cookie store, counting refresh exchanges. */
     function cookieStoreApp(extra: Partial<HonoBffOptions> = {}): Hono {
       const authServerFetch = localAuthServerFetch(fixture.authServer);
-      const client = new DirectClient({
-        clientId: testClient.id,
-        clientSecret: CLIENT_SECRET,
-        redirectUri: REDIRECT_URI,
+      const client = testClientFor({
         endpoints: {
           authorization: AUTHORIZE_URL,
           token: TOKEN_URL,
           revocation: REVOKE_URL,
         },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
         fetch: async (input, init) => {
           const request = new Request(input, init);
           const form = await request.clone().formData();
@@ -7346,9 +6707,7 @@ describe("HonoBff", () => {
         refreshSkewSeconds: 60,
         ...extra,
       });
-      const resourceServer = new HonoResourceServer({
-        resolve: () => ({ services: { tokenService: fixture.tokenService } }),
-      });
+      const resourceServer = fixtureResourceServer();
       const app = new Hono();
       app.route("/auth", bff.routes());
       app.use("/api/*", bff.attachToken(), resourceServer.protect());
@@ -7360,6 +6719,55 @@ describe("HonoBff", () => {
         c.json({ authorized: c.req.header("authorization") !== undefined }),
       );
       return app;
+    }
+
+    function heldRefreshApp(extra: Partial<HonoBffOptions> = {}): {
+      app: Hono;
+      held: {
+        successor: { access_token: string; refresh_token: string };
+        exchangeAnswered: Promise<void>;
+        hold(): void;
+        release(): void;
+      };
+    } {
+      const authServerFetch = localAuthServerFetch(fixture.authServer);
+      let hold: Promise<void> | undefined;
+      let release = (): void => {};
+      let exchanged = (): void => {};
+      const held = {
+        successor: { access_token: "", refresh_token: "" },
+        exchangeAnswered: new Promise<void>((resolve) => {
+          exchanged = resolve;
+        }),
+        hold(): void {
+          hold = new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        },
+        release(): void {
+          release();
+          hold = undefined;
+        },
+      };
+      const client = testClientFor({
+        endpoints: {
+          authorization: AUTHORIZE_URL,
+          token: TOKEN_URL,
+          revocation: REVOKE_URL,
+        },
+        fetch: async (input, init) => {
+          const request = new Request(input, init);
+          const form = await request.clone().formData();
+          const response = await authServerFetch(request);
+          if (form.get("grant_type") === "refresh_token" && hold) {
+            held.successor = await response.clone().json();
+            exchanged();
+            await hold;
+          }
+          return response;
+        },
+      });
+      return { app: cookieStoreApp({ client, ...extra }), held };
     }
 
     async function expectSignedOutWithout(
@@ -7487,53 +6895,21 @@ describe("HonoBff", () => {
     });
 
     it("does not hand back a session whose sign-out ran while its refresh was in flight", async () => {
-      const authServerFetch = localAuthServerFetch(fixture.authServer);
-      let hold: Promise<void> | undefined;
-      let release = (): void => {};
-      let exchanged = (): void => {};
-      const exchangeAnswered = new Promise<void>((resolve) => {
-        exchanged = resolve;
-      });
-      const client = new DirectClient({
-        clientId: testClient.id,
-        clientSecret: CLIENT_SECRET,
-        redirectUri: REDIRECT_URI,
-        endpoints: {
-          authorization: AUTHORIZE_URL,
-          token: TOKEN_URL,
-          revocation: REVOKE_URL,
-        },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
-        fetch: async (input, init) => {
-          const request = new Request(input, init);
-          const form = await request.clone().formData();
-          const response = await authServerFetch(request);
-          if (form.get("grant_type") === "refresh_token" && hold) {
-            exchanged();
-            await hold;
-          }
-          return response;
-        },
-      });
-      const app = cookieStoreApp({ client });
+      const { app, held } = heldRefreshApp();
       const stale = await loginCookie(app);
-      hold = new Promise<void>((resolve) => {
-        release = resolve;
-      });
+      held.hold();
 
       const inFlight = app.request("/raw/me", { headers: { cookie: stale } });
-      await exchangeAnswered;
+      await held.exchangeAnswered;
       const logout = await app.request("/auth/logout", {
         method: "POST",
         headers: { cookie: stale },
       });
       await logout.body?.cancel();
-      release();
+      held.release();
       const first = await inFlight;
       await first.body?.cancel();
       const fresh = `oauth2_session=${cookieValue(first, "oauth2_session")}`;
-      hold = undefined;
 
       await expectSignedOutWithout(app, stale, fresh);
     });
@@ -7543,73 +6919,37 @@ describe("HonoBff", () => {
       { store: "MemorySessionStore", lateResponseSetsCookie: false },
     ]) {
       it(`ends the successor at the authorization server when sign-out runs during a refresh (${store})`, async () => {
-        const authServerFetch = localAuthServerFetch(fixture.authServer);
-        let hold: Promise<void> | undefined;
-        let release = (): void => {};
-        let successor: { access_token: string; refresh_token: string } = {
-          access_token: "",
-          refresh_token: "",
-        };
-        let exchanged = (): void => {};
-        const exchangeAnswered = new Promise<void>((resolve) => {
-          exchanged = resolve;
-        });
-        const client = new DirectClient({
-          clientId: testClient.id,
-          clientSecret: CLIENT_SECRET,
-          redirectUri: REDIRECT_URI,
-          endpoints: {
-            authorization: AUTHORIZE_URL,
-            token: TOKEN_URL,
-            revocation: REVOKE_URL,
-          },
-          idTokenKeys: { keys: [] },
-          expectedIssuer: "https://auth.example.com",
-          fetch: async (input, init) => {
-            const request = new Request(input, init);
-            const form = await request.clone().formData();
-            const response = await authServerFetch(request);
-            if (form.get("grant_type") === "refresh_token" && hold) {
-              successor = await response.clone().json();
-              exchanged();
-              await hold;
-            }
-            return response;
-          },
-        });
-        const app = cookieStoreApp({
-          client,
-          ...(store === "MemorySessionStore"
+        const { app, held } = heldRefreshApp(
+          store === "MemorySessionStore"
             ? { sessionStore: new MemorySessionStore() }
-            : {}),
-        });
+            : {},
+        );
         const stale = await loginCookie(app);
-        hold = new Promise<void>((resolve) => {
-          release = resolve;
-        });
+        held.hold();
 
         const inFlight = app.request("/raw/me", {
           headers: { cookie: stale },
         });
-        await exchangeAnswered;
+        await held.exchangeAnswered;
         const logout = await app.request("/auth/logout", {
           method: "POST",
           headers: { cookie: stale },
         });
         await logout.body?.cancel();
-        release();
+        held.release();
         const first = await inFlight;
         await first.body?.cancel();
-        hold = undefined;
 
-        expect(successor.refresh_token).not.toBe("");
+        expect(held.successor.refresh_token).not.toBe("");
         expect(
-          await fixture.tokenService.getRefreshToken(successor.refresh_token),
+          await fixture.tokenService.getRefreshToken(
+            held.successor.refresh_token,
+          ),
           "the refresh token the in-flight refresh received must be dead at " +
             "the authorization server once sign-out answers",
         ).toBe(undefined);
         expect(
-          await fixture.tokenService.getToken(successor.access_token),
+          await fixture.tokenService.getToken(held.successor.access_token),
         ).toBe(undefined);
         const replacement = cookieValue(first, "oauth2_session");
         if (!lateResponseSetsCookie) {

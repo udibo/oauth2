@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import UTC, datetime
-from typing import Any, ClassVar, Literal, TypeVar
+from typing import Any, ClassVar, Literal
 
 import pytest
 
@@ -16,14 +16,15 @@ from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.testing.contract._base import (
     CONCURRENT_CALLERS,
+    IndependentHandles,
     contract_suite,
     race,
     secret_text,
+    store_time,
 )
 
 __all__ = ["AuthRequestStorageContract"]
 
-_T = TypeVar("_T")
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
@@ -52,7 +53,7 @@ def _assert_same(
 
 
 @contract_suite
-class AuthRequestStorageContract:
+class AuthRequestStorageContract(IndependentHandles[AuthRequestStorage]):
     """The shared ``auth-request-storage`` cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_store`. Class variables describe the store:
@@ -91,6 +92,9 @@ class AuthRequestStorageContract:
     async def close_handle(self, store: AuthRequestStorage) -> None:
         """Close a store :meth:`make_store` or :meth:`open_handle` returned."""
 
+    def _runs_handles(self) -> bool:
+        return type(self).open_handle is not AuthRequestStorageContract.open_handle
+
     def _record(self, **overrides: Any) -> AuthRequestRecord:
         record = AuthRequestRecord(
             code_verifier=Secret("verifier-1"),
@@ -99,14 +103,9 @@ class AuthRequestStorageContract:
             max_age=300,
             scope_forwarded=True,
             replaces_session=Secret("session-1"),
-            created_at=self._now(),
+            created_at=store_time(self.clock),
         )
         return replace(record, **overrides)
-
-    def _now(self) -> datetime:
-        """The clock's time to whole milliseconds, the precision a store must keep."""
-        now = self.clock.now()
-        return now.replace(microsecond=now.microsecond // 1000 * 1000)
 
     @asynccontextmanager
     async def _store(self) -> AsyncGenerator[AuthRequestStorage]:
@@ -268,27 +267,6 @@ class AuthRequestStorageContract:
         )
 
     # Independent handles
-
-    def _runs_handles(self) -> bool:
-        return type(self).open_handle is not AuthRequestStorageContract.open_handle
-
-    def _require_handles(self) -> None:
-        if not self._runs_handles():
-            pytest.skip("open_handle is not implemented")
-
-    async def _with_handles(
-        self,
-        store: AuthRequestStorage,
-        count: int,
-        use: Callable[[list[AuthRequestStorage]], Awaitable[_T]],
-    ) -> _T:
-        handles: list[AuthRequestStorage] = []
-        try:
-            while len(handles) < count:
-                handles.append(await self.open_handle(store))
-            return await use(handles)
-        finally:
-            await asyncio.gather(*(self.close_handle(handle) for handle in handles))
 
     async def _write_through_closed_handle(
         self, store: AuthRequestStorage, record: AuthRequestRecord

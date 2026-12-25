@@ -8,14 +8,10 @@ import (
 	"testing"
 )
 
-func TestConditionalProfileRequiresPassingSibling(t *testing.T) {
+func writeTree(t *testing.T, files map[string]string) string {
+	t.Helper()
 	dir := t.TempDir()
-	for path, body := range map[string]string{
-		"contracts/store.yaml": "cases:\n  - id: store/atomic\n  - id: store/non-atomic\n",
-		"vectors/example.json": "[]",
-		"spec/example.yaml":    "rules: []\n",
-		"untested/go.yaml":     "ids: []\ninapplicable:\n  - id: store/non-atomic\n    requires: [store/atomic]\n    reason: This adapter requires atomic take.\n",
-	} {
+	for path, body := range files {
 		full := filepath.Join(dir, path)
 		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
 			t.Fatal(err)
@@ -24,6 +20,16 @@ func TestConditionalProfileRequiresPassingSibling(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return dir
+}
+
+func TestConditionalProfileRequiresPassingSibling(t *testing.T) {
+	dir := writeTree(t, map[string]string{
+		"contracts/store.yaml": "cases:\n  - id: store/atomic\n  - id: store/non-atomic\n",
+		"vectors/example.json": "[]",
+		"spec/example.yaml":    "rules: []\n",
+		"untested/go.yaml":     "ids: []\ninapplicable:\n  - id: store/non-atomic\n    requires: [store/atomic]\n    reason: This adapter requires atomic take.\n",
+	})
 	for _, tc := range []struct {
 		profileAction, passingFixture string
 		want                          bool
@@ -42,22 +48,13 @@ func TestConditionalProfileRequiresPassingSibling(t *testing.T) {
 }
 
 func TestEverySpecFileMustBeLoaded(t *testing.T) {
-	dir := t.TempDir()
-	for path, body := range map[string]string{
+	dir := writeTree(t, map[string]string{
 		"contracts/a.yaml":     "cases:\n  - id: a\n",
 		"vectors/example.json": "[]",
 		"spec/one.yaml":        "rules: []\n",
 		"spec/two.yaml":        "rules: []\n",
 		"untested/go.yaml":     "ids: []\n",
-	} {
-		full := filepath.Join(dir, path)
-		if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(body), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	for _, tc := range []struct {
 		specs []string
 		want  bool

@@ -63,29 +63,25 @@ func newStaleKeyFixture(t *testing.T, ttl time.Duration) *staleKeyFixture {
 
 func TestUnknownKidRefetchKeepsKeysNoLongerThanMaxStale(t *testing.T) {
 	f := newStaleKeyFixture(t, time.Hour)
-	r, start := &f.reader, f.start
-	now := &f.now
-	down := &f.down
-	known, unknown := f.known, f.unknown
-	down.Store(true)
-	for now.Sub(start) < jwksMaxStale-time.Hour {
-		*now = now.Add(59 * time.Minute)
-		if _, err := r.verifyJWT(t.Context(), unknown, "jwt"); err != nil {
-			t.Fatalf("a failed refetch within the max stale age dropped the keys at %v: %v", now.Sub(start), err)
+	f.down.Store(true)
+	for f.now.Sub(f.start) < jwksMaxStale-time.Hour {
+		f.now = f.now.Add(59 * time.Minute)
+		if _, err := f.reader.verifyJWT(t.Context(), f.unknown, "jwt"); err != nil {
+			t.Fatalf("a failed refetch within the max stale age dropped the keys at %v: %v", f.now.Sub(f.start), err)
 		}
 	}
-	if payload, err := r.verifyJWT(t.Context(), known, "jwt"); err != nil || payload == nil {
-		t.Fatalf("kept keys refused within the max stale age at %v: %v", now.Sub(start), err)
+	if payload, err := f.reader.verifyJWT(t.Context(), f.known, "jwt"); err != nil || payload == nil {
+		t.Fatalf("kept keys refused within the max stale age at %v: %v", f.now.Sub(f.start), err)
 	}
-	*now = start.Add(jwksMaxStale + time.Second)
-	if payload, err := r.verifyJWT(t.Context(), known, "jwt"); err == nil || payload != nil {
-		t.Fatalf("keys fetched %v ago still verify while the key set is unreachable", now.Sub(start))
+	f.now = f.start.Add(jwksMaxStale + time.Second)
+	if payload, err := f.reader.verifyJWT(t.Context(), f.known, "jwt"); err == nil || payload != nil {
+		t.Fatalf("keys fetched %v ago still verify while the key set is unreachable", f.now.Sub(f.start))
 	}
-	if payload, err := r.verifyJWT(t.Context(), unknown, "jwt"); err == nil || payload != nil {
-		t.Fatalf("a failed refetch kept keys %v after their fetch", now.Sub(start))
+	if payload, err := f.reader.verifyJWT(t.Context(), f.unknown, "jwt"); err == nil || payload != nil {
+		t.Fatalf("a failed refetch kept keys %v after their fetch", f.now.Sub(f.start))
 	}
-	down.Store(false)
-	if payload, err := r.verifyJWT(t.Context(), known, "jwt"); err != nil || payload == nil {
+	f.down.Store(false)
+	if payload, err := f.reader.verifyJWT(t.Context(), f.known, "jwt"); err != nil || payload == nil {
 		t.Fatalf("a successful fetch did not restore verification: %v", err)
 	}
 }

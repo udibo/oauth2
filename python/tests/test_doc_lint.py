@@ -2,23 +2,17 @@
 
 from __future__ import annotations
 
-import importlib.util
 import inspect
-import sys
 from pathlib import Path
 from types import ModuleType
+
+from ._shared import load_script
 
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "doc_lint.py"
 
 
 def _doc_lint() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("doc_lint", _SCRIPT)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["doc_lint"] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_script("doc_lint", _SCRIPT)
 
 
 _LINT = _doc_lint()

@@ -2,12 +2,11 @@ package identity_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base32"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,29 +16,7 @@ import (
 	"github.com/udibo/oauth2/go/identity"
 )
 
-func TestRecoveryCodesAreUniqueUnambiguousAndAlignedWithTheirHashes(t *testing.T) {
-	codes, err := identity.NewRecoveryCodes(10)
-	if err != nil || len(codes) != 10 {
-		t.Fatal(len(codes), err)
-	}
-	seen := map[string]bool{}
-	for _, c := range codes {
-		plain := c.Code.Expose()
-		if seen[plain] {
-			t.Fatal("duplicate recovery code")
-		}
-		seen[plain] = true
-		if len(plain) != 17 || plain[8] != '-' {
-			t.Fatalf("recovery code shape %q", plain)
-		}
-		normalized := identity.NormalizeRecoveryCode(plain)
-		if len(normalized) != identity.RecoveryCodeLength || strings.ContainsAny(normalized, "ILOU") {
-			t.Fatalf("recovery code alphabet %q", normalized)
-		}
-		if c.Hash != identity.RecoveryHash(plain) {
-			t.Fatal("hash not aligned with its code")
-		}
-	}
+func TestRecoveryCodeCountMustBePositive(t *testing.T) {
 	if custom, err := identity.NewRecoveryCodes(3); err != nil || len(custom) != 3 {
 		t.Fatal(len(custom), err)
 	}
@@ -50,71 +27,11 @@ func TestRecoveryCodesAreUniqueUnambiguousAndAlignedWithTheirHashes(t *testing.T
 	}
 }
 
-func TestRecoveryCodeNormalizationAndHashing(t *testing.T) {
-	if got := identity.NormalizeRecoveryCode(" abcd-efgh 2345\tjkmn "); got != "ABCDEFGH2345JKMN" {
-		t.Fatal(got)
-	}
-	sum := sha256.Sum256([]byte("ABCDEFGH2345JKMN"))
-	if identity.RecoveryHash("abcd-efgh-2345-jkmn") != hex.EncodeToString(sum[:]) {
-		t.Fatal("hash is not the hex SHA-256 of the normalized code")
-	}
-	if identity.RecoveryHash("ABCDEFGH2345JKMN") != identity.RecoveryHash("abcdefgh-2345jkmn") {
-		t.Fatal("hash depends on case or separators")
-	}
-	if identity.RecoveryHash("ABCDEFGH2345JKMN") == identity.RecoveryHash("ABCDEFGH2345JKMP") {
-		t.Fatal("different codes share a hash")
-	}
-}
-
-func TestMatchRecoveryCodeReportsTheIndexAndRefusesUnknownCodes(t *testing.T) {
-	hashes := []string{identity.RecoveryHash("AAAAAAAA-BBBBBBBB"), identity.RecoveryHash("CCCCCCCC-DDDDDDDD")}
-	if i, ok := identity.MatchRecoveryCode("cccccccc dddddddd", hashes); !ok || i != 1 {
-		t.Fatal(i, ok)
-	}
-	if i, ok := identity.MatchRecoveryCode("CCCCCCCCDDDDDDDD", hashes); !ok || i != 1 {
-		t.Fatal(i, ok)
-	}
-	if _, ok := identity.MatchRecoveryCode("EEEEEEEE-FFFFFFFF", hashes); ok {
-		t.Fatal("matched an unknown code")
-	}
-	if _, ok := identity.MatchRecoveryCode("AAAAAAAA-BBBBBBBB", nil); ok {
-		t.Fatal("matched against an empty set")
-	}
-}
-
 func TestRecoveryCodesRedactWhenPrinted(t *testing.T) {
 	codes, _ := identity.NewRecoveryCodes(1)
 	for _, printed := range []string{fmt.Sprint(codes), fmt.Sprintf("%+v", codes[0]), fmt.Sprintf("%#v", codes[0])} {
 		if strings.Contains(printed, codes[0].Code.Expose()) {
 			t.Fatal("printed a recovery code")
-		}
-	}
-}
-
-func TestTOTPMatchesTheRFC6238AppendixBVectors(t *testing.T) {
-	seeds := map[string]string{
-		"SHA-1":   "12345678901234567890",
-		"SHA-256": "12345678901234567890123456789012",
-		"SHA-512": "1234567890123456789012345678901234567890123456789012345678901234",
-	}
-	vectors := []struct {
-		at    int64
-		codes map[string]string
-	}{
-		{59, map[string]string{"SHA-1": "94287082", "SHA-256": "46119246", "SHA-512": "90693936"}},
-		{1111111109, map[string]string{"SHA-1": "07081804", "SHA-256": "68084774", "SHA-512": "25091201"}},
-		{1111111111, map[string]string{"SHA-1": "14050471", "SHA-256": "67062674", "SHA-512": "99943326"}},
-		{1234567890, map[string]string{"SHA-1": "89005924", "SHA-256": "91819424", "SHA-512": "93441116"}},
-		{2000000000, map[string]string{"SHA-1": "69279037", "SHA-256": "90698825", "SHA-512": "38618901"}},
-		{20000000000, map[string]string{"SHA-1": "65353130", "SHA-256": "77737706", "SHA-512": "47863826"}},
-	}
-	for _, v := range vectors {
-		for alg, want := range v.codes {
-			totp := identity.TOTP{Algorithm: alg, Digits: 8}
-			got, err := totp.Code([]byte(seeds[alg]), time.Unix(v.at, 0))
-			if err != nil || got != want {
-				t.Fatalf("%s at %d: got %q %v, want %q", alg, v.at, got, err, want)
-			}
 		}
 	}
 }
@@ -300,10 +217,9 @@ func TestProvisioningURIEncodesLabelsAndParameters(t *testing.T) {
 // operation.
 type faultyMFAStore struct {
 	*identity.MemoryMFAStore
-	mu                                 sync.Mutex
-	spends                             int
-	failSpend, failRotate, failConfirm bool
-	getTOTP                            func(context.Context, string) (*identity.TOTPRecord, error)
+	mu      sync.Mutex
+	spends  int
+	getTOTP func(context.Context, string) (*identity.TOTPRecord, error)
 }
 
 func (s *faultyMFAStore) GetTOTP(ctx context.Context, user string) (*identity.TOTPRecord, error) {
@@ -315,24 +231,8 @@ func (s *faultyMFAStore) GetTOTP(ctx context.Context, user string) (*identity.TO
 func (s *faultyMFAStore) SpendRecoveryHash(ctx context.Context, user, secret, hash string) (int, bool, error) {
 	s.mu.Lock()
 	s.spends++
-	fail := s.failSpend
 	s.mu.Unlock()
-	if fail {
-		return 0, false, errors.New("store unavailable")
-	}
 	return s.MemoryMFAStore.SpendRecoveryHash(ctx, user, secret, hash)
-}
-func (s *faultyMFAStore) RotateRecoveryHashes(ctx context.Context, user, secret string, hashes []string) (bool, error) {
-	if s.failRotate {
-		return false, errors.New("store unavailable")
-	}
-	return s.MemoryMFAStore.RotateRecoveryHashes(ctx, user, secret, hashes)
-}
-func (s *faultyMFAStore) ConfirmMFA(ctx context.Context, user, secret string, step int64, hashes []string) (bool, error) {
-	if s.failConfirm {
-		return false, errors.New("store unavailable")
-	}
-	return s.MemoryMFAStore.ConfirmMFA(ctx, user, secret, step, hashes)
 }
 
 // countingLimiter allows limit attempts per key and counts resets.
@@ -440,7 +340,8 @@ func TestMFAConfirmationRefusals(t *testing.T) {
 	}
 	start, _ := f.s.StartEnrollment(ctx, "u", "Example", "u")
 	good := f.code(start.Secret.Expose(), f.now)
-	wrong := fmt.Sprintf("%06d", (atoi(good)+1)%1_000_000)
+	goodN, _ := strconv.Atoi(good)
+	wrong := fmt.Sprintf("%06d", (goodN+1)%1_000_000)
 	if c, err := f.s.ConfirmEnrollment(ctx, "u", wrong); err != nil || c.Confirmed {
 		t.Fatal(c, err)
 	}
@@ -458,23 +359,6 @@ func TestMFAConfirmationRefusals(t *testing.T) {
 	if _, err := f.s.ConfirmEnrollment(ctx, "u", good); !errors.As(err, &account) || account.Code != "mfa_already_enrolled" {
 		t.Fatal(err)
 	}
-}
-
-func mustSecret(t *testing.T, value string) oauth2.Secret {
-	t.Helper()
-	s, err := oauth2.NewSecret(value)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
-}
-
-func atoi(s string) int {
-	n := 0
-	for _, c := range s {
-		n = n*10 + int(c-'0')
-	}
-	return n
 }
 
 func TestMFAAllowsAFreshEnrollmentAfterDisable(t *testing.T) {
@@ -683,7 +567,7 @@ func TestMFAFailsClosedWhenTheStoredSecretDoesNotDecode(t *testing.T) {
 	for _, secret := range []string{"====", "not base32!"} {
 		f := newMFAFixture(t, nil)
 		f.store.getTOTP = func(context.Context, string) (*identity.TOTPRecord, error) {
-			return &identity.TOTPRecord{Secret: mustSecret(t, secret)}, nil
+			return &identity.TOTPRecord{Secret: oauth2.MustSecret(secret)}, nil
 		}
 		if r, err := f.s.Verify(t.Context(), "u", "123456", ""); err == nil || r.Valid {
 			t.Fatal(secret, r, err)

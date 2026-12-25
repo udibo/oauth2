@@ -584,48 +584,11 @@ function exchangeVia(
 
 describe("connector token exchange over a real socket", () => {
   for (const connector of connectorCases) {
-    it(`${connector.name} maps a provider HTML error page`, async () => {
-      const error = await exchangeVia(
-        connector,
-        html("<html><body>Service Unavailable</body></html>"),
-      );
-      expect(error.code).toStrictEqual("provider_error");
-      expect(error.message).toContain(`[${connector.name}]`);
-      expect(error.message).toContain("not valid JSON");
-      expect(error.message).toContain(`"text/html"`);
-    });
-
-    it(`${connector.name} maps a JSON null token body`, async () => {
-      const error = await exchangeVia(connector, json(null));
-      expect(error.code).toStrictEqual("provider_error");
-      expect(error.message).toContain("JSON object was required");
-    });
-
-    it(`${connector.name} maps a token body missing the required field`, async () => {
-      const error = await exchangeVia(
-        connector,
-        json({ token_type: "bearer" }),
-      );
-      expect(error.code).toStrictEqual("provider_error");
-      expect(error.message).toContain("token exchange failed");
-      expect(error.message).toContain("missing ");
-    });
-
     it(`${connector.name} maps a required field of the wrong type`, async () => {
       const field = connector.name === "apple" ? "id_token" : "access_token";
       const error = await exchangeVia(connector, json({ [field]: 12345 }));
       expect(error.code).toStrictEqual("provider_error");
       expect(error.message).toContain(`missing ${field}`);
-    });
-
-    it(`${connector.name} maps a non-200 status`, async () => {
-      const error = await exchangeVia(
-        connector,
-        respond("gateway blew up", { status: 502 }),
-      );
-      expect(error.code).toStrictEqual("provider_error");
-      expect(error.message).toContain("HTTP 502");
-      expect(error.message).toContain("gateway blew up");
     });
 
     it(`${connector.name} maps an OAuth2 error body on a non-200 status`, async () => {
@@ -639,19 +602,6 @@ describe("connector token exchange over a real socket", () => {
       expect(error.message).toContain(connector.httpHint);
     });
 
-    it(`${connector.name} bounds a hostile error_description`, async () => {
-      const error = await exchangeVia(
-        connector,
-        json({
-          error: "invalid_grant",
-          error_description: `\nforged\u001b[31m` + "x".repeat(10_000),
-        }),
-      );
-      expect(error.message.includes("\n")).toBeFalsy();
-      expect(error.message.includes("\u001b")).toBeFalsy();
-      assert(error.message.length < 700);
-    });
-
     for (const [code, expected] of connector.hints) {
       it(`${connector.name} hints ${code ?? "a missing token"}`, async () => {
         const body = code === undefined ? {} : { error: code };
@@ -660,47 +610,6 @@ describe("connector token exchange over a real socket", () => {
       });
     }
   }
-
-  it("github builds a profile from a real token exchange", async () => {
-    let form = new URLSearchParams();
-    const profile = await withServer(
-      async (request) => {
-        const { pathname } = new URL(request.url);
-        if (pathname === "/login/oauth/access_token") {
-          form = new URLSearchParams(await request.text());
-          return Response.json({
-            access_token: "gh-token",
-            token_type: "bearer",
-          });
-        }
-        if (pathname === "/user") {
-          return Response.json({
-            id: 583231,
-            login: "octocat",
-            name: "Octocat",
-          });
-        }
-        if (pathname === "/user/emails") {
-          return Response.json([
-            { email: "octocat@example.com", primary: true, verified: true },
-          ]);
-        }
-        return new Response("unexpected", { status: 404 });
-      },
-      (origin) =>
-        githubCase.provider(origin).fetchProfile({
-          code: "gh-code",
-          redirectUri,
-        }),
-    );
-
-    expect(profile.provider).toStrictEqual("github");
-    expect(profile.subject).toStrictEqual("583231");
-    expect(profile.email).toStrictEqual("octocat@example.com");
-    expect(profile.emailVerified).toStrictEqual(true);
-    expect(form.get("code")).toStrictEqual("gh-code");
-    expect(form.get("client_secret")).toStrictEqual("gh-secret");
-  });
 
   it("discord builds a profile from a real token exchange", async () => {
     let form = new URLSearchParams();

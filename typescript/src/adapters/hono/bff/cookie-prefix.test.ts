@@ -48,6 +48,11 @@ describe("resolveCookieName", () => {
       'cookie.domain is "example.com"',
     );
     thrown(
+      () => resolve({ path: "/auth" }, "__Host-sess"),
+      Error,
+      'cookie.path is "/auth"',
+    );
+    thrown(
       () => resolve({ secure: false }, "__Secure-sess"),
       Error,
       '"__Secure-" prefix',

@@ -6,6 +6,7 @@ module Udibo::OAuth2::Testing::Contracts
   end
   def self.code_exchange: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> exchange_services } -> cases
   def self.device_code_exchange: (client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> exchange_services } -> cases
+  def self.exchange_cases: (Hash[String, Symbol], Udibo::OAuth2::_Client, Udibo::OAuth2::_User, device: bool) { (Udibo::OAuth2::Testing::ManualClock) -> exchange_services } -> cases
   type exchange_services = [_ExchangeStore, Udibo::OAuth2::_AuthorizationCodeService, Udibo::OAuth2::_DeviceAuthorizationService]
   class Exchanges
     CODE_EXCHANGE: Hash[String,Symbol]

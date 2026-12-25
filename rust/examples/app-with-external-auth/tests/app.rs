@@ -27,7 +27,6 @@ use udibo_oauth2::models::Token;
 use udibo_oauth2::services::{TokenReader, async_trait};
 use udibo_oauth2::transport::ReqwestHttpClient;
 use udibo_oauth2_testing::bff::{TestSession, create_test_session};
-use url as _;
 
 struct Stub(HashMap<&'static str, Token<External>>);
 

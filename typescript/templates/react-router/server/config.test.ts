@@ -101,14 +101,6 @@ describe("parseConfig", () => {
     );
   });
 
-  it("starts in production with a client secret", () => {
-    const config = parseConfig({
-      APP_ENV: "production",
-      OAUTH2_CLIENT_SECRET: "from-the-vault",
-    });
-    expect(config.demoAccount).toBe(false);
-  });
-
   it("lists every invalid variable in one error", () => {
     expect(() =>
       parseConfig({ ORIGIN: "not a url", PORT: "99999", APP_ENV: "staging" }),

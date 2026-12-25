@@ -9,9 +9,9 @@ a body therefore run through ``request_from_asgi`` with the server's limit.
 from __future__ import annotations
 
 import math
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlencode, urlsplit
 
 import pytest
 
@@ -28,7 +28,14 @@ from udibo.oauth2.server import (
 )
 from udibo.oauth2.testing import MemoryDeviceAuthorizationService
 
-from ._server_fixtures import basic_auth_header, body_of, create_test_services, header
+from ._server_fixtures import (
+    ENDPOINTS,
+    Endpoint,
+    basic_auth_header,
+    body_of,
+    create_test_services,
+    header,
+)
 
 DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code"
 DEFAULT_LIMIT = 64 * 1024
@@ -82,47 +89,10 @@ async def create_server(max_body_bytes: Any = None) -> Setup:
     return Setup(server, calls)
 
 
-Handle = Callable[[AuthorizationServer[Client, User], Request], Awaitable[Response]]
-
-
-@dataclass(frozen=True)
-class Endpoint:
-    name: str
-    path: str
-    fields: str
-    handle: Handle
-
-
-ENDPOINTS = [
-    Endpoint(
-        "token",
-        "/token",
-        "grant_type=client_credentials",
-        lambda server, request: server.handle_token_request(request),
-    ),
-    Endpoint(
-        "revocation",
-        "/revoke",
-        "token=unknown-token",
-        lambda server, request: server.handle_revocation_request(request),
-    ),
-    Endpoint(
-        "introspection",
-        "/introspect",
-        "token=unknown-token",
-        lambda server, request: server.handle_introspection_request(request),
-    ),
-    Endpoint(
-        "device authorization",
-        "/device_authorization",
-        "",
-        lambda server, request: server.handle_device_authorization_request(request),
-    ),
-]
 END_SESSION = Endpoint(
     "end-session",
-    "/end_session",
-    "client_id=client-1",
+    "http://localhost/end_session",
+    {"client_id": "client-1"},
     lambda server, request: server.handle_end_session_request(request),
 )
 ENDPOINT_PARAMS = [
@@ -144,9 +114,7 @@ def form_headers(**extra: str) -> tuple[tuple[str, str], ...]:
 
 
 def post(endpoint: Endpoint, body: bytes) -> Request:
-    return Request(
-        method="POST", url=f"http://localhost{endpoint.path}", headers=form_headers(), body=body
-    )
+    return Request(method="POST", url=endpoint.url, headers=form_headers(), body=body)
 
 
 def assert_too_large(response: Response) -> None:
@@ -172,8 +140,8 @@ def http_scope(endpoint: Endpoint, headers: tuple[tuple[str, str], ...]) -> dict
         "type": "http",
         "method": "POST",
         "scheme": "http",
-        "path": endpoint.path,
-        "raw_path": endpoint.path.encode(),
+        "path": urlsplit(endpoint.url).path,
+        "raw_path": urlsplit(endpoint.url).path.encode(),
         "query_string": b"",
         "headers": [(name.encode(), value.encode()) for name, value in headers],
     }
@@ -186,7 +154,7 @@ class TestRequestBodyLimit:
     ) -> None:
         setup = await create_server()
         response = await endpoint.handle(
-            setup.server, post(endpoint, padded_form(endpoint.fields, DEFAULT_LIMIT))
+            setup.server, post(endpoint, padded_form(urlencode(endpoint.body), DEFAULT_LIMIT))
         )
         assert response.status < 400, response.body
         assert setup.calls["resolve"] == 1
@@ -196,14 +164,14 @@ class TestRequestBodyLimit:
     ) -> None:
         setup = await create_server()
         response = await endpoint.handle(
-            setup.server, post(endpoint, padded_form(endpoint.fields, DEFAULT_LIMIT + 1))
+            setup.server, post(endpoint, padded_form(urlencode(endpoint.body), DEFAULT_LIMIT + 1))
         )
         assert_too_large(response)
         assert setup.calls["resolve"] == 0
         assert setup.calls["end_session"] == 0
 
     async def test_stops_reading_a_streamed_body_at_the_limit(self, endpoint: Endpoint) -> None:
-        upload = Upload(padded_form(endpoint.fields, 4 * 1024 * 1024))
+        upload = Upload(padded_form(urlencode(endpoint.body), 4 * 1024 * 1024))
         with pytest.raises(RequestBodyTooLargeError):
             await request_from_asgi(
                 http_scope(endpoint, form_headers(**{"content-length": "64"})),
@@ -215,11 +183,11 @@ class TestRequestBodyLimit:
     async def test_applies_a_configured_max_body_bytes(self, endpoint: Endpoint) -> None:
         setup = await create_server(512)
         at_limit = await endpoint.handle(
-            setup.server, post(endpoint, padded_form(endpoint.fields, 512))
+            setup.server, post(endpoint, padded_form(urlencode(endpoint.body), 512))
         )
         assert at_limit.status < 400, at_limit.body
         over_limit = await endpoint.handle(
-            setup.server, post(endpoint, padded_form(endpoint.fields, 513))
+            setup.server, post(endpoint, padded_form(urlencode(endpoint.body), 513))
         )
         assert_too_large(over_limit)
 

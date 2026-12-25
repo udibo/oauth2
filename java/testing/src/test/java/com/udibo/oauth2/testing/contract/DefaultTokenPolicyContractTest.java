@@ -7,9 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.udibo.oauth2.Client;
 import com.udibo.oauth2.DefaultTokenPolicy;
-import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.ScopeDecision;
-import com.udibo.oauth2.TokenPolicy;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.testing.ManualClock;
 import java.time.Clock;
@@ -27,7 +25,7 @@ class DefaultTokenPolicyContractTest
   private final ManualClock clock = ManualClock.at(Instant.parse("2026-01-01T00:00:00Z"));
 
   @Override
-  public TokenPolicy<App, Person> newPolicy() {
+  public DefaultTokenPolicy<App, Person> newPolicy() {
     return DefaultTokenPolicy.<App, Person>builder()
         .clock(clock)
         .refreshTokenMaxLifetime(Duration.ofDays(30))
@@ -61,7 +59,7 @@ class DefaultTokenPolicyContractTest
     assertInstanceOf(ScopeDecision.Accept.class, policy.acceptedScope(client(), user(), null));
     assertEquals(
         now.plus(Duration.ofDays(30)),
-        newPolicyUnchecked().refreshTokenFamilyExpiresAt(client(), null, now, null));
+        newPolicy().refreshTokenFamilyExpiresAt(client(), null, now, null));
     DefaultTokenPolicy<App, Person> custom =
         DefaultTokenPolicy.<App, Person>builder()
             .clock(clock)
@@ -73,7 +71,6 @@ class DefaultTokenPolicyContractTest
         now.plus(Duration.ofMinutes(5)), custom.accessTokenExpiresAt(client(), null, null));
     assertEquals(
         now.plus(Duration.ofDays(1)), custom.refreshTokenExpiresAt(client(), user(), null));
-    assertInstanceOf(DefaultTokenPolicy.class, DefaultTokenPolicy.create());
   }
 
   @Test
@@ -91,16 +88,5 @@ class DefaultTokenPolicyContractTest
     assertThrows(
         IllegalArgumentException.class,
         () -> DefaultTokenPolicy.builder().refreshTokenLifetime(Duration.ofSeconds(-1)));
-  }
-
-  @Test
-  void scopeDecisionsHoldTheirScope() {
-    Scope scope = Scope.parse("a b");
-    assertEquals(scope, ((ScopeDecision.Grant) ScopeDecision.grant(scope)).scope());
-    assertInstanceOf(ScopeDecision.Reject.class, ScopeDecision.reject());
-  }
-
-  private DefaultTokenPolicy<App, Person> newPolicyUnchecked() {
-    return (DefaultTokenPolicy<App, Person>) newPolicy();
   }
 }

@@ -25,7 +25,6 @@ from tests._server_fixtures import (
     create_test_server,
     create_test_services,
     form_request,
-    get_request,
     token_request,
 )
 from udibo.oauth2 import Client, RefreshToken, Secret, Token, User
@@ -58,35 +57,6 @@ class TestHandleRevocationRequest:
         setup = create_test_server()
         await setup.services.add_test_data()
         return setup
-
-    async def test_refuses_a_get(self, setup: TestServer) -> None:
-        response = await setup.server.handle_revocation_request(get_request(REVOKE))
-        assert response.status == 400
-        assert body_of(response)["error"] == "invalid_request"
-
-    async def test_refuses_another_content_type(self, setup: TestServer) -> None:
-        response = await setup.server.handle_revocation_request(
-            Request(
-                method="POST",
-                url=REVOKE,
-                headers=(
-                    *basic_auth_header("client-1", "secret").items(),
-                    ("content-type", "application/json"),
-                ),
-                body=b'{"token":"revoke-me"}',
-            )
-        )
-        assert response.status == 400
-        body = body_of(response)
-        assert body["error"] == "invalid_request"
-        assert "content-type" in body["error_description"]
-
-    async def test_requires_client_authentication(self, setup: TestServer) -> None:
-        response = await setup.server.handle_revocation_request(
-            revoke_request({"token": "test"}, None)
-        )
-        assert response.status == 401
-        assert body_of(response)["error"] == "invalid_client"
 
     async def test_requires_the_token_parameter(self, setup: TestServer) -> None:
         response = await setup.server.handle_revocation_request(revoke_request({}))

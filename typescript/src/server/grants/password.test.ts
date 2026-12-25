@@ -30,7 +30,6 @@ const tokenGenerator = opaqueTokenGenerator<{
 const testUser: TestUser = { id: "user-1", username: "kyle" };
 const testClient: TestClient = {
   id: "client-1",
-  confidential: true,
   grants: ["password"],
 };
 

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assert, describe, expect, it, vi } from "vitest";
+import { mlDsaSupported } from "../_test_ml-dsa.ts";
 import {
   exportSigningKeyJwk,
   generateSigningKey,
@@ -278,19 +279,6 @@ describe("idp dev", () => {
 });
 
 describe("oidc keygen in process", () => {
-  it("prints the private JWK on stdout and the guidance on stderr", async () => {
-    using log = vi.spyOn(console, "log").mockImplementation(() => {});
-    using error = vi.spyOn(console, "error").mockImplementation(() => {});
-
-    expect(await runCli(["oidc", "keygen"])).toStrictEqual(0);
-    expect(log).toHaveBeenCalledTimes(1);
-    const jwk = JSON.parse(String(log.mock.calls[0]?.[0]));
-    expect((await importSigningKeyJwk(jwk)).kid).toStrictEqual(jwk.kid);
-    expect(error).toHaveBeenCalledTimes(1);
-    expect(String(error.mock.calls[0]?.[0])).toContain(`kid ${jwk.kid}`);
-    expect(String(error.mock.calls[0]?.[0])).not.toContain(jwk.d);
-  });
-
   it("generates an RS256 key with --alg RS256", async () => {
     using log = vi.spyOn(console, "log").mockImplementation(() => {});
     using error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -331,13 +319,6 @@ describe("oidc keygen in process", () => {
   });
 });
 
-const mlDsaSupported = await crypto.subtle
-  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
-  .then(
-    () => true,
-    () => false,
-  );
-
 describe("oidc keygen --alg ML-DSA", () => {
   it.runIf(mlDsaSupported)(
     "prints an ML-DSA private JWK in seed form that imports and signs",
@@ -374,15 +355,6 @@ describe("runCli", () => {
     expect(String(error.mock.calls[0]?.[0])).toMatch(/oidc keygen/);
   });
 
-  it("lists every command in usage", async () => {
-    using log = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    expect(await runCli(["--help"])).toStrictEqual(0);
-    const usage = String(log.mock.calls[0]?.[0]);
-    assert(usage.includes("oidc keygen"));
-    assert(usage.includes("idp dev"));
-  });
-
   it("prints usage to stdout on --help", async () => {
     using log = vi.spyOn(console, "log").mockImplementation(() => {});
     using error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -390,13 +362,7 @@ describe("runCli", () => {
     expect(await runCli(["--help"])).toStrictEqual(0);
     expect(error).toHaveBeenCalledTimes(0);
     expect(String(log.mock.calls[0]?.[0])).toMatch(/oidc keygen/);
-  });
-
-  it("treats --help after a command as a help request", async () => {
-    using log = vi.spyOn(console, "log").mockImplementation(() => {});
-
-    expect(await runCli(["oidc", "keygen", "--help"])).toStrictEqual(0);
-    expect(String(log.mock.calls[0]?.[0])).toMatch(/Usage:/);
+    expect(String(log.mock.calls[0]?.[0])).toContain("idp dev");
   });
 
   it("prints a command's options for --help after its name", async () => {

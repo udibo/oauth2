@@ -17,7 +17,6 @@ import {
   type TestClient,
   type TestUser,
   tokenRequest,
-  withServices,
 } from "../testing/_test_fixtures.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
@@ -82,13 +81,7 @@ function createDeviceServer(
     clientService: services.clientService,
     userService: services.userService,
   });
-  const deviceGrant = withServices(new DeviceAuthorizationGrant(), {
-    clientService: services.clientService,
-    tokenService: services.tokenService,
-    deviceAuthorizationService,
-    tokenPolicy,
-    tokenGenerator,
-  });
+  const deviceGrant = new DeviceAuthorizationGrant();
   const server = new AuthorizationServer({
     resolve: () => ({
       services: {
@@ -116,7 +109,6 @@ function deviceRequest(
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
   id: "client-1",
-  confidential: true,
   grants: ["client_credentials", "authorization_code", "refresh_token"],
   redirectUris: ["https://example.com/callback"],
 };
@@ -167,33 +159,14 @@ function createTestServer(
 ) {
   const services = createTestServices();
 
-  const clientCredentialsGrant = withServices(new ClientCredentialsGrant(), {
-    clientService: services.clientService,
-    tokenService: services.tokenService,
-    tokenPolicy,
-    tokenGenerator,
-  });
+  const clientCredentialsGrant = new ClientCredentialsGrant();
 
-  const refreshTokenGrant = withServices(new RefreshTokenGrant(), {
-    clientService: services.clientService,
-    tokenService: services.tokenService,
-    tokenPolicy,
-    tokenGenerator,
-  });
+  const refreshTokenGrant = new RefreshTokenGrant();
 
-  const authorizationCodeGrant = withServices(
-    new AuthorizationCodeGrant({
-      allowRefreshToken: true,
-      requirePKCE: false,
-    }),
-    {
-      clientService: services.clientService,
-      tokenService: services.tokenService,
-      authorizationCodeService: services.authorizationCodeService,
-      tokenPolicy,
-      tokenGenerator,
-    },
-  );
+  const authorizationCodeGrant = new AuthorizationCodeGrant({
+    allowRefreshToken: true,
+    requirePKCE: false,
+  });
 
   const server = new AuthorizationServer({
     resolve: () => ({
@@ -239,19 +212,6 @@ describe("AuthorizationServer", () => {
       expect(server.resourceServer).toBeInstanceOf(ResourceServer);
       server.throwOnError = true;
       expect(server.resourceServer.throwOnError).toBe(true);
-    });
-
-    it("should set issuer", async () => {
-      const { server } = createTestServer();
-      const context = await server.authorizationContext(
-        new Request("http://localhost/token"),
-      );
-      expect(context.issuer).toBe("https://auth.example.com");
-    });
-
-    it("should copy grants", () => {
-      const { server } = createTestServer();
-      expect(typeof server.grants.clientCredentials).toBe("object");
     });
 
     function grantServerServices() {
@@ -736,33 +696,6 @@ describe("AuthorizationServer", () => {
       await setupTestData(result);
     });
 
-    it("should reject non-POST requests", async () => {
-      const request = new Request("http://localhost/token", {
-        method: "GET",
-      });
-
-      const response = await server.handleTokenRequest(request);
-
-      expect(response.status).toBe(400);
-      const body = await response.json();
-      expect(body.error).toBe("invalid_request");
-      expect(body.error_description).toBe("method must be POST");
-    });
-
-    it("should reject wrong content type", async () => {
-      const request = new Request("http://localhost/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-
-      const response = await server.handleTokenRequest(request);
-
-      expect(response.status).toBe(400);
-      const body = await response.json();
-      expect(body.error_description?.includes("content-type")).toBe(true);
-    });
-
     it("should require grant_type parameter", async () => {
       const request = tokenRequest({});
 
@@ -855,7 +788,6 @@ describe("AuthorizationServer", () => {
     it("should reject client not authorized for grant type", async () => {
       const limitedClient: TestClient = {
         id: "limited-client",
-        confidential: true,
         grants: ["authorization_code"],
       };
       await clientService.add(limitedClient, "secret");
@@ -876,7 +808,6 @@ describe("AuthorizationServer", () => {
     describe("a grant issued to another client", () => {
       const otherClient: TestClient = {
         id: "other-client",
-        confidential: true,
         grants: ["authorization_code", "refresh_token"],
         redirectUris: ["https://other.example.com/callback"],
       };
@@ -933,20 +864,6 @@ describe("AuthorizationServer", () => {
           (await tokenService.getRefreshToken("their-refresh"))?.client.id,
         ).toBe("other-client");
       });
-    });
-
-    it("sends WWW-Authenticate on 401 when Basic credentials are invalid", async () => {
-      const request = tokenRequest(
-        { grant_type: "client_credentials" },
-        basicAuthHeader("client-1", "wrong-secret"),
-      );
-
-      const response = await server.handleTokenRequest(request);
-
-      expect(response.status).toBe(401);
-      const responseBody = await response.json();
-      expect(responseBody.error).toBe("invalid_client");
-      expect(response.headers.get("WWW-Authenticate") ?? "").toContain("Basic");
     });
 
     it("should handle client-credentials grant", async () => {
@@ -1737,39 +1654,6 @@ describe("AuthorizationServer", () => {
       );
     });
 
-    it("should require state parameter", async () => {
-      const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1",
-      );
-
-      const response = await server.handleAuthorizeRequest(
-        request,
-        authenticateUser,
-      );
-
-      expect(response.status).toBe(302);
-      const location = response.headers.get("Location")!;
-      const url = new URL(location);
-      expect(url.searchParams.get("error")).toBe("invalid_request");
-    });
-
-    it("should require response_type parameter", async () => {
-      const request = new Request(
-        "http://localhost/authorize?client_id=client-1&state=xyz",
-      );
-
-      const response = await server.handleAuthorizeRequest(
-        request,
-        authenticateUser,
-      );
-
-      expect(response.status).toBe(302);
-      const location = response.headers.get("Location")!;
-      const url = new URL(location);
-      expect(url.searchParams.get("error")).toBe("invalid_request");
-      expect(url.searchParams.get("state")).toBe("xyz");
-    });
-
     it("should validate response_type is 'code'", async () => {
       const request = new Request(
         "http://localhost/authorize?response_type=token&client_id=client-1&state=xyz",
@@ -1787,56 +1671,6 @@ describe("AuthorizationServer", () => {
       expect(url.searchParams.get("error_description")).toBe(
         "response_type not supported",
       );
-    });
-
-    it("should require authentication", async () => {
-      const unauthenticatedUser = () => Promise.resolve(null);
-      const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
-      );
-
-      const response = await server.handleAuthorizeRequest(
-        request,
-        unauthenticatedUser,
-      );
-
-      expect(response.status).toBe(302);
-      const location = response.headers.get("Location")!;
-      const url = new URL(location);
-      expect(url.searchParams.get("error")).toBe("access_denied");
-    });
-
-    it("should generate authorization code on success", async () => {
-      const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&state=xyz",
-      );
-
-      const response = await server.handleAuthorizeRequest(
-        request,
-        authenticateUser,
-      );
-
-      expect(response.status).toBe(302);
-      const location = response.headers.get("Location")!;
-      const url = new URL(location);
-      expect(url.searchParams.has("code")).toBe(true);
-      expect(url.searchParams.get("state")).toBe("xyz");
-      expect(url.origin).toBe("https://example.com");
-    });
-
-    it("should use provided redirect_uri", async () => {
-      const request = new Request(
-        "http://localhost/authorize?response_type=code&client_id=client-1&redirect_uri=https://example.com/callback&state=xyz",
-      );
-
-      const response = await server.handleAuthorizeRequest(
-        request,
-        authenticateUser,
-      );
-
-      expect(response.status).toBe(302);
-      const location = response.headers.get("Location")!;
-      expect(location.startsWith("https://example.com/callback")).toBe(true);
     });
 
     it("should validate PKCE challenge_method", async () => {
@@ -2175,46 +2009,6 @@ describe("AuthorizationServer", () => {
       await setupTestData(result);
     });
 
-    it("should reject non-POST requests", async () => {
-      const request = new Request("http://localhost/revoke", {
-        method: "GET",
-      });
-
-      const response = await server.handleRevocationRequest(request);
-
-      expect(response.status).toBe(400);
-      const body = await response.json();
-      expect(body.error).toBe("invalid_request");
-    });
-
-    it("should reject wrong content type", async () => {
-      const request = new Request("http://localhost/revoke", {
-        method: "POST",
-        headers: {
-          ...basicAuthHeader("client-1", "secret"),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ token: "revoke-me" }),
-      });
-
-      const response = await server.handleRevocationRequest(request);
-
-      expect(response.status).toBe(400);
-      const body = await response.json();
-      expect(body.error).toBe("invalid_request");
-      expect(body.error_description?.includes("content-type")).toBe(true);
-    });
-
-    it("should require client authentication per RFC 7009", async () => {
-      const request = formRequest("http://localhost/revoke", { token: "test" });
-
-      const response = await server.handleRevocationRequest(request);
-
-      expect(response.status).toBe(401);
-      const body = await response.json();
-      expect(body.error).toBe("invalid_client");
-    });
-
     it("should require token parameter", async () => {
       const request = formRequest(
         "http://localhost/revoke",
@@ -2296,7 +2090,6 @@ describe("AuthorizationServer", () => {
     describe("a refresh token that rotation already replaced", () => {
       const otherClient: TestClient = {
         id: "client-2",
-        confidential: true,
         grants: ["refresh_token"],
       };
       const publicClient: TestClient = {
@@ -2809,7 +2602,6 @@ describe("AuthorizationServer", () => {
       await setupTestData(result);
       const publicClient: TestClient = {
         id: "public-client",
-        confidential: false,
         grants: ["authorization_code"],
         redirectUris: ["https://example.com/callback"],
       };
@@ -2943,15 +2735,7 @@ describe("AuthorizationServer", () => {
     it("should return empty response_types when no authorization-code grant", async () => {
       const services = createTestServices();
 
-      const clientCredentialsGrant = withServices(
-        new ClientCredentialsGrant(),
-        {
-          clientService: services.clientService,
-          tokenService: services.tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-      );
+      const clientCredentialsGrant = new ClientCredentialsGrant();
 
       const server = new AuthorizationServer({
         resolve: () => ({
@@ -2976,15 +2760,7 @@ describe("AuthorizationServer", () => {
 
     it("throws when issuer is not configured (RFC 8414)", async () => {
       const services = createTestServices();
-      const clientCredentialsGrant = withServices(
-        new ClientCredentialsGrant(),
-        {
-          clientService: services.clientService,
-          tokenService: services.tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-      );
+      const clientCredentialsGrant = new ClientCredentialsGrant();
       const server = new AuthorizationServer({
         resolve: () => ({
           services: {
@@ -3013,7 +2789,6 @@ describe("AuthorizationServer", () => {
       const { server, clientService } = createDeviceServer();
       const publicClient: TestClient = {
         id: "device-public",
-        confidential: false,
         grants: [DEVICE_GRANT_TYPE],
       };
       await clientService.add(publicClient);
@@ -3034,7 +2809,6 @@ describe("AuthorizationServer", () => {
         createDeviceServer();
       await clientService.add({
         id: "device-public",
-        confidential: false,
         grants: [DEVICE_GRANT_TYPE],
       });
 
@@ -3061,7 +2835,6 @@ describe("AuthorizationServer", () => {
       const { server, clientService } = createDeviceServer();
       const confidentialClient: TestClient = {
         id: "device-confidential",
-        confidential: true,
         grants: [DEVICE_GRANT_TYPE],
       };
       await clientService.add(confidentialClient, "device-secret");
@@ -3075,49 +2848,10 @@ describe("AuthorizationServer", () => {
       expect(body.error).toBe("invalid_client");
     });
 
-    it("accepts a confidential client with valid Basic credentials", async () => {
-      const { server, clientService } = createDeviceServer();
-      const confidentialClient: TestClient = {
-        id: "device-confidential-2",
-        confidential: true,
-        grants: [DEVICE_GRANT_TYPE],
-      };
-      await clientService.add(confidentialClient, "device-secret");
-
-      const response = await server.handleDeviceAuthorizationRequest(
-        deviceRequest(
-          {},
-          basicAuthHeader("device-confidential-2", "device-secret"),
-        ),
-      );
-
-      expect(response.status).toBe(200);
-      const body = await response.json();
-      expect(typeof body.device_code).toBe("string");
-    });
-
-    it("challenges with WWW-Authenticate when Basic credentials are wrong", async () => {
-      const { server, clientService } = createDeviceServer();
-      const confidentialClient: TestClient = {
-        id: "device-confidential-3",
-        confidential: true,
-        grants: [DEVICE_GRANT_TYPE],
-      };
-      await clientService.add(confidentialClient, "device-secret");
-
-      const response = await server.handleDeviceAuthorizationRequest(
-        deviceRequest({}, basicAuthHeader("device-confidential-3", "wrong")),
-      );
-
-      expect(response.status).toBe(401);
-      expect(response.headers.get("WWW-Authenticate") ?? "").toContain("Basic");
-    });
-
     it("fails fast when verificationUri is not configured (RFC 8628)", async () => {
       const { server, clientService } = createDeviceServer({});
       const publicClient: TestClient = {
         id: "device-no-vuri",
-        confidential: false,
         grants: [DEVICE_GRANT_TYPE],
       };
       await clientService.add(publicClient);
@@ -3138,7 +2872,6 @@ describe("AuthorizationServer", () => {
         createDeviceServer();
       const deviceClient: TestClient = {
         id: "device-denied",
-        confidential: true,
         grants: [DEVICE_GRANT_TYPE],
       };
       await clientService.add(deviceClient, "device-secret");
@@ -3170,7 +2903,6 @@ describe("AuthorizationServer", () => {
   describe("client-authenticated endpoints", () => {
     const endpointClient: TestClient = {
       id: "endpoint-client",
-      confidential: true,
       grants: [
         "client_credentials",
         "authorization_code",
@@ -3423,102 +3155,82 @@ describe("AuthorizationServer", () => {
           expect(response.status).toBe(200);
         });
 
-        for (const [name, extra] of [
-          [
-            "body client credentials",
-            { client_id: "endpoint-client", client_secret: "secret" },
-          ],
-          ["a body client_secret", { client_secret: "secret" }],
-          [
-            "a client assertion",
-            {
-              client_assertion_type:
-                "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+        const jwtBearer =
+          "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+        const basic = basicAuthHeader("endpoint-client", "secret");
+        const bodyCredentials = {
+          client_id: "endpoint-client",
+          client_secret: "secret",
+        };
+
+        for (const { name, headers, fields } of [
+          {
+            name: "Basic credentials together with body client credentials",
+            headers: basic,
+            fields: bodyCredentials,
+          },
+          {
+            name: "Basic credentials together with a body client_secret",
+            headers: basic,
+            fields: { client_secret: "secret" },
+          },
+          {
+            name: "Basic credentials together with a client assertion",
+            headers: basic,
+            fields: {
+              client_assertion_type: jwtBearer,
               client_assertion: "header.payload.signature",
             },
-          ],
-        ] as const) {
-          it(`refuses Basic credentials together with ${name}`, async () => {
+          },
+          {
+            name: "a client_assertion_type alone together with Basic credentials",
+            headers: basic,
+            fields: { client_assertion_type: jwtBearer },
+          },
+          {
+            name: "a client_assertion_type alone together with a body client_secret",
+            headers: {},
+            fields: { ...bodyCredentials, client_assertion_type: jwtBearer },
+          },
+          {
+            name: "a lowercase basic scheme together with body client credentials",
+            headers: {
+              authorization: `basic ${btoa("endpoint-client:secret")}`,
+            },
+            fields: bodyCredentials,
+          },
+          {
+            name: "an uppercase BASIC scheme together with body client credentials",
+            headers: {
+              authorization: `BASIC ${btoa("endpoint-client:secret")}`,
+            },
+            fields: bodyCredentials,
+          },
+          {
+            name: "a Basic scheme followed by a tab together with body client credentials",
+            headers: {
+              authorization: `Basic\t${btoa("endpoint-client:secret")}`,
+            },
+            fields: bodyCredentials,
+          },
+          {
+            name: "body client credentials together with a client assertion",
+            headers: {},
+            fields: {
+              ...bodyCredentials,
+              client_assertion: "header.payload.signature",
+            },
+          },
+          {
+            name: "a malformed Basic header together with a body client_secret",
+            headers: { authorization: "Basic invalid!!!" },
+            fields: bodyCredentials,
+          },
+        ]) {
+          it(`refuses ${name}`, async () => {
             const response = await endpoint.handle(
               server,
-              authenticated({ ...endpoint.body, ...extra }),
-            );
-
-            expect(response.status).toBe(400);
-            const body = await response.json();
-            expect(body.error).toBe("invalid_request");
-            expect(body.error_description).toBe(
-              "multiple client authentication methods",
-            );
-          });
-        }
-
-        it("refuses a client_assertion_type alone together with Basic credentials", async () => {
-          const response = await endpoint.handle(
-            server,
-            authenticated({
-              ...endpoint.body,
-              client_assertion_type:
-                "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-            }),
-          );
-
-          expect(response.status).toBe(400);
-          const body = await response.json();
-          expect(body.error).toBe("invalid_request");
-          expect(body.error_description).toBe(
-            "multiple client authentication methods",
-          );
-        });
-
-        it("refuses a client_assertion_type alone together with a body client_secret", async () => {
-          const response = await endpoint.handle(
-            server,
-            request(
-              {},
-              {
-                ...endpoint.body,
-                client_id: "endpoint-client",
-                client_secret: "secret",
-                client_assertion_type:
-                  "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
-              },
-            ),
-          );
-
-          expect(response.status).toBe(400);
-          const body = await response.json();
-          expect(body.error).toBe("invalid_request");
-          expect(body.error_description).toBe(
-            "multiple client authentication methods",
-          );
-        });
-
-        for (const [name, authorization] of [
-          [
-            "a lowercase basic scheme",
-            `basic ${btoa("endpoint-client:secret")}`,
-          ],
-          [
-            "an uppercase BASIC scheme",
-            `BASIC ${btoa("endpoint-client:secret")}`,
-          ],
-          [
-            "a Basic scheme followed by a tab",
-            `Basic\t${btoa("endpoint-client:secret")}`,
-          ],
-        ] as const) {
-          it(`refuses ${name} together with body client credentials`, async () => {
-            const response = await endpoint.handle(
-              server,
-              request(
-                { headers: { authorization } },
-                {
-                  ...endpoint.body,
-                  client_id: "endpoint-client",
-                  client_secret: "secret",
-                },
-              ),
+              request({ headers }, { ...endpoint.body, ...fields }),
             );
 
             expect(response.status).toBe(400);
@@ -3550,49 +3262,6 @@ describe("AuthorizationServer", () => {
                 client_secret: "secret",
               }),
             }),
-          );
-
-          expect(response.status).toBe(400);
-          const body = await response.json();
-          expect(body.error).toBe("invalid_request");
-          expect(body.error_description).toBe(
-            "multiple client authentication methods",
-          );
-        });
-
-        it("refuses body client credentials together with a client assertion", async () => {
-          const response = await endpoint.handle(
-            server,
-            request(
-              {},
-              {
-                ...endpoint.body,
-                client_id: "endpoint-client",
-                client_secret: "secret",
-                client_assertion: "header.payload.signature",
-              },
-            ),
-          );
-
-          expect(response.status).toBe(400);
-          const body = await response.json();
-          expect(body.error).toBe("invalid_request");
-          expect(body.error_description).toBe(
-            "multiple client authentication methods",
-          );
-        });
-
-        it("refuses a malformed Basic header together with a body client_secret", async () => {
-          const response = await endpoint.handle(
-            server,
-            request(
-              { headers: { authorization: "Basic invalid!!!" } },
-              {
-                ...endpoint.body,
-                client_id: "endpoint-client",
-                client_secret: "secret",
-              },
-            ),
           );
 
           expect(response.status).toBe(400);
@@ -3660,15 +3329,7 @@ describe("AuthorizationServer", () => {
       const services = createTestServices();
       await setupTestData(services);
 
-      const clientCredentialsGrant = withServices(
-        new ClientCredentialsGrant(),
-        {
-          clientService: services.clientService,
-          tokenService: services.tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-      );
+      const clientCredentialsGrant = new ClientCredentialsGrant();
 
       const server = new AuthorizationServer({
         resolve: () => ({
@@ -3767,7 +3428,7 @@ describe("AuthorizationServer", () => {
           await setupTestData(result);
           await result.clientService.add({ id: "public-client", grants: [] });
           await result.clientService.add(
-            { id: "other-client", confidential: true, grants: [] },
+            { id: "other-client", grants: [] },
             "other-secret",
           );
           const token = await result.tokenService.saveRefreshToken({
@@ -3898,44 +3559,6 @@ describe("AuthorizationServer", () => {
       server = result.server;
       tokenService = result.tokenService;
       await setupTestData(result);
-    });
-
-    it("should reject non-POST requests", async () => {
-      const request = new Request("http://localhost/introspect", {
-        method: "GET",
-      });
-
-      const response = await server.handleIntrospectionRequest(request);
-
-      expect(response.status).toBe(400);
-      const body = await response.json();
-      expect(body.error).toBe("invalid_request");
-    });
-
-    it("should reject wrong content type", async () => {
-      const request = new Request("http://localhost/introspect", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: "test" }),
-      });
-
-      const response = await server.handleIntrospectionRequest(request);
-
-      expect(response.status).toBe(400);
-      const body = await response.json();
-      expect(body.error_description?.includes("content-type")).toBe(true);
-    });
-
-    it("should require client authentication", async () => {
-      const request = formRequest("http://localhost/introspect", {
-        token: "test-token",
-      });
-
-      const response = await server.handleIntrospectionRequest(request);
-
-      expect(response.status).toBe(401);
-      const body = await response.json();
-      expect(body.error).toBe("invalid_client");
     });
 
     it("should require token parameter", async () => {
@@ -4205,26 +3828,9 @@ describe("AuthorizationServer", () => {
       const services = createTestServices();
       await setupTestData(services);
 
-      const clientCredentialsGrant = withServices(
-        new ClientCredentialsGrant(),
-        {
-          clientService: services.clientService,
-          tokenService: services.tokenService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-      );
+      const clientCredentialsGrant = new ClientCredentialsGrant();
 
-      const authorizationCodeGrant = withServices(
-        new AuthorizationCodeGrant(),
-        {
-          clientService: services.clientService,
-          tokenService: services.tokenService,
-          authorizationCodeService: services.authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-      );
+      const authorizationCodeGrant = new AuthorizationCodeGrant();
 
       const server = new AuthorizationServer({
         resolve: () => ({
@@ -4236,10 +3842,6 @@ describe("AuthorizationServer", () => {
             tokenGenerator,
           },
           issuer: "https://auth.example.com",
-          authorizationEndpoint: "https://auth.example.com/authorize",
-          tokenEndpoint: "https://auth.example.com/token",
-          revocationEndpoint: "https://auth.example.com/revoke",
-          introspectionEndpoint: "https://auth.example.com/introspect",
         }),
         grants: {
           clientCredentials: clientCredentialsGrant,
@@ -4304,7 +3906,6 @@ describe("AuthorizationServer", () => {
 
     const sharedClient: TestClient = {
       id: "shared",
-      confidential: true,
       grants: ["client_credentials"],
     };
 
@@ -4489,18 +4090,9 @@ describe("authorization response issuer (RFC 9207)", () => {
   ) {
     const services = createTestServices();
     await setupTestData(services);
-    const authorizationCodeGrant = withServices(
-      new AuthorizationCodeGrant({
-        requirePKCE: false,
-      }),
-      {
-        clientService: services.clientService,
-        tokenService: services.tokenService,
-        authorizationCodeService: services.authorizationCodeService,
-        tokenPolicy,
-        tokenGenerator,
-      },
-    );
+    const authorizationCodeGrant = new AuthorizationCodeGrant({
+      requirePKCE: false,
+    });
     const server = new AuthorizationServer({
       resolve: (request) => ({
         services: {

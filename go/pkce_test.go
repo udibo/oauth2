@@ -169,14 +169,7 @@ func TestPKCEIsRequiredUnlessTheGrantMakesItOptional(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			store, sub, now := memoryFixture(t)
-			server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", IsPublicSuffix: oauth2.IsPublicSuffix,
-				Services: oauth2.ServerServices{Clock: now, Clients: &browserClients{}, Tokens: store, AuthorizationCodes: store},
-				AuthorizationCode: &oauth2.AuthorizationCodeGrant{PKCEOptional: tc.optional, Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
-					return oauth2.AuthorizationApproval{User: sub.User}, nil
-				}}})
-			if err != nil {
-				t.Fatal(err)
-			}
+			server := pkceServer(t, store, sub.User, now, tc.optional)
 			q := url.Values{"state": {"test-state"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}}
 			for k, values := range tc.authorize {
 				q[k] = values
@@ -213,14 +206,7 @@ func TestPKCEIsRequiredUnlessTheGrantMakesItOptional(t *testing.T) {
 func TestAuthorizationRequestsIgnoreParametersTheServerDoesNotUse(t *testing.T) {
 	const callback = "https://preview-one.example.org/cb"
 	store, sub, now := memoryFixture(t)
-	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", IsPublicSuffix: oauth2.IsPublicSuffix,
-		Services: oauth2.ServerServices{Clock: now, Clients: &browserClients{}, Tokens: store, AuthorizationCodes: store},
-		AuthorizationCode: &oauth2.AuthorizationCodeGrant{Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
-			return oauth2.AuthorizationApproval{User: sub.User}, nil
-		}}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	server := pkceServer(t, store, sub.User, now, false)
 	for _, name := range []string{"claims", "id_token_hint", "dpop_jkt", "authorization_details"} {
 		q := url.Values{"state": {"s"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}, "code_challenge": {oauth2.S256Challenge(oauth2.NewVerifier())}, name: {"x"}}
 		w := httptest.NewRecorder()
@@ -235,17 +221,7 @@ func TestAuthorizationRequestsIgnoreParametersTheServerDoesNotUse(t *testing.T) 
 func TestTurningPKCEBackOnRefusesStoredCodesWithoutAChallenge(t *testing.T) {
 	const callback = "https://preview-one.example.org/cb"
 	store, sub, now := memoryFixture(t)
-	serverWith := func(optional bool) *oauth2.AuthorizationServer {
-		server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", IsPublicSuffix: oauth2.IsPublicSuffix,
-			Services: oauth2.ServerServices{Clock: now, Clients: &browserClients{}, Tokens: store, AuthorizationCodes: store},
-			AuthorizationCode: &oauth2.AuthorizationCodeGrant{PKCEOptional: optional, Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
-				return oauth2.AuthorizationApproval{User: sub.User}, nil
-			}}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return server
-	}
+	serverWith := func(optional bool) *oauth2.AuthorizationServer { return pkceServer(t, store, sub.User, now, optional) }
 	q := url.Values{"state": {"s"}, "response_type": {"code"}, "redirect_uri": {callback}, "client_id": {"app"}}
 	w := httptest.NewRecorder()
 	serverWith(true).ServeHTTP(w, httptest.NewRequest("GET", "/authorize?"+q.Encode(), nil))
@@ -261,4 +237,17 @@ func TestTurningPKCEBackOnRefusesStoredCodesWithoutAChallenge(t *testing.T) {
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "invalid_request") {
 		t.Fatalf("PKCE-required server exchanged a code without a challenge: %d %s", w.Code, w.Body)
 	}
+}
+
+func pkceServer(t *testing.T, store *oauth2.MemoryTokenStore, user oauth2.User, now oauth2.Clock, optional bool) *oauth2.AuthorizationServer {
+	t.Helper()
+	server, err := oauth2.NewAuthorizationServer(oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", IsPublicSuffix: oauth2.IsPublicSuffix,
+		Services: oauth2.ServerServices{Clock: now, Clients: &browserClients{}, Tokens: store, AuthorizationCodes: store},
+		AuthorizationCode: &oauth2.AuthorizationCodeGrant{PKCEOptional: optional, Approve: func(context.Context, *http.Request, oauth2.AuthorizationPrompt) (oauth2.AuthorizationApproval, error) {
+			return oauth2.AuthorizationApproval{User: user}, nil
+		}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server
 }

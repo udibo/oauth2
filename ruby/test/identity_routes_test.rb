@@ -2,7 +2,6 @@
 
 require_relative "test_helper"
 require "rack/mock"
-require "udibo/oauth2/identity"
 
 class IdentityRoutesTest < Minitest::Test
   OAuth = Udibo::OAuth2

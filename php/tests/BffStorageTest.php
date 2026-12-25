@@ -7,18 +7,16 @@ use Udibo\OAuth2\Testing\ManualClock;
 use Udibo\OAuth2\Client\TokenBundle;
 use Udibo\OAuth2\Secret;
 
+require_once __DIR__ . '/Support.php';
+
 final class BffStorageTest extends TestCase
 {
+    use Refusals;
     public function testMalformedStoredRecord(): void
     {
         $base = ['access' => 'a','type' => 'Bearer','created' => '2026-01-01T00:00:00.000000+00:00','updated' => '2026-01-01T00:00:00.000000+00:00'];
         foreach ([[],['user' => []] + $base,['created' => 'today'] + $base,['scope' => 0] + $base] as $input) {
-            try {
-                (new StoredSessionData(new Secret(json_encode($input, JSON_THROW_ON_ERROR))))->restore();
-                self::fail();
-            } catch (UnexpectedValueException) {
-                $this->addToAssertionCount(1);
-            }
+            $this->refusal(fn() => (new StoredSessionData(new Secret(json_encode($input, JSON_THROW_ON_ERROR))))->restore(), UnexpectedValueException::class);
         }
     }
     public function testPdoBindingAndWaitDeadline(): void
@@ -64,12 +62,7 @@ final class BffStorageTest extends TestCase
     {
         $clock = new ManualClock(new DateTimeImmutable('@0'));
         foreach ([fn() => new MemorySessionStore($clock, 0),fn() => new PdoSessionStore(new PDO('sqlite::memory:'), $clock, 'app', new Secret('short'))] as $invalid) {
-            try {
-                $invalid();
-                self::fail();
-            } catch (InvalidArgumentException) {
-                $this->addToAssertionCount(1);
-            }
+            $this->refusal($invalid, InvalidArgumentException::class);
         }
         $store = new MemorySessionStore($clock);
         $data = new SessionData(new TokenBundle(new Secret('access'), 'Bearer'), $clock->now(), $clock->now());

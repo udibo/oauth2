@@ -1,5 +1,6 @@
 package com.udibo.oauth2.testing;
 
+import com.udibo.oauth2.BasicAuth;
 import com.udibo.oauth2.GrantType;
 import com.udibo.oauth2.Pkce;
 import com.udibo.oauth2.Secret;
@@ -24,7 +25,6 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 
-/** FakeTenant satisfies the Udibo Identity tenant contract. */
 @DisplayName("FakeTenant satisfies the Udibo Identity tenant contract")
 class FakeTenantContractTest implements TenantContract {
   private static final TenantContractClient CLIENT =
@@ -206,7 +206,7 @@ class FakeTenantContractTest implements TenantContract {
               HttpRequest.builder("POST", URI.create(tenant.issuer() + "/api/oauth2/token"))
                   .header(
                       "Authorization",
-                      FakeTenantTest.basic(CLIENT.id(), Objects.requireNonNull(CLIENT.secret())))
+                      BasicAuth.encode(CLIENT.id(), Objects.requireNonNull(CLIENT.secret())))
                   .header("Content-Type", "application/x-www-form-urlencoded")
                   .body(
                       FakeTenantTest.form(

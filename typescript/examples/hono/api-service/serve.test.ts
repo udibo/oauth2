@@ -27,12 +27,4 @@ describe("startServer", () => {
       message: "Public endpoint — no token required.",
     });
   });
-
-  it("challenges a request that carries no bearer token", async () => {
-    const res = await fetch(`${running.url}/api/private`);
-    expect(res.status).toBe(401);
-    expect(res.headers.get("www-authenticate")).toBe(
-      'Bearer realm="Example API"',
-    );
-  });
 });

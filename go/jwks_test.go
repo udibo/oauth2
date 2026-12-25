@@ -76,18 +76,7 @@ func TestJWSVectors(t *testing.T) {
 }
 
 func TestJWKSLoadFailureAndRotation(t *testing.T) {
-	var v struct {
-		Keys map[string]jose.JSONWebKey
-		Sign []struct {
-			Name, Key, Token string
-			// TestJWSVectors checks these; this test needs only the token.
-			Header, Payload json.RawMessage
-		}
-		Issuer, Audience string
-		Now              int64
-		// TestJWSVectors replays these.
-		Verify json.RawMessage
-	}
+	var v jwsFixture
 	fixture(t, "jws", &v)
 	k := v.Keys["rs256-a"]
 	public := k.Public()

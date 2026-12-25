@@ -107,9 +107,7 @@ class MemoryUserService(Generic[UserT]):
         user = self._by_username.get(username)
         if user is None:
             return None
-        credential = self._credentials.get(user.id)
-        if credential is None:
-            return None
+        credential = self._credentials[user.id]
         return user if await self._passwords.verify(password, credential) else None
 
     async def find_by_username(self, username: str) -> UserT | None:
@@ -219,7 +217,6 @@ class _CodeBucket:
 
 @dataclass(slots=True, kw_only=True)
 class _StoredCode:
-    code_hash: str
     expires_at: datetime
     client_id: str
     user_id: str
@@ -294,7 +291,6 @@ class MemoryAuthorizationCodeService(Generic[ClientT, UserT]):
         """Store the code by its digest and return it."""
         code_hash = sha256_hash(authorization_code.code.expose())
         self._codes[code_hash] = _StoredCode(
-            code_hash=code_hash,
             expires_at=authorization_code.expires_at,
             client_id=authorization_code.client.id,
             user_id=authorization_code.user.id,

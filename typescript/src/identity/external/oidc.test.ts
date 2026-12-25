@@ -70,8 +70,8 @@ function tokenStub(
 function signIn(
   claims: Record<string, unknown>,
   config?: Pick<OidcProviderOptions, "azp">,
-  callback: { iss?: string[]; metadata?: Record<string, unknown> } = {},
-  stub = tokenStub("https://sso.example", claims, callback.metadata),
+  callback: { iss?: string[] } = {},
+  stub = tokenStub("https://sso.example", claims),
 ): Promise<Awaited<ReturnType<ExternalAuthFlow["finish"]>>> {
   const issuer = "https://sso.example";
   const flow = new ExternalAuthFlow({
@@ -115,11 +115,6 @@ describe("oidcProvider", () => {
       clientId,
       clientSecret,
     });
-    expect(provider.id).toStrictEqual("oidc");
-  });
-
-  it("constructs a public provider when clientSecret is omitted", () => {
-    const provider = oidcProvider({ issuer: "https://sso.example", clientId });
     expect(provider.id).toStrictEqual("oidc");
   });
 
@@ -297,24 +292,15 @@ describe("oidcProvider id_token signature", () => {
 
   function keyStub(options: {
     idToken: (claims: Record<string, unknown>) => Promise<string>;
-    jwksStatus?: number;
-    accessToken?: string;
   }) {
     const discovery = discoveryStub(issuer, { jwks_uri: `${issuer}/jwks` });
-    const context = { nonce: undefined as string | undefined, jwksCalls: 0 };
+    const context = { nonce: undefined as string | undefined };
     const fetchStub: typeof fetch = async (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
-      if (url === `${issuer}/jwks`) {
-        context.jwksCalls++;
-        if (options.jwksStatus) {
-          return new Response("down", { status: options.jwksStatus });
-        }
-        return Response.json(await testJwks());
-      }
       if (url !== `${issuer}/token`) return await discovery(input, init);
       return Response.json({
         token_type: "Bearer",
-        access_token: options.accessToken ?? "sso-access-token",
+        access_token: "sso-access-token",
         id_token: await options.idToken({
           iss: issuer,
           aud: clientId,

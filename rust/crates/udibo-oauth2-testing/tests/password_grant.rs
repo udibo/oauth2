@@ -465,20 +465,7 @@ impl udibo_oauth2::transport::HttpClient for RefusingUpstream {
 fn upstream_error() -> OAuth2Error {
     static ERROR: std::sync::OnceLock<OAuth2Error> = std::sync::OnceLock::new();
     ERROR
-        .get_or_init(|| {
-            let mut endpoints = udibo_oauth2::client::AuthorizationServerEndpoints::new();
-            endpoints.introspection = Some("https://upstream.example.com/introspect".to_owned());
-            let client = udibo_oauth2::client::DirectClient::new(
-                udibo_oauth2::client::DirectClientOptions::new(
-                    "upstream-app",
-                    Arc::new(RefusingUpstream),
-                )
-                .with_client_secret("s")
-                .with_endpoints(endpoints),
-            )
-            .unwrap();
-            block_on(client.introspect("token", None)).unwrap_err()
-        })
+        .get_or_init(|| block_on(upstream_client(Some("s")).introspect("token", None)).unwrap_err())
         .clone()
 }
 

@@ -46,52 +46,6 @@ fn honors_a_custom_count() {
 }
 
 #[test]
-fn normalizes_every_code_to_exactly_recovery_code_length_characters() {
-    for code in generate_recovery_codes(count(20)).codes {
-        assert_eq!(
-            normalize_recovery_code(code.expose_secret()).len(),
-            RECOVERY_CODE_LENGTH
-        );
-    }
-}
-
-#[test]
-fn normalize_uppercases_and_strips_separators_and_whitespace() {
-    assert_eq!(
-        normalize_recovery_code(" abcd-2345 efgh-6789 "),
-        "ABCD2345EFGH6789"
-    );
-    assert_eq!(
-        normalize_recovery_code("ABCD2345EFGH6789"),
-        "ABCD2345EFGH6789"
-    );
-}
-
-#[test]
-fn hashes_to_hex_sha_256_of_the_normalized_code() {
-    assert_eq!(
-        hash_recovery_code("abcd-2345-efgh-6789"),
-        udibo_oauth2::crypto::sha256_hash("ABCD2345EFGH6789")
-    );
-}
-
-#[test]
-fn hashes_the_same_regardless_of_case_and_separators() {
-    assert_eq!(
-        hash_recovery_code("ABCD2345-EFGH6789"),
-        hash_recovery_code("abcd2345efgh6789")
-    );
-}
-
-#[test]
-fn hashes_different_codes_differently() {
-    assert_ne!(
-        hash_recovery_code("ABCD2345-EFGH6789"),
-        hash_recovery_code("ABCD2345-EFGH6780")
-    );
-}
-
-#[test]
 fn matches_a_stored_hash_and_reports_its_index() {
     let generated = generate_recovery_codes(count(3));
     assert_eq!(

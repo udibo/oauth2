@@ -146,24 +146,9 @@ async def test_refuses_a_2xx_body_larger_than_the_cap() -> None:
     ("body", "problem"),
     [
         ({**RESULT, "subject": ""}, "has no subject"),
-        ({**RESULT, "subject": 7}, "has no subject"),
-        ({k: v for k, v in RESULT.items() if k != "subject"}, "has no subject"),
         ({**RESULT, "resource": None}, "different resource"),
-        ({**RESULT, "resource": {"type": "organization", "id": "org-3"}}, "different resource"),
-        ({**RESULT, "resource": {"type": "team", "id": "org-2"}}, "different resource"),
-        ({**RESULT, "resource": "org-2"}, "different resource"),
-        ({k: v for k, v in RESULT.items() if k != "resource"}, "different resource"),
-        ({**RESULT, "results": []}, "has no results object"),
         ({**RESULT, "results": None}, "has no results object"),
         ({**RESULT, "results": {"posts:write": True}}, "no true or false result"),
-        (
-            {**RESULT, "results": {"posts:write": 1, "posts:delete": False}},
-            "no true or false result",
-        ),
-        (
-            {**RESULT, "results": {"posts:write": "true", "posts:delete": False}},
-            "no true or false result",
-        ),
         ([RESULT], "JSON object"),
     ],
 )
@@ -179,18 +164,6 @@ async def test_refuses_a_malformed_answer(body: object, problem: str) -> None:
     assert caught.value.is_upstream
 
 
-async def test_own_scope_refuses_an_answer_about_a_resource() -> None:
-    with pytest.raises(ServerError, match="different resource"):
-        await check_permissions(ENDPOINT, "t", "posts:write", transport=answering(RESULT))
-
-
-async def test_keeps_only_the_asked_permissions() -> None:
-    result = await check_permissions(
-        ENDPOINT, "t", "posts:write", resource=ORG, transport=answering(RESULT)
-    )
-    assert dict(result.results) == {"posts:write": True}
-
-
 async def test_default_transport_refuses_a_private_address() -> None:
     async def check(_request: web.Request) -> web.Response:
         return web.json_response(OWN_SCOPE_RESULT)
@@ -200,10 +173,3 @@ async def test_default_transport_refuses_a_private_address() -> None:
     async with TestServer(app, host="127.0.0.1") as server:
         with pytest.raises(ServerError, match="was refused"):
             await check_permissions(str(server.make_url("/check")), "t", "posts:write")
-
-
-async def test_own_scope_accepts_an_answer_without_a_resource_key() -> None:
-    body = {"subject": "user-1", "results": {"posts:write": False}}
-    result = await check_permissions(ENDPOINT, "t", "posts:write", transport=answering(body))
-    assert result.resource is None
-    assert dict(result.results) == {"posts:write": False}

@@ -18,8 +18,8 @@ use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::services::async_trait;
 
 use crate::{
-    AUTHORIZE_URL, App, CLIENT_ID, CLIENT_SECRET, Fixture, ISSUER, REDIRECT_URI, Req, SESSION,
-    TOKEN_URL, cookie_value, fixture, header, insecure_cookie, jar, json, thread_spawn,
+    App, CLIENT_ID, CLIENT_SECRET, Fixture, ISSUER, Req, SESSION, TOKEN_URL, client_options,
+    cookie_value, endpoints, fixture, header, insecure_cookie, jar, json, thread_spawn,
 };
 
 const SHARED_SECRET: &str = "a-secret-every-instance-shares-32-bytes!";
@@ -42,22 +42,8 @@ impl ResolveUser for UserId {
 /// One instance as a separate process would build it: its own client and
 /// stores, sharing only configuration with its peers.
 fn instance(fixture: &Fixture) -> App {
-    let client = Arc::new(
-        DirectClient::new(
-            DirectClientOptions::new(CLIENT_ID, fixture.http.clone())
-                .with_client_secret(CLIENT_SECRET)
-                .with_redirect_uri(REDIRECT_URI)
-                .with_allow_insecure_endpoints(true)
-                .with_expected_issuer(crate::ISSUER)
-                .with_endpoints(
-                    AuthorizationServerEndpoints::new()
-                        .with_jwks(crate::JWKS_URL)
-                        .with_authorization(AUTHORIZE_URL)
-                        .with_token(TOKEN_URL),
-                ),
-        )
-        .unwrap(),
-    );
+    let client =
+        Arc::new(DirectClient::new(client_options(fixture.http.clone(), endpoints())).unwrap());
     let cookie = CookieOptions {
         secure: Some(false),
         ..CookieOptions::default()

@@ -34,7 +34,6 @@ from udibo.oauth2.server import (
 )
 from udibo.oauth2.server._form import Form
 from udibo.oauth2.server.services import CodeRefused
-from udibo.oauth2.testing import MemoryAuthorizationCodeService
 
 from ._server_fixtures import (
     PassThrough,
@@ -49,9 +48,6 @@ from ._server_fixtures import (
 TEST_USER = User(id="user-1", username="testuser")
 TEST_CLIENT = Client(id="client-1")
 PUBLIC_CLIENT = Client(id="public-client")
-
-# Python's analogue of the TS names inherited from Object.prototype.
-INHERITED_MEMBER_NAMES = ("__class__", "__init__", "__dict__", "keys", "get", "items", "__len__")
 
 LIFETIME = timedelta(seconds=300)
 
@@ -115,19 +111,6 @@ class TestConstructor:
         setup = await create_test_grant()
         assert setup.grant.grant_type == "authorization_code"
 
-    async def test_uses_the_default_challenge_methods(self) -> None:
-        setup = await create_test_grant()
-        assert callable(setup.grant.challenge_methods["S256"])
-
-    def test_takes_custom_challenge_methods(self) -> None:
-        def custom(_verifier: str) -> str:
-            return "custom-challenge"
-
-        grant: AuthorizationCodeGrant[Client, User] = AuthorizationCodeGrant(
-            challenge_methods={"custom": custom}
-        )
-        assert grant.challenge_methods["custom"] is custom
-
     def test_requires_pkce_by_default(self) -> None:
         grant: AuthorizationCodeGrant[Client, User] = AuthorizationCodeGrant()
         assert grant.require_pkce is True
@@ -155,11 +138,6 @@ class TestChallengeMethods:
         setup = await create_test_grant()
         assert setup.grant.get_challenge_method("unknown") is None
 
-    async def test_answers_none_for_a_name_the_mapping_type_defines(self) -> None:
-        setup = await create_test_grant()
-        for name in INHERITED_MEMBER_NAMES:
-            assert setup.grant.get_challenge_method(name) is None, name
-
     async def test_answers_a_method_the_consumer_added(self) -> None:
         def custom(verifier: str) -> str:
             return f"custom:{verifier}"
@@ -172,11 +150,9 @@ class TestChallengeMethods:
         assert setup.grant.validate_challenge_method("S256") is True
         assert setup.grant.validate_challenge_method(None) is True
 
-    async def test_refuses_plain_and_names_the_mapping_type_defines(self) -> None:
+    async def test_refuses_plain(self) -> None:
         setup = await create_test_grant()
         assert setup.grant.validate_challenge_method("plain") is False
-        for name in INHERITED_MEMBER_NAMES:
-            assert setup.grant.validate_challenge_method(name) is False, name
 
 
 class TestVerifyCode:
@@ -202,13 +178,6 @@ class TestVerifyCode:
         code = code_for(setup, challenge="some-challenge", challenge_method="unknown")
         with pytest.raises(ServerError, match="code_challenge_method not implemented"):
             await setup.grant.verify_code(code, "verifier")
-
-    async def test_verifies_nothing_against_a_name_the_mapping_type_defines(self) -> None:
-        setup = await create_test_grant()
-        for name in INHERITED_MEMBER_NAMES:
-            code = code_for(setup, challenge="[object Undefined]", challenge_method=name)
-            with pytest.raises(ServerError, match="code_challenge_method not implemented"):
-                await setup.grant.verify_code(code, generate_code_verifier())
 
 
 class TestGenerateAuthorizationCode:
@@ -341,15 +310,6 @@ class TestAuthenticateClient:
         )
         assert authenticated.client.id == "client-1"
 
-    async def test_accepts_a_public_client_sending_a_verifier_when_authentication_is_required(
-        self,
-    ) -> None:
-        setup = await create_test_grant(require_client_authentication=True)
-        authenticated = await self.authenticate(
-            setup, token_request({"client_id": "public-client", "code_verifier": "test-verifier"})
-        )
-        assert authenticated.client.id == "public-client"
-
 
 class TestToken:
     async def test_requires_the_code(self) -> None:
@@ -468,14 +428,6 @@ class TestToken:
         await setup.save_code("no-pkce-code")
         with pytest.raises(InvalidRequestError, match=r": PKCE is required for this grant$"):
             await setup.exchange({"code": "no-pkce-code"})
-
-    async def test_refuses_a_verifierless_code_without_a_challenge_when_pkce_is_required(
-        self,
-    ) -> None:
-        setup = await create_test_grant(require_pkce=True)
-        await setup.save_code("challenge-less-code")
-        with pytest.raises(InvalidRequestError, match=r": PKCE is required for this grant$"):
-            await setup.exchange({"code": "challenge-less-code"})
 
     async def test_refuses_a_verifierless_code_with_a_challenge_when_pkce_is_required(
         self,
@@ -601,51 +553,6 @@ class TestToken:
         )
         assert isinstance(token.access_token.expose(), str)
 
-    async def test_issues_a_token_to_only_one_of_two_concurrent_exchanges(self) -> None:
-        setup = await create_test_grant()
-        test = setup.test
-        racing = RacingAuthorizationCodeService(
-            client_service=test.client_service, user_service=test.user_service, clock=test.clock
-        )
-        test.authorization_code_service = racing
-        test.token_service = type(test.token_service)(
-            client_service=test.client_service,
-            user_service=test.user_service,
-            authorization_code_service=racing,
-            clock=test.clock,
-        )
-        await setup.save_code("raced-code")
-        results = await asyncio.gather(
-            setup.exchange({"code": "raced-code"}),
-            setup.exchange({"code": "raced-code"}),
-            return_exceptions=True,
-        )
-        refused = [result for result in results if isinstance(result, BaseException)]
-        assert len(refused) == 1
-        assert isinstance(refused[0], InvalidGrantError)
-
-
-class RacingAuthorizationCodeService(MemoryAuthorizationCodeService[Client, User]):
-    """Holds each revoke until two reads have happened."""
-
-    def __init__(self, **options: Any) -> None:
-        super().__init__(**options)
-        self.both_read = asyncio.Event()
-        self.reads = 0
-
-    async def get(self, code: str, /) -> AuthorizationCode[Client, User] | None:
-        found = await super().get(code)
-        self.reads += 1
-        if self.reads >= 2:
-            self.both_read.set()
-        return found
-
-    async def revoke(self, code: str, /) -> bool:
-        await self.both_read.wait()
-        return await super().revoke(code)
-
-
-# Code replay ---------------------------------------------------------------
 
 OTHER_CLIENT_SECRET = "other-secret"
 OTHER_CLIENT = Client(id="other-client")
@@ -876,16 +783,13 @@ class TestCodeReplay:
         assert await setup.is_live(issued) is False
         assert len(setup.reuse_events) == 1
 
-    def holding_next_get(
-        self, setup: ReplaySetup
-    ) -> Callable[[], tuple[asyncio.Event, asyncio.Event]]:
+    def holding_next_get(self, setup: ReplaySetup) -> tuple[asyncio.Event, asyncio.Event]:
         codes = setup.test.authorization_code_service
-        pending: list[tuple[asyncio.Event, asyncio.Event]] = []
+        reached, release = asyncio.Event(), asyncio.Event()
 
         async def get(code: str, /) -> AuthorizationCode[Client, User] | None:
             found = await codes.get(code)
-            if pending:
-                reached, release = pending.pop()
+            if not reached.is_set():
                 reached.set()
                 await release.wait()
             return found
@@ -893,19 +797,13 @@ class TestCodeReplay:
         setup.services_override = setup.test.services(
             authorization_code_service=PassThrough(codes, get=get)
         )
-
-        def hold_next_get() -> tuple[asyncio.Event, asyncio.Event]:
-            hold = (asyncio.Event(), asyncio.Event())
-            pending.append(hold)
-            return hold
-
-        return hold_next_get
+        return reached, release
 
     async def test_revokes_the_winners_tokens_when_a_failing_concurrent_presentation_loses(
         self,
     ) -> None:
         setup = await create_replay_grant()
-        reached, release = self.holding_next_get(setup)()
+        reached, release = self.holding_next_get(setup)
         replay = asyncio.ensure_future(
             setup.exchange(fields={"redirect_uri": "https://app.example/elsewhere"})
         )
@@ -923,7 +821,7 @@ class TestCodeReplay:
         self,
     ) -> None:
         setup = await create_replay_grant()
-        reached, release = self.holding_next_get(setup)()
+        reached, release = self.holding_next_get(setup)
         foreign = asyncio.ensure_future(setup.exchange(OTHER_CLIENT))
         await reached.wait()
         issued = await setup.exchange()

@@ -52,7 +52,7 @@ from udibo.oauth2.transport import (
     TransportTimeoutError,
 )
 
-from ._bff import call_asgi
+from ._bff import body_json, call_asgi, set_cookies
 from ._shared import vector
 
 ISSUER = "http://localhost"
@@ -201,23 +201,19 @@ def mount(bff: Bff, upstream: Upstream, target: str = UPSTREAM, **options: Any) 
     return bff.proxy(target, transport=upstream, **options)
 
 
+def mounted(respond: Respond) -> tuple[Bff, Upstream, BffProxy]:
+    bff = make_bff(Idp())
+    upstream = Upstream(respond)
+    return bff, upstream, mount(bff, upstream)
+
+
 def authorization(call: Request) -> str | None:
     return call.header("authorization")
 
 
-def body_json(response: Response) -> Any:
-    return json.loads(response.body)
-
-
-def set_cookie_headers(response: Response) -> list[str]:
-    return [value for name, value in response.headers if name == "set-cookie"]
-
-
 class TestRequestPassthrough:
     async def test_maps_method_path_and_query_onto_the_target(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer())
 
         res = await proxy.handle(
             request(
@@ -233,37 +229,15 @@ class TestRequestPassthrough:
         assert upstream.calls[0].url == "https://api.example.test/v1/things?page=2&q=a%20b"
         assert upstream.calls[0].method == "DELETE"
 
-    async def test_appends_the_whole_path_when_no_prefix_is_stripped(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream, strip_prefix=None)
-
-        await proxy.handle(request("/api/things", cookie(await seed(bff.session_store)), CSRF))
-
-        assert upstream.calls[0].url == "https://api.example.test/v1/api/things"
-
-    async def test_normalizes_a_target_with_a_trailing_slash(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream, f"{UPSTREAM}/")
-
-        await proxy.handle(request("/api/things", cookie(await seed(bff.session_store)), CSRF))
-
-        assert upstream.calls[0].url == "https://api.example.test/v1/things"
-
     async def test_maps_a_bare_mount_prefix_onto_the_target_root(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer())
 
         await proxy.handle(request("/api", cookie(await seed(bff.session_store)), CSRF))
 
         assert upstream.calls[0].url == "https://api.example.test/v1/"
 
     async def test_forwards_the_request_body(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer("created", status=201))
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer("created", status=201))
 
         res = await proxy.handle(
             request(
@@ -280,24 +254,6 @@ class TestRequestPassthrough:
         assert json.loads(upstream.calls[0].body) == {"name": "widget"}
         assert upstream.calls[0].header("content-type") == "application/json"
 
-    async def test_refuses_encoded_dot_segments(self) -> None:
-        # Hono resolves %2e%2e before the handler sees the URL; ASGI hands over
-        # the raw path, so the vectors' refusal applies.
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
-
-        res = await proxy.handle(
-            request("/api/things/%2e%2e/secret", cookie(await seed(bff.session_store)), CSRF)
-        )
-
-        assert res.status == 400
-        assert body_json(res) == {
-            "error": "invalid_request",
-            "error_description": "invalid proxy path",
-        }
-        assert upstream.calls == []
-
     async def test_target_query_wins_over_an_inbound_parameter(self) -> None:
         bff = make_bff(Idp())
         upstream = Upstream(answer())
@@ -312,9 +268,7 @@ class TestRequestPassthrough:
 
     @pytest.mark.parametrize("path", ["/api/files/a%2Fb", "/api/repos/octo%2Fcat"])
     async def test_forwards_an_encoded_separator_inside_an_id(self, path: str) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer())
 
         res = await proxy.handle(request(path, cookie(await seed(bff.session_store)), CSRF))
 
@@ -322,19 +276,25 @@ class TestRequestPassthrough:
         assert upstream.calls[0].url == f"https://api.example.test/v1{path.removeprefix('/api')}"
 
     @pytest.mark.parametrize(
-        "path", ["/api/things/%C0%AF%C0%AE%C0%AE", "/api/%2e%2e%2f%2e%2e%2fadmin"]
+        "path",
+        [
+            "/api/things/%C0%AF%C0%AE%C0%AE",
+            "/api/%2e%2e%2f%2e%2e%2fadmin",
+            "/api/things/%2e%2e/secret",
+        ],
     )
     async def test_refuses_a_segment_that_hides_a_separator_or_a_bad_escape(
         self, path: str
     ) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer())
 
         res = await proxy.handle(request(path, cookie(await seed(bff.session_store)), CSRF))
 
         assert res.status == 400
-        assert body_json(res)["error"] == "invalid_request"
+        assert body_json(res) == {
+            "error": "invalid_request",
+            "error_description": "invalid proxy path",
+        }
         assert upstream.calls == []
 
     async def test_a_bad_path_is_refused_before_the_session_is_read(self) -> None:
@@ -351,21 +311,10 @@ class TestRequestPassthrough:
 
 
 class TestRequestHeaderHygiene:
-    async def test_attaches_the_sessions_access_token(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
-
-        await proxy.handle(request("/api/things", cookie(await seed(bff.session_store)), CSRF))
-
-        assert authorization(upstream.calls[0]) == "Bearer access-1"
-
     async def test_never_forwards_the_cookie_the_csrf_header_or_an_inbound_authorization(
         self,
     ) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer())
 
         await proxy.handle(
             request(
@@ -382,9 +331,7 @@ class TestRequestHeaderHygiene:
         assert call.header_values("authorization") == ("Bearer access-1",)
 
     async def test_an_inbound_bearer_does_not_stand_in_for_a_session(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        _bff, upstream, proxy = mounted(answer())
 
         res = await proxy.handle(
             request("/api/things", (("authorization", "Bearer attacker-supplied"),))
@@ -394,9 +341,7 @@ class TestRequestHeaderHygiene:
         assert upstream.calls == []
 
     async def test_strips_hop_by_hop_headers_and_forwards_the_allowlisted_ones(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer())
 
         await proxy.handle(
             request(
@@ -471,9 +416,7 @@ class TestRequestHeaderHygiene:
         assert upstream.calls[0].headers == (("authorization", "Bearer access-1"),)
 
     async def test_joins_a_repeated_request_header(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer())
 
         await proxy.handle(
             request(
@@ -543,7 +486,7 @@ class TestResponseHeaderHygiene:
 
         assert res.header("content-type") == "application/json"
         assert res.header("x-total-count") == "17"
-        assert set_cookie_headers(res) == []
+        assert set_cookies(res) == []
         assert res.header("connection") is None
         assert res.header("transfer-encoding") is None
         assert res.header("content-length") is None
@@ -583,9 +526,7 @@ class TestResponseHeaderHygiene:
                 ),
             )
 
-        bff = make_bff(Idp())
-        upstream = Upstream(respond)
-        proxy = mount(bff, upstream)
+        bff, _upstream, proxy = mounted(respond)
         session_cookie = cookie(await seed(bff.session_store))
 
         absolute = await proxy.handle(request("/api/things", session_cookie, CSRF, method="POST"))
@@ -605,9 +546,7 @@ class TestResponseHeaderHygiene:
         ],
     )
     async def test_leaves_a_location_outside_the_base_alone(self, location: str) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer(b"", status=302, headers=(("location", location),)))
-        proxy = mount(bff, upstream)
+        bff, _upstream, proxy = mounted(answer(b"", status=302, headers=(("location", location),)))
 
         res = await proxy.handle(
             request("/api/things", cookie(await seed(bff.session_store)), CSRF)
@@ -652,9 +591,7 @@ class TestResponseHeaderHygiene:
         headers: tuple[tuple[str, str], ...] = (("cache-control", cache_control),)
         if vary is not None:
             headers = (*headers, ("vary", vary))
-        bff = make_bff(Idp())
-        upstream = Upstream(answer(headers=headers))
-        proxy = mount(bff, upstream)
+        bff, _upstream, proxy = mounted(answer(headers=headers))
 
         res = await proxy.handle(
             request("/api/things", cookie(await seed(bff.session_store)), CSRF)
@@ -674,9 +611,7 @@ class TestResponseHeaderHygiene:
     async def test_a_qualified_private_or_a_shared_directive_is_made_private(
         self, cache_control: str, expected: str
     ) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer(headers=(("cache-control", cache_control),)))
-        proxy = mount(bff, upstream)
+        bff, _upstream, proxy = mounted(answer(headers=(("cache-control", cache_control),)))
 
         res = await proxy.handle(
             request("/api/things", cookie(await seed(bff.session_store)), CSRF)
@@ -731,9 +666,9 @@ class TestResponseHeaderHygiene:
 
     @pytest.mark.parametrize("status", [204, 304])
     async def test_keeps_content_length_on_a_body_less_status(self, status: int) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer(b"", status=status, headers=(("content-length", "42"),)))
-        proxy = mount(bff, upstream)
+        bff, _upstream, proxy = mounted(
+            answer(b"", status=status, headers=(("content-length", "42"),))
+        )
 
         res = await proxy.handle(
             request("/api/things", cookie(await seed(bff.session_store)), CSRF)
@@ -742,9 +677,7 @@ class TestResponseHeaderHygiene:
         assert res.header("content-length") == "42"
 
     async def test_a_head_answer_has_no_body(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer(b"unexpected", headers=(("content-length", "10"),)))
-        proxy = mount(bff, upstream)
+        bff, _upstream, proxy = mounted(answer(b"unexpected", headers=(("content-length", "10"),)))
 
         res = await proxy.handle(
             request("/api/things", cookie(await seed(bff.session_store)), CSRF, method="HEAD")
@@ -752,33 +685,6 @@ class TestResponseHeaderHygiene:
 
         assert res.body == b""
         assert res.header("content-length") == "10"
-
-    async def test_keeps_content_length_on_a_head_response(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(
-            answer(b"", headers=(("content-length", "42"), ("content-type", "text/plain")))
-        )
-        proxy = mount(bff, upstream)
-
-        res = await proxy.handle(
-            request("/api/things", cookie(await seed(bff.session_store)), CSRF, method="HEAD")
-        )
-
-        assert res.status == 200
-        assert res.header("content-length") == "42"
-        assert res.header("content-type") == "text/plain"
-        assert res.body == b""
-
-    async def test_returns_the_whole_response_body(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer("one|two|three"))
-        proxy = mount(bff, upstream)
-
-        res = await proxy.handle(
-            request("/api/stream", cookie(await seed(bff.session_store)), CSRF)
-        )
-
-        assert res.body == b"one|two|three"
 
     async def test_passes_an_upstream_5xx_problem_body_through_verbatim(self) -> None:
         problem = {
@@ -818,9 +724,7 @@ class TestResponseHeaderHygiene:
         ],
     )
     async def test_answers_502_when_the_upstream_cannot_answer(self, error: TransportError) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(lambda _attempt, _request: error)
-        proxy = mount(bff, upstream)
+        bff, _upstream, proxy = mounted(lambda _attempt, _request: error)
 
         res = await proxy.handle(
             request("/api/things", cookie(await seed(bff.session_store)), CSRF)
@@ -833,9 +737,7 @@ class TestResponseHeaderHygiene:
         }
 
     async def test_a_programming_error_in_the_transport_propagates(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(lambda _attempt, _request: RuntimeError("bug"))
-        proxy = mount(bff, upstream)
+        bff, _upstream, proxy = mounted(lambda _attempt, _request: RuntimeError("bug"))
 
         with pytest.raises(RuntimeError, match="bug"):
             await proxy.handle(request("/api/things", cookie(await seed(bff.session_store)), CSRF))
@@ -860,9 +762,7 @@ def _expiring(seconds: int = 5) -> dict[str, Any]:
 
 class TestSessionAndRefresh:
     async def test_answers_401_without_calling_upstream_when_there_is_no_session(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        _bff, upstream, proxy = mounted(answer())
 
         res = await proxy.handle(request("/api/things", CSRF))
 
@@ -875,9 +775,7 @@ class TestSessionAndRefresh:
         assert upstream.calls == []
 
     async def test_an_unknown_session_cookie_is_401(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        _bff, upstream, proxy = mounted(answer())
 
         res = await proxy.handle(request("/api/things", cookie("not-a-session"), CSRF))
 
@@ -914,7 +812,7 @@ class TestSessionAndRefresh:
         live = await store.read(value)
         assert live is not None
         assert live.tokens.access_token.expose() == "access-1"
-        assert set_cookie_headers(res) == []
+        assert set_cookies(res) == []
 
     async def test_answers_401_and_clears_the_session_when_a_proactive_refresh_is_refused(
         self,
@@ -931,7 +829,7 @@ class TestSessionAndRefresh:
         assert body_json(res)["error"] == "invalid_token"
         assert upstream.calls == []
         assert await store.read(value) is None
-        assert any(c.startswith(f"{COOKIE_NAME}=;") for c in set_cookie_headers(res))
+        assert any(c.startswith(f"{COOKIE_NAME}=;") for c in set_cookies(res))
 
     async def test_retries_once_with_a_refreshed_token_after_an_invalid_token_401(
         self,
@@ -1022,7 +920,7 @@ class TestSessionAndRefresh:
         }
         assert len(upstream.calls) == 1
         assert await store.read(value) is None
-        assert any(c.startswith(f"{COOKIE_NAME}=") for c in set_cookie_headers(res))
+        assert any(c.startswith(f"{COOKIE_NAME}=") for c in set_cookies(res))
 
     async def test_a_second_upstream_failure_after_a_refresh_is_502(self) -> None:
         bff = make_bff(Idp())
@@ -1087,7 +985,7 @@ class TestSessionAndRefresh:
         live = await store.read(value)
         assert live is not None
         assert live.tokens.access_token.expose() == "access-1"
-        assert set_cookie_headers(res) == []
+        assert set_cookies(res) == []
 
     async def test_adopts_the_current_session_when_another_request_rotated_it(self) -> None:
         store = MemorySessionStore()
@@ -1241,7 +1139,7 @@ class TestSessionAndRefresh:
 
         res = await proxy.handle(request("/api/things", cookie(value), CSRF))
 
-        cookies = set_cookie_headers(res)
+        cookies = set_cookies(res)
         assert len(cookies) == 1
         assert cookies[0].startswith(f"{COOKIE_NAME}=")
         rotated = cookies[0].split(";", 1)[0].split("=", 1)[1]
@@ -1265,9 +1163,7 @@ class TestSessionAndRefresh:
 
 class TestCsrfParity:
     async def test_refuses_a_credentialed_request_without_the_csrf_header(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer())
 
         res = await proxy.handle(request("/api/things", cookie(await seed(bff.session_store))))
 
@@ -1277,9 +1173,7 @@ class TestCsrfParity:
 
     async def test_an_inbound_bearer_does_not_bypass_the_check(self) -> None:
         # bff.test.ts: "proxy() refuses a bearer token on the cookie path".
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(answer())
 
         res = await proxy.handle(
             request(
@@ -1345,21 +1239,12 @@ class TestCsrfParity:
         # With CSRF off the header is the application's own, and listed.
         assert upstream.calls[0].header("x-csrf") == "1"
 
-    async def test_a_request_without_a_session_cookie_skips_the_check(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
-
-        res = await proxy.handle(request("/api/things"))
-
-        assert res.status == 401
-
 
 class TestAsgi:
     async def test_serves_the_proxy_as_an_asgi_app(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer("[1]", headers=(("content-type", "application/json"),)))
-        proxy = mount(bff, upstream)
+        bff, upstream, proxy = mounted(
+            answer("[1]", headers=(("content-type", "application/json"),))
+        )
 
         res = await call_asgi(
             proxy,
@@ -1457,9 +1342,7 @@ class TestAsgi:
         assert pickle.loads(pickle.dumps(raised.value)).size == raised.value.size
 
     async def test_closes_a_websocket_handshake(self) -> None:
-        bff = make_bff(Idp())
-        upstream = Upstream(answer())
-        proxy = mount(bff, upstream)
+        _bff, upstream, proxy = mounted(answer())
         sent: list[Message] = []
 
         async def receive() -> dict[str, Any]:

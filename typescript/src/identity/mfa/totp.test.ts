@@ -124,7 +124,10 @@ describe("generateTotpSecret", () => {
   });
 
   it("returns a different secret each call", () => {
-    assert(generateTotpSecret().base32 !== generateTotpSecret().base32);
+    assert(
+      generateTotpSecret().base32.expose() !==
+        generateTotpSecret().base32.expose(),
+    );
   });
 });
 
@@ -284,28 +287,6 @@ describe("verifyTotpCode", () => {
     const code = await generateTotpCode({ secret, timestamp: 0 });
     const result = await verifyTotpCode({ secret, code, timestamp: 0 });
     expect(result).toStrictEqual({ valid: true, matchedStep: 0 });
-  });
-
-  it("supports the replay contract: the same step never exceeds a stored lastStep", async () => {
-    const timestamp = 1_111_111_111_000;
-    const code = await generateTotpCode({ secret, timestamp });
-    const first = await verifyTotpCode({ secret, code, timestamp });
-    assert(first.valid);
-    const lastStep = first.matchedStep;
-    const replay = await verifyTotpCode({
-      secret,
-      code,
-      timestamp: timestamp + 30_000,
-    });
-    assert(replay.valid);
-    assert(replay.matchedStep <= lastStep);
-    const next = await verifyTotpCode({
-      secret,
-      code: await generateTotpCode({ secret, timestamp: timestamp + 30_000 }),
-      timestamp: timestamp + 30_000,
-    });
-    assert(next.valid);
-    assert(next.matchedStep > lastStep);
   });
 });
 

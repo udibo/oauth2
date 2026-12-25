@@ -9,6 +9,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Any, cast
@@ -60,6 +61,7 @@ from udibo.oauth2.server.services import (
 from udibo.oauth2.testing import MemoryClientService, MemoryTokenStore, MemoryUserService
 
 from ._server_fixtures import (
+    DelegatingPolicy,
     basic_auth_header,
     body_of,
     exchange_token,
@@ -111,7 +113,7 @@ class HookedTokenStore(MemoryTokenStore[Client, User]):
         return await super().revoke(value, token_type)
 
 
-class Policy:
+class Policy(DelegatingPolicy):
     """The default policy, with an optional scope answer."""
 
     def __init__(self, decide: Callable[[], ScopeDecision] | None = None) -> None:
@@ -124,23 +126,6 @@ class Policy:
         if self._decide is not None:
             return self._decide()
         return await self._default.accepted_scope(client, user, scope)
-
-    async def access_token_expires_at(
-        self, client: Client, user: User | None, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.access_token_expires_at(client, user, scope)
-
-    async def refresh_token_expires_at(
-        self, client: Client, user: User, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.refresh_token_expires_at(client, user, scope)
-
-    async def refresh_token_family_expires_at(
-        self, client: Client, user: User | None, family_created_at: datetime, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.refresh_token_family_expires_at(
-            client, user, family_created_at, scope
-        )
 
 
 class ResourcePolicyOf:
@@ -272,11 +257,6 @@ class TestGrant:
         with pytest.raises(ValueError, match="max_actor_depth"):
             TokenExchangeGrant(max_actor_depth=cast(int, depth))
 
-    def test_takes_no_subject_of_option(self) -> None:
-        options: dict[str, Any] = {"subject_of": str}
-        with pytest.raises(TypeError, match="subject_of"):
-            TokenExchangeGrant(**options)
-
 
 class TestDelegation:
     async def test_names_the_authenticated_client_as_the_actor(self) -> None:
@@ -391,24 +371,13 @@ class TestDelegation:
         assert last.user.id == "user-1"
         assert last.actor == actor("third", actor("second", actor("agent")))
 
-    async def test_accepts_a_stored_nested_actor_in_any_member_order(self) -> None:
-        # Python compares actors as dataclasses, so member order cannot matter;
-        # a store that rebuilds the chain is the closest analogue.
+    async def test_accepts_an_equal_actor_chain_a_store_rebuilt(self) -> None:
         setup = await create_setup()
-
-        def rebuilt(chain: ActorClaim | None) -> ActorClaim | None:
-            if chain is None:
-                return None
-            return ActorClaim(act=rebuilt(chain.act), client_id=chain.client_id, sub=chain.sub)
-
-        def rebuild_get(
-            _value: str, token: Token[Client, User] | None
-        ) -> Token[Client, User] | None:
-            return None if token is None else replace(token, actor=rebuilt(token.actor))
-
-        setup.token_service.on_get = rebuild_get
+        setup.token_service.on_get = lambda _value, token: (
+            None if token is None else replace(token, actor=deepcopy(token.actor))
+        )
         setup.token_service.on_save = lambda _token, saved: replace(
-            saved, actor=rebuilt(saved.actor)
+            saved, actor=deepcopy(saved.actor)
         )
         subject_token = await setup.issue(APP, USER, actor=actor("a"))
         delegated = await setup.exchange({"subject_token": subject_token})
@@ -706,25 +675,12 @@ class TestTarget:
         assert token.resource == API
 
 
-class StaticKeys:
-    """A signing key provider over fixed keys."""
-
-    def __init__(self, keys: Sequence[SigningKey]) -> None:
-        self._keys = list(keys)
-
-    async def get_signing_key(self, alg: str | None = None) -> SigningKey:
-        return self._keys[0]
-
-    async def get_public_jwks(self) -> Mapping[str, Sequence[Mapping[str, str]]]:
-        return {"keys": [key.public_jwk for key in self._keys]}
-
-
 class TestSignedSubjectTokens:
     async def test_enforces_may_act_from_a_signed_subject_token_stored_without_claims(
         self,
     ) -> None:
         key = generate_signing_key()
-        setup = await create_setup(signing_keys=StaticKeys([key]))
+        setup = await create_setup(signing_keys=StaticSigningKeyProvider([key]))
         subject_token = await self._store_signed(setup, key)
         with pytest.raises(InvalidGrantError, match="actor may not act for the subject"):
             await setup.exchange({"subject_token": subject_token})
@@ -736,7 +692,7 @@ class TestSignedSubjectTokens:
             await setup.exchange({"subject_token": subject_token})
 
     async def test_refuses_a_signed_subject_token_no_configured_key_verifies(self) -> None:
-        setup = await create_setup(signing_keys=StaticKeys([generate_signing_key()]))
+        setup = await create_setup(signing_keys=StaticSigningKeyProvider([generate_signing_key()]))
         subject_token = await self._store_signed(setup, generate_signing_key())
         with pytest.raises(InvalidGrantError, match="subject_token is not active"):
             await setup.exchange({"subject_token": subject_token})
@@ -811,18 +767,6 @@ class TestAudit:
 
 
 class TestStorage:
-    async def test_refuses_and_revokes_a_token_whose_store_drops_the_actor(self) -> None:
-        setup = await create_setup()
-        subject_token = await setup.issue(APP, USER)
-
-        def drop_actor(value: str, token: Token[Client, User] | None) -> Token[Client, User] | None:
-            return token if token is None or value == subject_token else replace(token, actor=None)
-
-        setup.token_service.on_get = drop_actor
-        with pytest.raises(ServerError):
-            await setup.exchange({"subject_token": subject_token})
-        assert len(setup.token_service.revoked) == 1
-
     @pytest.mark.parametrize("member", ["actor", "exchanged_from", "resource"])
     @pytest.mark.parametrize("where", ["save", "read"])
     async def test_refuses_and_revokes_a_token_whose_store_drops_a_member(

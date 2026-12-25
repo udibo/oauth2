@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import ClassVar
 
@@ -384,7 +383,7 @@ class OtpStoreContract:
     async def test_record_attempt_gives_concurrent_guesses_their_own_count(self) -> None:
         """Gives every concurrent guess its own count [contract:otp-store/recordattempt/gives-every-concurrent-guess-own]."""
         store = await self.make_store()
-        created = replace(self._record(), max_attempts=5)
+        created = self._record()
         await store.create(created)
         counts = await asyncio.gather(*(store.record_attempt(created.id) for _ in range(5)))
         assert sorted(counts) == [1, 2, 3, 4, 5], (

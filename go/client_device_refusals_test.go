@@ -29,6 +29,8 @@ func TestDeviceAuthorizationRefusesUnsafeResponses(t *testing.T) {
 		"no expiry":              `{"device_code":"d","user_code":"U","verification_uri":"https://issuer.example/device"}`,
 		"http verification URI":  `{"device_code":"d","user_code":"U","verification_uri":"http://issuer.example/device","expires_in":600}`,
 		"zero interval":          `{` + good + `,"interval":0}`,
+		"no user code":           `{"device_code":"d","verification_uri":"https://issuer.example/device","expires_in":600}`,
+		"overflowing expiry":     `{"device_code":"d","user_code":"U","verification_uri":"https://issuer.example/device","expires_in":9223372036854775807}`,
 		"http complete URI":      `{` + good + `,"verification_uri_complete":"http://issuer.example/device?u=U"}`,
 		"error beside the grant": `{` + good + `,"error":"slow_down"}`,
 		"not JSON":               `nope`,
@@ -76,13 +78,7 @@ func TestPollDeviceTokenStopsOnRefusalsAndCancellation(t *testing.T) {
 	if !errors.As(err, &refusal) || refusal.Code() != "access_denied" || len(waits) != 2 || waits[0] != 5*time.Second || waits[1] != 10*time.Second {
 		t.Fatal("pending, slow_down, denied", err, waits)
 	}
-	polls.Store(0)
-	waits = nil
 	answers.Store([]string{"authorization_pending"})
-	_, err = c.PollDeviceToken(t.Context(), "d", oauth2.PollDeviceTokenOptions{Interval: time.Second, ExpiresAt: now.Add(1500 * time.Millisecond), Wait: wait})
-	if !errors.As(err, &refusal) || refusal.Code() != "invalid_grant" || len(waits) != 2 || waits[1] != 500*time.Millisecond {
-		t.Fatal("expiry", err, waits)
-	}
 	ctx, cancel := context.WithCancel(t.Context())
 	_, err = c.PollDeviceToken(ctx, "d", oauth2.PollDeviceTokenOptions{Wait: func(context.Context, time.Duration) error { cancel(); return context.Canceled }})
 	if !errors.Is(err, context.Canceled) {

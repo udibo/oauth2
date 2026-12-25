@@ -57,22 +57,12 @@ func (r *grantRegistry) LookupClient(ctx context.Context, id string) (*oauth2.Re
 	return reg, err
 }
 
-type extensionGrant struct {
-	name  oauth2.GrantType
-	calls int
-}
-
-func (g *extensionGrant) GrantType() oauth2.GrantType { return g.name }
-func (g *extensionGrant) Exchange(context.Context, oauth2.ServerServices, *oauth2.AuthenticatedClient, oauth2.GrantRequest) (*oauth2.Token, error) {
-	g.calls++
-	// A recognizable refusal proves the request reached this exact grant.
-	e, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "access_denied"})
-	return nil, e
-}
-
 func TestGrantTypeDispatch(t *testing.T) {
 	store, _, now := memoryFixture(t)
-	g := &extensionGrant{name: "urn:example:grant"}
+	g := &funcGrant{name: "urn:example:grant", fn: func(context.Context, oauth2.ServerServices, *oauth2.AuthenticatedClient, oauth2.GrantRequest) (*oauth2.Token, error) {
+		e, _ := oauth2.NewError(oauth2.ErrorOptions{Code: "access_denied"})
+		return nil, e
+	}}
 	reg := &grantRegistry{names: []oauth2.GrantType{g.name}}
 	opts := oauth2.AuthorizationServerOptions{Issuer: "https://issuer.test", Services: oauth2.ServerServices{Clients: reg, Tokens: store, Clock: now}, Extras: []oauth2.ServerGrant{g}}
 	server, err := oauth2.NewAuthorizationServer(opts)
@@ -108,7 +98,7 @@ func TestGrantTypeDispatch(t *testing.T) {
 		t.Fatal("malformed stored grant permitted authentication")
 	}
 	for _, bad := range []oauth2.GrantType{"", "bad name", oauth2.PasswordGrantType} {
-		opts.Extras = []oauth2.ServerGrant{&extensionGrant{name: bad}}
+		opts.Extras = []oauth2.ServerGrant{&funcGrant{name: bad}}
 		if _, err := oauth2.NewAuthorizationServer(opts); err == nil {
 			t.Fatalf("registered invalid or reserved extra grant %q", bad)
 		}

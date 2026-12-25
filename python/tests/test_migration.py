@@ -63,9 +63,6 @@ class TestPbkdf2Verifier:
         with pytest.raises(TypeError, match="id"):
             Pbkdf2Verifier(id=1)  # type: ignore[arg-type]
 
-    def test_satisfies_the_protocol(self) -> None:
-        assert isinstance(self.verifier, LegacyPasswordVerifier)
-
     async def test_verifies_a_correct_django_format_password(self) -> None:
         assert self.verifier.can_verify(DJANGO_HASH)
         assert await self.verifier.verify(DJANGO_PASSWORD, DJANGO_HASH)

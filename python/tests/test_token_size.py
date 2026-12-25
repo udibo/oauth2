@@ -94,14 +94,6 @@ class TestJwtAccessTokenSizeBudget:
         token = await issue(generate_signing_key("ML-DSA-87"))
         assert len(token) <= DEFAULT_MAX_ACCESS_TOKEN_BYTES
 
-    def test_refuses_a_budget_that_is_not_a_positive_number(self) -> None:
-        with pytest.raises(ValueError, match="max_token_bytes must be a positive number of bytes"):
-            jwt_token_generator(
-                signing_keys=StaticSigningKeyProvider([generate_signing_key()]),
-                issuer="https://auth.example.com",
-                max_token_bytes=0,
-            )
-
 
 @dataclass
 class IdTokenServer:

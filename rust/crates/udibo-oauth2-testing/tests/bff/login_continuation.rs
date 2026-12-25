@@ -6,32 +6,10 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use http::StatusCode;
-use http::header::LOCATION;
 use udibo_oauth2::bff::{BffPaths, MemoryAuthRequestStorageFactory};
 use udibo_oauth2::client::MemoryAuthRequestStorage;
 
-use crate::{App, Req, SESSION, Setup, cookie_value, fixture, header};
-
-#[test]
-fn completes_a_sign_in_on_the_instance_that_started_it() {
-    let fixture = fixture();
-    let app = App::new(
-        fixture
-            .setup(Setup {
-                auth_requests: Some(Arc::new(MemoryAuthRequestStorageFactory::new())),
-                ..Setup::default()
-            })
-            .build()
-            .unwrap(),
-    );
-    let response =
-        app.complete_login_with(&fixture, "/auth/login?return_to=/dashboard", |request| {
-            request
-        });
-    assert_eq!(response.status(), StatusCode::FOUND);
-    assert_eq!(header(&response, LOCATION).as_deref(), Some("/dashboard"));
-    assert!(cookie_value(&response, SESSION).is_some());
-}
+use crate::{App, Req, Setup, fixture};
 
 #[test]
 fn holds_at_most_max_entries_pending_sign_ins() {

@@ -24,8 +24,8 @@ use udibo_oauth2::services::CodeExchange;
 
 use super::grants::{CodeReuses, GrantContext, code_grant, redeem};
 use super::{
-    AuthorizationCodeFixture, ClaimFixture, ServicesFixture, TokenStoreFixture, barrier_or_skip,
-    exchanged_code, finish, race, settled_within,
+    AuthorizationCodeFixture, ClaimFixture, ServicesFixture, Setup, TokenStoreFixture, access_of,
+    barrier_or_skip, exchanged_code, finish, live, race, seed, settled_within,
 };
 
 const GRANT: &str = "authorization_code";
@@ -69,13 +69,6 @@ macro_rules! run_code_exchange_contract_tests {
 }
 
 type Types<F> = <F as ServicesFixture>::Types;
-type Client<F> = <Types<F> as OAuth2Types>::Client;
-type User<F> = <Types<F> as OAuth2Types>::User;
-
-struct Setup<F: ServicesFixture> {
-    client: Client<F>,
-    user: User<F>,
-}
 
 struct Saved<F: ServicesFixture> {
     code: AuthorizationCode<Types<F>>,
@@ -83,11 +76,7 @@ struct Saved<F: ServicesFixture> {
 }
 
 async fn setup<F: ClaimFixture>(fixture: &F) -> Setup<F> {
-    let user = fixture.make_user(1);
-    let client = fixture.make_client(1, GRANT);
-    fixture.add_user(&user, "pw").await;
-    fixture.add_client(&client, None, None).await;
-    Setup { client, user }
+    seed(fixture, GRANT).await
 }
 
 async fn new_code<F: ClaimFixture + AuthorizationCodeFixture>(
@@ -135,23 +124,6 @@ fn token_for<F: ServicesFixture>(setup: &Setup<F>, saved: &Saved<F>) -> Token<Ty
     token
 }
 
-async fn live<F: ClaimFixture>(fixture: &F, tokens: &[&Token<Types<F>>]) -> Vec<String> {
-    let mut found = Vec::new();
-    for token in tokens {
-        let value = token.access_token.expose_secret();
-        if fixture
-            .token_store()
-            .get_token(value)
-            .await
-            .unwrap()
-            .is_some()
-        {
-            found.push(value.to_owned());
-        }
-    }
-    found
-}
-
 fn values<T: OAuth2Types>(tokens: &[&Token<T>]) -> Vec<String> {
     tokens
         .iter()
@@ -168,8 +140,31 @@ async fn claimable<F: AuthorizationCodeFixture>(fixture: &F, saved: &Saved<F>) -
         .is_some()
 }
 
-fn access_of<T: OAuth2Types>(token: Option<&Token<T>>) -> Option<&str> {
-    token.map(|token| token.access_token.expose_secret())
+async fn assert_rolled_back<F: ClaimFixture + AuthorizationCodeFixture>(
+    fixture: &F,
+    setup: &Setup<F>,
+    saved: &Saved<F>,
+    failed: &Token<Types<F>>,
+    outcome: &Result<Option<Token<Types<F>>>, udibo_oauth2::error::OAuth2Error>,
+    unclaimed: &str,
+) {
+    assert!(
+        !matches!(outcome, Ok(Some(_))),
+        "an exchange whose insert failed must not return a token"
+    );
+    assert!(claimable(fixture, saved).await, "{unclaimed}");
+    assert!(live(fixture, &[failed]).await.is_empty());
+    let retry = token_for(setup, saved);
+    assert_eq!(
+        access_of(
+            exchanged_code(fixture.token_store(), &saved.code, retry.clone())
+                .await
+                .unwrap()
+                .as_ref()
+        ),
+        Some(retry.access_token.expose_secret()),
+        "a failed exchange must release the code"
+    );
 }
 
 /// Claims the code and saves its token in one call, findable by the code.
@@ -650,25 +645,15 @@ pub async fn leaves_code_claimable_persists_nothing<F: ClaimFixture + Authorizat
     barrier.arm().fail();
     let outcome = exchanged_code(store, &saved.code, unpersistable.clone()).await;
 
-    assert!(
-        !matches!(outcome, Ok(Some(_))),
-        "an exchange whose insert failed must not return a token"
-    );
-    assert!(
-        claimable(fixture, &saved).await,
-        "a failed exchange must not spend its code"
-    );
-    assert!(live(fixture, &[&unpersistable]).await.is_empty());
-    let retry = token_for(&setup, &saved);
-    assert_eq!(
-        access_of(
-            exchanged_code(store, &saved.code, retry.clone())
-                .await
-                .unwrap()
-                .as_ref()
-        ),
-        Some(retry.access_token.expose_secret())
-    );
+    assert_rolled_back(
+        fixture,
+        &setup,
+        &saved,
+        &unpersistable,
+        &outcome,
+        "a failed exchange must not spend its code",
+    )
+    .await;
 }
 
 /// Rolls the claim back when the insert fails after it.
@@ -698,26 +683,15 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture + AuthorizationCodeFi
     exchange.as_mut().await;
     let outcome = exchange.as_mut().take_output().unwrap();
 
-    assert!(
-        !matches!(outcome, Ok(Some(_))),
-        "an exchange whose insert failed must not return a token"
-    );
-    assert!(
-        claimable(fixture, &saved).await,
-        "the claim and the insert are one step: a failed insert must leave the code claimable"
-    );
-    assert!(live(fixture, &[&token]).await.is_empty());
-    let retry = token_for(&setup, &saved);
-    assert_eq!(
-        access_of(
-            exchanged_code(store, &saved.code, retry.clone())
-                .await
-                .unwrap()
-                .as_ref()
-        ),
-        Some(retry.access_token.expose_secret()),
-        "a failed exchange must release the code"
-    );
+    assert_rolled_back(
+        fixture,
+        &setup,
+        &saved,
+        &token,
+        &outcome,
+        "the claim and the insert are one step: a failed insert must leave the code claimable",
+    )
+    .await;
 }
 
 const NO_CODE_STORE: &str =

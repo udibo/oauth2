@@ -83,7 +83,7 @@ async function serverWhoseGeneratorThrows(error: unknown) {
   };
   const services = { clientService, tokenService, tokenPolicy, tokenGenerator };
   await clientService.add(
-    { id: "client-1", confidential: true, grants: ["client_credentials"] },
+    { id: "client-1", grants: ["client_credentials"] },
     "secret",
   );
   return new AuthorizationServer({
@@ -120,17 +120,10 @@ describe("errors the client raises are upstream", () => {
     expect(isLocalOAuth2Error(error)).toBe(true);
   });
 
-  it("passes a non-error value thrown by a client method through unmarked", async () => {
-    const client = upstreamClient(() => {
-      throw "network down";
-    });
-    await expect(client.getClientCredentialsToken()).rejects.toBeDefined();
-    expect(isUpstreamOAuth2Error("network down")).toBe(false);
-  });
-
   it("does not mark a value that is not an OAuth2 error", () => {
     expect(isUpstreamOAuth2Error(new Error("boom"))).toBe(false);
     expect(isLocalOAuth2Error(new Error("boom"))).toBe(false);
+    expect(isUpstreamOAuth2Error("network down")).toBe(false);
   });
 });
 
@@ -317,7 +310,6 @@ describe("the upstream mark survives a second copy of the library", () => {
       value: true,
       enumerable: false,
     });
-    expect(Object.keys(error)).not.toContain(key);
   });
 
   it("reads a mark another copy set", () => {

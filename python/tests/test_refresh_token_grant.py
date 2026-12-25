@@ -34,7 +34,7 @@ from udibo.oauth2.testing import (
     MemoryUserService,
 )
 
-from ._server_fixtures import basic_auth_header, exchange_token, token_request
+from ._server_fixtures import DelegatingPolicy, basic_auth_header, exchange_token, token_request
 
 TEST_USER = User(id="user-1", username="testuser")
 TEST_CLIENT = Client(id="client-1")
@@ -164,14 +164,6 @@ async def create_test_grant(
 
 
 class TestRefreshTokenGrant:
-    async def test_grant_type_is_refresh_token(self) -> None:
-        setup = await create_test_grant()
-        assert setup.grant.grant_type == "refresh_token"
-
-    async def test_allows_refresh_tokens(self) -> None:
-        setup = await create_test_grant()
-        assert setup.grant.allow_refresh_token is True
-
     def test_refuses_a_negative_grace(self) -> None:
         with pytest.raises(ValueError, match="replay_grace"):
             RefreshTokenGrant(replay_grace=timedelta(seconds=-1))
@@ -275,12 +267,6 @@ class TestToken:
         ):
             await setup.exchange_fields({"refresh_token": "refresh-123", "scope": "read write"})
 
-    async def test_spends_the_old_refresh_token(self) -> None:
-        setup = await create_test_grant()
-        await setup.seed(refresh_token=Secret("refresh-123"))
-        await setup.exchange_fields({"refresh_token": "refresh-123"})
-        assert await setup.token_service.get_refresh_token("refresh-123") is None
-
     async def test_saves_the_new_token(self) -> None:
         setup = await create_test_grant()
         await setup.seed(refresh_token=Secret("refresh-123"))
@@ -346,15 +332,6 @@ class TestReuseDetection:
         assert caught.value.message == (
             "the token store returned a revoked refresh token whose client id is not a string"
         )
-
-    async def test_rotations_inherit_the_ancestors_family(self) -> None:
-        setup = await create_test_grant()
-        original = await setup.seed()
-        rotated = await setup.exchange(original.refresh_token.expose())
-        assert rotated.family_id == original.family_id
-        stored = await setup.token_service.get_refresh_token(rotated.refresh_token.expose())
-        assert stored is not None
-        assert stored.family_id == original.family_id
 
     async def test_replaying_a_rotated_out_token_revokes_the_family_and_reports_it(self) -> None:
         setup = await create_test_grant()
@@ -456,14 +433,6 @@ class TestReplayGraceJudgedByTheStore:
             await grace.setup.exchange(sibling.refresh_token.expose())
         assert grace.setup.reused_families == [grace.rotated.family_id]
 
-    async def test_is_off_by_default(self) -> None:
-        grace = await grace_grant()
-        setup = grace.setup
-        with pytest.raises(InvalidGrantError):
-            await setup.exchange(grace.original.refresh_token.expose())
-        assert setup.reused_families == [grace.original.family_id]
-        assert await setup.is_stored(grace.rotated) is False
-
     async def test_keeps_the_family_of_a_thief_who_rotated_first(self) -> None:
         grace = await grace_grant(30)
         setup = grace.setup
@@ -562,7 +531,7 @@ class CappedClient(Client):
     refresh_token_max_lifetime: int | None = None
 
 
-class PerClientCapPolicy:
+class PerClientCapPolicy(DelegatingPolicy):
     """The default policy, capping a client's families at its own maximum when it has one."""
 
     def __init__(self, clock: ManualClock, refresh_token_max_lifetime: int | None) -> None:
@@ -579,16 +548,6 @@ class PerClientCapPolicy:
         self, client: Client, user: User | None, scope: Scope | None, /
     ) -> Any:
         return await self._default.accepted_scope(client, user, scope)
-
-    async def access_token_expires_at(
-        self, client: Client, user: User | None, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.access_token_expires_at(client, user, scope)
-
-    async def refresh_token_expires_at(
-        self, client: Client, user: User, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.refresh_token_expires_at(client, user, scope)
 
     async def refresh_token_family_expires_at(
         self, client: Client, user: User | None, family_created_at: datetime, scope: Scope | None, /

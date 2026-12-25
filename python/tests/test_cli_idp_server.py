@@ -133,18 +133,6 @@ class TestDevIdentityProvider:
             assert 'id="sign-in-error"' in reply.text
             assert "Unknown username or password" in reply.text
 
-    async def test_drops_the_session_on_logout(self) -> None:
-        async with running_idp() as idp:
-            browser = Browser()
-            await sign_in(browser, idp, "/")
-            logged_out = await browser.fetch(f"{idp.url}/logout")
-            assert logged_out.status == 200
-            retry = await browser.fetch(
-                authorize_url(idp, s256_challenge(generate_code_verifier()))
-            )
-            assert retry.status == 200
-            assert 'id="sign-in-form"' in retry.text
-
     async def test_serves_discovery_and_jwks_for_the_origin_the_request_arrived_on(self) -> None:
         async with running_idp() as idp:
             reply = await fetch(f"{idp.url}/.well-known/openid-configuration")

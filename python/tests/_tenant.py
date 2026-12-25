@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
@@ -87,7 +87,6 @@ class Browser:
     client_secret: str | None = APP_SECRET
     redirect_uri: str = REDIRECT
     cookie: str | None = None
-    cookies_set: list[str] = field(default_factory=list[str])
 
     async def authorize(self, **params: str) -> Response:
         headers = (("cookie", self.cookie),) if self.cookie else ()
@@ -98,7 +97,6 @@ class Browser:
             headers=headers,
         )
         for set_cookie in response.header_values("set-cookie"):
-            self.cookies_set.append(set_cookie)
             self.cookie = set_cookie.split(";", 1)[0]
         return response
 

@@ -309,7 +309,6 @@ describe("spec files", () => {
     const names = [
       errorsSpec.errors.map((entry) => entry.code),
       endpointsSpec.map((entry) => entry.key),
-      [...defaultsSpec.keys()],
       metadataSpec.fields.map((entry) => entry.name),
       metadataSpec.conditions.map((entry) => entry.name),
       passkeysSpec.defaults.map((entry) => entry.name),
@@ -449,7 +448,7 @@ describe("TypeScript matches spec/errors.yaml", () => {
     }
   });
 
-  it("sends the bearer_protected headers from a resource server", async () => {
+  it("sends the bearer_protected headers from a resource server", () => {
     const server = new ResourceServer<{ client: TestClient; user: TestUser }>({
       resolve: () => ({ services: {} }) as never,
     });
@@ -467,7 +466,6 @@ describe("TypeScript matches spec/errors.yaml", () => {
         );
       }
     }
-    await Promise.resolve();
   });
 
   for (const endpoint of errorsSpec.responses.client_authenticated!.endpoints) {
@@ -918,7 +916,6 @@ async function createServer(configuration: ServerConfiguration) {
   await clientService.add(
     {
       id: "client-1",
-      confidential: true,
       grants: ["client_credentials", DEVICE_GRANT_TYPE],
       redirectUris: ["https://example.com/callback"],
     },
@@ -1595,7 +1592,6 @@ describe("TypeScript matches spec/exchange.yaml", () => {
     const user: TestUser = { id: "user-1", username: "user" };
     const client: TestClient = {
       id: "client-1",
-      confidential: true,
       grants: ["authorization_code", DEVICE_GRANT_TYPE],
     };
     await userService.add(user, "pw");

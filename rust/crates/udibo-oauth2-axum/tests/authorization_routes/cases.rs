@@ -258,33 +258,32 @@ fn mounts_one_endpoint_at_a_path_of_the_applications_choosing() {
     assert_eq!(status, StatusCode::OK, "{body}");
 }
 
+fn send_token_request(uri: &str, host: Option<&str>, version: Version) -> (StatusCode, String) {
+    let mut request = http::Request::post(uri)
+        .version(version)
+        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header(AUTHORIZATION, encode_basic_auth("app", "secret"));
+    if let Some(host) = host {
+        request = request.header(HOST, host);
+    }
+    send(
+        app(&full(&SignIn::default())),
+        request
+            .body(Body::from("grant_type=client_credentials"))
+            .unwrap(),
+    )
+}
+
 #[test]
 fn refuses_a_target_naming_another_host_than_the_host_header() {
-    for (uri, host, version) in [
+    for (uri, host) in [
         (
             "http://other.example/oauth2/token",
             Some("auth.example.com"),
-            Version::HTTP_11,
         ),
-        (
-            "http://auth.example.com/oauth2/token",
-            None,
-            Version::HTTP_11,
-        ),
+        ("http://auth.example.com/oauth2/token", None),
     ] {
-        let mut request = http::Request::post(uri)
-            .version(version)
-            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .header(AUTHORIZATION, encode_basic_auth("app", "secret"));
-        if let Some(host) = host {
-            request = request.header(HOST, host);
-        }
-        let (status, body) = send(
-            app(&full(&SignIn::default())),
-            request
-                .body(Body::from("grant_type=client_credentials"))
-                .unwrap(),
-        );
+        let (status, body) = send_token_request(uri, host, Version::HTTP_11);
         assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
         assert_eq!(json(&body)["error"], "invalid_request", "{uri}");
     }
@@ -304,19 +303,7 @@ fn accepts_a_matching_absolute_target_and_http_2_without_host() {
             Version::HTTP_2,
         ),
     ] {
-        let mut request = http::Request::post(uri)
-            .version(version)
-            .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .header(AUTHORIZATION, encode_basic_auth("app", "secret"));
-        if let Some(host) = host {
-            request = request.header(HOST, host);
-        }
-        let (status, body) = send(
-            app(&full(&SignIn::default())),
-            request
-                .body(Body::from("grant_type=client_credentials"))
-                .unwrap(),
-        );
+        let (status, body) = send_token_request(uri, host, version);
         assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     }
 }

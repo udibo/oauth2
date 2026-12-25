@@ -7,11 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.udibo.oauth2.http.HttpHeaders;
-import com.udibo.oauth2.http.HttpLimits;
-import com.udibo.oauth2.http.HttpRequest;
-import com.udibo.oauth2.http.HttpResponse;
-import com.udibo.oauth2.http.HttpTransport;
 import com.udibo.oauth2.internal.Jwk;
 import com.udibo.oauth2.internal.Jws;
 import com.udibo.oauth2.internal.Keys;
@@ -19,9 +14,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -111,27 +103,6 @@ class DpopTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> key.proof("", "https://rs.example/", null, null, CLOCK));
-  }
-
-  /** Answers each request with the next queued response. */
-  private static final class Queue implements HttpTransport {
-    final Deque<HttpResponse> responses = new ArrayDeque<>();
-    final List<HttpRequest> sent = new ArrayList<>();
-
-    Queue then(int status, String body, String... headers) {
-      HttpHeaders.Builder h = HttpHeaders.builder().add("Content-Type", "application/json");
-      for (int i = 0; i < headers.length; i += 2) {
-        h.add(headers[i], headers[i + 1]);
-      }
-      responses.add(HttpResponse.of(status, h.build(), body));
-      return this;
-    }
-
-    @Override
-    public HttpResponse send(HttpRequest request, HttpLimits limits) {
-      sent.add(request);
-      return responses.remove();
-    }
   }
 
   private static DirectClient client(Queue queue, DpopKey key) {

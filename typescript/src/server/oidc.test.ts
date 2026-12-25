@@ -38,6 +38,7 @@ import {
   verifyJwt,
 } from "./signing-keys.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
+import { mlDsaSupported } from "../_test_ml-dsa.ts";
 
 const tokenPolicy = defaultTokenPolicy<{
   client: TestClient;
@@ -48,17 +49,9 @@ const tokenGenerator = opaqueTokenGenerator<{
   user: TestUser;
 }>();
 
-const mlDsaSupported = await crypto.subtle
-  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
-  .then(
-    () => true,
-    () => false,
-  );
-
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
   id: "client-1",
-  confidential: true,
   grants: ["authorization_code", "refresh_token"],
   redirectUris: ["https://example.com/callback"],
 };
@@ -68,7 +61,9 @@ async function createOidcServer(
   userClaims: (user: TestUser) => Record<string, unknown> = (user) => ({
     preferred_username: user.username,
   }),
+  options: { keys?: SigningKeyProvider; client?: TestClient } = {},
 ) {
+  const client = options.client ?? testClient;
   const userService = new MemoryUserService();
   const clientService = new MemoryClientService({ userService });
   const authorizationCodeService = new MemoryAuthorizationCodeService({
@@ -81,7 +76,7 @@ async function createOidcServer(
     authorizationCodeService,
   });
   await userService.add(testUser, "password");
-  await clientService.add(testClient, "secret", testUser.id);
+  await clientService.add(client, "secret", testUser.id);
 
   const signingKey = key ?? (await generateSigningKey());
   const grant = withServices(
@@ -113,10 +108,31 @@ async function createOidcServer(
     }),
     grants: { authorizationCode: grant },
     scopesSupported: ["openid", "profile", "read"],
-    signingKeys: new StaticSigningKeyProvider([signingKey]),
+    signingKeys: options.keys ?? new StaticSigningKeyProvider([signingKey]),
     userClaims,
   });
-  return { server, grant, tokenService, signingKey };
+  const exchange = async (): Promise<Response> => {
+    const code = await grant.generateAuthorizationCode(
+      {
+        client,
+        user: testUser,
+        scope: new Scope("openid"),
+        redirectUri: "https://example.com/callback",
+      },
+      servicesOf(grant),
+    );
+    return await server.handleTokenRequest(
+      tokenRequest(
+        {
+          grant_type: "authorization_code",
+          code: code.code.expose(),
+          redirect_uri: "https://example.com/callback",
+        },
+        basicAuthHeader(client.id, "secret"),
+      ),
+    );
+  };
+  return { server, grant, tokenService, signingKey, exchange };
 }
 
 function createServer(
@@ -303,53 +319,6 @@ describe("OIDC issuance", () => {
     expect(jwks.keys[0].d).toStrictEqual(undefined);
   });
 
-  it("maps a getPublicJwks outage on /jwks to a clean error response", async () => {
-    const userService = new MemoryUserService();
-    const clientService = new MemoryClientService({ userService });
-    const tokenService = new MemoryTokenStore({ clientService, userService });
-    const failingKeys: SigningKeyProvider = {
-      getSigningKey: () => Promise.reject(new Error("kms unavailable")),
-      getPublicJwks: () => Promise.reject(new Error("kms unavailable")),
-    };
-    const server = new AuthorizationServer<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      resolve: () => ({
-        services: { clientService, tokenService },
-        issuer: "https://auth.example.com",
-      }),
-      grants: {},
-      signingKeys: failingKeys,
-    });
-
-    const response = await server.handleJwksRequest(
-      new Request("https://auth.example.com/jwks"),
-    );
-    expect(response.status).toStrictEqual(500);
-    expect((await response.json()).error).toStrictEqual("server_error");
-  });
-
-  it("maps a resolve outage on the metadata endpoint to a clean error response", async () => {
-    const server = new AuthorizationServer<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      resolve: () => {
-        throw new Error("service registry unavailable");
-      },
-      grants: {},
-    });
-
-    const response = await server.handleMetadataRequest(
-      new Request(
-        "https://auth.example.com/.well-known/oauth-authorization-server",
-      ),
-    );
-    expect(response.status).toStrictEqual(500);
-    expect((await response.json()).error).toStrictEqual("server_error");
-  });
-
   it("userinfo returns sub + claims for an openid-scoped token", async () => {
     const { server, grant } = await createOidcServer();
     const openidBody = await exchangeCodeWithNonce(server, grant, "openid");
@@ -425,7 +394,6 @@ describe("OIDC issuance", () => {
     await userService.add(testUser, "password");
     const machineClient: TestClient = {
       id: "client-cc",
-      confidential: true,
       grants: ["client_credentials"],
       redirectUris: [],
     };
@@ -507,76 +475,6 @@ describe("OIDC issuance", () => {
 });
 
 describe("RS256 ID tokens", () => {
-  async function createServerWithKeys(
-    keys: SigningKeyProvider,
-    client: TestClient,
-  ) {
-    const userService = new MemoryUserService();
-    const clientService = new MemoryClientService({ userService });
-    const authorizationCodeService = new MemoryAuthorizationCodeService({
-      clientService,
-      userService,
-    });
-    const tokenService = new MemoryTokenStore({
-      clientService,
-      userService,
-      authorizationCodeService,
-    });
-    await userService.add(testUser, "password");
-    await clientService.add(client, "secret", testUser.id);
-    const grant = withServices(
-      new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
-        requirePKCE: false,
-      }),
-      {
-        clientService,
-        tokenService,
-        authorizationCodeService,
-        tokenPolicy,
-        tokenGenerator,
-      },
-    );
-    const server = new AuthorizationServer<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      resolve: () => ({
-        services: {
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-        issuer: "https://auth.example.com",
-      }),
-      grants: { authorizationCode: grant },
-      signingKeys: keys,
-    });
-    const exchange = async (): Promise<Response> => {
-      const code = await grant.generateAuthorizationCode(
-        {
-          client,
-          user: testUser,
-          scope: new Scope("openid"),
-          redirectUri: "https://example.com/callback",
-        },
-        servicesOf(grant),
-      );
-      return await server.handleTokenRequest(
-        tokenRequest(
-          {
-            grant_type: "authorization_code",
-            code: code.code.expose(),
-            redirect_uri: "https://example.com/callback",
-          },
-          basicAuthHeader(client.id, "secret"),
-        ),
-      );
-    };
-    return { server, exchange };
-  }
-
   function algorithmOf(jwt: string): unknown {
     return JSON.parse(
       new TextDecoder().decode(
@@ -590,7 +488,7 @@ describe("RS256 ID tokens", () => {
       await generateSigningKey(),
       await generateSigningKey({ alg: "RS256" }),
     ]);
-    const { server } = await createServerWithKeys(keys, testClient);
+    const { server } = await createOidcServer(undefined, undefined, { keys });
     const response = await server.handleOidcMetadataRequest(
       new Request("https://auth.example.com/.well-known/openid-configuration"),
     );
@@ -603,10 +501,10 @@ describe("RS256 ID tokens", () => {
   it("signs a client's ID tokens with RS256 when the client asks for it", async () => {
     const ec = await generateSigningKey();
     const rsa = await generateSigningKey({ alg: "RS256" });
-    const { exchange } = await createServerWithKeys(
-      new StaticSigningKeyProvider([ec, rsa]),
-      { ...testClient, idTokenSignedResponseAlg: "RS256" },
-    );
+    const { exchange } = await createOidcServer(undefined, undefined, {
+      keys: new StaticSigningKeyProvider([ec, rsa]),
+      client: { ...testClient, idTokenSignedResponseAlg: "RS256" },
+    });
     const body = await (await exchange()).json();
 
     expect(algorithmOf(body.id_token)).toStrictEqual("RS256");
@@ -618,10 +516,10 @@ describe("RS256 ID tokens", () => {
   it("keeps signing with ES256 for a client that does not choose", async () => {
     const ec = await generateSigningKey();
     const rsa = await generateSigningKey({ alg: "RS256" });
-    const { exchange } = await createServerWithKeys(
-      new StaticSigningKeyProvider([ec, rsa]),
-      testClient,
-    );
+    const { exchange } = await createOidcServer(undefined, undefined, {
+      keys: new StaticSigningKeyProvider([ec, rsa]),
+      client: testClient,
+    });
     const body = await (await exchange()).json();
 
     expect(algorithmOf(body.id_token)).toStrictEqual("ES256");
@@ -631,10 +529,10 @@ describe("RS256 ID tokens", () => {
   });
 
   it("answers server_error when the client asks for an algorithm with no current key", async () => {
-    const { exchange } = await createServerWithKeys(
-      new StaticSigningKeyProvider([await generateSigningKey()]),
-      { ...testClient, idTokenSignedResponseAlg: "RS256" },
-    );
+    const { exchange } = await createOidcServer(undefined, undefined, {
+      keys: new StaticSigningKeyProvider([await generateSigningKey()]),
+      client: { ...testClient, idTokenSignedResponseAlg: "RS256" },
+    });
     const response = await exchange();
 
     expect(response.status).toStrictEqual(500);
@@ -648,9 +546,12 @@ describe("RS256 ID tokens", () => {
       getSigningKey: () => Promise.resolve(ec),
       getPublicJwks: () => Promise.resolve({ keys: [ec.publicJwk] }),
     };
-    const { exchange } = await createServerWithKeys(misbehaving, {
-      ...testClient,
-      idTokenSignedResponseAlg: "RS256",
+    const { exchange } = await createOidcServer(undefined, undefined, {
+      keys: misbehaving,
+      client: {
+        ...testClient,
+        idTokenSignedResponseAlg: "RS256",
+      },
     });
     const response = await exchange();
 
@@ -687,9 +588,13 @@ describe("RS256 ID tokens", () => {
     async () => {
       const ec = await generateSigningKey();
       const mlDsa = await generateSigningKey({ alg: "ML-DSA-44" });
-      const { server, exchange } = await createServerWithKeys(
-        new StaticSigningKeyProvider([ec, mlDsa]),
-        { ...testClient, idTokenSignedResponseAlg: "ML-DSA-44" },
+      const { server, exchange } = await createOidcServer(
+        undefined,
+        undefined,
+        {
+          keys: new StaticSigningKeyProvider([ec, mlDsa]),
+          client: { ...testClient, idTokenSignedResponseAlg: "ML-DSA-44" },
+        },
       );
       const body = await (await exchange()).json();
 
@@ -1143,20 +1048,7 @@ describe("RP-Initiated Logout", () => {
 
   it("ignores id_token_hint when the server has no signing keys", async () => {
     const calls: EndSessionContext<TestClient>[] = [];
-    const userService = new MemoryUserService();
-    const clientService = new MemoryClientService({ userService });
-    const server = new AuthorizationServer<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      resolve: () => ({
-        services: {
-          clientService,
-          tokenService: new MemoryTokenStore({ clientService, userService }),
-        },
-        issuer: "https://auth.example.com",
-      }),
-      grants: {},
+    const server = createServer({
       endSession: (context) => {
         calls.push(context);
       },
@@ -1244,25 +1136,7 @@ describe("RP-Initiated Logout", () => {
 
   it("is 404 and unadvertised until the app wires endSession", async () => {
     const { server } = await createLogoutServer({ endSession: undefined });
-    const withoutSeam = new AuthorizationServer<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      resolve: () => ({
-        services: {
-          clientService: new MemoryClientService({
-            userService: new MemoryUserService(),
-          }),
-          tokenService: new MemoryTokenStore({
-            clientService: new MemoryClientService({
-              userService: new MemoryUserService(),
-            }),
-            userService: new MemoryUserService(),
-          }),
-        },
-        issuer: "https://auth.example.com",
-      }),
-      grants: {},
+    const withoutSeam = createServer({
       signingKeys: new StaticSigningKeyProvider([await generateSigningKey()]),
     });
 

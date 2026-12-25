@@ -27,7 +27,6 @@ use udibo_oauth2::authorization::{
     Endpoints, Form, Grant, IssuedToken, ServerContext, TokenBinding, TokenRequest,
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
-use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::sha256_hash;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
@@ -45,6 +44,7 @@ use udibo_oauth2::services::{
     TokenGenerator, TokenPolicy, TokenReader, TokenStore, TokenTypeHint, async_trait,
 };
 use udibo_oauth2::{OAuth2Types, Request, Response};
+use udibo_oauth2_testing::clock::ManualClock;
 use udibo_oauth2_testing::{MemoryAuthorizationCodeService, MemoryContext, MemoryTokenStore};
 
 const ISSUER: &str = "https://auth.example.com";
@@ -89,21 +89,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-}
-
-#[derive(Debug)]
-struct Now(Mutex<SystemTime>);
-
-impl Now {
-    fn advance(&self, by: Duration) {
-        *self.0.lock().unwrap() += by;
-    }
-}
-
-impl Clock for Now {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
 }
 
 fn start() -> SystemTime {
@@ -387,14 +372,14 @@ struct Fixture {
     grant: AuthorizationCodeGrant<App, Context>,
     server: AuthorizationServer<App, StaticResolver<TestContext>>,
     context: Context,
-    clock: Arc<Now>,
+    clock: Arc<ManualClock>,
     reuses: Reuses,
     generator: Arc<Switchable>,
 }
 
 fn grant_with(
     options: &Options,
-    clock: &Arc<Now>,
+    clock: &Arc<ManualClock>,
     reuses: &Reuses,
 ) -> AuthorizationCodeGrant<App, Context> {
     let mut grant = AuthorizationCodeGrant::new()
@@ -413,7 +398,7 @@ fn grant_with(
 }
 
 fn fixture_with(options: Options) -> Fixture {
-    let clock = Arc::new(Now(Mutex::new(start())));
+    let clock = Arc::new(ManualClock::new(start()));
     let mut memory = MemoryContext::<App>::with_clock(Some(ISSUER), clock.clone());
     let generator = Arc::new(Switchable::default());
     memory.generator = generator.clone();

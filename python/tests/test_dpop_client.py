@@ -15,11 +15,9 @@ from tests._fake_auth_server import (
     DEVICE_URL,
     INTROSPECT_URL,
     ISSUER,
-    JWKS_URL,
     NOW,
     REVOKE_URL,
     TOKEN_URL,
-    USERINFO_URL,
     FakeAuthServer,
     form_of,
     json_response,
@@ -46,30 +44,13 @@ from udibo.oauth2.server.dpop import (
 )
 from udibo.oauth2.testing import ManualClock
 
-ENDPOINTS = AuthorizationServerEndpoints(
-    token=TOKEN_URL,
-    revocation=REVOKE_URL,
-    introspection=INTROSPECT_URL,
-    device_authorization=DEVICE_URL,
-    user_info=USERINFO_URL,
-    jwks=JWKS_URL,
-)
+from .test_direct_client import ENDPOINTS, make_client
+
 API = "https://api.example.com/notes"
 
 
 def dpop_options(clock: ManualClock, nonce: DpopNonceOptions | None = None) -> DpopOptions:
     return DpopOptions(replay_store=MemoryDpopReplayStore(clock=clock), nonce=nonce, clock=clock)
-
-
-def make_client(server: FakeAuthServer, **options: Any) -> DirectClient:
-    options.setdefault("client_id", server.client_id)
-    if server.client_secret is not None:
-        options.setdefault("client_secret", server.client_secret)
-    options.setdefault("endpoints", ENDPOINTS)
-    options.setdefault("expected_issuer", ISSUER)
-    options.setdefault("refresh_token_storage", MemoryRefreshTokenStorage())
-    options.setdefault("clock", ManualClock(NOW))
-    return DirectClient(transport=server, **options)
 
 
 class BindingServer(FakeAuthServer):

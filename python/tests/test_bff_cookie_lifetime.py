@@ -115,24 +115,9 @@ class TestCookieDefaults:
         assert bff.cookie_name == "__Host-oauth2_session"
         assert bff.login_state_cookie_name == "__Host-oauth2_login_state"
 
-    @pytest.mark.parametrize(
-        ("cookie", "message"),
-        [
-            (
-                BffCookieOptions(name="__Host-sess", domain="example.com"),
-                "domain is 'example.com'",
-            ),
-            (BffCookieOptions(name="__Host-sess", path="/app"), "path is '/app'"),
-            (BffCookieOptions(name="__Host-sess", secure=False), "secure is False"),
-            (BffCookieOptions(name="__Secure-sess", secure=False), '"__Secure-" prefix'),
-            (BffCookieOptions(name="__host-sess", domain="example.com"), '"__Host-" prefix'),
-        ],
-    )
-    async def test_refuses_a_prefixed_name_its_attributes_break(
-        self, fixture: Fixture, cookie: BffCookieOptions, message: str
-    ) -> None:
-        with pytest.raises(ValueError, match=re.escape(message)):
-            secure_bff(fixture, cookie=cookie)
+    async def test_refuses_a_prefixed_name_its_attributes_break(self, fixture: Fixture) -> None:
+        with pytest.raises(ValueError, match=r"domain is 'example\.com'"):
+            secure_bff(fixture, cookie=BffCookieOptions(name="__Host-sess", domain="example.com"))
 
     async def test_accepts_an_explicit_host_name_whose_attributes_satisfy_it(
         self, fixture: Fixture

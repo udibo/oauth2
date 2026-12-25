@@ -558,7 +558,8 @@ class AuthorizationCodeGrantTest {
   }
 
   /** A token store that drops the actor on read, or on the saved token too. */
-  private static final class ActorDropping implements AuthorizationCodeTokenStore<App, Person> {
+  private static final class ActorDropping extends ForwardingTokenStore<App, Person>
+      implements AuthorizationCodeTokenStore<App, Person> {
     private final MemoryTokenStore<App, Person> backing;
     private final boolean onExchange;
     private final boolean revokeOnRead;
@@ -569,6 +570,7 @@ class AuthorizationCodeGrantTest {
         boolean onExchange,
         boolean revokeOnRead,
         boolean failRevoke) {
+      super(backing);
       this.backing = backing;
       this.onExchange = onExchange;
       this.revokeOnRead = revokeOnRead;
@@ -603,36 +605,6 @@ class AuthorizationCodeGrantTest {
       }
       Token<App, Person> found = backing.getToken(accessToken);
       return found == null ? null : found.toBuilder().actor(null).build();
-    }
-
-    @Override
-    public boolean revokeFamily(String familyId) {
-      return backing.revokeFamily(familyId);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken) {
-      return backing.getRefreshToken(refreshToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRevokedRefreshToken(String refreshToken) {
-      return backing.getRevokedRefreshToken(refreshToken);
-    }
-
-    @Override
-    public RefreshToken<App, Person> saveRefreshToken(RefreshToken<App, Person> token) {
-      return backing.saveRefreshToken(token);
-    }
-
-    @Override
-    public boolean revokeByUser(String userId) {
-      return backing.revokeByUser(userId);
-    }
-
-    @Override
-    public Token<App, Person> save(Token<App, Person> token) {
-      return backing.save(token);
     }
 
     @Override
@@ -735,12 +707,14 @@ class AuthorizationCodeGrantTest {
   }
 
   /** A token store whose exchange answers a fixed outcome, or throws. */
-  private static final class FixedExchange implements AuthorizationCodeTokenStore<App, Person> {
+  private static final class FixedExchange extends ForwardingTokenStore<App, Person>
+      implements AuthorizationCodeTokenStore<App, Person> {
     private final MemoryTokenStore<App, Person> backing;
     private final @Nullable CodeExchangeOutcome<App, Person> outcome;
 
     FixedExchange(
         MemoryTokenStore<App, Person> backing, @Nullable CodeExchangeOutcome<App, Person> outcome) {
+      super(backing);
       this.backing = backing;
       this.outcome = outcome;
     }
@@ -761,46 +735,6 @@ class AuthorizationCodeGrantTest {
     public boolean revokeCode(
         String code, @Nullable App client, @Nullable String codeVerifierHash) {
       return backing.revokeCode(code, client, codeVerifierHash);
-    }
-
-    @Override
-    public @Nullable Token<App, Person> getToken(String accessToken) {
-      return backing.getToken(accessToken);
-    }
-
-    @Override
-    public boolean revokeFamily(String familyId) {
-      return backing.revokeFamily(familyId);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken) {
-      return backing.getRefreshToken(refreshToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRevokedRefreshToken(String refreshToken) {
-      return backing.getRevokedRefreshToken(refreshToken);
-    }
-
-    @Override
-    public RefreshToken<App, Person> saveRefreshToken(RefreshToken<App, Person> token) {
-      return backing.saveRefreshToken(token);
-    }
-
-    @Override
-    public boolean revokeByUser(String userId) {
-      return backing.revokeByUser(userId);
-    }
-
-    @Override
-    public Token<App, Person> save(Token<App, Person> token) {
-      return backing.save(token);
-    }
-
-    @Override
-    public boolean revoke(String value, TokenTypeHint tokenType) {
-      return backing.revoke(value, tokenType);
     }
   }
 

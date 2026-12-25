@@ -26,7 +26,6 @@ import com.udibo.oauth2.Form;
 import com.udibo.oauth2.GrantType;
 import com.udibo.oauth2.IssuedToken;
 import com.udibo.oauth2.OAuth2Exception;
-import com.udibo.oauth2.RefreshToken;
 import com.udibo.oauth2.RefreshTokenRequest;
 import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.ScopeDecision;
@@ -36,7 +35,6 @@ import com.udibo.oauth2.TokenGenerator;
 import com.udibo.oauth2.TokenPolicy;
 import com.udibo.oauth2.TokenRequest;
 import com.udibo.oauth2.TokenRequestBinding;
-import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.http.HttpRequest;
 import java.net.URI;
@@ -351,9 +349,14 @@ class DeviceAuthorizationGrantTest {
   }
 
   /** A token store whose exchange answers a scripted result or failure. */
-  private final class Scripted implements DeviceCodeTokenStore<App, Person> {
+  private final class Scripted extends ForwardingTokenStore<App, Person>
+      implements DeviceCodeTokenStore<App, Person> {
     @Nullable Exception failure;
     @Nullable CodeExchangeOutcome<App, Person> answer;
+
+    Scripted() {
+      super(store);
+    }
 
     @Override
     public CodeExchangeOutcome<App, Person> exchangeDeviceCode(
@@ -367,46 +370,6 @@ class DeviceAuthorizationGrantTest {
       }
       CodeExchangeOutcome<App, Person> a = answer;
       return a != null ? a : store.exchangeDeviceCode(deviceCode, authorization, token);
-    }
-
-    @Override
-    public @Nullable Token<App, Person> getToken(String accessToken) {
-      return store.getToken(accessToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken) {
-      return store.getRefreshToken(refreshToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRevokedRefreshToken(String refreshToken) {
-      return store.getRevokedRefreshToken(refreshToken);
-    }
-
-    @Override
-    public Token<App, Person> save(Token<App, Person> token) {
-      return store.save(token);
-    }
-
-    @Override
-    public RefreshToken<App, Person> saveRefreshToken(RefreshToken<App, Person> token) {
-      return store.saveRefreshToken(token);
-    }
-
-    @Override
-    public boolean revoke(String value, TokenTypeHint tokenType) {
-      return store.revoke(value, tokenType);
-    }
-
-    @Override
-    public boolean revokeFamily(String familyId) {
-      return store.revokeFamily(familyId);
-    }
-
-    @Override
-    public boolean revokeByUser(String userId) {
-      return store.revokeByUser(userId);
     }
   }
 
@@ -518,11 +481,18 @@ class DeviceAuthorizationGrantTest {
   }
 
   private IssuedToken<App, Person> pollThrough(Flaky flaky, String deviceCode) throws Exception {
+    return pollThrough(
+        DeviceAuthorizationGrantServices.of(clients, store, policy, TokenGenerator.opaque(), flaky),
+        deviceCode);
+  }
+
+  private IssuedToken<App, Person> pollThrough(
+      DeviceAuthorizationGrantServices<App, Person> services, String deviceCode) throws Exception {
     return grant.token(
         TokenRequest.of(
             HttpRequest.builder("POST", URI.create("https://as.test/token")).build(),
             Form.of("device_code", deviceCode)),
-        DeviceAuthorizationGrantServices.of(clients, store, policy, TokenGenerator.opaque(), flaky),
+        services,
         new AuthenticatedClient<>(CLIENT, ClientAuthenticationMethod.NONE),
         TokenRequestBinding.NONE);
   }
@@ -582,14 +552,10 @@ class DeviceAuthorizationGrantTest {
         assertThrows(
             OAuth2Exception.class,
             () ->
-                grant.token(
-                    TokenRequest.of(
-                        HttpRequest.builder("POST", URI.create("https://as.test/token")).build(),
-                        Form.of("device_code", authorization.deviceCode().expose())),
+                pollThrough(
                     DeviceAuthorizationGrantServices.of(
                         clients, refusing, policy, TokenGenerator.opaque(), flaky),
-                    new AuthenticatedClient<>(CLIENT, ClientAuthenticationMethod.NONE),
-                    TokenRequestBinding.NONE));
+                    authorization.deviceCode().expose()));
     assertSame(refusal, e);
   }
 
@@ -611,13 +577,9 @@ class DeviceAuthorizationGrantTest {
     assertThrows(
         IllegalStateException.class,
         () ->
-            grant.token(
-                TokenRequest.of(
-                    HttpRequest.builder("POST", URI.create("https://as.test/token")).build(),
-                    Form.of("device_code", authorization.deviceCode().expose())),
+            pollThrough(
                 DeviceAuthorizationGrantServices.of(clients, store, policy, broken, devices),
-                new AuthenticatedClient<>(CLIENT, ClientAuthenticationMethod.NONE),
-                TokenRequestBinding.NONE));
+                authorization.deviceCode().expose()));
     assertFalse(stored(authorization));
   }
 

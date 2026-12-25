@@ -31,7 +31,6 @@ const REDIRECT = "https://client.example.com/callback";
 const SECRET = "synthetic-secret";
 const CLIENT: TestClient = {
   id: "app",
-  confidential: true,
   grants: ["authorization_code", "refresh_token"],
   redirectUris: [REDIRECT],
 };

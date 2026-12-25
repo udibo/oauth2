@@ -2,7 +2,6 @@
 
 require_relative "test_helper"
 require "delegate"
-require "yaml"
 
 class AuthRequestStorageTest < Minitest::Test
   OAuth = Udibo::OAuth2

@@ -24,6 +24,10 @@ func flowHandler(t *testing.T, change func(*bff.Options)) *bff.Handler {
 	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": issuer.URL, "authorization_endpoint": issuer.URL + "/authorize", "token_endpoint": issuer.URL + "/token", "revocation_endpoint": issuer.URL + "/revoke"})
 	})
+	mux.HandleFunc("/token", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access", "token_type": "Bearer", "expires_in": 300})
+	})
 	clock := func() time.Time { return time.Unix(1000, 0) }
 	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: issuer.URL, ClientID: "app", Clock: clock, AllowLoopbackHTTP: true})
 	if err != nil {

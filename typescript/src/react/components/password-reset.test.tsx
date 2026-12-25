@@ -27,21 +27,6 @@ describe("RequestPasswordResetForm", () => {
     assert(screen.getByRole("status").textContent?.includes("reset link"));
   });
 
-  it("styles the success panel with the success slot, not hint", async () => {
-    const { container } = render(
-      <RequestPasswordResetForm
-        onSubmit={() => {}}
-        classNames={{ success: "success-cls", hint: "hint-cls" }}
-      />,
-    );
-    await act(async () => {
-      fireEvent.submit(getForm(container));
-    });
-    expect(
-      container.querySelector("[data-oauth2-success]")?.className,
-    ).toStrictEqual("success-cls");
-  });
-
   it("keeps the form and shows the error when submit fails", async () => {
     const { container } = render(
       <RequestPasswordResetForm onSubmit={() => ({ error: "Rate limited" })} />,

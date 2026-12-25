@@ -17,7 +17,7 @@ from typing import Any
 from ada_url import URL
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
@@ -30,6 +30,17 @@ TEST_KID = "test-key-1"
 """The kid of the test provider's signing key."""
 
 _KEY = ec.generate_private_key(ec.SECP256R1())
+
+
+def generate_p8(curve: ec.EllipticCurve | None = None) -> tuple[str, ec.EllipticCurvePublicKey]:
+    key = ec.generate_private_key(curve or ec.SECP256R1())
+    pem = key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+    return pem, key.public_key()
+
 
 Handler = Callable[[Request], "Response | Awaitable[Response]"]
 

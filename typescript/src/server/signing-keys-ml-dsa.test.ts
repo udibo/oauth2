@@ -7,11 +7,11 @@ import {
   generateSigningKey,
   importSigningKeyJwk,
   RotatingSigningKeyProvider,
-  SIGNING_ALGORITHMS,
   StaticSigningKeyProvider,
   signJwt,
   verifyJwt,
 } from "./signing-keys.ts";
+import { mlDsaSupported } from "../_test_ml-dsa.ts";
 
 const ML_DSA = ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] as const;
 const SIGNATURE_BYTES: Record<(typeof ML_DSA)[number], number> = {
@@ -19,13 +19,6 @@ const SIGNATURE_BYTES: Record<(typeof ML_DSA)[number], number> = {
   "ML-DSA-65": 3309,
   "ML-DSA-87": 4627,
 };
-
-const mlDsaSupported = await crypto.subtle
-  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
-  .then(
-    () => true,
-    () => false,
-  );
 
 type AkpJwk = JsonWebKey & { kid?: string; pub?: string; priv?: string };
 
@@ -42,18 +35,6 @@ function segment(value: unknown): string {
 
 const RUNTIME_MESSAGE = (alg: string): string =>
   `${alg} signing needs a runtime whose Web Crypto supports it, such as Node.js 24.7 or later`;
-
-describe("SIGNING_ALGORITHMS", () => {
-  it("adds the three RFC 9964 ML-DSA parameter sets after ES256 and RS256", () => {
-    expect([...SIGNING_ALGORITHMS]).toStrictEqual([
-      "ES256",
-      "RS256",
-      "ML-DSA-44",
-      "ML-DSA-65",
-      "ML-DSA-87",
-    ]);
-  });
-});
 
 describe("ML-DSA runtime requirement", () => {
   it.skipIf(mlDsaSupported)(

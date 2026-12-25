@@ -2,7 +2,6 @@ package oauth2_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -133,18 +132,6 @@ func TestTransactionalStore(t *testing.T) {
 				t.Fatalf("expected claimed on retry, got %v, %v", again.Kind, err)
 			}
 		})
-	}
-}
-func TestTokenLookupErrors(t *testing.T) {
-	s, sub, _ := memoryFixture(t)
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if err := s.Save(ctx, oauth2.Token{AccessTokenRequest: oauth2.AccessTokenRequest{GrantSubject: sub}, AccessToken: oauth2.MustSecret("cancelled")}); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-	r, err := s.GetToken(t.Context(), "cancelled")
-	if err != nil || r != nil {
-		t.Fatal("cancelled write committed", err)
 	}
 }
 

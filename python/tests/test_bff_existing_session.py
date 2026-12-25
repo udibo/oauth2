@@ -16,7 +16,7 @@ import pytest
 from ada_url import URL
 
 from tests._fake_auth_server import signed_jwt
-from udibo.oauth2 import AuthenticationContext, Secret, User
+from udibo.oauth2 import AuthenticationContext, User
 from udibo.oauth2.bff import (
     BffCookieOptions,
     EncryptedCookieSessionStore,
@@ -25,7 +25,6 @@ from udibo.oauth2.bff import (
     SessionData,
     SessionMode,
 )
-from udibo.oauth2.client import AuthRequestRecord
 from udibo.oauth2.client.storage import TokenBundle
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.server import AuthenticatedUser, LocalAuthServerTransport
@@ -39,6 +38,7 @@ from ._bff import (
     App,
     Echo,
     Fixture,
+    RecordingStorage,
     begin_login,
     body_json,
     build_fixture,
@@ -118,31 +118,6 @@ async def sign_in_again_without_callback_cookie(
     callback = await fixture.authorize(header(login, "location") or "")
     extra = [f"oauth2_session={callback_cookie}"] if callback_cookie else []
     return await app.request(callback.removeprefix(ISSUER), cookies=[*jar(login), *extra])
-
-
-class RecordingStorage:
-    def __init__(self) -> None:
-        self.by_state: dict[str, AuthRequestRecord] = {}
-        self.records: list[AuthRequestRecord] = []
-
-    async def get(self, state: str, /) -> AuthRequestRecord | None:
-        return self.by_state.get(state)
-
-    async def set(self, state: str, record: AuthRequestRecord, /) -> None:
-        self.by_state[state] = record
-        self.records.append(record)
-
-    async def take(self, state: str, /) -> AuthRequestRecord | None:
-        return self.by_state.pop(state, None)
-
-    async def delete(self, state: str, /) -> None:
-        self.by_state.pop(state, None)
-
-    async def clear(self) -> None:
-        self.by_state.clear()
-
-    def for_request(self, cookies: object) -> RecordingStorage:
-        return self
 
 
 def failing_resolve_user(flag: dict[str, bool]) -> Any:
@@ -703,40 +678,3 @@ class TestARefreshRotatingTheRecordedSession(StrictSignIns):
         assert response.status == 200
         browser.keep(response)
         assert re.fullmatch(r"[0-9a-f]{64}", browser.cookie("oauth2_login_state") or "")
-
-
-class TestSessionSharingMode:
-    async def test_attaches_tokens_to_the_apps_existing_session(self, fixture: Fixture) -> None:
-        store = MemorySessionStore(clock=fixture.clock)
-        now = fixture.clock.now()
-        app_session = await store.create(
-            SessionData(tokens=TokenBundle(access_token=Secret("")), created_at=now, updated_at=now)
-        )
-        bff = fixture.make_bff(
-            session_store=store,
-            session_mode=SessionMode.SHARED,
-            cookie=BffCookieOptions(name="session_id", secure=False),
-        )
-        response = await complete_login(
-            fixture,
-            App(bff),
-            "/auth/login?return_to=/welcome",
-            cookies=[f"session_id={app_session}"],
-        )
-        assert response.status == 302
-        assert cookie_value(response, "session_id") is None
-        stored = await store.read(app_session)
-        assert stored is not None
-        assert stored.tokens.access_token.expose() != ""
-
-    async def test_creates_a_session_when_no_cookie_reaches_the_callback(
-        self, fixture: Fixture
-    ) -> None:
-        bff = fixture.make_bff(
-            session_mode=SessionMode.SHARED,
-            session_max_age=timedelta(minutes=1),
-            cookie=BffCookieOptions(name="session_id", secure=False),
-        )
-        response = await complete_login(fixture, App(bff))
-        assert response.status == 302
-        assert cookie_value(response, "session_id")

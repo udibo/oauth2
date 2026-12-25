@@ -40,16 +40,14 @@ from ._identity_service import (
     last_event,
     limiter,
     service_without_floor,
+    sign_up_alice,
     tokens_for,
+    wait_until,
 )
 
 MAX_ATTEMPTS = 3
 CONCURRENT_GUESSES = 10
 LOCK_DURATION = timedelta(minutes=1)
-
-
-async def _sign_up_alice(service: IdentityService[TestUser]) -> TestUser:
-    return await service.sign_up(password="hunter2hunter2", profile={"email": "a@b.co"})
 
 
 def _lockout(clock: ManualClock, max_attempts: int = MAX_ATTEMPTS) -> DefaultAccountLockout:
@@ -83,7 +81,7 @@ def _lockout_service(
 
 async def test_locks_after_repeated_failures_and_refuses_even_the_correct_password() -> None:
     service, events = _lockout_service()
-    user = await _sign_up_alice(service)
+    user = await sign_up_alice(service)
     for _ in range(3):
         assert await service.sign_in(identifier="a@b.co", password="wrong") is None
     lock = last_event(events, LockoutEvent)
@@ -96,7 +94,7 @@ async def test_locks_after_repeated_failures_and_refuses_even_the_correct_passwo
 
 async def test_resets_the_failure_count_on_success() -> None:
     service, events = _lockout_service()
-    await _sign_up_alice(service)
+    await sign_up_alice(service)
     for _ in range(2):
         for _ in range(2):
             await service.sign_in(identifier="a@b.co", password="wrong")
@@ -106,7 +104,7 @@ async def test_resets_the_failure_count_on_success() -> None:
 
 async def test_log_only_mode_records_lockout_events_but_never_blocks() -> None:
     service, events = _lockout_service(protection_mode=ProtectionMode.LOG_ONLY)
-    await _sign_up_alice(service)
+    await sign_up_alice(service)
     for _ in range(4):
         await service.sign_in(identifier="a@b.co", password="wrong")
     assert last_event(events, LockoutEvent).enforced is False
@@ -130,7 +128,7 @@ async def test_log_only_mode_emits_rate_limited_without_raising() -> None:
 async def test_unlock_account_clears_the_lock_through_the_mailed_single_use_token() -> None:
     messages: list[DeliveryMessage] = []
     service, events = _lockout_service(delivery=DeliveryHooks(send_account_unlock=messages.append))
-    user = await _sign_up_alice(service)
+    user = await sign_up_alice(service)
     for _ in range(3):
         await service.sign_in(identifier="a@b.co", password="wrong")
     assert await service.sign_in(identifier="a@b.co", password="hunter2hunter2") is None
@@ -158,7 +156,7 @@ async def test_reset_password_clears_an_active_lockout() -> None:
         delivery=DeliveryHooks(send_password_reset=messages.append),
         clock=clock,
     )
-    await _sign_up_alice(service)
+    await sign_up_alice(service)
     for _ in range(3):
         await service.sign_in(identifier="a@b.co", password="wrong")
     assert await service.sign_in(identifier="a@b.co", password="hunter2hunter2") is None
@@ -169,20 +167,9 @@ async def test_reset_password_clears_an_active_lockout() -> None:
     assert await service.sign_in(identifier="a@b.co", password="brand-new-pass-1") is not None
 
 
-async def test_reset_sign_in_throttle_clears_one_identifiers_window() -> None:
-    service = service_without_floor(users=MemoryUserStore(), rate_limiter=limiter(2))
-    await _sign_up_alice(service)
-    await service.sign_in(identifier="a@b.co", password="wrong")
-    await service.sign_in(identifier="a@b.co", password="wrong")
-    with pytest.raises(IdentityError):
-        await service.sign_in(identifier="a@b.co", password="hunter2hunter2")
-    await service.reset_sign_in_throttle("a@b.co")
-    assert await service.sign_in(identifier="a@b.co", password="hunter2hunter2") is not None
-
-
 async def test_reset_sign_in_throttle_clears_the_window_an_untrimmed_identifier_filled() -> None:
     service = service_without_floor(users=MemoryUserStore(), rate_limiter=limiter(2))
-    await _sign_up_alice(service)
+    await sign_up_alice(service)
     await service.sign_in(identifier=" a@b.co ", password="wrong")
     await service.sign_in(identifier="a@b.co", password="wrong")
     with pytest.raises(IdentityError):
@@ -242,10 +229,7 @@ class _Concurrent:
                 settled += 1
 
         tasks = [asyncio.create_task(guess()) for _ in range(CONCURRENT_GUESSES)]
-        for _ in range(10_000):
-            if self.hasher.verify_calls + settled == CONCURRENT_GUESSES:
-                break
-            await asyncio.sleep(0)
+        await wait_until(lambda: self.hasher.verify_calls + settled == CONCURRENT_GUESSES)
         assert self.hasher.verify_calls + settled == CONCURRENT_GUESSES
         self.hasher.release()
         return list(await asyncio.gather(*tasks))
@@ -253,7 +237,7 @@ class _Concurrent:
 
 async def test_lets_at_most_max_attempts_concurrent_guesses_reach_the_password_check() -> None:
     c = _Concurrent()
-    user = await _sign_up_alice(c.service)
+    user = await sign_up_alice(c.service)
     results = await c.guess_concurrently()
     assert results == [None] * CONCURRENT_GUESSES
     assert c.hasher.verify_calls == MAX_ATTEMPTS, (
@@ -277,7 +261,7 @@ async def test_lets_at_most_max_attempts_concurrent_guesses_reach_the_password_c
 
 async def test_refuses_the_correct_password_once_concurrent_guesses_spent_the_budget() -> None:
     c = _Concurrent()
-    await _sign_up_alice(c.service)
+    await sign_up_alice(c.service)
     await c.guess_concurrently()
     assert await c.service.sign_in(identifier="a@b.co", password="hunter2hunter2") is None
     assert c.hasher.verify_calls == MAX_ATTEMPTS
@@ -285,7 +269,7 @@ async def test_refuses_the_correct_password_once_concurrent_guesses_spent_the_bu
 
 async def test_log_only_mode_verifies_every_concurrent_guess_and_still_locks_once() -> None:
     c = _Concurrent(ProtectionMode.LOG_ONLY)
-    user = await _sign_up_alice(c.service)
+    user = await sign_up_alice(c.service)
     await c.guess_concurrently()
     assert c.hasher.verify_calls == CONCURRENT_GUESSES
     assert [(e.failures, e.enforced) for e in events_of(c.events, LockoutEvent)] == [
@@ -301,7 +285,7 @@ async def test_log_only_mode_verifies_every_concurrent_guess_and_still_locks_onc
 
 async def test_log_only_mode_reports_a_lock_the_status_read_found_once_per_attempt() -> None:
     c = _Concurrent(ProtectionMode.LOG_ONLY)
-    await _sign_up_alice(c.service)
+    await sign_up_alice(c.service)
     c.hasher.release()
     for _ in range(MAX_ATTEMPTS):
         await c.service.sign_in(identifier="a@b.co", password="wrong")
@@ -341,7 +325,7 @@ async def test_fires_the_lockout_event_when_the_threshold_attempt_raises() -> No
         on_event=events.append,
         clock=clock,
     )
-    user = await _sign_up_alice(service)
+    user = await sign_up_alice(service)
     for _ in range(MAX_ATTEMPTS - 1):
         await service.sign_in(identifier="a@b.co", password="wrong")
     with pytest.raises(RuntimeError, match="verifier unavailable"):
@@ -355,7 +339,7 @@ async def test_fires_the_lockout_event_when_the_threshold_attempt_raises() -> No
 
 async def test_signs_in_with_the_correct_password_on_the_threshold_attempt() -> None:
     c = _Concurrent()
-    user = await _sign_up_alice(c.service)
+    user = await sign_up_alice(c.service)
     c.hasher.release()
     for _ in range(MAX_ATTEMPTS - 1):
         await c.service.sign_in(identifier="a@b.co", password="wrong")
@@ -368,7 +352,7 @@ async def test_signs_in_with_the_correct_password_on_the_threshold_attempt() -> 
 
 async def test_clears_the_reserved_attempt_when_the_sign_in_succeeds() -> None:
     c = _Concurrent()
-    user = await _sign_up_alice(c.service)
+    user = await sign_up_alice(c.service)
     c.hasher.release()
     for _ in range(MAX_ATTEMPTS):
         assert await c.service.sign_in(identifier="a@b.co", password="hunter2hunter2")
@@ -391,7 +375,7 @@ async def test_reserves_no_attempt_for_an_account_without_a_password() -> None:
         lockout=DefaultAccountLockout(max_attempts=1, store=lockout_store, clock=clock),
         clock=clock,
     )
-    user = await _sign_up_alice(service)
+    user = await sign_up_alice(service)
     for _ in range(3):
         await service.sign_in(identifier="a@b.co", password="anything")
     assert await lockout_store.get(user.id, clock.now()) is None
@@ -423,7 +407,7 @@ async def test_refuses_through_a_custom_lockouts_reservation_before_the_password
     hasher.release()
     lockout = _RefusingLockout()
     service = service_without_floor(users=MemoryUserStore(), passwords=hasher, lockout=lockout)
-    await _sign_up_alice(service)
+    await sign_up_alice(service)
     assert await service.sign_in(identifier="a@b.co", password="hunter2hunter2") is None, (
         "a refused reservation must refuse even the correct password"
     )

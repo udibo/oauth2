@@ -21,12 +21,12 @@
  */
 
 import "../_secret-equality.ts";
+import { defaultMakeClient, defaultMakeUser } from "./_default_fixtures.ts";
 import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { assert, beforeEach, describe, expect, it } from "vitest";
 import { InvalidGrantError } from "../../errors.ts";
-import type { Client } from "../../models/client.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import { RefreshTokenGrant } from "../../server/grants/refresh-token.ts";
 import type {
@@ -43,7 +43,7 @@ import {
 } from "../../server/services/token.ts";
 import type { UserService } from "../../server/services/user.ts";
 import type { MemoryUserShape } from "../services.ts";
-import { CONCURRENT_CALLERS, race } from "./_race.ts";
+import { CONCURRENT_CALLERS, race, settledWithin } from "./_race.ts";
 
 /**
  * The point inside a store's {@linkcode RefreshTokenStore.rotate} at which
@@ -179,35 +179,6 @@ interface Hold {
 }
 
 type Settled<T> = PromiseSettledResult<Awaited<T>>;
-
-const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
-  ({ id: `u${seq}`, username: `user${seq}` }) as U;
-const defaultMakeClient = <C extends Client>(seq: number): C =>
-  ({
-    id: `client-${seq}`,
-    grants: ["authorization_code", "refresh_token"],
-  }) as C;
-
-async function settledWithin<T>(
-  promise: Promise<T>,
-  ms: number,
-): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), ms);
-  });
-  try {
-    return await Promise.race([
-      promise.then(
-        () => true,
-        () => true,
-      ),
-      timeout,
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /**
  * Runs the rotation contract suite: concurrent schedules of

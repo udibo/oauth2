@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rejection } from "../../_test_assert.ts";
-import { encodeBase64 } from "../../utils/_encoding.ts";
 import { base64urlEncode } from "../../utils/crypto.ts";
+import { generateP8 } from "./_test_apple_key.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
 import { appleProvider } from "./apple.ts";
@@ -49,17 +49,6 @@ async function createSigner(kid: string): Promise<Signer> {
   };
 }
 
-async function generateP8(): Promise<string> {
-  const pair = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"],
-  );
-  const pkcs8 = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
-  const body = encodeBase64(new Uint8Array(pkcs8)).replace(/(.{64})/g, "$1\n");
-  return `-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----`;
-}
-
 function baseClaims(overrides: Record<string, unknown> = {}) {
   const now = Math.floor(Date.now() / 1000);
   return {
@@ -81,10 +70,9 @@ async function harness(
     clientSecret?: () => Promise<string>;
   } & Partial<{ privateKey: string }>,
 ) {
-  const privateKey = options.privateKey ?? (await generateP8());
+  const privateKey = options.privateKey ?? (await generateP8()).pem;
   const holder = {
     idToken: "" as string,
-    tokenStatus: 200 as number,
     tokenBody: undefined as Record<string, unknown> | undefined,
     tokenRequest: undefined as URLSearchParams | undefined,
     tokenCalls: 0,
@@ -97,9 +85,6 @@ async function harness(
     if (request.url === "https://appleid.apple.com/auth/token") {
       holder.tokenCalls++;
       holder.tokenRequest = new URLSearchParams(await request.text());
-      if (holder.tokenStatus !== 200) {
-        return new Response("bad", { status: holder.tokenStatus });
-      }
       return Response.json(holder.tokenBody ?? { id_token: holder.idToken });
     }
     if (request.url === "https://appleid.apple.com/auth/keys") {
@@ -204,12 +189,24 @@ describe("appleProvider", () => {
     expect(error.message).toContain("signature");
   });
 
-  it("rejects an id_token for a different audience", async () => {
+  const expiredAt = Math.floor(Date.now() / 1000) - 3600;
+  it.each([
+    ["a different audience", { aud: "com.someone.else" }, undefined, "aud"],
+    [
+      "an azp naming a different client",
+      { azp: "com.someone.else" },
+      undefined,
+      "azp",
+    ],
+    ["an expired id_token", { exp: expiredAt }, undefined, "expired"],
+    ["an unexpected algorithm", {}, "HS256", "RS256"],
+  ])("refuses an id_token with %s", async (_, claims, alg, expected) => {
     const signer = await createSigner("apple-key-1");
     const { flow, holder } = await harness({ signer });
     const { transient } = await flow.start({ redirectUri });
     holder.idToken = await signer.sign(
-      baseClaims({ nonce: transient.nonce, aud: "com.someone.else" }),
+      baseClaims({ nonce: transient.nonce, ...claims }),
+      alg,
     );
 
     const error = await rejection(
@@ -221,69 +218,7 @@ describe("appleProvider", () => {
       ExternalAuthError,
     );
     expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("aud");
-  });
-
-  it("rejects an id_token whose azp names a different client", async () => {
-    const signer = await createSigner("apple-key-1");
-    const { flow, holder } = await harness({ signer });
-    const { transient } = await flow.start({ redirectUri });
-    holder.idToken = await signer.sign(
-      baseClaims({ nonce: transient.nonce, azp: "com.someone.else" }),
-    );
-
-    const error = await rejection(
-      () =>
-        flow.finish({
-          params: new URLSearchParams({ code: "c", state: transient.state }),
-          transient,
-        }),
-      ExternalAuthError,
-    );
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("azp");
-  });
-
-  it("rejects an expired id_token", async () => {
-    const signer = await createSigner("apple-key-1");
-    const { flow, holder } = await harness({ signer });
-    const { transient } = await flow.start({ redirectUri });
-    const now = Math.floor(Date.now() / 1000);
-    holder.idToken = await signer.sign(
-      baseClaims({ nonce: transient.nonce, exp: now - 3600 }),
-    );
-
-    const error = await rejection(
-      () =>
-        flow.finish({
-          params: new URLSearchParams({ code: "c", state: transient.state }),
-          transient,
-        }),
-      ExternalAuthError,
-    );
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("expired");
-  });
-
-  it("rejects an id_token that claims an unexpected algorithm", async () => {
-    const signer = await createSigner("apple-key-1");
-    const { flow, holder } = await harness({ signer });
-    const { transient } = await flow.start({ redirectUri });
-    holder.idToken = await signer.sign(
-      baseClaims({ nonce: transient.nonce }),
-      "HS256",
-    );
-
-    const error = await rejection(
-      () =>
-        flow.finish({
-          params: new URLSearchParams({ code: "c", state: transient.state }),
-          transient,
-        }),
-      ExternalAuthError,
-    );
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("RS256");
+    expect(error.message).toContain(expected);
   });
 
   it("flattens a header algorithm it quotes in the refusal", async () => {
@@ -354,25 +289,6 @@ describe("appleProvider", () => {
     expect(error.message).toContain("kid");
   });
 
-  it("surfaces an invalid_client token error diagnosably", async () => {
-    const signer = await createSigner("apple-key-1");
-    const { flow, holder } = await harness({ signer });
-    const { transient } = await flow.start({ redirectUri });
-    holder.tokenStatus = 400;
-
-    const error = await rejection(
-      () =>
-        flow.finish({
-          params: new URLSearchParams({ code: "c", state: transient.state }),
-          transient,
-        }),
-      ExternalAuthError,
-    );
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("[apple]");
-    expect(error.message).toContain("invalid_client");
-  });
-
   it("accepts an injected client-secret factory for tests", async () => {
     const signer = await createSigner("apple-key-1");
     let called = 0;
@@ -396,7 +312,7 @@ describe("appleProvider", () => {
   });
 
   describe("authorization response issuer (RFC 9207)", () => {
-    async function finishWith(iss: string | undefined) {
+    it("refuses an iss naming another issuer before redeeming the code", async () => {
       const signer = await createSigner("apple-key-1");
       const { flow, holder } = await harness({ signer });
       const { transient } = await flow.start({ redirectUri });
@@ -406,14 +322,12 @@ describe("appleProvider", () => {
       const params = new URLSearchParams({
         code: "apple-code",
         state: transient.state,
+        iss: "https://evil.example",
       });
-      if (iss !== undefined) params.set("iss", iss);
-      return { holder, result: flow.finish({ params, transient }) };
-    }
-
-    it("refuses an iss naming another issuer before redeeming the code", async () => {
-      const { holder, result } = await finishWith("https://evil.example");
-      const error = await rejection(result, ExternalAuthError);
+      const error = await rejection(
+        flow.finish({ params, transient }),
+        ExternalAuthError,
+      );
       expect(error.code).toStrictEqual("invalid_callback");
       expect(error.message).toContain("[apple]");
       expect(holder.tokenCalls).toStrictEqual(0);

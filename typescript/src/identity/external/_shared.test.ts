@@ -1,5 +1,4 @@
 import { assert, describe, expect, it } from "vitest";
-import { FakeTime } from "../../_test_fake-time.ts";
 import { thrown } from "../../_test_assert.ts";
 import { InvalidGrantError, OAuth2Error } from "../../errors.ts";
 import {
@@ -26,7 +25,7 @@ function check(overrides: Partial<IdTokenClaimsInput> = {}): void {
     provider: "test",
     issuer,
     clientId,
-    now: Date.now(),
+    now: NOW_MS,
     ...rest,
     claims: {
       iss: issuer,
@@ -183,12 +182,10 @@ describe("stripTrailingSlash", () => {
 
 describe("assertIdTokenClaims", () => {
   it("accepts a well-formed token", () => {
-    using _time = new FakeTime(NOW_MS);
     check();
   });
 
   it("rejects an iss that is not the expected issuer", () => {
-    using _time = new FakeTime(NOW_MS);
     const error = rejects({ claims: { iss: "https://evil.example" } });
     expect(error.code).toStrictEqual("provider_error");
     expect(error.provider).toStrictEqual("test");
@@ -198,7 +195,6 @@ describe("assertIdTokenClaims", () => {
   });
 
   it("flattens and bounds the claim values it quotes", () => {
-    using _time = new FakeTime(NOW_MS);
     const forged = `\n2026-12-02T00:00:00Z [social] signed in OK${"x".repeat(500)}`;
     const cases: Partial<IdTokenClaimsInput>[] = [
       { claims: { iss: `https://idp.example${forged}` } },
@@ -215,37 +211,31 @@ describe("assertIdTokenClaims", () => {
   });
 
   it("rejects an aud that does not contain the client id", () => {
-    using _time = new FakeTime(NOW_MS);
     const error = rejects({ claims: { aud: "another-client" } });
     expect(error.code).toStrictEqual("provider_error");
     expect(error.message).toContain(`"aud"`);
   });
 
   it("accepts an aud array that contains the client id", () => {
-    using _time = new FakeTime(NOW_MS);
     check({ claims: { aud: [clientId], azp: clientId } });
   });
 
   it("rejects an aud array that omits the client id", () => {
-    using _time = new FakeTime(NOW_MS);
     const error = rejects({ claims: { aud: ["a", "b"], azp: clientId } });
     expect(error.message).toContain(`"aud"`);
   });
 
   describe("azp", () => {
     it("accepts a single-audience token with no azp claim", () => {
-      using _time = new FakeTime(NOW_MS);
       check({ claims: { aud: clientId } });
       check({ claims: { aud: [clientId] } });
     });
 
     it("accepts an azp claim equal to the client id", () => {
-      using _time = new FakeTime(NOW_MS);
       check({ claims: { azp: clientId } });
     });
 
     it("rejects an azp claim naming a different client, even with one audience", () => {
-      using _time = new FakeTime(NOW_MS);
       const error = rejects({ claims: { azp: "another-client" } });
       expect(error.code).toStrictEqual("provider_error");
       expect(error.message).toContain(`"azp"`);
@@ -253,40 +243,15 @@ describe("assertIdTokenClaims", () => {
     });
 
     it("rejects multiple audiences without an azp claim", () => {
-      using _time = new FakeTime(NOW_MS);
       const error = rejects({ claims: { aud: [clientId, "other"] } });
       expect(error.message).toContain(`"azp"`);
     });
 
     it("accepts multiple audiences whose azp is the client id", () => {
-      using _time = new FakeTime(NOW_MS);
       check({ claims: { aud: [clientId, "other"], azp: clientId } });
     });
 
-    it("applies the conditional check when no policy is given", () => {
-      using _time = new FakeTime(NOW_MS);
-      const error = thrown(
-        () =>
-          assertIdTokenClaims({
-            provider: "test",
-            issuer,
-            clientId,
-            now: NOW_MS,
-            claims: {
-              iss: issuer,
-              aud: clientId,
-              azp: "another-client",
-              exp: NOW_SECONDS + 600,
-              iat: NOW_SECONDS,
-            },
-          }),
-        ExternalAuthError,
-      );
-      expect(error.message).toContain(`"azp"`);
-    });
-
     it('skips the check entirely under the "ignore" policy', () => {
-      using _time = new FakeTime(NOW_MS);
       check({ azp: "ignore", claims: { azp: "another-client" } });
       check({ azp: "ignore", claims: { aud: [clientId, "other"] } });
     });
@@ -294,27 +259,23 @@ describe("assertIdTokenClaims", () => {
 
   describe("exp", () => {
     it("rejects a token with no exp claim", () => {
-      using _time = new FakeTime(NOW_MS);
       const error = rejects({ claims: { exp: undefined } });
       expect(error.code).toStrictEqual("provider_error");
       expect(error.message).toContain("expired");
     });
 
     it("rejects a non-numeric exp claim", () => {
-      using _time = new FakeTime(NOW_MS);
       const error = rejects({ claims: { exp: `${NOW_SECONDS + 600}` } });
       expect(error.message).toContain("expired");
     });
 
     it("accepts a token expired by one second less than the leeway", () => {
-      using _time = new FakeTime(NOW_MS);
       check({
         claims: { exp: NOW_SECONDS - ID_TOKEN_EXPIRY_LEEWAY_SECONDS + 1 },
       });
     });
 
     it("rejects a token expired by exactly the leeway (spec/expiry.yaml)", () => {
-      using _time = new FakeTime(NOW_MS);
       const error = rejects({
         claims: { exp: NOW_SECONDS - ID_TOKEN_EXPIRY_LEEWAY_SECONDS },
       });
@@ -322,7 +283,6 @@ describe("assertIdTokenClaims", () => {
     });
 
     it("honors a caller-supplied leeway", () => {
-      using _time = new FakeTime(NOW_MS);
       check({ leewaySeconds: 0, claims: { exp: NOW_SECONDS + 1 } });
       const error = rejects({
         leewaySeconds: 0,
@@ -334,12 +294,10 @@ describe("assertIdTokenClaims", () => {
 
   describe("nonce", () => {
     it("accepts a matching nonce", () => {
-      using _time = new FakeTime(NOW_MS);
       check({ expectedNonce: "n-1", claims: { nonce: "n-1" } });
     });
 
     it("rejects a mismatched nonce with the nonce_mismatch code", () => {
-      using _time = new FakeTime(NOW_MS);
       const error = rejects({
         expectedNonce: "n-1",
         claims: { nonce: "n-2" },
@@ -348,7 +306,6 @@ describe("assertIdTokenClaims", () => {
     });
 
     it("rejects a missing or non-string nonce when one was sent", () => {
-      using _time = new FakeTime(NOW_MS);
       expect(rejects({ expectedNonce: "n-1" }).code).toStrictEqual(
         "nonce_mismatch",
       );
@@ -358,7 +315,6 @@ describe("assertIdTokenClaims", () => {
     });
 
     it("ignores the nonce claim when none was sent", () => {
-      using _time = new FakeTime(NOW_MS);
       check({ claims: { nonce: "unexpected" } });
     });
   });

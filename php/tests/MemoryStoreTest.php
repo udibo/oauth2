@@ -11,8 +11,11 @@ use Udibo\OAuth2\Testing\Contract\{DpopReplayStoreContract, RateLimitStoreContra
 use Udibo\OAuth2\Testing\ManualClock;
 use Symfony\Component\Yaml\Yaml;
 
+require_once __DIR__ . '/Support.php';
+
 final class MemoryStoreTest extends TestCase
 {
+    use FiberRace;
     use Udibo\OAuth2\Testing\Contract\SessionStoreContract;
     use PasskeyChallengeStoreContract;
     use DpopReplayStoreContract;
@@ -99,7 +102,7 @@ final class MemoryStoreTest extends TestCase
 
     protected function raceChallenges(#[\SensitiveParameter] string $id, int $workers): array
     {
-        return $this->race($workers, fn() => $this->passkeys->take($id));
+        return $this->runFibers($workers, fn() => $this->passkeys->take($id));
     }
 
     public function testChallengeConfiguration(): void
@@ -143,38 +146,14 @@ final class MemoryStoreTest extends TestCase
         return $this->rates;
     }
 
-    /**
-     * @template T
-     * @param Closure():T $operation
-     * @return list<T>
-     */
-    private function race(int $workers, Closure $operation): array
-    {
-        $tasks = [];
-        for ($i = 0; $i < $workers; ++$i) {
-            $task = new Fiber(static function () use ($operation) {
-                Fiber::suspend();
-                return $operation();
-            });
-            $task->start();
-            $tasks[] = $task;
-        }
-        $results = [];
-        foreach ($tasks as $task) {
-            $task->resume();
-            $results[] = $task->getReturn();
-        }
-        return $results;
-    }
-
     protected function raceSpends(string $key, DateTimeImmutable $expiry, int $workers): array
     {
-        return $this->race($workers, fn() => $this->replay->spend($key, $expiry));
+        return $this->runFibers($workers, fn() => $this->replay->spend($key, $expiry));
     }
 
     protected function raceIncrements(string $key, int $windowMs, int $nowMs, int $workers): array
     {
-        return $this->race($workers, fn() => $this->rates->increment($key, $windowMs, $nowMs)->count);
+        return $this->runFibers($workers, fn() => $this->rates->increment($key, $windowMs, $nowMs)->count);
     }
 
     public function testWorkerSweep(): void

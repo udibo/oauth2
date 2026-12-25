@@ -1,5 +1,7 @@
 package com.udibo.oauth2.bff;
 
+import static com.udibo.oauth2.Fixtures.privateKey;
+import static com.udibo.oauth2.Fixtures.publicKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -10,8 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.DpopKey;
-import com.udibo.oauth2.Fixtures;
 import com.udibo.oauth2.MemoryDpopReplayStore;
+import com.udibo.oauth2.MovingClock;
 import com.udibo.oauth2.OAuth2Exception;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.SessionState;
@@ -87,7 +89,8 @@ class BffTest {
         return HttpResponse.of(200, json, Json.write(metadata));
       }
       if (url.equals(ISSUER + "/jwks")) {
-        return HttpResponse.of(200, json, Json.write(Map.of("keys", List.of(publicKey()))));
+        return HttpResponse.of(
+            200, json, Json.write(Map.of("keys", List.of(publicKey("es256-a")))));
       }
       if (url.equals(ISSUER + "/revoke")) {
         return HttpResponse.of(200, HttpHeaders.EMPTY, "");
@@ -149,21 +152,8 @@ class BffTest {
     }
   }
 
-  @SuppressWarnings("unchecked")
-  private static Map<String, Object> privateKey() {
-    return (Map<String, Object>)
-        ((Map<String, Object>) Fixtures.vector("jws.json").get("keys")).get("es256-a");
-  }
-
-  private static Map<String, Object> publicKey() {
-    Map<String, Object> jwk = new LinkedHashMap<>(privateKey());
-    jwk.remove("d");
-    return jwk;
-  }
-
   private final Server server = new Server();
-  private final SessionStoresTest.MovingClock clock =
-      new SessionStoresTest.MovingClock(Instant.ofEpochSecond(NOW));
+  private final MovingClock clock = new MovingClock(Instant.ofEpochSecond(NOW));
   private final MemorySessionStore store = MemorySessionStore.builder().clock(clock).build();
 
   private String idToken(String sub, Consumer<Map<String, Object>> edit) {
@@ -178,7 +168,7 @@ class BffTest {
     Map<String, Object> header = new LinkedHashMap<>();
     header.put("alg", "ES256");
     header.put("kid", "es256-a");
-    return Jws.sign(header, claims, Jwk.importPrivate(privateKey()));
+    return Jws.sign(header, claims, Jwk.importPrivate(privateKey("es256-a")));
   }
 
   private String tokenResponse(String access, String refresh, String idToken) {

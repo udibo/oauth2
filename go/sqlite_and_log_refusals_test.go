@@ -2,9 +2,7 @@ package oauth2_test
 
 import (
 	"bytes"
-	"context"
 	"database/sql"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -111,9 +109,6 @@ func TestRequestLoggerRecordsTheFinalStatus(t *testing.T) {
 	}{
 		"implicit 200":  {func(http.ResponseWriter, *http.Request) {}, "status=200"},
 		"write":         {func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("x")) }, "status=200"},
-		"read from":     {func(w http.ResponseWriter, _ *http.Request) { _, _ = io.Copy(w, strings.NewReader("x")) }, "status=200"},
-		"flush":         {func(w http.ResponseWriter, _ *http.Request) { w.(http.Flusher).Flush() }, "status=200"},
-		"flush error":   {func(w http.ResponseWriter, _ *http.Request) { _ = http.NewResponseController(w).Flush() }, "status=200"},
 		"informational": {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(103); w.WriteHeader(204) }, "status=204"},
 		"panicking":     {func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, "status=500"},
 	} {
@@ -140,5 +135,4 @@ func TestRequestLoggerRecordsTheFinalStatus(t *testing.T) {
 		}
 	}()
 	oauth2.RequestLogger(quiet, time.Now, nil)
-	_ = context.Background
 }

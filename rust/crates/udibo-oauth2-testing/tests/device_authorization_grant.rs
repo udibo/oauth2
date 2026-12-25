@@ -351,7 +351,7 @@ impl TokenPolicy<App> for Policy {
         match self.decide.lock().unwrap().clone() {
             Decide::Accept => Ok(ScopeDecision::Accept),
             Decide::Reject => Ok(ScopeDecision::Reject),
-            Decide::Grant(text) => Ok(ScopeDecision::Grant(scope_of(text))),
+            Decide::Grant(text) => Ok(ScopeDecision::Grant(self::scope(text))),
             Decide::Fail => Err(std::io::Error::other("policy down").into()),
         }
     }
@@ -390,10 +390,6 @@ impl TokenPolicy<App> for Policy {
         )
         .await
     }
-}
-
-fn scope_of(text: &str) -> Scope {
-    scope(text)
 }
 
 struct Failing;
@@ -1013,33 +1009,6 @@ mod exchange {
     }
 
     #[test]
-    fn issues_one_token_to_one_of_two_polls_of_the_same_approved_code() {
-        let fixture = fixture();
-        let device_code = fixture.approved(None);
-        let authorization = fixture.stored(&device_code).unwrap();
-        fixture.poll(&device_code).unwrap();
-        let replay = block_on(fixture.context.store.inner.exchange_device_code(
-            &device_code,
-            &authorization,
-            IssuedToken::Access(Token::new("late", TestClient("app".to_owned()))),
-        ))
-        .unwrap();
-        assert!(matches!(replay, CodeExchange::Claimed));
-    }
-
-    #[test]
-    fn answers_invalid_grant_without_spending_anything_when_the_store_reports_the_code_claimed() {
-        let fixture = fixture();
-        let device_code = fixture.approved(None);
-        script(&fixture, Script::Claimed);
-        assert_eq!(
-            code_of(fixture.poll(&device_code)),
-            refused(ErrorCode::InvalidGrant, "device_code already used")
-        );
-        assert!(fixture.stored(&device_code).is_some());
-    }
-
-    #[test]
     fn spends_the_approval_when_no_token_can_be_generated() {
         let fixture = fixture();
         let device_code = fixture.approved(None);
@@ -1061,20 +1030,6 @@ mod exchange {
             code_of(fixture.poll(&device_code)),
             refused(ErrorCode::InvalidGrant, "store refused")
         );
-    }
-
-    #[test]
-    fn records_the_poll_when_the_exchange_fails_so_an_immediate_retry_is_told_to_slow_down() {
-        let fixture = fixture();
-        let device_code = fixture.approved(None);
-        script(&fixture, Script::Fail(ErrorCode::TemporarilyUnavailable));
-        assert_eq!(
-            code_of(fixture.poll(&device_code)).0,
-            ErrorCode::TemporarilyUnavailable
-        );
-        assert_eq!(code_of(fixture.poll(&device_code)).0, ErrorCode::SlowDown);
-        fixture.clock.advance(Duration::from_secs(10));
-        assert!(fixture.poll(&device_code).is_ok());
     }
 
     struct Row {

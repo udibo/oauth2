@@ -10,11 +10,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.oauth2.Secret;
-import java.time.Clock;
+import com.udibo.oauth2.identity.external.ProviderTestSupport.MovableClock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,26 +22,6 @@ import org.junit.jupiter.api.function.Executable;
 
 class ExternalAuthFlowTest {
   private static final String REDIRECT_URI = "https://app.example/cb";
-
-  /** A clock the test moves by hand. */
-  static final class MovableClock extends Clock {
-    Instant now = Instant.parse("2026-01-01T00:00:00Z");
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return now;
-    }
-  }
 
   /** A provider that records what the flow hands it. */
   static final class Recording implements ExternalProvider {
@@ -91,7 +69,7 @@ class ExternalAuthFlowTest {
     }
   }
 
-  private final MovableClock clock = new MovableClock();
+  private final MovableClock clock = new MovableClock(Instant.parse("2026-01-01T00:00:00Z"));
   private final Recording provider = new Recording();
 
   private ExternalAuthFlow flow() {

@@ -16,7 +16,7 @@ from typing import Final
 from ada_url import URL, URLSearchParams
 
 from udibo.oauth2._challenge import reports_challenge_error
-from udibo.oauth2._url import parse_url
+from udibo.oauth2._url import decode_uri_component, parse_url
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.transport import HttpLimits, HttpTransport
 
@@ -87,7 +87,6 @@ _CORS_RESPONSE_PREFIX: Final = "access-control-"
 # the body a GET would have had.
 
 _URL_VALUED_RESPONSE_HEADERS: Final = frozenset({"location", "content-location"})
-_HEX: Final = frozenset("0123456789abcdefABCDEF")
 _SCHEME_AUTHORITY: Final = re.compile(r"[a-z][a-z\d+.-]*://[^/\\?#]", re.IGNORECASE)
 _SCHEME_AND_AUTHORITY: Final = re.compile(r"^[a-z][a-z\d+.-]*:[/\\]*[^/\\?#]*", re.IGNORECASE)
 
@@ -150,29 +149,6 @@ class ProxyRoute:
             ),
             body=b"" if request.method == "HEAD" else upstream.body,
         )
-
-
-def _decode_uri_component(value: str) -> str | None:
-    """Decode as JavaScript's ``decodeURIComponent``, or ``None`` where it throws."""
-    out: list[str] = []
-    index = 0
-    while index < len(value):
-        if value[index] != "%":
-            out.append(value[index])
-            index += 1
-            continue
-        run = bytearray()
-        while index < len(value) and value[index] == "%":
-            pair = value[index + 1 : index + 3]
-            if len(pair) != 2 or not set(pair) <= _HEX:
-                return None
-            run.append(int(pair, 16))
-            index += 3
-        try:
-            out.append(run.decode("utf-8"))
-        except UnicodeDecodeError:
-            return None
-    return "".join(out)
 
 
 def resolve_forward_headers(
@@ -300,12 +276,12 @@ def _climbs(decoded: str) -> bool:
 
 def _check_safe_segment(segment: str) -> None:
     # A lenient upstream decoder can rebuild "/" from "%C0%AF": fail closed.
-    decoded = _decode_uri_component(segment)
+    decoded = decode_uri_component(segment)
     if decoded is None:
         raise ProxyPathError("proxy path segment has a malformed escape sequence")
     if _climbs(decoded):
         raise ProxyPathError("proxy path segment hides a dot segment")
-    again = _decode_uri_component(decoded)
+    again = decode_uri_component(decoded)
     if again is not None and again != decoded and _climbs(again):
         raise ProxyPathError("proxy path segment hides a dot segment")
 
@@ -315,7 +291,7 @@ def _check_no_dot_segments(request_url: str) -> None:
     # climbs out of its mount, so dot segments are refused before parsing.
     path = re.split(r"[?#]", _SCHEME_AND_AUTHORITY.sub("", request_url, count=1), maxsplit=1)[0]
     for segment in re.split(r"[/\\]", path):
-        decoded = _decode_uri_component(segment)
+        decoded = decode_uri_component(segment)
         if decoded in (".", ".."):
             raise ProxyPathError("proxy path has a dot segment")
 

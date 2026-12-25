@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.udibo.oauth2.ClientToken;
 import com.udibo.oauth2.ErrorCode;
 import com.udibo.oauth2.Fixtures;
+import com.udibo.oauth2.MovingClock;
 import com.udibo.oauth2.OAuth2Exception;
 import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.Secret;
@@ -18,11 +19,8 @@ import com.udibo.oauth2.crypto.Seal;
 import com.udibo.oauth2.crypto.SealKey;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,34 +35,6 @@ import org.junit.jupiter.api.Test;
 class SessionStoresTest {
   private static final Secret SECRET = Secret.of("session-store-test-secret-32-bytes!");
   private static final Instant NOW = Instant.parse("2027-01-15T08:00:00Z");
-
-  /** A clock tests move by hand. */
-  static final class MovingClock extends Clock {
-    private volatile Instant now;
-
-    MovingClock(Instant now) {
-      this.now = now;
-    }
-
-    void advance(Duration amount) {
-      now = now.plus(amount);
-    }
-
-    @Override
-    public Instant instant() {
-      return now;
-    }
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
-    }
-  }
 
   private static SessionData session(String refresh) {
     ClientToken tokens =

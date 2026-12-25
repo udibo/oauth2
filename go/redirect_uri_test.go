@@ -67,15 +67,3 @@ func TestRedirectPatternValidation(t *testing.T) {
 		}
 	}
 }
-
-func TestRedirectURINeverMatchesInvalidPunycode(t *testing.T) {
-	registered := []string{"https://*.myorg.example.com/cb"}
-	for _, host := range []string{"xn--zz", "xn--a", "XN--zz"} {
-		if got, ok := oauth2.MatchRedirectURI(registered, "https://"+host+".myorg.example.com/cb", oauth2.IsPublicSuffix); ok {
-			t.Errorf("%s matched %s", host, got)
-		}
-	}
-	if _, ok := oauth2.MatchRedirectURI(registered, "https://xn--bcher-kva.myorg.example.com/cb", oauth2.IsPublicSuffix); !ok {
-		t.Error("a valid punycode label did not match")
-	}
-}

@@ -237,9 +237,7 @@ final class GrantConcurrencyTest extends TestCase
         } else {
             $this->store->authorizationCodes()->save(new AuthorizationCode($code, $expires, $this->client, $this->user, redirectUri: 'https://app.example/cb', challenge: Pkce::challenge($this->verifier), challengeMethod: 'S256'));
             if ($type === GrantType::RefreshToken) {
-                $refresh = $this->issuedCredentials($this->redeemGrant(GrantType::AuthorizationCode, $code))[1];
-
-                return $refresh;
+                return $this->issuedCredentials($this->redeemGrant(GrantType::AuthorizationCode, $code))[1];
             }
         }
         return $code;

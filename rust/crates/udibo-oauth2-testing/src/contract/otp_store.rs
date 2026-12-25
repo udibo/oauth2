@@ -7,7 +7,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::clock::{Clock, SystemClock};
-use udibo_oauth2::crypto::fill_random;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_identity::error::IdentityError;
@@ -15,7 +14,7 @@ use udibo_oauth2_identity::otp::{
     EmailOtpService, OtpDelivery, OtpRecord, OtpStore, VerifyOtpResult,
 };
 
-use super::{CONCURRENT_CALLERS, Fixture, race};
+use super::{CONCURRENT_CALLERS, Fixture, race, uuid};
 
 /// Builds the store under test for the `otp-store` suite.
 pub trait OtpStoreFixture: Fixture {
@@ -94,24 +93,6 @@ const PURPOSE: &str = "signin";
 const OTHER_PURPOSE: &str = "step-up";
 const THIRD_PURPOSE: &str = "email-change";
 const SECOND: Duration = Duration::from_secs(1);
-
-/// A v4 UUID: record ids are the ids `EmailOtpService` issues, so a store
-/// with a `uuid` id column accepts every one, known and unknown alike.
-fn uuid() -> String {
-    let mut bytes = [0u8; 16];
-    fill_random(&mut bytes);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..32]
-    )
-}
 
 fn with(mut record: OtpRecord, change: impl FnOnce(&mut OtpRecord)) -> OtpRecord {
     change(&mut record);

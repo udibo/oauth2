@@ -28,12 +28,7 @@ use crate::{
 const OTHER_ISSUER: &str = "https://evil.example";
 const UNCHECKED_ISSUER: &str = "the authorization response issuer could not be checked";
 
-fn issuer_client(
-    fixture: &Fixture,
-    http: Arc<dyn HttpClient>,
-    client_id: &str,
-) -> Arc<DirectClient> {
-    let _ = fixture;
+fn issuer_client(http: Arc<dyn HttpClient>, client_id: &str) -> Arc<DirectClient> {
     Arc::new(
         DirectClient::new(
             DirectClientOptions::new(client_id, http)
@@ -47,7 +42,7 @@ fn issuer_client(
 }
 
 fn issuer_bff(fixture: &Fixture, edit: impl FnOnce(BffBuilder) -> BffBuilder) -> App {
-    let client = issuer_client(fixture, fixture.http.clone(), CLIENT_ID);
+    let client = issuer_client(fixture.http.clone(), CLIENT_ID);
     App::new(
         edit(fixture.setup(Setup {
             client: Some(client),
@@ -221,7 +216,7 @@ impl HttpClient for Discovery {
 
 fn discovery_failing(discovery: Discovery) -> App {
     let fixture = fixture();
-    let client = issuer_client(&fixture, Arc::new(discovery), CLIENT_ID);
+    let client = issuer_client(Arc::new(discovery), CLIENT_ID);
     App::new(
         fixture
             .setup(Setup {
@@ -325,7 +320,7 @@ fn accepts_the_issuer_of_the_origin_resolve_origin_retargeted_sign_in_at() {
             .build()
             .unwrap(),
     );
-    let client = issuer_client(&fixture, Embedded::over(server.clone()), "preview-bff");
+    let client = issuer_client(Embedded::over(server.clone()), "preview-bff");
     let app = App::new(
         fixture
             .setup(Setup {

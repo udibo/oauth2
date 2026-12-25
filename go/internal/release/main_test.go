@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 )
@@ -21,6 +20,7 @@ func TestOnlyShippedGoFilesCanRelease(t *testing.T) {
 		"go/internal/serverharness/h.go":      false,
 		"go/internal/contractcoverage/x.go":   false,
 		"go/cmd/conformance-server/main.go":   false,
+		"go/examples/api-service/main.go":     false,
 		"go/PORTING.md":                       false,
 		"go/AGENTS.md":                        false,
 		"go/identity/testdata/fixture.json":   false,
@@ -75,9 +75,6 @@ func TestNotesListReleasedCommitsBySection(t *testing.T) {
 	if p == nil || p.Notes != want {
 		t.Fatalf("notes %q", p)
 	}
-	if strings.Contains(p.Notes, "more") {
-		t.Fatal("listed a test commit")
-	}
 }
 
 func TestChangelogPutsTheNewReleaseFirst(t *testing.T) {
@@ -101,11 +98,5 @@ func TestSkillFollowsTheRelease(t *testing.T) {
 	want := "---\nmetadata:\n  version: \"0.5.0\"\n  targets: \"github.com/udibo/oauth2/go@v0.5.0\"\n---\ngo get github.com/udibo/oauth2/go@v0.5.0\ngo run github.com/udibo/oauth2/go/cmd/udibo-oauth2@v0.5.0 idp dev\nother/module@v0.4.2\n"
 	if got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
-	}
-}
-
-func TestExamplesDoNotShip(t *testing.T) {
-	if shipped("go/examples/api-service/main.go") {
-		t.Error("an example program counts as a module change")
 	}
 }

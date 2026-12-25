@@ -17,10 +17,6 @@ import (
 	"github.com/udibo/oauth2/go"
 )
 
-type signingClient string
-
-func (c signingClient) ClientID() string { return string(c) }
-
 func TestIssuerSigningAcrossLanguages(t *testing.T) {
 	for _, alg := range oauth2.SigningAlgorithms() {
 		t.Run(alg, func(t *testing.T) {
@@ -67,7 +63,7 @@ func TestIssuerSigningAcrossLanguages(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"keys": []json.RawMessage{ts.Key}})
 			}))
 			defer keys.Close()
-			reader, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{Clock: func() time.Time { return time.Unix(1000, 0) }, Issuer: "https://issuer.example", Audience: "resource", JWKSURL: keys.URL, HTTPClient: keys.Client(), Algorithms: []string{alg}, Lookup: oauth2.ModelLookup{Client: func(_ context.Context, id string) (oauth2.Client, error) { return signingClient(id), nil }}})
+			reader, err := oauth2.NewJWKSTokenReader(oauth2.JWKSOptions{Clock: func() time.Time { return time.Unix(1000, 0) }, Issuer: "https://issuer.example", Audience: "resource", JWKSURL: keys.URL, HTTPClient: keys.Client(), Algorithms: []string{alg}, Lookup: oauth2.ModelLookup{Client: func(_ context.Context, id string) (oauth2.Client, error) { return clientID(id), nil }}})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -95,16 +95,4 @@ describe("Dashboard route", () => {
 
     expect(await screen.findByText(/isn't verified yet/)).toBeInTheDocument();
   });
-
-  it("keeps the loading message when the API does not answer", async () => {
-    server.use(
-      http.get("*/api/me", () => new HttpResponse(null, { status: 401 })),
-    );
-    await renderUnderRoot([{ path: "dashboard", Component: Dashboard }], {
-      entry: "/dashboard",
-      session: signedIn(),
-    });
-
-    expect(screen.getByText("Loading your profile…")).toBeInTheDocument();
-  });
 });

@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using Udibo.OAuth2.Testing;
 using Udibo.OAuth2.Testing.Contracts;
@@ -14,117 +13,81 @@ public sealed partial class AccountCases
     }
     private sealed record TestUser(string Id, string Username) : IUser;
 
+    private static TokenStoreFixture<TestClient, TestUser> Create()
+    {
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var users = new MemoryUserService<TestUser>();
+        var clients = new MemoryClientService<TestClient, TestUser>(users);
+        var client = new TestClient("app");
+        var other = new TestClient("second");
+        clients.Register(client);
+        clients.Register(other);
+        var u = new TestUser("u", "pat");
+        var v = new TestUser("v", "lee");
+        users.Register(u, u.Username, new("pw"));
+        users.Register(v, v.Username, new("pw"));
+        var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock);
+        return new(store, store.OpenHandle(), client, other, u, v, clock);
+    }
+
+    private static Task<BindingFixture<TestClient, TestUser>> BindingAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var f = Create();
+        return Task.FromResult(new BindingFixture<TestClient, TestUser>(f.Store, f.Client, f.User, f.OtherClient));
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The fixture owns each handle for the contract run.")]
+    private static Task<ExchangeFixture<TestClient, TestUser, IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>>> DeviceFixture(ClaimBarrier? barrier = null)
+    {
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var users = new MemoryUserService<TestUser>();
+        var clients = new MemoryClientService<TestClient, TestUser>(users);
+        var client = new TestClient("app");
+        var user = new TestUser("u", "pat");
+        clients.Register(client);
+        users.Register(user, user.Username, new("password"));
+        var service = new MemoryDeviceAuthorizationService<TestClient, TestUser>(clients, users, clock);
+        var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, devices: service);
+        IDeviceCodeTokenStore<TestClient, TestUser>? held = barrier is null ? null : new LockingStore(store, barrier, devices: service);
+        ExchangeHandle<IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), held ?? store.OpenHandle());
+        return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
+    }
+
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000", Justification = "The fixture owns each handle for the contract run.")]
+    private static Task<ExchangeFixture<TestClient, TestUser, IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>>> CodeFixture(ClaimBarrier? barrier = null)
+    {
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var users = new MemoryUserService<TestUser>();
+        var clients = new MemoryClientService<TestClient, TestUser>(users);
+        var client = new TestClient("app");
+        var user = new TestUser("u", "pat");
+        clients.Register(client);
+        users.Register(user, user.Username, new("password"));
+        var service = new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock);
+        var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, codes: service);
+        IAuthorizationCodeTokenStore<TestClient, TestUser>? held = barrier is null ? null : new LockingStore(store, barrier, codes: service);
+        ExchangeHandle<IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), held ?? store.OpenHandle());
+        return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
+    }
+
+    private static Task<RotationFixture<TestClient, TestUser>> HeldRotation(ClaimBarrier barrier)
+    {
+        var f = Create();
+        var store = (MemoryTokenStore<TestClient, TestUser>)f.Store;
+        var wrapped = new LockingStore(store, barrier);
+        return Task.FromResult(new RotationFixture<TestClient, TestUser>(wrapped, wrapped, ct => Task.FromResult(new RotationHandle<TestClient, TestUser>(wrapped)), f.Client, f.User, f.Clock));
+    }
+
     internal static IEnumerable<ContractCase> Cases()
     {
-        static TokenStoreFixture<TestClient, TestUser> Create()
-        {
-            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
-            var users = new MemoryUserService<TestUser>();
-            var clients = new MemoryClientService<TestClient, TestUser>(users);
-            var client = new TestClient("app");
-            var other = new TestClient("second");
-            clients.Register(client);
-            clients.Register(other);
-            var u = new TestUser("u", "pat");
-            var v = new TestUser("v", "lee");
-            users.Register(u, u.Username, new("pw"));
-            users.Register(v, v.Username, new("pw"));
-            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock);
-            return new(store, store.OpenHandle(), client, other, u, v, clock);
-        }
-        static Task<BindingFixture<TestClient, TestUser>> BindingAsync(CancellationToken ct)
-        {
-            ct.ThrowIfCancellationRequested();
-            var f = Create();
-            return Task.FromResult(new BindingFixture<TestClient, TestUser>(f.Store, f.Client, f.User, f.OtherClient));
-        }
-        foreach (var test in ExchangeContracts.HeldDevices<TestClient, TestUser>((barrier, _) =>
-        {
-            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
-            var users = new MemoryUserService<TestUser>();
-            var clients = new MemoryClientService<TestClient, TestUser>(users);
-            var client = new TestClient("app");
-            var user = new TestUser("u", "pat");
-            clients.Register(client);
-            users.Register(user, user.Username, new("password"));
-            var service = new MemoryDeviceAuthorizationService<TestClient, TestUser>(clients, users, clock);
-            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, devices: service);
-            var wrapped = new LockingStore(store, barrier, devices: service);
-            ExchangeHandle<IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), wrapped);
-            return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
-        })) yield return test;
-        foreach (var test in GrantContracts.Codes<TestClient, TestUser>((barrier, _) =>
-        {
-            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
-            var users = new MemoryUserService<TestUser>();
-            var clients = new MemoryClientService<TestClient, TestUser>(users);
-            var client = new TestClient("app");
-            var user = new TestUser("u", "pat");
-            clients.Register(client);
-            users.Register(user, user.Username, new("password"));
-            var service = new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock);
-            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, codes: service);
-            var wrapped = new LockingStore(store, barrier, codes: service);
-            ExchangeHandle<IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), wrapped);
-            return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
-        })) yield return test;
-        foreach (var test in GrantContracts.Rotations<TestClient, TestUser>((barrier, _) =>
-        {
-            var f = Create();
-            var store = (MemoryTokenStore<TestClient, TestUser>)f.Store;
-            var wrapped = new LockingStore(store, barrier);
-            return Task.FromResult(new RotationFixture<TestClient, TestUser>(wrapped, wrapped, ct => Task.FromResult(new RotationHandle<TestClient, TestUser>(wrapped)), f.Client, f.User, f.Clock));
-        })) yield return test;
-        foreach (var test in ExchangeContracts.HeldCodes<TestClient, TestUser>((barrier, _) =>
-        {
-            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
-            var users = new MemoryUserService<TestUser>();
-            var clients = new MemoryClientService<TestClient, TestUser>(users);
-            var client = new TestClient("app");
-            var user = new TestUser("u", "pat");
-            clients.Register(client);
-            users.Register(user, user.Username, new("password"));
-            var service = new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock);
-            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, codes: service);
-            var wrapped = new LockingStore(store, barrier, codes: service);
-            ExchangeHandle<IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), wrapped);
-            return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
-        })) yield return test;
-        foreach (var test in RotationContracts.Held<TestClient, TestUser>((barrier, _) =>
-        {
-            var f = Create();
-            var store = (MemoryTokenStore<TestClient, TestUser>)f.Store;
-            var wrapped = new LockingStore(store, barrier);
-            return Task.FromResult(new RotationFixture<TestClient, TestUser>(wrapped, wrapped, ct => Task.FromResult(new RotationHandle<TestClient, TestUser>(wrapped)), f.Client, f.User, f.Clock));
-        })) yield return test;
-        foreach (var test in ExchangeContracts.Devices<TestClient, TestUser>(_ =>
-        {
-            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
-            var users = new MemoryUserService<TestUser>();
-            var clients = new MemoryClientService<TestClient, TestUser>(users);
-            var client = new TestClient("app");
-            var user = new TestUser("u", "pat");
-            clients.Register(client);
-            users.Register(user, user.Username, new("password"));
-            var service = new MemoryDeviceAuthorizationService<TestClient, TestUser>(clients, users, clock);
-            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, devices: service);
-            ExchangeHandle<IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), store.OpenHandle());
-            return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IDeviceAuthorizationService<TestClient, TestUser>, IDeviceCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
-        })) yield return test;
-        foreach (var test in ExchangeContracts.Codes<TestClient, TestUser>(_ =>
-        {
-            var clock = new ManualClock(DateTimeOffset.UnixEpoch);
-            var users = new MemoryUserService<TestUser>();
-            var clients = new MemoryClientService<TestClient, TestUser>(users);
-            var client = new TestClient("app");
-            var user = new TestUser("u", "pat");
-            clients.Register(client);
-            users.Register(user, user.Username, new("password"));
-            var service = new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock);
-            var store = new MemoryTokenStore<TestClient, TestUser>(clients, users, clock, codes: service);
-            ExchangeHandle<IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>> Open() => new(service.OpenHandle(), store.OpenHandle());
-            return Task.FromResult(new ExchangeFixture<TestClient, TestUser, IAuthorizationCodeService<TestClient, TestUser>, IAuthorizationCodeTokenStore<TestClient, TestUser>>(Open(), ct => Task.FromResult(Open()), client, user, clock));
-        })) yield return test;
+        foreach (var test in ExchangeContracts.HeldDevices<TestClient, TestUser>((barrier, _) => DeviceFixture(barrier))) yield return test;
+        foreach (var test in GrantContracts.Codes<TestClient, TestUser>((barrier, _) => CodeFixture(barrier))) yield return test;
+        foreach (var test in GrantContracts.Rotations<TestClient, TestUser>((barrier, _) => HeldRotation(barrier))) yield return test;
+        foreach (var test in ExchangeContracts.HeldCodes<TestClient, TestUser>((barrier, _) => CodeFixture(barrier))) yield return test;
+        foreach (var test in RotationContracts.Held<TestClient, TestUser>((barrier, _) => HeldRotation(barrier))) yield return test;
+        foreach (var test in ExchangeContracts.Devices<TestClient, TestUser>(_ => DeviceFixture())) yield return test;
+        foreach (var test in ExchangeContracts.Codes<TestClient, TestUser>(_ => CodeFixture())) yield return test;
         foreach (var test in RotationContracts.Cases<TestClient, TestUser>(_ =>
         {
             var f = Create();

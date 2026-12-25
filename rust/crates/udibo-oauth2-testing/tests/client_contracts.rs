@@ -2,6 +2,9 @@
 #![cfg(feature = "client")]
 #![allow(clippy::unwrap_used, reason = "test fixtures fail by panicking")]
 
+#[path = "common/yield_once.rs"]
+mod yield_once;
+
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -16,6 +19,7 @@ use udibo_oauth2_testing::contract::{
     AuthRequestStorageFixture, ClearScope, DiscoveryCacheFixture, Fixture, OpenHandle, block_on,
     discovery_cache, run_auth_request_storage_contract_tests, run_discovery_cache_contract_tests,
 };
+use yield_once::yield_once;
 
 struct Memory(MemoryAuthRequestStorage);
 
@@ -294,7 +298,7 @@ struct ReadThenDeleteConnection(Arc<Mutex<HashMap<String, AuthRequestRecord>>>);
 impl AuthRequestStorage for ReadThenDeleteConnection {
     async fn get(&self, state: &str) -> Result<Option<AuthRequestRecord>, ServiceError> {
         let record = self.0.lock().unwrap().get(state).cloned();
-        yield_turn().await;
+        yield_once().await;
         Ok(record)
     }
 
@@ -312,20 +316,6 @@ impl AuthRequestStorage for ReadThenDeleteConnection {
         self.0.lock().unwrap().clear();
         Ok(())
     }
-}
-
-async fn yield_turn() {
-    let mut yielded = false;
-    futures_util::future::poll_fn(|context| {
-        if yielded {
-            std::task::Poll::Ready(())
-        } else {
-            yielded = true;
-            context.waker().wake_by_ref();
-            std::task::Poll::Pending
-        }
-    })
-    .await;
 }
 
 struct ReadThenDelete(ReadThenDeleteConnection);

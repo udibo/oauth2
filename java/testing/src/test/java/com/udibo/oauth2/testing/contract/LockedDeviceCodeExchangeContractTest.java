@@ -6,10 +6,9 @@ import com.udibo.oauth2.DeviceAuthorizationKey;
 import com.udibo.oauth2.DeviceAuthorizationService;
 import com.udibo.oauth2.DeviceCodeTokenStore;
 import com.udibo.oauth2.IssuedToken;
-import com.udibo.oauth2.RefreshToken;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.Token;
-import com.udibo.oauth2.TokenTypeHint;
+import com.udibo.oauth2.testing.ForwardingTokenStore;
 import com.udibo.oauth2.testing.ManualClock;
 import com.udibo.oauth2.testing.MemoryAuthorizationCodeService;
 import com.udibo.oauth2.testing.MemoryDeviceAuthorizationService;
@@ -28,7 +27,8 @@ class LockedDeviceCodeExchangeContractTest
     implements DeviceCodeExchangeContract<
         App, Person, LockedDeviceCodeExchangeContractTest.LockedStore> {
   /** Holds one lock across the check, the barrier, the claim and the save. */
-  static final class LockedStore implements DeviceCodeTokenStore<App, Person> {
+  static final class LockedStore extends ForwardingTokenStore<App, Person>
+      implements DeviceCodeTokenStore<App, Person> {
     private final ReentrantLock lock = new ReentrantLock();
     private final DeviceAuthorizationService<App, Person> devices;
     private final MemoryTokenStore<App, Person> backing;
@@ -40,6 +40,7 @@ class LockedDeviceCodeExchangeContractTest
         MemoryTokenStore<App, Person> backing,
         DeviceCodeExchangeBarriers barriers,
         @Nullable CodeExchangeOutcome<App, Person> broken) {
+      super(backing);
       this.devices = devices;
       this.backing = backing;
       this.barriers = barriers;
@@ -76,46 +77,6 @@ class LockedDeviceCodeExchangeContractTest
       } finally {
         lock.unlock();
       }
-    }
-
-    @Override
-    public @Nullable Token<App, Person> getToken(String accessToken) {
-      return backing.getToken(accessToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken) {
-      return backing.getRefreshToken(refreshToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRevokedRefreshToken(String refreshToken) {
-      return backing.getRevokedRefreshToken(refreshToken);
-    }
-
-    @Override
-    public Token<App, Person> save(Token<App, Person> token) {
-      return backing.save(token);
-    }
-
-    @Override
-    public RefreshToken<App, Person> saveRefreshToken(RefreshToken<App, Person> token) {
-      return backing.saveRefreshToken(token);
-    }
-
-    @Override
-    public boolean revoke(String value, TokenTypeHint tokenType) {
-      return backing.revoke(value, tokenType);
-    }
-
-    @Override
-    public boolean revokeFamily(String familyId) {
-      return backing.revokeFamily(familyId);
-    }
-
-    @Override
-    public boolean revokeByUser(String userId) {
-      return backing.revokeByUser(userId);
     }
   }
 

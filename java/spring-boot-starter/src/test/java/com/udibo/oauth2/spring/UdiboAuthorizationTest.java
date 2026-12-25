@@ -10,14 +10,12 @@ import com.udibo.oauth2.RequireConditions;
 import com.udibo.oauth2.ResourceServer;
 import com.udibo.oauth2.Token;
 import com.udibo.oauth2.TokenReader;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletRequest;
-import jakarta.servlet.ServletResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
@@ -83,15 +81,6 @@ class UdiboAuthorizationTest {
     }
   }
 
-  private static final class Passed implements FilterChain {
-    boolean called;
-
-    @Override
-    public void doFilter(ServletRequest request, ServletResponse response) {
-      called = true;
-    }
-  }
-
   private static MockHttpServletResponse call(
       FilterChainProxy proxy, String path, String authorization, boolean[] passed)
       throws Exception {
@@ -101,9 +90,9 @@ class UdiboAuthorizationTest {
       request.addHeader("Authorization", authorization);
     }
     MockHttpServletResponse response = new MockHttpServletResponse();
-    Passed chain = new Passed();
+    MockFilterChain chain = new MockFilterChain();
     proxy.doFilter(request, response, chain);
-    passed[0] = chain.called;
+    passed[0] = chain.getRequest() != null;
     return response;
   }
 

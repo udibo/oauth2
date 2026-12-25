@@ -31,8 +31,8 @@ use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
 use crate::{
     AUTHORIZE_URL, App, CLIENT_ID, CLIENT_SECRET, Context, Embedded, Fixture, REDIRECT_URI, Req,
-    SESSION, TOKEN_URL, TestApp, bearer_user, fixture_with_refresh, insecure_cookie, json, run,
-    set_cookies, thread_spawn,
+    TOKEN_URL, TestApp, bearer_user, cookie_value_of, fixture_with_refresh, insecure_cookie, json,
+    run, session_cookie_cleared, thread_spawn,
 };
 
 /// A point that, once set, stays set; threads wait on it blocking, tasks
@@ -221,7 +221,7 @@ impl World {
     }
 
     fn expect_family_alive(&self, shared: &MemorySessionStore, cookie: &str) {
-        let session = run(shared.read(value_of(cookie)))
+        let session = run(shared.read(cookie_value_of(cookie)))
             .unwrap()
             .expect("the session must survive the race");
         let refresh_token = session.refresh_token.unwrap();
@@ -239,10 +239,6 @@ impl World {
     fn expect_no_reuse(&self) {
         assert_eq!(self.reuse.load(Ordering::SeqCst), 0);
     }
-}
-
-fn value_of(cookie: &str) -> &str {
-    cookie.split_once('=').unwrap().1
 }
 
 /// One instance's handle on the shared store: it signals its first read,
@@ -321,12 +317,6 @@ impl RefreshLockStore for InstanceStore {
 
 fn me(app: &App, cookie: &str) -> Response {
     app.send(Req::get("/api/me").cookie(cookie))
-}
-
-fn session_cookie_cleared(response: &Response) -> bool {
-    set_cookies(response)
-        .iter()
-        .any(|cookie| cookie.starts_with(&format!("{SESSION}=;")) && cookie.contains("Max-Age=0"))
 }
 
 #[test]
@@ -429,7 +419,11 @@ fn answers_502_and_keeps_the_session_when_the_store_cannot_take_the_refresh_lock
     assert_eq!(json(&response)["error"], "temporarily_unavailable");
     assert!(response.headers().get(SET_COOKIE).is_none());
     assert_eq!(world.exchanges(), 0);
-    assert!(run(shared.read(value_of(&cookie))).unwrap().is_some());
+    assert!(
+        run(shared.read(cookie_value_of(&cookie)))
+            .unwrap()
+            .is_some()
+    );
 }
 
 const LEASE: Duration = Duration::from_secs(1);
@@ -522,7 +516,7 @@ fn lease_world() -> World {
 }
 
 fn stored_refresh_token(shared: &MemorySessionStore, cookie: &str) -> Option<String> {
-    run(shared.read(value_of(cookie)))
+    run(shared.read(cookie_value_of(cookie)))
         .unwrap()
         .and_then(|session| session.refresh_token)
         .map(|token| token.expose_secret().to_owned())
@@ -637,7 +631,11 @@ fn refuses_the_write_of_a_holder_that_stalled_past_its_lease_and_exchanged_first
     assert_eq!(res_b.status(), StatusCode::OK);
     assert_eq!(crate::body_text(&res_b), "", "signed out: no token");
     assert!(session_cookie_cleared(&res_b));
-    assert!(run(shared.read(value_of(&cookie))).unwrap().is_none());
+    assert!(
+        run(shared.read(cookie_value_of(&cookie)))
+            .unwrap()
+            .is_none()
+    );
     world.expect_no_reuse();
 }
 
@@ -663,7 +661,11 @@ fn ends_the_session_when_the_holder_stopped_after_its_exchange_and_the_takeover_
     assert_eq!(crate::body_text(&res_b), "", "signed out: no token");
     assert!(session_cookie_cleared(&res_b));
     assert_eq!(crate::body_text(&res_a), "", "signed out: no token");
-    assert!(run(shared.read(value_of(&cookie))).unwrap().is_none());
+    assert!(
+        run(shared.read(cookie_value_of(&cookie)))
+            .unwrap()
+            .is_none()
+    );
     world.expect_no_reuse();
 }
 

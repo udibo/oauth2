@@ -43,9 +43,9 @@ from udibo.oauth2.server.services import (
     TokenTypeHint,
 )
 from udibo.oauth2.testing import ManualClock
-from udibo.oauth2.transport import HttpLimits
 
 from ._server_fixtures import (
+    JwksTransport,
     PassThrough,
     basic_auth_header,
     body_of,
@@ -166,7 +166,6 @@ class ScopePolicy:
 class Fixture:
     server: AuthorizationServer[Client, User]
     token_service: Any
-    client_service: Any
     policy: RecordingPolicy
     token_policy: ScopePolicy
     generator: RecordingGenerator
@@ -254,7 +253,6 @@ async def fixture(
     result = Fixture(
         server=server,
         token_service=store,
-        client_service=clients,
         policy=policy,
         token_policy=token_policy,
         generator=generator,
@@ -295,6 +293,7 @@ REFUSED_TARGETS: list[tuple[str, list[str]]] = [
 ]
 
 PRESERVED_TARGETS = [
+    "urn:example:inventory",
     "https://api.example.com/a%2Fb?version=1&filter=a/b?c",
     "https://[2001:db8::1]:8443/inventory",
     "https://[v1.fe80:inventory]:8443/inventory",
@@ -377,14 +376,6 @@ class TestResourcePolicyAndPersistedAuthority:
         token = await f.token_service.get_token(body_of(response)["access_token"])
         assert token.resource is None
         assert [(c, u, r) for c, u, r, _, _ in f.policy.calls] == [(CLIENT, None, None)]
-
-    async def test_accepts_a_policy_approved_absolute_urn_without_fetching_it(self) -> None:
-        target = "urn:example:inventory"
-        f = await fixture(accept=accepting(target))
-        response = await f.send([target])
-        assert response.status == 200, response.body
-        token = await f.token_service.get_token(body_of(response)["access_token"])
-        assert token.resource == target
 
     @pytest.mark.parametrize("target", PRESERVED_TARGETS)
     async def test_preserves_a_policy_approved_uri_exactly(self, target: str) -> None:
@@ -507,18 +498,6 @@ class TestResourcePolicyAndPersistedAuthority:
         assert await f.token_service.get_refresh_token("parent-refresh") is not None
 
 
-class _JwksTransport:
-    def __init__(self, jwks: object) -> None:
-        self.jwks = jwks
-
-    async def send(self, _request: Request, _limits: HttpLimits, /) -> Response:
-        return Response(
-            status=200,
-            headers=(("content-type", "application/json"),),
-            body=json.dumps(self.jwks).encode(),
-        )
-
-
 class TestResourceBoundJwtAudience:
     async def test_keeps_signed_issuance_stored_metadata_and_introspection_on_one_target(
         self,
@@ -574,7 +553,7 @@ class TestResourceBoundJwtAudience:
                 audience=audience,
                 jwks_uri=f"{ISSUER}/jwks",
                 get_client=client_of,
-                transport=_JwksTransport(jwks),
+                transport=JwksTransport(jwks),
                 clock=ManualClock(),
             )
 

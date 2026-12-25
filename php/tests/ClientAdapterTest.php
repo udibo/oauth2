@@ -12,8 +12,11 @@ use Udibo\OAuth2\Crypto\SigningKey;
 use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class ClientAdapterTest extends TestCase
 {
+    use Refusals;
     private ManualClock $clock;
     private Psr17Factory $factory;
     private ClientInterface $transport;
@@ -35,12 +38,7 @@ final class ClientAdapterTest extends TestCase
 
     private function refused(Closure $fn): void
     {
-        try {
-            $fn();
-            self::fail('Expected adapter refusal');
-        } catch (InvalidArgumentException|RuntimeException|LogicException $e) {
-            self::assertNotSame('', $e->getMessage());
-        }
+        self::assertNotSame('', $this->refusal($fn, InvalidArgumentException::class, RuntimeException::class, LogicException::class)->getMessage());
     }
 
     public function testExchangeWithBrowserScopedStore(): void

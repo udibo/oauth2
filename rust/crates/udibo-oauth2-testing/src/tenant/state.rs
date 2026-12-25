@@ -161,13 +161,9 @@ pub(super) struct State {
 }
 
 impl State {
-    pub(super) fn accepted_roles(
-        &self,
-        organization_id: Option<&str>,
-        user_id: &str,
-    ) -> Vec<String> {
-        organization_id
-            .and_then(|id| self.organizations.get(id))
+    pub(super) fn accepted_roles(&self, organization_id: &str, user_id: &str) -> Vec<String> {
+        self.organizations
+            .get(organization_id)
             .map(|organization| {
                 organization
                     .grants
@@ -179,12 +175,12 @@ impl State {
             .unwrap_or_default()
     }
 
-    pub(super) fn is_member(&self, organization_id: Option<&str>, user_id: &str) -> bool {
+    pub(super) fn is_member(&self, organization_id: &str, user_id: &str) -> bool {
         !self.accepted_roles(organization_id, user_id).is_empty()
     }
 
     pub(super) fn holds_any(&self, organization_id: &str, user_id: &str, roles: &[&str]) -> bool {
-        self.accepted_roles(Some(organization_id), user_id)
+        self.accepted_roles(organization_id, user_id)
             .iter()
             .any(|role| roles.contains(&role.as_str()))
     }
@@ -223,9 +219,7 @@ impl State {
         if let Some(user) = self.users.get(user_id) {
             user.permissions.iter().for_each(&mut add);
         }
-        if let Some(organization_id) =
-            organization_id.filter(|id| self.is_member(Some(id), user_id))
-        {
+        if let Some(organization_id) = organization_id.filter(|id| self.is_member(id, user_id)) {
             if let Some(organization) = self.organizations.get(organization_id) {
                 organization
                     .permissions
@@ -249,8 +243,7 @@ impl State {
         organization_id: Option<&str>,
     ) -> Map<String, Value> {
         let mut claims = Map::new();
-        let Some(organization_id) = organization_id.filter(|id| self.is_member(Some(id), user_id))
-        else {
+        let Some(organization_id) = organization_id.filter(|id| self.is_member(id, user_id)) else {
             return claims;
         };
         let Some(organization) = self.organizations.get(organization_id) else {
@@ -260,7 +253,7 @@ impl State {
         claims.insert("org_slug".to_owned(), json!(organization.slug));
         claims.insert(
             "org_roles".to_owned(),
-            json!(self.accepted_roles(Some(organization_id), user_id)),
+            json!(self.accepted_roles(organization_id, user_id)),
         );
         claims
     }
@@ -292,7 +285,7 @@ impl State {
             let admits = match &grant.subject {
                 FakeTenantSubject::User(subject) => subject == user_id,
                 FakeTenantSubject::Organization(organization) => {
-                    self.is_member(Some(organization), user_id)
+                    self.is_member(organization, user_id)
                 }
             };
             if admits {
@@ -310,7 +303,7 @@ impl State {
         let mut joined = self
             .organizations
             .values()
-            .filter(|organization| self.is_member(Some(&organization.id), user_id));
+            .filter(|organization| self.is_member(&organization.id, user_id));
         match (joined.next(), joined.next()) {
             (Some(only), None) => Some(only.id.clone()),
             _ => None,

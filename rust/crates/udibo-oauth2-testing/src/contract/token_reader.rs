@@ -2,7 +2,20 @@
 //! what a [`TokenReader`](udibo_oauth2::services::TokenReader) resolves an
 //! access token to, for any reader a resource server reads tokens through.
 
-use super::TokenReaderFixture;
+use udibo_oauth2::models::Token;
+
+use super::{TokenReaderCase, TokenReaderFixture};
+
+async fn resolved<F: TokenReaderFixture>(fixture: &F) -> (TokenReaderCase, Token<F::Types>) {
+    let case = fixture.setup().await;
+    let token = fixture
+        .token_reader()
+        .get_token(&case.valid_access_token)
+        .await
+        .unwrap()
+        .expect("the reader should resolve the valid access token");
+    (case, token)
+}
 
 /// Expands to one test per `token-reader` case, in a module named
 /// `token_reader_contract`, against a fresh reader from `$fixture`, a
@@ -31,13 +44,7 @@ macro_rules! run_token_reader_contract_tests {
 /// Echoes back the access token it was given.
 /// [contract:token-reader/echoes-back-access-token-was]
 pub async fn echoes_back_access_token_was<F: TokenReaderFixture>(fixture: &F) {
-    let case = fixture.setup().await;
-    let token = fixture
-        .token_reader()
-        .get_token(&case.valid_access_token)
-        .await
-        .unwrap()
-        .expect("the reader should resolve the valid access token");
+    let (case, token) = resolved(fixture).await;
     assert_eq!(token.access_token.expose_secret(), case.valid_access_token);
 }
 
@@ -45,26 +52,14 @@ pub async fn echoes_back_access_token_was<F: TokenReaderFixture>(fixture: &F) {
 /// [contract:token-reader/projects-client-token-was-issued]
 pub async fn projects_client_token_was_issued<F: TokenReaderFixture>(fixture: &F) {
     use udibo_oauth2::models::Client as _;
-    let case = fixture.setup().await;
-    let token = fixture
-        .token_reader()
-        .get_token(&case.valid_access_token)
-        .await
-        .unwrap()
-        .expect("the reader should resolve the valid access token");
+    let (case, token) = resolved(fixture).await;
     assert_eq!(token.client.id(), case.client_id);
 }
 
 /// Projects the user the token was issued for.
 /// [contract:token-reader/projects-user-token-was-issued]
 pub async fn projects_user_token_was_issued<F: TokenReaderFixture>(fixture: &F) {
-    let case = fixture.setup().await;
-    let token = fixture
-        .token_reader()
-        .get_token(&case.valid_access_token)
-        .await
-        .unwrap()
-        .expect("the reader should resolve the valid access token");
+    let (case, token) = resolved(fixture).await;
     assert_eq!(
         token.user.as_ref().map(|user| fixture.user_id(user)),
         case.user_id
@@ -74,13 +69,7 @@ pub async fn projects_user_token_was_issued<F: TokenReaderFixture>(fixture: &F) 
 /// Exposes the granted scope.
 /// [contract:token-reader/exposes-granted-scope]
 pub async fn exposes_granted_scope<F: TokenReaderFixture>(fixture: &F) {
-    let case = fixture.setup().await;
-    let token = fixture
-        .token_reader()
-        .get_token(&case.valid_access_token)
-        .await
-        .unwrap()
-        .expect("the reader should resolve the valid access token");
+    let (case, token) = resolved(fixture).await;
     assert_eq!(token.scope.map(|scope| scope.to_string()), case.scope);
 }
 
@@ -88,13 +77,7 @@ pub async fn exposes_granted_scope<F: TokenReaderFixture>(fixture: &F) {
 /// here the type guarantees it, so the case checks the value.
 /// [contract:token-reader/exposes-expiry-date-token-carries]
 pub async fn exposes_expiry_token_carries<F: TokenReaderFixture>(fixture: &F) {
-    let case = fixture.setup().await;
-    let token = fixture
-        .token_reader()
-        .get_token(&case.valid_access_token)
-        .await
-        .unwrap()
-        .expect("the reader should resolve the valid access token");
+    let (case, token) = resolved(fixture).await;
     assert_eq!(token.access_token_expires_at, case.expires_at);
 }
 

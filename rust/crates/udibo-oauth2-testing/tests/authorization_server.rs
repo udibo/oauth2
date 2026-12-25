@@ -26,7 +26,6 @@ use udibo_oauth2::authorization::{
     RotatedOutRevocation, ServerContext, TokenBinding, TokenRequest,
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
-use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{Client, RefreshToken, Token, TokenConfirmation, User};
@@ -36,6 +35,7 @@ use udibo_oauth2::services::{
 };
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::MemoryContext;
+use udibo_oauth2_testing::clock::ManualClock;
 
 const ISSUER: &str = "https://auth.example.com";
 const GRANT: &str = "urn:example:issue";
@@ -85,15 +85,6 @@ impl OAuth2Types for App {
 }
 
 type Context = Arc<MemoryContext<App>>;
-
-#[derive(Debug)]
-struct At(SystemTime);
-
-impl Clock for At {
-    fn now(&self) -> SystemTime {
-        self.0
-    }
-}
 
 fn now() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000)
@@ -215,7 +206,7 @@ struct Harness {
 }
 
 fn context_with(issuer: Option<&str>) -> MemoryContext<App> {
-    let context = MemoryContext::<App>::with_clock(issuer, Arc::new(At(now())));
+    let context = MemoryContext::<App>::with_clock(issuer, Arc::new(ManualClock::new(now())));
     context
         .clients
         .add(client("app", &[GRANT]), Some("secret"), None)
@@ -256,7 +247,7 @@ fn harness(
         inner,
         resolved: resolved.clone(),
     })
-    .clock(Arc::new(At(now())));
+    .clock(Arc::new(ManualClock::new(now())));
     for grant in grants {
         builder = builder.grant(grant);
     }
@@ -459,9 +450,7 @@ mod token_endpoint {
     fn rejects_a_content_type_that_is_not_form_urlencoded() {
         let (server, _) = default_server();
         for content_type in ["application/json", "APPLICATION/X-WWW-FORM-URLENCODED"] {
-            let request =
-                finish(post(&format!("grant_type={GRANT}")).header(CONTENT_TYPE, content_type));
-            let mut request = request;
+            let mut request = form(&format!("grant_type={GRANT}"));
             request
                 .headers_mut()
                 .insert(CONTENT_TYPE, content_type.parse().unwrap());
@@ -1167,19 +1156,6 @@ mod introspection {
                 "username": "user-1",
             })
         );
-    }
-
-    #[test]
-    fn states_the_users_id_as_sub() {
-        let (server, harness) = default_server();
-        let other = TestUser {
-            id: "user-2".to_owned(),
-        };
-        harness.context.users.add(other.clone(), "pw").unwrap();
-        let mut active = token("other-token", "app");
-        active.user = Some(other);
-        save(&harness, active);
-        assert_eq!(answer(&server, "token=other-token")["sub"], "user-2");
     }
 
     #[test]

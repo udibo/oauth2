@@ -92,31 +92,20 @@ class MemoryTokenStoreContractTest
   }
 
   @Test
-  void exchangesAStoredCodeOnce() throws Exception {
+  void exchangesAStoredCodeWithARefreshToken() throws Exception {
     MemoryAuthorizationCodeService<App, Person> codes =
         MemoryAuthorizationCodeService.create(clock, Duration.ofMinutes(10));
     MemoryTokenStore<App, Person> store = MemoryTokenStore.create(codes, clock);
     AuthorizationCode<App, Person> code =
         AuthorizationCode.builder(
-                Secret.of("c1"), clock.instant().plusSeconds(60), client(1), user(1))
-            .build();
-    codes.save(code);
-    IssuedToken<App, Person> issued = new IssuedToken.Access<>(token("c1"));
-    assertInstanceOf(CodeExchangeOutcome.Exchanged.class, store.exchangeCode("c1", code, issued));
-    assertNotNull(store.getToken("at-c1"));
-    assertNull(codes.get("c1"));
-    assertInstanceOf(CodeExchangeOutcome.Claimed.class, store.exchangeCode("c1", code, issued));
-
-    AuthorizationCode<App, Person> second =
-        AuthorizationCode.builder(
                 Secret.of("c2"), clock.instant().plusSeconds(60), client(1), user(1))
             .build();
-    codes.save(second);
+    codes.save(code);
     RefreshToken<App, Person> refresh =
         RefreshToken.of(token("c2"), Secret.of("rt-c2")).withFamily("f2", clock.instant());
     assertInstanceOf(
         CodeExchangeOutcome.Exchanged.class,
-        store.exchangeCode("c2", second, new IssuedToken.WithRefresh<>(refresh)));
+        store.exchangeCode("c2", code, new IssuedToken.WithRefresh<>(refresh)));
     assertNotNull(store.getRefreshToken("rt-c2"));
     assertTrue(store.revokeCode("c2", null, null));
     assertNull(store.getToken("at-c2"));

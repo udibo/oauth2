@@ -19,17 +19,8 @@ module Udibo
         #     devices = kit::MemoryDeviceAuthorizationService.new(**options)
         #     [kit::MemoryTokenStore.new(**options, codes: codes, devices: devices), codes, devices]
         #   end
-        def self.code_exchange(client:, user:)
-          Exchanges::CODE_EXCHANGE.to_h do |tag, scenario|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              clock = ManualClock.new(now: Time.at(1_700_000_000))
-              fixture = Exchanges.new(yield(clock), client, user, clock)
-              raise "Failed #{id}" unless fixture.run(scenario, device: false)
-
-              true
-            end]
-          end
+        def self.code_exchange(client:, user:, &)
+          exchange_cases(Exchanges::CODE_EXCHANGE, client, user, device: false, &)
         end
 
         # Check device-code-exchange. Yield a fresh token store, code store and device store sharing the given clock.
@@ -46,18 +37,18 @@ module Udibo
         #     devices = kit::MemoryDeviceAuthorizationService.new(**options)
         #     [kit::MemoryTokenStore.new(**options, codes: codes, devices: devices), codes, devices]
         #   end
-        def self.device_code_exchange(client:, user:)
-          Exchanges::DEVICE_CODE_EXCHANGE.to_h do |tag, scenario|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              clock = ManualClock.new(now: Time.at(1_700_000_000))
-              fixture = Exchanges.new(yield(clock), client, user, clock)
-              raise "Failed #{id}" unless fixture.run(scenario, device: true)
+        def self.device_code_exchange(client:, user:, &)
+          exchange_cases(Exchanges::DEVICE_CODE_EXCHANGE, client, user, device: true, &)
+        end
 
-              true
-            end]
+        def self.exchange_cases(scenarios, client, user, device:)
+          runs = scenarios.transform_values { |scenario| ->(fixture) { fixture.run(scenario, device: device) } }
+          checked_cases(runs) do
+            clock = ManualClock.new(now: Time.at(1_700_000_000))
+            Exchanges.new(yield(clock), client, user, clock)
           end
         end
+        private_class_method :exchange_cases
 
         # Fresh code-exchange fixtures.
         class Exchanges

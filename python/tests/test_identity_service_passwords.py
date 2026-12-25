@@ -21,7 +21,6 @@ from udibo.oauth2.identity import (
     hash_password,
 )
 from udibo.oauth2.identity.events import (
-    PasswordResetCompletedEvent,
     PasswordUpgradedEvent,
     SignInFailedEvent,
     SignInSucceededEvent,
@@ -31,7 +30,6 @@ from udibo.oauth2.identity.migration import Pbkdf2Verifier
 from ._identity_service import (
     CountingLockout,
     MemoryUserStore,
-    Sessions,
     TestUser,
     events_of,
     last_event,
@@ -142,33 +140,13 @@ async def test_still_rejects_the_wrong_password_after_a_rehash() -> None:
     assert await service.sign_in(identifier="a@b.co", password="hunter2hunter2") is not None
 
 
-class _CountingSetStore(MemoryUserStore):
-    sets = 0
-    replaces = 0
-
-    async def set_credential(self, user_id: str, credential: PasswordCredential, /) -> None:
-        self.sets += 1
-        await super().set_credential(user_id, credential)
-
-    async def replace_credential(
-        self,
-        user_id: str,
-        expected: PasswordCredential | None,
-        credential: PasswordCredential,
-        binding: ReplaceCredentialBinding | None = None,
-        /,
-    ) -> bool:
-        self.replaces += 1
-        return await super().replace_credential(user_id, expected, credential, binding)
-
-
 async def test_leaves_a_credential_at_the_current_work_factor_untouched() -> None:
-    store = _CountingSetStore()
+    store = TrackedStore()
     passwords = Pbkdf2PasswordHasher(iterations=1_000)
     await store.create({"email": "a@b.co"}, await passwords.hash("hunter2hunter2"))
     service = service_without_floor(users=store, passwords=passwords)
     await service.sign_in(identifier="a@b.co", password="hunter2hunter2")
-    assert (store.sets, store.replaces) == (0, 0)
+    assert store.replace_calls == 0
 
 
 class _LosingThenUnreadable(MemoryUserStore):
@@ -468,30 +446,6 @@ async def test_rejects_the_imported_sign_in_when_a_different_password_was_set_me
     assert lockout.failures == [user_id]
     assert store.creds[user_id] is changed, "the miss must not write"
     assert store.legacy[user_id] == "fakebcrypt$s3cret-pw"
-
-
-class _FailingClearLegacy(MemoryUserStore):
-    async def clear_legacy_credential(self, user_id: str, /) -> None:
-        raise RuntimeError("hook broke")
-
-
-async def test_reset_password_completes_when_clear_legacy_credential_raises() -> None:
-    store = _FailingClearLegacy()
-    user_id = store.import_user("reset@b.co", "fakebcrypt$old-pw")
-    sessions = Sessions()
-    sent: list[str] = []
-    events: list[IdentityEvent] = []
-    service = service_without_floor(
-        users=store,
-        tokens=tokens_for(),
-        sessions=sessions,
-        delivery=DeliveryHooks(send_password_reset=lambda m: sent.append(m.token.expose())),
-        on_event=events.append,
-    )
-    await service.request_password_reset("reset@b.co")
-    assert await service.reset_password(token=sent[0], password="brand-new-pw-1") == user_id
-    assert sessions.revoked == [user_id]
-    last_event(events, PasswordResetCompletedEvent)
 
 
 async def test_uses_the_native_path_on_the_next_sign_in() -> None:

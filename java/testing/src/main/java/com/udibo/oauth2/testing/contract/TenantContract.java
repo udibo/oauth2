@@ -1484,7 +1484,6 @@ public interface TenantContract {
           + " unknown user with one 404, granting nothing")
   default void appRolesAnswersNonMembersWithOne404() throws Exception {
     try (TenantWorld w = world()) {
-      w.appRole();
       Seats s = w.seats();
       Person pending = w.person();
       String offerId =
@@ -1567,7 +1566,6 @@ public interface TenantContract {
           + " membership carried, so rejoining restores nothing")
   default void appRolesEndWithLastMembership() throws Exception {
     try (TenantWorld w = world()) {
-      w.appRole();
       Seats s = w.seats();
       String address = newEmail();
       String invitationId =
@@ -2257,7 +2255,6 @@ public interface TenantContract {
           + " which has no secret to authenticate with")
   default void machineTokenRefusedToPublicApplication() throws Exception {
     try (TenantWorld w = world()) {
-      w.machines();
       TenantContractClient open =
           w.tenant.addMachineClient(
               new TenantContractMachineClientOptions(

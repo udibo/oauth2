@@ -23,7 +23,6 @@ import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.Token;
 import com.udibo.oauth2.TokenConfirmation;
 import com.udibo.oauth2.TokenGenerator;
-import com.udibo.oauth2.TokenStore;
 import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.http.HttpRequest;
@@ -53,12 +52,13 @@ class RevocationIntrospectionTest {
   }
 
   /** A store that can fail or lose a revocation race on demand. */
-  static final class SwitchableStore implements TokenStore<App, Person> {
+  static final class SwitchableStore extends ForwardingTokenStore<App, Person> {
     final MemoryTokenStore<App, Person> backing;
     boolean failReads;
     boolean loseRevokeRace;
 
     SwitchableStore(MemoryTokenStore<App, Person> backing) {
+      super(backing);
       this.backing = backing;
     }
 
@@ -68,21 +68,6 @@ class RevocationIntrospectionTest {
         throw new IllegalStateException("database down");
       }
       return backing.getToken(accessToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken) {
-      return backing.getRefreshToken(refreshToken);
-    }
-
-    @Override
-    public Token<App, Person> save(Token<App, Person> token) {
-      return backing.save(token);
-    }
-
-    @Override
-    public RefreshToken<App, Person> saveRefreshToken(RefreshToken<App, Person> token) {
-      return backing.saveRefreshToken(token);
     }
 
     @Override
@@ -100,21 +85,6 @@ class RevocationIntrospectionTest {
         return false;
       }
       return backing.revoke(value, tokenType);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRevokedRefreshToken(String refreshToken) {
-      return backing.getRevokedRefreshToken(refreshToken);
-    }
-
-    @Override
-    public boolean revokeFamily(String familyId) {
-      return backing.revokeFamily(familyId);
-    }
-
-    @Override
-    public boolean revokeByUser(String userId) {
-      return backing.revokeByUser(userId);
     }
   }
 

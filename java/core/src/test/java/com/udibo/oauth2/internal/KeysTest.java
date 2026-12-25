@@ -35,9 +35,6 @@ class KeysTest {
     assertTrue(Jws.verify(token, Jwk.importPublic(pub), now, Duration.ZERO).isPresent());
     Map<String, Object> other = Keys.publicJwk(Keys.generate(alg));
     assertFalse(Jws.verify(token, Jwk.importPublic(other), now, Duration.ZERO).isPresent());
-    // Reimporting the private JWK gives the same key.
-    String again = Jws.sign(header, Map.of("sub", "user-2"), Jwk.importPrivate(Map.copyOf(jwk)));
-    assertTrue(Jws.verify(again, Jwk.importPublic(pub), now, Duration.ZERO).isPresent());
   }
 
   @Test

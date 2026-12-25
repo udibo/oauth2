@@ -7,28 +7,21 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/udibo/oauth2/go/identity/passkey"
 )
 
 func TestHandlerRefusesMalformedRequests(t *testing.T) {
-	clock := func() time.Time { return time.Unix(1_800_000_000, 0) }
-	store, err := passkey.NewMemoryStore(clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := passkey.New(passkey.Options{RPID: rp, Name: "Example", Origins: []string{origin}, Store: store, Challenges: store, Clock: clock})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s := setup(t).s
 	if _, err := s.Handler(passkey.HandlerOptions{}); err == nil {
 		t.Fatal("handler accepted no callbacks")
 	}
 	session := passkey.BrowserSession{Binding: "browser", User: passkey.User{ID: "u1", Name: "ada"}}
 	var sessionErr error
+	sessionCalls := 0
 	h, err := s.Handler(passkey.HandlerOptions{
 		Session: func(context.Context, *http.Request, bool) (passkey.BrowserSession, error) {
+			sessionCalls++
 			return session, sessionErr
 		},
 		Authenticated: func(http.ResponseWriter, *http.Request, passkey.Verification) { t.Error("unexpected sign-in") },
@@ -66,6 +59,11 @@ func TestHandlerRefusesMalformedRequests(t *testing.T) {
 		if tc.w.Code != tc.want || tc.w.Header().Get("Cache-Control") != "no-store" && tc.want != 404 {
 			t.Error(name, tc.w.Code, tc.w.Body.String())
 		}
+	}
+	before := sessionCalls
+	send("POST", "/register/start", "application/json", "{}", "https://evil.example")
+	if sessionCalls != before {
+		t.Error("untrusted request reached host session")
 	}
 	if w := send("GET", "/register/start", "", "", origin); w.Header().Get("Allow") != "POST" {
 		t.Error("405 without Allow")

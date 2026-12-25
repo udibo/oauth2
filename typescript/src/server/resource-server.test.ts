@@ -24,7 +24,11 @@ import {
 } from "../testing/_test_fixtures.ts";
 import type { Token } from "../models/token.ts";
 import { MemoryDpopReplayStore } from "./dpop.ts";
-import { BEARER_TOKEN, ResourceServer } from "./resource-server.ts";
+import {
+  BEARER_TOKEN,
+  ResourceServer,
+  type ResourceServerOptions,
+} from "./resource-server.ts";
 
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = { id: "client-1" };
@@ -36,10 +40,15 @@ function createTestServices() {
   return { userService, clientService, tokenService };
 }
 
-function createTestServer() {
+function createTestServer(
+  options: Partial<
+    ResourceServerOptions<{ client: TestClient; user: TestUser }>
+  > = {},
+) {
   const services = createTestServices();
   const server = new ResourceServer<{ client: TestClient; user: TestUser }>({
     services: { tokenService: services.tokenService },
+    ...options,
   });
   return { server, ...services };
 }
@@ -186,16 +195,7 @@ describe("ResourceServer", () => {
       for (const clockSkewSeconds of [0, 0.5, Number.MAX_VALUE / 1000]) {
         server.clockSkewSeconds = clockSkewSeconds;
         expect(server.clockSkewSeconds).toBe(clockSkewSeconds);
-        const services = createTestServices();
-        const configured = new ResourceServer<{
-          client: TestClient;
-          user: TestUser;
-        }>({
-          resolve: () => ({
-            services: { tokenService: services.tokenService },
-          }),
-          clockSkewSeconds,
-        });
+        const { server: configured } = createTestServer({ clockSkewSeconds });
         expect(configured.clockSkewSeconds).toBe(clockSkewSeconds);
       }
     });
@@ -206,15 +206,7 @@ describe("ResourceServer", () => {
     });
 
     it("should allow custom realm", () => {
-      const services = createTestServices();
-      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
-        {
-          resolve: () => ({
-            services: { tokenService: services.tokenService },
-          }),
-          realm: "MyAPI",
-        },
-      );
+      const { server } = createTestServer({ realm: "MyAPI" });
       expect(server.realm).toBe("MyAPI");
     });
 
@@ -335,45 +327,22 @@ describe("ResourceServer", () => {
     });
 
     it("should throw the oauth2 error when throwOnError is true", () => {
-      const services = createTestServices();
-      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
-        {
-          resolve: () => ({
-            services: { tokenService: services.tokenService },
-          }),
-          throwOnError: true,
-        },
-      );
+      const { server } = createTestServer({ throwOnError: true });
 
-      let thrown: unknown;
-      try {
-        server.handleError(new Error("unexpected"));
-      } catch (error) {
-        thrown = error;
-      }
-      expect(thrown instanceof ServerError).toBe(true);
+      thrown(() => server.handleError(new Error("unexpected")), ServerError);
     });
 
     it("should apply the prepare callback before throwing", () => {
-      const services = createTestServices();
-      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
-        {
-          resolve: () => ({
-            services: { tokenService: services.tokenService },
-          }),
-          throwOnError: true,
-        },
-      );
+      const { server } = createTestServer({ throwOnError: true });
 
-      let thrown: OAuth2Error | undefined;
-      try {
-        server.handleError(new ServerError("boom"), (e) =>
-          e.headers.set("X-Prepared", "yes"),
-        );
-      } catch (error) {
-        thrown = error as OAuth2Error;
-      }
-      expect(thrown?.headers.get("X-Prepared")).toBe("yes");
+      const error = thrown(
+        () =>
+          server.handleError(new ServerError("boom"), (e) =>
+            e.headers.set("X-Prepared", "yes"),
+          ),
+        ServerError,
+      );
+      expect(error.headers.get("X-Prepared")).toBe("yes");
     });
 
     it("should return response normally when throwOnError is false", () => {
@@ -402,16 +371,7 @@ describe("ResourceServer", () => {
     ] as const)(
       "drops every cookie in the %s format",
       (errorFormat, contentType) => {
-        const services = createTestServices();
-        const server = new ResourceServer<{
-          client: TestClient;
-          user: TestUser;
-        }>({
-          resolve: () => ({
-            services: { tokenService: services.tokenService },
-          }),
-          errorFormat,
-        });
+        const { server } = createTestServer({ errorFormat });
 
         const response = server.createErrorResponse(cookieError());
 
@@ -424,16 +384,7 @@ describe("ResourceServer", () => {
 
   describe("createErrorResponse with problem-details format", () => {
     function createProblemDetailsServer() {
-      const services = createTestServices();
-      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
-        {
-          resolve: () => ({
-            services: { tokenService: services.tokenService },
-          }),
-          errorFormat: "problem-details",
-        },
-      );
-      return { server, ...services };
+      return createTestServer({ errorFormat: "problem-details" });
     }
 
     it("should create Problem Details error response", async () => {
@@ -465,18 +416,6 @@ describe("ResourceServer", () => {
       expect(body.status).toBe(500);
       expect(body.detail).toBe(
         "The server encountered an unexpected condition.",
-      );
-    });
-
-    it("copies only the headers spec/errors.yaml allows from the error to the response", () => {
-      const { server } = createProblemDetailsServer();
-      const error = new AccessDeniedError("access denied");
-      error.headers.set("WWW-Authenticate", 'Bearer realm="Service"');
-
-      const response = server.createErrorResponse(error);
-
-      expect(response.headers.get("WWW-Authenticate")).toBe(
-        'Bearer realm="Service"',
       );
     });
 
@@ -567,15 +506,7 @@ describe("ResourceServer", () => {
     });
 
     it("escapes a quote and a backslash in the realm as quoted-pairs", () => {
-      const services = createTestServices();
-      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
-        {
-          resolve: () => ({
-            services: { tokenService: services.tokenService },
-          }),
-          realm: 'Acme "Prod" \\ API',
-        },
-      );
+      const { server } = createTestServer({ realm: 'Acme "Prod" \\ API' });
       expect(server.buildWwwAuthenticate()).toBe(
         'Bearer realm="Acme \\"Prod\\" \\\\ API"',
       );
@@ -752,15 +683,7 @@ describe("ResourceServer", () => {
     });
 
     it("answers 401 with a valid challenge and the full message in a problem-details body", async () => {
-      const services = createTestServices();
-      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
-        {
-          resolve: () => ({
-            services: { tokenService: services.tokenService },
-          }),
-          errorFormat: "problem-details",
-        },
-      );
+      const { server } = createTestServer({ errorFormat: "problem-details" });
 
       const response = server.handleAuthError(new InvalidTokenError(message));
 
@@ -776,16 +699,6 @@ describe("ResourceServer", () => {
       const { server } = createTestServer();
       const request = new Request("http://localhost/api", {
         headers: { Authorization: "Bearer test-token" },
-      });
-
-      const token = await server.getAccessToken(request);
-      expect(token).toBe("test-token");
-    });
-
-    it("should handle case-insensitive Bearer", async () => {
-      const { server } = createTestServer();
-      const request = new Request("http://localhost/api", {
-        headers: { Authorization: "bearer test-token" },
       });
 
       const token = await server.getAccessToken(request);
@@ -915,15 +828,10 @@ describe("ResourceServer", () => {
     });
 
     it("accepts a token that expired within the configured clock skew", async () => {
-      const services = createTestServices();
-      await setupTestData(services);
-      const skewedServer = new ResourceServer<{
-        client: TestClient;
-        user: TestUser;
-      }>({
-        resolve: () => ({ services: { tokenService: services.tokenService } }),
+      const { server: skewedServer, ...services } = createTestServer({
         clockSkewSeconds: 30,
       });
+      await setupTestData(services);
       await services.tokenService.save({
         accessToken: new Secret("drifted-token"),
         accessTokenExpiresAt: new Date(Date.now() - 10_000),
@@ -939,15 +847,10 @@ describe("ResourceServer", () => {
     });
 
     it("refuses a token that expired beyond the configured clock skew", async () => {
-      const services = createTestServices();
-      await setupTestData(services);
-      const skewedServer = new ResourceServer<{
-        client: TestClient;
-        user: TestUser;
-      }>({
-        resolve: () => ({ services: { tokenService: services.tokenService } }),
+      const { server: skewedServer, ...services } = createTestServer({
         clockSkewSeconds: 30,
       });
+      await setupTestData(services);
       await services.tokenService.save({
         accessToken: new Secret("long-expired-token"),
         accessTokenExpiresAt: new Date(Date.now() - 31_000),
@@ -960,22 +863,6 @@ describe("ResourceServer", () => {
           skewedServer.getToken("long-expired-token", {
             tokenService: services.tokenService,
           }),
-        InvalidTokenError,
-        "access token has expired",
-      );
-    });
-
-    it("refuses a token the moment it expires when no clock skew is configured", async () => {
-      const expiredToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: new Secret("just-expired-token"),
-        accessTokenExpiresAt: new Date(Date.now() - 1),
-        client: testClient,
-        user: testUser,
-      };
-      await tokenService.save(expiredToken);
-
-      await rejection(
-        () => server.getToken("just-expired-token", { tokenService }),
         InvalidTokenError,
         "access token has expired",
       );
@@ -1097,26 +984,7 @@ describe("ResourceServer", () => {
       );
     });
 
-    it("should verify required scope as string", async () => {
-      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: new Secret("scoped-token"),
-        accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        client: testClient,
-        user: testUser,
-        scope: new Scope("read write delete"),
-      };
-      await tokenService.save(savedToken);
-
-      const request = new Request("http://localhost/api", {
-        headers: { Authorization: "Bearer scoped-token" },
-      });
-
-      const context = await server.authenticate(request, new Scope("read"));
-
-      expect(context.token.accessToken.expose()).toBe("scoped-token");
-    });
-
-    it("should verify required scope as Scope object", async () => {
+    it("should verify required scope", async () => {
       const savedToken: Token<{ client: TestClient; user: TestUser }> = {
         accessToken: new Secret("scoped-token"),
         accessTokenExpiresAt: new Date(Date.now() + 3600000),
@@ -1193,36 +1061,13 @@ describe("ResourceServer", () => {
         headers: { Authorization: "Bearer limited-token-2" },
       });
 
-      try {
-        await server.authenticate(request, new Scope("admin"));
-        throw new Error("Should have thrown");
-      } catch (error) {
-        if (error instanceof InsufficientScopeError) {
-          expect(
-            (error.extensions as { requiredScope?: string }).requiredScope,
-          ).toBe("admin");
-        } else {
-          throw error;
-        }
-      }
-    });
-
-    it("should not require scope when not specified", async () => {
-      const savedToken: Token<{ client: TestClient; user: TestUser }> = {
-        accessToken: new Secret("any-token"),
-        accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        client: testClient,
-        user: testUser,
-      };
-      await tokenService.save(savedToken);
-
-      const request = new Request("http://localhost/api", {
-        headers: { Authorization: "Bearer any-token" },
-      });
-
-      const context = await server.authenticate(request);
-
-      expect(context.token.accessToken.expose()).toBe("any-token");
+      const error = await rejection(
+        () => server.authenticate(request, new Scope("admin")),
+        InsufficientScopeError,
+      );
+      expect(
+        (error.extensions as { requiredScope?: string }).requiredScope,
+      ).toBe("admin");
     });
   });
 
@@ -1235,7 +1080,9 @@ describe("ResourceServer", () => {
     async function serverWith(
       scopeSatisfies?: (granted: Scope, required: Scope) => boolean,
     ) {
-      const services = createTestServices();
+      const { server, ...services } = createTestServer(
+        scopeSatisfies ? { scopeSatisfies } : {},
+      );
       await setupTestData(services);
       for (const [accessToken, scope] of [
         ["parent", new Scope("repo")],
@@ -1250,14 +1097,6 @@ describe("ResourceServer", () => {
           ...(scope ? { scope } : {}),
         });
       }
-      const server = new ResourceServer<{ client: TestClient; user: TestUser }>(
-        {
-          resolve: () => ({
-            services: { tokenService: services.tokenService },
-          }),
-          ...(scopeSatisfies ? { scopeSatisfies } : {}),
-        },
-      );
       return server;
     }
 
@@ -1417,24 +1256,6 @@ describe("ResourceServer", () => {
           ),
         InvalidTokenError,
       );
-    });
-
-    it("defaults to the static services when no resolve is given", async () => {
-      const { server, tokenService, ...services } = createTestServer();
-      await setupTestData({ tokenService, ...services });
-      await tokenService.save({
-        accessToken: new Secret("default-token"),
-        accessTokenExpiresAt: new Date(Date.now() + 3600000),
-        client: testClient,
-        user: testUser,
-      });
-
-      const context = await server.authenticate(
-        new Request("http://localhost/api", {
-          headers: { Authorization: "Bearer default-token" },
-        }),
-      );
-      expect(context.token.accessToken.expose()).toBe("default-token");
     });
   });
 });

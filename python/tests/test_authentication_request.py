@@ -283,47 +283,6 @@ class TestPromptNone:
         assert params["error_description"] == ["accept the terms"]
 
 
-ISS_CASES: list[tuple[str, dict[str, str], str, str]] = [
-    ("prompt=none with a login page", {"prompt": "none"}, "login_required", "login"),
-    (
-        "prompt=none with a consent page",
-        {"prompt": "none", "scope": "openid profile"},
-        "consent_required",
-        "consent page",
-    ),
-    ("prompt=login without a re-authentication", {"prompt": "login"}, "login_required", "now"),
-    ("a session older than max_age", {"max_age": "60"}, "login_required", "hour old"),
-    ("prompt=consent without a handler", {"prompt": "consent"}, "consent_required", "signed in"),
-    ("prompt=none combined with login", {"prompt": "none login"}, "invalid_request", "signed in"),
-    ("a malformed max_age", {"max_age": "soon"}, "invalid_request", "signed in"),
-]
-
-
-class TestIssOnAuthenticationControlErrors:
-    """RFC 9207."""
-
-    @pytest.mark.parametrize(
-        ("extra", "error", "session"),
-        [case[1:] for case in ISS_CASES],
-        ids=[case[0] for case in ISS_CASES],
-    )
-    async def test_names_the_issuer_on_the_error_redirect(
-        self, extra: dict[str, str], error: str, session: str
-    ) -> None:
-        setup = await create_server()
-        now = setup.now_seconds()
-        authenticate: Any = {
-            "login": show_login,
-            "consent page": signed_in(),
-            "now": signed_in(AuthenticationContext(auth_time=now)),
-            "hour old": signed_in(AuthenticationContext(auth_time=now - 3600)),
-            "signed in": signed_in(),
-        }[session]
-        consent = ConsentRecorder(login_page) if session == "consent page" else None
-        response = await setup.authorize(extra, authenticate, consent)
-        assert expect_error(response, error)["iss"] == [ISSUER]
-
-
 class TestPromptLogin:
     async def test_answers_login_required_without_a_re_authentication(self) -> None:
         setup = await create_server()
@@ -387,18 +346,6 @@ class TestMaxAge:
         )
         params = expect_error(response, "login_required")
         assert params["error_description"] == ["the user's authentication time is in the future"]
-
-    def test_accepts_an_auth_time_up_to_a_minute_ahead(self) -> None:
-        now = datetime.fromtimestamp(1_700_000_000, UTC)
-        request = AuthenticationRequest(max_age=300)
-
-        def at(auth_time: int) -> AuthenticationOutcome:
-            return AuthenticationOutcome(
-                authentication_context=AuthenticationContext(auth_time=auth_time)
-            )
-
-        assert satisfies_authentication_request(request, at(1_700_000_060), now) is True
-        assert satisfies_authentication_request(request, at(1_700_000_061), now) is False
 
     async def test_issues_a_code_within_max_age_and_puts_its_auth_time_in_the_id_token(
         self,
@@ -650,6 +597,11 @@ class TestSatisfiesAuthenticationRequest:
         request = AuthenticationRequest(max_age=60)
         assert satisfies_authentication_request(request, at(60), NOW) is True
         assert satisfies_authentication_request(request, at(61), NOW) is False
+
+    def test_accepts_an_auth_time_up_to_a_minute_ahead(self) -> None:
+        request = AuthenticationRequest(max_age=300)
+        assert satisfies_authentication_request(request, at(-60), NOW) is True
+        assert satisfies_authentication_request(request, at(-61), NOW) is False
 
     def test_refuses_a_non_numeric_auth_time_under_max_age(self) -> None:
         outcome = AuthenticationOutcome(

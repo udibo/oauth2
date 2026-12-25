@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { assert, describe, expect, it, vi } from "vitest";
 
+import { mlDsaSupported } from "../../../_test_ml-dsa.ts";
 import { DirectClient } from "../../../client/direct-client.ts";
 import { defaultDevIdpConfig } from "../../../cli/idp/config.ts";
 import { startDevIdentityProvider } from "../../../cli/idp/server.ts";
@@ -8,13 +9,6 @@ import { generateSigningKey } from "../../../server/signing-keys.ts";
 import { HonoBff } from "./bff.ts";
 import { MemoryAuthRequestStorageFactory } from "./auth-request-store.ts";
 import { EncryptedCookieSessionStore } from "./session-store.ts";
-
-const mlDsaSupported = await crypto.subtle
-  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
-  .then(
-    () => true,
-    () => false,
-  );
 
 const APP = "http://localhost:3000";
 const COOKIE_LIMIT = 3900;

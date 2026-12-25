@@ -202,22 +202,7 @@ class OwnAuthAppTest {
     String idpSession = submit.requireCookie(IdpSessions.COOKIE);
     String idpCookie = IdpSessions.COOKIE + "=" + idpSession;
 
-    Res page = get(toPath(submit.location()), idpCookie);
-    assertEquals(200, page.status(), page.body());
-    Res decided =
-        post(
-            "/consent",
-            idpCookie,
-            "decision",
-            consent,
-            "authorize_query",
-            authorizeQuery(page.body()));
-    assertEquals(302, decided.status());
-    String consentId = decided.requireCookie(Consents.COOKIE);
-
-    Res authorize =
-        get(toPath(decided.location()), idpCookie + "; " + Consents.COOKIE + "=" + consentId);
-    assertEquals(302, authorize.status(), authorize.body());
+    Res authorize = decideConsent(toPath(submit.location()), idpCookie, consent);
     String callback = authorize.location();
     assertTrue(callback.contains("/auth/callback"), callback);
     return new Pending(toPath(callback), loginState, idpSession);
@@ -237,24 +222,30 @@ class OwnAuthAppTest {
     return new Session(callback.requireCookie(bff.cookieName()), pending.idpSession());
   }
 
-  /** Completes an authorize URL that already has an IDP session, through consent. */
-  private static String approveConsentToSession(
-      String authorizePath, String idpSession, String loginState) throws Exception {
-    String cookie = IdpSessions.COOKIE + "=" + idpSession;
-    Res page = get(authorizePath, cookie);
+  private static Res decideConsent(String authorizePath, String idpCookie, String decision)
+      throws Exception {
+    Res page = get(authorizePath, idpCookie);
     assertEquals(200, page.status(), page.body());
     Res decided =
         post(
             "/consent",
-            cookie,
+            idpCookie,
             "decision",
-            "approve",
+            decision,
             "authorize_query",
             authorizeQuery(page.body()));
+    assertEquals(302, decided.status());
     String consentId = decided.requireCookie(Consents.COOKIE);
     Res authorize =
-        get(toPath(decided.location()), cookie + "; " + Consents.COOKIE + "=" + consentId);
+        get(toPath(decided.location()), idpCookie + "; " + Consents.COOKIE + "=" + consentId);
     assertEquals(302, authorize.status(), authorize.body());
+    return authorize;
+  }
+
+  /** Completes an authorize URL that already has an IDP session, through consent. */
+  private static String approveConsentToSession(
+      String authorizePath, String idpSession, String loginState) throws Exception {
+    Res authorize = decideConsent(authorizePath, IdpSessions.COOKIE + "=" + idpSession, "approve");
     Res callback = get(toPath(authorize.location()), bff.loginStateCookieName() + "=" + loginState);
     assertEquals(302, callback.status(), callback.body());
     return callback.requireCookie(bff.cookieName());
@@ -509,14 +500,7 @@ class OwnAuthAppTest {
       assertEquals(403, admin.status());
       assertTrue(admin.headers().get("www-authenticate").get(0).contains("insufficient_scope"));
 
-      Res probe =
-          send(
-              "GET",
-              "/auth/session",
-              bff.cookieName() + "=" + session.session(),
-              null,
-              "x-csrf",
-              "1");
+      Res probe = api("/auth/session", session.session());
       assertTrue(probe.body().contains("\"isAuthenticated\":true"), probe.body());
       assertTrue(probe.body().contains("\"username\":\"user\""), probe.body());
 

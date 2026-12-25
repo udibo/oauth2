@@ -18,6 +18,27 @@ import (
 	"github.com/udibo/oauth2/go"
 )
 
+func signIDToken(t *testing.T, key *ecdsa.PrivateKey, typ string, claims map[string]any) string {
+	t.Helper()
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key}, (&jose.SignerOptions{}).WithType(jose.ContentType(typ)).WithHeader("kid", "k"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(claims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := signer.Sign(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := signed.CompactSerialize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
 func TestVerifyIDToken(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -76,22 +97,7 @@ func TestVerifyIDToken(t *testing.T) {
 			if tc.wrongKey {
 				signingKey = other
 			}
-			signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: signingKey}, (&jose.SignerOptions{}).WithType(jose.ContentType(typ)).WithHeader("kid", "k"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			b, err := json.Marshal(claims)
-			if err != nil {
-				t.Fatal(err)
-			}
-			signed, err := signer.Sign(b)
-			if err != nil {
-				t.Fatal(err)
-			}
-			raw, err := signed.CompactSerialize()
-			if err != nil {
-				t.Fatal(err)
-			}
+			raw := signIDToken(t, signingKey, typ, claims)
 			got, err := client.VerifyIDToken(t.Context(), &oauth2.ClientToken{IDToken: oauth2.MustSecret(raw), AccessToken: oauth2.MustSecret("access")}, "expected")
 			if (err == nil) != tc.want || (got != nil) != tc.want {
 				t.Fatal("ID token acceptance", err)
@@ -126,23 +132,7 @@ func TestIDTokenClaimsAtTokenEndpoint(t *testing.T) {
 	}
 	sign := func(t *testing.T, signingKey *ecdsa.PrivateKey, claims map[string]any) string {
 		t.Helper()
-		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: signingKey}, (&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", "k"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		payload, err := json.Marshal(claims)
-		if err != nil {
-			t.Fatal(err)
-		}
-		signed, err := signer.Sign(payload)
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, err := signed.CompactSerialize()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return raw
+		return signIDToken(t, signingKey, "JWT", claims)
 	}
 	for _, tc := range []struct {
 		name     string
@@ -248,17 +238,7 @@ func TestRefreshedIDTokenKeepsTheOriginalSubject(t *testing.T) {
 		t.Fatal(err)
 	}
 	sign := func(sub string) string {
-		signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key}, (&jose.SignerOptions{}).WithType("JWT").WithHeader("kid", "k"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		payload, _ := json.Marshal(map[string]any{"iss": upstream.URL, "aud": "web", "sub": sub, "exp": 1200})
-		signed, err := signer.Sign(payload)
-		if err != nil {
-			t.Fatal(err)
-		}
-		raw, _ := signed.CompactSerialize()
-		return raw
+		return signIDToken(t, key, "JWT", map[string]any{"iss": upstream.URL, "aud": "web", "sub": sub, "exp": 1200})
 	}
 	original := oauth2.MustSecret(sign("user-1"))
 	response := func(idToken string) map[string]string {

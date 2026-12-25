@@ -202,6 +202,20 @@ impl Harness {
         (reply, verifier)
     }
 
+    async fn exchange(&self, client: (&str, &str), code: &str, verifier: &str) -> Reply {
+        self.form(
+            "/api/oauth2/token",
+            Some(client),
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", code),
+                ("redirect_uri", REDIRECT),
+                ("code_verifier", verifier),
+            ],
+        )
+        .await
+    }
+
     async fn authorize_tokens(&self, client: (&str, &str), browser: Option<&mut Browser>) -> Value {
         let (reply, verifier) = self.authorize_at(client.0, browser, &[]).await;
         let location = reply
@@ -216,18 +230,7 @@ impl Harness {
                 reply.status
             )
         });
-        let tokens = self
-            .form(
-                "/api/oauth2/token",
-                Some(client),
-                &[
-                    ("grant_type", "authorization_code"),
-                    ("code", &code),
-                    ("redirect_uri", REDIRECT),
-                    ("code_verifier", &verifier),
-                ],
-            )
-            .await;
+        let tokens = self.exchange(client, &code, &verifier).await;
         assert_eq!(tokens.status, StatusCode::OK, "{}", tokens.body);
         tokens.body
     }
@@ -841,18 +844,7 @@ fn serves_userinfo_for_the_signed_in_person() {
             .await;
         let location = reply.headers.get(LOCATION).unwrap().to_str().unwrap();
         let code = query_value(location, "code").unwrap();
-        let tokens = harness
-            .form(
-                "/api/oauth2/token",
-                Some(APP),
-                &[
-                    ("grant_type", "authorization_code"),
-                    ("code", &code),
-                    ("redirect_uri", REDIRECT),
-                    ("code_verifier", &verifier),
-                ],
-            )
-            .await;
+        let tokens = harness.exchange(APP, &code, &verifier).await;
         let token = tokens.body["access_token"].as_str().unwrap();
         let claims = harness
             .call(token, Method::GET, "/api/oauth2/userinfo", None)
@@ -2044,18 +2036,7 @@ fn concurrent_exchanges_keep_each_browsers_session_binding() {
         let exchange = |(code, verifier): (String, String)| {
             let harness = &harness;
             async move {
-                let reply = harness
-                    .form(
-                        "/api/oauth2/token",
-                        Some(APP),
-                        &[
-                            ("grant_type", "authorization_code"),
-                            ("code", &code),
-                            ("redirect_uri", REDIRECT),
-                            ("code_verifier", &verifier),
-                        ],
-                    )
-                    .await;
+                let reply = harness.exchange(APP, &code, &verifier).await;
                 assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
                 reply.body["access_token"].as_str().unwrap().to_owned()
             }

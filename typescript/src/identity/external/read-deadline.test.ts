@@ -10,7 +10,6 @@ import {
   type ControlledTimeouts,
   controlTimeouts,
 } from "../../_test_timeouts.ts";
-import { encodeBase64 } from "../../utils/_encoding.ts";
 import { base64urlEncode } from "../../utils/crypto.ts";
 import { appleProvider } from "./apple.ts";
 import { ExternalAuthError } from "./errors.ts";
@@ -184,6 +183,21 @@ function routes(table: Record<string, Reply>): (pathname: string) => Reply {
     table[pathname] ?? { status: 404, body: "{}", transfer: "length" };
 }
 
+function acmeProvider(origin: string, fetchImpl: typeof fetch) {
+  return oauth2Provider({
+    id: "acme",
+    displayName: "Acme",
+    authorizationEndpoint: `${origin}/authorize`,
+    tokenEndpoint: `${origin}/token`,
+    userInfoEndpoint: `${origin}/userinfo`,
+    clientId: "client",
+    clientSecret: "secret",
+    defaultScopes: ["identify"],
+    mapProfile: ({ profile }) => ({ subject: String(profile.id) }),
+    fetch: fetchImpl,
+  });
+}
+
 const segment = (value: unknown): string =>
   base64urlEncode(new TextEncoder().encode(JSON.stringify(value)));
 
@@ -199,18 +213,7 @@ describe("external provider read deadline", () => {
           }),
         );
         const read = watchStalledRead(server, "/userinfo", timeouts);
-        const provider = oauth2Provider({
-          id: "acme",
-          displayName: "Acme",
-          authorizationEndpoint: `${server.origin}/authorize`,
-          tokenEndpoint: `${server.origin}/token`,
-          userInfoEndpoint: `${server.origin}/userinfo`,
-          clientId: "client",
-          clientSecret: "secret",
-          defaultScopes: ["identify"],
-          mapProfile: ({ profile }) => ({ subject: String(profile.id) }),
-          fetch: read.fetch,
-        });
+        const provider = acmeProvider(server.origin, read.fetch);
 
         const outcome = await profileAtDeadline(
           provider,
@@ -256,12 +259,6 @@ describe("external provider read deadline", () => {
 
       it("is refused at the deadline by Apple's JWKS read", async () => {
         using timeouts = controlTimeouts();
-        const pair = await crypto.subtle.generateKey(
-          { name: "ECDSA", namedCurve: "P-256" },
-          true,
-          ["sign", "verify"],
-        );
-        const pkcs8 = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
         await using server = await serveReplies(
           routes({
             "/auth/token": {
@@ -278,9 +275,8 @@ describe("external provider read deadline", () => {
           clientId: "com.example.web",
           teamId: "ABCDE12345",
           keyId: "KEY1234567",
-          privateKey: `-----BEGIN PRIVATE KEY-----\n${encodeBase64(
-            new Uint8Array(pkcs8),
-          )}\n-----END PRIVATE KEY-----`,
+          privateKey: "unused",
+          clientSecret: () => Promise.resolve("stub.secret.jwt"),
           fetch: read.fetch,
         });
 
@@ -369,18 +365,7 @@ describe("external provider read deadline", () => {
         }),
       );
       const read = watchStalledRead(server, "/userinfo", timeouts);
-      const provider = oauth2Provider({
-        id: "acme",
-        displayName: "Acme",
-        authorizationEndpoint: `${server.origin}/authorize`,
-        tokenEndpoint: `${server.origin}/token`,
-        userInfoEndpoint: `${server.origin}/userinfo`,
-        clientId: "client",
-        clientSecret: "secret",
-        defaultScopes: ["identify"],
-        mapProfile: ({ profile }) => ({ subject: String(profile.id) }),
-        fetch: read.fetch,
-      });
+      const provider = acmeProvider(server.origin, read.fetch);
 
       const outcome = await profileAtDeadline(provider, read, point, timeouts);
 

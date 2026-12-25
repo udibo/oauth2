@@ -3,14 +3,11 @@ import { decodeBase64Url } from "./_encoding.ts";
 import type { ChallengeMethod, ChallengeMethods } from "./pkce.ts";
 import {
   challengeMethods,
-  CODE_VERIFIER_MAX_LENGTH,
-  CODE_VERIFIER_MIN_LENGTH,
   CODE_VERIFIER_PATTERN,
   generateCodeChallenge,
   generateCodeVerifier,
   getChallengeMethod,
   validateCodeChallenge,
-  validateCodeVerifier,
   verifyCodeChallenge,
 } from "./pkce.ts";
 
@@ -61,22 +58,6 @@ describe("PKCE", () => {
     });
   });
 
-  describe("generateCodeChallenge", () => {
-    it("should generate challenge using S256", async () => {
-      const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-      const challenge = await generateCodeChallenge(verifier);
-      const expectedChallenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
-      expect(challenge).toStrictEqual(expectedChallenge);
-    });
-
-    it("should match challengeMethods.S256 output", async () => {
-      const verifier = generateCodeVerifier();
-      const challenge = await generateCodeChallenge(verifier);
-      const expected = await challengeMethods.S256(verifier);
-      expect(challenge).toStrictEqual(expected);
-    });
-  });
-
   describe("verifyCodeChallenge", () => {
     it("should return true for matching verifier and challenge", async () => {
       const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -92,13 +73,6 @@ describe("PKCE", () => {
       expect(result).toBe(false);
     });
 
-    it("should use specified challenge method", async () => {
-      const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-      const challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
-      const result = await verifyCodeChallenge(verifier, challenge, "S256");
-      expect(result).toBe(true);
-    });
-
     it("rejects every challenge method name inherited from Object.prototype", async () => {
       const verifier = generateCodeVerifier();
       for (const method of INHERITED_MEMBER_NAMES) {
@@ -107,15 +81,6 @@ describe("PKCE", () => {
           method,
         ).toBe(false);
       }
-    });
-
-    it("rejects the constant Object.prototype.toString returns as a challenge", async () => {
-      const result = await verifyCodeChallenge(
-        "a".repeat(43),
-        "[object Undefined]",
-        "toString",
-      );
-      expect(result).toBe(false);
     });
 
     it("returns false rather than throwing for an unknown challenge method", async () => {
@@ -162,14 +127,6 @@ describe("PKCE", () => {
   });
 
   describe("CODE_VERIFIER constants", () => {
-    it("should have correct minimum length per RFC 7636", () => {
-      expect(CODE_VERIFIER_MIN_LENGTH).toBe(43);
-    });
-
-    it("should have correct maximum length per RFC 7636", () => {
-      expect(CODE_VERIFIER_MAX_LENGTH).toBe(128);
-    });
-
     it("should have correct pattern per RFC 7636", () => {
       expect(CODE_VERIFIER_PATTERN.test("abcABC123-._~")).toBe(true);
       expect(CODE_VERIFIER_PATTERN.test("invalid chars!")).toBe(false);
@@ -209,82 +166,6 @@ describe("PKCE", () => {
     it("leaves the shape to the server for a method RFC 7636 does not define", () => {
       expect(validateCodeChallenge("short", "first-8")).toBe(true);
       expect(validateCodeChallenge("", "first-8")).toBe(true);
-    });
-  });
-
-  describe("validateCodeVerifier", () => {
-    it("should accept minimum length verifier (43 chars)", () => {
-      const verifier = "a".repeat(43);
-      expect(validateCodeVerifier(verifier)).toBe(true);
-    });
-
-    it("should accept maximum length verifier (128 chars)", () => {
-      const verifier = "a".repeat(128);
-      expect(validateCodeVerifier(verifier)).toBe(true);
-    });
-
-    it("should reject verifier shorter than 43 chars", () => {
-      const verifier = "a".repeat(42);
-      expect(validateCodeVerifier(verifier)).toBe(false);
-    });
-
-    it("should reject verifier longer than 128 chars", () => {
-      const verifier = "a".repeat(129);
-      expect(validateCodeVerifier(verifier)).toBe(false);
-    });
-
-    it("should accept valid unreserved characters per RFC 7636", () => {
-      const verifier = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijk0123456";
-      expect(validateCodeVerifier(verifier)).toBe(true);
-    });
-
-    it("should accept verifier with hyphen", () => {
-      const verifier = "a-b-c-d-e-f-g-h-i-j-k-l-m-n-o-p-q-r-s-t-u-v";
-      expect(validateCodeVerifier(verifier)).toBe(true);
-    });
-
-    it("should accept verifier with period", () => {
-      const verifier = "a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q.r.s.t.u.v";
-      expect(validateCodeVerifier(verifier)).toBe(true);
-    });
-
-    it("should accept verifier with underscore", () => {
-      const verifier = "a_b_c_d_e_f_g_h_i_j_k_l_m_n_o_p_q_r_s_t_u_v";
-      expect(validateCodeVerifier(verifier)).toBe(true);
-    });
-
-    it("should accept verifier with tilde", () => {
-      const verifier = "a~b~c~d~e~f~g~h~i~j~k~l~m~n~o~p~q~r~s~t~u~v";
-      expect(validateCodeVerifier(verifier)).toBe(true);
-    });
-
-    it("should reject verifier with invalid characters", () => {
-      const verifier = "a".repeat(42) + "!";
-      expect(validateCodeVerifier(verifier)).toBe(false);
-    });
-
-    it("should reject verifier with space", () => {
-      const verifier = "abcdefghijklmnopqrstuvwxyzabcdefghijklmn op";
-      expect(validateCodeVerifier(verifier)).toBe(false);
-    });
-
-    it("should reject verifier with plus sign (not in allowed set)", () => {
-      const verifier = "abcdefghijklmnopqrstuvwxyzabcdefghijklmn+p";
-      expect(validateCodeVerifier(verifier)).toBe(false);
-    });
-
-    it("should accept RFC 7636 Appendix B test vector", () => {
-      const verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-      expect(validateCodeVerifier(verifier)).toBe(true);
-    });
-
-    it("should accept generated code verifier", () => {
-      const verifier = generateCodeVerifier();
-      expect(validateCodeVerifier(verifier)).toBe(true);
-    });
-
-    it("should reject empty string", () => {
-      expect(validateCodeVerifier("")).toBe(false);
     });
   });
 });

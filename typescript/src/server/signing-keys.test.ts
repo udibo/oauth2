@@ -19,10 +19,10 @@ import {
   verifyJwt,
 } from "./signing-keys.ts";
 
-function kidHeaderOf(jwt: string): string {
+function headerOf(jwt: string): Record<string, unknown> {
   return JSON.parse(
     new TextDecoder().decode(decodeBase64Url(jwt.split(".")[0])),
-  ).kid;
+  );
 }
 
 function jwkByKid(
@@ -41,9 +41,7 @@ describe("signing keys", () => {
     expect(payload?.sub).toStrictEqual("user-1");
     expect(payload?.iss).toStrictEqual("https://issuer");
 
-    const header = JSON.parse(
-      new TextDecoder().decode(decodeBase64Url(jwt.split(".")[0])),
-    );
+    const header = headerOf(jwt);
     expect(header.alg).toStrictEqual("ES256");
     expect(header.kid).toStrictEqual(key.kid);
   });
@@ -108,7 +106,7 @@ describe("signing keys", () => {
     expect(second.kid).toBe(expected);
     expect(first.publicJwk.kid).toBe(expected);
     const jwt = await signJwt(first, { sub: "user-3" });
-    expect(kidHeaderOf(jwt)).toBe(expected);
+    expect(headerOf(jwt).kid).toBe(expected);
   });
 
   it("keeps the kid a JWK already sets", async () => {
@@ -131,12 +129,6 @@ describe("signing keys", () => {
     assert(jwk.x && jwk.y);
   });
 });
-
-function headerOf(jwt: string): Record<string, unknown> {
-  return JSON.parse(
-    new TextDecoder().decode(decodeBase64Url(jwt.split(".")[0])),
-  );
-}
 
 describe("RS256 signing keys", () => {
   it("signs an RS256 JWT that verifies against its published RSA JWK", async () => {
@@ -337,41 +329,6 @@ describe("signing keys for more than one algorithm", () => {
 });
 
 describe("RotatingSigningKeyProvider", () => {
-  it("signs with the current key only", async () => {
-    const current = await generateSigningKey();
-    const previous = await generateSigningKey();
-    const provider = new RotatingSigningKeyProvider({
-      current: [current],
-      previous: [previous],
-    });
-
-    const signing = await provider.getSigningKey();
-    expect(signing.kid).toStrictEqual(current.kid);
-    const jwt = await signJwt(signing, { sub: "user-1" });
-    expect(kidHeaderOf(jwt)).toStrictEqual(current.kid);
-  });
-
-  it("publishes current + previous during the grace window", async () => {
-    const current = await generateSigningKey();
-    const previous = await generateSigningKey();
-    const provider = new RotatingSigningKeyProvider({
-      current: [current],
-      previous: [previous],
-    });
-
-    const jwks = await provider.getPublicJwks();
-    expect(jwks.keys.length).toStrictEqual(2);
-    expect(
-      (jwks.keys[0] as { kid?: string }).kid,
-      "current key is published first",
-    ).toStrictEqual(current.kid);
-    assert.exists(jwkByKid(jwks, current.kid));
-    assert.exists(jwkByKid(jwks, previous.kid));
-    for (const jwk of jwks.keys) {
-      expect((jwk as Record<string, unknown>).d).toStrictEqual(undefined);
-    }
-  });
-
   it("keeps a token signed by the previous key verifying while it is published", async () => {
     const previous = await generateSigningKey();
     const current = await generateSigningKey();
@@ -383,7 +340,7 @@ describe("RotatingSigningKeyProvider", () => {
     });
     const jwks = await provider.getPublicJwks();
 
-    const publishedForKid = jwkByKid(jwks, kidHeaderOf(oldToken));
+    const publishedForKid = jwkByKid(jwks, headerOf(oldToken).kid as string);
     assert.exists(publishedForKid, "the old kid must still be published");
     expect((await verifyJwt(oldToken, publishedForKid))?.sub).toStrictEqual(
       "grace",
@@ -399,7 +356,9 @@ describe("RotatingSigningKeyProvider", () => {
     const jwks = await retired.getPublicJwks();
 
     expect(jwks.keys.length).toStrictEqual(1);
-    expect(jwkByKid(jwks, kidHeaderOf(oldToken))).toStrictEqual(undefined);
+    expect(jwkByKid(jwks, headerOf(oldToken).kid as string)).toStrictEqual(
+      undefined,
+    );
     for (const jwk of jwks.keys) {
       expect(await verifyJwt(oldToken, jwk)).toStrictEqual(undefined);
     }

@@ -1,5 +1,7 @@
 package com.udibo.oauth2;
 
+import static com.udibo.oauth2.Fixtures.privateKey;
+import static com.udibo.oauth2.Fixtures.publicKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -16,10 +18,8 @@ import com.udibo.oauth2.internal.Json;
 import com.udibo.oauth2.internal.Jwk;
 import com.udibo.oauth2.internal.Jws;
 import java.net.URI;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -32,26 +32,6 @@ class DirectApplicationClientTest {
   private static final String REDIRECT = "https://app.example/callback";
   private static final String API = "https://api.example";
   private static final long NOW = 1767225600L;
-
-  /** A clock tests move. */
-  private static final class MutableClock extends Clock {
-    Instant now = Instant.ofEpochSecond(NOW);
-
-    @Override
-    public ZoneId getZone() {
-      return java.time.ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return now;
-    }
-  }
 
   /** The issuer and the API: answers by URL; the token endpoint answers {@code tokenResponse}. */
   private static final class Server implements HttpTransport {
@@ -74,12 +54,13 @@ class DirectApplicationClientTest {
     }
   }
 
-  private final MutableClock clock = new MutableClock();
+  private final MovingClock clock = new MovingClock(Instant.ofEpochSecond(NOW));
   private final Server server = new Server();
 
   DirectApplicationClientTest() {
     server.documents.put(ISSUER + "/.well-known/oauth-authorization-server", metadata(""));
-    server.documents.put(ISSUER + "/jwks", Json.write(Map.of("keys", List.of(publicKey()))));
+    server.documents.put(
+        ISSUER + "/jwks", Json.write(Map.of("keys", List.of(publicKey("es256-a")))));
     server.documents.put(API + "/things", "{\"ok\":true}");
     server.documents.put(ISSUER + "/revoke", "{}");
   }
@@ -103,18 +84,6 @@ class DirectApplicationClientTest {
         + "}";
   }
 
-  @SuppressWarnings("unchecked")
-  private static Map<String, Object> privateKey() {
-    return (Map<String, Object>)
-        ((Map<String, Object>) Fixtures.vector("jws.json").get("keys")).get("es256-a");
-  }
-
-  private static Map<String, Object> publicKey() {
-    Map<String, Object> jwk = new LinkedHashMap<>(privateKey());
-    jwk.remove("d");
-    return jwk;
-  }
-
   private static String idToken() {
     Map<String, Object> claims = new LinkedHashMap<>();
     claims.put("iss", ISSUER);
@@ -126,7 +95,7 @@ class DirectApplicationClientTest {
     Map<String, Object> header = new LinkedHashMap<>();
     header.put("alg", "ES256");
     header.put("kid", "es256-a");
-    return Jws.sign(header, claims, Jwk.importPrivate(privateKey()));
+    return Jws.sign(header, claims, Jwk.importPrivate(privateKey("es256-a")));
   }
 
   private static String tokenResponse(boolean idToken, boolean refresh, String scope) {
@@ -197,7 +166,7 @@ class DirectApplicationClientTest {
 
     // Renewal refreshes, then reports.
     server.tokenResponse = tokenResponse(true, true, "openid profile");
-    clock.now = clock.now.plusSeconds(100);
+    clock.advance(Duration.ofSeconds(100));
     assertEquals(Duration.ofMinutes(5), app.renewSession().sessionExpiresIn());
     assertTrue(events.stream().anyMatch(ClientEvent.TokenRefreshed.class::isInstance));
     stop.run();
@@ -209,7 +178,7 @@ class DirectApplicationClientTest {
     DirectApplicationClient app = app(clientBuilder().build());
     server.tokenResponse = tokenResponse(false, true, "");
     signIn(app, null);
-    clock.now = clock.now.plusSeconds(301);
+    clock.advance(Duration.ofSeconds(301));
     SessionState state = app.getSession();
     assertTrue(state.isAuthenticated());
     assertEquals(Duration.ZERO, state.sessionExpiresIn());
@@ -217,11 +186,10 @@ class DirectApplicationClientTest {
 
     DirectApplicationClient plain = app(clientBuilder().build());
     server.tokenResponse = tokenResponse(false, false, "");
-    clock.now = Instant.ofEpochSecond(NOW);
     signIn(plain, null);
     assertTrue(plain.getSession().isAuthenticated());
     assertNull(plain.getUser(), "no ID token, no UserInfo endpoint");
-    clock.now = clock.now.plusSeconds(301);
+    clock.advance(Duration.ofSeconds(301));
     assertSame(SessionState.SIGNED_OUT, plain.getSession());
     // Nothing to refresh: renewal just reports.
     assertSame(SessionState.SIGNED_OUT, plain.renewSession());

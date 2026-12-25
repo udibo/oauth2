@@ -8,134 +8,34 @@
     reason = "tests fail by panicking"
 )]
 
-use std::borrow::Cow;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use bytes::Bytes;
 use futures_executor::block_on;
 use http::StatusCode;
-use http::header::{AUTHORIZATION, CONTENT_TYPE, LOCATION};
+use http::header::AUTHORIZATION;
 use serde_json::Value;
+use udibo_oauth2::Request;
 use udibo_oauth2::authorization::signing_keys::{SigningKey, StaticSigningKeyProvider};
 use udibo_oauth2::authorization::{
     AuthenticateUser, Authenticated, Authentication, AuthorizeAuthentication, Consent,
     HandleConsent,
 };
-use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::crypto::base64url_decode;
 use udibo_oauth2::error::ServiceError;
-use udibo_oauth2::models::{ActorClaim, Client, GrantType, SigningAlgorithm, User};
-use udibo_oauth2::pkce::{generate_code_challenge, generate_code_verifier};
+use udibo_oauth2::models::{ActorClaim, SigningAlgorithm};
 use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::async_trait;
-use udibo_oauth2::transport::{HttpClient, HttpLimits};
-use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::server::{
     DEFAULT_ISSUER, MemoryAuthorizationServer, MemoryServerContext,
 };
 
-const REDIRECT_URI: &str = "http://localhost/callback";
+#[path = "common/memory_server.rs"]
+mod memory_server;
 
-#[derive(Clone, Debug)]
-struct TestClient {
-    id: &'static str,
-    grants: Vec<GrantType>,
-    redirect_uris: Vec<String>,
-}
-
-impl Client for TestClient {
-    fn id(&self) -> &str {
-        self.id
-    }
-
-    fn grants(&self) -> &[GrantType] {
-        &self.grants
-    }
-
-    fn redirect_uris(&self) -> &[String] {
-        &self.redirect_uris
-    }
-}
-
-#[derive(Clone, Debug)]
-struct TestUser(&'static str);
-
-impl User for TestUser {
-    fn id(&self) -> Cow<'_, str> {
-        Cow::Borrowed(self.0)
-    }
-
-    fn username(&self) -> Option<Cow<'_, str>> {
-        Some(Cow::Borrowed(self.0))
-    }
-}
-
-#[derive(Clone, Debug)]
-struct App;
-
-impl OAuth2Types for App {
-    type Client = TestClient;
-    type User = TestUser;
-}
-
-fn web() -> TestClient {
-    TestClient {
-        id: "web",
-        grants: vec![GrantType::AuthorizationCode, GrantType::RefreshToken],
-        redirect_uris: vec![REDIRECT_URI.to_owned()],
-    }
-}
-
-fn send(oauth: &MemoryAuthorizationServer<App>, request: http::Request<Bytes>) -> Response {
-    block_on(oauth.send(request, HttpLimits::new(Duration::from_secs(5), 1 << 20))).unwrap()
-}
-
-fn post(path: &str, client: (&str, &str), body: &str) -> http::Request<Bytes> {
-    post_to(&format!("{DEFAULT_ISSUER}{path}"), client, body)
-}
-
-fn post_to(url: &str, client: (&str, &str), body: &str) -> http::Request<Bytes> {
-    http::Request::post(url)
-        .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
-        .header(AUTHORIZATION, encode_basic_auth(client.0, client.1))
-        .body(Bytes::from(body.to_owned()))
-        .unwrap()
-}
-
-fn json(response: &Response) -> Value {
-    serde_json::from_slice(response.body()).unwrap()
-}
-
-fn location_param(response: &Response, name: &str) -> Option<String> {
-    let location = response.headers().get(LOCATION)?.to_str().unwrap();
-    let url = url::Url::parse(location).unwrap();
-    url.query_pairs()
-        .find(|(key, _)| key == name)
-        .map(|(_, value)| value.into_owned())
-}
-
-struct Pkce {
-    verifier: String,
-    challenge: String,
-}
-
-fn pkce() -> Pkce {
-    let verifier = generate_code_verifier();
-    let challenge = generate_code_challenge(&verifier);
-    Pkce {
-        verifier,
-        challenge,
-    }
-}
-
-fn authorize_url(pkce: &Pkce) -> String {
-    format!(
-        "{DEFAULT_ISSUER}/authorize?response_type=code&client_id=web&redirect_uri={}&state=s1&code_challenge={}&code_challenge_method=S256",
-        url::form_urlencoded::byte_serialize(REDIRECT_URI.as_bytes()).collect::<String>(),
-        pkce.challenge,
-    )
-}
+use memory_server::{
+    App, Pkce, TestUser, authorize_url, exchange, json, location_param, pkce, post, send, web,
+};
 
 fn authorize_scope_url(pkce: &Pkce, scope: &str) -> String {
     format!(
@@ -150,35 +50,8 @@ fn payload(jwt: &str) -> Value {
     serde_json::from_slice(&base64url_decode(part).unwrap()).unwrap()
 }
 
-fn exchange(oauth: &MemoryAuthorizationServer<App>, code: &str, pkce: &Pkce) -> Response {
-    let body = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("grant_type", "authorization_code")
-        .append_pair("code", code)
-        .append_pair("redirect_uri", REDIRECT_URI)
-        .append_pair("code_verifier", &pkce.verifier)
-        .finish();
-    send(oauth, post("/token", ("web", "web-secret"), &body))
-}
-
-struct ActingAs(ActorClaim);
-
-#[async_trait]
-impl AuthenticateUser<App, MemoryServerContext<App>> for ActingAs {
-    async fn authenticate(
-        &self,
-        _request: &Request,
-        _context: &MemoryServerContext<App>,
-        _authentication: &AuthorizeAuthentication<'_, App>,
-    ) -> Result<Authentication<App>, ServiceError> {
-        let mut authenticated = Authenticated::new(TestUser("alice"));
-        authenticated.actor = Some(self.0.clone());
-        Ok(Authentication::Authenticated(authenticated))
-    }
-}
-
 struct ConsentingAs {
     actor: Option<ActorClaim>,
-    authorized: Option<Scope>,
 }
 
 #[async_trait]
@@ -192,7 +65,6 @@ impl AuthenticateUser<App, MemoryServerContext<App>> for ConsentingAs {
         assert!(authentication.actor.is_none());
         let mut authenticated = Authenticated::new(TestUser("alice"));
         authenticated.actor.clone_from(&self.actor);
-        authenticated.authorized_scope.clone_from(&self.authorized);
         Ok(Authentication::Authenticated(authenticated))
     }
 }
@@ -259,9 +131,12 @@ fn code_for(
     scope: &str,
     actor: ActorClaim,
 ) -> String {
-    let redirect =
-        block_on(oauth.authorize_with(&authorize_scope_url(pkce, scope), &ActingAs(actor), None))
-            .unwrap();
+    let redirect = block_on(oauth.authorize_with(
+        &authorize_scope_url(pkce, scope),
+        &ConsentingAs { actor: Some(actor) },
+        None,
+    ))
+    .unwrap();
     location_param(&redirect, "code").expect("a code")
 }
 
@@ -274,9 +149,14 @@ fn names_the_actor_in_the_access_token_and_issues_no_refresh_token() {
         Some(actor("agent", "agent-app", None)),
     );
     let pkce = pkce();
-    let redirect =
-        block_on(oauth.authorize_with(&authorize_url(&pkce), &ActingAs(support.clone()), None))
-            .unwrap();
+    let redirect = block_on(oauth.authorize_with(
+        &authorize_url(&pkce),
+        &ConsentingAs {
+            actor: Some(support.clone()),
+        },
+        None,
+    ))
+    .unwrap();
     let code = location_param(&redirect, "code").expect("a code");
     let tokens = exchange(&oauth, &code, &pkce);
     assert_eq!(tokens.status(), StatusCode::OK);
@@ -311,9 +191,14 @@ fn refuses_a_malformed_actor_before_issuing_a_code() {
         deep,
     ] {
         let pkce = pkce();
-        let redirect =
-            block_on(oauth.authorize_with(&authorize_url(&pkce), &ActingAs(malformed), None))
-                .unwrap();
+        let redirect = block_on(oauth.authorize_with(
+            &authorize_url(&pkce),
+            &ConsentingAs {
+                actor: Some(malformed),
+            },
+            None,
+        ))
+        .unwrap();
         assert_eq!(redirect.status(), StatusCode::FOUND);
         assert_eq!(
             location_param(&redirect, "error").as_deref(),
@@ -378,10 +263,7 @@ fn tells_the_consent_hook_about_the_actor() {
         let pkce = pkce();
         let redirect = block_on(oauth.authorize_with(
             &authorize_scope_url(&pkce, "read write"),
-            &ConsentingAs {
-                actor: acting,
-                authorized: None,
-            },
+            &ConsentingAs { actor: acting },
             Some(&consent),
         ))
         .unwrap();
@@ -399,7 +281,6 @@ fn refuses_a_malformed_actor_before_the_consent_hook_runs() {
         &authorize_scope_url(&pkce, "read write"),
         &ConsentingAs {
             actor: Some(actor("support-7", "", None)),
-            authorized: None,
         },
         Some(&consent),
     ))

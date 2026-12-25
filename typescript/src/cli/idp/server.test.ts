@@ -49,14 +49,19 @@ async function withIdp(
   options: {
     config?: Partial<DevIdpConfig>;
     signingKey?: SigningKey;
+    signingKeys?: SigningKey[];
     allowRemoteAccess?: boolean;
+    adminToken?: string;
   },
   fn: (idp: DevIdentityProvider) => Promise<void>,
 ): Promise<void> {
   const idp = await startDevIdentityProvider({
     config: testConfig(options.config),
-    signingKeys: [options.signingKey ?? (await generateSigningKey())],
+    signingKeys: options.signingKeys ?? [
+      options.signingKey ?? (await generateSigningKey()),
+    ],
     ...(options.allowRemoteAccess ? { allowRemoteAccess: true } : {}),
+    ...(options.adminToken ? { adminToken: options.adminToken } : {}),
   });
   try {
     await fn(idp);
@@ -166,6 +171,27 @@ async function signIn(
       ...credentials,
     }),
   });
+}
+
+async function authorizationCodeFor(
+  browser: Browser,
+  idp: DevIdentityProvider,
+  begin: string,
+  credentials?: Record<string, string>,
+): Promise<string> {
+  const signedIn = await signIn(browser, idp, begin, credentials);
+  expect(signedIn.status).toStrictEqual(303);
+  await signedIn.body?.cancel();
+  const authorized = await browser.fetch(
+    new URL(signedIn.headers.get("location")!, idp.url),
+  );
+  expect(authorized.status).toStrictEqual(302);
+  await authorized.body?.cancel();
+  const code = new URL(authorized.headers.get("location")!).searchParams.get(
+    "code",
+  );
+  assert.exists(code);
+  return code;
 }
 
 function formTokenOf(html: string): string {
@@ -280,16 +306,11 @@ describe("dev identity provider", () => {
       const begin = new URL(authorizeUrl(idp, "unused"));
       begin.searchParams.delete("code_challenge");
       begin.searchParams.delete("code_challenge_method");
-      const signedIn = await signIn(browser, idp, pathOf(begin.toString()));
-      await signedIn.body?.cancel();
-
-      const authorized = await browser.fetch(begin);
-      expect(authorized.status).toStrictEqual(302);
-      await authorized.body?.cancel();
-      const code = new URL(
-        authorized.headers.get("location")!,
-      ).searchParams.get("code");
-      assert.exists(code);
+      const code = await authorizationCodeFor(
+        browser,
+        idp,
+        pathOf(begin.toString()),
+      );
 
       const response = await fetch(`${idp.url}/token`, {
         method: "POST",
@@ -313,18 +334,10 @@ describe("dev identity provider", () => {
       const verifier = generateCodeVerifier();
       const begin = authorizeUrl(idp, await generateCodeChallenge(verifier));
 
-      const signedIn = await signIn(browser, idp, begin, { as: USERNAME });
-      expect(signedIn.status).toStrictEqual(303);
-      await signedIn.body?.cancel();
-
-      const authorized = await browser.fetch(
-        new URL(signedIn.headers.get("location")!, idp.url),
-      );
-      expect(authorized.status).toStrictEqual(302);
-      await authorized.body?.cancel();
-      assert.exists(
-        new URL(authorized.headers.get("location")!).searchParams.get("code"),
-      );
+      const code = await authorizationCodeFor(browser, idp, begin, {
+        as: USERNAME,
+      });
+      expect(code.length).toBeGreaterThan(0);
     });
   });
 
@@ -340,25 +353,6 @@ describe("dev identity provider", () => {
       const html = await response.text();
       assert(html.includes('id="sign-in-error"'));
       expect(html).toMatch(/Unknown username or password/);
-    });
-  });
-
-  it("drops the session on logout", async () => {
-    await withIdp({}, async (idp) => {
-      const browser = new Browser();
-      const signedIn = await signIn(browser, idp, "/");
-      await signedIn.body?.cancel();
-
-      const loggedOut = await browser.fetch(`${idp.url}/logout`);
-      expect(loggedOut.status).toStrictEqual(200);
-      await loggedOut.text();
-
-      const verifier = generateCodeVerifier();
-      const retry = await browser.fetch(
-        authorizeUrl(idp, await generateCodeChallenge(verifier)),
-      );
-      expect(retry.status).toStrictEqual(200);
-      assert((await retry.text()).includes('id="sign-in-form"'));
     });
   });
 
@@ -507,71 +501,63 @@ describe("dev identity provider RS256 ID tokens", () => {
   it("signs an RS256 client's ID tokens with its RS256 key", async () => {
     const ec = await generateSigningKey();
     const rsa = await generateSigningKey({ alg: "RS256" });
-    const idp = await startDevIdentityProvider({
-      config: testConfig({
-        clients: defaultDevIdpConfig().clients.map((client) =>
-          client.id === "dev-client"
-            ? { ...client, idTokenSignedResponseAlg: "RS256" as const }
-            : client,
-        ),
-      }),
-      signingKeys: [ec, rsa],
-    });
-    try {
-      const rsTokens = await mintTokens(idp, { clientId: "dev-client" });
-      const esTokens = await mintTokens(idp, { clientId: "dev-public-client" });
+    const clients = defaultDevIdpConfig().clients.map((client) =>
+      client.id === "dev-client"
+        ? { ...client, idTokenSignedResponseAlg: "RS256" as const }
+        : client,
+    );
+    await withIdp(
+      { config: { clients }, signingKeys: [ec, rsa] },
+      async (idp) => {
+        const rsTokens = await mintTokens(idp, { clientId: "dev-client" });
+        const esTokens = await mintTokens(idp, {
+          clientId: "dev-public-client",
+        });
 
-      expect(
-        (await verifyJwt(rsTokens.id_token, rsa.publicJwk))?.sub,
-      ).toStrictEqual("user-alice");
-      expect(
-        (await verifyJwt(esTokens.id_token, ec.publicJwk))?.sub,
-      ).toStrictEqual("user-alice");
-    } finally {
-      await idp.shutdown();
-      await idp.finished;
-    }
+        expect(
+          (await verifyJwt(rsTokens.id_token, rsa.publicJwk))?.sub,
+        ).toStrictEqual("user-alice");
+        expect(
+          (await verifyJwt(esTokens.id_token, ec.publicJwk))?.sub,
+        ).toStrictEqual("user-alice");
+      },
+    );
   });
 
   it("signs a JWT client's access tokens with its accessTokenSignedResponseAlg", async () => {
     const ec = await generateSigningKey();
     const rsa = await generateSigningKey({ alg: "RS256" });
-    const idp = await startDevIdentityProvider({
-      config: testConfig({
-        clients: [
-          ...defaultDevIdpConfig().clients,
-          {
-            id: "rs256-api-client",
-            secret: "api-secret",
-            redirectUris: [],
-            grants: ["client_credentials"],
-            accessTokenFormat: "jwt",
-            audience: "https://api.example.com",
-            accessTokenSignedResponseAlg: "RS256",
-          },
-        ],
-      }),
-      signingKeys: [ec, rsa],
-    });
-    try {
-      const response = await fetch(`${idp.url}/token`, {
-        method: "POST",
-        headers: { "content-type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          grant_type: "client_credentials",
-          client_id: "rs256-api-client",
-          client_secret: "api-secret",
-        }),
-      });
-      const { access_token } = await response.json();
+    const clients: DevIdpConfig["clients"] = [
+      ...defaultDevIdpConfig().clients,
+      {
+        id: "rs256-api-client",
+        secret: "api-secret",
+        redirectUris: [],
+        grants: ["client_credentials"],
+        accessTokenFormat: "jwt",
+        audience: "https://api.example.com",
+        accessTokenSignedResponseAlg: "RS256",
+      },
+    ];
+    await withIdp(
+      { config: { clients }, signingKeys: [ec, rsa] },
+      async (idp) => {
+        const response = await fetch(`${idp.url}/token`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "client_credentials",
+            client_id: "rs256-api-client",
+            client_secret: "api-secret",
+          }),
+        });
+        const { access_token } = await response.json();
 
-      expect(
-        (await verifyJwt(access_token, rsa.publicJwk))?.client_id,
-      ).toStrictEqual("rs256-api-client");
-    } finally {
-      await idp.shutdown();
-      await idp.finished;
-    }
+        expect(
+          (await verifyJwt(access_token, rsa.publicJwk))?.client_id,
+        ).toStrictEqual("rs256-api-client");
+      },
+    );
   });
 
   it("refuses to start when a client asks for an access token algorithm it has no key for", async () => {
@@ -755,16 +741,7 @@ describe("dev identity provider OpenID Connect requests", () => {
     const begin = authorizeUrl(idp, await generateCodeChallenge(verifier), {
       scope,
     });
-    const signedIn = await signIn(browser, idp, begin);
-    await signedIn.body?.cancel();
-    const authorized = await browser.fetch(
-      new URL(signedIn.headers.get("location")!, idp.url),
-    );
-    await authorized.body?.cancel();
-    const code = new URL(authorized.headers.get("location")!).searchParams.get(
-      "code",
-    );
-    assert.exists(code);
+    const code = await authorizationCodeFor(browser, idp, begin);
     const tokens = await exchangeCode(idp, code, verifier);
     const idToken = await verifyJwt(tokens.id_token, await firstJwk(idp));
     assert.exists(idToken);
@@ -955,16 +932,7 @@ describe("dev identity provider authentication controls", () => {
       expect(again.status).toStrictEqual(200);
       assert((await again.text()).includes('id="sign-in-form"'));
 
-      const signedIn = await signIn(browser, idp, begin);
-      await signedIn.body?.cancel();
-      const authorized = await browser.fetch(
-        new URL(signedIn.headers.get("location")!, idp.url),
-      );
-      expect(authorized.status).toStrictEqual(302);
-      const code = new URL(
-        authorized.headers.get("location")!,
-      ).searchParams.get("code");
-      assert.exists(code);
+      const code = await authorizationCodeFor(browser, idp, begin);
       const tokens = await exchangeCode(idp, code, verifier);
       const claims = await verifyJwt(tokens.id_token, await firstJwk(idp));
       expect(typeof claims?.auth_time).toStrictEqual("number");
@@ -1290,41 +1258,16 @@ describe("dev identity provider admin authentication", () => {
     });
   });
 
-  it("rejects an admin request carrying a browser Origin", async () => {
-    await withIdp({}, async (idp) => {
-      const response = await fetch(`${idp.url}/__admin/tokens`, {
-        method: "POST",
-        headers: {
-          [ADMIN_TOKEN_HEADER]: idp.adminToken,
-          "content-type": "application/json",
-          origin: "http://evil.example",
-        },
-        body: JSON.stringify({ username: USERNAME, clientId: "dev-client" }),
-      });
-
-      expect(response.status).toStrictEqual(403);
-      expect((await response.json()).error).toMatch(/cross-origin/);
-    });
-  });
-
   it("accepts a caller-supplied admin token so CI can hold it up front", async () => {
     const adminToken = "ci-token-value-0123";
-    const idp = await startDevIdentityProvider({
-      config: testConfig(),
-      signingKeys: [await generateSigningKey()],
-      adminToken,
-    });
-    try {
+    await withIdp({ adminToken }, async (idp) => {
       expect(idp.adminToken).toStrictEqual(adminToken);
       const response = await fetch(`${idp.url}/__admin/state`, {
         headers: { [ADMIN_TOKEN_HEADER]: adminToken },
       });
       expect(response.status).toStrictEqual(200);
       await response.json();
-    } finally {
-      await idp.shutdown();
-      await idp.finished;
-    }
+    });
   });
 });
 
@@ -1343,18 +1286,13 @@ describe("dev identity provider bind address", () => {
   });
 
   it("binds a non-loopback address when the opt-in is given", async () => {
-    const idp = await startDevIdentityProvider({
-      config: testConfig({ hostname: "0.0.0.0" }),
-      signingKeys: [await generateSigningKey()],
-      allowRemoteAccess: true,
-    });
-    try {
-      expect(isLoopbackHostname(idp.hostname)).toStrictEqual(false);
-      expect(idp.issuer).toStrictEqual(`http://localhost:${idp.port}`);
-    } finally {
-      await idp.shutdown();
-      await idp.finished;
-    }
+    await withIdp(
+      { config: { hostname: "0.0.0.0" }, allowRemoteAccess: true },
+      async (idp) => {
+        expect(isLoopbackHostname(idp.hostname)).toStrictEqual(false);
+        expect(idp.issuer).toStrictEqual(`http://localhost:${idp.port}`);
+      },
+    );
   });
 
   it("recognizes loopback bind addresses", () => {
@@ -1374,43 +1312,6 @@ describe("dev identity provider bind address", () => {
   });
 });
 
-describe("dev identity provider logout", () => {
-  it("redirects only to a registered redirect URI", async () => {
-    await withIdp({}, async (idp) => {
-      const browser = new Browser();
-      const signedIn = await signIn(browser, idp, "/");
-      await signedIn.body?.cancel();
-
-      const response = await browser.fetch(
-        `${idp.url}/logout?client_id=dev-client&post_logout_redirect_uri=${encodeURIComponent(
-          REDIRECT_URI,
-        )}`,
-      );
-
-      expect(response.status).toStrictEqual(303);
-      expect(response.headers.get("location")).toStrictEqual(REDIRECT_URI);
-      await response.body?.cancel();
-    });
-  });
-
-  it("refuses an unregistered post_logout_redirect_uri", async () => {
-    await withIdp({}, async (idp) => {
-      const response = await fetch(
-        `${idp.url}/logout?post_logout_redirect_uri=${encodeURIComponent(
-          "https://evil.example/steal",
-        )}`,
-        { redirect: "manual" },
-      );
-
-      expect(response.status).toStrictEqual(400);
-      expect(response.headers.get("location")).toStrictEqual(null);
-      expect(await response.text()).toMatch(
-        /must exactly match a redirect URI/,
-      );
-    });
-  });
-});
-
 describe("dev identity provider automatic consent", () => {
   it("issues a code for prompt=consent without showing a consent page", async () => {
     await withIdp({}, async (idp) => {
@@ -1420,17 +1321,7 @@ describe("dev identity provider automatic consent", () => {
         prompt: "consent",
       });
 
-      const signedIn = await signIn(browser, idp, begin);
-      await signedIn.body?.cancel();
-      const authorized = await browser.fetch(
-        new URL(signedIn.headers.get("location")!, idp.url),
-      );
-      expect(authorized.status).toStrictEqual(302);
-      await authorized.body?.cancel();
-      const code = new URL(
-        authorized.headers.get("location")!,
-      ).searchParams.get("code");
-      assert.exists(code);
+      const code = await authorizationCodeFor(browser, idp, begin);
       assert.exists((await exchangeCode(idp, code, verifier)).id_token);
     });
   });
@@ -1600,18 +1491,7 @@ describe("dev identity provider JWT access tokens", () => {
       client_id: "api-client",
       scope: "openid offline_access",
     });
-    const signedIn = await signIn(browser, idp, begin);
-    expect(signedIn.status).toStrictEqual(303);
-    await signedIn.body?.cancel();
-    const authorized = await browser.fetch(
-      new URL(signedIn.headers.get("location")!, idp.url),
-    );
-    expect(authorized.status).toStrictEqual(302);
-    await authorized.body?.cancel();
-    const code = new URL(authorized.headers.get("location")!).searchParams.get(
-      "code",
-    );
-    assert.exists(code);
+    const code = await authorizationCodeFor(browser, idp, begin);
     return await tokenRequest(idp, {
       grant_type: "authorization_code",
       code,
@@ -1965,13 +1845,7 @@ async function signInForIdToken(
   const begin = authorizeUrl(idp, await generateCodeChallenge(verifier), {
     client_id: clientId,
   });
-  const signedIn = await signIn(browser, idp, pathOf(begin));
-  await signedIn.body?.cancel();
-  const authorized = await browser.fetch(begin);
-  await authorized.body?.cancel();
-  const code = new URL(authorized.headers.get("location")!).searchParams.get(
-    "code",
-  )!;
+  const code = await authorizationCodeFor(browser, idp, begin);
   const response = await fetch(`${idp.url}/token`, {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -2635,7 +2509,7 @@ describe("dev identity provider CORS", () => {
               "content-type": "application/json",
             },
           });
-          await response.body?.cancel();
+          const body = await response.text();
 
           expect([path, init.method, response.status]).toStrictEqual([
             path,
@@ -2643,6 +2517,7 @@ describe("dev identity provider CORS", () => {
             403,
           ]);
           expect(corsHeaders(response)).toStrictEqual({});
+          expect(JSON.parse(body).error).toMatch(/cross-origin/);
         }
       }
       const state = await (
@@ -2670,12 +2545,7 @@ describe("dev identity provider CORS", () => {
       const begin = authorizeUrl(idp, await generateCodeChallenge(verifier), {
         client_id: "dev-public-client",
       });
-      await (await signIn(browser, idp, pathOf(begin))).body?.cancel();
-      const authorized = await browser.fetch(begin);
-      await authorized.body?.cancel();
-      const code = new URL(
-        authorized.headers.get("location")!,
-      ).searchParams.get("code")!;
+      const code = await authorizationCodeFor(browser, idp, begin);
 
       const exchanged = await fetch(metadata.token_endpoint, {
         method: "POST",

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import unicodedata
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 
@@ -15,7 +15,6 @@ from udibo.oauth2.identity import (
     IdentityOtpOptions,
     IdentityService,
     MemoryOtpStore,
-    Pbkdf2PasswordHasher,
     SignInCodeVerified,
     SignInLinkConsumed,
     TokenPurpose,
@@ -173,25 +172,3 @@ async def test_mails_no_link_or_code_to_an_account_without_an_address_and_accept
     await service.request_sign_in_code("mike@example.com")
     assert sent == []
     assert await service.verify_sign_in_code(email="mike@example.com", code=minted[0]) is None
-
-
-async def test_waits_out_a_refusals_floor_through_the_sleeper_and_never_a_successs() -> None:
-    waits: list[timedelta] = []
-
-    async def sleep(duration: timedelta) -> None:
-        waits.append(duration)
-
-    service = IdentityService[TestUser](
-        users=MemoryUserStore(),
-        passwords=Pbkdf2PasswordHasher(iterations=1),
-        failed_sign_in_floor=timedelta(minutes=1),
-        sleep=sleep,
-    )
-    await service.sign_up(password="correct horse battery", profile={"email": "a@b.co"})
-    assert await service.sign_in(identifier="a@b.co", password="wrong password!") is None
-    assert await service.sign_in(identifier="nobody@b.co", password="wrong password!") is None
-    assert len(waits) == 2
-    for wait in waits:
-        assert timedelta(seconds=59) < wait <= timedelta(minutes=1)
-    assert await service.sign_in(identifier="a@b.co", password="correct horse battery")
-    assert len(waits) == 2

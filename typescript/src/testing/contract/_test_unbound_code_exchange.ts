@@ -3,10 +3,9 @@ import type { Token } from "../../models/token.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
   MemoryAuthorizationCodeService,
-  MemoryClientService,
   MemoryTokenStore,
-  MemoryUserService,
 } from "../services.ts";
+import { addClient, addUser, memoryServices } from "./_test_memory_services.ts";
 import { runCodeExchangeContractTests } from "./code-exchange.ts";
 
 type TestToken = Token<{ client: TestClient; user: TestUser }>;
@@ -21,13 +20,7 @@ class UnboundTokenService extends MemoryTokenStore<{
 }
 
 function makeServices() {
-  const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    userService,
-  });
+  const { userService, clientService } = memoryServices();
   const authorizationCodeService = new MemoryAuthorizationCodeService<{
     client: TestClient;
     user: TestUser;
@@ -65,17 +58,6 @@ function makeServices() {
     tokenService,
   };
 }
-
-const addUser = (
-  service: unknown,
-  user: TestUser,
-  password: string,
-): Promise<void> =>
-  (service as MemoryUserService<TestUser>).add(user, password);
-const addClient = (service: unknown, client: TestClient): Promise<void> =>
-  (service as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-    client,
-  );
 
 runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "a paired store that drops the verifier",

@@ -259,15 +259,12 @@ class TestEnforceRateLimit:
         assert caught.value.code == IdentityErrorCode.INVALID_TOKEN
 
     async def test_refuses_a_result_whose_allowed_is_not_true(self) -> None:
-        class Truthy(_Counting):
-            async def check(self, key: str, /) -> RateLimitResult:
-                truthy: Any = 1
-                return RateLimitResult(
-                    allowed=truthy, remaining=0, reset_at=_NOW, retry_after=_SECOND
-                )
-
+        truthy: Any = 1
+        answering = _Answering(
+            RateLimitResult(allowed=truthy, remaining=0, reset_at=_NOW, retry_after=_SECOND)
+        )
         with pytest.raises(IdentityError) as caught:
-            await enforce_rate_limit(Truthy(0), "k", message="m", enforce=True)
+            await enforce_rate_limit(answering, "k", message="m", enforce=True)
         assert caught.value.code == IdentityErrorCode.RATE_LIMITED
 
     async def test_takes_event_and_emit_together(self) -> None:

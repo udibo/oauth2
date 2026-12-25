@@ -7,7 +7,7 @@ import json
 import secrets
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Final, TypeAlias, cast
+from typing import Any, ClassVar, TypeAlias, cast
 
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, mldsa, padding, rsa
@@ -21,15 +21,6 @@ __all__ = [
     "TestPasskeyAuthenticator",
     "TestPasskeyCredential",
 ]
-
-_COSE_ALGORITHMS: Final[dict[str, int]] = {
-    "ES256": -7,
-    "EdDSA": -8,
-    "RS256": -257,
-    "ML-DSA-44": -48,
-    "ML-DSA-65": -49,
-    "ML-DSA-87": -50,
-}
 
 _PrivateKey: TypeAlias = (
     ec.EllipticCurvePrivateKey
@@ -85,7 +76,7 @@ class _Held:
 
 
 def _create_key(algorithm: PasskeyAlgorithm, declared: int | None) -> tuple[_PrivateKey, bytes]:
-    alg = _COSE_ALGORITHMS[algorithm] if declared is None else declared
+    alg = PasskeyAlgorithm(algorithm).cose_id if declared is None else declared
     if algorithm == "ES256":
         private = ec.generate_private_key(ec.SECP256R1())
         numbers = private.public_key().public_numbers()
@@ -329,7 +320,7 @@ class TestPasskeyAuthenticator:
     def _choose(self, options: Mapping[str, Any]) -> PasskeyAlgorithm:
         for param in cast("list[Mapping[str, Any]]", options.get("pubKeyCredParams") or []):
             for algorithm in self._algorithms:
-                if _COSE_ALGORITHMS[algorithm] == param.get("alg"):
+                if PasskeyAlgorithm(algorithm).cose_id == param.get("alg"):
                     return algorithm
         raise ValueError("the test authenticator supports none of the requested algorithms")
 

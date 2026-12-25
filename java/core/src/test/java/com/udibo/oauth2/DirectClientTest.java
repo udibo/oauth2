@@ -13,6 +13,7 @@ import com.udibo.oauth2.http.HttpTransport;
 import com.udibo.oauth2.http.HttpTransportException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -188,24 +189,7 @@ class DirectClientTest {
   @Test
   void ownDiscoveryCacheExpiresOnTheClientClock() throws Exception {
     Stub stub = discovery();
-    Instant[] now = {Instant.parse("2026-01-01T00:00:00Z")};
-    Clock clock =
-        new Clock() {
-          @Override
-          public ZoneOffset getZone() {
-            return ZoneOffset.UTC;
-          }
-
-          @Override
-          public Clock withZone(java.time.ZoneId zone) {
-            return this;
-          }
-
-          @Override
-          public Instant instant() {
-            return now[0];
-          }
-        };
+    MovingClock clock = new MovingClock(Instant.parse("2026-01-01T00:00:00Z"));
     DirectClient client =
         DirectClient.builder("app")
             .issuer(ISSUER)
@@ -214,10 +198,10 @@ class DirectClientTest {
             .transport(stub)
             .build();
     client.discover();
-    now[0] = now[0].plus(MemoryDiscoveryCache.DEFAULT_TTL).minusMillis(1);
+    clock.advance(MemoryDiscoveryCache.DEFAULT_TTL.minusMillis(1));
     client.discover();
     assertEquals(1, stub.sent.size());
-    now[0] = now[0].plusMillis(1);
+    clock.advance(Duration.ofMillis(1));
     client.discover();
     assertEquals(2, stub.sent.size());
   }

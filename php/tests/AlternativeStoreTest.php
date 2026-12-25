@@ -6,9 +6,12 @@ use Udibo\OAuth2\AuthRequestRecord;
 use Udibo\OAuth2\Testing\{ManualClock,Contract\ScopedAuthRequestStorageContract,Contract\SingleCodeOtpStoreContract};
 use Udibo\OAuth2\Store\{MemoryOtpStore,MemoryAuthRequestStorage,OtpRecord,OtpStoreInterface,AuthRequestStorageInterface};
 
+require_once __DIR__ . '/Support.php';
+
 /** Exercise the optional policies in the published traits using private fixture adapters. */
 final class AlternativeStoreTest extends TestCase
 {
+    use FiberRace;
     use ScopedAuthRequestStorageContract;
     use Udibo\OAuth2\Testing\Contract\DurableAuthRequestStorageContract;
     use SingleCodeOtpStoreContract;
@@ -100,28 +103,12 @@ final class AlternativeStoreTest extends TestCase
     {
         return $this->clock->now();
     }
-    private function startTogether(array $values, Closure $task): array
-    {
-        $workers = [];
-        foreach ($values as $value) {
-            $worker = new Fiber(static function () use ($task, $value) {
-                Fiber::suspend();
-                return $task($value);
-            });
-            $worker->start();
-            $workers[] = $worker;
-        }
-        return array_map(static function (Fiber $worker) {
-            $worker->resume();
-            return $worker->getReturn();
-        }, $workers);
-    }
     protected function raceRequests(#[SensitiveParameter] array $states): array
     {
-        return $this->startTogether($states, fn(string $state) => $this->requests()->take($state));
+        return $this->runFibers(count($states), fn(int $i) => $this->requests()->take($states[$i]));
     }
     protected function raceOtps(string $id, string $operation): array
     {
-        return $this->startTogether(array_fill(0, 8, $id), $operation === 'consume' ? $this->store->consume(...) : $this->store->recordAttempt(...));
+        return $this->runFibers(8, fn() => $operation === 'consume' ? $this->store->consume($id) : $this->store->recordAttempt($id));
     }
 }

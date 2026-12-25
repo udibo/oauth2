@@ -10,15 +10,8 @@ public sealed class MemoryTokenCases
         public IReadOnlySet<GrantType> Grants { get; } = new HashSet<GrantType> { GrantType.RefreshToken };
     }
     private sealed record Person(string Id) : IUser;
-    private sealed class PausedUsers : IUserService<Person>
-    {
-        public TaskCompletionSource<Person?> Found { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<Person?> GetAsync(string id, CancellationToken cancellationToken = default) => Found.Task.WaitAsync(cancellationToken);
-        public Task<Person?> GetAuthenticatedAsync(string username, string password, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
     private readonly ManualClock clock = new(DateTimeOffset.UnixEpoch);
-    private readonly PausedUsers users = new();
+    private readonly PausedUsers<Person> users = new();
     private readonly App client = new("app");
     private readonly Person user = new("sub");
     private readonly MemoryAuthorizationCodeService<App, Person> codes;

@@ -43,14 +43,6 @@ const PERMISSIONS = [
 
 const isoDate = (date: Date): string => date.toISOString().slice(0, 10);
 
-function held<T>(): { promise: Promise<T>; release: (value: T) => void } {
-  let release: (value: T) => void = () => {};
-  const promise = new Promise<T>((resolve) => {
-    release = resolve;
-  });
-  return { promise, release };
-}
-
 describe("ApiKeys", () => {
   it("lists each key's name, status, dates and permissions, and offers revoke only on live keys", () => {
     const { container } = render(
@@ -154,7 +146,7 @@ describe("ApiKeys", () => {
 
   it("creates a key with the chosen fields and shows it once, focused, until dismissed", async () => {
     const calls: ApiKeyCreateInput[] = [];
-    const pending = held<ApiKeyCreateResult>();
+    const pending = Promise.withResolvers<ApiKeyCreateResult>();
     const { container } = render(
       <ApiKeys
         apiKeys={[]}
@@ -190,7 +182,7 @@ describe("ApiKeys", () => {
     expect(calls.length).toStrictEqual(1);
 
     await act(async () => {
-      pending.release({ key: "udk_k_secret" });
+      pending.resolve({ key: "udk_k_secret" });
       await pending.promise;
     });
     const panel = container.querySelector("[data-oauth2-api-key-secret]");
@@ -365,7 +357,7 @@ describe("ApiKeys", () => {
 
   it("holds Create while a revoke is pending", async () => {
     const calls: ApiKeyCreateInput[] = [];
-    const pending = held<AccountActionResult>();
+    const pending = Promise.withResolvers<AccountActionResult>();
     render(
       <ApiKeys
         apiKeys={KEYS}
@@ -391,7 +383,7 @@ describe("ApiKeys", () => {
     });
     expect(calls).toStrictEqual([]);
     await act(async () => {
-      pending.release({});
+      pending.resolve({});
       await pending.promise;
     });
     expect(submit.getAttribute("aria-disabled")).toBeNull();

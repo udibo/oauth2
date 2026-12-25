@@ -76,11 +76,6 @@ func Example_mcpResource() {
 	const resource = origin + "/mcp"
 	const metadata = origin + "/.well-known/oauth-protected-resource/mcp"
 	ctx := context.Background()
-	must := func(err error) {
-		if err != nil {
-			panic(err)
-		}
-	}
 	provider, err := tenant.New(ctx, tenant.Options{Issuer: issuer, Clock: time.Now})
 	must(err)
 	must(provider.AddUser(ctx, tenant.User{ID: "42", Username: "ada"}))

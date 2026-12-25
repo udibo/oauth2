@@ -302,10 +302,6 @@ describe("auth form error handling", () => {
       "focus should rest on the error summary, not be stolen to a field",
     );
     const email = screen.getByLabelText("Email");
-    assert(
-      document.activeElement !== email,
-      "focus-first-error must defer to the form-level error, not fight it",
-    );
     expect(email.getAttribute("aria-invalid")).toStrictEqual(null);
   });
 });

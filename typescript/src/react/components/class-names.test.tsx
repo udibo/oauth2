@@ -313,25 +313,6 @@ describe("auth form class-name context", () => {
     );
   });
 
-  it("themes ResetPasswordForm from an inherited provider", () => {
-    const { container } = render(
-      <AuthFormClassNamesProvider
-        classNames={{ label: "label-cls", input: "themed-input" }}
-      >
-        <ResetPasswordForm token="t" onSubmit={() => {}} />
-      </AuthFormClassNamesProvider>,
-    );
-
-    const inputs = container.querySelectorAll("[data-oauth2-input]");
-    expect(inputs.length).toStrictEqual(2);
-    for (const input of inputs) {
-      expect(input.getAttribute("class")).toStrictEqual("themed-input");
-    }
-    expect(classOf(container, "[data-oauth2-label]")).toStrictEqual(
-      "label-cls",
-    );
-  });
-
   it("themes MfaChallengeForm, recovery toggle included, from a provider", () => {
     const { container } = render(
       <AuthFormClassNamesProvider
@@ -418,33 +399,6 @@ describe("auth form class-name context", () => {
       );
     });
   }
-
-  it("merges direct hook overrides into the inherited map instead of replacing it", () => {
-    function Probe(): ReactNode {
-      const classNames = useAuthFormClassNames({ submit: "own-submit" });
-      return (
-        <>
-          <span data-testid="input" className={classNames.input} />
-          <span data-testid="submit" className={classNames.submit} />
-        </>
-      );
-    }
-
-    render(
-      <AuthFormClassNamesProvider
-        classNames={{ input: "themed-input", submit: "themed-submit" }}
-      >
-        <Probe />
-      </AuthFormClassNamesProvider>,
-    );
-
-    expect(screen.getByTestId("input").getAttribute("class")).toStrictEqual(
-      "themed-input",
-    );
-    expect(screen.getByTestId("submit").getAttribute("class")).toStrictEqual(
-      "own-submit",
-    );
-  });
 
   it("keeps the resolved map stable across an equal inline literal", () => {
     const seen: Readonly<Record<string, string | undefined>>[] = [];

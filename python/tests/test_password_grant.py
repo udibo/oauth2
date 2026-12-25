@@ -16,12 +16,17 @@ from udibo.oauth2.server import (
     AuthorizationServerGrants,
     AuthorizationServerServices,
     PasswordGrant,
-    default_token_policy,
-    opaque_token_generator,
 )
 from udibo.oauth2.testing import MemoryClientService, MemoryTokenStore, MemoryUserService
 
-from ._server_fixtures import ISSUER, basic_auth_header, body_of, exchange_token, token_request
+from ._server_fixtures import (
+    ISSUER,
+    basic_auth_header,
+    body_of,
+    create_test_services,
+    exchange_token,
+    token_request,
+)
 
 TEST_USER = User(id="user-1", username="kyle")
 TEST_CLIENT = Client(id="client-1", grants=("password",))
@@ -37,20 +42,11 @@ class GrantSetup:
 
 
 async def create_test_grant(*, allow_refresh_token: bool = True) -> GrantSetup:
-    users: MemoryUserService[User] = MemoryUserService()
-    clients: MemoryClientService[Client, User] = MemoryClientService(user_service=users)
-    tokens: MemoryTokenStore[Client, User] = MemoryTokenStore(
-        client_service=clients, user_service=users
-    )
+    memory = create_test_services()
+    users, clients, tokens = memory.user_service, memory.client_service, memory.token_service
     await users.add(TEST_USER, "hunter2")
     await clients.add(TEST_CLIENT, "secret")
-    services: AuthorizationServerServices[Client, User] = AuthorizationServerServices(
-        client_service=clients,
-        token_service=tokens,
-        user_service=users,
-        token_policy=default_token_policy(),
-        token_generator=opaque_token_generator(),
-    )
+    services = memory.services(user_service=users)
     grant: PasswordGrant[Client, User] = PasswordGrant(allow_refresh_token=allow_refresh_token)
     return GrantSetup(grant, services, clients, tokens, users)
 
@@ -60,11 +56,6 @@ async def exchange(setup: GrantSetup, fields: dict[str, str]) -> Any:
 
 
 VALID = {"grant_type": "password", "username": "kyle", "password": "hunter2"}
-
-
-async def test_grant_type_is_password() -> None:
-    setup = await create_test_grant()
-    assert setup.grant.grant_type == "password"
 
 
 class TestToken:

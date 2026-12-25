@@ -1,28 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { runSuiteInChild } from "./_test_child.ts";
+import { expectSuiteFails, runSuiteInChild } from "./_test_child.ts";
 
 describe("runAuthRequestStorageContractTests round trip", () => {
   it("fails a store that keeps only the record fields it knows", async () => {
     const run = await runSuiteInChild(
       "src/testing/contract/_test_drops_recorded_controls.ts",
     );
-    const failed = run.tests
-      .filter((test) => test.status === "failed")
-      .map((test) => test.fullName)
-      .sort();
-
-    expect(
-      run.exitCode,
-      `the suite must fail this store:\n${run.output}`,
-    ).not.toBe(0);
-    expect(failed).toStrictEqual(
-      [
-        "a store that keeps only the fields it knows set / get / delete / clear returns a recorded maxAge of null as null, not as an absent field",
-        "a store that keeps only the fields it knows set / get / delete / clear round-trips every field of a stored record",
-        "a store that keeps only the fields it knows take hands one record to exactly one of 8 concurrent takes",
-        "a store that keeps only the fields it knows take returns the record and removes it",
-      ].sort(),
-    );
+    expectSuiteFails(run, [
+      "a store that keeps only the fields it knows set / get / delete / clear returns a recorded maxAge of null as null, not as an absent field",
+      "a store that keeps only the fields it knows set / get / delete / clear round-trips every field of a stored record",
+      "a store that keeps only the fields it knows take hands one record to exactly one of 8 concurrent takes",
+      "a store that keeps only the fields it knows take returns the record and removes it",
+    ]);
   });
 });
 
@@ -56,22 +45,18 @@ describe("runAuthRequestStorageContractTests with openHandle", () => {
     const run = await runSuiteInChild(
       "src/testing/contract/_test_handle_faults.ts",
     );
-    const failedTests = run.tests.filter((test) => test.status === "failed");
-    const failed = failedTests.map((test) => test.fullName).sort();
-
-    expect(
-      run.exitCode,
-      `the suite must fail these stores:\n${run.output}`,
-    ).not.toBe(0);
-    expect(failed).toStrictEqual(
+    expectSuiteFails(
+      run,
       [
         "a durable store that hides a taken record only from its taker independent handles hands a record to exactly one of 8 independent handles taking it at once",
         "a durable store that keeps writes in each handle independent handles hands a record to exactly one of 8 independent handles taking it at once",
         "a durable store that keeps writes in each handle independent handles keeps a record written through one handle after that handle closes",
         "a durable store whose take reads, yields, then deletes independent handles hands a record to exactly one of 8 independent handles taking it at once",
         "a durable store whose take reads, yields, then deletes take hands one record to exactly one of 8 concurrent takes",
-      ].sort(),
+      ],
+      "these stores",
     );
+    const failedTests = run.tests.filter((test) => test.status === "failed");
     expect(
       failedTests
         .filter((test) => test.fullName.includes("only from its taker"))

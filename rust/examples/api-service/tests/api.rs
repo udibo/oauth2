@@ -26,7 +26,6 @@ use tower::ServiceExt as _;
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::models::Token;
 use udibo_oauth2::services::{TokenReader, async_trait};
-use url as _;
 
 struct Stub(HashMap<&'static str, Token<Example>>);
 

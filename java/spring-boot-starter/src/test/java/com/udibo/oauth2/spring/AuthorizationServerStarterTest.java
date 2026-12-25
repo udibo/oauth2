@@ -2,6 +2,8 @@ package com.udibo.oauth2.spring;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -29,9 +31,6 @@ import com.udibo.oauth2.testing.MemoryAuthorizationCodeService;
 import com.udibo.oauth2.testing.MemoryClientService;
 import com.udibo.oauth2.testing.MemoryTokenStore;
 import com.udibo.oauth2.testing.MemoryUserService;
-import jakarta.servlet.FilterChain;
-import jakarta.servlet.ServletRequest;
-import jakarta.servlet.ServletResponse;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -42,6 +41,7 @@ import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
@@ -181,29 +181,20 @@ class AuthorizationServerStarterTest {
     assertThrows(IllegalArgumentException.class, () -> properties.setPath("/oauth2/"));
   }
 
-  /** Records whether the chain reached the application. */
-  private static final class Recorder implements FilterChain {
-    boolean called;
-
-    @Override
-    public void doFilter(ServletRequest request, ServletResponse response) {
-      called = true;
-    }
-  }
-
   @Test
   void letsTheEndpointsThroughSpringSecurityWhileOtherPathsNeedATokens() throws Exception {
     try (AnnotationConfigWebApplicationContext context = start(WithResourceServer.class)) {
       FilterChainProxy proxy = context.getBean(FilterChainProxy.class);
-      Recorder token = new Recorder();
+      MockFilterChain token = new MockFilterChain();
       MockHttpServletRequest request = tokenRequest("/token", null);
       proxy.doFilter(request, new MockHttpServletResponse(), token);
-      assertTrue(token.called, "the token endpoint is not behind the resource server's chain");
+      assertNotNull(
+          token.getRequest(), "the token endpoint is not behind the resource server's chain");
 
-      Recorder other = new Recorder();
+      MockFilterChain other = new MockFilterChain();
       MockHttpServletResponse refused = new MockHttpServletResponse();
       proxy.doFilter(new MockHttpServletRequest("GET", "/posts"), refused, other);
-      assertFalse(other.called);
+      assertNull(other.getRequest());
       assertEquals(401, refused.getStatus());
     }
   }

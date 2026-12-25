@@ -6,47 +6,29 @@ import {
   serveReplies,
 } from "../_test_response-server.ts";
 import { ServerError, TemporarilyUnavailableError } from "../errors.ts";
-import { base64urlEncode } from "../utils/crypto.ts";
 import { IntrospectionTokenReader } from "./introspection-token-reader.ts";
 import {
   JwksTokenReader,
   type JwksTokenReaderOptions,
 } from "./jwks-token-reader.ts";
+import {
+  generateSigningKey,
+  type SigningKey,
+  signJwt,
+} from "./signing-keys.ts";
 
 const AUDIENCE = "https://api.example.com";
 const JWKS_DEFAULT_LIMIT = 256 * 1024;
 const INTROSPECTION_DEFAULT_LIMIT = 64 * 1024;
-const encoder = new TextEncoder();
 
 interface TestClient {
   id: string;
 }
 
-interface SigningPair {
-  privateKey: CryptoKey;
-  jwk: JsonWebKey & { kid: string; alg: string };
-}
-
-async function createKey(): Promise<SigningPair> {
-  const pair = (await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve: "P-256" },
-    true,
-    ["sign", "verify"],
-  )) as CryptoKeyPair;
-  const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
-  return {
-    privateKey: pair.privateKey,
-    jwk: { ...jwk, kid: "key-a", alg: "ES256" },
-  };
-}
-
-function segment(value: unknown): string {
-  return base64urlEncode(encoder.encode(JSON.stringify(value)));
-}
-
-async function signToken(key: SigningPair, issuer: string): Promise<string> {
+async function signToken(key: SigningKey, issuer: string): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  const input = `${segment({ alg: "ES256", typ: "at+jwt", kid: "key-a" })}.${segment(
+  return signJwt(
+    key,
     {
       iss: issuer,
       sub: "user-1",
@@ -56,13 +38,8 @@ async function signToken(key: SigningPair, issuer: string): Promise<string> {
       exp: now + 3600,
       jti: crypto.randomUUID(),
     },
-  )}`;
-  const signature = await crypto.subtle.sign(
-    { name: "ECDSA", hash: "SHA-256" },
-    key.privateKey,
-    encoder.encode(input),
+    { typ: "at+jwt" },
   );
-  return `${input}.${base64urlEncode(new Uint8Array(signature))}`;
 }
 
 function jwksReader(
@@ -80,13 +57,13 @@ function jwksReader(
   });
 }
 
-function jwksOfSize(key: SigningPair, bytes: number): string {
-  return jsonOfSize(bytes, { keys: [key.jwk] });
+function jwksOfSize(key: SigningKey, bytes: number): string {
+  return jsonOfSize(bytes, { keys: [key.publicJwk] });
 }
 
 describe("JwksTokenReader response size limit", () => {
   it("verifies against a chunked JWKS of exactly the default 256 KiB cap", async () => {
-    const key = await createKey();
+    const key = await generateSigningKey();
     await using server = await serveReplies(() => ({
       body: jwksOfSize(key, JWKS_DEFAULT_LIMIT),
       transfer: "chunked",
@@ -102,7 +79,7 @@ describe("JwksTokenReader response size limit", () => {
 
   for (const transfer of ["length", "chunked"] as const) {
     it(`refuses a JWKS one byte over the default cap (${transfer})`, async () => {
-      const key = await createKey();
+      const key = await generateSigningKey();
       await using server = await serveReplies(() => ({
         body: jwksOfSize(key, JWKS_DEFAULT_LIMIT + 1),
         transfer,
@@ -120,9 +97,9 @@ describe("JwksTokenReader response size limit", () => {
   }
 
   it("stops reading an endless chunked JWKS at the cap and cancels it", async () => {
-    const key = await createKey();
+    const key = await generateSigningKey();
     await using server = await serveReplies(() => ({
-      body: `{"keys":[${JSON.stringify(key.jwk)}]`,
+      body: `{"keys":[${JSON.stringify(key.publicJwk)}]`,
       transfer: "endless",
     }));
     const reader = jwksReader(server.origin, {
@@ -139,7 +116,7 @@ describe("JwksTokenReader response size limit", () => {
   });
 
   it("refuses a JWKS whose Content-Length declares more than the cap without waiting for it", async () => {
-    const key = await createKey();
+    const key = await generateSigningKey();
     await using server = await serveReplies(() => ({
       body: "{",
       transfer: "declared",
@@ -159,7 +136,7 @@ describe("JwksTokenReader response size limit", () => {
   });
 
   it("reports a JWKS body cut off by the deadline as temporarily unavailable", async () => {
-    const key = await createKey();
+    const key = await generateSigningKey();
     await using server = await serveReplies(() => ({
       body: '{"keys":[',
       transfer: "declared",
@@ -178,7 +155,7 @@ describe("JwksTokenReader response size limit", () => {
   });
 
   it("refuses discovery metadata over the cap at every well-known URL", async () => {
-    const key = await createKey();
+    const key = await generateSigningKey();
     const replies: Record<string, Reply> = {};
     await using server = await serveReplies(
       (pathname) =>
@@ -197,7 +174,7 @@ describe("JwksTokenReader response size limit", () => {
       transfer: "length",
     };
     replies["/jwks"] = {
-      body: JSON.stringify({ keys: [key.jwk] }),
+      body: JSON.stringify({ keys: [key.publicJwk] }),
       transfer: "length",
     };
     const reader = jwksReader(server.origin);
@@ -211,7 +188,7 @@ describe("JwksTokenReader response size limit", () => {
   });
 
   it("applies maxResponseBytes to discovery and to the JWKS", async () => {
-    const key = await createKey();
+    const key = await generateSigningKey();
     const documents: Record<string, string> = {};
     await using server = await serveReplies((pathname) => ({
       body: documents[pathname] ?? "{}",
@@ -221,7 +198,7 @@ describe("JwksTokenReader response size limit", () => {
       issuer: server.origin,
       jwks_uri: `${server.origin}/jwks`,
     });
-    const jwks = JSON.stringify({ keys: [key.jwk] });
+    const jwks = JSON.stringify({ keys: [key.publicJwk] });
     documents["/.well-known/oauth-authorization-server"] = metadata;
     documents["/.well-known/openid-configuration"] = metadata;
     documents["/jwks"] = jwks;
@@ -251,7 +228,7 @@ describe("JwksTokenReader response size limit", () => {
   });
 
   it("accepts a JWKS over the default cap when maxResponseBytes allows it", async () => {
-    const key = await createKey();
+    const key = await generateSigningKey();
     await using server = await serveReplies(() => ({
       body: jwksOfSize(key, 2 * JWKS_DEFAULT_LIMIT),
       transfer: "chunked",

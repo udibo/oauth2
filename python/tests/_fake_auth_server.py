@@ -93,7 +93,6 @@ def query_of(url: str) -> dict[str, str]:
 @dataclass
 class _Grant:
     challenge: str
-    client_id: str
     redirect_uri: str | None
     scope: str | None
 
@@ -116,7 +115,6 @@ class FakeAuthServer:
     _codes: dict[str, _Grant] = field(default_factory=dict[str, _Grant])
     _refresh_tokens: set[str] = field(default_factory=set[str])
     _access_tokens: set[str] = field(default_factory=set[str])
-    _revoked: set[str] = field(default_factory=set[str])
     _counter: itertools.count[int] = field(default_factory=itertools.count)
 
     def __post_init__(self) -> None:
@@ -153,7 +151,6 @@ class FakeAuthServer:
         code = f"code-{next(self._counter)}"
         self._codes[code] = _Grant(
             challenge=query["code_challenge"],
-            client_id=query["client_id"],
             redirect_uri=query.get("redirect_uri"),
             scope=query.get("scope"),
         )
@@ -211,15 +208,7 @@ class FakeAuthServer:
         if self.issue_refresh_tokens:
             body["refresh_token"] = self.mint_refresh_token()
         if self.id_token_claims is not None:
-            body["id_token"] = signed_jwt(
-                {
-                    "iss": ISSUER,
-                    "aud": self.client_id,
-                    "exp": int(NOW.timestamp()) + 3600,
-                    "iat": int(NOW.timestamp()),
-                    **self.id_token_claims,
-                }
-            )
+            body["id_token"] = id_token(**{"aud": self.client_id, **self.id_token_claims})
         return json_response(200, body, {"cache-control": "no-store"})
 
     def _token(self, request: Request) -> Response:
@@ -261,7 +250,7 @@ class FakeAuthServer:
     def _introspect(self, request: Request) -> Response:
         form = form_of(request)
         token = form.get("token", "")
-        active = token in self._access_tokens and token not in self._revoked
+        active = token in self._access_tokens
         return json_response(200, {"active": active, **({"client_id": "app"} if active else {})})
 
     def _device(self, request: Request) -> Response:

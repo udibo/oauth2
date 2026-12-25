@@ -1,6 +1,6 @@
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import type { RefreshToken } from "../../models/token.ts";
-import { MemoryClientService, MemoryUserService } from "../services.ts";
+import { addClient, addUser, memoryServices } from "./_test_memory_services.ts";
 import { LockingTokenService } from "./_test_locking_token_service.ts";
 import { runTokenRotationContractTests } from "./token-rotation.ts";
 
@@ -29,20 +29,10 @@ runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store that awaits between its claim and its insert, takes no family lock, and leaves the barrier unwired",
   makeServices: (barriers) => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const tokenService = new UnwiredGapTokenService(barriers);
     return { userService, clientService, tokenService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-    ),
+  addUser,
+  addClient,
 });

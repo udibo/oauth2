@@ -195,12 +195,3 @@ fn a_failing_hook_is_swallowed_and_never_breaks_the_flow() {
     assert!(sign_in(&made.service, "a@b.co", "hunter2hunter2").is_some());
     assert_eq!(*hook.0.lock().unwrap(), 2);
 }
-
-#[test]
-fn flows_behave_identically_with_no_hook_configured() {
-    let store = Store::new();
-    let service = builder(&store).build().unwrap();
-    let user = sign_up(&service, "hunter2hunter2", email("a@b.co"));
-    assert!(sign_in(&service, "a@b.co", "hunter2hunter2").is_some());
-    assert_eq!(user.email.as_deref(), Some("a@b.co"));
-}

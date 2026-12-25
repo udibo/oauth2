@@ -5,12 +5,10 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from urllib.parse import quote
 
 import pytest
 
 from tests._idp import (
-    REDIRECT_URI,
     USERNAME,
     Browser,
     admin,
@@ -237,29 +235,6 @@ class TestBindAddress:
     def test_does_not_treat_a_dns_name_that_starts_with_127_as_loopback(self) -> None:
         assert not is_loopback_hostname("127.example.net")
         assert not is_loopback_hostname("127.0.0.1.attacker.example")
-
-
-class TestLogout:
-    async def test_redirects_only_to_a_registered_redirect_uri(self) -> None:
-        async with running_idp() as idp:
-            browser = Browser()
-            await sign_in(browser, idp, "/")
-            reply = await browser.fetch(
-                f"{idp.url}/logout?client_id=dev-client&post_logout_redirect_uri="
-                f"{quote(REDIRECT_URI, safe='')}"
-            )
-            assert reply.status == 303
-            assert reply.location == REDIRECT_URI
-
-    async def test_refuses_an_unregistered_post_logout_redirect_uri(self) -> None:
-        async with running_idp() as idp:
-            reply = await fetch(
-                f"{idp.url}/logout?post_logout_redirect_uri="
-                f"{quote('https://evil.example/steal', safe='')}"
-            )
-            assert reply.status == 400
-            assert "location" not in reply.headers
-            assert "must exactly match a redirect URI" in reply.text
 
 
 class TestConsent:

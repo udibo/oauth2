@@ -62,8 +62,6 @@ class RedirectUrisTest {
   void checksEachPatternRule() {
     Map<String, @Nullable PatternRule> cases =
         Map.ofEntries(
-            Map.entry("https://myapp-*.myorg.deno.net/cb", PatternRule.PARENT_DOMAIN),
-            Map.entry("https://myapp.example.com/cb", PatternRule.PARENT_DOMAIN),
             Map.entry("*", PatternRule.SYNTAX),
             Map.entry("https:/*.a.example.com", PatternRule.SYNTAX),
             Map.entry("https://*.a..example.com/cb", PatternRule.SYNTAX),
@@ -79,14 +77,10 @@ class RedirectUrisTest {
     // Without a list, every pattern is refused on its parent domain; literals pass.
     assertEquals(PatternRule.PARENT_DOMAIN, rule("https://myapp-*.myorg.deno.net/cb", null));
     assertNull(rule("https://myapp.example.com/cb", null));
+    assertNull(rule("https://myapp-*.myorg.deno.net/cb", PSL));
+    assertNull(rule("https://myapp.example.com/cb", PSL));
     for (Map.Entry<String, @Nullable PatternRule> c : cases.entrySet()) {
-      if (c.getKey().equals("https://myapp-*.myorg.deno.net/cb")) {
-        assertNull(rule(c.getKey(), PSL));
-      } else if (c.getKey().equals("https://myapp.example.com/cb")) {
-        assertNull(rule(c.getKey(), PSL));
-      } else {
-        assertEquals(c.getValue(), rule(c.getKey(), PSL), c.getKey());
-      }
+      assertEquals(c.getValue(), rule(c.getKey(), PSL), c.getKey());
     }
     assertEquals("wildcard-placement", PatternRule.WILDCARD_PLACEMENT.value());
     assertThrows(NullPointerException.class, () -> new PatternViolation(null, "x"));

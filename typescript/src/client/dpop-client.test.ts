@@ -51,12 +51,10 @@ const REDIRECT_URI = "http://app.example/callback";
 const user: TestUser = { id: "user-1", username: "ada" };
 const machine: TestClient = {
   id: "machine",
-  confidential: true,
   grants: ["client_credentials"],
 };
 const app: TestClient = {
   id: "app",
-  confidential: false,
   grants: ["authorization_code", "refresh_token"],
   redirectUris: [REDIRECT_URI],
 };

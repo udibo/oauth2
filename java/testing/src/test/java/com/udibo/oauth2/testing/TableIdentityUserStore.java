@@ -7,6 +7,7 @@ import com.udibo.oauth2.identity.IdentityUser;
 import com.udibo.oauth2.identity.IdentityUserStore;
 import com.udibo.oauth2.identity.PasswordCredential;
 import com.udibo.oauth2.identity.ReplaceCredentialBinding;
+import com.udibo.oauth2.testing.contract.IdentityUserStoreFixture.ResetStep;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -24,23 +25,13 @@ public final class TableIdentityUserStore
   /** A stored user. */
   public record User(String id, String identifier) implements IdentityUser {}
 
-  /** A step {@link #failNextReset} can break. */
-  public enum Step {
-    /** Writing the credential. */
-    CREDENTIAL,
-    /** Dropping the imported hash. */
-    LEGACY,
-    /** Revoking sessions. */
-    SESSIONS
-  }
-
   private final Map<String, User> users = new LinkedHashMap<>();
   private final Map<String, String> emails = new HashMap<>();
   private final Map<String, PasswordCredential> credentials = new HashMap<>();
   private final Map<String, Secret> legacy = new HashMap<>();
   private final Set<String> verified = new HashSet<>();
   private final Map<String, String> sessions = new HashMap<>();
-  private @Nullable Step failNext;
+  private @Nullable ResetStep failNext;
   private int nextId = 1;
   private int nextSession = 1;
 
@@ -91,7 +82,7 @@ public final class TableIdentityUserStore
 
   @Override
   public synchronized int resetCredential(String userId, PasswordCredential credential) {
-    Step fail = failNext;
+    ResetStep fail = failNext;
     failNext = null;
     if (fail != null) {
       throw new IllegalStateException("injected " + fail + " failure");
@@ -158,15 +149,6 @@ public final class TableIdentityUserStore
   }
 
   /**
-   * Removes an email.
-   *
-   * @param userId the user
-   */
-  public synchronized void removeEmail(String userId) {
-    emails.remove(userId);
-  }
-
-  /**
    * Reads the verification flag.
    *
    * @param userId the user
@@ -213,7 +195,7 @@ public final class TableIdentityUserStore
    *
    * @param step the step
    */
-  public synchronized void failNextReset(Step step) {
+  public synchronized void failNextReset(ResetStep step) {
     failNext = step;
   }
 }

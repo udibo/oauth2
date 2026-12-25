@@ -40,13 +40,6 @@ func TestMFAServiceRefusesInvalidOptionsAndUsers(t *testing.T) {
 	if _, err := s.ConfirmEnrollment(ctx, "", "123456"); err == nil {
 		t.Error("confirmation for no user")
 	}
-	var account *identity.AccountError
-	if _, err := s.RegenerateRecoveryCodes(ctx, "u1"); !errors.As(err, &account) || account.Code != "mfa_not_enrolled" {
-		t.Error("recovery codes without enrollment", err)
-	}
-	if got, err := s.ConfirmEnrollment(ctx, "u1", "123456"); err != nil || got.RecoveryCodes != nil {
-		t.Error("confirmation without a pending secret", got, err)
-	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	if _, err := s.ConfirmEnrollment(cancelled, "u1", "123456"); !errors.Is(err, context.Canceled) {

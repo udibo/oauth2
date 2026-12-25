@@ -14,6 +14,7 @@ import {
 } from "../testing/_test_fixtures.ts";
 import { AuthorizationServer } from "./authorization-server.ts";
 import { ResourceServer } from "./resource-server.ts";
+import { countingStream } from "../_test_counting-stream.ts";
 
 const DEFAULT_LIMIT = 16 * 1024;
 const CHUNK_BYTES = 1024;
@@ -39,27 +40,6 @@ function formEndingInToken(bytes: number, token = "body-token"): string {
   const suffix = `&access_token=${token}`;
   const prefix = "pad=";
   return prefix + "a".repeat(bytes - prefix.length - suffix.length) + suffix;
-}
-
-/** A chunked stream of `form` that counts the bytes its reader pulls. */
-function countingStream(form: string) {
-  const bytes = new TextEncoder().encode(form);
-  const state = { pulled: 0, cancelled: false };
-  const stream = new ReadableStream<Uint8Array>(
-    {
-      pull(controller) {
-        if (state.pulled >= bytes.byteLength) return controller.close();
-        const chunk = bytes.subarray(state.pulled, state.pulled + CHUNK_BYTES);
-        state.pulled += chunk.byteLength;
-        controller.enqueue(chunk);
-      },
-      cancel() {
-        state.cancelled = true;
-      },
-    },
-    { highWaterMark: 0 },
-  );
-  return { stream, state };
 }
 
 function streamedFormInit(
@@ -119,6 +99,7 @@ describe("ResourceServer form-body token read limit", () => {
   it("stops reading a chunked form body with no Content-Length at the cap", async () => {
     const { stream, state } = countingStream(
       formEndingInToken(LARGE_BODY_BYTES),
+      { chunkBytes: CHUNK_BYTES, highWaterMark: 0 },
     );
     const request = new Request(
       "http://localhost/api",
@@ -132,6 +113,7 @@ describe("ResourceServer form-body token read limit", () => {
   it("stops reading at the cap when Content-Length understates the body", async () => {
     const { stream, state } = countingStream(
       formEndingInToken(LARGE_BODY_BYTES),
+      { chunkBytes: CHUNK_BYTES, highWaterMark: 0 },
     );
     const request = new Request(
       "http://localhost/api",
@@ -145,6 +127,7 @@ describe("ResourceServer form-body token read limit", () => {
   it("reads nothing from a body whose Content-Length declares more than the cap", async () => {
     const { stream, state } = countingStream(
       formEndingInToken(LARGE_BODY_BYTES),
+      { chunkBytes: CHUNK_BYTES, highWaterMark: 0 },
     );
     const request = new Request(
       "http://localhost/api",
@@ -157,7 +140,10 @@ describe("ResourceServer form-body token read limit", () => {
 
   it("leaves an oversized body readable for the route, uncancelled", async () => {
     const form = formEndingInToken(DEFAULT_LIMIT * 4);
-    const { stream, state } = countingStream(form);
+    const { stream, state } = countingStream(form, {
+      chunkBytes: CHUNK_BYTES,
+      highWaterMark: 0,
+    });
     const request = new Request(
       "http://localhost/api",
       streamedFormInit(stream),
@@ -255,6 +241,7 @@ describe("HonoResourceServer protect() form-body token read limit", () => {
   it("refuses a token at the end of an oversized form body", async () => {
     const { stream, state } = countingStream(
       formEndingInToken(LARGE_BODY_BYTES),
+      { chunkBytes: CHUNK_BYTES, highWaterMark: 0 },
     );
 
     const response = await protectedApp().request(
@@ -276,6 +263,7 @@ describe("HonoResourceServer protect() form-body token read limit", () => {
   it("answers an anonymous oversized form body with 401 after reading no more than the cap", async () => {
     const { stream, state } = countingStream(
       "pad=" + "a".repeat(LARGE_BODY_BYTES - 4),
+      { chunkBytes: CHUNK_BYTES, highWaterMark: 0 },
     );
 
     const response = await protectedApp().request(

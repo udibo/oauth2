@@ -4,11 +4,12 @@ import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { Token } from "../../models/token.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
+import { KeyedLocks } from "./_test_keyed_locks.ts";
+import { memoryServices } from "./_test_memory_services.ts";
+import type { MemoryClientService, MemoryUserService } from "../services.ts";
 import {
   MemoryAuthorizationCodeService,
-  MemoryClientService,
   MemoryTokenStore,
-  MemoryUserService,
 } from "../services.ts";
 import type {
   CodeExchangeBarriers,
@@ -18,29 +19,11 @@ import type {
 type TestCode = AuthorizationCode<{ client: TestClient; user: TestUser }>;
 type TestToken = Token<{ client: TestClient; user: TestUser }>;
 
-class CodeLocks {
-  readonly #tails = new Map<string, Promise<void>>();
-
-  async hold<T>(code: string, critical: () => Promise<T>): Promise<T> {
-    const previous = this.#tails.get(code) ?? Promise.resolve();
-    const released = Promise.withResolvers<void>();
-    const tail = previous.then(() => released.promise);
-    this.#tails.set(code, tail);
-    await previous;
-    try {
-      return await critical();
-    } finally {
-      released.resolve();
-      if (this.#tails.get(code) === tail) this.#tails.delete(code);
-    }
-  }
-}
-
 class LockingAuthorizationCodeService extends MemoryAuthorizationCodeService<{
   client: TestClient;
   user: TestUser;
 }> {
-  readonly #locks: CodeLocks;
+  readonly #locks: KeyedLocks;
 
   constructor(
     services: {
@@ -50,7 +33,7 @@ class LockingAuthorizationCodeService extends MemoryAuthorizationCodeService<{
       }>;
       userService: MemoryUserService<TestUser>;
     },
-    locks: CodeLocks,
+    locks: KeyedLocks,
   ) {
     super(services);
     this.#locks = locks;
@@ -69,7 +52,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenStore<{
   client: TestClient;
   user: TestUser;
 }> {
-  readonly #locks: CodeLocks;
+  readonly #locks: KeyedLocks;
   readonly #codes: LockingAuthorizationCodeService;
   readonly #barriers: CodeExchangeBarriers;
   readonly #awaitsBarrier: boolean;
@@ -85,7 +68,7 @@ class LockingCodeExchangeTokenService extends MemoryTokenStore<{
       userService: MemoryUserService<TestUser>;
     },
     codes: LockingAuthorizationCodeService,
-    locks: CodeLocks,
+    locks: KeyedLocks,
     barriers: CodeExchangeBarriers,
     shape: {
       awaitsBarrier: boolean;
@@ -160,14 +143,8 @@ export function lockingCodeExchangeServices(
     claimsAtCommit?: boolean;
   } = {},
 ): CodeExchangeContractServices<{ client: TestClient; user: TestUser }> {
-  const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    userService,
-  });
-  const locks = new CodeLocks();
+  const { userService, clientService } = memoryServices();
+  const locks = new KeyedLocks();
   const authorizationCodeService = new LockingAuthorizationCodeService(
     { clientService, userService },
     locks,

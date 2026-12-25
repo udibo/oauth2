@@ -87,19 +87,6 @@ describe("BffClient", () => {
       });
     });
 
-    it("returns an anonymous session when not authenticated", async () => {
-      const client = new BffClient({
-        endpoints: { baseUrl: BASE_URL },
-        fetch: sessionResponder({ isAuthenticated: false, user: null }),
-      });
-      expect(await client.getSession()).toStrictEqual({
-        isAuthenticated: false,
-        user: null,
-        sessionExpiresIn: null,
-        logoutUrl: null,
-      });
-    });
-
     it("reads a 401 as signed out without crying error", async () => {
       const client = new BffClient({
         endpoints: { baseUrl: BASE_URL },

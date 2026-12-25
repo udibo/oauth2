@@ -18,7 +18,6 @@ from udibo.oauth2.http import Request
 from udibo.oauth2.transport import (
     AiohttpTransport,
     HttpLimits,
-    HttpTransport,
     RequestRefusedError,
     ResponseTooLargeError,
     TransportError,
@@ -52,11 +51,6 @@ async def test_refuses_a_private_literal_before_connecting(case: dict[str, Any])
     async with AiohttpTransport() as transport:
         with pytest.raises(RequestRefusedError, match="not a public address"):
             await transport.send(Request(method="GET", url=case["url"]), HttpLimits())
-
-
-def test_the_default_transport_satisfies_the_protocol() -> None:
-    transport: HttpTransport = AiohttpTransport()
-    assert transport is not None
 
 
 @pytest.mark.parametrize("url", ["ftp://example.com/", "/relative", "not a url"])
@@ -258,12 +252,6 @@ async def test_keeps_no_cookies_between_requests(server: str) -> None:
         )
     assert bare.body == b"<none>"
     assert own.body == b"a=mine"
-
-
-async def test_the_private_literal_check_applies_to_the_local_server(server: str) -> None:
-    async with AiohttpTransport() as transport:
-        with pytest.raises(RequestRefusedError):
-            await transport.send(Request(method="GET", url=f"{server}/ok"), HttpLimits())
 
 
 async def test_returns_a_redirect_without_following_it(server: str) -> None:

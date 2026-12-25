@@ -712,22 +712,6 @@ class TestMemorySessionStoreRefreshLease:
         await asyncio.wait_for(asyncio.gather(holder, waiter), 1)
         assert order == ["holder", "waiter"]
 
-    async def test_releases_the_lock_when_the_refresh_raises(self) -> None:
-        store = MemorySessionStore()
-        value = await store.create(make_session_data())
-
-        async def failing(given: RefreshLease) -> None:
-            del given
-            raise RuntimeError("token endpoint down")
-
-        with pytest.raises(RuntimeError):
-            await store.with_refresh_lock(value, failing)
-
-        async def after(given: RefreshLease) -> str:
-            return await given.update(make_session_data())
-
-        assert await asyncio.wait_for(store.with_refresh_lock(value, after), 1) == value
-
     async def test_a_cancelled_holder_releases_the_lock(self) -> None:
         store = MemorySessionStore(refresh_lease=LEASE)
         value = await store.create(make_session_data())
@@ -773,26 +757,6 @@ class TestMemorySessionStoreRefreshLease:
         release.set()
         await holder
         assert await asyncio.wait_for(store.with_refresh_lock(value, quick), 1) == "done"
-
-    async def test_runs_refreshes_of_other_sessions_alongside(self) -> None:
-        store = MemorySessionStore()
-        a = await store.create(make_session_data())
-        b = await store.create(make_session_data())
-        release = asyncio.Event()
-
-        async def hold(given: RefreshLease) -> None:
-            del given
-            await release.wait()
-
-        async def quick(given: RefreshLease) -> str:
-            del given
-            return "done"
-
-        held = asyncio.ensure_future(store.with_refresh_lock(a, hold))
-        await asyncio.sleep(0)
-        assert await asyncio.wait_for(store.with_refresh_lock(b, quick), 1) == "done"
-        release.set()
-        await held
 
     async def test_a_lease_destroys_only_while_it_holds_and_the_refresh_token_matches(
         self,

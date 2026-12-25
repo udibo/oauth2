@@ -46,11 +46,6 @@ func Example_combinedReaders() {
 	const reports = "https://reports.example"
 	const billing = "https://billing.example"
 	ctx := context.Background()
-	must := func(err error) {
-		if err != nil {
-			panic(err)
-		}
-	}
 	key, err := oauth2.GenerateSigningKey("ES256")
 	must(err)
 	keys, err := oauth2.NewSigningKeys(key)

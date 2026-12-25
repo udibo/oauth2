@@ -149,13 +149,6 @@ class ExternalAuthAppTest {
   }
 
   @Test
-  void theHomePageExplainsPairingWithTheLocalIdentityProvider() throws Exception {
-    Res res = send("GET", "/", null, false);
-    assertTrue(res.body().contains("app-with-own-auth"));
-    assertTrue(res.body().contains("port 8001"));
-  }
-
-  @Test
   void theSessionIsSignedOutWithoutACookie() throws Exception {
     Res res = get("/auth/session", null);
     assertEquals(200, res.status());

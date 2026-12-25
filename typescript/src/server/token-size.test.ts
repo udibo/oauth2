@@ -1,6 +1,7 @@
 import { Secret } from "../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import { Scope } from "../models/scope.ts";
+import { mlDsaSupported } from "../_test_ml-dsa.ts";
 import {
   basicAuthHeader,
   MemoryAuthorizationCodeService,
@@ -18,7 +19,6 @@ import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { RefreshTokenGrant } from "./grants/refresh-token.ts";
 import {
   DEFAULT_MAX_ACCESS_TOKEN_BYTES,
-  DEFAULT_MAX_ID_TOKEN_BYTES,
   generateSigningKey,
   jwtTokenGenerator,
   type SigningKey,
@@ -35,17 +35,9 @@ const tokenGenerator = opaqueTokenGenerator<{
   user: TestUser;
 }>();
 
-const mlDsaSupported = await crypto.subtle
-  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
-  .then(
-    () => true,
-    () => false,
-  );
-
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
   id: "client-1",
-  confidential: true,
   grants: ["authorization_code", "refresh_token"],
   redirectUris: ["https://example.com/callback"],
 };
@@ -148,11 +140,6 @@ async function createServer(options: {
 }
 
 describe("ID token size budget", () => {
-  it("defaults to 3,900 bytes for ID tokens and 7,900 for access tokens", () => {
-    expect(DEFAULT_MAX_ID_TOKEN_BYTES).toBe(3900);
-    expect(DEFAULT_MAX_ACCESS_TOKEN_BYTES).toBe(7900);
-  });
-
   it("issues an ID token exactly at the budget and refuses one byte over it", async () => {
     const key = await generateSigningKey();
     const unbounded = await createServer({

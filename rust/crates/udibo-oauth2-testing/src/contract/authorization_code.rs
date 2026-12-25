@@ -4,11 +4,10 @@
 
 use std::time::SystemTime;
 
-use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::models::{ActorClaim, AuthorizationCode, Client as _};
 use udibo_oauth2::secret::SECRET_PLACEHOLDER;
 
-use super::{AuthorizationCodeFixture, race};
+use super::{AuthorizationCodeFixture, Setup, race, seed};
 
 const GRANT: &str = "authorization_code";
 
@@ -44,22 +43,13 @@ macro_rules! run_authorization_code_service_contract_tests {
 
 type Types<F> = <F as super::ServicesFixture>::Types;
 
-struct Setup<T: OAuth2Types> {
-    client: T::Client,
-    user: T::User,
-}
-
-async fn setup<F: AuthorizationCodeFixture>(fixture: &F) -> Setup<Types<F>> {
-    let user = fixture.make_user(1);
-    let client = fixture.make_client(1, GRANT);
-    fixture.add_user(&user, "pw").await;
-    fixture.add_client(&client, None, None).await;
-    Setup { client, user }
+async fn setup<F: AuthorizationCodeFixture>(fixture: &F) -> Setup<F> {
+    seed(fixture, GRANT).await
 }
 
 async fn new_code<F: AuthorizationCodeFixture>(
     fixture: &F,
-    setup: &Setup<Types<F>>,
+    setup: &Setup<F>,
 ) -> AuthorizationCode<Types<F>> {
     let codes = fixture.authorization_code_service();
     let code = codes
@@ -75,7 +65,7 @@ async fn new_code<F: AuthorizationCodeFixture>(
 
 async fn saved_code<F: AuthorizationCodeFixture>(
     fixture: &F,
-    setup: &Setup<Types<F>>,
+    setup: &Setup<F>,
 ) -> AuthorizationCode<Types<F>> {
     let code = new_code(fixture, setup).await;
     fixture

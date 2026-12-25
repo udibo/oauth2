@@ -32,12 +32,9 @@ from ._identity_service import (
     last_event,
     limiter,
     service_without_floor,
+    sign_up_alice,
     tokens_for,
 )
-
-
-async def _sign_up_alice(service: IdentityService[TestUser]) -> TestUser:
-    return await service.sign_up(password="hunter2hunter2", profile={"email": "a@b.co"})
 
 
 class RecordingLimiter:
@@ -71,7 +68,7 @@ class _SecondRefused(RecordingLimiter):
 async def test_drives_an_application_rate_limiter_from_sign_in() -> None:
     rate_limiter = _SecondRefused(retry_after=timedelta(seconds=90))
     service = service_without_floor(users=MemoryUserStore(), rate_limiter=rate_limiter)
-    await _sign_up_alice(service)
+    await sign_up_alice(service)
     assert await service.sign_in(identifier="a@b.co", password="hunter2hunter2") is not None
     assert rate_limiter.checked == ["signin:a@b.co"]
     assert rate_limiter.cleared == ["signin:a@b.co"]
@@ -121,7 +118,7 @@ async def test_drives_an_application_lockout_from_sign_in() -> None:
     service = service_without_floor(
         users=MemoryUserStore(), lockout=lockout, on_event=events.append
     )
-    await _sign_up_alice(service)
+    await sign_up_alice(service)
     for _ in range(2):
         assert await service.sign_in(identifier="a@b.co", password="wrong") is None
     assert lockout.failures == 2
@@ -174,7 +171,7 @@ async def test_routes_each_flow_to_its_own_limiter() -> None:
         )
     }
     limited = _limited(rate_limiter=shared, rate_limiters=IdentityRateLimiters(**flows))
-    user = await _sign_up_alice(limited.service)
+    user = await sign_up_alice(limited.service)
     await _run_every_flow(limited.service, user.id)
     assert shared.checked == []
     assert {name: flow.checked for name, flow in flows.items()} == {
@@ -190,7 +187,7 @@ async def test_routes_each_flow_to_its_own_limiter() -> None:
 async def test_falls_back_to_the_shared_limiter_for_every_unset_flow() -> None:
     shared = RecordingLimiter()
     limited = _limited(rate_limiter=shared)
-    user = await _sign_up_alice(limited.service)
+    user = await sign_up_alice(limited.service)
     await _run_every_flow(limited.service, user.id)
     assert shared.checked == [
         "signin:a@b.co",
@@ -205,7 +202,7 @@ async def test_falls_back_to_the_shared_limiter_for_every_unset_flow() -> None:
 async def test_case_folds_every_email_key() -> None:
     shared = RecordingLimiter()
     limited = _limited(rate_limiter=shared)
-    user = await _sign_up_alice(limited.service)
+    user = await sign_up_alice(limited.service)
     await limited.service.request_password_reset("A@B.co")
     await limited.service.request_sign_in_link("A@B.co")
     await limited.service.request_sign_in_code("A@B.co")
@@ -221,7 +218,7 @@ async def test_case_folds_every_email_key() -> None:
 async def test_keys_the_sign_in_window_on_the_trimmed_lower_cased_identifier() -> None:
     shared = RecordingLimiter()
     limited = _limited(rate_limiter=shared)
-    await _sign_up_alice(limited.service)
+    await sign_up_alice(limited.service)
     await limited.service.sign_in(identifier="A@b.co", password="x")
     await limited.service.sign_in(identifier=" a@b.co ", password="x")
     assert shared.checked == ["signin:a@b.co", "signin:a@b.co"]
@@ -233,7 +230,7 @@ async def test_falls_back_per_flow_overriding_only_the_keys_set() -> None:
     limited = _limited(
         rate_limiter=shared, rate_limiters=IdentityRateLimiters(password_reset=password_reset)
     )
-    user = await _sign_up_alice(limited.service)
+    user = await sign_up_alice(limited.service)
     await _run_every_flow(limited.service, user.id)
     assert password_reset.checked == ["pwreset:a@b.co"]
     assert shared.checked == [
@@ -249,7 +246,7 @@ async def test_throttles_a_mail_flow_while_sign_in_stays_allowed() -> None:
     limited = _limited(
         rate_limiter=limiter(10), rate_limiters=IdentityRateLimiters(password_reset=limiter(1))
     )
-    await _sign_up_alice(limited.service)
+    await sign_up_alice(limited.service)
     await limited.service.request_password_reset("a@b.co")
     with pytest.raises(IdentityError) as caught:
         await limited.service.request_password_reset("a@b.co")
@@ -261,7 +258,7 @@ async def test_throttles_a_mail_flow_while_sign_in_stays_allowed() -> None:
 async def test_runs_a_code_request_through_the_code_limiter_once_known_or_not() -> None:
     sign_in_code = RecordingLimiter()
     limited = _limited(rate_limiters=IdentityRateLimiters(sign_in_code=sign_in_code))
-    await _sign_up_alice(limited.service)
+    await sign_up_alice(limited.service)
     await limited.service.request_sign_in_code("a@b.co")
     await limited.service.request_sign_in_code("nobody@b.co")
     assert sign_in_code.checked == ["otp:signin:a@b.co", "otp:signin:nobody@b.co"]
@@ -278,7 +275,7 @@ def test_offers_no_limiter_or_protection_mode_on_the_otp_option() -> None:
 async def test_applies_a_per_flow_limiter_with_no_shared_limiter() -> None:
     password_reset = RecordingLimiter()
     limited = _limited(rate_limiters=IdentityRateLimiters(password_reset=password_reset))
-    user = await _sign_up_alice(limited.service)
+    user = await sign_up_alice(limited.service)
     await _run_every_flow(limited.service, user.id)
     assert password_reset.checked == ["pwreset:a@b.co"]
 
@@ -287,7 +284,7 @@ async def test_resets_the_sign_in_window_on_the_sign_in_limiter() -> None:
     shared = RecordingLimiter()
     sign_in = RecordingLimiter()
     limited = _limited(rate_limiter=shared, rate_limiters=IdentityRateLimiters(sign_in=sign_in))
-    await _sign_up_alice(limited.service)
+    await sign_up_alice(limited.service)
     assert await limited.service.sign_in(identifier="a@b.co", password="hunter2hunter2")
     await limited.service.reset_sign_in_throttle("a@b.co")
     assert sign_in.cleared == ["signin:a@b.co", "signin:a@b.co"]
@@ -300,7 +297,7 @@ async def test_resets_the_code_window_on_the_code_limiter() -> None:
     limited = _limited(
         rate_limiter=shared, rate_limiters=IdentityRateLimiters(sign_in_code=sign_in_code)
     )
-    user = await _sign_up_alice(limited.service)
+    user = await sign_up_alice(limited.service)
     await limited.service.request_sign_in_code("a@b.co")
     code = limited.codes[0].code.expose()
     assert await limited.service.verify_sign_in_code(email="a@b.co", code=code) == (
@@ -316,7 +313,7 @@ async def test_blocks_a_flow_its_own_limiter_denies_when_the_shared_one_allows()
     limited = _limited(
         rate_limiter=shared, rate_limiters=IdentityRateLimiters(sign_in_link=sign_in_link)
     )
-    await _sign_up_alice(limited.service)
+    await sign_up_alice(limited.service)
     with pytest.raises(IdentityError) as caught:
         await limited.service.request_sign_in_link("a@b.co")
     assert caught.value.code is IdentityErrorCode.RATE_LIMITED
@@ -332,7 +329,7 @@ class _FalsyLimiter(RecordingLimiter):
 async def test_uses_a_configured_limiter_even_when_it_is_falsy() -> None:
     password_reset = _FalsyLimiter(allowed=False)
     limited = _limited(rate_limiters=IdentityRateLimiters(password_reset=password_reset))
-    await _sign_up_alice(limited.service)
+    await sign_up_alice(limited.service)
     with pytest.raises(IdentityError):
         await limited.service.request_password_reset("a@b.co")
     assert password_reset.checked == ["pwreset:a@b.co"]

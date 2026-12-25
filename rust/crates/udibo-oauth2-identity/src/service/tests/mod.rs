@@ -1,12 +1,12 @@
 //! Ported from `typescript/src/identity/service.test.ts` and
 //! `partial-failures.test.ts`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 use futures_executor::block_on;
@@ -15,9 +15,10 @@ use udibo_oauth2::models::User;
 
 use super::*;
 use crate::delivery::{CodeDeliveryHook, CodeDeliveryMessage, DeliveryHook, DeliveryMessage};
+use crate::lockout::{DefaultAccountLockout, MemoryLockoutStore};
 use crate::rate_limit::{DefaultRateLimiter, MemoryRateLimitStore};
 use crate::test_support::ManualClock;
-use crate::token_flow::{MemoryTokenFlowStore, TokenFlowStore};
+use crate::token_flow::{MemoryTokenFlowStore, TokenFlowRecord, TokenFlowStore, TokenPurpose};
 
 mod basics;
 mod cancel_safety;
@@ -104,7 +105,6 @@ pub(super) struct State {
 /// through to the in-memory behavior, after whatever it awaited.
 #[derive(Default, Clone)]
 pub(super) struct Hooks {
-    pub(super) create: Option<Hook<(), TestUser>>,
     pub(super) find_by_identifier: Option<Hook<String, Option<TestUser>>>,
     pub(super) find_by_email: Option<Hook<String, Option<TestUser>>>,
     pub(super) email_of: Option<Hook<TestUser, Option<String>>>,
@@ -113,7 +113,6 @@ pub(super) struct Hooks {
     pub(super) replace_credential: Option<Hook<ReplaceArgs, bool>>,
     pub(super) mark_email_verified: Option<Hook<(String, Option<String>), ()>>,
     pub(super) get_legacy_credential: Option<Hook<String, Option<String>>>,
-    pub(super) clear_legacy_credential: Option<Hook<String, ()>>,
 }
 
 /// The in-memory application store of the TypeScript tests' `makeStore`.
@@ -240,12 +239,6 @@ impl IdentityUserStore for Store {
         profile: Profile,
         credential: PasswordCredential,
     ) -> Result<TestUser, IdentityError> {
-        let hook = self.hooks().create.clone();
-        if let Some(hook) = hook
-            && let Some(result) = hook(()).await
-        {
-            return result;
-        }
         let mut state = self.state();
         state.seq += 1;
         let user = TestUser {
@@ -401,12 +394,6 @@ impl IdentityUserStore for Store {
     }
 
     async fn clear_legacy_credential(&self, user_id: &str) -> Result<(), IdentityError> {
-        let hook = self.hooks().clear_legacy_credential.clone();
-        if let Some(hook) = hook
-            && let Some(result) = hook(user_id.to_owned()).await
-        {
-            return result;
-        }
         self.state().legacy.remove(user_id);
         Ok(())
     }
@@ -589,6 +576,91 @@ pub(super) fn run<T>(future: impl Future<Output = T>) -> T {
     block_on(future)
 }
 
+#[derive(Clone, Default)]
+pub(super) struct Faults(Arc<Mutex<HashSet<&'static str>>>);
+
+impl Faults {
+    pub(super) fn add(&self, fault: &'static str) {
+        self.0.lock().unwrap().insert(fault);
+    }
+
+    pub(super) fn remove(&self, fault: &'static str) {
+        self.0.lock().unwrap().remove(fault);
+    }
+
+    pub(super) fn check(&self, fault: &'static str) -> Result<(), IdentityError> {
+        if self.0.lock().unwrap().contains(fault) {
+            return Err(failure(&format!("{fault} failed")));
+        }
+        Ok(())
+    }
+}
+
+pub(super) struct FaultyTokens {
+    pub(super) inner: MemoryTokenFlowStore,
+    pub(super) faults: Faults,
+}
+
+#[async_trait]
+impl TokenFlowStore for FaultyTokens {
+    async fn save(&self, record: TokenFlowRecord) -> Result<(), IdentityError> {
+        self.inner.save(record).await
+    }
+
+    async fn get(&self, token_hash: &str) -> Result<Option<TokenFlowRecord>, IdentityError> {
+        self.inner.get(token_hash).await
+    }
+
+    async fn mark_consumed(&self, token_hash: &str, at: SystemTime) -> Result<bool, IdentityError> {
+        let record = self.inner.get(token_hash).await?;
+        if let Some(record) = record {
+            if record.purpose == TokenPurpose::EMAIL_VERIFICATION {
+                self.faults.check("consumeVerification")?;
+            } else if record.purpose == TokenPurpose::PASSWORD_RESET {
+                self.faults.check("consumeReset")?;
+            }
+        }
+        self.inner.mark_consumed(token_hash, at).await
+    }
+
+    async fn delete_by_subject(&self, purpose: &str, subject: &str) -> Result<(), IdentityError> {
+        if purpose == TokenPurpose::SIGN_IN {
+            self.faults.check("voidSignInLinks")?;
+        }
+        self.inner.delete_by_subject(purpose, subject).await
+    }
+
+    async fn replace_pending(&self, record: TokenFlowRecord) -> Result<(), IdentityError> {
+        self.inner.replace_pending(record).await
+    }
+}
+
+/// Makes the store's email lookup fold with `fold` before matching.
+pub(super) fn fold_lookups(store: &Arc<Store>, fold: fn(&str) -> String) {
+    let weak = Arc::downgrade(store);
+    store.hooks().find_by_email = hook(move |address: String| {
+        let weak = weak.clone();
+        async move {
+            let store = weak.upgrade()?;
+            let state = store.state();
+            let found = state
+                .email_to_id
+                .get(&fold(&address))
+                .and_then(|id| state.by_id.get(id))
+                .cloned();
+            Some(Ok(found))
+        }
+    });
+}
+
+pub(super) fn account_lockout(max_attempts: u32) -> Arc<DefaultAccountLockout> {
+    Arc::new(
+        DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
+            .with_max_attempts(NonZeroU32::new(max_attempts).unwrap())
+            .with_lock_duration(Duration::from_secs(60)),
+    )
+}
+
 /// `makeService`: reset and verification hooks, sessions recording each
 /// revocation, a base URL.
 pub(super) struct Made {
@@ -614,6 +686,10 @@ impl RevocableSessionService for RecordingSessions {
 }
 
 pub(super) fn make_service() -> Made {
+    make_service_with(tokens())
+}
+
+pub(super) fn make_service_with(tokens: TokenFlowService) -> Made {
     let store = Store::new();
     let resets = Outbox::default();
     let verifications = Outbox::default();
@@ -622,7 +698,7 @@ pub(super) fn make_service() -> Made {
     delivery.send_password_reset = Some(resets.hook());
     delivery.send_email_verification = Some(verifications.hook());
     let service = builder(&store)
-        .tokens(tokens())
+        .tokens(tokens)
         .sessions(Arc::new(RecordingSessions(revoked.clone())))
         .delivery(delivery)
         .base_url("https://app.example")

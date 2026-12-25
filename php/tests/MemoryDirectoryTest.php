@@ -13,8 +13,12 @@ require_once __DIR__ . '/LockoutWorkers.php';
 
 require_once __DIR__ . '/IdentityFixture.php';
 
+require_once __DIR__ . '/Support.php';
+
 final class MemoryDirectoryTest extends TestCase
 {
+    use FiberRace;
+    use Refusals;
     use DirectoryFixtures;
     use MemoryContractConditions;
     use TokenFixtures;
@@ -116,23 +120,6 @@ final class MemoryDirectoryTest extends TestCase
         });
     }
 
-    private function runFibers(int $count, Closure $work): array
-    {
-        $tasks = [];
-        for ($i = 0; $i < $count; ++$i) {
-            $task = new Fiber(static function () use ($work, $i) {
-                Fiber::suspend();
-                return $work($i);
-            });
-            $task->start();
-            $tasks[] = $task;
-        }
-        return array_map(static function (Fiber $task) {
-            $task->resume();
-            return $task->getReturn();
-        }, $tasks);
-    }
-
     private MemoryUserService $users;
     private MemoryClientService $clients;
 
@@ -177,12 +164,7 @@ final class MemoryDirectoryTest extends TestCase
             fn() => $this->clients()->add(new ClientRegistration('other'), new Secret('')),
             static fn() => new User('', 'name'),
         ] as $invalid) {
-            try {
-                $invalid();
-                self::fail('Invalid registration accepted');
-            } catch (InvalidArgumentException $e) {
-                self::assertNotSame('', $e->getMessage());
-            }
+            self::assertNotSame('', $this->refusal($invalid, InvalidArgumentException::class)->getMessage());
         }
         $this->users->add(new User('other', 'other'), new Secret('test'));
         self::assertNotNull($this->users->get('other'));

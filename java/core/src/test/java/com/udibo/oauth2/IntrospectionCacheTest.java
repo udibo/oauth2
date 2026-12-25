@@ -5,11 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpResponse;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -27,26 +24,9 @@ class IntrospectionCacheTest {
 
   private final AtomicInteger calls = new AtomicInteger();
   private final AtomicLong nanos = new AtomicLong();
-  private Instant wall = Instant.ofEpochSecond(NOW);
   private String answer = active("\"exp\":" + (NOW + 3600));
 
-  private final Clock clock =
-      new Clock() {
-        @Override
-        public ZoneId getZone() {
-          return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-          return this;
-        }
-
-        @Override
-        public Instant instant() {
-          return wall;
-        }
-      };
+  private final MovingClock clock = new MovingClock(Instant.ofEpochSecond(NOW));
 
   private static String active(String members) {
     return "{\"active\":true,\"token_type\":\"Bearer\",\"client_id\":\"app\"," + members + "}";
@@ -92,10 +72,10 @@ class IntrospectionCacheTest {
         builder().cacheTtl(Duration.ofMinutes(1)).build();
     expect(reader, "a", true, 1);
     answer = INACTIVE;
-    wall = wall.plusMillis(59_999);
+    clock.advance(Duration.ofMillis(59_999));
     expect(reader, "a", true, 1);
     expect(reader, "b", false, 2);
-    wall = wall.plusMillis(1);
+    clock.advance(Duration.ofMillis(1));
     expect(reader, "a", false, 3);
     expect(reader, "a", false, 4);
   }
@@ -105,7 +85,7 @@ class IntrospectionCacheTest {
     IntrospectionTokenReader<App, Member> reader =
         builder().cacheTtl(Duration.ofMinutes(1)).build();
     expect(reader, "a", true, 1);
-    wall = wall.minusSeconds(500);
+    clock.advance(Duration.ofSeconds(-500));
     nanos.addAndGet(Duration.ofMinutes(1).toNanos() - 1);
     expect(reader, "a", true, 1);
     nanos.incrementAndGet();
@@ -118,9 +98,9 @@ class IntrospectionCacheTest {
         builder().cacheTtl(Duration.ofMinutes(1)).build();
     answer = active("\"exp\":" + (NOW + 10));
     expect(reader, "a", true, 1);
-    wall = wall.plusSeconds(9);
+    clock.advance(Duration.ofSeconds(9));
     expect(reader, "a", true, 1);
-    wall = wall.plusSeconds(1);
+    clock.advance(Duration.ofSeconds(1));
     expect(reader, "a", false, 2);
     expect(reader, "a", false, 3);
     answer = active("\"exp\":\"soon\"");

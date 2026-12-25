@@ -9,8 +9,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.snakeyaml.engine.v2.api.Load;
 import org.snakeyaml.engine.v2.api.LoadSettings;
 import tools.jackson.core.JsonParser;
@@ -20,11 +18,10 @@ import tools.jackson.core.json.JsonFactory;
 
 /**
  * Reads the shared files every implementation passes: {@code conformance/vectors/*.json} and {@code
- * spec/*.yaml}. Records which vector files were loaded, for the vector-load gate.
+ * spec/*.yaml}.
  */
 public final class Fixtures {
   private static final JsonFactory JSON = JsonFactory.builder().build();
-  static final Set<String> LOADED_VECTORS = ConcurrentHashMap.newKeySet();
 
   private Fixtures() {}
 
@@ -34,8 +31,20 @@ public final class Fixtures {
 
   @SuppressWarnings("unchecked")
   public static Map<String, Object> vector(String file) {
-    LOADED_VECTORS.add(file);
     return (Map<String, Object>) json(read(repository().resolve("conformance/vectors/" + file)));
+  }
+
+  @SuppressWarnings("unchecked")
+  public static Map<String, Object> privateKey(String name) {
+    return (Map<String, Object>) ((Map<String, Object>) vector("jws.json").get("keys")).get(name);
+  }
+
+  public static Map<String, Object> publicKey(String name) {
+    Map<String, Object> jwk = new LinkedHashMap<>(privateKey(name));
+    for (String member : List.of("d", "p", "q", "dp", "dq", "qi")) {
+      jwk.remove(member);
+    }
+    return jwk;
   }
 
   @SuppressWarnings("unchecked")

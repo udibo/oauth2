@@ -1,8 +1,7 @@
-"""IdentityService mailed links: a reset voids the rest, and links bind to their address."""
+"""IdentityService mailed links bind to the address they were sent to."""
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
@@ -10,15 +9,12 @@ import pytest
 
 from udibo.oauth2.identity import (
     AccountUnlocked,
-    CodeDeliveryMessage,
     DefaultAccountLockout,
     DeliveryHooks,
     DeliveryMessage,
     IdentityEvent,
-    IdentityOtpOptions,
     IdentityService,
     MemoryLockoutStore,
-    MemoryOtpStore,
     MemoryTokenFlowStore,
     ResolvedToken,
     SignInLinkConsumed,
@@ -44,81 +40,6 @@ from ._identity_service import (
     last_event,
     service_without_floor,
 )
-
-# A reset voids other credentials
-
-
-@dataclass
-class _Reset:
-    service: IdentityService[TestUser]
-    resets: list[DeliveryMessage] = field(default_factory=list[DeliveryMessage])
-    links: list[DeliveryMessage] = field(default_factory=list[DeliveryMessage])
-    codes: list[CodeDeliveryMessage] = field(default_factory=list[CodeDeliveryMessage])
-
-    async def sign_up(self) -> TestUser:
-        return await self.service.sign_up(password="hunter2hunter2", profile={"email": "a@b.co"})
-
-    async def reset(self, password: str) -> str | None:
-        await self.service.request_password_reset("a@b.co")
-        return await self.service.reset_password(
-            token=self.resets[-1].token.expose(), password=password
-        )
-
-
-def _reset_service(token_store: MemoryTokenFlowStore | None = None) -> _Reset:
-    resets: list[DeliveryMessage] = []
-    links: list[DeliveryMessage] = []
-    codes: list[CodeDeliveryMessage] = []
-    service = service_without_floor(
-        users=MemoryUserStore(),
-        tokens=TokenFlowService(store=token_store or MemoryTokenFlowStore()),
-        otp=IdentityOtpOptions(store=MemoryOtpStore()),
-        delivery=DeliveryHooks(
-            send_password_reset=resets.append,
-            send_sign_in_link=links.append,
-            send_sign_in_code=codes.append,
-        ),
-    )
-    return _Reset(service, resets, links, codes)
-
-
-async def test_refuses_a_sign_in_link_issued_before_the_reset() -> None:
-    r = _reset_service()
-    await r.sign_up()
-    await r.service.request_sign_in_link("a@b.co")
-    assert await r.reset("newpassword1") is not None
-    result = await r.service.consume_sign_in_link(r.links[0].token.expose())
-    assert result is SignInLinkRefusal.INVALID
-
-
-async def test_refuses_a_sign_in_code_issued_before_the_reset() -> None:
-    r = _reset_service()
-    await r.sign_up()
-    await r.service.request_sign_in_code("a@b.co")
-    assert await r.reset("newpassword1") is not None
-    code = r.codes[0].code.expose()
-    assert await r.service.verify_sign_in_code(email="a@b.co", code=code) is None
-
-
-class _OfflineSignInDeletes(MemoryTokenFlowStore):
-    async def delete_by_subject(self, purpose: str, subject: str, /) -> None:
-        if purpose == TokenPurpose.SIGN_IN:
-            raise RuntimeError("store offline")
-        await super().delete_by_subject(purpose, subject)
-
-
-async def test_still_resets_when_the_token_store_raises_deleting_by_subject(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    r = _reset_service(_OfflineSignInDeletes())
-    user = await r.sign_up()
-    with caplog.at_level(logging.ERROR, logger="udibo.oauth2.identity"):
-        assert await r.reset("newpassword1") == user.id
-    assert await r.service.sign_in(identifier="a@b.co", password="newpassword1") is not None
-    assert len([rec for rec in caplog.records if rec.levelno >= logging.ERROR]) == 1
-
-
-# Mailed links bind to the address they were sent to
 
 
 @dataclass

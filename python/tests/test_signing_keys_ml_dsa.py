@@ -25,7 +25,6 @@ from udibo.oauth2.server import (
     JwkError,
     RotatingSigningKeyProvider,
     SigningAlgorithm,
-    StaticSigningKeyProvider,
     export_signing_key_jwk,
     generate_signing_key,
     import_signing_key_jwk,
@@ -33,19 +32,14 @@ from udibo.oauth2.server import (
     verify_jwt,
 )
 
+from ._external import segment
+from ._shared import header_of
+
 ML_DSA: tuple[SigningAlgorithm, ...] = ("ML-DSA-44", "ML-DSA-65", "ML-DSA-87")
 SIGNATURE_BYTES = {"ML-DSA-44": 2420, "ML-DSA-65": 3309, "ML-DSA-87": 4627}
 VECTOR: dict[str, Any] = json.loads(
     (Path(__file__).parent / "data" / "ml-dsa-44.jose.json").read_text("utf-8")
 )
-
-
-def header_of(jwt: str) -> dict[str, Any]:
-    return cast("dict[str, Any]", json.loads(decode_base64url(jwt.split(".", maxsplit=1)[0])))
-
-
-def segment(value: object) -> str:
-    return encode_base64url(json.dumps(value, separators=(",", ":")).encode())
 
 
 def thumbprint(canonical: str) -> str:
@@ -142,17 +136,6 @@ class TestMlDsaInteroperability:
         header, payload, signature = str(VECTOR["jws"]).split(".")
         public = mldsa.MLDSA44PublicKey.from_public_bytes(decode_base64url(key.public_jwk["pub"]))
         public.verify(decode_base64url(signature), f"{header}.{payload}".encode())
-
-
-def test_current_keys_sharing_a_kid_are_refused() -> None:
-    es256 = generate_signing_key()
-    rs256 = generate_signing_key("RS256")
-    clash = type(rs256)(kid=es256.kid, alg=rs256.alg, private_key=rs256.private_key)
-    message = f"two current signing keys share the kid {es256.kid}: give each key its own kid"
-    with pytest.raises(ValueError, match=message):
-        RotatingSigningKeyProvider(current=[es256, clash])
-    with pytest.raises(ValueError, match=message):
-        StaticSigningKeyProvider([es256, clash])
 
 
 class TestImportingAKeyWhosePublicHalfDoesNotMatch:

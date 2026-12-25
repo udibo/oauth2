@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
@@ -21,15 +22,19 @@ type scenarioRun func(t *testing.T, project, pattern, target, clientTarget strin
 func TestSharedScenarios(t *testing.T) {
 	passed := map[string]bool{}
 	runCount := 0
+	var mu sync.Mutex
 	run := func(t *testing.T, project, pattern, target, clientTarget string) {
 		t.Helper()
 		report := filepath.Join(t.TempDir(), "results.json")
+		mu.Lock()
 		runCount++
+		number := runCount
+		mu.Unlock()
 		if dir := os.Getenv("GO_CONFORMANCE_REPORT_DIR"); dir != "" {
 			if err := os.MkdirAll(dir, 0755); err != nil {
 				t.Fatal(err)
 			}
-			path, err := filepath.Abs(filepath.Join(dir, fmt.Sprintf("%02d-%s.json", runCount, project)))
+			path, err := filepath.Abs(filepath.Join(dir, fmt.Sprintf("%02d-%s.json", number, project)))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -54,6 +59,8 @@ func TestSharedScenarios(t *testing.T) {
 		if err := json.Unmarshal(data, &results); err != nil {
 			t.Fatal(err)
 		}
+		mu.Lock()
+		defer mu.Unlock()
 		count := 0
 		for _, suite := range results.TestResults {
 			for _, result := range suite.AssertionResults {
@@ -73,12 +80,21 @@ func TestSharedScenarios(t *testing.T) {
 			t.Fatalf("%s runner matched %d passing scenarios: %v", project, count, runErr)
 		}
 	}
-	sharedClient(t, run)
-	sharedBearerScenarios(t, run)
-	sharedDPoPResource(t, run)
-	sharedGoAuthorizationServer(t, run)
-	sharedBFF(t, run)
-	sharedIdentity(t, run)
+	t.Run("suites", func(t *testing.T) {
+		for name, shared := range map[string]func(*testing.T, scenarioRun){
+			"client":   sharedClient,
+			"bearer":   sharedBearerScenarios,
+			"dpop":     sharedDPoPResource,
+			"server":   sharedGoAuthorizationServer,
+			"bff":      sharedBFF,
+			"identity": sharedIdentity,
+		} {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				shared(t, run)
+			})
+		}
+	})
 	const root = "../../conformance"
 	catalog := map[string]bool{}
 	for _, dir := range []string{"scenarios", "client-scenarios", "cross-scenarios", "bff-scenarios", "identity-scenarios"} {

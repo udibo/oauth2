@@ -38,14 +38,7 @@ public sealed class TokenConfiguration
         var generator = new OpaqueTokenGenerator<Client, User>();
         var access = new AccessTokenRequest<Client, User>(client, user) { Scope = scope, AuthenticationContext = null, Resource = "https://example.org", ExpiresAt = DateTimeOffset.UnixEpoch, Extensions = new(Confirmation: new("key")) };
         var refresh = new RefreshTokenRequest<Client, User>(client, user, scope);
-        Assert.Same(refresh.Client, access.Client);
-        Assert.Same(refresh.User, access.User);
-        Assert.Same(refresh.Scope, access.Scope);
-        Assert.Null(access.AuthenticationContext);
-        Assert.NotNull(access.Resource);
-        Assert.NotNull(access.ExpiresAt);
-        Assert.Null(access.Extensions.Actor);
-        Assert.Equal("key", access.Extensions.Confirmation!.Jkt);
+        Assert.Same(scope, refresh.Scope);
         Assert.Throws<ArgumentNullException>(() => new AccessTokenRequest<Client, User>(client, null) { Extensions = null! });
         Assert.Throws<ArgumentException>(() => new TokenConfirmation(""));
         Assert.Throws<ArgumentNullException>(() => new RefreshTokenRequest<Client, User>(client, null!));

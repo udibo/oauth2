@@ -904,9 +904,7 @@ class TenantContract:
         """Lets a member of any tier read the organization and its members, and no cache keep them."""
         async with self._run() as run:
             seats = await run.seat_organization()
-            organization = await run.create_organization(seats.owner.token)
-            await run.seat(seats.owner.token, organization["id"], seats.admin, "admin")
-            await run.seat(seats.owner.token, organization["id"], seats.member, "member")
+            organization = seats.organization
             read = await run.call(
                 seats.member.token, "GET", f"/api/organizations/{organization['id']}"
             )
@@ -1269,9 +1267,7 @@ class TenantContract:
         """Deletes an organization for its owner alone, and not while it holds a grant."""
         async with self._run() as run:
             seats = await run.seat_organization()
-            doomed = await run.create_organization(seats.owner.token)
-            await run.seat(seats.owner.token, doomed["id"], seats.admin, "admin")
-            await run.seat(seats.owner.token, doomed["id"], seats.member, "member")
+            doomed = seats.organization
             doomed_path = f"/api/organizations/{doomed['id']}"
             assert (await run.call(seats.admin.token, "DELETE", doomed_path)).status == 403
             assert (await run.call(seats.member.token, "DELETE", doomed_path)).status == 404

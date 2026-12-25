@@ -7,7 +7,6 @@ The ML-DSA cases always run, since pyca/cryptography always has ML-DSA.
 
 from __future__ import annotations
 
-import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -17,7 +16,7 @@ from typing import Any, cast
 import pytest
 
 from udibo.oauth2 import Client, Scope, Secret, User
-from udibo.oauth2._crypto.encoding import decode_base64url, encode_base64url
+from udibo.oauth2._crypto.encoding import encode_base64url
 from udibo.oauth2.http import Request, Response
 from udibo.oauth2.models import RefreshToken, Token
 from udibo.oauth2.server import (
@@ -58,6 +57,7 @@ from ._server_fixtures import (
     returning,
     token_request,
 )
+from ._shared import header_of
 
 TEST_USER = User(id="user-1", username="testuser")
 TEST_CLIENT = Client(
@@ -82,12 +82,15 @@ class OidcServer:
 
 
 async def create_oidc_server(
-    key: SigningKey | None = None, user_claims: Any = preferred_username, **options: Any
+    user_claims: Any = preferred_username,
+    signing_keys: SigningKeyProvider | None = None,
+    client: Client = TEST_CLIENT,
+    **options: Any,
 ) -> OidcServer:
     services = create_test_services()
     await services.user_service.add(TEST_USER, "password")
-    await services.client_service.add(TEST_CLIENT, "secret", TEST_USER.id)
-    signing_key = key or generate_signing_key()
+    await services.client_service.add(client, "secret", TEST_USER.id)
+    signing_key = generate_signing_key()
     grant: AuthorizationCodeGrant[Client, User] = AuthorizationCodeGrant(
         allow_refresh_token=True, require_pkce=False, clock=services.clock
     )
@@ -99,7 +102,7 @@ async def create_oidc_server(
         resolve=resolve,
         grants=AuthorizationServerGrants(authorization_code=grant),
         scopes_supported=("openid", "profile", "read"),
-        signing_keys=StaticSigningKeyProvider([signing_key]),
+        signing_keys=signing_keys or StaticSigningKeyProvider([signing_key]),
         user_claims=user_claims,
         clock=services.clock,
         **options,
@@ -111,9 +114,7 @@ def create_server(**options: Any) -> AuthorizationServer[Client, User]:
     services = create_test_services()
 
     def resolve(_request: Request) -> AuthorizationServerContext[Client, User]:
-        return AuthorizationServerContext(
-            services=services.services(), issuer=options.pop("_issuer", ISSUER)
-        )
+        return AuthorizationServerContext(services=services.services(), issuer=ISSUER)
 
     return AuthorizationServer(
         resolve=resolve, grants=AuthorizationServerGrants(), clock=services.clock, **options
@@ -158,11 +159,6 @@ def verified(token: str, key: SigningKey | Mapping[str, object]) -> dict[str, ob
     claims = verify_jwt(token, jwk, clock=ManualClock())
     assert claims is not None
     return claims
-
-
-def header_of(jwt: str) -> dict[str, Any]:
-    decoded: dict[str, Any] = json.loads(decode_base64url(jwt.split(".", maxsplit=1)[0]))
-    return decoded
 
 
 def userinfo_request(token: str) -> Request:
@@ -432,25 +428,7 @@ class TestPerClientIdTokenAlgorithms:
 
     @staticmethod
     async def create(keys: SigningKeyProvider, client: Client) -> OidcServer:
-        services = create_test_services()
-        await services.user_service.add(TEST_USER, "password")
-        await services.client_service.add(client, "secret", TEST_USER.id)
-        grant: AuthorizationCodeGrant[Client, User] = AuthorizationCodeGrant(
-            require_pkce=False, clock=services.clock
-        )
-
-        def resolve(_request: Request) -> AuthorizationServerContext[Client, User]:
-            return AuthorizationServerContext(services=services.services(), issuer=ISSUER)
-
-        server: AuthorizationServer[Client, User] = AuthorizationServer(
-            resolve=resolve,
-            grants=AuthorizationServerGrants(authorization_code=grant),
-            signing_keys=keys,
-            clock=services.clock,
-        )
-        return OidcServer(
-            server=server, grant=grant, services=services, signing_key=generate_signing_key()
-        )
+        return await create_oidc_server(signing_keys=keys, client=client)
 
     async def test_advertises_every_algorithm_it_holds_a_current_key_for_default_first(
         self,
@@ -779,7 +757,7 @@ class TestRpInitiatedLogout:
 
     async def test_accepts_a_client_id_that_matches_the_hints_audience(self) -> None:
         setup = await create_logout_server()
-        matching = hint(setup.signing_key, aud=["client-1", "client-2"], exp=NOW + 3600)
+        matching = hint(setup.signing_key, aud=["client-2", "client-1"], exp=NOW + 3600)
         response = await setup.server.handle_end_session_request(
             logout(
                 {
@@ -925,21 +903,6 @@ class TestRpInitiatedLogout:
         )
         assert response.status == 302
         assert header(response, "location") == "/out"
-
-    async def test_accepts_a_client_id_naming_the_hints_second_audience(self) -> None:
-        setup = await create_logout_server()
-        token = hint(setup.signing_key, aud=["client-2", "client-1"], exp=NOW + 3600)
-        response = await setup.server.handle_end_session_request(
-            logout(
-                {
-                    "client_id": "client-1",
-                    "id_token_hint": token,
-                    "post_logout_redirect_uri": POST_LOGOUT,
-                }
-            )
-        )
-        assert response.status == 302
-        assert setup.calls[0].subject == TEST_USER.id
 
     async def test_takes_the_client_id_of_a_logout_whose_hint_names_no_audience(self) -> None:
         setup = await create_logout_server()

@@ -1,5 +1,7 @@
 package com.udibo.oauth2.identity.external;
 
+import static com.udibo.oauth2.identity.external.ProviderTestSupport.privateKey;
+import static com.udibo.oauth2.identity.external.ProviderTestSupport.publicKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -14,15 +16,12 @@ import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
-import com.udibo.oauth2.identity.Fixtures;
+import com.udibo.oauth2.identity.external.ProviderTestSupport.MovableClock;
 import com.udibo.oauth2.internal.Json;
 import com.udibo.oauth2.internal.Jwk;
 import com.udibo.oauth2.internal.Jws;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,37 +37,6 @@ class OidcProviderTest {
   private static final String REDIRECT_URI = "https://app.example/cb";
   private static final String NONCE = "n-1";
   private static final String ACCESS_TOKEN = "at-1";
-
-  static final class MovableClock extends Clock {
-    Instant now = Instant.ofEpochSecond(NOW);
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return now;
-    }
-  }
-
-  @SuppressWarnings("unchecked")
-  private static Map<String, Object> privateKey(String kid) {
-    return (Map<String, Object>) ((Map<?, ?>) Fixtures.vector("jws.json").get("keys")).get(kid);
-  }
-
-  private static Map<String, Object> publicKey(String kid) {
-    Map<String, Object> jwk = new LinkedHashMap<>(privateKey(kid));
-    jwk.keySet().removeAll(List.of("d", "p", "q", "dp", "dq", "qi"));
-    jwk.put("kid", kid);
-    return jwk;
-  }
 
   /** A fake provider: discovery, JWKS, token and UserInfo endpoints. */
   static class FakeIdp implements HttpTransport {
@@ -152,7 +120,7 @@ class OidcProviderTest {
     }
   }
 
-  private final MovableClock clock = new MovableClock();
+  private final MovableClock clock = new MovableClock(Instant.ofEpochSecond(NOW));
 
   private OidcProvider provider(FakeIdp idp, Consumer<OidcProvider.Builder> configure)
       throws ExternalAuthException {
@@ -439,9 +407,6 @@ class OidcProviderTest {
     provider.fetchProfile(input());
     assertEquals(3, idp.jwksFetches);
 
-    FakeIdp invalid = new FakeIdp();
-    invalid.published = new ArrayList<>();
-    invalid.jwksStatus = 200;
     OidcProvider other =
         provider(
             new FakeIdp() {

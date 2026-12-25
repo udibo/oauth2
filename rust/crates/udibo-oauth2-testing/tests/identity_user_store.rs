@@ -2,6 +2,9 @@
 //! and proof that its cases reject stores with each known fault.
 #![cfg(feature = "identity")]
 
+#[path = "common/yield_once.rs"]
+mod yield_once;
+
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -19,6 +22,7 @@ use udibo_oauth2_testing::contract::{
     Fixture, IdentityUserContractProfile, IdentityUserStoreFixture, ResetStep,
     run_identity_user_store_contract_tests,
 };
+use yield_once::yield_once;
 
 #[derive(Clone, Debug)]
 struct AppUser {
@@ -99,20 +103,6 @@ impl Store {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
-}
-
-async fn yield_once() {
-    let mut yielded = false;
-    std::future::poll_fn(|context| {
-        if yielded {
-            std::task::Poll::Ready(())
-        } else {
-            yielded = true;
-            context.waker().wake_by_ref();
-            std::task::Poll::Pending
-        }
-    })
-    .await;
 }
 
 #[async_trait]

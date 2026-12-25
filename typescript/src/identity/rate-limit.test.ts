@@ -8,7 +8,6 @@ import {
   MemoryRateLimitStore,
   DefaultRateLimiter,
   type RateLimiter,
-  type RateLimiterOptions,
 } from "./rate-limit.ts";
 
 const clock = new ManualClock(0);
@@ -72,9 +71,6 @@ describe("DefaultRateLimiter store", () => {
         // @ts-expect-error options are required
         new DefaultRateLimiter(),
     ).toThrow(/DefaultRateLimiter requires options\.store/);
-    expect(
-      () => new DefaultRateLimiter(undefined as unknown as RateLimiterOptions),
-    ).toThrow(TypeError);
   });
 });
 
@@ -137,16 +133,13 @@ describe("MemoryRateLimitStore", () => {
 });
 
 describe("enforceRateLimit", () => {
-  function countingLimiter(allowAfter: number): RateLimiter & {
-    checks: string[];
-    resets: string[];
-  } {
+  function countingLimiter(
+    allowAfter: number,
+  ): RateLimiter & { checks: string[] } {
     let hits = 0;
     const checks: string[] = [];
-    const resets: string[] = [];
     return {
       checks,
-      resets,
       check(key) {
         checks.push(key);
         const allowed = ++hits <= allowAfter;
@@ -157,10 +150,7 @@ describe("enforceRateLimit", () => {
           retryAfterMs: allowed ? 0 : 4_242,
         });
       },
-      reset(key) {
-        resets.push(key);
-        return Promise.resolve();
-      },
+      reset: () => Promise.resolve(),
     };
   }
 

@@ -6,6 +6,9 @@
     reason = "fixtures build their stores from constants and fail the test otherwise"
 )]
 
+#[path = "common/failure.rs"]
+mod failure;
+
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 use udibo_oauth2::error::ServiceError;
@@ -14,31 +17,17 @@ use udibo_oauth2::bff::{EncryptedCookieSessionStore, MemorySessionStore, Session
 use udibo_oauth2::client::Sleep;
 use udibo_oauth2::clock::Clock;
 use udibo_oauth2::services::async_trait;
+use udibo_oauth2_testing::clock::ManualClock;
 use udibo_oauth2_testing::contract::{
     Fixture, SessionStoreFixture, run_session_store_contract_tests,
 };
 
 const SECRET: &[u8] = b"a-32-byte-or-longer-random-secret!";
 
-#[derive(Debug)]
-struct TestClock(Mutex<SystemTime>);
-
-impl TestClock {
-    fn new() -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
-        )))
-    }
-
-    fn advance(&self, by: Duration) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) += by;
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
+fn test_clock() -> Arc<ManualClock> {
+    Arc::new(ManualClock::new(
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
+    ))
 }
 
 struct Memory(Arc<MemorySessionStore>);
@@ -68,7 +57,7 @@ fn never() -> Sleep {
     Arc::new(|_| Box::pin(futures_util::future::pending()))
 }
 
-fn leased(clock: &Arc<TestClock>) -> MemorySessionStore {
+fn leased(clock: &Arc<ManualClock>) -> MemorySessionStore {
     MemorySessionStore::new()
         .with_clock(clock.clone())
         .with_refresh_lease(LEASE, never())
@@ -76,13 +65,13 @@ fn leased(clock: &Arc<TestClock>) -> MemorySessionStore {
 
 struct Leased {
     store: Arc<MemorySessionStore>,
-    clock: Arc<TestClock>,
+    clock: Arc<ManualClock>,
 }
 
 #[async_trait]
 impl Fixture for Leased {
     async fn new() -> Self {
-        let clock = TestClock::new();
+        let clock = test_clock();
         Self {
             store: Arc::new(leased(&clock)),
             clock,
@@ -118,13 +107,13 @@ mod leased {
 
 struct Cookie {
     store: Arc<EncryptedCookieSessionStore>,
-    clock: Arc<TestClock>,
+    clock: Arc<ManualClock>,
 }
 
 #[async_trait]
 impl Fixture for Cookie {
     async fn new() -> Self {
-        let clock = TestClock::new();
+        let clock = test_clock();
         let store = EncryptedCookieSessionStore::builder(SECRET)
             .key_context("https://app.example")
             .clock(clock.clone())
@@ -179,10 +168,8 @@ mod attribute_form {
 
 mod faults {
     use std::collections::HashSet;
-    use std::future::Future;
-    use std::panic::{AssertUnwindSafe, catch_unwind};
 
-    use futures_executor::block_on;
+    use super::failure::failure;
     use udibo_oauth2::bff::{LockedRefresh, RefreshLease, RefreshLockStore, SessionData};
     use udibo_oauth2_testing::contract::session_store as cases;
 
@@ -305,7 +292,7 @@ mod faults {
         }
     }
 
-    struct Fixture(Arc<Faulty>, bool, Option<Arc<TestClock>>);
+    struct Fixture(Arc<Faulty>, bool, Option<Arc<ManualClock>>);
 
     #[async_trait]
     impl udibo_oauth2_testing::contract::Fixture for Fixture {
@@ -346,23 +333,8 @@ mod faults {
     }
 
     fn leased_with(fault: Fault) -> Fixture {
-        let clock = TestClock::new();
+        let clock = test_clock();
         Fixture(faulty(fault, leased(&clock)), true, Some(clock))
-    }
-
-    fn failure<Fut: Future<Output = ()>>(case: Fut) -> String {
-        let Err(payload) = catch_unwind(AssertUnwindSafe(|| block_on(case))) else {
-            return String::new();
-        };
-        payload
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| {
-                payload
-                    .downcast_ref::<&str>()
-                    .map(|text| (*text).to_owned())
-            })
-            .unwrap_or_default()
     }
 
     #[test]

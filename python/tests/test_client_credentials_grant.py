@@ -19,7 +19,15 @@ from udibo.oauth2.server import (
 )
 from udibo.oauth2.testing import MemoryClientService, MemoryTokenStore, MemoryUserService
 
-from ._server_fixtures import basic_auth_header, body_of, exchange_token, header, token_request
+from ._server_fixtures import (
+    PassThrough,
+    basic_auth_header,
+    body_of,
+    create_test_services,
+    exchange_token,
+    header,
+    token_request,
+)
 
 TEST_USER = User(id="user-1", username="service-account")
 TEST_CLIENT = Client(id="client-1")
@@ -34,33 +42,18 @@ class GrantSetup:
 
 
 async def create_test_grant() -> GrantSetup:
-    users: MemoryUserService[User] = MemoryUserService()
-    clients: MemoryClientService[Client, User] = MemoryClientService(user_service=users)
-    tokens: MemoryTokenStore[Client, User] = MemoryTokenStore(
-        client_service=clients, user_service=users
+    test = create_test_services()
+    await test.user_service.add(TEST_USER, "password")
+    return GrantSetup(
+        ClientCredentialsGrant(clock=test.clock),
+        test.services(),
+        test.client_service,
+        test.token_service,
     )
-    await users.add(TEST_USER, "password")
-    services: AuthorizationServerServices[Client, User] = AuthorizationServerServices(
-        client_service=clients,
-        token_service=tokens,
-        token_policy=default_token_policy(),
-        token_generator=opaque_token_generator(),
-    )
-    return GrantSetup(ClientCredentialsGrant(), services, clients, tokens)
 
 
 async def exchange(setup: GrantSetup, fields: dict[str, str]) -> Any:
     return await exchange_token(setup.grant, setup.services, token_request(fields), TEST_CLIENT)
-
-
-class TestGrantType:
-    async def test_is_client_credentials(self) -> None:
-        setup = await create_test_grant()
-        assert setup.grant.grant_type == "client_credentials"
-
-    async def test_does_not_allow_refresh_tokens(self) -> None:
-        setup = await create_test_grant()
-        assert setup.grant.allow_refresh_token is False
 
 
 class TestToken:
@@ -124,30 +117,22 @@ MACHINE_CLIENT = Client(id="machine", grants=("client_credentials",))
 PUBLIC_CLIENT = Client(id="public", grants=("client_credentials",))
 
 
-class _ResolvingClientService:
-    """A client service whose ``get_authenticated`` ignores the secret."""
-
-    def __init__(self, inner: MemoryClientService[Client, User]) -> None:
-        self._inner = inner
-
-    async def get(self, client_id: str, /) -> Client | None:
-        return await self._inner.get(client_id)
-
-    async def get_authenticated(
-        self, client_id: str, secret: str | None = None, /
-    ) -> Client | None:
-        return await self._inner.get(client_id)
-
-    async def get_user(self, client: Client, /) -> User | None:
-        return await self._inner.get_user(client)
-
-
 async def create_auth_server(*, resolving: bool = False) -> AuthorizationServer[Client, User]:
     users: MemoryUserService[User] = MemoryUserService()
     memory_clients: MemoryClientService[Client, User] = MemoryClientService(user_service=users)
     await memory_clients.add(MACHINE_CLIENT, "machine-secret")
     await memory_clients.add(PUBLIC_CLIENT)
-    client_service: Any = _ResolvingClientService(memory_clients) if resolving else memory_clients
+
+    async def resolve_ignoring_secret(
+        client_id: str, _secret: str | None = None, /
+    ) -> Client | None:
+        return await memory_clients.get(client_id)
+
+    client_service: Any = (
+        PassThrough(memory_clients, get_authenticated=resolve_ignoring_secret)
+        if resolving
+        else memory_clients
+    )
     tokens: MemoryTokenStore[Client, User] = MemoryTokenStore(
         client_service=memory_clients, user_service=users
     )

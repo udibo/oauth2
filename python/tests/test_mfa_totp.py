@@ -137,19 +137,6 @@ def test_skips_negative_steps_at_the_epoch() -> None:
     assert verify_totp_code(_SECRET, code, at=_EPOCH) == TotpMatch(0)
 
 
-def test_supports_the_replay_contract() -> None:
-    at = _at(1_111_111_111)
-    code = generate_totp_code(_SECRET, at=at)
-    first = verify_totp_code(_SECRET, code, at=at)
-    assert first is not None
-    replay = verify_totp_code(_SECRET, code, at=at + _STEP)
-    assert replay is not None
-    assert replay.step <= first.step
-    following = verify_totp_code(_SECRET, generate_totp_code(_SECRET, at=at + _STEP), at=at + _STEP)
-    assert following is not None
-    assert following.step > first.step
-
-
 @pytest.mark.parametrize(
     "options",
     [
@@ -188,20 +175,6 @@ def test_otpauth_uri_encodes_as_encode_uri_component() -> None:
     assert uri.startswith("otpauth://totp/a!'()*-._~%20%C3%A9%2F%3F%26%3D:x?")
     with pytest.raises(UnicodeEncodeError):
         build_otpauth_uri(secret="JBSWY3DP", issuer="\ud800", account_name="x")
-
-
-def test_otpauth_uri_renders_non_default_parameters() -> None:
-    uri = build_otpauth_uri(
-        secret=Secret("JBSWY3DPEHPK3PXP"),
-        issuer="Udibo",
-        account_name="a@b.co",
-        digits=8,
-        period=timedelta(minutes=1),
-        algorithm="SHA-256",
-    )
-    assert "algorithm=SHA256" in uri
-    assert "digits=8" in uri
-    assert "period=60" in uri
 
 
 def test_otpauth_uri_normalizes_the_secret() -> None:

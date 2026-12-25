@@ -35,7 +35,6 @@ describe("authentication event propagation", () => {
       const user: TestUser = { id: "context-user", username: "person" };
       const client: TestClient = {
         id: "context-client",
-        confidential: true,
         grants: ["authorization_code", "refresh_token"],
         redirectUris: ["https://app.example/callback"],
       };

@@ -11,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
 
@@ -27,19 +27,11 @@ from udibo.oauth2.identity.external import (
 )
 from udibo.oauth2.testing import ManualClock
 
+from ._external import generate_p8
+
 TEAM_ID = "ABCDE12345"
 KEY_ID = "KEY1234567"
 CLIENT_ID = "com.example.web"
-
-
-def generate_p8(curve: ec.EllipticCurve | None = None) -> tuple[str, ec.EllipticCurvePublicKey]:
-    key = ec.generate_private_key(curve or ec.SECP256R1())
-    pem = key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    ).decode()
-    return pem, key.public_key()
 
 
 def decode_segment(segment: str) -> dict[str, object]:

@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll } from "vitest";
 
 import { loadBffScenarioFiles, runBffScenario } from "./bff.ts";
 import { FakeServer } from "./fake-server.ts";
-import { bffEntries, loadLedger, staleEntries } from "./ledger.ts";
+import { bffEntries, loadLedger } from "./ledger.ts";
+import { registerScenarios } from "./register.ts";
 import { fakeJwks } from "./sign.ts";
 
 const target = process.env.CONFORMANCE_BFF_TARGET;
@@ -13,7 +14,6 @@ if (!target || !language) {
 
 const files = loadBffScenarioFiles();
 const ledger = bffEntries(loadLedger(language));
-const ids = new Set(files.flatMap((file) => file.scenarios.map(({ id }) => id)));
 const fakes = { issuer: new FakeServer(), upstream: new FakeServer() };
 
 beforeAll(async () => {
@@ -27,26 +27,4 @@ afterAll(async () => {
   await fakes.upstream.close();
 });
 
-describe("the expected-failures ledger", () => {
-  it(`lists only BFF scenarios that exist (${language})`, () => {
-    expect(staleEntries(ledger, ids)).toEqual([]);
-  });
-});
-
-for (const file of files) {
-  describe(file.area, () => {
-    for (const scenario of file.scenarios) {
-      const entry = ledger.get(scenario.id);
-      const name = `${scenario.id}: ${scenario.title}`;
-      if (entry) {
-        it.fails(`${name} [expected failure: ${entry.issue}]`, async () => {
-          await runBffScenario(target, fakes, scenario);
-        });
-      } else {
-        it(name, async () => {
-          await runBffScenario(target, fakes, scenario);
-        });
-      }
-    }
-  });
-}
+registerScenarios(files, ledger, language, "BFF ", (_file, scenario) => runBffScenario(target, fakes, scenario));

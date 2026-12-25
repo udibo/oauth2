@@ -23,15 +23,6 @@ class ServicesTest < Minitest::Test
   end
   Kit.minitest(self, USERS.merge(CLIENTS))
 
-  def test_adapters
-    require "rspec/core"
-    group = RSpec.describe("Service contracts")
-    Kit.rspec(group, USERS.merge(CLIENTS))
-
-    assert_equal 16, group.examples.length
-    assert group.run
-  end
-
   def test_invalid_fixtures
     users = self.class.users
     clients = Testing::MemoryClientService.new

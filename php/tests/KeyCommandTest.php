@@ -9,8 +9,11 @@ use Udibo\OAuth2\Crypto\SigningKey;
 use Udibo\OAuth2\Server\SigningKeys;
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class KeyCommandTest extends TestCase
 {
+    use Refusals;
     private string $dir;
     private array $messages = [];
     protected function setUp(): void
@@ -102,12 +105,7 @@ final class KeyCommandTest extends TestCase
         file_put_contents($path, $original);
         symlink($path, $this->dir . '/link');
         foreach ([[],['--alg'],['--bad'],['--stdout','--stdout'],['--keys','php://input','--token-lifetime=1','--stdout'],[...$args,'--alg=RS256'],[...$args,'--out',$this->dir],[...$args,'--out',$this->dir . '/link'],[...$args,'--out',$this->dir . '/missing/output']] as $flags) {
-            try {
-                $this->command('rotate', $flags);
-                self::fail();
-            } catch (InvalidArgumentException|RuntimeException) {
-                $this->addToAssertionCount(1);
-            }
+            $this->refusal(fn() => $this->command('rotate', $flags), InvalidArgumentException::class, RuntimeException::class);
         }
         self::assertSame($original, file_get_contents($path));
     }

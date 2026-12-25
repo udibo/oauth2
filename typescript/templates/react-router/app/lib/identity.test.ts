@@ -1,19 +1,11 @@
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { captureNavigation } from "../../test/render.tsx";
 import { useMockServer } from "../../test/server.ts";
 import { submitIdentityForm } from "./identity.ts";
 
 const server = useMockServer();
-
-function captureNavigation(): string[] {
-  const assigned: string[] = [];
-  vi.stubGlobal("location", {
-    href: window.location.href,
-    assign: (to: string) => assigned.push(to),
-  });
-  return assigned;
-}
 
 afterEach(() => {
   vi.unstubAllGlobals();

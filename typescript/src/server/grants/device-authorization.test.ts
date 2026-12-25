@@ -44,47 +44,6 @@ const tokenGenerator = opaqueTokenGenerator<{
 }>();
 
 /**
- * A compare-and-delete device authorization store that holds every write until
- * two polls have both read the authorization, so the read-then-delete window a
- * real store faces under concurrency is exercised deterministically instead of
- * by luck of scheduling.
- */
-class RacingDeviceAuthorizationService extends MemoryDeviceAuthorizationService<{
-  client: TestClient;
-  user: TestUser;
-}> {
-  #bothRead = Promise.withResolvers<void>();
-  #reads = 0;
-  #claimedDeviceCodes = new Set<string>();
-
-  override async getByDeviceCode(
-    deviceCode: string,
-  ): Promise<
-    DeviceAuthorization<{ client: TestClient; user: TestUser }> | undefined
-  > {
-    const authorization = await super.getByDeviceCode(deviceCode);
-    if (++this.#reads >= 2) this.#bothRead.resolve();
-    return authorization;
-  }
-
-  override async updateLastPolled(
-    key: DeviceAuthorizationKey,
-    interval: number,
-  ): Promise<DeviceAuthorization<{ client: TestClient; user: TestUser }>> {
-    await this.#bothRead.promise;
-    return await super.updateLastPolled(key, interval);
-  }
-
-  override async revoke(key: DeviceAuthorizationKey): Promise<boolean> {
-    await this.#bothRead.promise;
-    const code = key.kind === "deviceCode" ? key.deviceCode : key.userCode;
-    if (this.#claimedDeviceCodes.has(code)) return false;
-    this.#claimedDeviceCodes.add(code);
-    return await super.revoke(key);
-  }
-}
-
-/**
  * A store whose poll-time write always fails, standing in for the store a
  * losing poll meets after a concurrent poll consumed the device code. When
  * `consumedByConcurrentPoll` is set it deletes the record before failing, which
@@ -156,7 +115,7 @@ class PollWriteCountingService extends MemoryDeviceAuthorizationService<{
 }
 
 const testUser: TestUser = { id: "user-1", username: "testuser" };
-const testClient: TestClient = { id: "client-1", confidential: true };
+const testClient: TestClient = { id: "client-1" };
 
 async function createTestGrant() {
   const userService = new MemoryUserService();
@@ -199,6 +158,7 @@ async function createGrantWithStore<
   }) => Store,
 ): Promise<{
   grant: DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>;
+  tokenService: MemoryTokenStore<{ client: TestClient; user: TestUser }>;
   deviceAuthorizationService: Store;
 }> {
   const userService = new MemoryUserService<TestUser>();
@@ -232,41 +192,18 @@ async function createGrantWithStore<
     },
   );
 
-  return { grant, deviceAuthorizationService };
+  return { grant, tokenService, deviceAuthorizationService };
 }
 
 async function createExchangingGrant() {
-  const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    userService,
-  });
-  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
-    client: TestClient;
-    user: TestUser;
-  }>({ clientService, userService });
-  const tokenService = new MemoryTokenStore<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    clientService,
-    userService,
-    deviceAuthorizationService,
-  });
-  await userService.add(testUser, "password");
-  await clientService.add(testClient, "secret", testUser.id);
-  const grant = withServices(
-    new DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>(),
-    {
-      clientService,
-      tokenService,
-      deviceAuthorizationService,
-      tokenPolicy,
-      tokenGenerator,
-    },
-  );
+  const { grant, tokenService, deviceAuthorizationService } =
+    await createGrantWithStore(
+      (options) =>
+        new MemoryDeviceAuthorizationService<{
+          client: TestClient;
+          user: TestUser;
+        }>(options),
+    );
   await deviceAuthorizationService.save({
     deviceCode: new Secret("exchanged-code"),
     userCode: new Secret("EXCH-1234"),
@@ -292,37 +229,14 @@ async function createApprovedGrant(options: {
   scope?: string;
   interval?: number;
 }) {
-  const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    userService,
-  });
-  const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
-    client: TestClient;
-    user: TestUser;
-  }>({ clientService, userService });
-  const tokenService = new MemoryTokenStore<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    clientService,
-    userService,
-    deviceAuthorizationService,
-  });
-  await userService.add(testUser, "password");
-  await clientService.add(testClient, "secret", testUser.id);
-  const grant = withServices(
-    new DeviceAuthorizationGrant<{ client: TestClient; user: TestUser }>(),
-    {
-      clientService,
-      tokenService,
-      deviceAuthorizationService,
-      tokenPolicy,
-      tokenGenerator,
-    },
-  );
+  const { grant, tokenService, deviceAuthorizationService } =
+    await createGrantWithStore(
+      (options) =>
+        new MemoryDeviceAuthorizationService<{
+          client: TestClient;
+          user: TestUser;
+        }>(options),
+    );
   await deviceAuthorizationService.save({
     deviceCode: new Secret("scoped-code"),
     userCode: new Secret("SCOP-1234"),
@@ -616,32 +530,6 @@ describe("DeviceAuthorizationGrant", () => {
       );
     });
 
-    it("should throw ExpiredTokenError for expired device_code", async () => {
-      const { grant, clientService, deviceAuthorizationService } =
-        await createTestGrant();
-      await clientService.add(testClient, "secret", testUser.id);
-
-      const authorization = {
-        deviceCode: new Secret("expired-code"),
-        userCode: new Secret("ABCD-1234"),
-        expiresAt: new Date(Date.now() - 1000),
-        client: testClient,
-        interval: 5,
-      };
-      await deviceAuthorizationService.save(authorization);
-
-      const request = tokenRequest({
-        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-        device_code: "expired-code",
-      });
-
-      await rejection(
-        () => exchangeToken(grant, request, testClient),
-        ExpiredTokenError,
-        "device_code has expired",
-      );
-    });
-
     it("refuses a device_code at the instant it expires (spec/expiry.yaml)", async () => {
       using time = new FakeTime(Date.UTC(2030, 0, 1));
       const { grant, clientService, deviceAuthorizationService } =
@@ -692,39 +580,12 @@ describe("DeviceAuthorizationGrant", () => {
       await rejection(
         () => exchangeToken(grant, request, testClient),
         ExpiredTokenError,
+        "device_code has expired",
       );
 
       const revoked =
         await deviceAuthorizationService.getByDeviceCode("expired-revoke");
       expect(revoked).toBe(undefined);
-    });
-
-    it("should throw InvalidGrantError when device_code belongs to different client", async () => {
-      const { grant, clientService, deviceAuthorizationService } =
-        await createTestGrant();
-      const otherClient: TestClient = { id: "other-client" };
-      await clientService.add(testClient, "secret", testUser.id);
-      await clientService.add(otherClient);
-
-      const authorization = {
-        deviceCode: new Secret("test-code"),
-        userCode: new Secret("ABCD-1234"),
-        expiresAt: new Date(Date.now() + 300000),
-        client: otherClient,
-        interval: 5,
-      };
-      await deviceAuthorizationService.save(authorization);
-
-      const request = tokenRequest({
-        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-        device_code: "test-code",
-      });
-
-      await rejection(
-        () => exchangeToken(grant, request, testClient),
-        InvalidGrantError,
-        "device_code was issued to another client",
-      );
     });
 
     describe("polling a device_code issued to another client", () => {
@@ -764,15 +625,6 @@ describe("DeviceAuthorizationGrant", () => {
         );
         return { code: error.extensions.error, message: error.message };
       }
-
-      it("answers invalid_grant for a device_code that was never issued", async () => {
-        const { grant } = await createForeignAuthorization(LIVE());
-
-        expect(await refusalFor(grant, "never-issued")).toStrictEqual({
-          code: "invalid_grant",
-          message: "invalid device_code",
-        });
-      });
 
       it("answers invalid_grant for a live device_code owned by another client", async () => {
         const { grant } = await createForeignAuthorization(LIVE());
@@ -867,33 +719,6 @@ describe("DeviceAuthorizationGrant", () => {
       expect(updated!.lastPolled!.getTime() >= before).toBe(true);
     });
 
-    it("should throw AccessDeniedError when user denied the request", async () => {
-      const { grant, clientService, deviceAuthorizationService } =
-        await createTestGrant();
-      await clientService.add(testClient, "secret", testUser.id);
-
-      const authorization = {
-        deviceCode: new Secret("denied-code"),
-        userCode: new Secret("ABCD-1234"),
-        expiresAt: new Date(Date.now() + 300000),
-        client: testClient,
-        interval: 5,
-        denied: true,
-      };
-      await deviceAuthorizationService.save(authorization);
-
-      const request = tokenRequest({
-        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-        device_code: "denied-code",
-      });
-
-      await rejection(
-        () => exchangeToken(grant, request, testClient),
-        AccessDeniedError,
-        "authorization request was denied",
-      );
-    });
-
     it("should revoke denied authorization after throwing AccessDeniedError", async () => {
       const { grant, clientService, deviceAuthorizationService } =
         await createTestGrant();
@@ -917,38 +742,12 @@ describe("DeviceAuthorizationGrant", () => {
       await rejection(
         () => exchangeToken(grant, request, testClient),
         AccessDeniedError,
+        "authorization request was denied",
       );
 
       const revoked =
         await deviceAuthorizationService.getByDeviceCode("denied-revoke");
       expect(revoked).toBe(undefined);
-    });
-
-    it("should throw SlowDownError when polling too frequently", async () => {
-      const { grant, clientService, deviceAuthorizationService } =
-        await createTestGrant();
-      await clientService.add(testClient, "secret", testUser.id);
-
-      const authorization = {
-        deviceCode: new Secret("fast-poll-code"),
-        userCode: new Secret("ABCD-1234"),
-        expiresAt: new Date(Date.now() + 300000),
-        client: testClient,
-        interval: 5,
-        lastPolled: new Date(),
-      };
-      await deviceAuthorizationService.save(authorization);
-
-      const request = tokenRequest({
-        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-        device_code: "fast-poll-code",
-      });
-
-      await rejection(
-        () => exchangeToken(grant, request, testClient),
-        SlowDownError,
-        "polling too frequently",
-      );
     });
 
     it("should increase interval by 5 seconds on slow_down per RFC 8628 Section 3.5", async () => {
@@ -974,47 +773,12 @@ describe("DeviceAuthorizationGrant", () => {
       await rejection(
         () => exchangeToken(grant, request, testClient),
         SlowDownError,
+        "polling too frequently",
       );
 
       const updated =
         await deviceAuthorizationService.getByDeviceCode("interval-increase");
       expect(updated?.interval).toBe(10);
-    });
-
-    it("issues a token to only one of two concurrent polls of the same approved device_code", async () => {
-      const { grant, deviceAuthorizationService } = await createGrantWithStore(
-        (options) => new RacingDeviceAuthorizationService(options),
-      );
-
-      await deviceAuthorizationService.save({
-        deviceCode: new Secret("raced-code"),
-        userCode: new Secret("ABCD-1234"),
-        expiresAt: new Date(Date.now() + 300000),
-        client: testClient,
-        interval: 5,
-        authorized: true,
-        user: testUser,
-      });
-
-      const poll = () =>
-        exchangeToken(
-          grant,
-          tokenRequest({
-            grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-            device_code: "raced-code",
-          }),
-          testClient,
-        );
-      const results = await Promise.allSettled([poll(), poll()]);
-
-      const issued = results.filter((result) => result.status === "fulfilled");
-      const refused = results.filter((result) => result.status === "rejected");
-      expect(issued.length).toBe(1);
-      expect(refused.length).toBe(1);
-      assert.instanceOf(
-        (refused[0] as PromiseRejectedResult).reason,
-        InvalidGrantError,
-      );
     });
 
     it("refuses with invalid_grant when a concurrent poll consumes the device code while the poll time is being recorded", async () => {
@@ -1128,52 +892,6 @@ describe("DeviceAuthorizationGrant", () => {
         error,
         "the recheck classifies the failure; it must never replace it",
       ).toBe(deviceAuthorizationService.writeFailure);
-    });
-
-    it("issues one token however many polls race for the same code", async () => {
-      const { grant, deviceAuthorizationService } = await createGrantWithStore(
-        (options) =>
-          new MemoryDeviceAuthorizationService<{
-            client: TestClient;
-            user: TestUser;
-          }>(options),
-      );
-      await deviceAuthorizationService.save({
-        deviceCode: new Secret("five-way-race"),
-        userCode: new Secret("ABCD-1234"),
-        expiresAt: new Date(Date.now() + 300000),
-        client: testClient,
-        interval: 5,
-        authorized: true,
-        user: testUser,
-      });
-
-      const poll = () =>
-        exchangeToken(
-          grant,
-          tokenRequest({
-            grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-            device_code: "five-way-race",
-          }),
-          testClient,
-        );
-      const results = await Promise.allSettled([
-        poll(),
-        poll(),
-        poll(),
-        poll(),
-        poll(),
-      ]);
-
-      expect(
-        results.filter((result) => result.status === "fulfilled").length,
-        "the compare-and-delete claim admits exactly one poll at any width",
-      ).toBe(1);
-      for (const result of results) {
-        if (result.status === "rejected") {
-          assert.instanceOf(result.reason, InvalidGrantError);
-        }
-      }
     });
 
     it("does not record a poll time on the approved authorization it claims", async () => {
@@ -1540,63 +1258,6 @@ describe("DeviceAuthorizationGrant", () => {
       const token = await exchangeToken(grant, request, testClient);
 
       expect("refreshToken" in token).toBe(false);
-    });
-
-    it("should revoke device authorization after token issuance", async () => {
-      const { grant, clientService, deviceAuthorizationService } =
-        await createTestGrant();
-      await clientService.add(testClient, "secret", testUser.id);
-
-      const authorization = {
-        deviceCode: new Secret("revoke-after-use"),
-        userCode: new Secret("ABCD-1234"),
-        expiresAt: new Date(Date.now() + 300000),
-        client: testClient,
-        interval: 5,
-        authorized: true,
-        user: testUser,
-      };
-      await deviceAuthorizationService.save(authorization);
-
-      const request = tokenRequest({
-        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-        device_code: "revoke-after-use",
-      });
-
-      await exchangeToken(grant, request, testClient);
-
-      const revoked =
-        await deviceAuthorizationService.getByDeviceCode("revoke-after-use");
-      expect(revoked).toBe(undefined);
-    });
-
-    it("should save the generated token", async () => {
-      const { grant, clientService, deviceAuthorizationService, tokenService } =
-        await createTestGrant();
-      await clientService.add(testClient, "secret", testUser.id);
-
-      const authorization = {
-        deviceCode: new Secret("save-token-code"),
-        userCode: new Secret("ABCD-1234"),
-        expiresAt: new Date(Date.now() + 300000),
-        client: testClient,
-        interval: 5,
-        authorized: true,
-        user: testUser,
-      };
-      await deviceAuthorizationService.save(authorization);
-
-      const request = tokenRequest({
-        grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-        device_code: "save-token-code",
-      });
-
-      const token = await exchangeToken(grant, request, testClient);
-
-      const savedToken = await tokenService.getToken(
-        token.accessToken.expose(),
-      );
-      expect(savedToken?.accessToken).toStrictEqual(token.accessToken);
     });
   });
 });

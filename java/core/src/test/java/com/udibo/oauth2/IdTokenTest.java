@@ -1,5 +1,7 @@
 package com.udibo.oauth2;
 
+import static com.udibo.oauth2.Fixtures.privateKey;
+import static com.udibo.oauth2.Fixtures.publicKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -67,20 +69,6 @@ class IdTokenTest {
           ? HttpResponse.of(404, HttpHeaders.EMPTY, "")
           : HttpResponse.of(200, HttpHeaders.of("Content-Type", "application/json"), body);
     }
-  }
-
-  @SuppressWarnings("unchecked")
-  private static Map<String, Object> privateKey(String name) {
-    return (Map<String, Object>)
-        ((Map<String, Object>) Fixtures.vector("jws.json").get("keys")).get(name);
-  }
-
-  private static Map<String, Object> publicKey(String name) {
-    Map<String, Object> jwk = new LinkedHashMap<>(privateKey(name));
-    for (String member : List.of("d", "p", "q", "dp", "dq", "qi")) {
-      jwk.remove(member);
-    }
-    return jwk;
   }
 
   private final Server server = new Server();
@@ -161,11 +149,7 @@ class IdTokenTest {
           c.put("aud", List.of("app"));
           c.put("nbf", NOW);
         });
-    try {
-      claims.put("at_hash", atHash("at-1"));
-    } catch (Exception e) {
-      throw new AssertionError(e);
-    }
+    claims.put("at_hash", atHash("at-1"));
     Map<String, Object> verified = client.verifyIdToken(token(sign(claims)), "n-1");
     assertEquals("user-1", verified.get("sub"));
     assertThrows(UnsupportedOperationException.class, () -> verified.put("x", 1));
@@ -284,8 +268,9 @@ class IdTokenTest {
     DirectClient client = client();
     assertEquals(
         "user-1",
-        assertDoesNotThrowClaims(
-                client, Jws.sign(header, claims(), Jwk.importPrivate(privateKey("es256-a"))))
+        client
+            .verifyIdToken(
+                token(Jws.sign(header, claims(), Jwk.importPrivate(privateKey("es256-a")))), null)
             .get("sub"));
     DirectClient esOnly =
         DirectClient.builder("app")
@@ -314,7 +299,7 @@ class IdTokenTest {
     publish(key.publicJwk());
     String idToken = key.signJwt(claims(), Map.of("typ", "JWT"));
     DirectClient named = accepting(alg);
-    assertEquals("user-1", assertDoesNotThrowClaims(named, idToken).get("sub"));
+    assertEquals("user-1", named.verifyIdToken(token(idToken), null).get("sub"));
     assertEquals(InvalidIdTokenException.Reason.INVALID, refused(token(idToken), null).reason());
     String[] parts = idToken.split("\\.", -1);
     String other =
@@ -362,11 +347,6 @@ class IdTokenTest {
         .transport(server)
         .idTokenAlgorithms(Set.of(algorithms))
         .build();
-  }
-
-  private static Map<String, Object> assertDoesNotThrowClaims(DirectClient client, String idToken)
-      throws Exception {
-    return client.verifyIdToken(token(idToken), null);
   }
 
   @Test

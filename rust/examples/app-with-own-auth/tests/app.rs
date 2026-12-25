@@ -686,25 +686,6 @@ mod app_with_own_auth_example {
     }
 
     #[tokio::test]
-    async fn post_forgot_password_is_enumeration_safe() {
-        let t = Harness::new().await;
-        let known = t
-            .post("/forgot-password", None, &[("email", "admin@example.test")])
-            .await;
-        let unknown = t
-            .post(
-                "/forgot-password",
-                None,
-                &[("email", "nobody@example.test")],
-            )
-            .await;
-        assert_eq!(known.status, StatusCode::OK);
-        assert_eq!(unknown.status, StatusCode::OK);
-        assert_eq!(known.body, unknown.body);
-        assert!(known.body.contains("If an account exists"));
-    }
-
-    #[tokio::test]
     async fn get_auth_session_returns_unauthenticated_without_a_cookie() {
         let t = Harness::new().await;
         let res = t.get("/auth/session", None).await;
@@ -1521,8 +1502,10 @@ mod password_reset_flow {
         let unknown = t
             .post("/forgot-password", None, &[("email", "nobody@example.com")])
             .await;
-        assert_eq!(known.status, unknown.status);
+        assert_eq!(known.status, StatusCode::OK);
+        assert_eq!(unknown.status, StatusCode::OK);
         assert_eq!(known.body, unknown.body);
+        assert!(known.body.contains("If an account exists"));
     }
 
     #[tokio::test]

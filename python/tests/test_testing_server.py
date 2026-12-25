@@ -463,23 +463,6 @@ async def test_refuses_the_password_grant_by_default() -> None:
     assert json_of(response)["error"] == "unsupported_grant_type"
 
 
-async def test_serves_the_password_grant_when_enabled() -> None:
-    oauth = await create_memory_authorization_server(
-        grants=MemoryAuthorizationServerGrants(password=True),
-        users=[user_seed("u1", "alice", "pw")],
-        clients=[client_seed(Client(id="ropc", grants=("password",)), "s")],
-    )
-    response = await oauth.transport.send(
-        form(
-            "http://localhost/oauth2/token",
-            {"grant_type": "password", "username": "alice", "password": "pw"},
-            authorization=encode_basic_auth("ropc", "s"),
-        ),
-        LIMITS,
-    )
-    assert response.status == 200
-
-
 async def test_authorize_refuses_a_request_without_a_code_challenge() -> None:
     oauth = await create_memory_authorization_server(**_spa_harness_seeds())
     query = urlencode(

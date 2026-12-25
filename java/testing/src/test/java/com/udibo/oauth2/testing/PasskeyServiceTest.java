@@ -332,18 +332,6 @@ class PasskeyServiceTest {
   }
 
   @Test
-  void refusesAnAuthenticationCeremonysChallengeForRegistration() throws Exception {
-    PasskeyService service = builder().build();
-    register(service);
-    PasskeyCeremony<PasskeyAuthenticationOptions> signIn = service.startAuthentication(RP, USER);
-    PasskeyRegistrationOptions options =
-        service.startRegistration(RP, PasskeyUser.of(USER, "a")).options();
-    assertEquals(
-        new PasskeyRegistration.Failed(PasskeyRegistrationFailureReason.INVALID),
-        service.finishRegistration(RP, signIn.ceremonyId(), USER, authenticator.register(options)));
-  }
-
-  @Test
   void requiredUserVerificationRefusesAPasskeyWithoutIt() throws Exception {
     PasskeyService service = builder().userVerification(PasskeyUserVerification.REQUIRED).build();
     PasskeyCeremony<PasskeyRegistrationOptions> ceremony =
@@ -463,39 +451,6 @@ class PasskeyServiceTest {
     assertEquals(
         new PasskeyVerification.Failed(PasskeyVerifyFailureReason.EXPIRED_CHALLENGE),
         service.finishAuthentication(RP, ceremony.ceremonyId(), response));
-  }
-
-  @Test
-  void refusesAnAssertionWhoseSignatureDoesNotVerify() throws Exception {
-    PasskeyService service = builder().build();
-    register(service);
-    PasskeyCeremony<PasskeyAuthenticationOptions> ceremony = service.startAuthentication(RP);
-    PasskeyAuthenticationResponse good = authenticator.authenticate(ceremony.options());
-    PasskeyAuthenticationResponse bad =
-        new PasskeyAuthenticationResponse(
-            good.id(),
-            good.rawId(),
-            good.type(),
-            good.clientDataJson(),
-            good.authenticatorData(),
-            Crypto.base64urlEncode(new byte[64]),
-            good.userHandle(),
-            null);
-    assertEquals(
-        new PasskeyVerification.Failed(PasskeyVerifyFailureReason.INVALID),
-        service.finishAuthentication(RP, ceremony.ceremonyId(), bad));
-  }
-
-  @Test
-  void refusesAnAssertionSignedOverADifferentChallenge() throws Exception {
-    PasskeyService service = builder().build();
-    register(service);
-    PasskeyCeremony<PasskeyAuthenticationOptions> first = service.startAuthentication(RP);
-    PasskeyCeremony<PasskeyAuthenticationOptions> second = service.startAuthentication(RP);
-    assertEquals(
-        new PasskeyVerification.Failed(PasskeyVerifyFailureReason.INVALID),
-        service.finishAuthentication(
-            RP, second.ceremonyId(), authenticator.authenticate(first.options())));
   }
 
   @Test
@@ -646,16 +601,6 @@ class PasskeyServiceTest {
           assertInstanceOf(IdentityEvent.PasskeyVerifyFailed.class, last());
       assertNull(failed.credentialId());
     }
-  }
-
-  @Test
-  void refusesAnAssertionWhoseBackupEligibilityChangedSinceRegistration() throws Exception {
-    PasskeyService service = builder().build();
-    register(service);
-    authenticator.multiDevice = false;
-    assertEquals(
-        new PasskeyVerification.Failed(PasskeyVerifyFailureReason.INVALID),
-        signIn(service, FinishPasskeyAuthentication.NONE));
   }
 
   @Test

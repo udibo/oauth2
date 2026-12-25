@@ -11,8 +11,11 @@ use Udibo\OAuth2\Identity\{ExternalAuthError,ExternalAuthErrorCode,ExternalAuthF
 use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class ExternalAdapterTest extends TestCase
 {
+    use Refusals;
     private function provider(string $body, ?string $userInfo = null): OAuth2Provider
     {
         $psr = $this->createStub(ClientInterface::class);
@@ -39,12 +42,7 @@ final class ExternalAdapterTest extends TestCase
     public function testStoredTypesAndTimes(): void
     {
         foreach (['[]','{}','{"state":"s","provider":"p","redirectUri":"url","createdAt":"today"}'] as $record) {
-            try {
-                (new StoredExternalAuthTransient(new Secret($record)))->restore();
-                self::fail('Expected malformed record refusal');
-            } catch (UnexpectedValueException) {
-                $this->addToAssertionCount(1);
-            }
+            $this->refusal(fn() => (new StoredExternalAuthTransient(new Secret($record)))->restore(), UnexpectedValueException::class);
         }
     }
     public function testProviderErrorsHideInputs(): void

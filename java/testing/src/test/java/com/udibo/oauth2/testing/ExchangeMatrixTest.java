@@ -21,13 +21,10 @@ import com.udibo.oauth2.GenerateAuthorizationCodeRequest;
 import com.udibo.oauth2.IssuedToken;
 import com.udibo.oauth2.OAuth2Exception;
 import com.udibo.oauth2.Pkce;
-import com.udibo.oauth2.RefreshToken;
 import com.udibo.oauth2.Secret;
-import com.udibo.oauth2.Token;
 import com.udibo.oauth2.TokenGenerator;
 import com.udibo.oauth2.TokenRequest;
 import com.udibo.oauth2.TokenRequestBinding;
-import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.http.HttpRequest;
 import java.io.IOException;
@@ -59,7 +56,7 @@ class ExchangeMatrixTest {
   private static final Person USER = new Person("u1");
 
   /** The store's error for the rows that answer with it, by outcome. */
-  private static final Map<String, Exception> STORE_ERRORS =
+  static final Map<String, Exception> STORE_ERRORS =
       Map.of(
           "refused", OAuth2Exception.of(ErrorCode.Standard.INVALID_SCOPE, "store refused"),
           "refused_server_error",
@@ -71,7 +68,7 @@ class ExchangeMatrixTest {
           "failed_other", new IllegalStateException("connection lost"));
 
   @SuppressWarnings("unchecked")
-  private static List<Map<String, Object>> outcomes() throws IOException {
+  static List<Map<String, Object>> outcomes() throws IOException {
     Path spec =
         Path.of(System.getProperty("udibo.repository.dir", "../..")).resolve("spec/exchange.yaml");
     Map<String, Object> doc =
@@ -81,7 +78,8 @@ class ExchangeMatrixTest {
   }
 
   /** A store that answers the scripted outcome once, then behaves as the memory store. */
-  private static final class Scripted implements AuthorizationCodeTokenStore<App, Person> {
+  private static final class Scripted extends ForwardingTokenStore<App, Person>
+      implements AuthorizationCodeTokenStore<App, Person> {
     private final MemoryTokenStore<App, Person> backing;
     private final MemoryAuthorizationCodeService<App, Person> codes;
     private @Nullable String outcome;
@@ -90,6 +88,7 @@ class ExchangeMatrixTest {
 
     Scripted(
         MemoryTokenStore<App, Person> backing, MemoryAuthorizationCodeService<App, Person> codes) {
+      super(backing);
       this.backing = backing;
       this.codes = codes;
     }
@@ -127,46 +126,6 @@ class ExchangeMatrixTest {
     public boolean revokeCode(String code, @Nullable App client, @Nullable String verifierHash) {
       revokeCodeCalls.add(code);
       return backing.revokeCode(code, client, verifierHash);
-    }
-
-    @Override
-    public @Nullable Token<App, Person> getToken(String accessToken) {
-      return backing.getToken(accessToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken) {
-      return backing.getRefreshToken(refreshToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRevokedRefreshToken(String refreshToken) {
-      return backing.getRevokedRefreshToken(refreshToken);
-    }
-
-    @Override
-    public Token<App, Person> save(Token<App, Person> token) {
-      return backing.save(token);
-    }
-
-    @Override
-    public RefreshToken<App, Person> saveRefreshToken(RefreshToken<App, Person> token) {
-      return backing.saveRefreshToken(token);
-    }
-
-    @Override
-    public boolean revoke(String value, TokenTypeHint tokenType) {
-      return backing.revoke(value, tokenType);
-    }
-
-    @Override
-    public boolean revokeFamily(String familyId) {
-      return backing.revokeFamily(familyId);
-    }
-
-    @Override
-    public boolean revokeByUser(String userId) {
-      return backing.revokeByUser(userId);
     }
   }
 

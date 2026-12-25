@@ -12,13 +12,9 @@ import (
 	"github.com/udibo/oauth2/go/bff"
 )
 
-type fixtureClient string
-
-func (c fixtureClient) ClientID() string { return string(c) }
-
 func TestBrowserSessionFixtures(t *testing.T) {
 	now := func() time.Time { return time.Unix(123, 0) }
-	client := fixtureClient("app")
+	client := localClient("app")
 	tokens, err := oauth2.NewMemoryTokenStore(now, oauth2.ModelLookup{Client: func(context.Context, string) (oauth2.Client, error) { return client, nil }, User: func(context.Context, string) (oauth2.User, error) { return nil, nil }})
 	if err != nil {
 		t.Fatal(err)

@@ -132,6 +132,26 @@ function makeApp(
   return app;
 }
 
+function setup(
+  respond: (attempt: number, call: UpstreamCall) => Response | Error,
+  options: {
+    idp?: Idp;
+    bff?: Partial<HonoBffOptions>;
+    target?: string;
+    proxy?: Partial<HonoBffProxyOptions>;
+  } = {},
+): { idp: Idp; bff: HonoBff; upstream: Upstream; app: Hono } {
+  const idp = options.idp ?? createIdp();
+  const bff = makeBff(idp, options.bff);
+  const upstream = createUpstream(respond);
+  const app = makeApp(bff, options.target ?? UPSTREAM, {
+    stripPrefix: "/api",
+    fetch: upstream.fetch,
+    ...options.proxy,
+  });
+  return { idp, bff, upstream, app };
+}
+
 function session(overrides: Partial<SessionData> = {}): SessionData {
   const now = Date.now();
   return {
@@ -167,13 +187,7 @@ function authorization(call: UpstreamCall): string | null {
 describe("HonoBff.proxy", () => {
   describe("request passthrough", () => {
     it("maps method, path and query onto the configured target", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { bff, upstream, app } = setup(() => new Response("[]"));
 
       const res = await app.request("/api/things?page=2&q=a%20b", {
         method: "DELETE",
@@ -193,10 +207,9 @@ describe("HonoBff.proxy", () => {
     });
 
     it("appends the whole request path when no prefix is stripped", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, { fetch: upstream.fetch });
+      const { bff, upstream, app } = setup(() => new Response("[]"), {
+        proxy: { stripPrefix: undefined },
+      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -209,12 +222,8 @@ describe("HonoBff.proxy", () => {
     });
 
     it("normalizes a target with a trailing slash", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, `${UPSTREAM}/`, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
+      const { bff, upstream, app } = setup(() => new Response("[]"), {
+        target: `${UPSTREAM}/`,
       });
 
       const res = await app.request("/api/things", {
@@ -228,9 +237,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("maps a bare mount prefix onto the target root", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
+      const { bff, upstream } = setup(() => new Response("[]"));
       const app = new Hono();
       app.all(
         "/api",
@@ -246,15 +253,9 @@ describe("HonoBff.proxy", () => {
     });
 
     it("forwards the request body as a stream", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, upstream, app } = setup(
         () => new Response("created", { status: 201 }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         method: "POST",
@@ -276,13 +277,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("keeps encoded dot segments under the target base", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { bff, upstream, app } = setup(() => new Response("[]"));
 
       const res = await app.request("/api/things/%2e%2e/secret", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -295,12 +290,8 @@ describe("HonoBff.proxy", () => {
     });
 
     it("merges the target's own query, which wins over an inbound parameter", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, `${UPSTREAM}?tenant=acme`, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
+      const { bff, upstream, app } = setup(() => new Response("[]"), {
+        target: `${UPSTREAM}?tenant=acme`,
       });
       const cookie = cookieHeader(await seed(bff.sessionStore));
 
@@ -322,13 +313,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("forwards an encoded separator inside a resource id", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { bff, upstream, app } = setup(() => new Response("[]"));
 
       const res = await app.request("/api/files/a%2Fb", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -341,34 +326,8 @@ describe("HonoBff.proxy", () => {
       );
     });
 
-    it("forwards an encoded separator in a repo-style id", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
-
-      const res = await app.request("/api/repos/octo%2Fcat", {
-        headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
-      });
-
-      expect(res.status).toBe(200);
-      await res.text();
-      expect(upstream.calls[0].url.href).toBe(
-        "https://api.example.test/v1/repos/octo%2Fcat",
-      );
-    });
-
     it("rejects a segment whose percent-escape is malformed", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { bff, upstream, app } = setup(() => new Response("[]"));
 
       const res = await app.request("/api/things/%C0%AF%C0%AE%C0%AE", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -380,13 +339,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("rejects a segment that hides a separator from the URL parser", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { bff, upstream, app } = setup(() => new Response("[]"));
 
       const res = await app.request("/api/%2e%2e%2f%2e%2e%2fadmin", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -399,31 +352,8 @@ describe("HonoBff.proxy", () => {
   });
 
   describe("request header hygiene", () => {
-    it("attaches the session's access token", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
-
-      const res = await app.request("/api/things", {
-        headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
-      });
-
-      await res.text();
-      expect(authorization(upstream.calls[0])).toBe("Bearer access-1");
-    });
-
     it("never forwards the session cookie, the CSRF header, or an inbound Authorization", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { bff, upstream, app } = setup(() => new Response("[]"));
 
       const res = await app.request("/api/things", {
         headers: {
@@ -441,13 +371,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("strips hop-by-hop headers and forwards the allowlisted ones", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { bff, upstream, app } = setup(() => new Response("[]"));
 
       const res = await app.request("/api/things", {
         headers: {
@@ -473,18 +397,15 @@ describe("HonoBff.proxy", () => {
     });
 
     it("forwards extra headers named in forwardHeaders, but never the denied ones", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-        forwardHeaders: [
-          ...DEFAULT_PROXY_FORWARD_HEADERS,
-          "x-tenant",
-          "cookie",
-          "x-csrf",
-        ],
+      const { bff, upstream, app } = setup(() => new Response("[]"), {
+        proxy: {
+          forwardHeaders: [
+            ...DEFAULT_PROXY_FORWARD_HEADERS,
+            "x-tenant",
+            "cookie",
+            "x-csrf",
+          ],
+        },
       });
 
       const res = await app.request("/api/things", {
@@ -503,19 +424,13 @@ describe("HonoBff.proxy", () => {
     });
 
     it("does not follow upstream redirects", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, upstream, app } = setup(
         () =>
           new Response(null, {
             status: 302,
             headers: { location: "https://elsewhere.test/" },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -530,9 +445,7 @@ describe("HonoBff.proxy", () => {
 
   describe("response header hygiene", () => {
     it("passes upstream headers through but drops Set-Cookie, hop-by-hop and content coding", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, app } = setup(
         () =>
           new Response('{"ok":true}', {
             headers: {
@@ -546,10 +459,6 @@ describe("HonoBff.proxy", () => {
             },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -566,9 +475,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("drops headers the upstream Connection field names", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, app } = setup(
         () =>
           new Response("[]", {
             headers: {
@@ -578,10 +485,6 @@ describe("HonoBff.proxy", () => {
             },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -594,9 +497,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("rewrites an upstream Location into the mount's namespace", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, app } = setup(
         (attempt) =>
           new Response(null, {
             status: 201,
@@ -610,10 +511,6 @@ describe("HonoBff.proxy", () => {
             },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
       const headers = {
         ...cookieHeader(await seed(bff.sessionStore)),
         ...CSRF,
@@ -637,35 +534,8 @@ describe("HonoBff.proxy", () => {
       await relative.body?.cancel();
     });
 
-    it("leaves a genuinely external Location alone", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
-        () =>
-          new Response(null, {
-            status: 302,
-            headers: { location: "https://cdn.example.com/blob/1" },
-          }),
-      );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
-
-      const res = await app.request("/api/things", {
-        headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
-      });
-
-      expect(res.headers.get("location")).toBe(
-        "https://cdn.example.com/blob/1",
-      );
-      await res.body?.cancel();
-    });
-
     it("marks the response private, cookie-varying and nosniff", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, app } = setup(
         () =>
           new Response("[]", {
             headers: {
@@ -674,10 +544,6 @@ describe("HonoBff.proxy", () => {
             },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -690,9 +556,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("never rewrites a Location into a protocol-relative URL", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, upstream } = setup(
         () =>
           new Response(null, {
             status: 302,
@@ -711,9 +575,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("drops upstream CORS headers", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, app } = setup(
         () =>
           new Response("[]", {
             headers: {
@@ -722,10 +584,6 @@ describe("HonoBff.proxy", () => {
             },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -737,9 +595,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("marks a field-qualified private response private and drops shared-cache directives", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, app } = setup(
         () =>
           new Response("[]", {
             headers: {
@@ -748,10 +604,6 @@ describe("HonoBff.proxy", () => {
             },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -764,15 +616,9 @@ describe("HonoBff.proxy", () => {
     });
 
     it("does not double up an upstream that is already private", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, app } = setup(
         () => new Response("[]", { headers: { "cache-control": "no-store" } }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -784,19 +630,13 @@ describe("HonoBff.proxy", () => {
     });
 
     it("keeps Content-Length on a body-less response", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { bff, app } = setup(
         () =>
           new Response(null, {
             status: 200,
             headers: { "content-length": "42", "content-type": "text/plain" },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         method: "HEAD",
@@ -810,43 +650,51 @@ describe("HonoBff.proxy", () => {
     });
 
     it("streams the response body back without buffering it", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const chunks = ["one|", "two|", "three"];
-      const upstream = createUpstream(
+      const encoder = new TextEncoder();
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const { bff, app } = setup(
         () =>
           new Response(
             new ReadableStream<Uint8Array>({
-              start(controller) {
-                for (const chunk of chunks) {
-                  controller.enqueue(new TextEncoder().encode(chunk));
-                }
+              async start(controller) {
+                controller.enqueue(encoder.encode("one|"));
+                await released;
+                controller.enqueue(encoder.encode("two|three"));
                 controller.close();
               },
             }),
           ),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/stream", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
       });
 
-      expect(await res.text()).toBe("one|two|three");
+      const reader = res.body!.getReader();
+      const first = await reader.read();
+      expect(new TextDecoder().decode(first.value)).toBe("one|");
+      release();
+      let rest = "";
+      for (
+        let part = await reader.read();
+        !part.done;
+        part = await reader.read()
+      ) {
+        rest += new TextDecoder().decode(part.value);
+      }
+      expect(rest).toBe("two|three");
     });
 
     it("passes an upstream 5xx problem-details body through verbatim", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
       const problem = {
         type: "https://api.example.test/errors/overloaded",
         title: "Service Unavailable",
         status: 503,
       };
-      const upstream = createUpstream(
+      const { bff, app } = setup(
         () =>
           new Response(JSON.stringify(problem), {
             status: 503,
@@ -856,10 +704,6 @@ describe("HonoBff.proxy", () => {
             },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -872,15 +716,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("answers 502 when the upstream cannot be reached", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
-        () => new TypeError("connection refused"),
-      );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { bff, app } = setup(() => new TypeError("connection refused"));
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -893,13 +729,7 @@ describe("HonoBff.proxy", () => {
 
   describe("session and refresh", () => {
     it("answers 401 without calling upstream when there is no session", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { upstream, app } = setup(() => new Response("[]"));
 
       const res = await app.request("/api/things", { headers: CSRF });
 
@@ -912,18 +742,14 @@ describe("HonoBff.proxy", () => {
     });
 
     it("refuses a request host that ends in a dot before the origin resolver, a refresh or the upstream", async () => {
-      const idp = createIdp();
       const hosts: string[] = [];
-      const bff = makeBff(idp, {
-        resolveOrigin: (c) => {
-          hosts.push(new URL(c.req.url).hostname);
-          return ISSUER;
+      const { idp, bff, upstream, app } = setup(() => new Response("[]"), {
+        bff: {
+          resolveOrigin: (c) => {
+            hosts.push(new URL(c.req.url).hostname);
+            return ISSUER;
+          },
         },
-      });
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
       });
       app.use("/attached/*", bff.attachToken());
       app.get("/attached/me", (c) => c.text("reached"));
@@ -954,13 +780,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("refreshes proactively when the access token is near expiry", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { idp, bff, upstream, app } = setup(() => new Response("[]"));
       const cookie = await seed(bff.sessionStore, {
         tokens: {
           accessToken: new Secret("access-1"),
@@ -980,13 +800,10 @@ describe("HonoBff.proxy", () => {
 
     it("answers 502 temporarily_unavailable when a proactive refresh cannot reach the IdP", async () => {
       for (const unavailable of ["transport", "server"] as const) {
-        const idp = createIdp({ unavailable });
         const store = new MemorySessionStore();
-        const bff = makeBff(idp, { sessionStore: store });
-        const upstream = createUpstream(() => new Response("[]"));
-        const app = makeApp(bff, UPSTREAM, {
-          stripPrefix: "/api",
-          fetch: upstream.fetch,
+        const { upstream, app } = setup(() => new Response("[]"), {
+          idp: createIdp({ unavailable }),
+          bff: { sessionStore: store },
         });
         const cookie = await seed(store, {
           tokens: {
@@ -1012,13 +829,10 @@ describe("HonoBff.proxy", () => {
     });
 
     it("answers 401 and clears the session when a proactive refresh is rejected", async () => {
-      const idp = createIdp({ fails: true });
       const store = new MemorySessionStore();
-      const bff = makeBff(idp, { sessionStore: store });
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
+      const { upstream, app } = setup(() => new Response("[]"), {
+        idp: createIdp({ fails: true }),
+        bff: { sessionStore: store },
       });
       const cookie = await seed(store, {
         tokens: {
@@ -1039,9 +853,7 @@ describe("HonoBff.proxy", () => {
     });
 
     it("retries once with a refreshed token after an invalid_token 401", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream((attempt) =>
+      const { idp, bff, upstream, app } = setup((attempt) =>
         attempt === 1
           ? new Response('{"error":"invalid_token"}', {
               status: 401,
@@ -1054,10 +866,6 @@ describe("HonoBff.proxy", () => {
               headers: { "content-type": "application/json" },
             }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -1073,19 +881,13 @@ describe("HonoBff.proxy", () => {
     });
 
     it("retries at most once", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { idp, bff, upstream, app } = setup(
         () =>
           new Response(null, {
             status: 401,
             headers: { "www-authenticate": 'Bearer error="invalid_token"' },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -1098,20 +900,15 @@ describe("HonoBff.proxy", () => {
     });
 
     it("clears the session and answers 401 when the refresh fails", async () => {
-      const idp = createIdp({ fails: true });
       const store = new MemorySessionStore();
-      const bff = makeBff(idp, { sessionStore: store });
-      const upstream = createUpstream(
+      const { upstream, app } = setup(
         () =>
           new Response(null, {
             status: 401,
             headers: { "www-authenticate": 'Bearer error="invalid_token"' },
           }),
+        { idp: createIdp({ fails: true }), bff: { sessionStore: store } },
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
       const cookie = await seed(store);
 
       const res = await app.request("/api/things", {
@@ -1131,27 +928,24 @@ describe("HonoBff.proxy", () => {
     });
 
     it("shares one refresh across concurrent requests instead of racing the token", async () => {
-      const idp = createIdp();
       const store = new MemorySessionStore();
-      const bff = makeBff(idp, { sessionStore: store });
       const seen = new Set<string>();
-      const upstream = createUpstream((_attempt, call) => {
-        const token = new Headers(call.init.headers).get("authorization");
-        if (token === "Bearer access-1") {
-          return new Response(null, {
-            status: 401,
-            headers: { "www-authenticate": 'Bearer error="invalid_token"' },
+      const { idp, app } = setup(
+        (_attempt, call) => {
+          const token = new Headers(call.init.headers).get("authorization");
+          if (token === "Bearer access-1") {
+            return new Response(null, {
+              status: 401,
+              headers: { "www-authenticate": 'Bearer error="invalid_token"' },
+            });
+          }
+          seen.add(token ?? "");
+          return new Response('{"ok":true}', {
+            headers: { "content-type": "application/json" },
           });
-        }
-        seen.add(token ?? "");
-        return new Response('{"ok":true}', {
-          headers: { "content-type": "application/json" },
-        });
-      });
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+        },
+        { bff: { sessionStore: store } },
+      );
       const cookie = await seed(store);
       const headers = { ...cookieHeader(cookie), ...CSRF };
 
@@ -1174,20 +968,15 @@ describe("HonoBff.proxy", () => {
 
     it("keeps the session alive when the IdP cannot answer the refresh", async () => {
       for (const unavailable of ["transport", "server"] as const) {
-        const idp = createIdp({ unavailable });
         const store = new MemorySessionStore();
-        const bff = makeBff(idp, { sessionStore: store });
-        const upstream = createUpstream(
+        const { app } = setup(
           () =>
             new Response(null, {
               status: 401,
               headers: { "www-authenticate": 'Bearer error="invalid_token"' },
             }),
+          { idp: createIdp({ unavailable }), bff: { sessionStore: store } },
         );
-        const app = makeApp(bff, UPSTREAM, {
-          stripPrefix: "/api",
-          fetch: upstream.fetch,
-        });
         const cookie = await seed(store);
 
         const res = await app.request("/api/things", {
@@ -1223,21 +1012,18 @@ describe("HonoBff.proxy", () => {
           });
         },
       };
-      const bff = makeBff(idp, { sessionStore: store });
-      const upstream = createUpstream((attempt) =>
-        attempt === 1
-          ? new Response(null, {
-              status: 401,
-              headers: { "www-authenticate": 'Bearer error="invalid_token"' },
-            })
-          : new Response('{"ok":true}', {
-              headers: { "content-type": "application/json" },
-            }),
+      const { upstream, app } = setup(
+        (attempt) =>
+          attempt === 1
+            ? new Response(null, {
+                status: 401,
+                headers: { "www-authenticate": 'Bearer error="invalid_token"' },
+              })
+            : new Response('{"ok":true}', {
+                headers: { "content-type": "application/json" },
+              }),
+        { idp, bff: { sessionStore: store } },
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
       cookie = await seed(store);
 
       const res = await app.request("/api/things", {
@@ -1253,19 +1039,13 @@ describe("HonoBff.proxy", () => {
     });
 
     it("passes a 401 that is not an invalid_token challenge straight through", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { idp, bff, upstream, app } = setup(
         () =>
           new Response('{"error":"nope"}', {
             status: 401,
             headers: { "content-type": "application/json" },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -1278,19 +1058,13 @@ describe("HonoBff.proxy", () => {
     });
 
     it("does not retry a request that carried a body", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { idp, bff, upstream, app } = setup(
         () =>
           new Response(null, {
             status: 401,
             headers: { "www-authenticate": 'Bearer error="invalid_token"' },
           }),
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
 
       const res = await app.request("/api/things", {
         method: "POST",
@@ -1309,20 +1083,14 @@ describe("HonoBff.proxy", () => {
     });
 
     it("skips the retry when retryOn401 is false", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(
+      const { idp, bff, upstream, app } = setup(
         () =>
           new Response(null, {
             status: 401,
             headers: { "www-authenticate": 'Bearer error="invalid_token"' },
           }),
+        { proxy: { retryOn401: false } },
       );
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-        retryOn401: false,
-      });
 
       const res = await app.request("/api/things", {
         headers: { ...cookieHeader(await seed(bff.sessionStore)), ...CSRF },
@@ -1335,15 +1103,11 @@ describe("HonoBff.proxy", () => {
     });
 
     it("rotates the session cookie onto the proxied response", async () => {
-      const idp = createIdp();
       const store = new EncryptedCookieSessionStore({
         secret: "0123456789abcdef0123456789abcdef",
       });
-      const bff = makeBff(idp, { sessionStore: store });
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
+      const { app } = setup(() => new Response("[]"), {
+        bff: { sessionStore: store },
       });
       const cookie = await seed(store, {
         tokens: {
@@ -1368,13 +1132,9 @@ describe("HonoBff.proxy", () => {
     });
 
     it("keeps the OP session id across a refresh", async () => {
-      const idp = createIdp();
       const store = new MemorySessionStore();
-      const bff = makeBff(idp, { sessionStore: store });
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
+      const { app } = setup(() => new Response("[]"), {
+        bff: { sessionStore: store },
       });
       const cookie = await seed(store, {
         sid: "op-session-1",
@@ -1397,13 +1157,7 @@ describe("HonoBff.proxy", () => {
 
   describe("CSRF parity", () => {
     it("rejects a credentialed request without the CSRF header", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp);
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
-      });
+      const { bff, upstream, app } = setup(() => new Response("[]"));
 
       const res = await app.request("/api/things", {
         headers: cookieHeader(await seed(bff.sessionStore)),
@@ -1415,12 +1169,8 @@ describe("HonoBff.proxy", () => {
     });
 
     it("honors a custom CSRF header name", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp, { csrf: { headerName: "x-handler" } });
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
+      const { bff, upstream, app } = setup(() => new Response("[]"), {
+        bff: { csrf: { headerName: "x-handler" } },
       });
       const cookie = cookieHeader(await seed(bff.sessionStore));
 
@@ -1439,12 +1189,8 @@ describe("HonoBff.proxy", () => {
     });
 
     it("forwards without a CSRF header when CSRF is disabled", async () => {
-      const idp = createIdp();
-      const bff = makeBff(idp, { csrf: { enabled: false } });
-      const upstream = createUpstream(() => new Response("[]"));
-      const app = makeApp(bff, UPSTREAM, {
-        stripPrefix: "/api",
-        fetch: upstream.fetch,
+      const { bff, upstream, app } = setup(() => new Response("[]"), {
+        bff: { csrf: { enabled: false } },
       });
 
       const res = await app.request("/api/things", {

@@ -69,16 +69,10 @@ async def test_rejects_a_credentialed_session_probe_without_the_header(fixture: 
     }
 
 
-async def test_accepts_a_credentialed_session_probe_with_the_header(fixture: Fixture) -> None:
-    bff, app = csrf_app(fixture)
-    response = await app.request("/auth/session", headers=CSRF, cookies=[await seed(bff)])
-    assert response.status == 200
-    assert body_json(response)["isAuthenticated"] is True
-
-
 async def test_enriches_the_authenticated_payload_without_tokens(fixture: Fixture) -> None:
     bff, app = csrf_app(fixture)
     response = await app.request("/auth/session", headers=CSRF, cookies=[await seed(bff)])
+    assert response.status == 200
     body = body_json(response)
     assert body["isAuthenticated"] is True
     assert body["logoutUrl"] == "/auth/logout"

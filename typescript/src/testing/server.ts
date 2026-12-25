@@ -380,15 +380,7 @@ export async function createMemoryAuthorizationServer<
 
   return {
     server,
-    services: {
-      userService,
-      clientService,
-      tokenService,
-      tokenPolicy,
-      tokenGenerator,
-      authorizationCodeService,
-      deviceAuthorizationService,
-    },
+    services,
     fetch: localAuthServerFetch(server),
     authorize: (url, authorizeOptions = {}) => {
       const authenticateUser: AuthenticateUserFn<App> =

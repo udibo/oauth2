@@ -7,8 +7,11 @@ use Udibo\OAuth2\Identity\DefaultAccountLockout;
 use Udibo\OAuth2\Store\{Database, LockoutRecord, MemoryLockoutStore};
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class LockoutConfigurationTest extends TestCase
 {
+    use Refusals;
     public function testDateConversion(): void
     {
         foreach ([-1, -1000, 0, 999, PHP_INT_MAX] as $value) {
@@ -27,12 +30,7 @@ final class LockoutConfigurationTest extends TestCase
             fn() => new MemoryLockoutStore($clock, maxEntries: 0),
             fn() => $store->lock('u', new LockoutRecord(1), $clock->now()),
         ] as $bad) {
-            try {
-                $bad();
-                self::fail('Expected invalid lockout options');
-            } catch (InvalidArgumentException) {
-                self::addToAssertionCount(1);
-            }
+            $this->refusal($bad, InvalidArgumentException::class);
         }
     }
 }

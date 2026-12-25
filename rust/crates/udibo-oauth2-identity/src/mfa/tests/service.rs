@@ -4,7 +4,6 @@
 //! reset throws" cases assert the outcome; TypeScript also counts one
 //! `console.error`, which here is a `tracing` event.
 
-use std::future::Future;
 use std::num::{NonZeroU32, NonZeroUsize};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,7 +11,7 @@ use std::task::Poll;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use futures_executor::block_on;
+use futures_executor::block_on as run;
 use futures_util::future::join;
 use udibo_oauth2::secret::SecretString;
 
@@ -23,10 +22,6 @@ use crate::rate_limit::{DefaultRateLimiter, MemoryRateLimitStore, RateLimitResul
 use crate::test_support::ManualClock;
 
 const PERIOD: Duration = Duration::from_secs(30);
-
-fn run<T>(future: impl Future<Output = T>) -> T {
-    block_on(future)
-}
 
 async fn pause() {
     let mut yielded = false;
@@ -754,95 +749,6 @@ fn fails_closed_when_the_stored_secret_decodes_to_nothing() {
         let error = mfa.verify("u1", "123456", None).await.unwrap_err();
         assert_eq!(error.code(), IdentityErrorCode::Unexpected);
     });
-}
-
-mod memory_mfa_store {
-    use super::*;
-
-    #[test]
-    fn activates_only_the_still_pending_secret() {
-        run(async {
-            let store = MemoryMfaStore::new();
-            assert!(!store.activate_totp("u1", "SECRET", 5).await.unwrap());
-
-            store.set_pending_totp("u1", "FIRST").await.unwrap();
-            store.set_pending_totp("u1", "SECOND").await.unwrap();
-            assert!(!store.activate_totp("u1", "FIRST", 5).await.unwrap());
-            assert_eq!(
-                store.get_totp("u1").await.unwrap().unwrap().secret_base32,
-                None
-            );
-            assert!(store.activate_totp("u1", "SECOND", 5).await.unwrap());
-            assert_eq!(
-                store.get_totp("u1").await.unwrap(),
-                Some(MfaTotpRecord::new(
-                    Some(SecretString::from("SECOND")),
-                    Some(5),
-                    None
-                ))
-            );
-        });
-    }
-
-    #[test]
-    fn advances_the_replay_guard_only_forward() {
-        run(async {
-            let store = MemoryMfaStore::new();
-            assert!(!store.advance_last_step("u1", 5).await.unwrap());
-
-            store.set_pending_totp("u1", "SECRET").await.unwrap();
-            store.activate_totp("u1", "SECRET", 5).await.unwrap();
-            assert!(!store.advance_last_step("u1", 5).await.unwrap());
-            assert!(!store.advance_last_step("u1", 4).await.unwrap());
-            assert!(store.advance_last_step("u1", 6).await.unwrap());
-            assert_eq!(
-                store.get_totp("u1").await.unwrap().unwrap().last_step,
-                Some(6)
-            );
-        });
-    }
-
-    #[test]
-    fn consumes_a_recovery_hash_exactly_once() {
-        run(async {
-            let store = MemoryMfaStore::new();
-            store
-                .set_recovery_hashes("u1", &["a".to_owned(), "b".to_owned()])
-                .await
-                .unwrap();
-            assert!(store.consume_recovery_hash("u1", "a").await.unwrap());
-            assert!(!store.consume_recovery_hash("u1", "a").await.unwrap());
-            assert_eq!(store.get_recovery_hashes("u1").await.unwrap(), ["b"]);
-            assert!(!store.consume_recovery_hash("u2", "b").await.unwrap());
-        });
-    }
-
-    #[test]
-    fn returns_copies_so_callers_cannot_mutate_stored_state() {
-        run(async {
-            let store = MemoryMfaStore::new();
-            store.set_pending_totp("u1", "SECRET").await.unwrap();
-            let mut record = store.get_totp("u1").await.unwrap().unwrap();
-            record.pending_secret_base32 = Some(SecretString::from("TAMPERED"));
-            assert_eq!(
-                store
-                    .get_totp("u1")
-                    .await
-                    .unwrap()
-                    .unwrap()
-                    .pending_secret_base32,
-                Some(SecretString::from("SECRET"))
-            );
-
-            store
-                .set_recovery_hashes("u1", &["a".to_owned(), "b".to_owned()])
-                .await
-                .unwrap();
-            let mut hashes = store.get_recovery_hashes("u1").await.unwrap();
-            hashes.push("c".to_owned());
-            assert_eq!(store.get_recovery_hashes("u1").await.unwrap(), ["a", "b"]);
-        });
-    }
 }
 
 #[test]

@@ -17,11 +17,9 @@ PYTHON = Path(__file__).resolve().parents[1]
 
 _PRELUDE = """
 import asyncio
-from typing import ClassVar
 
 from udibo.oauth2 import Client, Secret, User
 from udibo.oauth2.crypto import sha256_hash
-from udibo.oauth2.server import TokenGenerator, opaque_token_generator
 from udibo.oauth2.testing import (
     MemoryAuthorizationCodeService,
     MemoryClientService,
@@ -124,59 +122,16 @@ def test_fails_a_token_generator_that_repeats(pytester: pytest.Pytester) -> None
     )
 
 
-def test_fails_a_code_revoke_that_is_not_atomic(pytester: pytest.Pytester) -> None:
-    _run_broken(
-        pytester,
-        """
-        class CheckThenDelete(MemoryAuthorizationCodeService[Client, User]):
-            async def revoke(self, code, /):
-                code_hash = sha256_hash(code)
-                if code_hash not in self._codes:
-                    return False
-                await asyncio.sleep(0)
-                self._codes.pop(code_hash, None)
-                return True
-
+_CODE_SUITE = """
         class TestBroken(_MemoryRegistration, AuthorizationCodeServiceContract[Client, User]):
             async def make_services(self):
                 users, clients = _services()
                 return AuthorizationCodeServices(
                     user_service=users,
                     client_service=clients,
-                    authorization_code_service=CheckThenDelete(
-                        client_service=clients, user_service=users
-                    ),
+                    authorization_code_service=Broken(client_service=clients, user_service=users),
                 )
-        """,
-        ["test_revoke_claims_for_exactly_one_concurrent_caller"],
-    )
-
-
-def test_fails_a_device_approve_that_is_not_atomic(pytester: pytest.Pytester) -> None:
-    _run_broken(
-        pytester,
-        """
-        class CheckThenApprove(MemoryDeviceAuthorizationService[Client, User]):
-            async def approve(self, key, user, scope=None, /):
-                stored = self._find_pending(key, "approve")
-                await asyncio.sleep(0)
-                stored.authorized = True
-                stored.user_id = user.id
-                return await self._hydrate_for(stored, key)
-
-        class TestBroken(_MemoryRegistration, DeviceAuthorizationServiceContract[Client, User]):
-            async def make_services(self):
-                users, clients = _services()
-                return DeviceAuthorizationServices(
-                    user_service=users,
-                    client_service=clients,
-                    device_authorization_service=CheckThenApprove(
-                        client_service=clients, user_service=users
-                    ),
-                )
-        """,
-        ["test_approve_takes_effect_once_under_concurrency"],
-    )
+"""
 
 
 _DEVICE_SUITE = """
@@ -189,6 +144,43 @@ _DEVICE_SUITE = """
                     device_authorization_service=Broken(client_service=clients, user_service=users),
                 )
 """
+
+
+def test_fails_a_code_revoke_that_is_not_atomic(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Broken(MemoryAuthorizationCodeService[Client, User]):
+            async def revoke(self, code, /):
+                code_hash = sha256_hash(code)
+                if code_hash not in self._codes:
+                    return False
+                await asyncio.sleep(0)
+                self._codes.pop(code_hash, None)
+                return True
+
+        """
+        + _CODE_SUITE,
+        ["test_revoke_claims_for_exactly_one_concurrent_caller"],
+    )
+
+
+def test_fails_a_device_approve_that_is_not_atomic(pytester: pytest.Pytester) -> None:
+    _run_broken(
+        pytester,
+        """
+        class Broken(MemoryDeviceAuthorizationService[Client, User]):
+            async def approve(self, key, user, scope=None, /):
+                stored = self._find_pending(key, "approve")
+                await asyncio.sleep(0)
+                stored.authorized = True
+                stored.user_id = user.id
+                return await self._hydrate_for(stored, key)
+
+        """
+        + _DEVICE_SUITE,
+        ["test_approve_takes_effect_once_under_concurrency"],
+    )
 
 
 def test_fails_a_device_revoke_that_is_not_atomic(pytester: pytest.Pytester) -> None:
@@ -268,16 +260,8 @@ def test_fails_a_code_store_that_saves_the_placeholder(pytester: pytest.Pytester
                 code_hash = sha256_hash(authorization_code.code.expose())
                 self._codes[sha256_hash(str(authorization_code.code))] = self._codes.pop(code_hash)
                 return authorization_code
-
-        class TestBroken(_MemoryRegistration, AuthorizationCodeServiceContract[Client, User]):
-            async def make_services(self):
-                users, clients = _services()
-                return AuthorizationCodeServices(
-                    user_service=users,
-                    client_service=clients,
-                    authorization_code_service=Broken(client_service=clients, user_service=users),
-                )
-        """,
+        """
+        + _CODE_SUITE,
         [
             "test_save_and_get_round_trip",
             "test_get_finds_nothing_by_placeholder",

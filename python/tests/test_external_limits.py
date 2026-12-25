@@ -19,8 +19,6 @@ from typing import Literal
 
 import pytest
 from aiohttp import web
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import ec
 
 from udibo.oauth2.defaults import DEFAULT_MAX_KEY_SET_BYTES
 from udibo.oauth2.identity.external import (
@@ -39,7 +37,15 @@ from udibo.oauth2.identity.external import (
 )
 from udibo.oauth2.transport import AiohttpTransport
 
-from ._external import RewriteTransport, now_seconds, segment, serve, sign_test_id_token, test_jwks
+from ._external import (
+    RewriteTransport,
+    generate_p8,
+    now_seconds,
+    segment,
+    serve,
+    sign_test_id_token,
+    test_jwks,
+)
 
 LIMIT = 64 * 1024
 DEADLINE = 0.3
@@ -159,24 +165,12 @@ def generic_provider(server: ReplyServer) -> ExternalProvider:
     )
 
 
-def p8() -> str:
-    return (
-        ec.generate_private_key(ec.SECP256R1())
-        .private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-        .decode()
-    )
-
-
 def apple(server: ReplyServer) -> ExternalProvider:
     return apple_provider(
         client_id="com.example.web",
         team_id="ABCDE12345",
         key_id="KEY1234567",
-        private_key=p8(),
+        private_key=generate_p8()[0],
         transport=server.transport,
     )
 
@@ -232,14 +226,9 @@ async def refused(provider: ExternalProvider, text: str) -> ExternalAuthError:
     return caught.value
 
 
-async def start_server(start: Start, routes: dict[str, Reply]) -> ReplyServer:
-    return await start(routes)
-
-
 class TestResponseSizeLimit:
     async def test_reads_a_profile_response_of_exactly_64_kib(self, routes_server: Start) -> None:
-        server = await start_server(
-            routes_server,
+        server = await routes_server(
             {
                 "/token": TOKEN_RESPONSE,
                 "/userinfo": Reply(json_of_size(LIMIT, {"id": 7}), "chunked"),
@@ -252,8 +241,7 @@ class TestResponseSizeLimit:
     async def test_refuses_a_profile_response_one_byte_over(
         self, routes_server: Start, transfer: Transfer
     ) -> None:
-        server = await start_server(
-            routes_server,
+        server = await routes_server(
             {
                 "/token": TOKEN_RESPONSE,
                 "/userinfo": Reply(json_of_size(LIMIT + 1, {"id": 7}), transfer),
@@ -266,8 +254,8 @@ class TestResponseSizeLimit:
     async def test_stops_reading_an_endless_profile_response_at_the_cap(
         self, routes_server: Start
     ) -> None:
-        server = await start_server(
-            routes_server, {"/token": TOKEN_RESPONSE, "/userinfo": Reply('{"id":7', "endless")}
+        server = await routes_server(
+            {"/token": TOKEN_RESPONSE, "/userinfo": Reply('{"id":7', "endless")}
         )
         await refused(
             generic_provider(server), f"Acme profile endpoint response exceeded {LIMIT} bytes"
@@ -275,8 +263,7 @@ class TestResponseSizeLimit:
         await asyncio.wait_for(server.abandoned.wait(), 5)
 
     async def test_refuses_an_endless_error_body_at_the_cap(self, routes_server: Start) -> None:
-        server = await start_server(
-            routes_server,
+        server = await routes_server(
             {
                 "/token": TOKEN_RESPONSE,
                 "/userinfo": Reply("denied", "endless", 401, "text/plain"),
@@ -286,8 +273,7 @@ class TestResponseSizeLimit:
         await asyncio.wait_for(server.abandoned.wait(), 5)
 
     async def test_refuses_a_github_user_response_over_64_kib(self, routes_server: Start) -> None:
-        server = await start_server(
-            routes_server,
+        server = await routes_server(
             {
                 "/login/oauth/access_token": TOKEN_RESPONSE,
                 "/user": Reply(json_of_size(LIMIT + 1, {"id": 7}), "chunked"),
@@ -302,8 +288,7 @@ class TestResponseSizeLimit:
     async def test_discards_an_oidc_userinfo_response_over_64_kib(
         self, routes_server: Start
     ) -> None:
-        server = await start_server(
-            routes_server,
+        server = await routes_server(
             oidc_routes(
                 Reply(
                     json_of_size(LIMIT + 1, {"sub": "sso-1", "email": "userinfo@example.com"}),
@@ -315,8 +300,7 @@ class TestResponseSizeLimit:
         assert profile.email == "id-token@example.com"
 
     async def test_refuses_an_apple_jwks_over_the_key_set_limit(self, routes_server: Start) -> None:
-        server = await start_server(
-            routes_server,
+        server = await routes_server(
             {
                 "/auth/token": APPLE_TOKEN,
                 "/auth/keys": Reply(
@@ -347,9 +331,7 @@ class TestReadDeadline:
     async def test_the_generic_profile_read_is_refused_at_the_deadline(
         self, routes_server: Start, point: str
     ) -> None:
-        server = await start_server(
-            routes_server, {"/token": TOKEN_RESPONSE, "/userinfo": stalled(point)}
-        )
+        server = await routes_server({"/token": TOKEN_RESPONSE, "/userinfo": stalled(point)})
         error = await refused(generic_provider(server), "Acme profile endpoint")
         assert "timed out" in str(error)
 
@@ -363,7 +345,7 @@ class TestReadDeadline:
             "/user/emails": Reply("[]"),
             path: stalled(point),
         }
-        server = await start_server(routes_server, routes)
+        server = await routes_server(routes)
         provider = github_provider(
             client_id="client", client_secret="secret", transport=server.transport
         )
@@ -372,15 +354,13 @@ class TestReadDeadline:
     async def test_apples_jwks_read_is_refused_at_the_deadline(
         self, routes_server: Start, point: str
     ) -> None:
-        server = await start_server(
-            routes_server, {"/auth/token": APPLE_TOKEN, "/auth/keys": stalled(point)}
-        )
+        server = await routes_server({"/auth/token": APPLE_TOKEN, "/auth/keys": stalled(point)})
         await refused(apple(server), "JWKS")
 
     async def test_oidc_gives_up_on_userinfo_and_keeps_the_id_token_claims(
         self, routes_server: Start, point: str
     ) -> None:
-        server = await start_server(routes_server, oidc_routes(stalled(point)))
+        server = await routes_server(oidc_routes(stalled(point)))
         profile = await oidc(server).fetch_profile(CALLBACK)
         assert profile.subject == "sso-1"
         assert profile.email == "id-token@example.com"
@@ -388,8 +368,6 @@ class TestReadDeadline:
     async def test_reports_a_profile_error_status_whose_body_stalls(
         self, routes_server: Start, point: str
     ) -> None:
-        server = await start_server(
-            routes_server, {"/token": TOKEN_RESPONSE, "/userinfo": stalled(point, 401)}
-        )
+        server = await routes_server({"/token": TOKEN_RESPONSE, "/userinfo": stalled(point, 401)})
         error = await refused(generic_provider(server), "Acme profile endpoint")
         assert "sso-1" not in str(error)

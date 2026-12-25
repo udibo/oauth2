@@ -1,7 +1,4 @@
-"""A stand-in for a Udibo Identity tenant, for testing an app that signs in against one.
-
-Ported from ``typescript/src/testing/tenant.ts``.
-"""
+"""A stand-in for a Udibo Identity tenant, for testing an app that signs in against one."""
 
 from __future__ import annotations
 
@@ -15,7 +12,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Final, TypeVar, cast
 
 from udibo.oauth2 import _json
-from udibo.oauth2._url import parse_url
+from udibo.oauth2._crypto.password import js_number
+from udibo.oauth2._url import decode_uri_component, parse_url
 from udibo.oauth2.asgi import AsgiApp
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.errors import AccessDeniedError, InvalidRequestError
@@ -66,7 +64,14 @@ from udibo.oauth2.testing._tenant_models import (
     FakeTenantTokenRequest,
     FakeTenantUser,
 )
-from udibo.oauth2.text import decode_form, forgiving_base64_decode, utf8_decode, utf16_length
+from udibo.oauth2.text import (
+    TEXT_WHITESPACE,
+    decode_form,
+    forgiving_base64_decode,
+    trim_text,
+    utf8_decode,
+    utf16_length,
+)
 from udibo.oauth2.transport import (
     HttpLimits,
     HttpTransport,
@@ -99,20 +104,10 @@ _METADATA_MAX_DEPTH: Final = 8
 _INVITATION_LIFETIME: Final = timedelta(days=7)
 _RETURN_TO_MAX_LENGTH: Final = 2048
 _SLUG: Final = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
-# JavaScript's \s and String.prototype.trim set: whitespace plus line terminators.
-_JS_SPACE_CHARS: Final = "".join(
-    chr(code)
-    for code in (
-        *(9, 10, 11, 12, 13, 32, 0xA0, 0x1680),
-        *range(0x2000, 0x200B),
-        *(0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF),
-    )
-)
-_JS_SPACE: Final = re.escape(_JS_SPACE_CHARS)
-_EMAIL: Final = re.compile(f"[^{_JS_SPACE}@]+@[^{_JS_SPACE}@]+\\.[^{_JS_SPACE}@]+")
+_TEXT_SPACE: Final = re.escape("".join(TEXT_WHITESPACE))
+_EMAIL: Final = re.compile(f"[^{_TEXT_SPACE}@]+@[^{_TEXT_SPACE}@]+\\.[^{_TEXT_SPACE}@]+")
 _CONTROL_CHARACTERS: Final = re.compile("[\x00-\x1f\x7f-\x9f]")
 _ASCII_CONTROL_CHARACTERS: Final = re.compile("[\x00-\x1f\x7f]")
-_PERCENT: Final = re.compile("%[0-9A-Fa-f]{2}")
 
 _BUILT_IN_ROLES: Final = (("owner", "Owner"), ("admin", "Admin"), ("member", "Member"))
 _ORGANIZATIONS_READ: Final = "identity:organizations:read"
@@ -140,9 +135,6 @@ _LOGIN_SESSION_COOKIE: Final = "fake_tenant_session"
 _ORGANIZATION_NOT_FOUND: Final = "Organization not found"
 _MEMBER_NOT_FOUND: Final = "organization member not found"
 _PERSON_ONLY: Final[Mapping[str, object]] = {"reason": "machine_token"}
-
-
-# Records -------------------------------------------------------------------
 
 
 @dataclass(slots=True, kw_only=True)
@@ -268,9 +260,6 @@ class _ResourceGrant:
     role_id: str | None
 
 
-# Helpers -------------------------------------------------------------------
-
-
 def _new_id() -> str:
     return str(uuid.uuid4())
 
@@ -356,7 +345,7 @@ def _json_body(request: Request) -> object:
 
 def _is_empty_body(request: Request) -> bool:
     text = _text_of(request)
-    if not text.strip(_JS_SPACE_CHARS):
+    if not trim_text(text):
         return True
     try:
         body = _json.loads(text)
@@ -449,29 +438,10 @@ def _first(pairs: list[tuple[str, str]], name: str) -> str | None:
     return next((value for key, value in pairs if key == name), None)
 
 
-_HEX_DIGITS: Final = "0123456789abcdefABCDEF"
-
-
-def _js_number(value: str) -> float:
-    """``Number(value)``: trimmed decimal, hex, binary or octal; ``nan`` otherwise."""
-    text = value.strip(_JS_SPACE_CHARS)
-    if not text:
-        return 0.0
-    for prefix, base, digits in (("0x", 16, _HEX_DIGITS), ("0b", 2, "01"), ("0o", 8, "01234567")):
-        if text[:2].lower() == prefix:
-            body = text[2:]
-            if body and all(char in digits for char in body):
-                return float(int(body, base))
-            return float("nan")
-    if re.fullmatch(r"[+-]?(?:Infinity|(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)", text):
-        return float(text.replace("Infinity", "inf"))
-    return float("nan")
-
-
 def _page(rows: list[dict[str, Any]], request: Request) -> dict[str, Any]:
     params = _query(request)
     limit_text = _first(params, "limit")
-    requested = _DEFAULT_PAGE_SIZE if limit_text is None else _js_number(limit_text)
+    requested = _DEFAULT_PAGE_SIZE if limit_text is None else js_number(limit_text)
     if requested == requested and requested not in (float("inf"), float("-inf")):  # noqa: PLR0124 - NaN check
         limit = min(max(int(requested // 1), 1), _MAX_PAGE_SIZE)
     else:
@@ -520,29 +490,9 @@ def _cookie_value(request: Request, name: str) -> str | None:
         separator = pair.find("=")
         if separator == -1:
             continue
-        if pair[:separator].strip(_JS_SPACE_CHARS) == name:
-            return pair[separator + 1 :].strip(_JS_SPACE_CHARS)
+        if trim_text(pair[:separator]) == name:
+            return trim_text(pair[separator + 1 :])
     return None
-
-
-def _decode_segment(segment: str) -> str | None:
-    """``decodeURIComponent``: ``None`` for a malformed escape or invalid UTF-8."""
-    out = bytearray()
-    index = 0
-    while index < len(segment):
-        char = segment[index]
-        if char == "%":
-            if not _PERCENT.match(segment, index):
-                return None
-            out.append(int(segment[index + 1 : index + 3], 16))
-            index += 3
-        else:
-            out.extend(char.encode("utf-8", "surrogatepass"))
-            index += 1
-    try:
-        return bytes(out).decode("utf-8")
-    except UnicodeDecodeError:
-        return None
 
 
 def _form_of(request: Request) -> list[tuple[str, str]] | None:
@@ -554,9 +504,6 @@ def _form_of(request: Request) -> list[tuple[str, str]] | None:
 
 def _secret_text(value: str | Secret) -> str:
     return value.expose() if isinstance(value, Secret) else value
-
-
-# Token policy and generator ---------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -866,8 +813,6 @@ class FakeTenant:
             ),
         ]
 
-    # Serving -----------------------------------------------------------------
-
     async def handle(self, request: Request, /) -> Response:
         """Answer one request to the tenant; any other path is a 404 problem."""
         url = parse_url(request.url)
@@ -883,7 +828,7 @@ class FakeTenant:
             match = pattern.fullmatch(pathname)
             if match is None:
                 continue
-            params = [_decode_segment(group) for group in match.groups()]
+            params = [decode_uri_component(group) for group in match.groups()]
             if any(param is None for param in params):
                 break
             return await handler(request, cast("list[str]", params))
@@ -892,8 +837,6 @@ class FakeTenant:
     def asgi(self) -> AsgiApp:
         """Serve the tenant as an ASGI app, on the origin passed as ``issuer``."""
         return AsgiApp(self.handle)
-
-    # Seeding -----------------------------------------------------------------
 
     async def add_client(self, client: FakeTenantClient) -> None:
         """Register an application.
@@ -1128,8 +1071,6 @@ class FakeTenant:
 
         return await self._with_issuance(user.id, _Issuance(organization_id=organization_id), issue)
 
-    # Standing ------------------------------------------------------------------
-
     def _accepted_roles(self, organization_id: str | None, user_id: str) -> list[str]:
         if not organization_id:
             return []
@@ -1353,8 +1294,6 @@ class FakeTenant:
         if organization is None or not self._is_member(organization.id, user_id):
             raise InvalidRequestError("organization is not available")
         return organization.id
-
-    # Protocol routes ---------------------------------------------------------------
 
     async def _check(self, request: Request) -> Response:  # noqa: PLR0911 - one return per answer
         caller = await self._authenticated(request, _PERSON_ONLY)
@@ -1665,8 +1604,6 @@ class FakeTenant:
             )
         return await self._server.handle_userinfo_request(request)
 
-    # Organization API ----------------------------------------------------------------
-
     @staticmethod
     def _organization_json(organization: _Organization) -> dict[str, object]:
         return {
@@ -1831,7 +1768,7 @@ class FakeTenant:
             (
                 user
                 for user in self._users.values()
-                if user.email is not None and _js_lower(user.email) == email
+                if user.email is not None and user.email.lower() == email
             ),
             None,
         )
@@ -1857,7 +1794,7 @@ class FakeTenant:
         user = self._users.get(user_id)
         if user is None or not user.email:
             return
-        email = _js_lower(user.email)
+        email = user.email.lower()
         now = self._clock.now()
         for invitation in self._invitations.values():
             if (
@@ -2192,7 +2129,7 @@ class FakeTenant:
         raw_return_to = fields.get("return_to")
         if "return_to" in fields and (not isinstance(raw_return_to, str) or not raw_return_to):
             return _invalid("return_to", "return_to must be a non-empty string")
-        email = _js_lower(raw_email)
+        email = raw_email.lower()
         role = cast("str", fields["role"])
         refusal = self._owner_tier_refusal(organization, caller, role)
         if refusal is not None:
@@ -2320,7 +2257,7 @@ class FakeTenant:
     ) -> Response:
         email = caller.user.email
         unverified_email = email if email and not caller.user.email_verified else None
-        address = _js_lower(email) if email else None
+        address = email.lower() if email else None
         now = self._clock.now()
         invited = (
             [
@@ -2361,7 +2298,7 @@ class FakeTenant:
             and invitation.accepted_at is None
             and invitation.deleted_at is None
         ):
-            email = _js_lower(caller.user.email) if caller.user.email else None
+            email = caller.user.email.lower() if caller.user.email else None
             if not email or not caller.user.email_verified or email != invitation.email:
                 return _json_response({"status": "wrong-account"})
             if invitation.expires_at <= self._clock.now():
@@ -2387,8 +2324,6 @@ class FakeTenant:
         return _json_response(
             {"status": "accepted", "membership": self._grant_json(self._accept_grant(offered))}
         )
-
-    # Account API -----------------------------------------------------------------------
 
     async def _read_account(
         self, caller: _Caller, _request: Request, _params: list[str]
@@ -2523,8 +2458,6 @@ class FakeTenant:
         del self._linked_accounts[account.id]
         return _no_content()
 
-    # Machine API ----------------------------------------------------------------------
-
     async def _machine_caller(
         self, request: Request
     ) -> tuple[FakeTenantClient, tuple[str, ...]] | Response:
@@ -2646,8 +2579,3 @@ async def create_fake_tenant(*, issuer: str, clock: Clock = SYSTEM_CLOCK) -> Fak
 
     """
     return FakeTenant(issuer=issuer, clock=clock)
-
-
-def _js_lower(value: str) -> str:
-    """``String.prototype.toLowerCase``: Python's ``lower`` without its special cases."""
-    return "".join("i̇" if char == "İ" else char.lower() for char in value)

@@ -16,7 +16,10 @@ use udibo_oauth2::models::{Client as _, RefreshToken, Token};
 use udibo_oauth2::secret::SECRET_PLACEHOLDER;
 use udibo_oauth2::services::TokenTypeHint;
 
-use super::{TokenStoreFixture, race};
+use super::{
+    Setup, TokenStoreFixture, after, family_member, race, refresh_live, save_member, seed, token,
+    value,
+};
 
 const GRANT: &str = "authorization_code";
 
@@ -87,65 +90,13 @@ macro_rules! run_token_store_contract_tests {
 
 type Types<F> = <F as super::ServicesFixture>::Types;
 type Client<F> = <Types<F> as OAuth2Types>::Client;
-type User<F> = <Types<F> as OAuth2Types>::User;
-
-struct Setup<F: TokenStoreFixture> {
-    client: Client<F>,
-    user: User<F>,
-}
 
 async fn setup<F: TokenStoreFixture>(fixture: &F) -> Setup<F> {
-    let user = fixture.make_user(1);
-    let client = fixture.make_client(1, GRANT);
-    fixture.add_user(&user, "pw").await;
-    fixture.add_client(&client, None, None).await;
-    Setup { client, user }
-}
-
-fn value() -> String {
-    random_token(16)
-}
-
-fn after(seconds: u64) -> SystemTime {
-    SystemTime::now() + Duration::from_secs(seconds)
+    seed(fixture, GRANT).await
 }
 
 fn verifier_hash() -> String {
     udibo_oauth2::crypto::sha256_hash(&random_token(32))
-}
-
-fn token<F: TokenStoreFixture>(setup: &Setup<F>) -> Token<Types<F>> {
-    let mut token = Token::new(value(), setup.client.clone());
-    token.user = Some(setup.user.clone());
-    token
-}
-
-fn family_member<F: TokenStoreFixture>(
-    setup: &Setup<F>,
-    family_id: &str,
-    refresh_token_expires_at: SystemTime,
-) -> RefreshToken<Types<F>> {
-    let mut access = token(setup);
-    access.access_token_expires_at = Some(after(60));
-    let mut member = RefreshToken::new(access, value());
-    member.refresh_token_expires_at = Some(refresh_token_expires_at);
-    member.family_id = Some(family_id.to_owned());
-    member.family_created_at = Some(SystemTime::now() - Duration::from_secs(60));
-    member
-}
-
-async fn save_member<F: TokenStoreFixture>(
-    fixture: &F,
-    setup: &Setup<F>,
-    family_id: &str,
-) -> RefreshToken<Types<F>> {
-    let member = family_member(setup, family_id, after(600));
-    fixture
-        .token_store()
-        .save_refresh_token(member.clone())
-        .await
-        .unwrap();
-    member
 }
 
 async fn is_live<F: TokenStoreFixture>(fixture: &F, token: &RefreshToken<Types<F>>) -> bool {
@@ -166,15 +117,6 @@ async fn access_live<F: TokenStoreFixture>(fixture: &F, access_token: &str) -> b
     fixture
         .token_store()
         .get_token(access_token)
-        .await
-        .unwrap()
-        .is_some()
-}
-
-async fn refresh_live<F: TokenStoreFixture>(fixture: &F, token: &RefreshToken<Types<F>>) -> bool {
-    fixture
-        .token_store()
-        .get_refresh_token(token.refresh_token.expose_secret())
         .await
         .unwrap()
         .is_some()

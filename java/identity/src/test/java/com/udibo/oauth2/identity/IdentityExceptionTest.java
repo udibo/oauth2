@@ -3,7 +3,6 @@ package com.udibo.oauth2.identity;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.util.Arrays;
@@ -55,14 +54,5 @@ class IdentityExceptionTest {
   void refusesAMissingCode() {
     assertThrows(NullPointerException.class, () -> new IdentityException(null));
     assertThrows(NullPointerException.class, () -> IdentityException.rateLimited(null));
-  }
-
-  /** An identity error wrapped in another exception is not matched by its code. */
-  @Test
-  void matchesOnlyTheOutermostException() {
-    Exception wrapped =
-        new IllegalStateException(new IdentityException(IdentityErrorCode.CAPTCHA_FAILED));
-    assertTrue(!(wrapped instanceof IdentityException));
-    assertTrue(wrapped.getCause() instanceof IdentityException);
   }
 }

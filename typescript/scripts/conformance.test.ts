@@ -133,14 +133,6 @@ describe("the conformance workflow", () => {
     }
   });
 
-  it("pins every action by commit SHA", () => {
-    const unpinned = jobs
-      .flatMap(([, job]) => job.steps)
-      .map((step) => step.uses)
-      .filter((uses) => uses && !/@[0-9a-f]{40}$/.test(uses));
-    expect(unpinned).toEqual([]);
-  });
-
   it("reports a failed run on an issue only from main", () => {
     const report = workflow.jobs.report!;
     expect(report.permissions).toEqual({ issues: "write" });

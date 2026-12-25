@@ -151,15 +151,10 @@ class _CountingHasher(Pbkdf2PasswordHasher):
     def __init__(self) -> None:
         super().__init__(iterations=1_000)
         self.hashed = 0
-        self.verified = 0
 
     async def hash(self, password: str, /) -> PasswordCredential:
         self.hashed += 1
         return await super().hash(password)
-
-    async def verify(self, password: str, credential: PasswordCredential, /) -> bool:
-        self.verified += 1
-        return await super().verify(password, credential)
 
 
 async def test_sign_in_spends_a_hash_when_the_user_has_no_stored_credential() -> None:
@@ -607,14 +602,6 @@ async def test_throttles_request_email_verification_per_user() -> None:
     assert len(sent) == 1
     await service.request_email_verification(user_id=bob.id, email="b@b.co")
     assert len(sent) == 2
-
-
-async def test_case_folds_the_password_reset_throttle_key() -> None:
-    service, sent = _mail_service(2, "send_password_reset")
-    await service.request_password_reset("ghost@b.co")
-    await service.request_password_reset("Ghost@B.Co")
-    await _rate_limited(service.request_password_reset("GHOST@B.CO"))
-    assert sent == []
 
 
 async def test_throttles_request_account_unlock_per_user() -> None:

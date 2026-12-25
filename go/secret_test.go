@@ -18,18 +18,6 @@ import (
 func TestSecretNeverPrintsItsValue(t *testing.T) {
 	s := oauth2.MustSecret("2YotnFZFEjr1zCsicMWpAA")
 	holder := struct{ Token oauth2.Secret }{s}
-	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d", "%T"} {
-		for _, v := range []any{s, &s, holder, &holder} {
-			if out := fmt.Sprintf(verb, v); strings.Contains(out, "2Yotn") || strings.Contains(out, fmt.Sprintf("%x", "2Yotn")) {
-				t.Errorf("%s printed %s", verb, out)
-			}
-		}
-	}
-	var logs bytes.Buffer
-	slog.New(slog.NewJSONHandler(&logs, nil)).Info("x", "token", s, "holder", holder)
-	if strings.Contains(logs.String(), "2Yotn") {
-		t.Fatal(logs.String())
-	}
 	out, err := json.Marshal(holder)
 	if err != nil || string(out) != `{"Token":"[REDACTED]"}` {
 		t.Fatal(string(out), err)
@@ -56,7 +44,7 @@ func TestSecretDoesNotPrintThroughUnexportedFields(t *testing.T) {
 	leaks := func(out string) bool {
 		return strings.Contains(out, canary) || strings.Contains(strings.ToLower(out), fmt.Sprintf("%x", canary))
 	}
-	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X"} {
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%X", "%d"} {
 		for _, v := range []any{s, h, &h, struct{ app secretTestHolder }{h}} {
 			if out := fmt.Sprintf(verb, v); leaks(out) {
 				t.Errorf("%s printed %s", verb, out)
@@ -67,7 +55,7 @@ func TestSecretDoesNotPrintThroughUnexportedFields(t *testing.T) {
 		t.Error(err)
 	}
 	var logs bytes.Buffer
-	slog.New(slog.NewTextHandler(&logs, nil)).Info("x", "holder", h, "ptr", &h, "token", h.token)
+	slog.New(slog.NewTextHandler(&logs, nil)).Info("x", "holder", h, "ptr", &h, "token", h.token, "bare", s)
 	slog.New(slog.NewJSONHandler(&logs, nil)).Info("x", "holder", h, "token", h.token)
 	if leaks(logs.String()) {
 		t.Fatal(logs.String())

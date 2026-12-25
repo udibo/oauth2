@@ -273,12 +273,24 @@ async def test_accepts_typ_application_jwt_in_any_case() -> None:
     assert await client_for(FakeAuthServer()).verify_id_token(token)
 
 
+ES256_HEADER = "eyJhbGciOiJFUzI1NiJ9"
+
+
 @pytest.mark.parametrize(
-    "token",
-    ["a.b", "a.b.c.d", "!!.e30.c2ln", "e30.!!.c2ln", "W10.e30.c2ln", "e30.e30.", "e30.e30.!!"],
+    ("token", "detail"),
+    [
+        (f"{ES256_HEADER}.b", "malformed id_token."),
+        (f"{ES256_HEADER}.b.c.d", "malformed id_token."),
+        ("!!.e30.c2ln", "alg is not allowed"),
+        (f"{ES256_HEADER}.!!.c2ln", "malformed id_token payload"),
+        ("W10.e30.c2ln", "alg is not allowed"),
+        (f"{ES256_HEADER}.W10.c2ln", "malformed id_token payload"),
+        (f"{ES256_HEADER}.e30.", "malformed signature"),
+        (f"{ES256_HEADER}.e30.!!", "malformed signature"),
+    ],
 )
-async def test_refuses_malformed_tokens(token: str) -> None:
-    await refused(client_for(FakeAuthServer()).verify_id_token(token), "")
+async def test_refuses_malformed_tokens(token: str, detail: str) -> None:
+    await refused(client_for(FakeAuthServer()).verify_id_token(token), detail)
 
 
 async def test_refuses_a_token_without_alg() -> None:
@@ -633,6 +645,7 @@ async def test_accepts_logout_token_types(typ: str | None) -> None:
         ({}, {"events": []}, "no back-channel logout member"),
         ({}, {"events": {"other": {}}}, "no back-channel logout member"),
         ({}, {"events": {EVENT: "x"}}, "not an object"),
+        ({}, {"events": {EVENT: []}}, "not an object"),
         ({}, {"nonce": "n"}, "carries no nonce"),
         ({}, {"jti": None}, "no jti"),
         ({}, {"jti": ""}, "no jti"),
@@ -700,9 +713,6 @@ async def test_refuses_a_logout_token_without_a_known_issuer() -> None:
         "no issuer is known",
         message=LOGOUT_TOKEN_REFUSED,
     )
-
-
-# Review follow-ups ------------------------------------------------------------------
 
 
 def test_refuses_an_empty_expected_issuer() -> None:
@@ -796,14 +806,6 @@ async def test_refuses_a_logout_token_alg_the_discovery_document_does_not_list()
     await refused(
         client_for(server).verify_logout_token(logout_token()),
         "alg is not allowed",
-        message=LOGOUT_TOKEN_REFUSED,
-    )
-
-
-async def test_refuses_a_logout_token_event_that_is_an_array() -> None:
-    await refused(
-        client_for(FakeAuthServer()).verify_logout_token(logout_token(events={EVENT: []})),
-        "not an object",
         message=LOGOUT_TOKEN_REFUSED,
     )
 

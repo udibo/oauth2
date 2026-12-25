@@ -446,9 +446,7 @@ public interface MfaStoreContract {
   default void recoveryReturnsEmptyListUserNone() throws Exception {
     MfaStore store = newStore();
     String user = userId();
-    String other = otherUserId();
     activate(store, user, 1);
-    activate(store, other, 1);
     assertEquals(List.of(), store.getRecoveryHashes(user));
   }
 
@@ -464,9 +462,7 @@ public interface MfaStoreContract {
   default void recoveryReplacesStoredSetExactly() throws Exception {
     MfaStore store = newStore();
     String user = userId();
-    String other = otherUserId();
     activate(store, user, 1);
-    activate(store, other, 1);
     store.setRecoveryHashes(user, List.of("h1", "h2", "h3"));
     assertEquals(
         List.of("h1", "h2", "h3"), store.getRecoveryHashes(user).stream().sorted().toList());
@@ -486,9 +482,7 @@ public interface MfaStoreContract {
   default void recoveryClearsSetGivenEmptyList() throws Exception {
     MfaStore store = newStore();
     String user = userId();
-    String other = otherUserId();
     activate(store, user, 1);
-    activate(store, other, 1);
     store.setRecoveryHashes(user, List.of("h1"));
     store.setRecoveryHashes(user, List.of());
     assertEquals(List.of(), store.getRecoveryHashes(user));
@@ -527,9 +521,7 @@ public interface MfaStoreContract {
   default void recoveryBurnsConsumedHashRefusesAfterwards() throws Exception {
     MfaStore store = newStore();
     String user = userId();
-    String other = otherUserId();
     activate(store, user, 1);
-    activate(store, other, 1);
     store.setRecoveryHashes(user, List.of("h1", "h2"));
     assertTrue(store.consumeRecoveryHash(user, "h1"));
     assertFalse(store.consumeRecoveryHash(user, "h1"));
@@ -548,9 +540,7 @@ public interface MfaStoreContract {
   default void recoveryRefusesHashWasNeverStored() throws Exception {
     MfaStore store = newStore();
     String user = userId();
-    String other = otherUserId();
     activate(store, user, 1);
-    activate(store, other, 1);
     store.setRecoveryHashes(user, List.of("h1"));
     assertFalse(store.consumeRecoveryHash(user, "nope"));
     assertEquals(List.of("h1"), store.getRecoveryHashes(user));
@@ -568,9 +558,7 @@ public interface MfaStoreContract {
   default void recoveryBurnsCodeExactlyNConcurrent() throws Exception {
     MfaStore store = newStore();
     String user = userId();
-    String other = otherUserId();
     activate(store, user, 1);
-    activate(store, other, 1);
     store.setRecoveryHashes(user, List.of("h1", "h2"));
     List<Boolean> results =
         AuthRequestFixtures.race(CONCURRENT_CALLERS, i -> store.consumeRecoveryHash(user, "h1"));
@@ -594,9 +582,7 @@ public interface MfaStoreContract {
   default void recoveryBurnsBothCodesTwoDifferent() throws Exception {
     MfaStore store = newStore();
     String user = userId();
-    String other = otherUserId();
     activate(store, user, 1);
-    activate(store, other, 1);
     store.setRecoveryHashes(user, List.of("h1", "h2", "h3"));
     List<Boolean> results =
         AuthRequestFixtures.race(2, i -> store.consumeRecoveryHash(user, i == 0 ? "h1" : "h2"));

@@ -282,31 +282,28 @@ export function runTenantContractTests(options: TenantContractOptions): void {
     const clientAuth = () =>
       encodeBasicAuth(tenant.client.id, tenant.client.secret);
 
-    async function introspect(accessToken: string): Promise<Introspection> {
+    async function introspect(
+      accessToken: string,
+      client: Required<TenantContractClient> = tenant.client,
+    ): Promise<Introspection> {
       const response = await send(metadata.introspection_endpoint, {
         method: "POST",
-        headers: { authorization: clientAuth() },
+        headers: { authorization: encodeBasicAuth(client.id, client.secret) },
         body: new URLSearchParams({ token: accessToken }),
       });
       expect(response.status).toStrictEqual(200);
       return await response.json();
     }
 
-    async function ask(
-      accessToken: string,
-      path: string,
-      body: unknown,
-    ): Promise<{ status: number; body: Record<string, unknown> }> {
-      const response = await send(new URL(path, tenant.issuer), {
+    async function refresh(refreshToken: string): Promise<Response> {
+      return await send(metadata.token_endpoint, {
         method: "POST",
-        headers: {
-          authorization: `Bearer ${accessToken}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify(body),
+        headers: { authorization: clientAuth() },
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+        }),
       });
-      const text = await response.text();
-      return { status: response.status, body: text ? JSON.parse(text) : {} };
     }
 
     const sorted = (values: string[] | undefined) => [...(values ?? [])].sort();
@@ -347,14 +344,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
       it("keeps a refreshed credential in the organization it was issued for", async () => {
         const issued = await tenant.signIn(people.member, organizations.other);
         await tenant.signIn(people.member, organizations.home);
-        const response = await send(metadata.token_endpoint, {
-          method: "POST",
-          headers: { authorization: clientAuth() },
-          body: new URLSearchParams({
-            grant_type: "refresh_token",
-            refresh_token: issued.refresh_token,
-          }),
-        });
+        const response = await refresh(issued.refresh_token);
         expect(response.status).toStrictEqual(200);
         const refreshed = await response.json();
         const claims = await introspect(refreshed.access_token);
@@ -414,7 +404,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
           people.member,
           organizations.home,
         );
-        const answer = await ask(access_token, "/api/check", {
+        const answer = await call(access_token, "POST", "/api/check", {
           permissions: ["contract:home", "contract:other", "contract:tenant"],
         });
         expect(answer.status).toStrictEqual(200);
@@ -431,7 +421,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
 
       it("answers tenant scope alone, naming no resource, for a credential with no organization", async () => {
         const { access_token } = await tenant.signIn(people.member);
-        const answer = await ask(access_token, "/api/check", {
+        const answer = await call(access_token, "POST", "/api/check", {
           permissions: ["contract:home", "contract:tenant"],
         });
         expect(answer.body).toStrictEqual({
@@ -446,7 +436,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
           people.member,
           organizations.home,
         );
-        const answer = await ask(access_token, "/api/check", {
+        const answer = await call(access_token, "POST", "/api/check", {
           permissions: ["contract:other"],
           resource: { type: "organization", id: organizations.other },
         });
@@ -456,7 +446,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
 
       it("answers an organization the caller does not belong to from tenant-wide permissions alone", async () => {
         const { access_token } = await tenant.signIn(people.member);
-        const answer = await ask(access_token, "/api/check", {
+        const answer = await call(access_token, "POST", "/api/check", {
           permissions: ["contract:other", "contract:tenant"],
           resource: { type: "organization", id: organizations.unjoined },
         });
@@ -469,7 +459,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
 
       it("answers an organization that does not exist as not found", async () => {
         const { access_token } = await tenant.signIn(people.member);
-        const answer = await ask(access_token, "/api/check", {
+        const answer = await call(access_token, "POST", "/api/check", {
           permissions: ["contract:tenant"],
           resource: { type: "organization", id: crypto.randomUUID() },
         });
@@ -478,7 +468,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
 
       it("answers a resource from a grant to the person and from one to their organization", async () => {
         const { access_token } = await tenant.signIn(people.outsider);
-        const direct = await ask(access_token, "/api/check", {
+        const direct = await call(access_token, "POST", "/api/check", {
           permissions: ["contract:read", "contract:write"],
           resource: { type: "contract_document", id: "direct" },
         });
@@ -487,7 +477,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
           "contract:read": true,
           "contract:write": false,
         });
-        const shared = await ask(access_token, "/api/check", {
+        const shared = await call(access_token, "POST", "/api/check", {
           permissions: ["contract:write"],
           resource: { type: "contract_document", id: "shared" },
         });
@@ -499,7 +489,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
           people.member,
           organizations.home,
         );
-        const answer = await ask(access_token, "/api/check", {
+        const answer = await call(access_token, "POST", "/api/check", {
           permissions: ["contract:home", "contract:tenant"],
           resource: { type: "contract_document", id: "direct" },
         });
@@ -511,7 +501,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
 
       it("refuses a resource type the tenant has not registered", async () => {
         const { access_token } = await tenant.signIn(people.member);
-        const answer = await ask(access_token, "/api/check", {
+        const answer = await call(access_token, "POST", "/api/check", {
           permissions: ["contract:read"],
           resource: { type: "contract_unregistered", id: "x" },
         });
@@ -532,7 +522,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
     describe("POST /api/check/batch", () => {
       it("answers each candidate id as /api/check would", async () => {
         const { access_token } = await tenant.signIn(people.outsider);
-        const answer = await ask(access_token, "/api/check/batch", {
+        const answer = await call(access_token, "POST", "/api/check/batch", {
           permissions: ["contract:read"],
           resource: { type: "contract_document", ids: ["direct", "unseen"] },
         });
@@ -549,7 +539,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
 
       it("refuses more than a hundred candidates", async () => {
         const { access_token } = await tenant.signIn(people.outsider);
-        const answer = await ask(access_token, "/api/check/batch", {
+        const answer = await call(access_token, "POST", "/api/check/batch", {
           permissions: ["contract:read"],
           resource: {
             type: "contract_document",
@@ -1619,7 +1609,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
           accessToken: string,
           organizationId?: string,
         ): Promise<boolean> {
-          const reply = await ask(accessToken, "/api/check", {
+          const reply = await call(accessToken, "POST", "/api/check", {
             permissions: [APP_PERMISSION],
             ...(organizationId
               ? { resource: { type: "organization", id: organizationId } }
@@ -2135,17 +2125,6 @@ export function runTenantContractTests(options: TenantContractOptions): void {
       const currentOf = (sessions: Session[]) =>
         sessions.filter((session) => session.current).map(({ id }) => id);
 
-      async function refresh(refreshToken: string): Promise<Response> {
-        return await send(metadata.token_endpoint, {
-          method: "POST",
-          headers: { authorization: clientAuth() },
-          body: new URLSearchParams({
-            grant_type: "refresh_token",
-            refresh_token: refreshToken,
-          }),
-        });
-      }
-
       it("lists every sign-in as a session, the credential's own first", async () => {
         const id = await tenant.addUser([], { email: newEmail() });
         const first = await tenant.signIn(id);
@@ -2515,19 +2494,6 @@ export function runTenantContractTests(options: TenantContractOptions): void {
         return issued.body.access_token;
       }
 
-      async function introspectAs(
-        client: ConfidentialClient,
-        accessToken: string,
-      ): Promise<Introspection> {
-        const response = await send(metadata.introspection_endpoint, {
-          method: "POST",
-          headers: { authorization: encodeBasicAuth(client.id, client.secret) },
-          body: new URLSearchParams({ token: accessToken }),
-        });
-        expect(response.status).toStrictEqual(200);
-        return await response.json();
-      }
-
       function grantsOn(
         accessToken: string | null,
         query: string,
@@ -2572,7 +2538,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
           "refresh_token" in issued.body,
           "a machine token has no refresh token",
         ).toBeFalsy();
-        const claims = await introspectAs(reader, issued.body.access_token);
+        const claims = await introspect(issued.body.access_token, reader);
         expect(claims.active).toStrictEqual(true);
         expect(claims.client_id).toStrictEqual(reader.id);
         expect(claims.scope).toStrictEqual(ORGANIZATIONS_READ);
@@ -2586,7 +2552,7 @@ export function runTenantContractTests(options: TenantContractOptions): void {
       });
 
       it("answers another application introspecting a machine token that it is inactive", async () => {
-        const claims = await introspectAs(unassigned, readerToken);
+        const claims = await introspect(readerToken, unassigned);
         expect(claims).toStrictEqual({ active: false });
       });
 
@@ -2639,12 +2605,12 @@ export function runTenantContractTests(options: TenantContractOptions): void {
       });
 
       it("refuses a machine token wherever the tenant answers for a person", async () => {
-        const checked = await ask(readerToken, "/api/check", {
+        const checked = await call(readerToken, "POST", "/api/check", {
           permissions: ["contract:tenant"],
         });
         expect(checked.status).toStrictEqual(403);
         expect(checked.body.reason).toStrictEqual("machine_token");
-        const batch = await ask(readerToken, "/api/check/batch", {
+        const batch = await call(readerToken, "POST", "/api/check/batch", {
           permissions: ["contract:read"],
           resource: { type: "contract_document", ids: ["direct"] },
         });

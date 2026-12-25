@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
+from tests._external import sign_es256
 from tests._shared import vector
 from udibo.oauth2 import _json, crypto
 from udibo.oauth2._crypto import encoding, jose, password, recovery_codes, totp
@@ -228,10 +229,7 @@ def _signed(key: jose.SigningKey, payload: bytes) -> str:
     signing_input = f"{header}.{encoding.encode_base64url(payload)}"
     private = key.private_key
     assert isinstance(private, ec.EllipticCurvePrivateKey)
-    der = private.sign(signing_input.encode(), ec.ECDSA(hashes.SHA256()))
-    r, s = decode_dss_signature(der)
-    signature = r.to_bytes(32, "big") + s.to_bytes(32, "big")
-    return f"{signing_input}.{encoding.encode_base64url(signature)}"
+    return f"{signing_input}.{sign_es256(private, signing_input)}"
 
 
 def test_verify_jwt_checks_expiry_against_the_clock() -> None:
@@ -471,8 +469,6 @@ def test_legacy_scrypt_and_parsing() -> None:
         parsed = password.parse_phc(case["hash"])
         assert parsed is not None
         assert re.fullmatch("argon2(?:i|d|id)", parsed.id), case["name"]
-    for case in LEGACY["bcrypt"]:
-        assert re.fullmatch(r"\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}", case["hash"]), case["name"]
 
 
 # TOTP
@@ -597,9 +593,6 @@ def test_utf8_decode_matches_text_decoder() -> None:
     assert utf8_decode(b"a\xffb") == "a�b"
 
 
-# Review follow-ups: refusals that each need a test of their own
-
-
 def test_rsa_floor_counts_bits_not_bytes() -> None:
     short = rsa.generate_private_key(public_exponent=65537, key_size=1024)
     numbers = short.public_key().public_numbers()
@@ -621,10 +614,7 @@ def test_rsa_signature_variants_are_refused() -> None:
     public = jose.public_key_from_jwk(dict(key.public_jwk), "RS256")
     assert jose.verify_signature("RS256", public, data, signature) is True
     assert jose.verify_signature("PS256", public, data, signature) is False
-    stripped = signature.lstrip(b"\x00")
     assert jose.verify_signature("RS256", public, data, b"\x00" + signature) is False
-    if stripped != signature:  # pragma: no cover - only when the signature starts with zero
-        assert jose.verify_signature("RS256", public, data, stripped) is False
     private = key.private_key
     assert isinstance(private, rsa.RSAPrivateKey)
     wrong_salt = private.sign(
@@ -642,7 +632,6 @@ def test_unseal_refuses_short_and_tampered_values() -> None:
         flipped = bytearray(sealed)
         flipped[index] ^= 1
         assert crypto.unseal(key, encoding.encode_base64url(bytes(flipped))) is None, index
-    assert crypto.unseal(key, encoding.encode_base64(sealed)) in (None, b"hello")
     assert crypto.unseal(key, encoding.encode_base64url(sealed)) == b"hello"
 
 

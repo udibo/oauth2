@@ -24,8 +24,6 @@ interface User {
 
 type Fault =
   | "hash"
-  | "setCredential"
-  | "clearLegacyCredential"
   | "voidSignInLinks"
   | "voidSignInCode"
   | "revokeAllByUser"
@@ -83,7 +81,6 @@ function harness(options?: { withoutSessions?: boolean }) {
     replaceCredential: () => Promise.resolve(false),
     setCredential(userId, credential) {
       calls.push("setCredential");
-      if (faults.has("setCredential")) return fail("setCredential");
       credentials.set(userId, credential);
       return Promise.resolve();
     },
@@ -97,9 +94,6 @@ function harness(options?: { withoutSessions?: boolean }) {
     },
     clearLegacyCredential(userId) {
       calls.push("clearLegacyCredential");
-      if (faults.has("clearLegacyCredential")) {
-        return fail("clearLegacyCredential");
-      }
       legacy.delete(userId);
       return Promise.resolve();
     },
@@ -269,7 +263,6 @@ function harness(options?: { withoutSessions?: boolean }) {
     links,
     codes,
     verifications,
-    lockout,
     signUp,
     resetLink,
     signsInWith,

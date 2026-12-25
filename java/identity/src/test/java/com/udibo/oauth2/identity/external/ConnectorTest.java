@@ -260,6 +260,7 @@ class ConnectorTest {
             .build();
     ExternalProfile profile = provider.fetchProfile(input(""));
     assertEquals("from-token", profile.subject());
+    assertEquals(Map.of(), profile.raw());
     assertFalse(transport.form(0).containsKey("code_verifier"));
     assertEquals("at-1", seen.get(0).accessToken().expose());
     assertFalse(seen.get(0).toString().contains("at-1"));
@@ -570,23 +571,6 @@ class ConnectorTest {
     error = assertThrows(ExternalAuthException.class, () -> github(gh).fetchProfile(other));
     assertEquals(ExternalAuthErrorCode.INVALID_CALLBACK, error.code());
     assertEquals(0, gh.requests.size());
-  }
-
-  @Test
-  void withoutAProfileEndpointTheRawProfileIsEmpty() throws Exception {
-    FakeTransport transport =
-        new FakeTransport().json(200, "{\"access_token\":\"at\",\"sub\":\"u1\"}");
-    ExternalProfile profile =
-        OAuth2Provider.builder("acme", "Acme")
-            .authorizationEndpoint("https://acme.example/authorize")
-            .tokenEndpoint("https://acme.example/token")
-            .client("client-1", SECRET)
-            .mapProfile((raw, tokens) -> OAuth2ProfileMapping.of(String.valueOf(raw.get("sub"))))
-            .transport(transport)
-            .build()
-            .fetchProfile(input(null));
-    assertEquals("u1", profile.subject(), "the profile is read from the token response");
-    assertEquals(Map.of(), profile.raw(), "the access token is not in the answer");
   }
 
   @Test

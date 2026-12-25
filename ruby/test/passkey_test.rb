@@ -1,7 +1,6 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
-require "yaml"
 
 class PasskeyTest < Minitest::Test
   Id = Udibo::OAuth2::Identity
