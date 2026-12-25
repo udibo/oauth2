@@ -75,7 +75,11 @@ class CodeFlowTest {
   private static Stub discovery(String extra) {
     return new Stub()
         .route(ISSUER + "/.well-known/oauth-authorization-server", 200, metadata(extra))
-        .route(ISSUER + "/jwks", 200, Json.write(Map.of("keys", List.of(publicKey()))));
+        .route(ISSUER + "/jwks", 200, jwks());
+  }
+
+  private static String jwks() {
+    return Json.write(Map.of("keys", List.of(publicKey())));
   }
 
   @SuppressWarnings("unchecked")
@@ -91,7 +95,7 @@ class CodeFlowTest {
   }
 
   private static DirectClient client(Stub stub) {
-    return DirectClient.builder("app").issuer(ISSUER).clock(CLOCK).transport(stub).build();
+    return clientFor(ISSUER, stub);
   }
 
   private static Map<String, List<String>> query(String url) {
@@ -345,6 +349,88 @@ class CodeFlowTest {
         upstream(() ->
                 invalid.callback(storage, BINDING, REDIRECT, REDIRECT + "?code=c&state=" + state))
             .code());
+  }
+
+  @Test
+  void anIssuerThatEndsInASlashIsAcceptedAsItsMetadataSpellsIt() throws Exception {
+    Stub stub =
+        discovery("")
+            .route(
+                ISSUER + "/.well-known/oauth-authorization-server",
+                200,
+                metadata("").replace("\"https://as.example\"", "\"https://as.example/\""));
+    for (String configured : List.of(ISSUER, ISSUER + "/")) {
+      stub.route(ISSUER + "/token", 200, issued(ISSUER + "/"));
+      DirectClient client = clientFor(configured, stub);
+      String state = start(client);
+      DirectClient otherInstance = clientFor(configured, stub);
+      ClientToken token =
+          otherInstance
+              .callback(
+                  storage,
+                  BINDING,
+                  REDIRECT,
+                  REDIRECT + "?code=c&iss=https%3A%2F%2Fas.example%2F&state=" + state)
+              .token();
+      assertEquals(
+          ISSUER + "/",
+          otherInstance
+              .verifyIdToken(
+                  token, null, IdTokenAudiencePolicy.AUDIENCE_ONLY, VerifyIssuerOptions.DEFAULTS)
+              .get("iss"));
+      String unslashed = start(client);
+      assertEquals(
+          ErrorCode.Standard.INVALID_REQUEST,
+          upstream(() ->
+                  client.callback(
+                      storage,
+                      BINDING,
+                      REDIRECT,
+                      REDIRECT + "?code=c&iss=https%3A%2F%2Fas.example&state=" + unslashed))
+              .code());
+      stub.route(ISSUER + "/token", 200, issued(ISSUER));
+      assertEquals(
+          ErrorCode.Standard.SERVER_ERROR,
+          upstream(() ->
+                  client.exchangeAuthorizationCode("c", REDIRECT, Pkce.generateCodeVerifier()))
+              .code());
+    }
+  }
+
+  @Test
+  void withoutMetadataEitherSpellingOfAnIssuerThatEndsInASlashIsAccepted() throws Exception {
+    Stub stub = new Stub().route(ISSUER + "/jwks", 200, jwks());
+    DirectClient client =
+        DirectClient.builder("app")
+            .issuer(ISSUER + "/")
+            .endpoint("authorization_endpoint", ISSUER + "/authorize")
+            .endpoint("token_endpoint", ISSUER + "/token")
+            .endpoint("jwks_uri", ISSUER + "/jwks")
+            .clock(CLOCK)
+            .transport(stub)
+            .build();
+    for (String iss : List.of(ISSUER, ISSUER + "/")) {
+      stub.route(ISSUER + "/token", 200, issued(iss));
+      assertNotNull(
+          client
+              .callback(
+                  storage,
+                  BINDING,
+                  REDIRECT,
+                  REDIRECT + "?code=c&iss=" + FormUrl.encode(iss) + "&state=" + start(client))
+              .token()
+              .idToken());
+    }
+  }
+
+  private static DirectClient clientFor(String issuer, Stub stub) {
+    return DirectClient.builder("app").issuer(issuer).clock(CLOCK).transport(stub).build();
+  }
+
+  private static String issued(String iss) {
+    return "{\"access_token\":\"at\",\"token_type\":\"Bearer\",\"id_token\":\""
+        + jwt("{\"iss\":\"" + iss + "\",\"aud\":\"app\",\"exp\":1767229200}")
+        + "\"}";
   }
 
   @Test
