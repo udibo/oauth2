@@ -11,12 +11,7 @@ public sealed interface PasskeyRegistration {
    * @param userVerified whether the person was verified (PIN or biometric) while creating it
    */
   record Registered(Passkey passkey, boolean userVerified) implements PasskeyRegistration {
-    /**
-     * Checks the fields.
-     *
-     * @param passkey the stored passkey
-     * @param userVerified whether the person was verified
-     */
+    /** Checks the fields. */
     public Registered {
       Objects.requireNonNull(passkey, "passkey");
     }
@@ -28,11 +23,7 @@ public sealed interface PasskeyRegistration {
    * @param reason why
    */
   record Failed(PasskeyRegistrationFailureReason reason) implements PasskeyRegistration {
-    /**
-     * Checks the field.
-     *
-     * @param reason why
-     */
+    /** Checks the field. */
     public Failed {
       Objects.requireNonNull(reason, "reason");
     }

@@ -224,10 +224,7 @@ public final class PermissionChecker {
       }
       HttpTransport chosen = transport;
       if (chosen == null) {
-        chosen =
-            allowPrivateNetwork
-                ? SocketHttpTransport.builder().allowPrivateNetwork(true).build()
-                : SocketHttpTransport.create();
+        chosen = SocketHttpTransport.builder().allowPrivateNetwork(allowPrivateNetwork).build();
       }
       return new PermissionChecker(endpoint, chosen, timeout);
     }

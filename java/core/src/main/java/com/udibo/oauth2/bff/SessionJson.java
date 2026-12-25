@@ -149,21 +149,27 @@ final class SessionJson {
     }
   }
 
-  /** An epoch-millisecond time: a whole number JavaScript holds exactly. */
-  static @Nullable Instant instant(Object value) {
-    long ms;
+  /** A whole number JavaScript holds exactly, or {@code null}. */
+  static @Nullable Long safeInteger(Object value) {
+    long number;
     if (value instanceof Long n) {
-      ms = n;
+      number = n;
     } else if (value instanceof BigDecimal n) {
       try {
-        ms = n.longValueExact();
+        number = n.longValueExact();
       } catch (ArithmeticException e) {
         return null;
       }
     } else {
       return null;
     }
-    if (ms > MAX_SAFE_INTEGER || ms < -MAX_SAFE_INTEGER) {
+    return number >= -MAX_SAFE_INTEGER && number <= MAX_SAFE_INTEGER ? number : null;
+  }
+
+  /** An epoch-millisecond time: a whole number JavaScript holds exactly. */
+  static @Nullable Instant instant(Object value) {
+    Long ms = safeInteger(value);
+    if (ms == null) {
       return null;
     }
     try {

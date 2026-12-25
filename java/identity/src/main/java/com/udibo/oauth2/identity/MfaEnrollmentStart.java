@@ -10,12 +10,7 @@ import java.util.Objects;
  * @param otpauthUri the {@code otpauth://} URI to render as a QR code
  */
 public record MfaEnrollmentStart(Secret base32, Secret otpauthUri) {
-  /**
-   * Checks the fields.
-   *
-   * @param base32 the pending secret
-   * @param otpauthUri the provisioning URI
-   */
+  /** Checks the fields. */
   public MfaEnrollmentStart {
     Objects.requireNonNull(base32, "base32");
     Objects.requireNonNull(otpauthUri, "otpauthUri");

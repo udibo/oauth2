@@ -1,5 +1,8 @@
 package com.udibo.oauth2.conformance;
 
+import static com.udibo.oauth2.conformance.ServerHarness.error;
+import static com.udibo.oauth2.conformance.ServerHarness.reply;
+
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.MemoryAuthRequestStorage;
 import com.udibo.oauth2.MemoryDpopReplayStore;
@@ -35,7 +38,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Duration;
 import java.time.Instant;
@@ -108,41 +110,19 @@ public final class BffHarness {
    * @throws Exception when the server cannot start
    */
   public static void main(String[] args) throws Exception {
-    int port = 0;
-    boolean exitWithStdin = false;
-    for (int i = 0; i < args.length; i++) {
-      if (args[i].equals("--port") && i + 1 < args.length) {
-        port = Integer.parseInt(args[++i]);
-      } else if (args[i].equals("--exit-with-stdin")) {
-        exitWithStdin = true;
-      }
-    }
+    HarnessProcess process = HarnessProcess.parse(args);
     BffHarness harness = new BffHarness();
     Tomcat tomcat = new Tomcat();
     tomcat.setBaseDir(Files.createTempDirectory("bff-harness").toString());
     Connector connector = new Connector();
-    connector.setPort(port);
+    connector.setPort(process.port());
     connector.setProperty("address", "127.0.0.1");
     tomcat.setConnector(connector);
     Context context = tomcat.addContext("", null);
     Tomcat.addServlet(context, "harness", new HarnessServlet(harness)).addMapping("/*");
     tomcat.start();
     harness.origin = "http://127.0.0.1:" + connector.getLocalPort();
-    System.out.println("Listening on " + harness.origin);
-    System.out.flush();
-    if (exitWithStdin) {
-      Thread.ofVirtual()
-          .start(() -> {
-            try {
-              while (System.in.read() >= 0) {
-                // keep reading until the runner closes standard input
-              }
-            } catch (IOException e) {
-              // fall through to exit
-            }
-            System.exit(0);
-          });
-    }
+    process.listening(harness.origin);
     tomcat.getServer().await();
   }
 
@@ -557,21 +537,5 @@ public final class BffHarness {
       copy.put(key, entry.getValue());
     }
     return copy;
-  }
-
-  private static Map<String, @Nullable Object> error(String description) {
-    Map<String, @Nullable Object> map = new LinkedHashMap<>();
-    map.put("error", "invalid_request");
-    map.put("error_description", description);
-    return map;
-  }
-
-  private static void reply(HttpServletResponse response, int status, Map<String, ?> body)
-      throws IOException {
-    byte[] bytes = Json.write(body).getBytes(StandardCharsets.UTF_8);
-    response.setStatus(status);
-    response.setContentType("application/json");
-    response.setContentLength(bytes.length);
-    response.getOutputStream().write(bytes);
   }
 }

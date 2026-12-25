@@ -362,8 +362,6 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
       }
     } else if (requestedResource != null) {
       throw invalidTarget("invalid resource");
-    } else {
-      resource = subject.resource();
     }
     audit.resource = resource;
 

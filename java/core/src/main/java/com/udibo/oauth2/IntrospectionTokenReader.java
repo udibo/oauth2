@@ -1,5 +1,6 @@
 package com.udibo.oauth2;
 
+import com.udibo.oauth2.crypto.Crypto;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -112,7 +113,7 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
     if (answers == null) {
       return client.introspect(Secret.of(accessToken));
     }
-    String key = IntrospectionCache.key(accessToken);
+    String key = Crypto.sha256Hex(accessToken);
     IntrospectionCache.Moment asked = answers.moment(client.clock().instant());
     Map<String, @Nullable Object> kept = answers.get(key, asked);
     if (kept != null) {

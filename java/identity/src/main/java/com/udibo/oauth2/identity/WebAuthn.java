@@ -3,9 +3,10 @@ package com.udibo.oauth2.identity;
 import com.udibo.oauth2.crypto.Crypto;
 import com.udibo.oauth2.internal.Json;
 import com.udibo.oauth2.internal.Jwk;
+import com.udibo.oauth2.internal.Sha256;
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
@@ -19,6 +20,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -141,42 +143,6 @@ final class WebAuthn {
       return new boolean[] {eligible, backedUp};
     }
   }
-
-  /**
-   * The fields of a registration response the verifier reads.
-   *
-   * @param id the credential id
-   * @param rawId the raw id, base64url
-   * @param type the credential type
-   * @param clientDataJson the client data, base64url
-   * @param attestationObject the attestation object, base64url
-   * @param transports the reported transports
-   */
-  record RegistrationInput(
-      String id,
-      String rawId,
-      String type,
-      String clientDataJson,
-      String attestationObject,
-      List<String> transports) {}
-
-  /**
-   * The fields of an authentication response the verifier reads.
-   *
-   * @param id the credential id
-   * @param rawId the raw id, base64url
-   * @param type the credential type
-   * @param clientDataJson the client data, base64url
-   * @param authenticatorData the authenticator data, base64url
-   * @param signature the signature, base64url
-   */
-  record AssertionInput(
-      String id,
-      String rawId,
-      String type,
-      String clientDataJson,
-      String authenticatorData,
-      String signature) {}
 
   /** A COSE key, read and imported. */
   record CoseKey(PasskeyAlgorithm algorithm, PublicKey key) {}
@@ -372,31 +338,15 @@ final class WebAuthn {
     return bytes;
   }
 
-  private static byte[] sha256(byte[] bytes) {
-    try {
-      return MessageDigest.getInstance("SHA-256").digest(bytes);
-    } catch (GeneralSecurityException e) {
-      throw new IllegalStateException("SHA-256 is unavailable", e);
-    }
-  }
-
   private static void checkRpIdHash(AuthenticatorData data, String rpId) throws Invalid {
-    if (!MessageDigest.isEqual(data.rpIdHash(), sha256(rpId.getBytes(StandardCharsets.UTF_8)))) {
+    if (!MessageDigest.isEqual(data.rpIdHash(), Sha256.digest(rpId))) {
       throw new Invalid();
     }
   }
 
   static String formatAaguid(byte[] bytes) {
-    String hex = HexFormat.of().formatHex(bytes);
-    return hex.substring(0, 8)
-        + "-"
-        + hex.substring(8, 12)
-        + "-"
-        + hex.substring(12, 16)
-        + "-"
-        + hex.substring(16, 20)
-        + "-"
-        + hex.substring(20, 32);
+    ByteBuffer halves = ByteBuffer.wrap(bytes);
+    return new UUID(halves.getLong(), halves.getLong()).toString();
   }
 
   private static void credentialTypeAndId(String id, String rawId, String type) throws Invalid {
@@ -410,7 +360,8 @@ final class WebAuthn {
    * key's algorithm checked against {@code allowed}.
    */
   static VerifiedRegistration verifyRegistration(
-      RegistrationInput input, Expected expected, List<PasskeyAlgorithm> allowed) throws Invalid {
+      PasskeyRegistrationResponse input, Expected expected, List<PasskeyAlgorithm> allowed)
+      throws Invalid {
     byte[] attestationBytes = decodeField(input.attestationObject());
     Cbor attestation;
     try {
@@ -470,7 +421,8 @@ final class WebAuthn {
    * backup-eligibility rules are the caller's.
    */
   static VerifiedAssertion verifyAssertion(
-      AssertionInput input, Expected expected, byte[] storedPublicKey) throws Invalid {
+      PasskeyAuthenticationResponse input, Expected expected, byte[] storedPublicKey)
+      throws Invalid {
     credentialTypeAndId(input.id(), input.rawId(), input.type());
     byte[] clientData = checkClientData(input.clientDataJson(), Ceremony.GET, expected);
     byte[] authData = decodeField(input.authenticatorData());
@@ -484,7 +436,7 @@ final class WebAuthn {
     boolean[] backup = data.backup();
     byte[] raw = key.algorithm() == PasskeyAlgorithm.ES256 ? derToRaw(signature) : signature;
     byte[] signed = Arrays.copyOf(authData, authData.length + 32);
-    System.arraycopy(sha256(clientData), 0, signed, authData.length, 32);
+    System.arraycopy(Sha256.digest(clientData), 0, signed, authData.length, 32);
     if (!verify(key, signed, raw)) {
       throw new Invalid();
     }

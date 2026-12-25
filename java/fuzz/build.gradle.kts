@@ -48,7 +48,6 @@ targets.forEach { (name, target) ->
             group = "verification"
             description = "Fuzzes $target"
             dependsOn(seedCorpus)
-            mustRunAfter(seedCorpus)
             classpath = sourceSets["main"].runtimeClasspath + jazzer
             mainClass = "com.code_intelligence.jazzer.Jazzer"
             val seconds = providers.gradleProperty("fuzzSeconds").getOrElse("30")

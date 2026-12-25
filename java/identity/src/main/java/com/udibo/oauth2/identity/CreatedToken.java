@@ -11,12 +11,7 @@ import java.util.Objects;
  * @param expiresAt when it expires
  */
 public record CreatedToken(Secret token, Instant expiresAt) {
-  /**
-   * Checks the fields.
-   *
-   * @param token the raw token
-   * @param expiresAt when it expires
-   */
+  /** Checks the fields. */
   public CreatedToken {
     Objects.requireNonNull(token, "token");
     Objects.requireNonNull(expiresAt, "expiresAt");

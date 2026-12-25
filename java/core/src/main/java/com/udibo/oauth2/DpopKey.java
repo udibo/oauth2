@@ -5,11 +5,9 @@ import com.udibo.oauth2.internal.Hosts;
 import com.udibo.oauth2.internal.Jwk;
 import com.udibo.oauth2.internal.Jws;
 import com.udibo.oauth2.internal.Keys;
+import com.udibo.oauth2.internal.Sha256;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -128,13 +126,7 @@ public final class DpopKey {
 
   /** The {@code ath} for an access token: base64url SHA-256 of its ASCII text. */
   static String accessTokenHash(Secret accessToken) {
-    try {
-      return Crypto.base64urlEncode(
-          MessageDigest.getInstance("SHA-256")
-              .digest(accessToken.expose().getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("every Java platform has SHA-256", e);
-    }
+    return Crypto.base64urlEncode(Sha256.digest(accessToken.expose()));
   }
 
   /** The {@code htu} for a target URL (RFC 9449 section 4.2): no query or fragment. */

@@ -13,7 +13,6 @@ import com.udibo.oauth2.ClientToken;
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.DiscoveryCache;
 import com.udibo.oauth2.ErrorCode;
-import com.udibo.oauth2.Pkce;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.UpstreamOAuth2Exception;
 import com.udibo.oauth2.crypto.Crypto;
@@ -25,10 +24,9 @@ import com.udibo.oauth2.http.HttpTransportException;
 import com.udibo.oauth2.http.SocketHttpTransport;
 import com.udibo.oauth2.internal.ClientAccess;
 import com.udibo.oauth2.internal.Json;
+import com.udibo.oauth2.internal.Sha256;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -334,15 +332,7 @@ public final class OidcProvider implements ExternalProvider {
     if (nonce != null && !nonce.isEmpty()) {
       params.add(Map.entry("nonce", nonce));
     }
-    Secret verifier = input.codeVerifier();
-    if (verifier != null && !verifier.expose().isEmpty()) {
-      params.add(Map.entry("code_challenge", Pkce.codeChallenge(verifier)));
-      params.add(Map.entry("code_challenge_method", Pkce.S256));
-    }
-    String prompt = input.prompt();
-    if (prompt != null && !prompt.isEmpty()) {
-      params.add(Map.entry("prompt", prompt));
-    }
+    ExternalShared.addPkceAndPrompt(params, input);
     try {
       return withQueryParams(endpoint, params);
     } catch (IllegalArgumentException e) {
@@ -468,16 +458,8 @@ public final class OidcProvider implements ExternalProvider {
 
   /** The left half of the access token's SHA-256 digest, base64url (OIDC Core 3.1.3.6). */
   static String accessTokenHash(String accessToken) {
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256")
-              .digest(accessToken.getBytes(StandardCharsets.US_ASCII));
-      return java.util.Base64.getUrlEncoder()
-          .withoutPadding()
-          .encodeToString(Arrays.copyOf(digest, digest.length / 2));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("every Java platform has SHA-256", e);
-    }
+    byte[] digest = Sha256.digest(accessToken.getBytes(StandardCharsets.US_ASCII));
+    return Crypto.base64urlEncode(Arrays.copyOf(digest, digest.length / 2));
   }
 
   private @Nullable Map<String, @Nullable Object> userInfo(

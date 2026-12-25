@@ -1,5 +1,7 @@
 package com.udibo.oauth2.identity.external;
 
+import com.udibo.oauth2.Pkce;
+import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
@@ -8,6 +10,7 @@ import com.udibo.oauth2.http.HttpTransportException;
 import com.udibo.oauth2.identity.Identifiers;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -282,12 +285,26 @@ final class ExternalShared {
     return snippet.isEmpty() ? "" : ": " + snippet;
   }
 
+  /** Appends the PKCE challenge and the {@code prompt}, each only when {@code input} has one. */
+  static void addPkceAndPrompt(
+      List<Map.Entry<String, String>> params, ExternalAuthorizationUrlInput input) {
+    Secret verifier = input.codeVerifier();
+    if (verifier != null && !verifier.expose().isEmpty()) {
+      params.add(Map.entry("code_challenge", Pkce.codeChallenge(verifier)));
+      params.add(Map.entry("code_challenge_method", Pkce.S256));
+    }
+    String prompt = input.prompt();
+    if (prompt != null && !prompt.isEmpty()) {
+      params.add(Map.entry("prompt", prompt));
+    }
+  }
+
   /**
    * A failure reading {@code source}, as {@code provider_error}. An interruption is rethrown as it
    * is.
    */
-  static ExternalAuthException readFailed(String provider, String source, Exception error)
-      throws InterruptedException {
+  static ExternalAuthException readFailed(
+      String provider, String source, Exception error, int maxBytes) throws InterruptedException {
     if (error instanceof InterruptedException interrupted) {
       throw interrupted;
     }
@@ -296,7 +313,7 @@ final class ExternalShared {
                 && transport.kind() == HttpTransportException.Kind.RESPONSE_TOO_LARGE
             ? source
                 + " response exceeded "
-                + MAX_PROVIDER_RESPONSE_BYTES
+                + maxBytes
                 + " bytes — refusing to parse a response this large."
             : "could not reach " + source + " (" + describe(error) + "). Try again.";
     return new ExternalAuthException(
@@ -317,33 +334,12 @@ final class ExternalShared {
       if (out.length() > 0) {
         out.append('&');
       }
-      encodeComponent(pair.getKey(), out);
+      out.append(URLEncoder.encode(pair.getKey(), StandardCharsets.UTF_8));
       out.append('=');
-      encodeComponent(pair.getValue(), out);
+      out.append(URLEncoder.encode(pair.getValue(), StandardCharsets.UTF_8));
     }
     return out.toString();
   }
-
-  private static void encodeComponent(String text, StringBuilder out) {
-    for (byte b : text.getBytes(StandardCharsets.UTF_8)) {
-      int c = b & 0xFF;
-      if ((c >= 'a' && c <= 'z')
-          || (c >= 'A' && c <= 'Z')
-          || (c >= '0' && c <= '9')
-          || c == '*'
-          || c == '-'
-          || c == '.'
-          || c == '_') {
-        out.append((char) c);
-      } else if (c == ' ') {
-        out.append('+');
-      } else {
-        out.append('%').append(HEX.charAt(c >> 4)).append(HEX.charAt(c & 0xF));
-      }
-    }
-  }
-
-  private static final String HEX = "0123456789ABCDEF";
 
   /**
    * {@code url} with each of {@code params} set as {@code URLSearchParams.set} does: the first

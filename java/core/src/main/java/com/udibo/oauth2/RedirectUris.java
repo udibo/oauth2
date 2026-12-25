@@ -293,7 +293,7 @@ public final class RedirectUris {
     return out.append(']').toString();
   }
 
-  private static @Nullable String percentDecode(String value) {
+  static @Nullable String percentDecode(String value) {
     if (value.indexOf('%') < 0) {
       return value;
     }

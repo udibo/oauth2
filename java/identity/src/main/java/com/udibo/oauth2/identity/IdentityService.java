@@ -859,8 +859,6 @@ public final class IdentityService<U extends IdentityUser> {
     return new VerifySignInCodeResult.Success(userId);
   }
 
-  // ---- throttling and timing ----
-
   private void throttle(Flow flow, String value, String message, RateLimits.RateLimitedEvent event)
       throws IdentityException, InterruptedException {
     RateLimits.enforce(
@@ -883,16 +881,12 @@ public final class IdentityService<U extends IdentityUser> {
   private static String rateKey(Flow flow, String value) {
     return switch (flow) {
       case SIGN_IN -> "signin:" + value;
-      case PASSWORD_RESET -> "pwreset:" + foldEmail(value);
+      case PASSWORD_RESET -> "pwreset:" + Identifiers.foldEmail(value);
       case EMAIL_VERIFICATION -> "verifyemail:" + value;
       case ACCOUNT_UNLOCK -> "unlock:" + value;
-      case SIGN_IN_LINK -> "pwless:" + foldEmail(value);
+      case SIGN_IN_LINK -> "pwless:" + Identifiers.foldEmail(value);
       case SIGN_IN_CODE -> EmailOtpService.rateKey(TokenPurpose.SIGN_IN, value);
     };
-  }
-
-  private static String foldEmail(String email) {
-    return Identifiers.trim(email).toLowerCase(Locale.ROOT);
   }
 
   private void equalizeTiming(Secret password) throws Exception {
@@ -918,8 +912,6 @@ public final class IdentityService<U extends IdentityUser> {
       sleeper.sleep(remaining);
     }
   }
-
-  // ---- lockout ----
 
   private boolean reportLock(String userId, String identifier) throws Exception {
     AccountLockout locks = lockout;
@@ -1019,8 +1011,6 @@ public final class IdentityService<U extends IdentityUser> {
       }
     }
   }
-
-  // ---- password checks ----
 
   private Authenticated authenticate(String userId, Secret password, SignInAttempt attempt)
       throws Exception {
@@ -1134,8 +1124,6 @@ public final class IdentityService<U extends IdentityUser> {
     LOG.log(
         System.Logger.Level.ERROR, "{0} persist failed: {1}", operation, e.getClass().getName());
   }
-
-  // ---- tokens, codes and delivery ----
 
   private void voidPasswordlessCredentials(
       TokenFlowService flow, String subject, @Nullable String email) throws InterruptedException {
@@ -1252,7 +1240,6 @@ public final class IdentityService<U extends IdentityUser> {
       throws InterruptedException {
     try {
       send.run();
-      return;
     } catch (InterruptedException e) {
       throw e;
     } catch (Exception e) {

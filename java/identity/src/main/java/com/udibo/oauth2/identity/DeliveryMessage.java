@@ -24,16 +24,7 @@ public record DeliveryMessage(
     String subject,
     Instant expiresAt,
     @Nullable String binding) {
-  /**
-   * Checks the fields.
-   *
-   * @param to the recipient
-   * @param url the action link, or {@code null}
-   * @param token the raw token
-   * @param subject the subject the token acts on
-   * @param expiresAt when the token expires
-   * @param binding the sign-in link binding, or {@code null}
-   */
+  /** Checks the fields. */
   public DeliveryMessage {
     Objects.requireNonNull(to, "to");
     Objects.requireNonNull(token, "token");

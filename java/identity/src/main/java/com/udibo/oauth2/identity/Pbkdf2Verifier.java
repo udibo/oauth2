@@ -75,21 +75,9 @@ public final class Pbkdf2Verifier implements LegacyPasswordVerifier {
     return "Pbkdf2Verifier[id=" + id + "]";
   }
 
-  private static final class Parsed {
-    final String hmac;
-    final int digestBytes;
-    final int iterations;
-    final byte[] salt;
-    final byte[] expected;
-
-    Parsed(String hmac, int digestBytes, int iterations, byte[] salt, byte[] expected) {
-      this.hmac = hmac;
-      this.digestBytes = digestBytes;
-      this.iterations = iterations;
-      this.salt = salt;
-      this.expected = expected;
-    }
-  }
+  @SuppressWarnings("ArrayRecordComponent")
+  private record Parsed(
+      String hmac, int digestBytes, int iterations, byte[] salt, byte[] expected) {}
 
   private static Optional<Parsed> parse(String phc) {
     if (phc.length() > MAX_ENCODED_LENGTH) {
@@ -162,27 +150,13 @@ public final class Pbkdf2Verifier implements LegacyPasswordVerifier {
     if (fields.length != 4) {
       return null;
     }
-    String name;
-    if (fields[0].equals("pbkdf2")) {
-      name = "sha1";
-    } else if (fields[0].startsWith("pbkdf2-")) {
-      name = fields[0].substring("pbkdf2-".length());
-    } else {
-      return null;
-    }
-    String rounds = fields[1];
-    if (rounds.isEmpty()
-        || rounds.length() > 10
-        || rounds.startsWith("0")
-        || !rounds.chars().allMatch(c -> c >= '0' && c <= '9')) {
-      return null;
-    }
+    String name = fields[0].equals("pbkdf2") ? "sha1" : fields[0].substring("pbkdf2-".length());
     byte[] salt = passlibBase64(fields[2]);
     byte[] checksum = passlibBase64(fields[3]);
     if (salt == null || checksum == null) {
       return null;
     }
-    return digest(name, Long.parseLong(rounds), salt, checksum);
+    return digest(name, StrictPhc.decimal(fields[1]), salt, checksum);
   }
 
   private static byte @Nullable [] passlibBase64(String segment) {

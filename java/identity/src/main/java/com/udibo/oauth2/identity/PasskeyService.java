@@ -37,7 +37,6 @@ public final class PasskeyService {
   /** The default ceremony lifetime. */
   public static final Duration DEFAULT_CHALLENGE_TTL = Duration.ofMinutes(5);
 
-  private static final System.Logger LOG = System.getLogger("com.udibo.oauth2.identity");
   private static final int MAX_NAME_CODE_POINTS = 64;
   private static final int MAX_CREDENTIAL_ID_CHARS = 1366;
   private static final String DEFAULT_NAME = "Passkey";
@@ -195,15 +194,7 @@ public final class PasskeyService {
     try {
       verified =
           WebAuthn.verifyRegistration(
-              new WebAuthn.RegistrationInput(
-                  response.id(),
-                  response.rawId(),
-                  response.type(),
-                  response.clientDataJson(),
-                  response.attestationObject(),
-                  response.transports()),
-              expected(relyingParty, challenge.challenge()),
-              algorithms);
+              response, expected(relyingParty, challenge.challenge()), algorithms);
     } catch (WebAuthn.Invalid e) {
       return registrationFailed(userId, PasskeyRegistrationFailureReason.INVALID);
     }
@@ -380,15 +371,7 @@ public final class PasskeyService {
     try {
       verified =
           WebAuthn.verifyAssertion(
-              new WebAuthn.AssertionInput(
-                  response.id(),
-                  response.rawId(),
-                  response.type(),
-                  response.clientDataJson(),
-                  response.authenticatorData(),
-                  response.signature()),
-              expected(relyingParty, challenge.challenge()),
-              passkey.publicKey());
+              response, expected(relyingParty, challenge.challenge()), passkey.publicKey());
     } catch (WebAuthn.Invalid e) {
       return verifyFailed(PasskeyVerifyFailureReason.INVALID, credentialId, passkey.userId());
     }
@@ -409,7 +392,7 @@ public final class PasskeyService {
       return verifyFailed(PasskeyVerifyFailureReason.REPLAYED, credentialId, passkey.userId());
     }
     if (rateKey != null) {
-      resetThrottle(rateKey);
+      RateLimits.reset(rateLimiter, rateKey, "passkey");
     }
     emit(
         new IdentityEvent.PasskeyVerifySucceeded(
@@ -521,23 +504,6 @@ public final class PasskeyService {
     return new PasskeyVerification.Failed(reason);
   }
 
-  private void resetThrottle(String key) throws InterruptedException {
-    RateLimiter limiter = rateLimiter;
-    if (limiter == null) {
-      return;
-    }
-    try {
-      limiter.reset(key);
-    } catch (InterruptedException e) {
-      throw e;
-    } catch (Exception e) {
-      LOG.log(
-          System.Logger.Level.ERROR,
-          "passkey rate-limit reset failed; the window stays filled until it lapses: {0}",
-          e.getClass().getName());
-    }
-  }
-
   private void emit(IdentityEvent event) throws InterruptedException {
     IdentityEvents.dispatch(onEvent, "passkeys", event);
   }
@@ -555,18 +521,6 @@ public final class PasskeyService {
   static @Nullable String credentialIdOf(String id) {
     if (id.isEmpty() || id.length() > MAX_CREDENTIAL_ID_CHARS) {
       return null;
-    }
-    for (int i = 0; i < id.length(); i++) {
-      char c = id.charAt(i);
-      boolean ok =
-          (c >= 'A' && c <= 'Z')
-              || (c >= 'a' && c <= 'z')
-              || (c >= '0' && c <= '9')
-              || c == '-'
-              || c == '_';
-      if (!ok) {
-        return null;
-      }
     }
     return WebAuthn.isCanonicalBase64url(id) ? id : null;
   }

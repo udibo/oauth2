@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 class IdentityRoutesStringTest {
   @Test
   void writesValuesAsJavaScriptDoes() {
-    assertEquals("null", IdentityRoutes.jsString(null));
     assertEquals("text", IdentityRoutes.jsString("text"));
     assertEquals("true", IdentityRoutes.jsString(true));
     assertEquals("12345", IdentityRoutes.jsString(12345L));

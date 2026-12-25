@@ -7,7 +7,6 @@ import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.crypto.Seal;
 import com.udibo.oauth2.crypto.SealKey;
 import com.udibo.oauth2.internal.Json;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -42,7 +41,6 @@ public final class EncryptedCookieAuthRequestStorage implements AuthRequestStora
 
   private static final String BASE_NAME = "oauth2_auth_request";
   private static final int MAX_COOKIE_NAME_VALUE_BYTES = 3900;
-  private static final long MAX_SAFE_INTEGER = 9_007_199_254_740_991L;
   private static final String CONSEQUENCE =
       "the pending request would be lost and every callback would fail with an unknown state"
           + " parameter";
@@ -355,8 +353,8 @@ public final class EncryptedCookieAuthRequestStorage implements AuthRequestStora
     } else if (object.get("maxAge") == null) {
       maxAge = Presence.ofNull();
     } else {
-      Long seconds = wholeSeconds(Objects.requireNonNull(object.get("maxAge")));
-      if (seconds == null) {
+      Long seconds = SessionJson.safeInteger(Objects.requireNonNull(object.get("maxAge")));
+      if (seconds == null || seconds < 0) {
         return null;
       }
       maxAge = Presence.of(seconds);
@@ -369,21 +367,5 @@ public final class EncryptedCookieAuthRequestStorage implements AuthRequestStora
         (Boolean) forwarded,
         replaces == null ? null : Secret.of((String) replaces),
         createdAt);
-  }
-
-  private static @Nullable Long wholeSeconds(Object value) {
-    long seconds;
-    if (value instanceof Long n) {
-      seconds = n;
-    } else if (value instanceof BigDecimal n) {
-      try {
-        seconds = n.longValueExact();
-      } catch (ArithmeticException e) {
-        return null;
-      }
-    } else {
-      return null;
-    }
-    return seconds >= 0 && seconds <= MAX_SAFE_INTEGER ? seconds : null;
   }
 }

@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.concurrent.locks.ReentrantLock;
 import org.jspecify.annotations.Nullable;
 
@@ -172,11 +171,6 @@ public final class MemoryAuthRequestStorage implements AuthRequestStorage {
   }
 
   private void prune(Instant now) {
-    Iterator<Map.Entry<String, AuthRequestRecord>> it = records.entrySet().iterator();
-    while (it.hasNext()) {
-      if (!it.next().getValue().isLive(now)) {
-        it.remove();
-      }
-    }
+    records.values().removeIf(stored -> !stored.isLive(now));
   }
 }

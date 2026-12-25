@@ -1,6 +1,7 @@
 package com.udibo.oauth2;
 
 import com.udibo.oauth2.internal.Hosts;
+import com.udibo.oauth2.internal.UriComponent;
 import java.net.IDN;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -127,7 +128,7 @@ public final class ReturnTo {
         return safe;
       }
     }
-    return options.loginPath() + "?return_to=" + encodeUriComponent(safe);
+    return options.loginPath() + "?return_to=" + UriComponent.encode(safe);
   }
 
   /** What resolving against {@code http://<host>/} gives: a host only when the value names one. */
@@ -306,7 +307,7 @@ public final class ReturnTo {
     if (raw.isEmpty()) {
       return null;
     }
-    String decoded = percentDecode(raw);
+    String decoded = RedirectUris.percentDecode(raw);
     if (decoded == null) {
       return null;
     }
@@ -336,45 +337,5 @@ public final class ReturnTo {
       case Hosts.Name name -> decoded.endsWith(".") ? name.name() + "." : name.name();
       case Hosts.Invalid invalid -> null;
     };
-  }
-
-  private static @Nullable String percentDecode(String value) {
-    if (value.indexOf('%') < 0) {
-      return value;
-    }
-    byte[] bytes = value.getBytes(StandardCharsets.UTF_8);
-    byte[] out = new byte[bytes.length];
-    int n = 0;
-    for (int i = 0; i < bytes.length; i++) {
-      if (bytes[i] == '%'
-          && i + 2 < bytes.length
-          && Character.digit(bytes[i + 1], 16) >= 0
-          && Character.digit(bytes[i + 2], 16) >= 0) {
-        out[n++] =
-            (byte) ((Character.digit(bytes[i + 1], 16) << 4) | Character.digit(bytes[i + 2], 16));
-        i += 2;
-      } else {
-        out[n++] = bytes[i];
-      }
-    }
-    String decoded = new String(out, 0, n, StandardCharsets.UTF_8);
-    return decoded.indexOf('�') >= 0 ? null : decoded;
-  }
-
-  /** Percent-encodes UTF-8 bytes as {@code encodeURIComponent} does. */
-  static String encodeUriComponent(String value) {
-    StringBuilder out = new StringBuilder(value.length());
-    for (byte b : value.getBytes(StandardCharsets.UTF_8)) {
-      int c = b & 0xff;
-      if ((c >= 'a' && c <= 'z')
-          || (c >= 'A' && c <= 'Z')
-          || (c >= '0' && c <= '9')
-          || (c < 0x80 && "-_.!~*'()".indexOf(c) >= 0)) {
-        out.append((char) c);
-      } else {
-        out.append('%').append(HEX[c >> 4]).append(HEX[c & 0xf]);
-      }
-    }
-    return out.toString();
   }
 }

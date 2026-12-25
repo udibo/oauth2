@@ -14,14 +14,7 @@ import java.util.Objects;
  * @param expiresAt when the code expires
  */
 public record CodeDeliveryMessage(String to, Secret code, String subject, Instant expiresAt) {
-  /**
-   * Checks the fields.
-   *
-   * @param to the recipient
-   * @param code the one-time code
-   * @param subject the subject the code signs in
-   * @param expiresAt when the code expires
-   */
+  /** Checks the fields. */
   public CodeDeliveryMessage {
     Objects.requireNonNull(to, "to");
     Objects.requireNonNull(code, "code");

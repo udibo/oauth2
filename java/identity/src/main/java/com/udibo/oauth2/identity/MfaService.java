@@ -20,8 +20,6 @@ import org.jspecify.annotations.Nullable;
  * re-authentication.
  */
 public final class MfaService {
-  private static final System.Logger LOG = System.getLogger("com.udibo.oauth2.identity");
-
   private final MfaStore store;
   private final TotpParams totp;
   private final int windows;
@@ -305,16 +303,7 @@ public final class MfaService {
   }
 
   private void resetThrottle(String userId) throws InterruptedException {
-    try {
-      rateLimiter.reset(rateKey(userId));
-    } catch (InterruptedException e) {
-      throw e;
-    } catch (Exception e) {
-      LOG.log(
-          System.Logger.Level.ERROR,
-          "MFA rate-limit reset failed; the window stays filled until it lapses: {0}",
-          e.getClass().getName());
-    }
+    RateLimits.reset(rateLimiter, rateKey(userId), "MFA");
   }
 
   private MfaVerification verifyFailed(String userId, MfaVerifyFailureReason reason)

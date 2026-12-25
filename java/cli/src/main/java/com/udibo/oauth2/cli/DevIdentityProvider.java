@@ -156,10 +156,6 @@ final class DevIdentityProvider {
     this.state = createState();
   }
 
-  String issuer() {
-    return issuer;
-  }
-
   private static Map<String, String> claimScopes() {
     Map<String, String> scopes = new LinkedHashMap<>();
     for (String claim :
@@ -421,12 +417,6 @@ final class DevIdentityProvider {
   private static HttpResponse withSecurityHeaders(HttpResponse response) {
     HttpHeaders.Builder headers = response.headers().toBuilder();
     headers.set("X-Content-Type-Options", "nosniff");
-    String type = response.headers().first("content-type").orElse("");
-    if (type.startsWith("text/html") && !response.headers().contains("content-security-policy")) {
-      for (int i = 0; i < IdpPages.SECURITY_HEADERS.size(); i += 2) {
-        headers.set(IdpPages.SECURITY_HEADERS.get(i), IdpPages.SECURITY_HEADERS.get(i + 1));
-      }
-    }
     return HttpResponse.of(response.status(), headers.build(), response.body());
   }
 

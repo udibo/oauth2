@@ -2,9 +2,7 @@ package com.udibo.oauth2.identity;
 
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.crypto.Crypto;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import com.udibo.oauth2.internal.Sha256;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -83,11 +81,6 @@ public record SignInLinkBinding(Secret nonce, String binding) {
   }
 
   private static String bindingOf(String nonce) {
-    try {
-      return Crypto.base64urlEncode(
-          MessageDigest.getInstance("SHA-256").digest(nonce.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("every Java platform has SHA-256", e);
-    }
+    return Crypto.base64urlEncode(Sha256.digest(nonce));
   }
 }

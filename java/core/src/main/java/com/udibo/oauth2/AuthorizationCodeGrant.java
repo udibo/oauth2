@@ -1,11 +1,10 @@
 package com.udibo.oauth2;
 
+import com.udibo.oauth2.crypto.Crypto;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -290,7 +289,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
             token,
             token.token().toBuilder()
                 .code(Secret.of(code))
-                .codeVerifierHash(verifier == null ? null : sha256Hex(verifier))
+                .codeVerifierHash(verifier == null ? null : Crypto.sha256Hex(verifier))
                 .build());
     String nonce = authorizationCode.nonce();
     request.prepare(nonce == null ? token.token() : token.token().toBuilder().nonce(nonce).build());
@@ -406,12 +405,12 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     if (replay.client().method().authenticated()) {
       revoked = tokenService.revokeCode(replay.code(), client, null);
     } else if (verifier != null) {
-      revoked = tokenService.revokeCode(replay.code(), client, sha256Hex(verifier));
+      revoked = tokenService.revokeCode(replay.code(), client, Crypto.sha256Hex(verifier));
     }
     if (!revoked) {
       return invalidGrant(unrevokedMessage == null ? "code already used" : unrevokedMessage);
     }
-    notifyCodeReuse(new CodeReuseEvent<>(sha256Hex(replay.code()), client));
+    notifyCodeReuse(new CodeReuseEvent<>(Crypto.sha256Hex(replay.code()), client));
     return invalidGrant("code already used");
   }
 
@@ -473,23 +472,6 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
       case IssuedToken.WithRefresh<C, U> w ->
           new IssuedToken.WithRefresh<>(w.refresh().withToken(access));
     };
-  }
-
-  /**
-   * The SHA-256 of {@code value}'s UTF-8 bytes, in lowercase hex: how a code verifier is kept on
-   * the token and a code is named in a {@link CodeReuseEvent}.
-   *
-   * @param value the value
-   * @return the hash
-   */
-  static String sha256Hex(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is required of every JDK", e);
-    }
   }
 
   private static OAuth2Exception invalidGrant(String description) {

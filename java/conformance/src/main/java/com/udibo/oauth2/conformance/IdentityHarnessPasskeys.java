@@ -179,10 +179,6 @@ final class IdentityHarnessPasskeys {
     return Json.write(response);
   }
 
-  private static @Nullable Object options(String json) {
-    return Json.parse(json);
-  }
-
   /** A passkey as scenarios read it: canonical names, times in epoch milliseconds, no key. */
   private static Map<String, @Nullable Object> passkeyJson(Passkey passkey) {
     Map<String, @Nullable Object> out = new LinkedHashMap<>();
@@ -214,7 +210,6 @@ final class IdentityHarnessPasskeys {
     return out;
   }
 
-  /** Calls {@code PasskeyService.startRegistration}. */
   static @Nullable Object startRegistration(
       IdentityHarness.State st, Map<String, @Nullable Object> a) throws Exception {
     PasskeysState p = state(st);
@@ -226,10 +221,9 @@ final class IdentityHarnessPasskeys {
     }
     PasskeyCeremony<PasskeyRegistrationOptions> started =
         p.service().startRegistration(p.relyingParty(), user);
-    return ceremony(started.ceremonyId(), options(started.options().toJson()));
+    return ceremony(started.ceremonyId(), Json.parse(started.options().toJson()));
   }
 
-  /** Calls {@code PasskeyService.finishRegistration}. */
   static @Nullable Object finishRegistration(
       IdentityHarness.State st, Map<String, @Nullable Object> a) throws Exception {
     PasskeysState p = state(st);
@@ -253,16 +247,14 @@ final class IdentityHarnessPasskeys {
     };
   }
 
-  /** Calls {@code PasskeyService.startAuthentication}. */
   static @Nullable Object startAuthentication(
       IdentityHarness.State st, Map<String, @Nullable Object> a) throws Exception {
     PasskeysState p = state(st);
     PasskeyCeremony<PasskeyAuthenticationOptions> started =
         p.service().startAuthentication(p.relyingParty(), nullableText(a, "user_id"));
-    return ceremony(started.ceremonyId(), options(started.options().toJson()));
+    return ceremony(started.ceremonyId(), Json.parse(started.options().toJson()));
   }
 
-  /** Calls {@code PasskeyService.finishAuthentication}. */
   static @Nullable Object finishAuthentication(
       IdentityHarness.State st, Map<String, @Nullable Object> a) throws Exception {
     PasskeysState p = state(st);
@@ -289,7 +281,6 @@ final class IdentityHarnessPasskeys {
     };
   }
 
-  /** Calls {@code PasskeyService.listPasskeys}. */
   static @Nullable Object listPasskeys(IdentityHarness.State st, Map<String, @Nullable Object> a)
       throws Exception {
     PasskeysState p = state(st);
@@ -302,7 +293,6 @@ final class IdentityHarnessPasskeys {
     return out;
   }
 
-  /** Calls {@code PasskeyService.renamePasskey}. */
   static @Nullable Object renamePasskey(IdentityHarness.State st, Map<String, @Nullable Object> a)
       throws Exception {
     PasskeysState p = state(st);
@@ -313,7 +303,6 @@ final class IdentityHarnessPasskeys {
     return out;
   }
 
-  /** Calls {@code PasskeyService.removePasskey}. */
   static @Nullable Object removePasskey(IdentityHarness.State st, Map<String, @Nullable Object> a)
       throws Exception {
     PasskeysState p = state(st);

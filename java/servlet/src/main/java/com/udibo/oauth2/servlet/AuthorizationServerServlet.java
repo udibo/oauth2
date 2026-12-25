@@ -49,10 +49,8 @@ public final class AuthorizationServerServlet<
   /** The server; a servlet is never serialized with its application. */
   private final transient AuthorizationServer<C, U, S> server;
 
-  /** Authenticates the user at the authorization endpoint. */
   private final transient UserAuthenticator<C, U> authenticateUser;
 
-  /** Asks for consent, or {@code null} to treat every request as consented. */
   private final transient @Nullable ConsentHandler<C, U> handleConsent;
 
   /**

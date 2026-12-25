@@ -10,12 +10,7 @@ import java.util.List;
  * @param hashes the hash of each code, index-aligned with {@code codes}; persist these
  */
 public record GeneratedRecoveryCodes(List<Secret> codes, List<String> hashes) {
-  /**
-   * Copies the lists and checks they align.
-   *
-   * @param codes the codes
-   * @param hashes their hashes
-   */
+  /** Copies the lists and checks they align. */
   public GeneratedRecoveryCodes {
     codes = List.copyOf(codes);
     hashes = List.copyOf(hashes);

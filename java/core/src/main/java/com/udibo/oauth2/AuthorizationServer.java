@@ -468,15 +468,7 @@ public final class AuthorizationServer<
    */
   public HttpResponse handleTokenRequest(HttpRequest request) throws InterruptedException {
     try {
-      if (!request.method().equals("POST")) {
-        throw invalidRequest("method must be POST");
-      }
-      String contentType = request.headers().first("content-type").orElse("");
-      if (!contentType.contains(FORM_MEDIA_TYPE)) {
-        throw invalidRequest("content-type header must be " + FORM_MEDIA_TYPE);
-      }
-      assertBodySize(request);
-      Form body = Form.parse(request.body());
+      Form body = readForm(request);
       assertSingletonParameters(body, List.of("client_id", "client_secret", "grant_type"));
       String grantType = body.first("grant_type");
       Grant<C, U, ? super S> grant = grantType == null ? null : grants.get(grantType);
@@ -529,19 +521,20 @@ public final class AuthorizationServer<
                 ? ready.idToken()
                 : responseIdToken(grant, issued.token(), context);
       }
-      byte[] json =
-          Json.write(tokenResponse(issued, grant.issuedTokenType(), idToken))
-              .getBytes(StandardCharsets.UTF_8);
-      return HttpResponse.of(
-          200,
-          HttpHeaders.of(
-              "Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "no-store", "Pragma", "no-cache"),
-          json);
+      return noStoreJson(tokenResponse(issued, grant.issuedTokenType(), idToken));
     } catch (InterruptedException e) {
       throw e;
     } catch (Exception e) {
       return clientAuthErrorResponse(request, OAuth2Exception.from(e));
     }
+  }
+
+  private static HttpResponse noStoreJson(Map<String, ?> body) {
+    return HttpResponse.of(
+        200,
+        HttpHeaders.of(
+            "Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "no-store", "Pragma", "no-cache"),
+        Json.write(body).getBytes(StandardCharsets.UTF_8));
   }
 
   /** An ID token built before the grant saved its token, and what it was built from. */
@@ -790,20 +783,17 @@ public final class AuthorizationServer<
     boolean silent = requested.prompts("none");
 
     UserAuthentication<U> outcome = authenticateUser.authenticate(request, authentication);
-    UserAuthentication.SignedIn<U> signedIn =
-        switch (outcome) {
-          case UserAuthentication.Reply<U> reply -> {
-            if (!silent) {
-              yield null;
-            }
-            throw OAuth2Exception.of(ErrorCode.Standard.LOGIN_REQUIRED, "the user must sign in");
-          }
-          case UserAuthentication.Denied<U> denied ->
-              throw OAuth2Exception.of(ErrorCode.Standard.ACCESS_DENIED, "authentication required");
-          case UserAuthentication.SignedIn<U> user -> user;
-        };
-    if (signedIn == null) {
-      return ((UserAuthentication.Reply<U>) outcome).response();
+    UserAuthentication.SignedIn<U> signedIn;
+    switch (outcome) {
+      case UserAuthentication.Reply<U> reply -> {
+        if (!silent) {
+          return reply.response();
+        }
+        throw OAuth2Exception.of(ErrorCode.Standard.LOGIN_REQUIRED, "the user must sign in");
+      }
+      case UserAuthentication.Denied<U> denied ->
+          throw OAuth2Exception.of(ErrorCode.Standard.ACCESS_DENIED, "authentication required");
+      case UserAuthentication.SignedIn<U> user -> signedIn = user;
     }
     String shortfall =
         requested.shortfall(
@@ -1009,11 +999,7 @@ public final class AuthorizationServer<
           FixedAnswer.run(() -> introspect(begun.client().client(), token, hint, begun.context()));
       Map<String, Object> response =
           answered == null || answered.value() == null ? Map.of("active", false) : answered.value();
-      return HttpResponse.of(
-          200,
-          HttpHeaders.of(
-              "Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "no-store", "Pragma", "no-cache"),
-          Json.write(response).getBytes(StandardCharsets.UTF_8));
+      return noStoreJson(response);
     } catch (InterruptedException e) {
       throw e;
     } catch (Exception e) {
@@ -1210,11 +1196,7 @@ public final class AuthorizationServer<
           Math.floorDiv(
               authorization.expiresAt().toEpochMilli() - clock.instant().toEpochMilli(), 1000L));
       response.put("interval", authorization.interval().toSeconds());
-      return HttpResponse.of(
-          200,
-          HttpHeaders.of(
-              "Content-Type", JSON_MEDIA_TYPE, "Cache-Control", "no-store", "Pragma", "no-cache"),
-          Json.write(response).getBytes(StandardCharsets.UTF_8));
+      return noStoreJson(response);
     } catch (InterruptedException e) {
       throw e;
     } catch (Exception e) {
@@ -1232,13 +1214,7 @@ public final class AuthorizationServer<
   private record ClientRequest<C extends Client, S>(
       AuthorizationServerContext<S> context, Form body, AuthenticatedClient<C> client) {}
 
-  private ClientRequest<C, S> beginClientRequest(HttpRequest request) throws Exception {
-    return beginClientRequest(request, List.of("token", "token_type_hint"), null);
-  }
-
-  private ClientRequest<C, S> beginClientRequest(
-      HttpRequest request, List<String> singletons, @Nullable String requiredGrantType)
-      throws Exception {
+  private Form readForm(HttpRequest request) {
     if (!request.method().equals("POST")) {
       throw invalidRequest("method must be POST");
     }
@@ -1246,7 +1222,17 @@ public final class AuthorizationServer<
       throw invalidRequest("content-type header must be " + FORM_MEDIA_TYPE);
     }
     assertBodySize(request);
-    Form body = Form.parse(request.body());
+    return Form.parse(request.body());
+  }
+
+  private ClientRequest<C, S> beginClientRequest(HttpRequest request) throws Exception {
+    return beginClientRequest(request, List.of("token", "token_type_hint"), null);
+  }
+
+  private ClientRequest<C, S> beginClientRequest(
+      HttpRequest request, List<String> singletons, @Nullable String requiredGrantType)
+      throws Exception {
+    Form body = readForm(request);
     assertSingletonParameters(body, List.of("client_id", "client_secret"));
     assertSingletonParameters(body, singletons);
     AuthorizationServerContext<S> context = authorizationContext(request);

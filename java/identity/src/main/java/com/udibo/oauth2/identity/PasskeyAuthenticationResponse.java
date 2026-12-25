@@ -29,18 +29,7 @@ public record PasskeyAuthenticationResponse(
     String signature,
     UserHandle userHandle,
     @Nullable String authenticatorAttachment) {
-  /**
-   * Checks the fields.
-   *
-   * @param id the credential id
-   * @param rawId the raw id
-   * @param type the credential type
-   * @param clientDataJson the client data
-   * @param authenticatorData the authenticator data
-   * @param signature the signature
-   * @param userHandle the user handle member
-   * @param authenticatorAttachment the attachment, or {@code null}
-   */
+  /** Checks the fields. */
   public PasskeyAuthenticationResponse {
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(rawId, "rawId");
@@ -102,11 +91,7 @@ public record PasskeyAuthenticationResponse(
      * @param value the user handle, base64url
      */
     record Present(String value) implements UserHandle {
-      /**
-       * Checks the field.
-       *
-       * @param value the user handle, base64url
-       */
+      /** Checks the field. */
       public Present {
         Objects.requireNonNull(value, "value");
       }

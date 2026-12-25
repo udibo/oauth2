@@ -35,20 +35,7 @@ public record PasskeyRegistrationOptions(
     Duration timeout,
     List<PasskeyCredentialDescriptor> excludeCredentials,
     PasskeyUserVerification userVerification) {
-  /**
-   * Checks the fields.
-   *
-   * @param challenge the base64url challenge
-   * @param rpId the RP ID
-   * @param rpName the display name
-   * @param userHandle the user handle, base64url
-   * @param userName the account name
-   * @param userDisplayName the friendlier name
-   * @param algorithms the algorithms offered
-   * @param timeout the ceremony timeout
-   * @param excludeCredentials the credentials to exclude
-   * @param userVerification the user-verification requirement
-   */
+  /** Checks the fields. */
   public PasskeyRegistrationOptions {
     Objects.requireNonNull(challenge, "challenge");
     Objects.requireNonNull(rpId, "rpId");

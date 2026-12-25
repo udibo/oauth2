@@ -36,9 +36,6 @@ public class ApiService {
   /**
    * Introspects each token at the authorization server, as the confidential client this service is
    * registered as. The starter builds the {@link ResourceServer} over it.
-   *
-   * @param config the settings
-   * @return the token reader
    */
   @Bean
   TokenReader<TokenClient, TokenUser> tokenReader(ApiServiceConfig config) {
@@ -60,11 +57,6 @@ public class ApiService {
   /**
    * The routes and what each requires. A missing scope answers 403 with an {@code
    * insufficient_scope} challenge naming it; a request without a token answers 401.
-   *
-   * @param http the builder
-   * @param server the resource server
-   * @return the chain
-   * @throws Exception when the chain cannot be built
    */
   @Bean
   SecurityFilterChain routes(HttpSecurity http, ResourceServer<?, ?> server) throws Exception {

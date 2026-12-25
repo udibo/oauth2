@@ -140,13 +140,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     if (Secret.isPlaceholder(accessToken)) {
       return null;
     }
-    Map<String, @Nullable Object> header = header(accessToken);
-    if (header == null) {
-      return null;
-    }
-    String alg = header.get("alg") instanceof String a ? a : "";
-    String kid = header.get("kid") instanceof String k ? k : null;
-    Map<String, @Nullable Object> claims = verify(accessToken, alg, kid);
+    Map<String, @Nullable Object> claims = verifyJwt(accessToken);
     return claims == null ? null : token(accessToken, claims);
   }
 
@@ -603,8 +597,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     /**
      * How long after the last successful fetch the cached keys keep serving while refreshes fail;
      * {@link #DEFAULT_MAX_STALE} by default. Past it the cached keys are dropped and {@link
-     * JwksTokenReader#getToken} throws {@code temporarily_unavailable} until a fetch succeeds (or
-     * {@code server_error} when the key set answers with an error status or a malformed body), so a
+     * JwksTokenReader#getToken} throws {@code temporarily_unavailable} until a fetch succeeds, so a
      * key the issuer has withdrawn stops verifying even when the key set is unreachable. A very
      * large duration keeps serving them for as long as refreshes fail.
      *
@@ -751,10 +744,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
       }
       HttpTransport chosen = transport;
       if (chosen == null) {
-        chosen =
-            allowPrivateNetwork
-                ? SocketHttpTransport.builder().allowPrivateNetwork(true).build()
-                : SocketHttpTransport.create();
+        chosen = SocketHttpTransport.builder().allowPrivateNetwork(allowPrivateNetwork).build();
       }
       return new JwksTokenReader<>(this, projection, chosen);
     }

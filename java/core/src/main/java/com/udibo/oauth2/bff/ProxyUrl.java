@@ -1,7 +1,9 @@
 package com.udibo.oauth2.bff;
 
+import com.udibo.oauth2.Form;
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -149,7 +151,8 @@ final class ProxyUrl {
     StringBuilder url = new StringBuilder(origin(base)).append(basePath).append(suffix);
     String inboundQuery = rawQuery == null || rawQuery.isEmpty() ? null : encodeQuery(rawQuery);
     String baseQuery = base.getRawQuery();
-    List<Map.Entry<String, String>> pinned = baseQuery == null ? List.of() : formParse(baseQuery);
+    List<Map.Entry<String, String>> pinned =
+        baseQuery == null ? List.of() : Form.parse(baseQuery).pairs();
     if (pinned.isEmpty()) {
       if (inboundQuery != null) {
         url.append('?').append(inboundQuery);
@@ -161,7 +164,8 @@ final class ProxyUrl {
       names.add(pair.getKey());
     }
     List<Map.Entry<String, String>> pairs = new ArrayList<>();
-    for (Map.Entry<String, String> pair : formParse(inboundQuery == null ? "" : inboundQuery)) {
+    for (Map.Entry<String, String> pair :
+        Form.parse(inboundQuery == null ? "" : inboundQuery).pairs()) {
       if (!names.contains(pair.getKey())) {
         pairs.add(pair);
       }
@@ -172,7 +176,10 @@ final class ProxyUrl {
       if (!query.isEmpty()) {
         query.append('&');
       }
-      query.append(formEncode(pair.getKey())).append('=').append(formEncode(pair.getValue()));
+      query
+          .append(URLEncoder.encode(pair.getKey(), StandardCharsets.UTF_8))
+          .append('=')
+          .append(URLEncoder.encode(pair.getValue(), StandardCharsets.UTF_8));
     }
     if (!query.isEmpty()) {
       url.append('?').append(query);
@@ -208,7 +215,7 @@ final class ProxyUrl {
   }
 
   /** Decodes escapes; a malformed or non-UTF-8 one fails. */
-  private static @Nullable String decode(String segment) {
+  static @Nullable String decode(String segment) {
     ByteArrayOutputStream bytes = new ByteArrayOutputStream(segment.length());
     byte[] raw = segment.getBytes(StandardCharsets.UTF_8);
     for (int i = 0; i < raw.length; i++) {
@@ -290,59 +297,5 @@ final class ProxyUrl {
 
   private static char hexDigit(int value) {
     return "0123456789ABCDEF".charAt(value);
-  }
-
-  /** The application/x-www-form-urlencoded parser: {@code +} is a space, bad escapes kept. */
-  static List<Map.Entry<String, String>> formParse(String query) {
-    List<Map.Entry<String, String>> pairs = new ArrayList<>();
-    for (String part : query.split("&", -1)) {
-      if (part.isEmpty()) {
-        continue;
-      }
-      int equals = part.indexOf('=');
-      String name = equals < 0 ? part : part.substring(0, equals);
-      String value = equals < 0 ? "" : part.substring(equals + 1);
-      pairs.add(Map.entry(formDecode(name), formDecode(value)));
-    }
-    return pairs;
-  }
-
-  private static String formDecode(String text) {
-    byte[] raw = text.replace('+', ' ').getBytes(StandardCharsets.UTF_8);
-    ByteArrayOutputStream bytes = new ByteArrayOutputStream(raw.length);
-    for (int i = 0; i < raw.length; i++) {
-      if (raw[i] == '%'
-          && i + 2 < raw.length
-          && hex((char) (raw[i + 1] & 0xff)) >= 0
-          && hex((char) (raw[i + 2] & 0xff)) >= 0) {
-        bytes.write(hex((char) raw[i + 1]) * 16 + hex((char) raw[i + 2]));
-        i += 2;
-      } else {
-        bytes.write(raw[i]);
-      }
-    }
-    return new String(bytes.toByteArray(), StandardCharsets.UTF_8);
-  }
-
-  /** The application/x-www-form-urlencoded serializer. */
-  private static String formEncode(String text) {
-    StringBuilder out = new StringBuilder(text.length());
-    for (byte b : text.getBytes(StandardCharsets.UTF_8)) {
-      int c = b & 0xff;
-      if ((c >= 'a' && c <= 'z')
-          || (c >= 'A' && c <= 'Z')
-          || (c >= '0' && c <= '9')
-          || c == '*'
-          || c == '-'
-          || c == '.'
-          || c == '_') {
-        out.append((char) c);
-      } else if (c == ' ') {
-        out.append('+');
-      } else {
-        out.append('%').append(hexDigit(c >> 4)).append(hexDigit(c & 0xf));
-      }
-    }
-    return out.toString();
   }
 }

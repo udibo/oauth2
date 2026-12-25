@@ -13,14 +13,7 @@ import org.jspecify.annotations.Nullable;
  */
 public record CaptchaOutcome(
     CaptchaDecision decision, boolean challenged, @Nullable Double score, boolean degraded) {
-  /**
-   * Checks the fields.
-   *
-   * @param decision pass or fail
-   * @param challenged whether the request was challenged
-   * @param score the provider's score, or {@code null}
-   * @param degraded whether the provider failed
-   */
+  /** Checks the fields. */
   public CaptchaOutcome {
     Objects.requireNonNull(decision, "decision");
   }

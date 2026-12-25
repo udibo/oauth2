@@ -10,7 +10,6 @@ import com.udibo.oauth2.http.SocketHttpTransport;
 import com.udibo.oauth2.identity.external.AppleClientSecretOptions;
 import com.udibo.oauth2.identity.external.AppleProvider;
 import com.udibo.oauth2.identity.external.AzpPolicy;
-import com.udibo.oauth2.identity.external.ExternalAuthErrorCode;
 import com.udibo.oauth2.identity.external.ExternalAuthException;
 import com.udibo.oauth2.identity.external.ExternalAuthFlow;
 import com.udibo.oauth2.identity.external.ExternalAuthStart;
@@ -482,12 +481,9 @@ final class IdentityHarnessExternal {
       throws Exception {
     ExternalState external = state(st);
     ExternalAuthStart options = ExternalAuthStart.DEFAULTS;
-    if (a.get("scopes") instanceof List<?> scopes) {
-      List<String> names = new ArrayList<>();
-      for (Object scope : scopes) {
-        names.add(String.valueOf(scope));
-      }
-      options = options.withScopes(names);
+    List<String> scopes = strings(a.get("scopes"));
+    if (scopes != null) {
+      options = options.withScopes(scopes);
     }
     if (a.get("prompt") instanceof String prompt) {
       options = options.withPrompt(prompt);
@@ -555,14 +551,5 @@ final class IdentityHarnessExternal {
     out.put("code", refused.code);
     out.put("message", refused.text);
     return out;
-  }
-
-  /** Every external error code the library has, for {@code info}. */
-  static List<String> errorCodes() {
-    List<String> codes = new ArrayList<>();
-    for (ExternalAuthErrorCode code : ExternalAuthErrorCode.values()) {
-      codes.add(code.value());
-    }
-    return codes;
   }
 }
