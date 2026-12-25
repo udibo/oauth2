@@ -515,24 +515,20 @@ describe("microsoftProvider", () => {
   describe("emailVerified", () => {
     const email = "victim@example.com";
 
-    it("is true when the ID token has xms_edov true beside its email", async () => {
-      const profile = await signIn({ claims: { email, xms_edov: true } });
-      expect(profile).toMatchObject({ email, emailVerified: true });
-    });
-
-    it.each([undefined, false, "false", 0, "0", 1, "1", "true", null])(
-      "is false when xms_edov is %j",
+    it.each([undefined, false, true, 1, "true"])(
+      "is false when xms_edov is %j, which stays on raw",
       async (value) => {
         const profile = await signIn({ claims: { email, xms_edov: value } });
         expect(profile).toMatchObject({ email, emailVerified: false });
+        expect(profile.raw.xms_edov).toBe(value);
       },
     );
 
     it.each([undefined, "", 7])(
-      "is false when xms_edov is true but email is %j",
+      "never comes with an address when the email claim is %j",
       async (value) => {
         const profile = await signIn({
-          claims: { email: value, xms_edov: true, preferred_username: email },
+          claims: { email: value, preferred_username: email },
         });
         expect(profile.email).toBeUndefined();
         expect(profile.emailVerified).toBe(false);

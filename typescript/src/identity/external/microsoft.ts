@@ -99,11 +99,12 @@ export interface MicrosoftProviderOptions {
  * object ID from the id_token. Microsoft's `sub` is different for every app
  * registration, so it is not used; it stays on {@link ExternalProfile.raw}.
  *
- * **Email:** `emailVerified` is `true` only when the id_token carries
- * `xms_edov: true` beside its `email`. Any directory's administrator can set a
- * user's `email` to any address, so without that optional claim, which you add
- * to the app registration, treat the address as unproven. `email_verified` is
- * ignored. UserInfo is not called; the profile is the id_token's claims.
+ * **Email:** `emailVerified` is always `false`. Any directory's administrator
+ * can set a user's `email` to any address, and Microsoft's optional claim about
+ * the address's domain, `xms_edov`, has not been tested against such
+ * directories. It stays on {@link ExternalProfile.raw}; do not link accounts by
+ * it. `email_verified` is ignored. UserInfo is not called; the profile is the
+ * id_token's claims.
  *
  * **Issuer:** Microsoft's shared discovery documents name the issuer as a
  * template. The id_token's `iss` must be that template filled in with its own
@@ -367,12 +368,11 @@ export function microsoftProvider(
         raw.access_token,
         input,
       );
-      const email = asString(claims.email);
       return {
         provider: PROVIDER_ID,
         subject,
-        email,
-        emailVerified: email !== undefined && claims.xms_edov === true,
+        email: asString(claims.email),
+        emailVerified: false,
         name: asString(claims.name),
         givenName: asString(claims.given_name),
         familyName: asString(claims.family_name),

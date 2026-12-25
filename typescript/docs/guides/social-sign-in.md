@@ -225,12 +225,11 @@ published for that issuer.
 - **`subject` is the directory ID and the user's object ID**
   (`<tid>:<oid>`). Microsoft's `sub` changes with every app registration, so
   keying on it would lose every linked account when you replace yours.
-- **`emailVerified` is `false` unless you ask Microsoft for `xms_edov`.** The
-  administrator of any directory can give a user any `email`, including one of
-  your customers' addresses. In the app registration, add `email` and
-  `xms_edov` as optional claims of the ID token, under Token configuration or
-  in the manifest where the page does not list one. The connector reports a
-  verified email only when `xms_edov` is `true`. `email_verified` is ignored.
+- **`emailVerified` is always `false`.** The administrator of any directory can
+  give a user any `email`, including one of your customers' addresses, so prove
+  the address yourself before you link an account by it. Microsoft's optional
+  `xms_edov` claim describes the address's domain, not the mailbox. The
+  connector leaves it on `profile.raw` and does not trust it.
 - **Keep the `openid` and `profile` scopes.** Without `profile` Microsoft leaves
   out `oid`, and the sign-in is refused.
 
@@ -447,7 +446,8 @@ methods.
 
 **Treat `emailVerified: false` as attacker-controlled input.** It is `false`
 unless the provider positively asserted verification (`email_verified: true`,
-GitHub's flag on the chosen primary address, or Microsoft's `xms_edov: true`).
+or GitHub's flag on the chosen primary address). From Microsoft it is always
+`false`.
 
 Which gives three branches:
 
