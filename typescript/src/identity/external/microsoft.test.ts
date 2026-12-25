@@ -38,6 +38,8 @@ interface Scenario {
   keyIssuer?: unknown;
   /** A key published ahead of the signing key, under this `kid`. */
   decoyKid?: string;
+  /** Replaces the token endpoint's answer. */
+  tokenAnswer?: () => Response;
   /** Changes the signed ID token before it is returned. */
   tamper?: (idToken: string) => string;
   metadata?: Record<string, unknown>;
@@ -70,6 +72,7 @@ function setUp(scenario: Scenario = {}) {
     }
     if (url === `${base}/oauth2/v2.0/token`) {
       seen.body = new URLSearchParams(init?.body as URLSearchParams);
+      if (scenario.tokenAnswer) return scenario.tokenAnswer();
       const now = Math.floor(Date.now() / 1000);
       const idToken = await signTestIdToken(
         {
@@ -192,6 +195,46 @@ describe("microsoftProvider", () => {
     for (const redirect of redirects.values()) {
       expect(["error", "manual"]).toContain(redirect);
     }
+  });
+
+  it.each<[string, () => Response]>([
+    ["answers with an error", () => new Response("down", { status: 503 })],
+    ["is not JSON", () => new Response("<html>")],
+    ["is not an object", () => Response.json(null)],
+  ])("refuses to start when discovery %s", async (_name, answer) => {
+    const provider = microsoftProvider({
+      clientId,
+      clientSecret: "microsoft-client-secret",
+      audience: "common",
+      fetch: async () => answer(),
+    });
+    const error = await rejection(
+      () => new ExternalAuthFlow({ provider }).start({ redirectUri }),
+      ExternalAuthError,
+    );
+    expect(error.code).toBe("configuration");
+    expect(error.message).toContain("discovery document");
+  });
+
+  it.each([
+    [400, { error: "invalid_client" }, "client credentials"],
+    [400, { error: "invalid_grant" }, "rejected the code"],
+    [200, { access_token: "no-id-token" }, '"openid" scope'],
+  ])("explains a token response of %i %j", async (status, body, text) => {
+    const attempt = setUp({
+      tokenAnswer: () => Response.json(body, { status }),
+    });
+    const error = await rejection(attempt.signIn, ExternalAuthError);
+    expect(error.code).toBe("provider_error");
+    expect(error.message).toContain(text);
+  });
+
+  it("asks for an account picker when the caller sends a prompt", async () => {
+    const { url } = await setUp().flow.start({
+      redirectUri,
+      prompt: "select_account",
+    });
+    expect(new URL(url).searchParams.get("prompt")).toBe("select_account");
   });
 
   describe("audience", () => {
