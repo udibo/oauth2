@@ -11,8 +11,61 @@ concurrency:
   group: conformance-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
+  # A pull request runs only the jobs that read a language it changes: a job's
+  # `if` names each language whose harness it starts. The suites, the runner, the
+  # spec and this workflow reach every job, and guides, READMEs and changelogs reach none. Every other
+  # event runs them all.
+  changes:
+    name: Detect the languages to test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      typescript: ${{ steps.diff.outputs.typescript }}
+      rust: ${{ steps.diff.outputs.rust }}
+      go: ${{ steps.diff.outputs.go }}
+      java: ${{ steps.diff.outputs.java }}
+      python: ${{ steps.diff.outputs.python }}
+      php: ${{ steps.diff.outputs.php }}
+      ruby: ${{ steps.diff.outputs.ruby }}
+      csharp: ${{ steps.diff.outputs.csharp }}
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List the changed languages
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            changed="$(git diff --name-only --no-renames "$BASE"...HEAD)"
+            changed="$(grep -vE '^[a-z]+/(docs/.*|(.*/)?(README|CHANGELOG|AGENTS|CLAUDE))\.md$' <<< "$changed" || true)"
+          else
+            changed=conformance/
+          fi
+          for language in typescript rust go java python php ruby csharp; do
+            if grep -qE "^($language/|conformance/|spec/|\.github/workflows/conformance\.yml$)" <<< "$changed"; then
+              echo "$language=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "$language=false" >> "$GITHUB_OUTPUT"
+            fi
+          done
+
   runner:
     name: Check the conformance runner
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.rust == 'true' ||
+      needs.changes.outputs.go == 'true' ||
+      needs.changes.outputs.java == 'true' ||
+      needs.changes.outputs.python == 'true' ||
+      needs.changes.outputs.php == 'true' ||
+      needs.changes.outputs.ruby == 'true' ||
+      needs.changes.outputs.csharp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -40,6 +93,8 @@ jobs:
 
   typescript:
     name: Run the suite against TypeScript
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -99,6 +154,8 @@ jobs:
 
   typescript-client:
     name: Run the client suite against TypeScript
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -159,6 +216,8 @@ jobs:
 
   typescript-bff:
     name: Run the BFF suite against TypeScript
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -224,6 +283,8 @@ jobs:
           retention-days: 30
   typescript-identity:
     name: Run the identity suite against TypeScript
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -283,6 +344,8 @@ jobs:
 
   typescript-cross:
     name: Run the TypeScript client against the TypeScript server
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -350,6 +413,8 @@ jobs:
 
   rust:
     name: Run the suite against Rust
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -416,6 +481,10 @@ jobs:
 
   typescript-client-rust-server:
     name: Run the TypeScript client against the Rust server
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -494,6 +563,8 @@ jobs:
 
   rust-client:
     name: Run the client suite against Rust
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -564,6 +635,8 @@ jobs:
 
   java-client:
     name: Run the client suite against Java
+    needs: changes
+    if: needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -634,6 +707,8 @@ jobs:
 
   java:
     name: Run the suite against Java
+    needs: changes
+    if: needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -703,6 +778,8 @@ jobs:
 
   java-identity:
     name: Run the identity suite against Java
+    needs: changes
+    if: needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -769,6 +846,10 @@ jobs:
 
   java-bff:
     name: Run the BFF suite against Java
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -851,6 +932,8 @@ jobs:
 
   java-cross:
     name: Run the Java client against the Java server
+    needs: changes
+    if: needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -924,6 +1007,10 @@ jobs:
           retention-days: 30
   typescript-client-java-server:
     name: Run the TypeScript client against the Java server
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1002,6 +1089,10 @@ jobs:
           retention-days: 30
   java-client-typescript-server:
     name: Run the Java client against the TypeScript server
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.java == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1080,6 +1171,10 @@ jobs:
           retention-days: 30
   rust-identity:
     name: Run the identity suite against Rust
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1150,6 +1245,10 @@ jobs:
 
   rust-bff:
     name: Run the BFF suite against Rust
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1230,6 +1329,10 @@ jobs:
           retention-days: 30
   rust-client-typescript-server:
     name: Run the Rust client against the TypeScript server
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1316,6 +1419,8 @@ jobs:
 
   rust-cross:
     name: Run the Rust client against the Rust server
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -1390,6 +1495,8 @@ jobs:
 
   python-client:
     name: Run the client suite against Python
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -1459,6 +1566,8 @@ jobs:
 
   python-identity:
     name: Run the identity suite against Python
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -1524,6 +1633,10 @@ jobs:
 
   python-bff:
     name: Run the BFF suite against Python
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -1605,6 +1718,10 @@ jobs:
 
   python-client-typescript-server:
     name: Run the Python client against the TypeScript server
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -1684,6 +1801,8 @@ jobs:
 
   python:
     name: Run the suite against Python
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -1752,6 +1871,8 @@ jobs:
 
   python-frameworks:
     name: Run the server and BFF suites against Python through ${{ matrix.framework }}
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -1843,6 +1964,8 @@ jobs:
 
   python-cross:
     name: Run the Python client against the Python server
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -1916,6 +2039,10 @@ jobs:
 
   typescript-client-python-server:
     name: Run the TypeScript client against the Python server
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -1994,6 +2121,10 @@ jobs:
 
   python-client-rust-server:
     name: Run the Python client against the Rust server
+    needs: changes
+    if: >-
+      needs.changes.outputs.rust == 'true' ||
+      needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -2080,6 +2211,10 @@ jobs:
 
   rust-client-python-server:
     name: Run the Rust client against the Python server
+    needs: changes
+    if: >-
+      needs.changes.outputs.rust == 'true' ||
+      needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -2166,6 +2301,10 @@ jobs:
 
   python-client-go-server:
     name: Run the Python client against the Go server
+    needs: changes
+    if: >-
+      needs.changes.outputs.go == 'true' ||
+      needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -2248,6 +2387,10 @@ jobs:
 
   php:
     name: PHP harness (${{ matrix.mode }})
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.php == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -2291,6 +2434,10 @@ jobs:
 
   ruby:
     name: Ruby server, client, BFF, identity and TypeScript cross pairings
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.ruby == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -2336,6 +2483,10 @@ jobs:
 
   csharp-client:
     name: Run C# server, client, identity, resource, BFF and cross-language suites
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.csharp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -2382,6 +2533,11 @@ jobs:
 
   ruby-cross:
     name: Ruby and ${{ matrix.peer }} in both client and server roles
+    needs: changes
+    if: >-
+      needs.changes.outputs.rust == 'true' ||
+      needs.changes.outputs.go == 'true' ||
+      needs.changes.outputs.ruby == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -2465,6 +2621,10 @@ jobs:
 
   typescript-csharp:
     name: Compare TypeScript and C# server responses
+    needs: changes
+    if: >-
+      needs.changes.outputs.typescript == 'true' ||
+      needs.changes.outputs.csharp == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

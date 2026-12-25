@@ -29,7 +29,7 @@ fails when any of them does. Run the ones your change reaches before pushing:
 - `cargo clippy --workspace --all-targets --all-features -- -D warnings`
 - `cargo test --workspace --all-features` (unit, integration and doc tests)
 - `cargo test --workspace --exclude udibo-oauth2-identity --exclude udibo-oauth2-cli --exclude udibo-oauth2-docs --no-default-features --features rust-crypto`
-- `cargo hack check --workspace --all-targets --feature-powerset --depth 2 --at-least-one-of aws-lc-rs,rust-crypto`
+- `cargo hack check --workspace --all-targets --feature-powerset --depth 2 --at-least-one-of aws-lc-rs,rust-crypto` (a pull request adds `--exclude-features aws-lc-rs,fips`; `main` checks them all)
 - `cargo +1.88 check --workspace --all-features` (the MSRV, `rust-version` in `Cargo.toml`)
 - `cargo build -p udibo-oauth2 --target wasm32-unknown-unknown --no-default-features --features rust-crypto,resource,client`
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`

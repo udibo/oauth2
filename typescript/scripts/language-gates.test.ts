@@ -1,4 +1,13 @@
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
@@ -9,9 +18,13 @@ interface Job {
   needs?: string | string[];
   if?: string;
   environment?: unknown;
+  defaults?: unknown;
+  outputs?: Record<string, string>;
+  steps?: { id?: string; run?: string }[];
 }
 interface Workflow {
   on: { pull_request?: object | null };
+  concurrency?: { group: string; "cancel-in-progress": boolean | string };
   jobs: Record<string, Job>;
 }
 
@@ -52,4 +65,175 @@ describe("language workflows", () => {
       expect(new Set(gate?.needs)).toEqual(new Set(checks));
     },
   );
+
+  it.each(LANGUAGE_GATES)(
+    "%s cancels the run a newer push to a pull request replaces, and never one on main",
+    (file) => {
+      const concurrency = readWorkflow(file).concurrency;
+      const cancelsOffMain = [
+        ["${{ github.ref }}", "${{ github.ref != 'refs/heads/main' }}"],
+        [
+          "${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}",
+          true,
+        ],
+      ] as const;
+      expect(
+        cancelsOffMain.some(
+          ([group, cancel]) =>
+            concurrency?.group.endsWith(group) &&
+            concurrency["cancel-in-progress"] === cancel,
+        ),
+      ).toBe(true);
+    },
+  );
+});
+
+describe("conformance workflow", () => {
+  const LANGUAGES = [
+    "typescript",
+    "rust",
+    "go",
+    "java",
+    "python",
+    "php",
+    "ruby",
+    "csharp",
+  ];
+  const { changes, ...suites } = readWorkflow("conformance.yml").jobs;
+
+  function languagesFor(event: string, paths: string[]): string[] {
+    const repository = mkdtempSync(join(tmpdir(), "conformance-changes-"));
+    const git = (...args: string[]): string =>
+      execFileSync(
+        "git",
+        ["-c", "user.name=ci", "-c", "user.email=ci@example.test", ...args],
+        {
+          cwd: repository,
+          encoding: "utf8",
+        },
+      );
+    try {
+      git("init", "-q");
+      git("commit", "-qm", "base", "--allow-empty");
+      const base = git("rev-parse", "HEAD").trim();
+      for (const path of paths) {
+        mkdirSync(join(repository, dirname(path)), { recursive: true });
+        writeFileSync(join(repository, path), "change\n");
+      }
+      git("add", "-A");
+      git("commit", "-qm", "change", "--allow-empty");
+      const output = join(repository, "github-output");
+      const script =
+        changes?.steps?.find((step) => step.id === "diff")?.run ?? "exit 1";
+      execFileSync("bash", ["-e", "-c", script], {
+        cwd: repository,
+        env: {
+          PATH: process.env.PATH,
+          EVENT: event,
+          BASE: base,
+          GITHUB_OUTPUT: output,
+        },
+      });
+      return readFileSync(output, "utf8")
+        .split("\n")
+        .filter((line) => line.endsWith("=true"))
+        .map((line) => line.slice(0, -"=true".length));
+    } finally {
+      rmSync(repository, { recursive: true, force: true });
+    }
+  }
+
+  it.each([
+    { what: "one language", paths: ["go/oauth2.go"], expected: ["go"] },
+    {
+      what: "two languages",
+      paths: ["ruby/lib/a.rb", "rust/src/a.rs"],
+      expected: ["rust", "ruby"],
+    },
+    {
+      what: "a scenario",
+      paths: ["conformance/scenarios/token.yaml"],
+      expected: LANGUAGES,
+    },
+    {
+      what: "the migration notes the runner's tests read",
+      paths: ["conformance/identity-migration.md"],
+      expected: LANGUAGES,
+    },
+    { what: "the spec", paths: ["spec/errors.yaml"], expected: LANGUAGES },
+    {
+      what: "the workflow",
+      paths: [".github/workflows/conformance.yml"],
+      expected: LANGUAGES,
+    },
+    {
+      what: "an export map the runner's tests read",
+      paths: ["java/EXPORTS.md"],
+      expected: ["java"],
+    },
+    {
+      what: "guides, READMEs and changelogs",
+      paths: [
+        "docs/hardening.md",
+        "php/docs/a.md",
+        "go/README.md",
+        "rust/crates/a/CHANGELOG.md",
+        "conformance/README.md",
+      ],
+      expected: [],
+    },
+    {
+      what: "another workflow",
+      paths: [".github/workflows/go.yml"],
+      expected: [],
+    },
+  ])(
+    "tests the languages a pull request reaches when it changes $what",
+    ({ paths, expected }) => {
+      expect(languagesFor("pull_request", paths)).toEqual(expected);
+    },
+  );
+
+  it.each(["push", "workflow_dispatch"])(
+    "tests every language on a %s",
+    (event) => {
+      expect(languagesFor(event, ["docs/hardening.md"])).toEqual(LANGUAGES);
+    },
+  );
+
+  it("reports every language the script decides", () => {
+    expect(changes?.outputs).toEqual(
+      Object.fromEntries(
+        LANGUAGES.map((name) => [name, `\${{ steps.diff.outputs.${name} }}`]),
+      ),
+    );
+  });
+
+  it.each(Object.keys(suites).filter((id) => id !== "runner"))(
+    "runs %s when any language whose files it reads changes",
+    (id) => {
+      const job = suites[id];
+      const text = JSON.stringify([job?.defaults, job?.steps]);
+      const read = LANGUAGES.filter((name) =>
+        new RegExp(
+          `"working-directory":"${name}"|(?<![\\w./-])(?:\\.\\./)?${name}/`,
+        ).test(text),
+      );
+      expect(read.length).toBeGreaterThan(0);
+      expect(job?.needs).toBe("changes");
+      expect(job?.if).toBe(
+        read
+          .map((name) => `needs.changes.outputs.${name} == 'true'`)
+          .join(" || "),
+      );
+    },
+  );
+
+  it("runs the runner's own tests, which read every language's harness, when any language changes", () => {
+    expect(suites.runner?.if).toBe(
+      LANGUAGES.map((name) => `needs.changes.outputs.${name} == 'true'`).join(
+        " || ",
+      ),
+    );
+  });
 });
