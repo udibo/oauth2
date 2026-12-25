@@ -6,14 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.udibo.oauth2.CodeFlowTest.Stub;
+import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpRequest;
+import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
 import com.udibo.oauth2.http.HttpTransportException;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -24,6 +29,34 @@ class DirectClientTest {
   private static final String METADATA =
       "{\"issuer\":\"https://as.example\",\"token_endpoint\":\"https://as.example/token\","
           + "\"introspection_endpoint\":\"https://as.example/introspect\"}";
+
+  /** A transport that answers by URL and records what it was sent. */
+  private static final class Stub implements HttpTransport {
+    final Map<String, HttpResponse> routes = new LinkedHashMap<>();
+    final List<HttpRequest> sent = new ArrayList<>();
+    HttpTransportException failure;
+
+    Stub route(String url, int status, String body) {
+      routes.put(
+          url, HttpResponse.of(status, HttpHeaders.of("Content-Type", "application/json"), body));
+      return this;
+    }
+
+    @Override
+    public HttpResponse send(HttpRequest request, com.udibo.oauth2.http.HttpLimits limits)
+        throws HttpTransportException {
+      sent.add(request);
+      if (failure != null) {
+        throw failure;
+      }
+      HttpResponse response = routes.get(request.uri().toString());
+      return response != null ? response : HttpResponse.of(404, HttpHeaders.EMPTY, "");
+    }
+
+    String body(int index) {
+      return new String(sent.get(index).body(), StandardCharsets.UTF_8);
+    }
+  }
 
   private static Stub discovery() {
     return new Stub().route(ISSUER + "/.well-known/oauth-authorization-server", 200, METADATA);

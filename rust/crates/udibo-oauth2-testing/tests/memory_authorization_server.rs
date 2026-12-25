@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use bytes::Bytes;
 use futures_executor::block_on;
-use http::header::{LOCATION, WWW_AUTHENTICATE};
+use http::header::WWW_AUTHENTICATE;
 use http::{Method, StatusCode};
 use serde_json::Value;
 use udibo_oauth2::authorization::Endpoints;
@@ -26,8 +26,8 @@ use udibo_oauth2_testing::server::{DEFAULT_ISSUER, MemoryAuthorizationServer};
 mod memory_server;
 
 use memory_server::{
-    App, REDIRECT_URI, TestClient, TestUser, authorize_url, exchange, json, location_param, pkce,
-    post, post_to, send, web,
+    App, TestClient, TestUser, authorize_url, exchange, json, location_param, pkce, post, post_to,
+    send, web,
 };
 
 fn machine() -> TestClient {
@@ -426,11 +426,13 @@ fn context_exposes_the_stores_to_seed_mid_test() {
 
 #[cfg(feature = "client")]
 mod direct_client {
+    use http::header::LOCATION;
     use udibo_oauth2::client::{
         DirectClient, DirectClientOptions, LoginOptions, MemoryAuthRequestStorage,
         MemoryRefreshTokenStorage, VerifyIssuerOptions,
     };
 
+    use super::memory_server::REDIRECT_URI;
     use super::*;
 
     #[test]

@@ -13,6 +13,7 @@ impl ManualClock {
         )))
     }
 
+    #[allow(dead_code, reason = "not every module's tests set the time")]
     pub(crate) fn set(&self, to: SystemTime) {
         *self.0.lock().unwrap() = to;
     }
