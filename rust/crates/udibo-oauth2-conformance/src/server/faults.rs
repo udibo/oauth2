@@ -26,15 +26,6 @@ use udibo_oauth2_testing::{MemoryContext, MemoryTokenStore};
 
 use super::build::App;
 
-const FAULT_POINTS: [&str; 6] = [
-    "client_lookup",
-    "token_lookup",
-    "can_introspect",
-    "introspection_claims",
-    "token_policy",
-    "user_claims",
-];
-
 type Client = <App as udibo_oauth2::OAuth2Types>::Client;
 type User = <App as udibo_oauth2::OAuth2Types>::User;
 
@@ -189,18 +180,16 @@ impl Faults {
         };
         let map = value.as_object().ok_or("faults must be an object")?;
         for (point, fault) in map {
-            if !FAULT_POINTS.contains(&point.as_str()) {
-                return Err(format!("fault point {point}"));
-            }
-            let fault = Some(Fault::parse(fault)?);
-            match point.as_str() {
-                "client_lookup" => faults.client_lookup = fault,
-                "token_lookup" => faults.token_lookup = fault,
-                "can_introspect" => faults.can_introspect = fault,
-                "introspection_claims" => faults.introspection_claims = fault,
-                "token_policy" => faults.token_policy = fault,
-                _ => faults.user_claims = fault,
-            }
+            let slot = match point.as_str() {
+                "client_lookup" => &mut faults.client_lookup,
+                "token_lookup" => &mut faults.token_lookup,
+                "can_introspect" => &mut faults.can_introspect,
+                "introspection_claims" => &mut faults.introspection_claims,
+                "token_policy" => &mut faults.token_policy,
+                "user_claims" => &mut faults.user_claims,
+                _ => return Err(format!("fault point {point}")),
+            };
+            *slot = Some(Fault::parse(fault)?);
         }
         Ok(faults)
     }

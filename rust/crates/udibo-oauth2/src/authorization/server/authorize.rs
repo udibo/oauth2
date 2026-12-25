@@ -341,13 +341,7 @@ where
                 "content-type header must be application/x-www-form-urlencoded",
             ));
         }
-        if request.body().len() > self.max_body_bytes {
-            return Err(invalid_request(format!(
-                "request body exceeds {} bytes",
-                self.max_body_bytes
-            ))
-            .with_status(StatusCode::PAYLOAD_TOO_LARGE));
-        }
+        self.check_body_size(request)?;
         let body = Form::parse(request.body());
         let mut serializer = form_urlencoded::Serializer::new(String::new());
         serializer.extend_pairs(url_query.iter());

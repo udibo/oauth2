@@ -432,16 +432,12 @@ impl EmailOtpService {
         let email = fold_email(email);
         let code: String = code.chars().filter(|c| !is_js_whitespace(*c)).collect();
         let submitted = hash_otp_code(&email, purpose, &code);
-        let Some(record) = self.store.find_active(&email, purpose).await? else {
+        let found = self.store.find_active(&email, purpose).await?;
+        let Some(record) = found.filter(|record| record.subject.as_deref() == subject) else {
             self.store.record_attempt(DUMMY_ATTEMPT_ID).await?;
             timing_safe_equal_string(&submitted, &submitted);
             return Ok(VerifyOtpResult::Invalid);
         };
-        if record.subject.as_deref() != subject {
-            self.store.record_attempt(DUMMY_ATTEMPT_ID).await?;
-            timing_safe_equal_string(&submitted, &submitted);
-            return Ok(VerifyOtpResult::Invalid);
-        }
         if record.expires_at <= self.clock.now() {
             return Ok(VerifyOtpResult::Expired);
         }

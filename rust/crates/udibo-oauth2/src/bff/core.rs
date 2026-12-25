@@ -25,10 +25,7 @@ use super::config::{
     BffPaths, CookieMaxAge, CsrfOptions, OnCallbackError, RESERVED_AUTHORIZE_PARAMS, ResolveOrigin,
     ResolveUser, RotatedCookieGrace, SessionCookieTooLarge, SessionMode, Spawn,
 };
-use super::cookies::{
-    CookieAttributes, CookieJar, MAX_COOKIE_AGE, SameSite, encode_uri_component,
-    resolve_cookie_name,
-};
+use super::cookies::{CookieAttributes, CookieJar, MAX_COOKIE_AGE, SameSite, resolve_cookie_name};
 use super::rotated::{Pending, RotatedCookies};
 use super::session_store::{
     DEFAULT_SESSION_MAX_AGE, LogoutCriteria, RefreshLease, SessionData, SessionStore,
@@ -43,6 +40,7 @@ use crate::client::{
 use crate::clock::{Clock, SystemClock};
 use crate::crypto::{base64url_decode, base64url_encode, sha256_hash, timing_safe_equal_string};
 use crate::error::{ErrorCode, OAuth2Error, ServiceError, error_response};
+use crate::url::encode_uri_component;
 use crate::url::{
     LoginContinuationOptions, SafeReturnToOptions, login_continuation, safe_return_to,
 };
@@ -539,23 +537,29 @@ fn resolve_paths(paths: BffPaths, backchannel_mounted: bool) -> Result<BffPaths,
         return Ok(resolved);
     }
     let prefix = format!("{base_path}/");
-    let stray: Vec<String> = [
-        ("login", &resolved.login),
-        ("callback", &resolved.callback),
-        ("logout", &resolved.logout),
-        ("session", &resolved.session),
-        ("backchannel", &resolved.backchannel),
-    ]
-    .into_iter()
-    .filter(|(name, _)| *name != "backchannel" || backchannel_mounted)
-    .filter(|(_, path)| !path.starts_with(&prefix))
-    .map(|(name, path)| format!("{name} ({path:?})"))
-    .collect();
+    let stray: Vec<String> = mounted_routes(&resolved, backchannel_mounted)
+        .into_iter()
+        .filter(|(_, path)| !path.starts_with(&prefix))
+        .map(|(name, path)| format!("{name} ({path:?})"))
+        .collect();
     if stray.is_empty() {
         Ok(resolved)
     } else {
         Err(BffConfigError::StrayPaths { base_path, stray })
     }
+}
+
+fn mounted_routes(paths: &BffPaths, backchannel_mounted: bool) -> Vec<(&'static str, &str)> {
+    let mut routes = vec![
+        ("login", paths.login.as_str()),
+        ("callback", &paths.callback),
+        ("logout", &paths.logout),
+        ("session", &paths.session),
+    ];
+    if backchannel_mounted {
+        routes.push(("backchannel", &paths.backchannel));
+    }
+    routes
 }
 
 fn check_route_paths(paths: &BffPaths, backchannel_mounted: bool) -> Result<(), BffConfigError> {
@@ -565,17 +569,7 @@ fn check_route_paths(paths: &BffPaths, backchannel_mounted: bool) -> Result<(), 
             problem: "must start with \"/\" (or be \"\")",
         });
     }
-    let routes = [
-        ("login", &paths.login),
-        ("callback", &paths.callback),
-        ("logout", &paths.logout),
-        ("session", &paths.session),
-        ("backchannel", &paths.backchannel),
-    ];
-    let mounted: Vec<_> = routes
-        .into_iter()
-        .filter(|(name, _)| *name != "backchannel" || backchannel_mounted)
-        .collect();
+    let mounted = mounted_routes(paths, backchannel_mounted);
     for (index, (name, path)) in mounted.iter().enumerate() {
         if !path.starts_with('/') {
             return Err(BffConfigError::Path {

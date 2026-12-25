@@ -18,6 +18,7 @@ use http::header::WWW_AUTHENTICATE;
 use serde_json::json;
 
 use super::*;
+use crate::clock::tests::Fixed;
 use crate::models::Client;
 use crate::scope::Scope;
 use crate::services::StaticResolver;
@@ -25,7 +26,7 @@ use crate::services::StaticResolver;
 mod dpop;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct TestClient;
+pub(super) struct TestClient;
 
 impl Client for TestClient {
     fn id(&self) -> &str {
@@ -34,20 +35,11 @@ impl Client for TestClient {
 }
 
 #[derive(Clone, Debug)]
-struct App;
+pub(super) struct App;
 
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = String;
-}
-
-#[derive(Debug)]
-struct At(SystemTime);
-
-impl Clock for At {
-    fn now(&self) -> SystemTime {
-        self.0
-    }
 }
 
 #[derive(Default)]
@@ -90,7 +82,7 @@ fn server(tokens: Vec<Token<App>>) -> Server {
         .map(|token| (token.access_token.expose_secret().to_owned(), token))
         .collect();
     ResourceServer::new(StaticResolver::new(Context(Tokens(tokens))))
-        .with_clock(Arc::new(At(now())))
+        .with_clock(Arc::new(Fixed(now())))
 }
 
 fn get(authorization: Option<&str>) -> Request {
@@ -663,7 +655,7 @@ fn keeps_a_failing_readers_error_text_out_of_both_error_formats() {
             ResourceServer::<App, _>::new(StaticResolver::new(FailingContext(FailingReader {
                 upstream,
             })))
-            .with_clock(Arc::new(At(now())))
+            .with_clock(Arc::new(Fixed(now())))
             .with_error_format(format);
         let error = block_on(server.authenticate(&get(Some("Bearer abc")), None)).unwrap_err();
         assert_eq!(error.code(), ErrorCode::Server);
@@ -697,7 +689,7 @@ impl Resolver<App> for BrokenResolver {
 fn answers_a_failing_resolver_as_a_hidden_server_error_in_both_error_formats() {
     for format in [ErrorFormat::OAuth2, ErrorFormat::ProblemDetails] {
         let server = ResourceServer::<App, _>::new(BrokenResolver)
-            .with_clock(Arc::new(At(now())))
+            .with_clock(Arc::new(Fixed(now())))
             .with_error_format(format);
         let error = block_on(server.authenticate(&get(Some("Bearer abc")), None)).unwrap_err();
         assert_eq!(error.code(), ErrorCode::Server);
@@ -730,7 +722,7 @@ impl Resolver<App> for UnknownTenant {
 
 #[test]
 fn answers_a_resolvers_deliberate_oauth_error_as_itself() {
-    let server = ResourceServer::<App, _>::new(UnknownTenant).with_clock(Arc::new(At(now())));
+    let server = ResourceServer::<App, _>::new(UnknownTenant).with_clock(Arc::new(Fixed(now())));
     let error = block_on(server.authenticate(&get(Some("Bearer abc")), None)).unwrap_err();
     assert_eq!(
         (error.code(), error.status(), error.description()),

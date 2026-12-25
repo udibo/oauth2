@@ -19,6 +19,7 @@ use crate::client::id_token_keys::tests::{
     sign_test_id_token, sign_test_token_typed, sign_with_other_key, test_jwks, test_key_set,
 };
 use crate::client::{MemoryAuthRequestStorage, MemoryDiscoveryCache, MemoryRefreshTokenStorage};
+use crate::clock::tests::ManualClock;
 use crate::crypto::base64url_decode;
 use crate::transport::{HttpError, HttpLimits};
 
@@ -26,27 +27,6 @@ const ISSUER: &str = "https://auth.example";
 const TOKEN: &str = "https://auth.example/token";
 const AUTHORIZE: &str = "https://auth.example/authorize";
 const REDIRECT: &str = "https://app.example/callback";
-
-#[derive(Debug)]
-struct TestClock(Mutex<SystemTime>);
-
-impl TestClock {
-    fn new() -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
-        )))
-    }
-
-    fn advance(&self, by: Duration) {
-        *self.0.lock().unwrap() += by;
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
-}
 
 #[derive(Clone, Debug)]
 struct Sent {
@@ -111,7 +91,7 @@ fn json_response(status: u16, body: &Value) -> Response<Bytes> {
         .unwrap()
 }
 
-async fn yield_once() {
+pub(crate) async fn yield_once() {
     let mut yielded = false;
     std::future::poll_fn(|context| {
         if yielded {
@@ -171,7 +151,7 @@ fn token(access_token: &str, refresh_token: Option<&str>) -> Value {
 
 struct Setup {
     http: Arc<FakeHttp>,
-    clock: Arc<TestClock>,
+    clock: Arc<ManualClock>,
     requests: Arc<MemoryAuthRequestStorage>,
     refresh: Arc<MemoryRefreshTokenStorage>,
     tokens: Arc<MemoryTokenStorage>,
@@ -181,7 +161,7 @@ impl Setup {
     fn new() -> Self {
         Self {
             http: FakeHttp::new(),
-            clock: TestClock::new(),
+            clock: ManualClock::new(),
             requests: Arc::new(MemoryAuthRequestStorage::new()),
             refresh: Arc::new(MemoryRefreshTokenStorage::new()),
             tokens: Arc::new(MemoryTokenStorage::new()),
@@ -1537,13 +1517,7 @@ fn renew_session_refreshes_quietly() {
 #[test]
 fn logout_revokes_clears_and_returns_the_end_session_url() {
     let setup = Setup::new();
-    let client = DirectClient::new(
-        setup
-            .options()
-            .with_expected_issuer(ISSUER)
-            .with_endpoints(full_endpoints()),
-    )
-    .unwrap();
+    let client = full(&setup);
     let state = sign_in(&client, "/");
     let mut body = token("access", Some("refresh"));
     let hint = id_token(&valid_id_token());
@@ -1903,11 +1877,7 @@ fn with_claim(name: &str, value: Value) -> Value {
 }
 
 fn issuer_client(setup: &Setup) -> DirectClient {
-    setup.discovers(json!({
-        "issuer": ISSUER,
-        "authorization_endpoint": AUTHORIZE,
-        "token_endpoint": TOKEN,
-    }));
+    setup.discovers(metadata(ISSUER));
     setup.issuer()
 }
 
@@ -2126,11 +2096,7 @@ fn keys_are_fetched_from_the_discovered_jwks_uri() {
 #[test]
 fn an_issuer_that_publishes_no_jwks_uri_cannot_have_its_id_tokens_verified() {
     let setup = Setup::new();
-    setup.discovers(json!({
-        "issuer": ISSUER,
-        "authorization_endpoint": AUTHORIZE,
-        "token_endpoint": TOKEN,
-    }));
+    setup.discovers(metadata(ISSUER));
     let client = DirectClient::new(
         DirectClientOptions::new("app", Arc::clone(&setup.http) as Arc<dyn HttpClient>)
             .with_clock(Arc::clone(&setup.clock) as Arc<dyn Clock>)

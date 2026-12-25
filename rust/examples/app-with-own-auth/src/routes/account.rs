@@ -24,7 +24,7 @@ use axum::routing::{get, post};
 use http::StatusCode;
 use udibo_oauth2_identity::error::IdentityErrorCode;
 
-use super::{field, form, page, query, redirect, safe, with_cookie};
+use super::{error_line, field, page, query, read_form, redirect, safe, with_cookie};
 use crate::App;
 use crate::html::{encode_component, escape_html};
 use crate::identity::SignUpProfile;
@@ -56,18 +56,6 @@ pub(crate) fn router(app: &Arc<App>) -> axum::Router {
             "/logout",
             post(move |request: Request| logout(logout_app.clone(), request)),
         )
-}
-
-type Form = (
-    http::request::Parts,
-    std::collections::HashMap<String, String>,
-);
-
-async fn read_form(request: Request) -> Result<Form, Box<Response>> {
-    let (parts, body) = request.into_parts();
-    let bytes = super::read_body(body).await?;
-    let fields = form(&parts.headers, &bytes);
-    Ok((parts, fields))
 }
 
 async fn login(app: Arc<App>, request: Request) -> Response {
@@ -172,12 +160,6 @@ async fn logout(app: Arc<App>, request: Request) -> Response {
         redirect(&return_to)
     };
     with_cookie(response, &cleared)
-}
-
-fn error_line(error: Option<&str>) -> String {
-    error
-        .map(|error| format!(r#"<p style="color:red">{}</p>"#, escape_html(error)))
-        .unwrap_or_default()
 }
 
 fn login_page(return_to: &str, error: Option<&str>) -> String {

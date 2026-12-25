@@ -8,7 +8,7 @@ use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::models::SigningAlgorithm;
 
 use super::*;
-use crate::external::test_support::{FakeHttp, json as reply_json, respond};
+use crate::external::test_support::{FakeHttp, json as reply_json, respond, segment};
 use crate::external::{ExternalAuthFlow, ExternalAuthStart, ExternalAuthTransient};
 use crate::test_support::ManualClock;
 
@@ -46,10 +46,6 @@ impl Signer {
     fn sign(&self, claims: &Value) -> String {
         self.sign_as(claims, "RS256")
     }
-}
-
-fn segment(value: &Value) -> String {
-    base64url_encode(value.to_string().as_bytes())
 }
 
 fn base_claims(overrides: Value) -> Value {

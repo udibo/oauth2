@@ -13,31 +13,16 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::*;
+use crate::clock::tests::ManualClock;
 use crate::crypto::base64url_encode;
-use crate::models::{Client, TokenConfirmation};
+use crate::dpop::tests::{App, TestClient, merge};
+use crate::models::TokenConfirmation;
 use crate::transport::HttpError;
 
 const ISSUER: &str = "https://auth.example.com";
 const JWKS_URI: &str = "https://auth.example.com/jwks";
 const API: &str = "https://api.example.com";
 const NOW: u64 = 1_700_000_000;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct TestClient(String);
-
-impl Client for TestClient {
-    fn id(&self) -> &str {
-        &self.0
-    }
-}
-
-#[derive(Clone, Debug)]
-struct App;
-
-impl OAuth2Types for App {
-    type Client = TestClient;
-    type User = String;
-}
 
 struct Mapper;
 
@@ -52,34 +37,8 @@ impl JwtAccessTokenMapper<App> for Mapper {
     }
 }
 
-#[derive(Debug)]
-struct TestClock(Mutex<SystemTime>);
-
-impl TestClock {
-    fn at(seconds: u64) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
-        )))
-    }
-
-    fn advance(&self, by: Duration) {
-        let mut now = self.0.lock().unwrap();
-        *now += by;
-    }
-
-    fn set_millis(&self, millis: u64) {
-        *self.0.lock().unwrap() = SystemTime::UNIX_EPOCH + Duration::from_millis(millis);
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
-}
-
 type Answer = Result<(StatusCode, String), fn() -> HttpError>;
-type SlowFetch = Option<(Arc<TestClock>, Duration)>;
+type SlowFetch = Option<(Arc<ManualClock>, Duration)>;
 
 #[derive(Clone, Default)]
 struct FakeHttp {
@@ -90,7 +49,7 @@ struct FakeHttp {
 }
 
 impl FakeHttp {
-    fn take_time(&self, clock: &Arc<TestClock>, by: Duration) {
+    fn take_time(&self, clock: &Arc<ManualClock>, by: Duration) {
         *self.slow.lock().unwrap() = Some((clock.clone(), by));
     }
 
@@ -241,17 +200,6 @@ impl Signer {
     }
 }
 
-fn merge(target: &mut Value, changes: Value) {
-    let target = target.as_object_mut().unwrap();
-    for (name, value) in changes.as_object().unwrap() {
-        if value.is_null() {
-            target.remove(name);
-        } else {
-            target.insert(name.clone(), value.clone());
-        }
-    }
-}
-
 fn default_claims() -> Value {
     json!({
         "iss": ISSUER,
@@ -266,20 +214,17 @@ fn default_claims() -> Value {
 
 struct Setup {
     http: FakeHttp,
-    clock: Arc<TestClock>,
+    clock: Arc<ManualClock>,
 }
 
 impl Setup {
     fn new(keys: &[&Signer]) -> Self {
-        let http = FakeHttp::default();
-        http.json(
-            JWKS_URI,
-            json!({"keys": keys.iter().map(|key| key.public()).collect::<Vec<_>>()}),
-        );
-        Self {
-            http,
-            clock: TestClock::at(NOW),
-        }
+        let setup = Self {
+            http: FakeHttp::default(),
+            clock: ManualClock::at(NOW),
+        };
+        setup.publish(keys);
+        setup
     }
 
     fn publish(&self, keys: &[&Signer]) {

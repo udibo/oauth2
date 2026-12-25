@@ -14,6 +14,7 @@
 pub mod bff;
 pub mod client;
 pub mod clock;
+mod control;
 pub mod identity;
 pub mod serve;
 pub mod server;

@@ -24,7 +24,7 @@ use crate::crypto::{
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// The only proof signing algorithm this crate accepts, as metadata's
 /// `dpop_signing_alg_values_supported` lists it.

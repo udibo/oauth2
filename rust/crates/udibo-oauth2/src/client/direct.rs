@@ -1092,7 +1092,8 @@ impl DirectClient {
             .await?;
         let moved = origin.and_then(|origin| issuer_at_origin(&issuer, origin));
         let issuers: Vec<String> = std::iter::once(issuer).chain(moved).collect();
-        let original_claims = original.map(|original| decode_payload(original).unwrap_or_default());
+        let original_claims =
+            original.map(|original| self.decode_id_token(original).unwrap_or_default());
         let mut rules = IdTokenClaimRules::new(&issuers, &self.client_id, self.clock.now())
             .with_azp(self.id_token_azp)
             .with_leeway(self.id_token_clock_tolerance);
@@ -2468,7 +2469,7 @@ impl DirectClient {
             .await?
             .filter(|tokens| !tokens.access_token.is_empty());
         let Some(tokens) = tokens else {
-            if self.stored_refresh_token().await?.is_none() {
+            if self.read_refresh_token(false).await?.is_none() {
                 return Ok(SessionState::signed_out());
             }
             return Ok(SessionState {
@@ -2482,7 +2483,7 @@ impl DirectClient {
             .access_token_expires_at
             .map(|expires_at| rounded_seconds_until(self.clock.now(), expires_at));
         if expires_in.is_some_and(|seconds| seconds <= 0)
-            && self.stored_refresh_token().await?.is_none()
+            && self.read_refresh_token(false).await?.is_none()
         {
             return Ok(SessionState::signed_out());
         }
@@ -2492,13 +2493,6 @@ impl DirectClient {
             session_expires_in: expires_in.map(|seconds| u64::try_from(seconds).unwrap_or(0)),
             logout_url: None,
         })
-    }
-
-    async fn stored_refresh_token(&self) -> Result<Option<SecretString>, OAuth2Error> {
-        match &self.refresh_token_storage {
-            Some(storage) => Ok(storage.get().await?),
-            None => Ok(None),
-        }
     }
 
     /// The current access token, refreshed first when it expires within 30
@@ -2933,15 +2927,6 @@ fn jws_header_alg(token: &str) -> Option<String> {
     }
 }
 
-fn decode_payload(token: &str) -> Option<Map<String, Value>> {
-    let payload = token.split('.').nth(1)?;
-    let bytes = base64url_decode(payload).ok()?;
-    match serde_json::from_slice::<Value>(&bytes).ok()? {
-        Value::Object(claims) => Some(claims),
-        _ => None,
-    }
-}
-
 fn assert_id_token_settings(options: &DirectClientOptions) -> Result<(), OAuth2Error> {
     let jwks = options
         .endpoints
@@ -3245,4 +3230,4 @@ fn response_to_bundle(response: &Map<String, Value>, now: SystemTime) -> TokenBu
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

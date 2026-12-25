@@ -330,10 +330,6 @@ pub(crate) fn random_bytes<const N: usize>() -> [u8; N] {
 }
 
 /// A random version 4 UUID, as `crypto.randomUUID()` returns.
-#[cfg_attr(
-    not(any(feature = "authorization", feature = "client")),
-    allow(dead_code, reason = "used by the authorization and client features")
-)]
 pub(crate) fn random_uuid() -> String {
     let mut bytes = crate::crypto::random_bytes::<16>();
     if let Some(byte) = bytes.get_mut(6) {

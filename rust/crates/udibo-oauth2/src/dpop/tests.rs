@@ -10,13 +10,14 @@ use futures_executor::block_on;
 use serde_json::json;
 
 use super::*;
+use crate::clock::tests::ManualClock;
 use crate::models::Client;
 
 const NOW: u64 = 1_700_000_000;
 const TOKEN_URL: &str = "https://auth.example.com/token";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct TestClient(String);
+pub(crate) struct TestClient(pub(crate) String);
 
 impl Client for TestClient {
     fn id(&self) -> &str {
@@ -25,32 +26,11 @@ impl Client for TestClient {
 }
 
 #[derive(Clone, Debug)]
-struct App;
+pub(crate) struct App;
 
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = String;
-}
-
-#[derive(Debug)]
-struct TestClock(Mutex<SystemTime>);
-
-impl TestClock {
-    fn at_millis(millis: u64) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_millis(millis),
-        )))
-    }
-
-    fn set_millis(&self, millis: u64) {
-        *self.0.lock().unwrap() = SystemTime::UNIX_EPOCH + Duration::from_millis(millis);
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
 }
 
 struct ProofKey {
@@ -91,7 +71,7 @@ impl ProofKey {
     }
 }
 
-fn merge(target: &mut Value, changes: Value) {
+pub(crate) fn merge(target: &mut Value, changes: Value) {
     let target = target.as_object_mut().unwrap();
     for (name, value) in changes.as_object().unwrap() {
         if value.is_null() {
@@ -113,7 +93,7 @@ fn token_url() -> Url {
 }
 
 fn options() -> DpopOptions<App> {
-    let clock = TestClock::at_millis(NOW * 1000);
+    let clock = ManualClock::at(NOW);
     DpopOptions::new(MemoryDpopReplayStore::new().with_clock(Arc::clone(&clock))).with_clock(clock)
 }
 
@@ -240,7 +220,7 @@ fn uses_the_fallback_clock_only_when_the_options_name_none() {
     let url = token_url();
     let target = DpopProofTarget::new(&Method::POST, &url);
     let unclocked = DpopOptions::<App>::new(MemoryDpopReplayStore::new());
-    let at_now = TestClock::at_millis(NOW * 1000);
+    let at_now = ManualClock::at(NOW);
     let proof = block_on(verify_with_clock(
         &key.headers(json!({})),
         &target,
@@ -249,7 +229,7 @@ fn uses_the_fallback_clock_only_when_the_options_name_none() {
     ));
     assert!(proof.unwrap().is_some());
 
-    let far_later = TestClock::at_millis((NOW + 3600) * 1000);
+    let far_later = ManualClock::at(NOW + 3600);
     let proof = block_on(verify_with_clock(
         &key.headers(json!({"jti": "other"})),
         &target,
@@ -368,8 +348,7 @@ fn spends_a_proof_once() {
 fn spends_the_key_and_jti_until_a_minute_after_the_window_closes() {
     let key = ProofKey::generate();
     let store = Arc::new(Recording::default());
-    let dpop =
-        DpopOptions::<App>::new(Arc::clone(&store)).with_clock(TestClock::at_millis(NOW * 1000));
+    let dpop = DpopOptions::<App>::new(Arc::clone(&store)).with_clock(ManualClock::at(NOW));
     verify(&key.headers(json!({"jti": "proof-1"})), &dpop).unwrap();
     assert_eq!(
         *store.calls.lock().unwrap(),
@@ -383,7 +362,7 @@ fn spends_the_key_and_jti_until_a_minute_after_the_window_closes() {
 #[test]
 fn refuses_a_replay_at_the_last_instant_of_the_window() {
     let key = ProofKey::generate();
-    let clock = TestClock::at_millis(NOW * 1000);
+    let clock = ManualClock::at(NOW);
     let dpop = DpopOptions::<App>::new(MemoryDpopReplayStore::new().with_clock(Arc::clone(&clock)))
         .with_clock(Arc::clone(&clock));
     let headers = key.headers(json!({}));
@@ -397,8 +376,7 @@ fn refuses_a_replay_at_the_last_instant_of_the_window() {
 fn does_not_spend_a_proof_that_fails_another_check() {
     let key = ProofKey::generate();
     let store = Arc::new(Recording::default());
-    let dpop =
-        DpopOptions::<App>::new(Arc::clone(&store)).with_clock(TestClock::at_millis(NOW * 1000));
+    let dpop = DpopOptions::<App>::new(Arc::clone(&store)).with_clock(ManualClock::at(NOW));
     verify(&key.headers(json!({"htm": "GET"})), &dpop).unwrap_err();
     assert!(store.calls.lock().unwrap().is_empty());
 }
@@ -475,7 +453,7 @@ fn requires_a_nonce_for_every_client_by_default() {
 
 #[test]
 fn memory_store_spends_a_key_once_until_it_expires() {
-    let clock = TestClock::at_millis(NOW * 1000);
+    let clock = ManualClock::at(NOW);
     let store = MemoryDpopReplayStore::new().with_clock(Arc::clone(&clock));
     let expires_at = SystemTime::UNIX_EPOCH + Duration::from_millis(NOW * 1000 + 1000);
     assert!(block_on(store.spend("key", expires_at)).unwrap());

@@ -87,12 +87,12 @@ fn setup(tokens: Vec<Token<App>>, origin: Option<&str>) -> DpopServer {
         tokens: Tokens(tokens),
         origin: origin.map(str::to_owned),
     };
-    ResourceServer::new(StaticResolver::new(context)).with_clock(Arc::new(At(now())))
+    ResourceServer::new(StaticResolver::new(context)).with_clock(Arc::new(Fixed(now())))
 }
 
 fn dpop_server(tokens: Vec<Token<App>>) -> DpopServer {
     setup(tokens, Some(ORIGIN)).with_dpop(DpopOptions::new(
-        MemoryDpopReplayStore::new().with_clock(At(now())),
+        MemoryDpopReplayStore::new().with_clock(Fixed(now())),
     ))
 }
 
@@ -215,7 +215,7 @@ impl DpopNonceOptions<App> for Nonce {
 fn asks_for_the_server_nonce_with_a_401() {
     let key = ProofKey::generate();
     let server = setup(vec![bound("t", Some(&key))], Some(ORIGIN)).with_dpop(
-        DpopOptions::new(MemoryDpopReplayStore::new().with_clock(At(now()))).with_nonce(Nonce),
+        DpopOptions::new(MemoryDpopReplayStore::new().with_clock(Fixed(now()))).with_nonce(Nonce),
     );
     let error = call(&server, "DPoP t", Some(&key.proof("t", json!({})))).unwrap_err();
     assert_eq!(error.status(), StatusCode::UNAUTHORIZED);
@@ -243,7 +243,7 @@ fn checks_htu_against_a_configured_dpop_url() {
     let key = ProofKey::generate();
     let server = setup(vec![bound("t", Some(&key))], None)
         .with_dpop(DpopOptions::new(
-            MemoryDpopReplayStore::new().with_clock(At(now())),
+            MemoryDpopReplayStore::new().with_clock(Fixed(now())),
         ))
         .with_dpop_url(|head, _| {
             Url::parse(&format!("https://edge.example.com{}", head.uri.path())).ok()
@@ -317,7 +317,7 @@ impl DpopNonceOptions<App> for BrokenNonce {
 fn answers_a_failing_nonce_store_as_a_hidden_server_error() {
     let key = ProofKey::generate();
     let server = setup(vec![bound("t", Some(&key))], Some(ORIGIN)).with_dpop(
-        DpopOptions::new(MemoryDpopReplayStore::new().with_clock(At(now())))
+        DpopOptions::new(MemoryDpopReplayStore::new().with_clock(Fixed(now())))
             .with_nonce(BrokenNonce),
     );
     for proof in [

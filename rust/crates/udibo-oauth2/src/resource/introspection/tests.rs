@@ -13,26 +13,10 @@ use http::StatusCode;
 use serde_json::json;
 
 use super::*;
+use crate::dpop::tests::{App, TestClient};
 use crate::error::{ErrorCode, ServiceError};
-use crate::models::{Client, TokenConfirmation};
+use crate::models::{Client as _, TokenConfirmation};
 use crate::transport::HttpError;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct TestClient(String);
-
-impl Client for TestClient {
-    fn id(&self) -> &str {
-        &self.0
-    }
-}
-
-#[derive(Clone, Debug)]
-struct App;
-
-impl OAuth2Types for App {
-    type Client = TestClient;
-    type User = String;
-}
 
 struct Mapper {
     with_user: bool,

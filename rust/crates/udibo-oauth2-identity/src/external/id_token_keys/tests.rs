@@ -1,12 +1,11 @@
 use futures_executor::block_on;
 use serde_json::json;
-use udibo_oauth2::crypto::base64url_encode;
 
 use udibo_oauth2::client::UNKNOWN_KID_REFETCH_INTERVAL;
 
 use super::*;
 use crate::external::test_support::{
-    FakeHttp, json as reply_json, respond, sign_test_id_token, test_jwks,
+    FakeHttp, json as reply_json, respond, segment, sign_test_id_token, test_jwks,
 };
 use crate::test_support::ManualClock;
 
@@ -28,10 +27,6 @@ fn key_set(status: u16) -> (Arc<FakeHttp>, Arc<ManualClock>, ProviderKeySet) {
         Arc::clone(&clock) as Arc<dyn Clock>,
     );
     (http, clock, keys)
-}
-
-fn segment(value: &Value) -> String {
-    base64url_encode(value.to_string().as_bytes())
 }
 
 fn refused(keys: &ProviderKeySet, token: &str) -> ExternalAuthError {

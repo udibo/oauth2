@@ -2,7 +2,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
 
-use super::CryptoError;
+use super::{CryptoError, SignatureAlgorithm};
 
 /// A JSON Web Key (RFC 7517) with the members the supported key types use.
 /// Binary members hold base64url without padding.
@@ -76,6 +76,27 @@ impl Jwk {
             _ => Ok(()),
         }
     }
+}
+
+/// The uncompressed SEC1 point of an EC key on `curve`.
+pub(crate) fn sec1_point<const N: usize>(jwk: &Jwk, curve: &str) -> Result<Vec<u8>, CryptoError> {
+    jwk.expect_type("EC", Some(curve))?;
+    let x = fixed::<N>(jwk.x.as_ref())?;
+    let y = fixed::<N>(jwk.y.as_ref())?;
+    let mut point = Vec::with_capacity(1 + 2 * N);
+    point.push(0x04);
+    point.extend_from_slice(&x);
+    point.extend_from_slice(&y);
+    Ok(point)
+}
+
+/// Checks that `jwk` is an AKP key of `algorithm`.
+pub(crate) fn ml_dsa_jwk(algorithm: SignatureAlgorithm, jwk: &Jwk) -> Result<(), CryptoError> {
+    jwk.expect_type("AKP", None)?;
+    if jwk.alg.as_deref() != Some(algorithm.as_str()) {
+        return Err(CryptoError::InvalidKey);
+    }
+    Ok(())
 }
 
 /// The RFC 7638 SHA-256 thumbprint of `jwk`, base64url without padding.

@@ -255,13 +255,7 @@ where
         context: &mut Option<Result<R::Context, OAuth2Error>>,
     ) -> Result<EndSessionParameters, OAuth2Error> {
         let params = if request.method() == Method::POST {
-            if request.body().len() > self.max_body_bytes {
-                return Err(invalid_request(format!(
-                    "request body exceeds {} bytes",
-                    self.max_body_bytes
-                ))
-                .with_status(StatusCode::PAYLOAD_TOO_LARGE));
-            }
+            self.check_body_size(request)?;
             Form::parse(request.body())
         } else {
             Form::parse(request.uri().query().unwrap_or_default().as_bytes())

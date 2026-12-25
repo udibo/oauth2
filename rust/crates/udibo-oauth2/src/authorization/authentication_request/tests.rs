@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 use super::*;
 
@@ -260,7 +260,7 @@ fn refuses_a_reauthentication_whose_auth_time_is_older_than_max_age() {
 #[test]
 fn reads_a_clock_before_the_epoch_without_panicking() {
     let before = UNIX_EPOCH - Duration::from_millis(1500);
-    assert_eq!(epoch_seconds(before), -2);
+    assert_eq!(epoch_millis(before).div_euclid(1000), -2);
 }
 
 #[test]

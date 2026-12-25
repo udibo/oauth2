@@ -1,11 +1,12 @@
 use crate::error::ServiceError;
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use futures_executor::block_on;
 use serde_json::json;
 
 use super::*;
+use crate::clock::tests::Fixed;
 use crate::models::{ActorClaim, TokenConfirmation};
 use crate::scope::Scope;
 
@@ -37,17 +38,8 @@ fn error_text(error: &OAuth2Error) -> String {
     error.description().unwrap_or_default().to_owned()
 }
 
-#[derive(Debug)]
-struct At(SystemTime);
-
-impl Clock for At {
-    fn now(&self) -> SystemTime {
-        self.0
-    }
-}
-
-fn at(seconds: u64) -> At {
-    At(UNIX_EPOCH + Duration::from_secs(seconds))
+fn at(seconds: u64) -> Fixed {
+    Fixed(UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
 mod signing_and_verifying {

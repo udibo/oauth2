@@ -318,28 +318,10 @@ mod generate {
 
     #[test]
     fn rejects_a_public_point_that_is_not_the_private_keys() {
-        let key = p256();
-        let other = p256();
-        let jwk = key.to_jwk().unwrap();
-        let other_jwk = other.to_jwk().unwrap();
-        let mut ec_key = [tlv(0x02, &[1]), tlv(0x04, &jwk_bytes(&jwk, "d"))].concat();
-        let point = [
-            vec![0, 4],
-            jwk_bytes(&other_jwk, "x"),
-            jwk_bytes(&other_jwk, "y"),
-        ]
-        .concat();
-        ec_key.extend(tlv(0xa1, &tlv(0x03, &point)));
-        let algorithm = [tlv(0x06, EC_PUBLIC_KEY_OID), tlv(0x06, P256_OID)].concat();
-        let info = tlv(
-            0x30,
-            &[
-                tlv(0x02, &[0]),
-                tlv(0x30, &algorithm),
-                tlv(0x04, &tlv(0x30, &ec_key)),
-            ]
-            .concat(),
-        );
+        let (scalar, _) = real_parts();
+        let (_, other_point) = real_parts();
+        let ec = ec_key(&scalar, &other_point, None);
+        let info = pkcs8(EC_PUBLIC_KEY_OID, P256_OID, &ec, &[]);
         let error = configuration_error(&options(STANDARD.encode(info)));
         assert!(error.message().contains("P-256"));
     }

@@ -6,9 +6,12 @@ use async_trait::async_trait;
 use serde_json::{Map, Value};
 
 use super::grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
-use super::issue::{GenerateTokenRequest, accept_scope, generate_token, parse_scope};
+use super::issue::{
+    GenerateTokenRequest, accept_scope, generate_token, invalid_grant, parse_scope,
+};
 use super::resource_indicator::{resource_indicator_of, single_resource};
 use crate::OAuth2Types;
+use crate::authorization::server::invalid_request;
 use crate::authorization::signing_keys::{
     SigningKeyProvider, VerifyJwtOptions, subject_of, verify_jwt,
 };
@@ -697,14 +700,6 @@ impl<T: OAuth2Types, C: ServerContext<T>> Grant<T, C> for TokenExchangeGrant<T> 
         .await;
         outcome
     }
-}
-
-fn invalid_request(description: &'static str) -> OAuth2Error {
-    OAuth2Error::new(ErrorCode::InvalidRequest, description)
-}
-
-fn invalid_grant(description: &'static str) -> OAuth2Error {
-    OAuth2Error::new(ErrorCode::InvalidGrant, description)
 }
 
 fn invalid_target() -> OAuth2Error {

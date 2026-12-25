@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use serde_json::{Map, Value};
-use udibo_oauth2::models::SigningAlgorithm;
+use udibo_oauth2::models::{AccessTokenFormat, SigningAlgorithm};
 
 use crate::keygen::{algorithm_names, parse_algorithm};
 
@@ -36,13 +36,6 @@ pub(crate) struct DevIdpUser {
     pub(crate) password: String,
     /// Extra claims for ID tokens and UserInfo, released by scope.
     pub(crate) claims: Map<String, Value>,
-}
-
-/// How a client's access tokens are minted.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum AccessTokenFormat {
-    Opaque,
-    Jwt,
 }
 
 /// A client registered at startup.

@@ -520,13 +520,7 @@ impl<T: OAuth2Types, R> ResourceServer<T, R> {
                 format!("realm={}", quote_realm(&self.realm)),
                 format!("algs=\"{}\"", DPOP_SIGNING_ALGORITHMS.join(" ")),
             ],
-            error.filter(|error| {
-                error.code().bearer_challenge()
-                    || matches!(
-                        error.code(),
-                        ErrorCode::InvalidDpopProof | ErrorCode::UseDpopNonce
-                    )
-            }),
+            error.filter(|error| error.code().dpop_challenge()),
             scope.as_deref(),
         );
         format!("{bearer}, DPoP {}", dpop.join(", "))

@@ -7,7 +7,8 @@ use async_trait::async_trait;
 
 use super::grant::{Grant, IssuedToken, TokenBinding, TokenRequest};
 use super::issue::{
-    GenerateTokenRequest, accept_scope, binding_extensions, generate_token, settle_code_exchange,
+    GenerateTokenRequest, accept_scope, binding_extensions, generate_token, invalid_grant,
+    settle_code_exchange,
 };
 use super::resource_indicator::{assert_stored_resource, resource_indicator_of};
 use crate::OAuth2Types;
@@ -509,10 +510,6 @@ struct CodeReplay<'a, T: OAuth2Types> {
     client: &'a T::Client,
     method: ClientAuthMethod,
     code_verifier: Option<&'a str>,
-}
-
-fn invalid_grant(description: &'static str) -> OAuth2Error {
-    OAuth2Error::new(ErrorCode::InvalidGrant, description)
 }
 
 fn non_empty(value: Option<&str>) -> Option<String> {

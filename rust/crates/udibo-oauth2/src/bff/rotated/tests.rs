@@ -1,26 +1,6 @@
 use super::*;
 use crate::clock::SystemClock;
-
-#[derive(Debug)]
-struct ManualClock(Mutex<SystemTime>);
-
-impl ManualClock {
-    fn new() -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
-        )))
-    }
-
-    fn advance(&self, by: Duration) {
-        *self.0.lock().unwrap() += by;
-    }
-}
-
-impl Clock for ManualClock {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
-}
+use crate::clock::tests::ManualClock;
 
 fn memo(max_entries: usize) -> RotatedCookies {
     RotatedCookies::new(Duration::from_secs(10), max_entries, Arc::new(SystemClock))

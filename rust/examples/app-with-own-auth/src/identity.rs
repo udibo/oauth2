@@ -16,7 +16,7 @@
 //! same whether or not the address has an account.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde::Deserialize;
@@ -30,12 +30,8 @@ use udibo_oauth2_identity::service::{IdentityUserStore, ReplaceCredentialBinding
 use udibo_oauth2_identity::session::RevocableSessionService;
 use udibo_oauth2_testing::{MemoryTokenStore, MemoryUserService};
 
-use crate::server::{Demo, DemoUser, SessionBoundCodes, SessionBoundDevices};
+use crate::server::{Demo, DemoUser, SessionBoundCodes, SessionBoundDevices, lock};
 use crate::sessions::IdpSessions;
-
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
 
 fn email_key(email: &str) -> String {
     email.trim().to_lowercase()

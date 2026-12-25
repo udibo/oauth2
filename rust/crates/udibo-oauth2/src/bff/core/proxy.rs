@@ -20,6 +20,7 @@ use super::{
     error_json, finish, temporarily_unavailable,
 };
 use crate::Response;
+use crate::bff::cookies::hex;
 use crate::error::{ErrorCode, OAuth2Error};
 
 /// Request headers forwarded upstream unless
@@ -386,15 +387,6 @@ pub fn build_downstream_headers(
         HeaderValue::from_static("nosniff"),
     );
     headers
-}
-
-fn hex(byte: u8) -> Option<u8> {
-    match byte {
-        b'0'..=b'9' => Some(byte - b'0'),
-        b'a'..=b'f' => Some(byte - b'a' + 10),
-        b'A'..=b'F' => Some(byte - b'A' + 10),
-        _ => None,
-    }
 }
 
 fn decode_segment(segment: &str) -> Result<String, ProxyPathError> {

@@ -61,55 +61,7 @@ use udibo_oauth2_identity::token_flow::{
 
 const START_MS: i64 = 1_000_000_000_000;
 
-const OPS: &[&str] = &[
-    "users.get",
-    "users.seed",
-    "users.import",
-    "sign_up",
-    "sign_in",
-    "reset_sign_in_throttle",
-    "lockout.reserve",
-    "lockout.release",
-    "lockout.reset",
-    "lockout.status",
-    "lockout_store.increment",
-    "lockout_store.get",
-    "lockout_store.size",
-    "rate.check",
-    "rate.reset",
-    "rate_store.increment",
-    "rate_store.size",
-    "mfa_store.activate",
-    "mfa.start_enrollment",
-    "mfa.confirm_enrollment",
-    "mfa.verify",
-    "mfa.regenerate_recovery_codes",
-    "mfa.disable",
-    "mfa.status",
-    "request_password_reset",
-    "reset_password",
-    "request_email_verification",
-    "verify_email",
-    "request_account_unlock",
-    "unlock_account",
-    "request_sign_in_link",
-    "consume_sign_in_link",
-    "request_sign_in_code",
-    "verify_sign_in_code",
-    "external.start",
-    "external.finish",
-    "external.alter_transient",
-    "passkeys.start_registration",
-    "passkeys.finish_registration",
-    "passkeys.start_authentication",
-    "passkeys.finish_authentication",
-    "passkeys.list",
-    "passkeys.rename",
-    "passkeys.remove",
-];
-
-/// Each op's arguments (`conformance/identity-ops.yaml`, `args`); `info`
-/// lists them.
+/// Every op and the arguments it takes.
 const OP_ARGS: &[(&str, &[&str])] = &[
     ("users.get", &["id"]),
     ("users.seed", &["login", "email"]),
@@ -168,6 +120,10 @@ const OP_ARGS: &[(&str, &[&str])] = &[
     ("passkeys.rename", &["user_id", "credential_id", "name"]),
     ("passkeys.remove", &["user_id", "credential_id"]),
 ];
+
+fn is_op(name: &str) -> bool {
+    OP_ARGS.iter().any(|(op, _)| *op == name)
+}
 
 /// Names a missing or extra argument, so a scenario mistake is a 400, never
 /// an answer.
@@ -275,7 +231,7 @@ fn check_faults(faults: &HashMap<String, Fault>) -> Result<(), String> {
         }
         for step in &fault.before {
             match (&step.call, step.clock) {
-                (Some(op), None) if OPS.contains(&op.as_str()) => {
+                (Some(op), None) if is_op(op) => {
                     if let Some(problem) = arg_problem(op, &step.args) {
                         return Err(format!("fault {point}: {problem}"));
                     }
@@ -1169,6 +1125,31 @@ struct UserRecords {
 }
 
 impl UserRecords {
+    fn insert(
+        &mut self,
+        login: String,
+        email: String,
+        credential: Option<PasswordCredential>,
+        legacy: Option<String>,
+    ) -> HarnessUser {
+        self.next += 1;
+        let user = HarnessUser {
+            id: format!("user-{}", self.next),
+            login,
+            email,
+        };
+        self.by_id.insert(
+            user.id.clone(),
+            UserRecord {
+                user: user.clone(),
+                credential,
+                legacy,
+                verified: false,
+            },
+        );
+        user
+    }
+
     fn find(&self, matches: impl Fn(&HarnessUser) -> bool) -> Option<HarnessUser> {
         self.by_id
             .values()
@@ -1199,23 +1180,7 @@ impl Users {
         if records.find(|user| clashes(user, &login, &email)).is_some() {
             return None;
         }
-        records.next += 1;
-        let user = HarnessUser {
-            id: format!("user-{}", records.next),
-            login,
-            email,
-        };
-        let id = user.id.clone();
-        records.by_id.insert(
-            id.clone(),
-            UserRecord {
-                user,
-                credential: None,
-                legacy,
-                verified: false,
-            },
-        );
-        Some(id)
+        Some(records.insert(login, email, None, legacy).id)
     }
 
     /// Reads a user's stored state around the fault points, so inspecting
@@ -1250,22 +1215,7 @@ impl IdentityUserStore for Users {
         if taken.is_some() {
             return Err(IdentityError::new(IdentityErrorCode::IdentifierTaken));
         }
-        records.next += 1;
-        let user = HarnessUser {
-            id: format!("user-{}", records.next),
-            login: profile.login,
-            email: profile.email,
-        };
-        records.by_id.insert(
-            user.id.clone(),
-            UserRecord {
-                user: user.clone(),
-                credential: Some(credential),
-                legacy: None,
-                verified: false,
-            },
-        );
-        Ok(user)
+        Ok(records.insert(profile.login, profile.email, Some(credential), None))
     }
 
     async fn find_by_identifier(
@@ -1710,6 +1660,18 @@ fn args<T: DeserializeOwned>(raw: Value) -> Result<T, OpError> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct KeyArg {
+    key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EmailArg {
+    email: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct UserArg {
     user: String,
 }
@@ -1876,12 +1838,7 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
         }
         "lockout_store.size" => Ok(json!({ "size": state.locks.len() })),
         "rate.check" => {
-            #[derive(Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct A {
-                key: String,
-            }
-            let a: A = args(raw)?;
+            let a: KeyArg = args(raw)?;
             let r = state.limiter.check(&a.key).await?;
             Ok(json!({
                 "allowed": r.allowed,
@@ -1891,12 +1848,7 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
             }))
         }
         "rate.reset" => {
-            #[derive(Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct A {
-                key: String,
-            }
-            let a: A = args(raw)?;
+            let a: KeyArg = args(raw)?;
             state.limiter.reset(&a.key).await?;
             Ok(json!({}))
         }
@@ -2024,12 +1976,7 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
             Ok(json!({ "status": status }))
         }
         "request_password_reset" => {
-            #[derive(Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct A {
-                email: String,
-            }
-            let a: A = args(raw)?;
+            let a: EmailArg = args(raw)?;
             state.service.request_password_reset(&a.email).await?;
             Ok(json!({}))
         }
@@ -2154,12 +2101,7 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
             )
         }
         "request_sign_in_code" => {
-            #[derive(Deserialize)]
-            #[serde(deny_unknown_fields)]
-            struct A {
-                email: String,
-            }
-            let a: A = args(raw)?;
+            let a: EmailArg = args(raw)?;
             state.service.request_sign_in_code(&a.email).await?;
             Ok(json!({}))
         }
@@ -2226,7 +2168,7 @@ async fn serve_calls(
             Some(json!({ "error": "not_seeded" })),
         );
     };
-    if let Some(unknown) = calls.iter().find(|call| !OPS.contains(&call.op.as_str())) {
+    if let Some(unknown) = calls.iter().find(|call| !is_op(&call.op)) {
         return reply(
             StatusCode::NOT_FOUND,
             Some(json!({ "error": "unknown_op", "op": unknown.op })),
@@ -2288,7 +2230,7 @@ async fn handle(
             Some(json!({
                 "language": "rust",
                 "role": "identity",
-                "ops": OPS,
+                "ops": OP_ARGS.iter().map(|(op, _)| op).collect::<Vec<_>>(),
                 "op_args": OP_ARGS.iter().copied().collect::<HashMap<_, _>>(),
                 "fault_points": FAULT_POINTS,
                 "error_codes": CODES.iter().map(|code| code.as_str()).collect::<Vec<_>>(),

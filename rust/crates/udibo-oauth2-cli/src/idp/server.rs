@@ -26,9 +26,7 @@ use async_trait::async_trait;
 use axum::Router;
 use axum::body::Body;
 use bytes::Bytes;
-use http::header::{
-    CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE, VARY,
-};
+use http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, SET_COOKIE, VARY};
 use http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use http_body_util::{BodyExt as _, Limited};
 use serde_json::{Map, Value, json};
@@ -62,7 +60,7 @@ use udibo_oauth2_testing::{MemoryClientService, MemoryContext, MemoryUserService
 use url::form_urlencoded;
 
 use super::claims::{claims_for_scope, claims_supported_by};
-use super::config::{self, ConsentMode, DevIdpClient, DevIdpConfig};
+use super::config::{self, ConsentMode, DevIdpClient, DevIdpConfig, DevIdpUser};
 use super::pages::{
     LoginPage, add_page_security_headers, consent_page, html_response, login_page, message_page,
     status_page,
@@ -111,6 +109,14 @@ pub(crate) struct IdpUser {
 }
 
 impl IdpUser {
+    fn from_config(user: &DevIdpUser) -> Self {
+        Self {
+            id: user.id.clone(),
+            username: user.username.clone(),
+            claims: user.claims.clone(),
+        }
+    }
+
     /// The user's claims with `preferred_username` first, as tokens see
     /// them; a seeded `preferred_username` claim wins.
     fn claims(&self) -> Map<String, Value> {
@@ -326,7 +332,7 @@ pub(crate) struct Provider {
 }
 
 /// What an error says, without its code.
-fn message_of(error: &udibo_oauth2::error::OAuth2Error) -> String {
+pub(crate) fn message_of(error: &udibo_oauth2::error::OAuth2Error) -> String {
     error
         .description()
         .map_or_else(|| error.to_string(), str::to_owned)
@@ -433,11 +439,7 @@ async fn check_clients_can_be_signed(
             .iter()
             .any(|grant| grant != "client_credentials");
         for user in &config.users {
-            let seeded = IdpUser {
-                id: user.id.clone(),
-                username: user.username.clone(),
-                claims: user.claims.clone(),
-            };
+            let seeded = IdpUser::from_config(user);
             let mut options = CheckClientTokenSizesOptions::new(signing_keys, issuer)
                 .with_subject(&user.id)
                 .with_id_token_claims(seeded.claims());
@@ -487,14 +489,7 @@ fn build_state(
     for user in &config.users {
         memory
             .users
-            .add(
-                IdpUser {
-                    id: user.id.clone(),
-                    username: user.username.clone(),
-                    claims: user.claims.clone(),
-                },
-                &user.password,
-            )
+            .add(IdpUser::from_config(user), &user.password)
             .map_err(fail)?;
     }
     for client in &config.clients {
@@ -517,14 +512,7 @@ fn build_state(
     let seeded_claims: Vec<Map<String, Value>> = config
         .users
         .iter()
-        .map(|user| {
-            IdpUser {
-                id: user.id.clone(),
-                username: user.username.clone(),
-                claims: user.claims.clone(),
-            }
-            .claims()
-        })
+        .map(|user| IdpUser::from_config(user).claims())
         .collect();
     let mut builder = AuthorizationServer::builder(StaticResolver::new(memory))
         .scopes_supported(config.scopes_supported.clone())
@@ -1139,18 +1127,7 @@ impl Provider {
         };
         let requested =
             form_value(&params, "post_logout_redirect_uri").filter(|uri| !uri.is_empty());
-        let query: String = form_urlencoded::Serializer::new(String::new())
-            .extend_pairs(&params)
-            .finish();
-        let uri = format!("{}?{query}", request.uri().path());
-        let mut forwarded = Request::new(Bytes::new());
-        *forwarded.uri_mut() = uri
-            .parse()
-            .map_err(|_| Failure::bad_request("invalid logout request"))?;
-        *forwarded.headers_mut() = request.headers().clone();
-        forwarded.headers_mut().remove(CONTENT_TYPE);
-        forwarded.headers_mut().remove(CONTENT_LENGTH);
-        let response = state.server.handle_end_session_request(&forwarded).await;
+        let response = state.server.handle_end_session_request(request).await;
         if response.status() == StatusCode::FOUND {
             let (mut parts, body) = response.into_parts();
             parts.status = StatusCode::SEE_OTHER;
@@ -1319,10 +1296,7 @@ impl Provider {
                     "confidential": client.secret.is_some(),
                     "redirectUris": client.redirect_uris,
                     "grants": client.grants,
-                    "accessTokenFormat": match client.access_token_format {
-                        config::AccessTokenFormat::Jwt => "jwt",
-                        config::AccessTokenFormat::Opaque => "opaque",
-                    },
+                    "accessTokenFormat": client.access_token_format.as_str(),
                     "audience": client.jwt_audience(),
                 })
             })

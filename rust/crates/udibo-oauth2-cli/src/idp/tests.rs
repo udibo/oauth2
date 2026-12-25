@@ -5,7 +5,7 @@
 )]
 
 use serde_json::json;
-use udibo_oauth2::models::SigningAlgorithm;
+use udibo_oauth2::models::{AccessTokenFormat, SigningAlgorithm};
 
 use super::*;
 
@@ -95,7 +95,7 @@ fn takes_signing_keys_from_the_environment_then_the_config_then_generates() {
 #[test]
 fn describes_each_seeded_user_and_client() {
     let mut config = config::default_config();
-    config.clients[1].access_token_format = config::AccessTokenFormat::Jwt;
+    config.clients[1].access_token_format = AccessTokenFormat::Jwt;
     config.clients[1].audience = Some("https://api.test".to_owned());
     let lines = describe_seed(&config, true);
     assert_eq!(

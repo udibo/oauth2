@@ -20,8 +20,7 @@ use tower::ServiceExt as _;
 
 use self::build::{Built, build};
 use self::seed::{DeviceDecision, Login, Seed};
-
-const MAX_CONTROL_BODY_BYTES: usize = 1 << 20;
+use crate::control::{MAX_CONTROL_BODY_BYTES, json_response};
 
 struct Harness {
     origin: String,
@@ -50,15 +49,6 @@ pub fn router(origin: String) -> Router {
         current: Mutex::new(None),
     });
     Router::new().fallback(dispatch).with_state(harness)
-}
-
-fn json_response(status: StatusCode, body: &Value) -> Response {
-    (
-        status,
-        [(http::header::CONTENT_TYPE, "application/json")],
-        body.to_string(),
-    )
-        .into_response()
 }
 
 fn control_error(status: StatusCode, message: impl Into<String>) -> Response {

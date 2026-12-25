@@ -146,18 +146,10 @@ mod authorize_url {
 
     #[test]
     fn refuses_a_reserved_param_in_the_authorization_endpoint_query() {
-        let provider = OAuth2Provider::new(
-            "acme",
-            "Acme",
-            OAuth2Endpoints::new(
-                format!("{ISSUER}/oauth/authorize?client_secret=leaked"),
-                format!("{ISSUER}/oauth/token"),
-            ),
-            "acme-client-id",
-            "acme-client-secret",
-            by_user_id(),
-            token_only(),
-        );
+        let provider = with_endpoints(OAuth2Endpoints::new(
+            format!("{ISSUER}/oauth/authorize?client_secret=leaked"),
+            format!("{ISSUER}/oauth/token"),
+        ));
         let error = build(&provider).unwrap_err();
         assert_eq!(error.code(), ExternalAuthErrorCode::Configuration);
         assert!(!error.message().contains("leaked"));
@@ -250,29 +242,11 @@ mod authorize_url {
 
     #[test]
     fn keeps_query_params_already_in_the_authorization_endpoint() {
-        let provider = OAuth2Provider::new(
-            "acme",
-            "Acme",
-            OAuth2Endpoints::new(
-                format!("{ISSUER}/oauth/authorize?tenant=t1"),
-                format!("{ISSUER}/oauth/token"),
-            ),
-            "acme-client-id",
-            "acme-client-secret",
-            by_user_id(),
-            token_only(),
-        );
-        let url = block_on(
-            provider.build_authorization_url(ExternalAuthorizationUrlInput {
-                redirect_uri: REDIRECT_URI,
-                state: "s",
-                code_verifier: None,
-                nonce: None,
-                scopes: &[],
-                prompt: None,
-            }),
-        )
-        .unwrap();
+        let provider = with_endpoints(OAuth2Endpoints::new(
+            format!("{ISSUER}/oauth/authorize?tenant=t1"),
+            format!("{ISSUER}/oauth/token"),
+        ));
+        let url = build(&provider).unwrap();
         assert_eq!(one(&url, "tenant").as_deref(), Some("t1"));
     }
 }

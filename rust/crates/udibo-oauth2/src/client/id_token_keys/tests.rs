@@ -15,6 +15,7 @@ use http::Response;
 use serde_json::json;
 
 use super::*;
+use crate::clock::tests::ManualClock;
 use crate::crypto::{PrivateKey, base64url_encode};
 
 pub(crate) const TEST_KID: &str = "test-key";
@@ -126,26 +127,7 @@ impl HttpClient for Jwks {
     }
 }
 
-#[derive(Debug)]
-struct TestClock(Mutex<SystemTime>);
-
-impl TestClock {
-    fn new() -> Arc<Self> {
-        Arc::new(Self(Mutex::new(SystemTime::UNIX_EPOCH)))
-    }
-
-    fn advance(&self, by: Duration) {
-        *self.0.lock().unwrap() += by;
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
-}
-
-fn fetching(http: &Arc<Jwks>, clock: &Arc<TestClock>) -> IdTokenKeySet {
+fn fetching(http: &Arc<Jwks>, clock: &Arc<ManualClock>) -> IdTokenKeySet {
     IdTokenKeySet::new(Arc::clone(http) as Arc<dyn HttpClient>)
         .with_clock(Arc::clone(clock) as Arc<dyn Clock>)
         .with_label("the test issuer")
@@ -369,7 +351,7 @@ fn an_akp_key_must_name_the_tokens_ml_dsa_level() {
 #[test]
 fn a_fetched_set_is_cached_until_its_ttl() {
     let http = Jwks::serving(&test_jwks());
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let keys = fetching(&http, &clock);
     assert!(!keys.is_fixed());
     let token = sign_test_id_token(&json!({}));
@@ -384,7 +366,7 @@ fn a_fetched_set_is_cached_until_its_ttl() {
 #[test]
 fn an_unknown_kid_fetches_again_at_most_once_per_interval() {
     let http = Jwks::serving(&json!({ "keys": [] }));
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let keys = fetching(&http, &clock);
     let token = sign_test_id_token(&json!({}));
     assert!(refused(&keys, &token).contains("has no ES256 key"));
@@ -402,7 +384,7 @@ fn a_rotated_key_is_found_by_the_unknown_kid_fetch() {
         Ok(reply(200, &json!({ "keys": [] }))),
         Ok(reply(200, &test_jwks())),
     ]);
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let keys = fetching(&http, &clock);
     let token = sign_test_id_token(&json!({}));
     refused(&keys, &token);
@@ -417,7 +399,7 @@ fn a_failed_fetch_refuses_and_is_not_retried_within_the_interval() {
         Ok(reply(503, &json!({}))),
         Ok(reply(200, &test_jwks())),
     ]);
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let keys = fetching(&http, &clock);
     let token = sign_test_id_token(&json!({}));
     assert!(refused(&keys, &token).contains("responded with HTTP 503"));
@@ -453,7 +435,7 @@ fn transport_failures_and_bad_documents_are_refused() {
     ];
     for (outcome, expected) in cases {
         let http = Jwks::new(vec![outcome]);
-        let keys = fetching(&http, &TestClock::new());
+        let keys = fetching(&http, &ManualClock::new());
         let error = block_on(keys.verify(Some(JWKS_URI), &token)).unwrap_err();
         assert!(error.message().contains(expected), "{}", error.message());
         let has_source = std::error::Error::source(&error).is_some();
@@ -464,7 +446,7 @@ fn transport_failures_and_bad_documents_are_refused() {
 #[test]
 fn a_fetched_set_without_a_jwks_uri_has_no_key_source() {
     let http = Jwks::serving(&test_jwks());
-    let keys = fetching(&http, &TestClock::new());
+    let keys = fetching(&http, &ManualClock::new());
     let error = block_on(keys.verify(None, &sign_test_id_token(&json!({})))).unwrap_err();
     assert_eq!(error.kind(), IdTokenRejectedKind::NoKeySource);
     assert_eq!(error.message(), "the test issuer publishes no jwks_uri.");

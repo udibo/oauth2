@@ -81,7 +81,7 @@ pub fn is_jwt_expired(
     now >= limit
 }
 
-fn epoch_millis(time: SystemTime) -> i128 {
+pub(crate) fn epoch_millis(time: SystemTime) -> i128 {
     match time.duration_since(SystemTime::UNIX_EPOCH) {
         Ok(since) => i128::try_from(since.as_millis()).unwrap_or(i128::MAX),
         Err(before) => {
@@ -103,24 +103,56 @@ impl<C: Clock + ?Sized> Clock for std::sync::Arc<C> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     #![allow(
+        dead_code,
         clippy::unwrap_used,
         clippy::panic,
         clippy::indexing_slicing,
-        reason = "tests fail by panicking"
+        reason = "tests fail by panicking, and each feature's tests use a part of the clocks"
     )]
 
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use super::*;
 
+    /// A clock that never moves.
     #[derive(Debug)]
-    struct Fixed(SystemTime);
+    pub(crate) struct Fixed(pub(crate) SystemTime);
 
     impl Clock for Fixed {
         fn now(&self) -> SystemTime {
             self.0
+        }
+    }
+
+    /// A clock that moves only when a test moves it.
+    #[derive(Debug)]
+    pub(crate) struct ManualClock(Mutex<SystemTime>);
+
+    impl ManualClock {
+        pub(crate) fn new() -> Arc<Self> {
+            Self::at(1_700_000_000)
+        }
+
+        pub(crate) fn at(seconds: u64) -> Arc<Self> {
+            Arc::new(Self(Mutex::new(
+                SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
+            )))
+        }
+
+        pub(crate) fn advance(&self, by: Duration) {
+            *self.0.lock().unwrap() += by;
+        }
+
+        pub(crate) fn set_millis(&self, millis: u64) {
+            *self.0.lock().unwrap() = SystemTime::UNIX_EPOCH + Duration::from_millis(millis);
+        }
+    }
+
+    impl Clock for ManualClock {
+        fn now(&self) -> SystemTime {
+            *self.0.lock().unwrap()
         }
     }
 

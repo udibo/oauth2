@@ -12,6 +12,10 @@ use crate::services::{
     TokenGenerator, TokenPolicy, TokenStore,
 };
 
+pub(super) fn invalid_grant(description: &'static str) -> OAuth2Error {
+    OAuth2Error::new(ErrorCode::InvalidGrant, description)
+}
+
 /// Parses a request's `scope` parameter, or `None` when the request sent
 /// none or an empty one.
 ///
@@ -216,10 +220,7 @@ pub async fn generate_token<T: OAuth2Types>(
     access_request.resource = resource;
     access_request.extensions = extensions;
     let access_token = generator.generate_access_token(&access_request).await?;
-    let token = match &mut issued {
-        IssuedToken::Access(token) => token,
-        IssuedToken::WithRefresh(refresh) => &mut refresh.token,
-    };
+    let token = issued.token_mut();
     token.access_token = access_token;
     token.scope = scope;
     Ok(issued)

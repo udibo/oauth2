@@ -158,7 +158,7 @@ fn issuer_session() -> Option<String> {
     ISSUER_SESSION.try_with(Clone::clone).ok().flatten()
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

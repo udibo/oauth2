@@ -11,27 +11,7 @@ use serde_json::json;
 use super::*;
 use crate::bff::with_refresh_lock;
 use crate::client::TokenBundle;
-
-#[derive(Debug)]
-struct TestClock(Mutex<SystemTime>);
-
-impl TestClock {
-    fn new() -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
-        )))
-    }
-
-    fn advance(&self, by: Duration) {
-        *self.0.lock().unwrap() += by;
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
-}
+use crate::clock::tests::ManualClock;
 
 struct YieldOnce(bool);
 
@@ -53,7 +33,7 @@ fn never_sleep() -> Sleep {
     Arc::new(|_| Box::pin(futures_util::future::pending()))
 }
 
-fn clock_sleep(clock: Arc<TestClock>) -> Sleep {
+fn clock_sleep(clock: Arc<ManualClock>) -> Sleep {
     Arc::new(move |duration| {
         clock.advance(duration);
         Box::pin(YieldOnce(false))
@@ -218,7 +198,7 @@ fn builders_keep_the_sessions_shared_with_earlier_clones() {
     let store = MemorySessionStore::new();
     let earlier = store.clone();
     let value = block_on(store.create(session("refresh-1"))).unwrap();
-    let configured = store.with_clock(TestClock::new());
+    let configured = store.with_clock(ManualClock::new());
     assert_eq!(stored_token(&earlier, &value).as_deref(), Some("refresh-1"));
     assert_eq!(
         stored_token(&configured, &value).as_deref(),
@@ -228,7 +208,7 @@ fn builders_keep_the_sessions_shared_with_earlier_clones() {
 
 #[test]
 fn fences_a_holder_whose_lease_expired_and_was_taken() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let store = MemorySessionStore::new()
         .with_clock(clock.clone())
         .with_refresh_lease(Duration::from_secs(30), never_sleep());
@@ -253,7 +233,7 @@ fn fences_a_holder_whose_lease_expired_and_was_taken() {
 
 #[test]
 fn a_dropped_stale_holder_leaves_the_new_holders_lock_alone() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let store = MemorySessionStore::new()
         .with_clock(clock.clone())
         .with_refresh_lease(Duration::from_secs(30), never_sleep());
@@ -273,7 +253,7 @@ fn a_dropped_stale_holder_leaves_the_new_holders_lock_alone() {
 
 #[test]
 fn hands_a_waiter_a_fresh_lease() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let store = MemorySessionStore::new()
         .with_clock(clock.clone())
         .with_refresh_lease(Duration::from_secs(30), never_sleep());
@@ -296,7 +276,7 @@ fn hands_a_waiter_a_fresh_lease() {
 
 #[test]
 fn renewal_keeps_the_lease_and_never_cancels_the_refresh() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let store = MemorySessionStore::new()
         .with_clock(clock.clone())
         .with_refresh_lease(Duration::from_secs(30), clock_sleep(clock.clone()));
@@ -327,7 +307,7 @@ fn renewal_keeps_the_lease_and_never_cancels_the_refresh() {
 
 #[test]
 fn renewal_keeps_a_lease_current_while_the_refresh_runs() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let store = MemorySessionStore::new()
         .with_clock(clock.clone())
         .with_refresh_lease(Duration::from_secs(30), clock_sleep(clock.clone()));
@@ -347,7 +327,7 @@ fn renewal_keeps_a_lease_current_while_the_refresh_runs() {
 
 #[test]
 fn gives_up_waiting_after_the_lock_wait() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let store = MemorySessionStore::new()
         .with_clock(clock.clone())
         .with_refresh_lock_wait(Duration::from_secs(5), clock_sleep(clock.clone()));

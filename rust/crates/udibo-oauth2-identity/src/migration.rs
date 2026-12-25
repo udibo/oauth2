@@ -275,7 +275,6 @@ impl Drop for VerifySlot {
     }
 }
 
-#[cfg(any(feature = "argon2", feature = "scrypt"))]
 fn decimal(raw: &str) -> Option<u32> {
     if raw.is_empty()
         || raw.len() > 10
@@ -398,13 +397,6 @@ fn parse_passlib_pbkdf2(phc: &str) -> Option<Pbkdf2Parsed> {
     } else {
         id.strip_prefix("pbkdf2-")?
     };
-    if rounds.is_empty()
-        || rounds.len() > 10
-        || rounds.starts_with('0')
-        || !rounds.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return None;
-    }
     let passlib_base64 = |segment: &str| {
         let alphabet = |byte: u8| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'/';
         if segment.is_empty() || !segment.bytes().all(alphabet) {
@@ -414,7 +406,7 @@ fn parse_passlib_pbkdf2(phc: &str) -> Option<Pbkdf2Parsed> {
     };
     Some(Pbkdf2Parsed {
         algorithm: pbkdf2_algorithm(digest)?,
-        iterations: NonZeroU32::new(rounds.parse().ok()?)?,
+        iterations: NonZeroU32::new(decimal(rounds)?)?,
         salt: passlib_base64(salt)?,
         expected: passlib_base64(checksum)?,
     })

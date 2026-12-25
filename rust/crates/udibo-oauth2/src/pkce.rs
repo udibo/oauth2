@@ -146,18 +146,7 @@ pub fn verify_code_challenge(verifier: &str, challenge: &str, method: Option<&st
 /// A random `state` value for CSRF protection: a version 4 UUID in its
 /// lowercase hyphenated form (RFC 6749 section 10.12).
 pub fn generate_state() -> String {
-    let mut bytes = crypto::random_bytes::<16>();
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[0..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..32]
-    )
+    crypto::random_uuid()
 }
 
 #[cfg(test)]

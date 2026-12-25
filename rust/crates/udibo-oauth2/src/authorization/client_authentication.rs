@@ -6,6 +6,7 @@ use http::header::AUTHORIZATION;
 use http::{HeaderMap, HeaderName};
 
 use super::Form;
+use super::server::invalid_request;
 use crate::OAuth2Types;
 use crate::basic_auth::parse_basic_auth;
 use crate::error::{ErrorCode, OAuth2Error};
@@ -136,10 +137,6 @@ fn uses_basic(authorization: &str) -> bool {
             None => index == last,
         }
     })
-}
-
-fn invalid_request(description: &'static str) -> OAuth2Error {
-    OAuth2Error::new(ErrorCode::InvalidRequest, description)
 }
 
 fn invalid_client(description: &'static str) -> OAuth2Error {

@@ -1,5 +1,4 @@
 use std::sync::Mutex;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures_executor::block_on;
 use serde_json::json;
@@ -7,7 +6,7 @@ use udibo_oauth2::client::MemoryDiscoveryCache;
 
 use super::*;
 use crate::external::test_support::{
-    FakeHttp, Sent, json as reply_json, respond, sign_test_id_token, test_jwks,
+    FakeHttp, Sent, json as reply_json, now_seconds, respond, sign_test_id_token, test_jwks,
 };
 use crate::external::{ExternalAuthFlow, ExternalAuthStart};
 
@@ -15,13 +14,6 @@ const CLIENT_ID: &str = "web-app";
 const CLIENT_SECRET: &str = "secret";
 const REDIRECT_URI: &str = "https://app.example/cb";
 const ISSUER: &str = "https://sso.example";
-
-fn now_seconds() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
-}
 
 fn discovery(
     sent: &Sent,

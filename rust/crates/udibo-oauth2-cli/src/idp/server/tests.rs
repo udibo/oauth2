@@ -53,15 +53,29 @@ impl Ran {
     }
 }
 
-async fn provider(config: DevIdpConfig) -> Arc<Provider> {
-    let listening = start(StartOptions {
+async fn start_with(
+    config: DevIdpConfig,
+    admin_token: Option<&str>,
+    allow_remote_access: bool,
+) -> Result<Listening, String> {
+    start(StartOptions {
         config: DevIdpConfig { port: 0, ..config },
         signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: Some(ADMIN_TOKEN.to_owned()),
-        allow_remote_access: false,
+        admin_token: admin_token.map(str::to_owned),
+        allow_remote_access,
     })
     .await
-    .unwrap();
+}
+
+fn bound_to(hostname: &str) -> DevIdpConfig {
+    DevIdpConfig {
+        hostname: hostname.to_owned(),
+        ..default_config()
+    }
+}
+
+async fn provider(config: DevIdpConfig) -> Arc<Provider> {
+    let listening = start_with(config, Some(ADMIN_TOKEN), false).await.unwrap();
     listening.provider
 }
 
@@ -152,36 +166,16 @@ fn treats_only_loopback_names_and_addresses_as_loopback() {
 
 #[tokio::test]
 async fn refuses_a_non_loopback_bind_without_the_opt_in() {
-    let config = DevIdpConfig {
-        hostname: "0.0.0.0".to_owned(),
-        port: 0,
-        ..default_config()
-    };
-    let error = start(StartOptions {
-        config,
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: false,
-    })
-    .await
-    .err()
-    .unwrap();
+    let error = start_with(bound_to("0.0.0.0"), None, false)
+        .await
+        .err()
+        .unwrap();
     assert!(error.starts_with("refusing to bind 0.0.0.0"), "{error}");
 }
 
 #[tokio::test]
 async fn pins_the_issuer_to_the_bound_address_and_serves_discovery() {
-    let listening = start(StartOptions {
-        config: DevIdpConfig {
-            port: 0,
-            ..default_config()
-        },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: false,
-    })
-    .await
-    .unwrap();
+    let listening = start_with(default_config(), None, false).await.unwrap();
     assert_eq!(listening.issuer(), listening.url);
     assert_eq!(listening.admin_token().len(), 22);
     let ran = send(
@@ -197,18 +191,7 @@ async fn pins_the_issuer_to_the_bound_address_and_serves_discovery() {
 
 #[tokio::test]
 async fn ignores_a_forged_host_when_stamping_the_issuer() {
-    let listening = start(StartOptions {
-        config: DevIdpConfig {
-            hostname: "0.0.0.0".to_owned(),
-            port: 0,
-            ..default_config()
-        },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: true,
-    })
-    .await
-    .unwrap();
+    let listening = start_with(bound_to("0.0.0.0"), None, true).await.unwrap();
     let ran = send(
         &listening.provider,
         get("/.well-known/openid-configuration")
@@ -309,15 +292,7 @@ async fn refuses_a_client_asking_for_an_algorithm_the_provider_has_no_key_for() 
         }],
     }))
     .unwrap();
-    let error = start(StartOptions {
-        config: DevIdpConfig { port: 0, ..config },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: false,
-    })
-    .await
-    .err()
-    .unwrap();
+    let error = start_with(config, None, false).await.err().unwrap();
     assert!(
         error.starts_with(
             "client rs asks for RS256 ID tokens, but the provider has no RS256 signing key"
@@ -457,7 +432,7 @@ async fn names_what_is_wrong_with_an_admin_token_request() {
 #[tokio::test]
 async fn issues_jwt_access_tokens_with_the_clients_audience() {
     let mut config = default_config();
-    config.clients[0].access_token_format = config::AccessTokenFormat::Jwt;
+    config.clients[0].access_token_format = AccessTokenFormat::Jwt;
     config.clients[0].audience = Some("https://api.example.com".to_owned());
     let provider = provider(config).await;
     let ran = send(
@@ -897,18 +872,7 @@ fn expires_form_tokens_and_keeps_at_most_a_thousand() {
 
 #[tokio::test]
 async fn turns_one_click_sign_in_off_when_bound_beyond_loopback() {
-    let listening = start(StartOptions {
-        config: DevIdpConfig {
-            hostname: "0.0.0.0".to_owned(),
-            port: 0,
-            ..default_config()
-        },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: None,
-        allow_remote_access: true,
-    })
-    .await
-    .unwrap();
+    let listening = start_with(bound_to("0.0.0.0"), None, true).await.unwrap();
     let provider = listening.provider;
     let page = send(&provider, get("/login").body(Body::empty()).unwrap()).await;
     assert!(!page.body.contains(r#"name="as""#));
@@ -1179,18 +1143,10 @@ async fn sends_no_cors_header_to_an_origin_it_does_not_know() {
 
 #[tokio::test]
 async fn refuses_a_caller_chosen_admin_token_shorter_than_sixteen_characters() {
-    let error = start(StartOptions {
-        config: DevIdpConfig {
-            port: 0,
-            ..default_config()
-        },
-        signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-        admin_token: Some("fifteen-chars!!".to_owned()),
-        allow_remote_access: false,
-    })
-    .await
-    .err()
-    .unwrap();
+    let error = start_with(default_config(), Some("fifteen-chars!!"), false)
+        .await
+        .err()
+        .unwrap();
     assert_eq!(error, "the admin token must be at least 16 characters");
 }
 
@@ -1324,23 +1280,11 @@ fn answers_only_the_bound_address_and_issuer_beyond_loopback() {
 
 #[tokio::test]
 async fn checks_the_host_on_every_bind_but_a_wildcard() {
-    let start_on = |hostname: &str| {
-        let hostname = hostname.to_owned();
-        async move {
-            start(StartOptions {
-                config: DevIdpConfig {
-                    hostname,
-                    port: 0,
-                    ..default_config()
-                },
-                signing_keys: vec![SigningKey::generate(SigningAlgorithm::Es256).unwrap()],
-                admin_token: None,
-                allow_remote_access: true,
-            })
+    let start_on = async |hostname: &str| {
+        start_with(bound_to(hostname), None, true)
             .await
             .unwrap()
             .provider
-        }
     };
     assert!(start_on("0.0.0.0").await.served_hosts.is_none());
     assert!(start_on("127.0.0.1").await.served_hosts.is_some());

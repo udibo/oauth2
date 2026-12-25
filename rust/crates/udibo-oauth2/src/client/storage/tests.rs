@@ -4,39 +4,15 @@ use crate::error::ServiceError;
 use futures_executor::block_on;
 
 use super::*;
+use crate::clock::tests::ManualClock;
 
 const MINUTE: Duration = Duration::from_secs(60);
-
-#[derive(Debug)]
-struct TestClock(Mutex<SystemTime>);
-
-impl TestClock {
-    fn new() -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
-        )))
-    }
-
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
-
-    fn advance(&self, by: Duration) {
-        *self.0.lock().unwrap() += by;
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SystemTime {
-        TestClock::now(self)
-    }
-}
 
 fn record(verifier: &str, created_at: SystemTime) -> AuthRequestRecord {
     AuthRequestRecord::new(verifier, created_at)
 }
 
-fn storage(clock: &Arc<TestClock>) -> MemoryAuthRequestStorage {
+fn storage(clock: &Arc<ManualClock>) -> MemoryAuthRequestStorage {
     MemoryAuthRequestStorage::new().with_clock(Arc::clone(clock))
 }
 
@@ -44,13 +20,13 @@ fn present(storage: &MemoryAuthRequestStorage, state: &str) -> bool {
     block_on(storage.get(state)).unwrap().is_some()
 }
 
-fn set(storage: &MemoryAuthRequestStorage, state: &str, clock: &TestClock) {
+fn set(storage: &MemoryAuthRequestStorage, state: &str, clock: &ManualClock) {
     block_on(storage.set(state, record(state, clock.now()))).unwrap();
 }
 
 #[test]
 fn prunes_records_past_the_ttl_when_a_new_one_is_written() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let storage = storage(&clock);
     set(&storage, "old", &clock);
     clock.advance(10 * MINUTE + Duration::from_millis(1));
@@ -61,7 +37,7 @@ fn prunes_records_past_the_ttl_when_a_new_one_is_written() {
 
 #[test]
 fn keeps_records_still_inside_the_ttl_when_a_new_one_is_written() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let storage = storage(&clock);
     set(&storage, "old", &clock);
     clock.advance(10 * MINUTE);
@@ -71,7 +47,7 @@ fn keeps_records_still_inside_the_ttl_when_a_new_one_is_written() {
 
 #[test]
 fn honours_a_configured_ttl_and_never_prunes_without_one() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let short = storage(&clock).with_ttl(Some(MINUTE));
     let forever = storage(&clock).with_ttl(None);
     for storage in [&short, &forever] {
@@ -87,7 +63,7 @@ fn honours_a_configured_ttl_and_never_prunes_without_one() {
 
 #[test]
 fn prunes_a_record_rewritten_under_an_existing_state_by_its_newest_write() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let storage = storage(&clock);
     set(&storage, "a", &clock);
     set(&storage, "b", &clock);
@@ -101,7 +77,7 @@ fn prunes_a_record_rewritten_under_an_existing_state_by_its_newest_write() {
 
 #[test]
 fn keeps_at_most_max_entries_evicting_the_oldest_write_first() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let storage = storage(&clock).with_max_entries(NonZeroUsize::new(3));
     for state in ["a", "b", "c", "d", "e"] {
         set(&storage, state, &clock);
@@ -114,7 +90,7 @@ fn keeps_at_most_max_entries_evicting_the_oldest_write_first() {
 
 #[test]
 fn caps_the_store_at_1000_records_by_default() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let storage = storage(&clock);
     for index in 0..1001 {
         set(&storage, &format!("s{index}"), &clock);
@@ -126,7 +102,7 @@ fn caps_the_store_at_1000_records_by_default() {
 
 #[test]
 fn counts_a_rewritten_record_as_the_newest_and_evicts_nothing_for_a_replacement() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let storage = storage(&clock).with_max_entries(NonZeroUsize::new(2));
     set(&storage, "a", &clock);
     set(&storage, "b", &clock);
@@ -139,7 +115,7 @@ fn counts_a_rewritten_record_as_the_newest_and_evicts_nothing_for_a_replacement(
 
 #[test]
 fn never_evicts_by_count_without_a_cap() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let storage = storage(&clock).with_max_entries(None);
     for index in 0..1500 {
         set(&storage, &format!("s{index}"), &clock);
@@ -149,7 +125,7 @@ fn never_evicts_by_count_without_a_cap() {
 
 #[test]
 fn take_returns_a_record_once_and_removes_it() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let storage = storage(&clock);
     set(&storage, "a", &clock);
     let taken = block_on(storage.take("a")).unwrap().unwrap();
@@ -182,7 +158,7 @@ impl AuthRequestStorage for GetThenDelete {
 
 #[test]
 fn the_default_take_reads_then_deletes() {
-    let clock = TestClock::new();
+    let clock = ManualClock::new();
     let storage = Arc::new(GetThenDelete(storage(&clock)));
     block_on(storage.set("a", record("v", clock.now()))).unwrap();
     assert!(block_on(storage.take("a")).unwrap().is_some());
