@@ -1,0 +1,58 @@
+name: Dependency audit
+on:
+  # Advisories are published without a commit here, so a pull request cannot see
+  # a new one against a dependency nobody touched.
+  schedule:
+    - cron: "40 7 * * *"
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: dependency-audit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  # A pull request that changes no dependency skips the audit, so a new advisory
+  # does not fail every open pull request at once. Rust, Go, Java, Python, Ruby,
+  # PHP and C# check advisories in their own workflows.
+  audit:
+    name: Audit ${{ matrix.directory }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: [typescript, conformance/runner]
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for dependency changes
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            echo "dependencies=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed="$(git diff --name-only "$BASE"...HEAD)"
+          if grep -qE '(^|/)(package\.json|pnpm-(lock|workspace)\.yaml)$|^\.github/workflows/dependency-audit\.yml$' <<< "$changed"; then
+            echo "dependencies=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "dependencies=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Setup pnpm
+        if: steps.diff.outputs.dependencies == 'true'
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: ${{ matrix.directory }}/package.json
+      # Reads the lockfile and installs nothing. It fails on a high or critical
+      # advisory, and when the advisory registry cannot be reached.
+      - name: Refuse high and critical advisories
+        if: steps.diff.outputs.dependencies == 'true'
+        working-directory: ${{ matrix.directory }}
+        run: pnpm audit --audit-level high

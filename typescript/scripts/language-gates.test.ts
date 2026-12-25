@@ -20,10 +20,11 @@ interface Job {
   environment?: unknown;
   defaults?: unknown;
   outputs?: Record<string, string>;
+  strategy?: { matrix: { directory?: string[] } };
   steps?: { id?: string; run?: string; env?: Record<string, string> }[];
 }
 interface Workflow {
-  on: { pull_request?: object | null };
+  on: { pull_request?: object | null; schedule?: { cron: string }[] };
   concurrency?: { group: string; "cancel-in-progress": boolean | string };
   jobs: Record<string, Job>;
 }
@@ -113,6 +114,31 @@ describe("what main checks beyond a pull request", () => {
   it("checks the aws-lc-rs and fips feature combinations a pull request leaves out", () => {
     expect(runs("rust.yml", "features")).toContain(
       "${{ github.event_name == 'pull_request' && '--exclude-features aws-lc-rs,fips' || '' }}",
+    );
+  });
+});
+
+describe("dependency audit workflow", () => {
+  const { on, jobs } = readWorkflow("dependency-audit.yml");
+
+  it("runs daily and reports on every pull request", () => {
+    expect(on.schedule).toEqual([{ cron: "40 7 * * *" }]);
+    expect(on).toHaveProperty("pull_request");
+    expect(on.pull_request ?? {}).not.toHaveProperty("paths");
+  });
+
+  it("audits every pnpm lockfile in the repository", () => {
+    const lockfiles = execFileSync(
+      "git",
+      ["ls-files", "--full-name", ":(top,glob)**/pnpm-lock.yaml"],
+      { cwd: import.meta.dirname, encoding: "utf8" },
+    )
+      .split("\n")
+      .filter(Boolean)
+      .map((file) => dirname(file));
+    expect(lockfiles.length).toBeGreaterThan(0);
+    expect(new Set(jobs.audit?.strategy?.matrix.directory)).toEqual(
+      new Set(lockfiles),
     );
   });
 });
