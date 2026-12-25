@@ -60,8 +60,8 @@ pnpm conformance --bff-target http://127.0.0.1:53905 --lang java
 
 `.github/workflows/conformance.yml` does the same and writes a summary by area
 to the job. A pull request runs the jobs that read a language it changes, and
-every job when it changes `conformance/`, `spec/` or the workflow; a push to
-`main` runs them all. `pnpm test` and `pnpm check` in
+every job when it changes `conformance/`, `spec/` or the workflow, apart from
+guides, READMEs and changelogs, which run none; a push to `main` runs them all. `pnpm test` and `pnpm check` in
 `conformance/runner/` cover the runner itself.
 
 ## Diff two servers

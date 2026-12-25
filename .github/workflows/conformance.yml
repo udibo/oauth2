@@ -12,9 +12,9 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   # A pull request runs only the jobs that read a language it changes: a job's
-  # `if` names each language whose harness it starts. The suites, the runner, the
-  # spec and this workflow reach every job, and guides, READMEs and changelogs reach none. Every other
-  # event runs them all.
+  # `if` names each language whose directory it uses. The suites, the runner, the
+  # spec and this workflow reach every job, and guides, READMEs and changelogs
+  # reach none. Every other event runs them all.
   changes:
     name: Detect the languages to test
     runs-on: ubuntu-latest
@@ -41,7 +41,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           if [ "$EVENT" = "pull_request" ]; then
-            changed="$(git diff --name-only --no-renames "$BASE"...HEAD)"
+            changed="$(git diff --name-only --no-renames "${BASE:?}"...HEAD)"
             changed="$(grep -vE '^[a-z]+/(docs/.*|(.*/)?(README|CHANGELOG|AGENTS|CLAUDE))\.md$' <<< "$changed" || true)"
           else
             changed=conformance/

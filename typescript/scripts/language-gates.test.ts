@@ -20,7 +20,7 @@ interface Job {
   environment?: unknown;
   defaults?: unknown;
   outputs?: Record<string, string>;
-  steps?: { id?: string; run?: string }[];
+  steps?: { id?: string; run?: string; env?: Record<string, string> }[];
 }
 interface Workflow {
   on: { pull_request?: object | null };
@@ -80,12 +80,41 @@ describe("language workflows", () => {
       expect(
         cancelsOffMain.some(
           ([group, cancel]) =>
-            concurrency?.group.endsWith(group) &&
+            concurrency?.group.endsWith(`-${group}`) &&
             concurrency["cancel-in-progress"] === cancel,
         ),
       ).toBe(true);
     },
   );
+
+  it("gives each workflow a concurrency group of its own, so none cancels another's run", () => {
+    const groups = LANGUAGE_GATES.map(([file]) =>
+      readWorkflow(file).concurrency?.group.replace(
+        "${{ github.workflow }}",
+        file,
+      ),
+    );
+    expect(new Set(groups).size).toBe(LANGUAGE_GATES.length);
+  });
+});
+
+describe("what main checks beyond a pull request", () => {
+  const runs = (file: string, job: string): string =>
+    (readWorkflow(file).jobs[job]?.steps ?? [])
+      .map((step) => step.run ?? "")
+      .join("\n");
+
+  it("fuzzes each Go target for 30 seconds, not 10", () => {
+    expect(runs("go.yml", "fuzz")).toContain(
+      "scripts/fuzz.sh ${{ github.event_name == 'pull_request' && '10' || '30' }}",
+    );
+  });
+
+  it("checks the aws-lc-rs and fips feature combinations a pull request leaves out", () => {
+    expect(runs("rust.yml", "features")).toContain(
+      "${{ github.event_name == 'pull_request' && '--exclude-features aws-lc-rs,fips' || '' }}",
+    );
+  });
 });
 
 describe("conformance workflow", () => {
@@ -101,7 +130,11 @@ describe("conformance workflow", () => {
   ];
   const { changes, ...suites } = readWorkflow("conformance.yml").jobs;
 
-  function languagesFor(event: string, paths: string[]): string[] {
+  function languagesFor(
+    event: string,
+    paths: string[],
+    base?: string,
+  ): string[] {
     const repository = mkdtempSync(join(tmpdir(), "conformance-changes-"));
     const git = (...args: string[]): string =>
       execFileSync(
@@ -115,7 +148,7 @@ describe("conformance workflow", () => {
     try {
       git("init", "-q");
       git("commit", "-qm", "base", "--allow-empty");
-      const base = git("rev-parse", "HEAD").trim();
+      const parent = git("rev-parse", "HEAD").trim();
       for (const path of paths) {
         mkdirSync(join(repository, dirname(path)), { recursive: true });
         writeFileSync(join(repository, path), "change\n");
@@ -130,7 +163,7 @@ describe("conformance workflow", () => {
         env: {
           PATH: process.env.PATH,
           EVENT: event,
-          BASE: base,
+          BASE: base ?? parent,
           GITHUB_OUTPUT: output,
         },
       });
@@ -201,6 +234,16 @@ describe("conformance workflow", () => {
     },
   );
 
+  it("reads the event and the pull request's base commit, and fails without one", () => {
+    expect(changes?.steps?.find((step) => step.id === "diff")?.env).toEqual({
+      EVENT: "${{ github.event_name }}",
+      BASE: "${{ github.event.pull_request.base.sha }}",
+    });
+    expect(() => languagesFor("pull_request", ["go/a.go"], "")).toThrow(
+      /Command failed/,
+    );
+  });
+
   it("reports every language the script decides", () => {
     expect(changes?.outputs).toEqual(
       Object.fromEntries(
@@ -230,6 +273,7 @@ describe("conformance workflow", () => {
   );
 
   it("runs the runner's own tests, which read every language's harness, when any language changes", () => {
+    expect(suites.runner?.needs).toBe("changes");
     expect(suites.runner?.if).toBe(
       LANGUAGES.map((name) => `needs.changes.outputs.${name} == 'true'`).join(
         " || ",
