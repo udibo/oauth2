@@ -123,8 +123,17 @@ describe("dependency audit workflow", () => {
 
   it("runs daily and reports on every pull request", () => {
     expect(on.schedule).toEqual([{ cron: "40 7 * * *" }]);
-    expect(on).toHaveProperty("pull_request");
-    expect(on.pull_request ?? {}).not.toHaveProperty("paths");
+    expect(on).toHaveProperty("pull_request", null);
+  });
+
+  it("fails on a high or critical advisory", () => {
+    const steps = jobs.audit?.steps ?? [];
+    expect(steps.map((step) => step.run)).toContain(
+      "pnpm audit --audit-level high",
+    );
+    for (const part of [jobs.audit, ...steps]) {
+      expect(part).not.toHaveProperty("continue-on-error");
+    }
   });
 
   it("audits every pnpm lockfile in the repository", () => {

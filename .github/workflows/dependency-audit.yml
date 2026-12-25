@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   # A pull request that changes no dependency skips the audit, so a new advisory
-  # does not fail every open pull request at once. Rust, Go, Java, Python, Ruby,
-  # PHP and C# check advisories in their own workflows.
+  # does not fail every open pull request at once. The other languages check
+  # advisories in their own workflows, when those run, and not daily.
   audit:
     name: Audit ${{ matrix.directory }}
     runs-on: ubuntu-latest
