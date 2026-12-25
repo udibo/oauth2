@@ -57,8 +57,9 @@ jobs:
         run: pnpm audit --audit-level high
 
   # The jobs below repeat the advisory check of each language's own workflow,
-  # which only runs when something there changes. A pull request already gets
-  # that check there, so it runs these only when it changes this workflow.
+  # which only runs when something there changes, and add the lockfiles of the
+  # Rust and Ruby fuzz projects, which nothing else audits. A pull request runs
+  # them only when it changes this workflow.
   changes:
     name: Detect audit workflow changes
     runs-on: ubuntu-latest

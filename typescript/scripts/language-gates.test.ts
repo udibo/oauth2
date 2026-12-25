@@ -23,6 +23,8 @@ interface Job {
   strategy?: { matrix: { directory?: string[] } };
   steps?: {
     id?: string;
+    name?: string;
+    if?: string;
     run?: string;
     uses?: string;
     env?: Record<string, string>;
@@ -206,31 +208,49 @@ describe("dependency audit workflow", () => {
   });
 
   const LANGUAGE_AUDITS = [
-    ["rust", "deny", "cargo deny --locked check"],
-    ["go", "test", "govulncheck@"],
-    ["java", "supply-chain", "osv-scanner-action@"],
-    ["python", "check", "pip-audit"],
-    ["ruby", "test", "bundle-audit check --update"],
-    ["php", "test", "composer audit"],
+    ["rust", "deny", "cargo deny --locked check advisories"],
+    ["go", "test", "go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./..."],
+    ["java", "supply-chain", "Scan the lockfiles for known vulnerabilities"],
+    ["python", "check", "Audit the locked dependencies"],
+    ["ruby", "test", "bundle exec bundle-audit check --update"],
+    ["php", "test", "composer audit --locked"],
     ["csharp", "test", "dotnet restore --locked-mode"],
   ] as const;
 
-  const auditStep = (job: Job | undefined, command: string) =>
-    job?.steps?.find((step) =>
-      `${step.run ?? ""}${step.uses ?? ""}`.includes(command),
+  const stepCalled = (job: Job | undefined, nameOrCommand: string) =>
+    job?.steps?.find(
+      (step) => step.name === nameOrCommand || step.run === nameOrCommand,
     );
 
   it.each(LANGUAGE_AUDITS)(
-    "repeats the %s advisory check, and fails when it does",
-    (language, source, command) => {
-      const daily = jobs[language];
-      expect(
-        auditStep(readWorkflow(`${language}.yml`).jobs[source], command),
-      ).toBeDefined();
-      expect(auditStep(daily, command)).toBeDefined();
-      for (const part of [daily, ...(daily?.steps ?? [])]) {
+    "runs the %s audit from its own directory, and fails when it does",
+    (language, _source, audit) => {
+      const job = jobs[language];
+      const step = stepCalled(job, audit);
+      expect(step).toBeDefined();
+      expect(step).not.toHaveProperty("if");
+      expect(job?.defaults).toEqual({
+        run: { "working-directory": language },
+      });
+      for (const part of [job, ...(job?.steps ?? [])]) {
         expect(part).not.toHaveProperty("continue-on-error");
       }
+    },
+  );
+
+  it.each([
+    ["java", "supply-chain", "List the lockfiles"],
+    ["java", "supply-chain", "Scan the lockfiles for known vulnerabilities"],
+    ["python", "check", "Audit the locked dependencies"],
+  ])(
+    "runs the same %s step as the language's %s job: %s",
+    (language, source, name) => {
+      const own = stepCalled(
+        readWorkflow(`${language}.yml`).jobs[source],
+        name,
+      );
+      expect(own).toBeDefined();
+      expect(stepCalled(jobs[language], name)).toEqual(own);
     },
   );
 
@@ -239,26 +259,39 @@ describe("dependency audit workflow", () => {
       (job?.steps ?? []).flatMap((step) => [
         ...(step.uses ? [step.uses] : []),
         ...(step.run?.match(/govulncheck@\S+/) ?? []),
-        ...(["tool", "tools", "version"] as const).flatMap((key) =>
-          step.with?.[key] === undefined ? [] : [`${step.with[key]}`],
+        ...["tool", "tools", "version", "global-json-file"].flatMap((key) =>
+          step.with?.[key] === undefined ? [] : [`${key} ${step.with[key]}`],
         ),
       ]);
     for (const [language, source] of LANGUAGE_AUDITS) {
       const own = pins(readWorkflow(`${language}.yml`).jobs[source]);
-      const daily = pins(jobs[language]);
-      expect(daily.length, language).toBeGreaterThan(1);
-      expect(own, language).toEqual(expect.arrayContaining(daily));
+      expect(own, language).toEqual(
+        expect.arrayContaining(pins(jobs[language])),
+      );
+    }
+    for (const [language, tool] of [
+      ["rust", "tool cargo-deny@"],
+      ["python", "version "],
+      ["php", "tools composer:"],
+      ["csharp", "global-json-file "],
+    ] as const) {
+      expect(
+        pins(jobs[language]).filter((pin) => pin.startsWith(tool)),
+        language,
+      ).toHaveLength(1);
     }
   });
 
   it("audits the lockfiles of the Rust and Ruby fuzz projects", () => {
     expect(
-      auditStep(
+      stepCalled(
         jobs.rust,
         "cargo deny --manifest-path fuzz/Cargo.toml --config deny.toml check advisories",
-      ),
-    ).toBeDefined();
-    expect(auditStep(jobs.ruby, "bundle-audit check fuzz")).toBeDefined();
+      )?.if,
+    ).toBe("always()");
+    expect(
+      stepCalled(jobs.ruby, "bundle exec bundle-audit check fuzz")?.if,
+    ).toBe("always()");
   });
 
   it("audits every language daily, and on a pull request only when it changes this workflow", () => {
