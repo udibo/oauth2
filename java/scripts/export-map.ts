@@ -730,6 +730,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Pending", issue(744)];
   if (specifier.includes("/testing/contract")) return ["Pending", issue(737)];
   if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
+  if (file === "identity/external/microsoft.ts") return ["Pending", issue(1630)];
   if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
   if (specifier.includes("/identity")) return ["Pending", issue(745)];
   // The browser-side BFF client talks to a BFF from a web page; Java runs the BFF itself.

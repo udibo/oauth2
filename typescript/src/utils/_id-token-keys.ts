@@ -120,7 +120,8 @@ export interface IdTokenKeySetOptions {
 /** Verifies compact ID tokens against one issuer's JWKS. */
 export interface IdTokenKeySet {
   /**
-   * Checks the token's signature and returns its claims and `alg`.
+   * Checks the token's signature and returns its claims, its `alg` and the
+   * published key that verified it.
    *
    * Throws what `fail` builds when the token is malformed, uses an algorithm
    * that is not allowed, names no published key, does not verify, or the
@@ -129,7 +130,11 @@ export interface IdTokenKeySet {
   verify(
     idToken: string,
     options?: { types?: readonly string[] },
-  ): Promise<{ claims: Record<string, unknown>; alg: string }>;
+  ): Promise<{
+    claims: Record<string, unknown>;
+    alg: string;
+    key: Readonly<JsonWebKey>;
+  }>;
 }
 
 /**
@@ -401,7 +406,7 @@ export function idTokenKeySet(options: IdTokenKeySetOptions): IdTokenKeySet {
       }
       for (const jwk of set) {
         if (await verifies(jwk, alg, signingInput, signature)) {
-          return { claims, alg };
+          return { claims, alg, key: jwk };
         }
       }
       throw fail(

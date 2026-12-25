@@ -6,7 +6,9 @@
  */
 
 import type { Clock } from "../../utils/clock.ts";
+import { timingSafeEqualString } from "../../utils/crypto.ts";
 import {
+  accessTokenHash,
   idTokenKeySet,
   type IdTokenKeySet,
   SUPPORTED_ID_TOKEN_ALGORITHMS,
@@ -80,4 +82,31 @@ export function providerKeySet(options: ProviderKeySetOptions): ProviderKeySet {
         cause === undefined ? undefined : { cause },
       ),
   });
+}
+
+/**
+ * Refuses an id_token whose `at_hash`, when present, is not `accessToken`'s
+ * (OpenID Connect Core §3.1.3.8).
+ *
+ * @throws {ExternalAuthError} `provider_error` when they do not match.
+ */
+export async function assertAccessTokenHash(
+  provider: string,
+  claims: Record<string, unknown>,
+  accessToken: unknown,
+): Promise<void> {
+  if (claims.at_hash === undefined) return;
+  if (
+    typeof claims.at_hash === "string" &&
+    typeof accessToken === "string" &&
+    timingSafeEqualString(claims.at_hash, await accessTokenHash(accessToken))
+  ) {
+    return;
+  }
+  throw new ExternalAuthError(
+    provider,
+    "provider_error",
+    `id_token "at_hash" does not match the access token it came with ` +
+      `(OpenID Connect Core §3.1.3.8).`,
+  );
 }

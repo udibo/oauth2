@@ -383,6 +383,7 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Framework-specific adapter", issue(434)];
   if (specifier.includes("/testing/contract")) return ["Pending", issue(423)];
   if (specifier.includes("/identity/passkeys")) return ["Pending", issue(431)];
+  if (file === "identity/external/microsoft.ts") return ["Pending", issue(1630)];
   if (specifier.includes("/identity")) return ["Pending", issue(430)];
   if (specifier.includes("/client")) return ["Pending", issue(424)];
   if (specifier.includes("/server/resource") || /jwks-token-reader|introspection-token-reader|resource-server/.test(file)) return ["Pending", issue(425)];

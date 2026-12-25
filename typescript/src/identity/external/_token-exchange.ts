@@ -1,7 +1,8 @@
 /**
  * The `authorization_code` token exchange the plain-OAuth2 connectors post
  * through — {@link githubProvider}, {@link oauth2Provider} (and its
- * {@link discordProvider} preset), and {@link appleProvider}.
+ * {@link discordProvider} preset), {@link appleProvider} and
+ * {@link microsoftProvider}.
  * {@link oidcProvider}, and {@link googleProvider} on top of it, exchange via
  * `DirectClient` instead and do not reach this module. Not part of the public
  * API.

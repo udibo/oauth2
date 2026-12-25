@@ -33,8 +33,7 @@ import {
   readProviderText,
   stripTrailingSlash,
 } from "./_shared.ts";
-import { timingSafeEqualString } from "../../utils/crypto.ts";
-import { accessTokenHash, providerKeySet } from "./_id-token-keys.ts";
+import { assertAccessTokenHash, providerKeySet } from "./_id-token-keys.ts";
 import { ExternalAuthError } from "./errors.ts";
 import type {
   ExternalAuthorizationUrlInput,
@@ -297,24 +296,7 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
       now: clock.now(),
       leewaySeconds,
     });
-    if (
-      claims.at_hash !== undefined &&
-      !(
-        typeof claims.at_hash === "string" &&
-        typeof response.access_token === "string" &&
-        timingSafeEqualString(
-          claims.at_hash,
-          await accessTokenHash(response.access_token),
-        )
-      )
-    ) {
-      throw new ExternalAuthError(
-        id,
-        "provider_error",
-        `id_token "at_hash" does not match the access token it came with ` +
-          `(OpenID Connect Core §3.1.3.8).`,
-      );
-    }
+    await assertAccessTokenHash(id, claims, response.access_token);
     return claims;
   }
 

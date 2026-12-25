@@ -1,6 +1,6 @@
 # TypeScript to Python export map
 
-This inventory covers 847 public TypeScript exports, grouped by import path: 727 available in Python, 17 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
+This inventory covers 849 public TypeScript exports, grouped by import path: 727 available in Python, 17 not ported with a reason, 103 browser-only, and the rest planned in the issue named. Python names are fully qualified; `from udibo import oauth2` is the usual import.
 
 Regenerate from the repository with `node python/scripts/export-map.ts`. CI checks this file against the published TypeScript entrypoints, and `tests/test_exports.py` imports every Python name an Available row gives.
 
@@ -499,6 +499,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `OAuth2TokenResult` | `udibo.oauth2.identity.external.OAuth2TokenResult` | Available |
 | `discordProvider` | `udibo.oauth2.identity.external.discord_provider` | Available |
 | `DiscordProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.discord_provider` | Available |
+| `microsoftProvider` | Planned | [#1630](https://github.com/udibo/oauth2/issues/1630) |
+| `MicrosoftProviderOptions` | Planned | [#1630](https://github.com/udibo/oauth2/issues/1630) |
 | `appleProvider` | `udibo.oauth2.identity.external.apple_provider` | Available |
 | `AppleProviderOptions` | keyword arguments of `udibo.oauth2.identity.external.apple_provider` | Available |
 | `APPLE_AUDIENCE` | `udibo.oauth2.identity.external.APPLE_AUDIENCE` | Available |
