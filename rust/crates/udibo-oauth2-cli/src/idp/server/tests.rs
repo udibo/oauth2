@@ -53,10 +53,6 @@ impl Ran {
     }
 }
 
-async fn provider_with(config: DevIdpConfig) -> Arc<Provider> {
-    provider(config).await
-}
-
 async fn provider(config: DevIdpConfig) -> Arc<Provider> {
     let listening = start(StartOptions {
         config: DevIdpConfig { port: 0, ..config },
@@ -264,33 +260,24 @@ async fn refuses_a_host_that_is_not_this_server_while_bound_to_loopback() {
 
 #[tokio::test]
 async fn answers_the_configured_issuer_host() {
-    let mut config = default_config();
-    config.issuer = Some("http://idp.test:9000".to_owned());
-    let provider = provider(config).await;
-    for host in ["idp.test:9000"] {
-        let ran = send(
-            &provider,
-            get("/jwks")
-                .header("host", host)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(ran.status, StatusCode::OK, "{host}");
-    }
-    let mut config = default_config();
-    config.issuer = Some("https://idp.test".to_owned());
-    let provider = provider_with(config).await;
-    for host in ["idp.test", "idp.test:443"] {
-        let ran = send(
-            &provider,
-            get("/jwks")
-                .header("host", host)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(ran.status, StatusCode::OK, "{host}");
+    for (issuer, hosts) in [
+        ("http://idp.test:9000", &["idp.test:9000"][..]),
+        ("https://idp.test", &["idp.test", "idp.test:443"]),
+    ] {
+        let mut config = default_config();
+        config.issuer = Some(issuer.to_owned());
+        let provider = provider(config).await;
+        for host in hosts {
+            let ran = send(
+                &provider,
+                get("/jwks")
+                    .header("host", *host)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+            assert_eq!(ran.status, StatusCode::OK, "{host}");
+        }
     }
 }
 
@@ -854,18 +841,15 @@ async fn issues_a_password_grant_refresh_token_only_with_the_refresh_grant() {
     }
 }
 
-fn post_form(path: &str, body: &str) -> http::Request<Body> {
-    form(path, None, body)
-}
-
 #[tokio::test]
 async fn refuses_a_sign_in_post_without_a_form_token_the_server_issued() {
     let provider = provider(default_config()).await;
     for token in ["", "&form_token=forged"] {
         let ran = send(
             &provider,
-            post_form(
+            form(
                 "/login",
+                None,
                 &format!("return_to=%2F&as=alice%40example.com{token}"),
             ),
         )
@@ -884,11 +868,11 @@ async fn accepts_a_sign_in_form_token_once() {
         login_token(&provider).await
     );
     assert_eq!(
-        send(&provider, post_form("/login", &body)).await.status,
+        send(&provider, form("/login", None, &body)).await.status,
         StatusCode::SEE_OTHER
     );
     assert_eq!(
-        send(&provider, post_form("/login", &body)).await.status,
+        send(&provider, form("/login", None, &body)).await.status,
         StatusCode::FORBIDDEN
     );
 }
@@ -930,8 +914,9 @@ async fn turns_one_click_sign_in_off_when_bound_beyond_loopback() {
     assert!(!page.body.contains(r#"name="as""#));
     let ran = send(
         &provider,
-        post_form(
+        form(
             "/login",
+            None,
             &format!(
                 "return_to=%2F&as=alice%40example.com&form_token={}",
                 form_token_of(&page.body)
@@ -1128,7 +1113,7 @@ async fn shows_the_sign_in_page_for_a_signed_out_post_to_authorize() {
     let provider = provider(default_config()).await;
     let authorize = fresh_authorize("dev-public-client");
     let query = authorize.split_once('?').unwrap().1.to_owned();
-    let ran = send(&provider, post_form("/authorize", &query)).await;
+    let ran = send(&provider, form("/authorize", None, &query)).await;
     assert_eq!(ran.status, StatusCode::OK, "{}", ran.body);
     assert!(ran.body.contains(r#"id="sign-in-form""#));
 }
@@ -1229,7 +1214,6 @@ fn two_clients() -> DevIdpConfig {
         "clients": [
             { "id": "app-a", "secret": "a-secret", "redirectUris": ["http://localhost:3001/a"], "grants": ["authorization_code"] },
             { "id": "app-b", "secret": "b-secret", "redirectUris": ["http://localhost:3002/b"], "grants": ["authorization_code"] },
-            { "id": "app-c", "secret": "c-secret", "redirectUris": ["http://localhost:3002/b"], "grants": ["authorization_code"] },
         ],
     }))
     .unwrap()
@@ -1307,9 +1291,8 @@ async fn follows_the_client_an_id_token_hint_names_at_logout() {
 
 #[tokio::test]
 async fn refuses_to_redirect_when_the_id_token_hint_is_not_this_providers() {
+    let foreign = id_token_for(&provider(two_clients()).await, "app-a").await;
     let provider = provider(two_clients()).await;
-    let other = provider_with(two_clients()).await;
-    let foreign = id_token_for(&other, "app-a").await;
     let mut forged = id_token_for(&provider, "app-a").await;
     forged.push('A');
     let a = "http://localhost:3001/a";
@@ -1370,8 +1353,9 @@ async fn refuses_a_consent_post_without_a_session_cookie() {
     let provider = provider(config).await;
     let ran = send(
         &provider,
-        post_form(
+        form(
             "/consent",
+            None,
             "return_to=%2Fauthorize%3Fclient_id%3Ddev-client&decision=approve&form_token=",
         ),
     )

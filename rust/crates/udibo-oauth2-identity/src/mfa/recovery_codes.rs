@@ -1,7 +1,6 @@
 //! MFA recovery codes: single-use fallbacks for a lost authenticator, stored
 //! only as hashes.
 
-use std::fmt;
 use std::num::NonZeroUsize;
 
 use udibo_oauth2::crypto::{constant_time_eq, fill_random, sha256_hash};
@@ -41,22 +40,13 @@ pub fn hash_recovery_code(code: &str) -> String {
 
 /// Fresh recovery codes and their hashes, index for index. `Debug` redacts
 /// the codes.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct GeneratedRecoveryCodes {
     /// The codes to show the user once, as `XXXXXXXX-XXXXXXXX`.
     pub codes: Vec<SecretString>,
     /// What to store.
     pub hashes: Vec<String>,
-}
-
-impl fmt::Debug for GeneratedRecoveryCodes {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("GeneratedRecoveryCodes")
-            .field("codes", &self.codes)
-            .field("hashes", &self.hashes)
-            .finish()
-    }
 }
 
 /// Generates `count` recovery codes from a 32-character alphabet without

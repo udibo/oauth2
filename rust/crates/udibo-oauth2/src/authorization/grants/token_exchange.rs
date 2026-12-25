@@ -144,9 +144,6 @@ pub struct TokenExchangeEvent<T: OAuth2Types> {
 
 /// Told once for every exchange, issued or refused, after the outcome is
 /// known. An error it returns is logged and never changes the outcome.
-///
-/// A failing hook is logged and changes nothing: the revocation it reports
-/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnTokenExchange<T: OAuth2Types>: Send + Sync {
     /// Records the exchange.

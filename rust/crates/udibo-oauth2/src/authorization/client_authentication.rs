@@ -2,8 +2,6 @@
 //! its grants, so every endpoint answers an unauthenticated or wrongly
 //! authenticated request the same way (RFC 6749 section 2.3).
 
-use std::borrow::Cow;
-
 use http::header::AUTHORIZATION;
 use http::{HeaderMap, HeaderName};
 
@@ -245,13 +243,13 @@ pub async fn authenticate_client_credentials<T: OAuth2Types>(
     {
         return Err(invalid_client("client authentication failed"));
     }
-    let secret: Option<Cow<'_, str>> = credentials
+    let secret = credentials
         .client_secret
         .as_ref()
-        .map(|secret| Cow::Borrowed(secret.expose_secret()));
+        .map(|secret| secret.expose_secret());
     let client = fixed_answer(
         client_service
-            .get_authenticated(&credentials.client_id, secret.as_deref())
+            .get_authenticated(&credentials.client_id, secret)
             .await,
     )?
     .flatten()

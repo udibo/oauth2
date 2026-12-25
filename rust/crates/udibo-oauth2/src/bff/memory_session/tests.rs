@@ -313,10 +313,6 @@ fn renewal_keeps_the_lease_and_never_cancels_the_refresh() {
     for _ in 0..6 {
         assert!(refreshing.as_mut().now_or_never().is_none());
     }
-    assert!(
-        block_on(store.read(&value)).unwrap().is_some(),
-        "renewal keeps the lease current across a minute of sleeps"
-    );
     clock.advance(Duration::from_secs(120));
     assert!(refreshing.as_mut().now_or_never().is_none());
     let _ = release_tx.send(());

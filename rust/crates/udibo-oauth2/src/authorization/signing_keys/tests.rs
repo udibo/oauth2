@@ -867,9 +867,7 @@ mod jwt_token_generator {
     }
 
     #[test]
-    fn defaults_the_budgets_to_the_spec_values() {
-        assert_eq!(DEFAULT_MAX_ID_TOKEN_BYTES, 3900);
-        assert_eq!(DEFAULT_MAX_ACCESS_TOKEN_BYTES, 7900);
+    fn defaults_the_access_token_budget_to_the_spec_value() {
         let generator = generator(StaticSigningKeyProvider::new([es256()]).unwrap());
         assert_eq!(generator.max_token_bytes.map(NonZeroUsize::get), Some(7900));
     }

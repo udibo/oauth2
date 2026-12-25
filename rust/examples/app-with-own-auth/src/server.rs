@@ -661,8 +661,8 @@ type Handle = Arc<
         + Sync,
 >;
 
-/// An [`HttpClient`] that answers the token, revocation and introspection
-/// endpoints by calling the authorization server in-process, so the BFF's
+/// An [`HttpClient`] that answers the token and revocation endpoints
+/// by calling the authorization server in-process, so the BFF's
 /// code exchanges and refreshes open no socket.
 pub struct LocalHttpClient {
     handlers: Vec<(String, Handle)>,

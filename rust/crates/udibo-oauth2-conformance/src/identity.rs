@@ -5,31 +5,6 @@
 //! The adapter only renames and serialises: every op calls the public export
 //! `conformance/identity-ops.yaml` names, with no defaults, retries or error
 //! conversion beyond answering a non-identity error as `unexpected`.
-//!
-//! Exports each op calls: `IdentityUserStore::get_credential`,
-//! `IdentityService::sign_up`, `IdentityService::sign_in`,
-//! `IdentityService::reset_sign_in_throttle`,
-//! `DefaultAccountLockout::reserve_attempt`,
-//! `DefaultAccountLockout::release_attempt`, `DefaultAccountLockout::reset`,
-//! `DefaultAccountLockout::status`, `MemoryLockoutStore::increment`,
-//! `MemoryLockoutStore::get`, `MemoryLockoutStore::len`,
-//! `DefaultRateLimiter::check`, `DefaultRateLimiter::reset`,
-//! `MemoryRateLimitStore::increment`, `MemoryRateLimitStore::len`,
-//! `MemoryMfaStore::set_pending_totp`, `MemoryMfaStore::activate_totp`,
-//! `MfaService::start_enrollment`, `MfaService::confirm_enrollment`,
-//! `MfaService::verify`, `MfaService::regenerate_recovery_codes`,
-//! `MfaService::disable`, `MfaService::enrollment_status`,
-//! `IdentityService::request_password_reset`,
-//! `IdentityService::reset_password`,
-//! `IdentityService::request_email_verification`,
-//! `IdentityService::verify_email`,
-//! `IdentityService::request_account_unlock`,
-//! `IdentityService::unlock_account`,
-//! `IdentityService::request_sign_in_link`,
-//! `IdentityService::consume_sign_in_link`,
-//! `IdentityService::request_sign_in_code`,
-//! `IdentityService::verify_sign_in_code`, and the `external` and
-//! `passkeys` ops' exports listed in those modules.
 
 mod external;
 mod passkeys;
@@ -1739,10 +1714,6 @@ struct UserArg {
     user: String,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NoArgs {}
-
 fn wire<T: serde::Serialize>(value: &T) -> Value {
     serde_json::to_value(value).unwrap_or(Value::Null)
 }
@@ -1821,7 +1792,6 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
             #[serde(deny_unknown_fields)]
             struct A {
                 login: String,
-                #[serde(default)]
                 email: String,
                 password: String,
             }
@@ -1904,10 +1874,7 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
                 state.locks.increment(&a.user, at(a.at_ms)).await?,
             ))
         }
-        "lockout_store.size" => {
-            let _: NoArgs = args(raw)?;
-            Ok(json!({ "size": state.locks.len() }))
-        }
+        "lockout_store.size" => Ok(json!({ "size": state.locks.len() })),
         "rate.check" => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]
@@ -1948,10 +1915,7 @@ async fn run_op(state: &State, op: &str, raw: Value) -> Result<Value, OpError> {
                 .await?;
             Ok(json!({ "count": hit.count, "reset_at_ms": epoch_ms(hit.reset_at) }))
         }
-        "rate_store.size" => {
-            let _: NoArgs = args(raw)?;
-            Ok(json!({ "size": state.rates.len() }))
-        }
+        "rate_store.size" => Ok(json!({ "size": state.rates.len() })),
         "mfa_store.activate" => {
             #[derive(Deserialize)]
             #[serde(deny_unknown_fields)]

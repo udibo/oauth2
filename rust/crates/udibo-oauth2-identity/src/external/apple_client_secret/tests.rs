@@ -154,26 +154,16 @@ mod generate {
     }
 
     #[test]
-    fn names_an_empty_team_id_in_a_configuration_error() {
-        let pem = p8_pem(&p256(), true);
-        let error =
-            configuration_error(&AppleClientSecretOptions::new("  ", KEY_ID, CLIENT_ID, pem));
-        assert!(error.message().contains("team id"));
-    }
-
-    #[test]
-    fn names_an_empty_key_id_in_a_configuration_error() {
-        let pem = p8_pem(&p256(), true);
-        let error =
-            configuration_error(&AppleClientSecretOptions::new(TEAM_ID, "", CLIENT_ID, pem));
-        assert!(error.message().contains("key id"));
-    }
-
-    #[test]
-    fn names_an_empty_services_id_in_a_configuration_error() {
-        let pem = p8_pem(&p256(), true);
-        let error = configuration_error(&AppleClientSecretOptions::new(TEAM_ID, KEY_ID, "", pem));
-        assert!(error.message().contains("Services ID"));
+    fn names_an_empty_identifier_in_a_configuration_error() {
+        for (team, key, client, named) in [
+            ("  ", KEY_ID, CLIENT_ID, "team id"),
+            (TEAM_ID, "", CLIENT_ID, "key id"),
+            (TEAM_ID, KEY_ID, "", "Services ID"),
+        ] {
+            let pem = p8_pem(&p256(), true);
+            let error = configuration_error(&AppleClientSecretOptions::new(team, key, client, pem));
+            assert!(error.message().contains(named));
+        }
     }
 
     #[test]

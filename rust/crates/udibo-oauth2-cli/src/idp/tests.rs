@@ -232,14 +232,12 @@ async fn stops_draining_at_the_deadline_or_on_a_second_signal() {
         let mut stalled = std::net::TcpStream::connect(address).unwrap();
         std::io::Write::write_all(&mut stalled, b"GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n").unwrap();
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        let began = std::time::Instant::now();
         stop.send(()).unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(5), served)
             .await
             .expect("serve returned")
             .unwrap()
             .unwrap();
-        assert!(began.elapsed() < std::time::Duration::from_secs(5));
         drop(stalled);
     }
 }

@@ -150,20 +150,6 @@ impl SignatureAlgorithm {
         }
     }
 
-    /// Whether the provider can only verify this algorithm, never sign with it.
-    pub(crate) fn verify_only(self) -> bool {
-        matches!(
-            self,
-            Self::Es384
-                | Self::Es512
-                | Self::Rs384
-                | Self::Rs512
-                | Self::Ps256
-                | Self::Ps384
-                | Self::Ps512
-        )
-    }
-
     /// The JWK `kty` keys for this algorithm carry.
     pub(crate) fn key_type(self) -> &'static str {
         match self {

@@ -4,6 +4,7 @@ use async_trait::async_trait;
 
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock};
+use crate::crypto::random_uuid;
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::AuthorizationCode;
 use crate::scope::Scope;
@@ -81,5 +82,3 @@ pub trait AuthorizationCodeService<T: OAuth2Types>: Send + Sync {
     /// `DELETE ... WHERE code = $1` whose affected-row count is the answer.
     async fn revoke(&self, code: &str) -> Result<bool, ServiceError>;
 }
-
-pub(crate) use crate::crypto::random_uuid;

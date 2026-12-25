@@ -6,8 +6,8 @@ use super::OAuth2Error;
 
 type BoxedError = Box<dyn StdError + Send + Sync + 'static>;
 
-/// The error code the application writes returns: a store, and in time every
-/// hook and policy in [`services`](crate::services). It holds whatever the
+/// The error code the application writes returns: every store, hook and
+/// policy in [`services`](crate::services). It holds whatever the
 /// database or service gave it, or an [`OAuth2Error`] the code chose to answer
 /// with.
 ///

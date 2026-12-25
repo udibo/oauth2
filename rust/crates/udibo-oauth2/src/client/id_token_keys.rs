@@ -33,7 +33,6 @@ pub const MAX_JWKS_KEYS: usize = 128;
 /// The deadline on a JWKS request.
 pub const JWKS_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The smallest RSA modulus, in bits, a published key may have.
 pub(crate) const ID_TOKEN_TYPES: &[&str] = &["JWT", "application/jwt"];
 
 const MIN_RSA_BITS: usize = 2048;

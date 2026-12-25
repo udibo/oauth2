@@ -883,12 +883,6 @@ enum Outcome {
     Refused,
 }
 
-enum LegacyCheck {
-    Verified,
-    Rejected,
-    NotChecked,
-}
-
 enum Consumed<R> {
     Success(ResolvedToken),
     Expired,
@@ -2161,21 +2155,17 @@ impl<S: IdentityUserStore> IdentityService<S> {
             return Ok(Outcome::WrongPassword);
         };
         let verifier = find_legacy_verifier(&self.legacy_verifiers, &legacy_hash);
-        let check = match verifier {
-            Some(verifier) => match verifier.verify(password, &legacy_hash).await {
-                Ok(true) => LegacyCheck::Verified,
-                Ok(false) => LegacyCheck::Rejected,
-                Err(_) => LegacyCheck::NotChecked,
-            },
-            None => LegacyCheck::Rejected,
+        let verified = match verifier {
+            Some(verifier) => verifier.verify(password, &legacy_hash).await,
+            None => Ok(false),
         };
-        let verifier = match (verifier, check) {
-            (Some(verifier), LegacyCheck::Verified) => verifier,
-            (_, check) => {
+        let verifier = match (verifier, verified) {
+            (Some(verifier), Ok(true)) => verifier,
+            (_, verified) => {
                 self.equalize_timing(password).await;
-                return Ok(match check {
-                    LegacyCheck::NotChecked => Outcome::NotChecked,
-                    _ => Outcome::WrongPassword,
+                return Ok(match verified {
+                    Err(_) => Outcome::NotChecked,
+                    Ok(_) => Outcome::WrongPassword,
                 });
             }
         };

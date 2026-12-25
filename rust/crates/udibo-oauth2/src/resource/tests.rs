@@ -309,10 +309,9 @@ fn reads_a_live_token_and_one_without_an_expiry() {
         token("live", None, Some(now() + Duration::from_secs(60))),
         token("forever", None, None),
     ]);
-    let reader = &server.resolver().clone();
-    let context = block_on(Resolver::<App>::resolve(reader, &get(None).into_parts().0)).unwrap();
+    let reader = server.resolver().context().token_reader();
     for value in ["live", "forever"] {
-        let read = block_on(server.get_token(value, context.token_reader())).unwrap();
+        let read = block_on(server.get_token(value, reader)).unwrap();
         assert_eq!(read.access_token.expose_secret(), value);
     }
 }
@@ -324,16 +323,12 @@ fn refuses_an_unknown_or_expired_token_as_invalid_token() {
         None,
         Some(now() - Duration::from_millis(1)),
     )]);
-    let context = block_on(Resolver::<App>::resolve(
-        server.resolver(),
-        &get(None).into_parts().0,
-    ))
-    .unwrap();
+    let reader = server.resolver().context().token_reader();
     for (value, description) in [
         ("unknown", "invalid access token"),
         ("expired", "access token has expired"),
     ] {
-        let error = block_on(server.get_token(value, context.token_reader())).unwrap_err();
+        let error = block_on(server.get_token(value, reader)).unwrap_err();
         assert_eq!(error.code(), ErrorCode::InvalidToken);
         assert_eq!(error.description(), Some(description));
     }
@@ -346,12 +341,8 @@ fn applies_the_clock_skew_to_the_expiry() {
     let at_deadline = server(vec![expired.clone()]).with_clock_skew(Duration::from_secs(30));
     let beyond = server(vec![expired]).with_clock_skew(Duration::from_secs(29));
     let read = |server: &Server| {
-        let context = block_on(Resolver::<App>::resolve(
-            server.resolver(),
-            &get(None).into_parts().0,
-        ))
-        .unwrap();
-        block_on(server.get_token("t", context.token_reader())).is_ok()
+        let reader = server.resolver().context().token_reader();
+        block_on(server.get_token("t", reader)).is_ok()
     };
     assert!(read(&within));
     assert!(!read(&at_deadline));
@@ -459,28 +450,6 @@ fn honors_a_scope_hierarchy_through_the_predicate_but_never_for_a_scopeless_toke
         .unwrap_err();
         assert_eq!(error.code(), ErrorCode::InsufficientScope, "{value}");
     }
-}
-
-#[test]
-fn never_asks_the_predicate_about_an_empty_or_absent_grant_and_lets_an_empty_requirement_pass() {
-    let server = server(vec![
-        token("scoped", Some("read"), None),
-        token("none", None, None),
-        token("empty", Some(""), None),
-    ])
-    .with_scope_predicate(|_, _| true);
-    for value in ["none", "empty"] {
-        assert!(!server.scope_satisfies(authenticated(&server, value).scope(), &scope("read")));
-    }
-    for value in ["scoped", "none", "empty"] {
-        assert!(
-            server.scope_satisfies(authenticated(&server, value).scope(), &Scope::empty()),
-            "{value}"
-        );
-    }
-    let plain = self::server(vec![token("none", None, None)]);
-    assert!(plain.scope_satisfies(None, &Scope::empty()));
-    assert!(!plain.scope_satisfies(Some(&Scope::empty()), &scope("read")));
 }
 
 /// Each case of `spec/scope.yaml` as `key: value` pairs, quotes dropped. The

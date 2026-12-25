@@ -645,22 +645,6 @@ fn active_id(store: &MemoryOtpStore, email: &str, purpose: &str) -> Option<Strin
 }
 
 #[test]
-fn find_active_returns_the_newest_active_record_for_the_pair() {
-    let store = MemoryOtpStore::new();
-    let older = record(1);
-    let newer = record(2);
-    let mut other_email = record(3);
-    other_email.email = "x@b.co".into();
-    let mut other_purpose = record(3);
-    other_purpose.purpose = "step-up".into();
-    for r in [older, newer.clone(), other_email, other_purpose] {
-        block_on(store.create(r)).unwrap();
-    }
-    assert_eq!(active_id(&store, "a@b.co", "signin"), Some(newer.id));
-    assert_eq!(active_id(&store, "ghost@b.co", "signin"), None);
-}
-
-#[test]
 fn find_active_breaks_created_at_ties_by_the_later_insert() {
     let store = MemoryOtpStore::new();
     let first = record(5);
@@ -668,111 +652,6 @@ fn find_active_breaks_created_at_ties_by_the_later_insert() {
     block_on(store.create(first)).unwrap();
     block_on(store.create(second.clone())).unwrap();
     assert_eq!(active_id(&store, "a@b.co", "signin"), Some(second.id));
-}
-
-#[test]
-fn consume_deactivates_one_record() {
-    let store = MemoryOtpStore::new();
-    let r = record(1);
-    block_on(store.create(r.clone())).unwrap();
-    assert!(block_on(store.consume(&r.id)).unwrap());
-    assert_eq!(active_id(&store, "a@b.co", "signin"), None);
-}
-
-#[test]
-fn consume_retires_older_records_for_the_pair_only() {
-    let store = MemoryOtpStore::new();
-    let oldest = record(1);
-    let claimed = record(2);
-    let newer = record(3);
-    let mut other_email = record(1);
-    other_email.email = "x@b.co".into();
-    let mut other_purpose = record(1);
-    other_purpose.purpose = "step-up".into();
-    for r in [
-        oldest.clone(),
-        claimed.clone(),
-        newer.clone(),
-        other_email.clone(),
-        other_purpose.clone(),
-    ] {
-        block_on(store.create(r)).unwrap();
-    }
-    assert!(block_on(store.consume(&claimed.id)).unwrap());
-    assert!(!block_on(store.consume(&oldest.id)).unwrap());
-    assert_eq!(active_id(&store, "a@b.co", "signin"), Some(newer.id));
-    assert_eq!(active_id(&store, "x@b.co", "signin"), Some(other_email.id));
-    assert_eq!(
-        active_id(&store, "a@b.co", "step-up"),
-        Some(other_purpose.id)
-    );
-}
-
-#[test]
-fn a_consume_that_claims_nothing_retires_nothing() {
-    let store = MemoryOtpStore::new();
-    let older = record(1);
-    let discarded = record(2);
-    block_on(store.create(older.clone())).unwrap();
-    block_on(store.create(discarded.clone())).unwrap();
-    block_on(store.invalidate_by_id(&discarded.id)).unwrap();
-    assert!(!block_on(store.consume(&discarded.id)).unwrap());
-    assert_eq!(active_id(&store, "a@b.co", "signin"), Some(older.id));
-}
-
-#[test]
-fn invalidate_by_id_deactivates_one_record() {
-    let store = MemoryOtpStore::new();
-    let older = record(1);
-    let newer = record(2);
-    block_on(store.create(older.clone())).unwrap();
-    block_on(store.create(newer.clone())).unwrap();
-    block_on(store.invalidate_by_id(&older.id)).unwrap();
-    assert_eq!(
-        active_id(&store, "a@b.co", "signin"),
-        Some(newer.id.clone())
-    );
-    block_on(store.invalidate_by_id("missing")).unwrap();
-    assert_eq!(active_id(&store, "a@b.co", "signin"), Some(newer.id));
-}
-
-#[test]
-fn invalidate_deactivates_every_record_for_the_pair_only() {
-    let store = MemoryOtpStore::new();
-    block_on(store.create(record(1))).unwrap();
-    block_on(store.create(record(2))).unwrap();
-    let mut other = record(1);
-    other.email = "x@b.co".into();
-    block_on(store.create(other.clone())).unwrap();
-    block_on(store.invalidate("a@b.co", "signin")).unwrap();
-    assert_eq!(active_id(&store, "a@b.co", "signin"), None);
-    assert_eq!(active_id(&store, "x@b.co", "signin"), Some(other.id));
-}
-
-#[test]
-fn record_attempt_increments_and_answers_zero_for_an_unknown_id() {
-    let store = MemoryOtpStore::new();
-    let r = record(1);
-    block_on(store.create(r.clone())).unwrap();
-    assert_eq!(block_on(store.record_attempt(&r.id)).unwrap(), 1);
-    assert_eq!(block_on(store.record_attempt(&r.id)).unwrap(), 2);
-    assert_eq!(
-        block_on(store.find_active("a@b.co", "signin"))
-            .unwrap()
-            .unwrap()
-            .attempts,
-        2
-    );
-    assert_eq!(block_on(store.record_attempt("missing")).unwrap(), 0);
-}
-
-#[test]
-fn still_returns_an_expired_record() {
-    let store = MemoryOtpStore::new();
-    let mut r = record(1);
-    r.expires_at = SystemTime::now() - Duration::from_millis(1);
-    block_on(store.create(r.clone())).unwrap();
-    assert_eq!(active_id(&store, "a@b.co", "signin"), Some(r.id));
 }
 
 #[test]

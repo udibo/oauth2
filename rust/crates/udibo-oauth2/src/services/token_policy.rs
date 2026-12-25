@@ -4,9 +4,9 @@ use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 
-use super::authorization_code::random_uuid;
 use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock};
+use crate::crypto::random_uuid;
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{ActorClaim, AuthenticationContext, GrantType, TokenConfirmation};
 use crate::scope::Scope;

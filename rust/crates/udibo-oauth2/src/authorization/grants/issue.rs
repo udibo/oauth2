@@ -3,10 +3,10 @@ use std::time::SystemTime;
 use super::grant::{IssuedToken, TokenBinding};
 use crate::OAuth2Types;
 use crate::clock::Clock;
+use crate::crypto::random_uuid;
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{AuthenticationContext, RefreshToken, Token};
 use crate::scope::Scope;
-use crate::services::random_uuid;
 use crate::services::{
     AccessTokenExtensions, AccessTokenRequest, CodeExchange, RefreshTokenRequest, ScopeDecision,
     TokenGenerator, TokenPolicy, TokenStore,

@@ -44,13 +44,13 @@ use crate::OAuth2Types;
 use crate::clock::{Clock, SystemClock, epoch_seconds, is_jwt_expired};
 use crate::crypto::{
     Active, Jwk, Provider, SignatureAlgorithm, base64url_decode, base64url_decode_canonical,
-    base64url_encode, jwk_thumbprint, random_token,
+    base64url_encode, jwk_thumbprint, random_token, random_uuid,
 };
 use crate::error::{ErrorCode, OAuth2Error, ServiceError};
 use crate::models::{AccessTokenFormat, AuthenticationContext, Client, SigningAlgorithm, User};
 use crate::scope::Scope;
 use crate::secret::SecretString;
-use crate::services::{AccessTokenRequest, RefreshTokenRequest, TokenGenerator, random_uuid};
+use crate::services::{AccessTokenRequest, RefreshTokenRequest, TokenGenerator};
 
 /// The default largest ID token, in bytes, the authorization server issues.
 /// A browser only guarantees 4,096 bytes per cookie, name and attributes

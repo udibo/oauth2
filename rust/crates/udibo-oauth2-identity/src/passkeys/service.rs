@@ -1129,8 +1129,6 @@ fn descriptor(passkey: &Passkey) -> PublicKeyCredentialDescriptor {
     }
 }
 
-/// Trimmed, cut at 64 Unicode scalar values without splitting one, and
-/// `Passkey` when empty.
 fn is_serialised_origin(origin: &str) -> bool {
     url::Url::parse(origin).is_ok_and(|url| {
         matches!(url.scheme(), "http" | "https") && url.origin().ascii_serialization() == origin

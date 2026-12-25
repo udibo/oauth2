@@ -46,11 +46,6 @@ fn is_false_for_a_literal_redirect_uri() {
 }
 
 #[test]
-fn accepts_a_wildcard_on_the_leftmost_label_of_an_owned_subdomain() {
-    assert_eq!(check(PATTERN), None);
-}
-
-#[test]
 fn accepts_a_bare_wildcard_label() {
     assert_eq!(check("https://*.preview.example.com/cb"), None);
 }
@@ -121,6 +116,10 @@ fn refuses_a_wildcard_whose_parent_domain_is_a_public_suffix() {
         "https://*.eu-west-1.elasticbeanstalk.com/cb",
         "https://*.blogspot.com/cb",
         "https://*.github.io/cb",
+        "https://*.user.srcf.net/cb",
+        "https://*.abiko.chiba.jp/cb",
+        "https://*.centralus.azurestaticapps.net/cb",
+        "https://*.cdn.cloudflare.net/cb",
     ] {
         assert_eq!(rule(pattern), Some(Rule::ParentDomain), "{pattern}");
     }
@@ -132,18 +131,6 @@ fn refuses_a_parent_domain_whose_own_children_are_public_suffixes() {
         "https://*.r.appspot.com/cb",
         "https://*.compute.amazonaws.com/cb",
         "https://*.compute-1.amazonaws.com/cb",
-    ] {
-        assert_eq!(rule(pattern), Some(Rule::ParentDomain), "{pattern}");
-    }
-}
-
-#[test]
-fn refuses_a_public_suffix_the_old_platform_denylist_never_named() {
-    for pattern in [
-        "https://*.user.srcf.net/cb",
-        "https://*.abiko.chiba.jp/cb",
-        "https://*.centralus.azurestaticapps.net/cb",
-        "https://*.cdn.cloudflare.net/cb",
     ] {
         assert_eq!(rule(pattern), Some(Rule::ParentDomain), "{pattern}");
     }

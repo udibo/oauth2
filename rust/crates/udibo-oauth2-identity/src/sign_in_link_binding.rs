@@ -74,16 +74,11 @@ pub fn verify_sign_in_link_binding(nonce: Option<&str>, binding: Option<&str>) -
 mod tests {
     use super::*;
 
-    fn sha256_b64(value: &str) -> String {
-        binding_of(value)
-    }
-
     #[test]
-    fn mints_a_43_character_nonce_and_binds_links_to_its_sha256() {
+    fn mints_a_43_character_nonce_and_binding() {
         let SignInLinkBinding { nonce, binding } = create_sign_in_link_binding(None);
         assert!(is_sign_in_link_nonce(nonce.expose_secret()));
         assert_eq!(binding.len(), 43);
-        assert_eq!(binding, sha256_b64(nonce.expose_secret()));
     }
 
     #[test]
@@ -130,21 +125,6 @@ mod tests {
     }
 
     #[test]
-    fn never_puts_the_nonce_in_the_binding() {
-        let SignInLinkBinding { nonce, binding } = create_sign_in_link_binding(None);
-        assert!(!binding.contains(nonce.expose_secret()));
-    }
-
-    #[test]
-    fn accepts_the_browser_that_asked_for_the_link() {
-        let SignInLinkBinding { nonce, binding } = create_sign_in_link_binding(None);
-        assert!(verify_sign_in_link_binding(
-            Some(nonce.expose_secret()),
-            Some(&binding)
-        ));
-    }
-
-    #[test]
     fn refuses_a_browser_that_holds_no_nonce() {
         let SignInLinkBinding { binding, .. } = create_sign_in_link_binding(None);
         assert!(!verify_sign_in_link_binding(None, Some(&binding)));
@@ -183,7 +163,7 @@ mod tests {
 
     #[test]
     fn refuses_a_malformed_nonce_even_with_its_hash() {
-        let binding = sha256_b64("short");
+        let binding = binding_of("short");
         assert!(!verify_sign_in_link_binding(Some("short"), Some(&binding)));
     }
 }

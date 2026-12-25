@@ -1,7 +1,6 @@
 use std::sync::Mutex;
 
 use futures_executor::block_on;
-use serde_json::Map;
 
 use super::*;
 use crate::external::test_support::{FakeHttp, respond};
@@ -80,9 +79,7 @@ impl ExternalProvider for Recording {
             nonce: input.nonce.map(str::to_owned),
             iss: input.iss.map(str::to_owned),
         });
-        let mut profile = ExternalProfile::new("custom", "custom-1");
-        profile.raw = Map::new();
-        Ok(profile)
+        Ok(ExternalProfile::new("custom", "custom-1"))
     }
 }
 

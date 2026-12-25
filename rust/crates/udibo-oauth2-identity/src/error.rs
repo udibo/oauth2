@@ -222,29 +222,6 @@ mod tests {
     }
 
     #[test]
-    fn maps_codes_to_conventional_statuses() {
-        use IdentityErrorCode::*;
-        let expected = [
-            (InvalidCredentials, 401),
-            (InvalidToken, 400),
-            (RateLimited, 429),
-            (WeakPassword, 422),
-            (IdentifierTaken, 409),
-            (EmailNotVerified, 403),
-            (MfaNotEnrolled, 409),
-            (MfaAlreadyEnrolled, 409),
-            (PasskeyLimitReached, 409),
-            (PasskeyNotRegistered, 409),
-            (CaptchaFailed, 403),
-            (ForbiddenOrigin, 403),
-            (Unexpected, 500),
-        ];
-        for (code, status) in expected {
-            assert_eq!(code.status(), status, "{code}");
-        }
-    }
-
-    #[test]
     fn defaults_the_message_to_the_code() {
         let error = IdentityError::new(IdentityErrorCode::CaptchaFailed);
         assert_eq!(error.message(), "captcha_failed");

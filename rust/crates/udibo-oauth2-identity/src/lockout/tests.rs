@@ -89,27 +89,18 @@ fn locks_after_consecutive_failure_threshold() {
     });
 }
 
-/// Runs `before` ahead of the inner store's `lock` when the lock is for
-/// `failures` attempts, so a test can interleave another caller there.
-struct BeforeLock<H> {
-    inner: Arc<MemoryLockoutStore>,
-    failures: Option<u32>,
-    before: H,
-}
+/// Clears `u1` just before the inner store's `lock`, as a reset landing there
+/// would.
+struct ResetBeforeLock(Arc<MemoryLockoutStore>);
 
 #[async_trait]
-trait Interleave: Send + Sync {
-    async fn run(&self);
-}
-
-#[async_trait]
-impl<H: Interleave> LockoutStore for BeforeLock<H> {
+impl LockoutStore for ResetBeforeLock {
     async fn get(
         &self,
         user_id: &str,
         now: SystemTime,
     ) -> Result<Option<LockoutRecord>, IdentityError> {
-        self.inner.get(user_id, now).await
+        self.0.get(user_id, now).await
     }
 
     async fn increment(
@@ -117,11 +108,11 @@ impl<H: Interleave> LockoutStore for BeforeLock<H> {
         user_id: &str,
         now: SystemTime,
     ) -> Result<LockoutRecord, IdentityError> {
-        self.inner.increment(user_id, now).await
+        self.0.increment(user_id, now).await
     }
 
     async fn set(&self, user_id: &str, record: LockoutRecord) -> Result<(), IdentityError> {
-        self.inner.set(user_id, record).await
+        self.0.set(user_id, record).await
     }
 
     async fn lock(
@@ -131,10 +122,8 @@ impl<H: Interleave> LockoutStore for BeforeLock<H> {
         locked_until: SystemTime,
         now: SystemTime,
     ) -> Result<Option<SystemTime>, IdentityError> {
-        if self.failures.is_none_or(|expected| expected == failures) {
-            self.before.run().await;
-        }
-        self.inner.lock(user_id, failures, locked_until, now).await
+        self.0.clear("u1").await?;
+        self.0.lock(user_id, failures, locked_until, now).await
     }
 
     async fn release(
@@ -143,20 +132,11 @@ impl<H: Interleave> LockoutStore for BeforeLock<H> {
         max_attempts: u32,
         now: SystemTime,
     ) -> Result<(), IdentityError> {
-        self.inner.release(user_id, max_attempts, now).await
+        self.0.release(user_id, max_attempts, now).await
     }
 
     async fn clear(&self, user_id: &str) -> Result<(), IdentityError> {
-        self.inner.clear(user_id).await
-    }
-}
-
-struct Reset(Arc<MemoryLockoutStore>);
-
-#[async_trait]
-impl Interleave for Reset {
-    async fn run(&self) {
-        self.0.clear("u1").await.unwrap();
+        self.0.clear(user_id).await
     }
 }
 
@@ -185,11 +165,7 @@ fn keeps_reported_lock_end_when_later_over_budget_attempt_locks_too() {
 fn reports_no_new_lock_when_reset_lands_before_threshold_lock() {
     block_on(async {
         let harness = Harness::new();
-        let store = Arc::new(BeforeLock {
-            inner: harness.store.clone(),
-            failures: None,
-            before: Reset(harness.store.clone()),
-        });
+        let store = Arc::new(ResetBeforeLock(harness.store.clone()));
         let lockout = harness.lockout_over(store, 3, MINUTE);
         for _ in 0..2 {
             harness.store.increment("u1", at(NOW)).await.unwrap();

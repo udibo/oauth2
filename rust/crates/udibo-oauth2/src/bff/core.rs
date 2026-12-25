@@ -16,14 +16,14 @@ use http::header::{
 use http::request::Parts;
 use http::{Method, StatusCode};
 use indexmap::IndexMap;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use url::Url;
 
 use super::auth_request_store::AuthRequestStorageFactory;
 use super::config::{
     AuthorizeParamProblem, BackchannelLogout, BffCallbackError, BffConfigError, BffCookieOptions,
     BffPaths, CookieMaxAge, CsrfOptions, OnCallbackError, RESERVED_AUTHORIZE_PARAMS, ResolveOrigin,
-    ResolveUser, RotatedCookieGrace, SessionCookieTooLarge, SessionMode, Spawn, same_site_default,
+    ResolveUser, RotatedCookieGrace, SessionCookieTooLarge, SessionMode, Spawn,
 };
 use super::cookies::{
     CookieAttributes, CookieJar, MAX_COOKIE_AGE, SameSite, encode_uri_component,
@@ -385,8 +385,7 @@ impl BffBuilder {
             return Err(BffConfigError::UnverifiedIdTokens);
         }
         let paths = resolve_paths(self.paths, self.backchannel.is_some())?;
-        let mut cookie =
-            CookieAttributes::resolve(&self.cookie.cookie, same_site_default(&self.cookie));
+        let mut cookie = CookieAttributes::resolve(&self.cookie.cookie, SameSite::Lax);
         cookie.http_only = self.cookie.http_only.unwrap_or(true);
         let cookie_name = resolve_cookie_name(
             &self.cookie.cookie,
@@ -890,25 +889,22 @@ impl Bff {
         let parts = parts_of(request);
         let jar = Arc::new(CookieJar::from_headers(&parts.headers));
         let url = request_url(&parts);
-        let failure = match inner.issuer_refusal(&parts, &url).await {
-            Some(refusal) => Some(refusal),
+        let error = match inner.issuer_refusal(&parts, &url).await {
+            Some(refusal) => refusal,
             None => match self.complete_callback(&parts, &jar, &url).await {
                 Ok(target) => return finish(&jar, no_store(redirect_to(&target))),
-                Err(error) => Some(error),
+                Err(error) => error,
             },
         };
-        let response = match failure {
-            None => redirect_to(&inner.default_return_to),
-            Some(error) => match &inner.on_callback_error {
-                Some(hook) => hook.on_callback_error(&parts, error).await,
-                None => json_response(
-                    StatusCode::BAD_REQUEST,
-                    &json!({
-                        "error": error.error,
-                        "error_description": error.error_description,
-                    }),
-                ),
-            },
+        let response = match &inner.on_callback_error {
+            Some(hook) => hook.on_callback_error(&parts, error).await,
+            None => json_response(
+                StatusCode::BAD_REQUEST,
+                &json!({
+                    "error": error.error,
+                    "error_description": error.error_description,
+                }),
+            ),
         };
         finish(&jar, no_store(response))
     }
@@ -2250,9 +2246,7 @@ fn request_url(parts: &Parts) -> Url {
         .or_else(|| parts.uri.authority().map(|authority| authority.as_str()))
         .unwrap_or("localhost");
     let path = parts.uri.path_and_query().map_or("/", |path| path.as_str());
-    Url::parse(&format!("http://{host}{path}"))
-        .or_else(|_| Url::parse("http://localhost/"))
-        .unwrap_or_else(|_| unreachable_url())
+    Url::parse(&format!("http://{host}{path}")).unwrap_or_else(|_| unreachable_url())
 }
 
 #[allow(clippy::unwrap_used, reason = "a literal URL that always parses")]
@@ -2349,11 +2343,6 @@ fn temporarily_unavailable() -> Response {
         .with_status(StatusCode::BAD_GATEWAY)
         .with_expose(true),
     )
-}
-
-#[allow(dead_code, reason = "kept for the session probe body")]
-fn object(map: Map<String, Value>) -> Value {
-    Value::Object(map)
 }
 
 /// The replay key (`logout-token:<jti>`) and expiry (`exp`) of a verified

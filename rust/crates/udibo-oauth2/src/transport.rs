@@ -29,6 +29,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use bytes::Bytes;
 
+#[cfg(feature = "resource")]
 use crate::error::{ErrorCode, OAuth2Error};
 
 #[cfg(feature = "reqwest")]
@@ -142,13 +143,7 @@ impl<C: HttpClient + ?Sized> HttpClient for std::sync::Arc<C> {
 /// a down server is told apart from a refused token; a redirect, any other
 /// status, a refused request, an oversized or non-JSON body is
 /// `server_error`, a misconfiguration.
-#[cfg_attr(
-    not(feature = "resource"),
-    expect(
-        dead_code,
-        reason = "only the token readers send through it until the client port"
-    )
-)]
+#[cfg(feature = "resource")]
 pub(crate) async fn send_for_json(
     client: &(impl HttpClient + ?Sized),
     request: http::Request<Bytes>,
@@ -203,13 +198,7 @@ pub(crate) async fn send_for_json(
     })
 }
 
-#[cfg_attr(
-    not(feature = "resource"),
-    expect(
-        dead_code,
-        reason = "only the token readers send through it until the client port"
-    )
-)]
+#[cfg(feature = "resource")]
 fn too_large(label: &str, limits: HttpLimits) -> OAuth2Error {
     OAuth2Error::new(
         ErrorCode::Server,

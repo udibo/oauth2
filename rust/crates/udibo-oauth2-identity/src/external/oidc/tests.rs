@@ -23,10 +23,6 @@ fn now_seconds() -> u64 {
         .as_secs()
 }
 
-fn signed_id_token(claims: &Value) -> String {
-    sign_test_id_token(claims)
-}
-
 fn discovery(
     sent: &Sent,
     issuer: &str,
@@ -91,7 +87,7 @@ impl TokenStub {
                     "token_type": "Bearer",
                     "access_token": "sso-access-token",
                     "expires_in": 3600,
-                    "id_token": signed_id_token(&payload),
+                    "id_token": sign_test_id_token(&payload),
                 }),
             )
         });
@@ -142,19 +138,6 @@ fn start(provider: OidcProvider) -> Result<String, ExternalAuthError> {
 }
 
 #[test]
-fn rejects_a_non_https_issuer_at_construction() {
-    let error = OidcProvider::new(
-        "http://sso.example",
-        CLIENT_ID,
-        discovery_only(ISSUER),
-        OidcProviderOptions::new(),
-    )
-    .unwrap_err();
-    assert_eq!(error.code(), ExternalAuthErrorCode::Configuration);
-    assert!(error.message().contains("https"));
-}
-
-#[test]
 fn allows_http_only_on_a_loopback_host() {
     for issuer in [
         "http://sso.example",
@@ -169,6 +152,7 @@ fn allows_http_only_on_a_loopback_host() {
             OidcProviderOptions::new(),
         )
         .unwrap_err();
+        assert_eq!(error.code(), ExternalAuthErrorCode::Configuration);
         assert!(
             error.message().contains("must use https"),
             "{issuer}: {}",
@@ -237,18 +221,6 @@ fn rejects_an_issuer_that_is_not_a_url() {
     )
     .unwrap_err();
     assert_eq!(error.code(), ExternalAuthErrorCode::Configuration);
-}
-
-#[test]
-fn constructs_a_public_provider_when_no_client_secret_is_given() {
-    let provider = OidcProvider::new(
-        ISSUER,
-        CLIENT_ID,
-        discovery_only(ISSUER),
-        OidcProviderOptions::new(),
-    )
-    .unwrap();
-    assert_eq!(provider.id(), "oidc");
 }
 
 #[test]
@@ -356,13 +328,9 @@ fn refuses_to_follow_a_discovery_redirect() {
     );
 }
 
-fn counting_discovery(issuer: &'static str) -> Arc<FakeHttp> {
-    discovery_only(issuer)
-}
-
 #[test]
 fn shares_one_discovery_fetch_across_connectors_given_the_same_cache() {
-    let http = counting_discovery("https://real.example");
+    let http = discovery_only("https://real.example");
     let cache: Arc<dyn DiscoveryCache> = Arc::new(MemoryDiscoveryCache::new());
     for _ in 0..2 {
         let provider = OidcProvider::new(
@@ -381,7 +349,7 @@ fn shares_one_discovery_fetch_across_connectors_given_the_same_cache() {
 
 #[test]
 fn re_discovers_per_connector_without_a_shared_cache() {
-    let http = counting_discovery("https://real.example");
+    let http = discovery_only("https://real.example");
     for _ in 0..2 {
         let provider = OidcProvider::new(
             "https://real.example",
@@ -555,7 +523,7 @@ mod google {
                         "token_type": "Bearer",
                         "access_token": "google-access-token",
                         "expires_in": 3600,
-                        "id_token": signed_id_token(&payload),
+                        "id_token": sign_test_id_token(&payload),
                     }),
                 )
             }

@@ -136,9 +136,6 @@ impl Argon2Verifier {
             Some(19) => Version::V0x13,
             Some(_) => return None,
         };
-        if parsed.params.len() != 3 {
-            return None;
-        }
         let memory = decimal(parsed.params.get("m")?)?;
         let iterations = decimal(parsed.params.get("t")?)?;
         let parallelism = decimal(parsed.params.get("p")?)?;

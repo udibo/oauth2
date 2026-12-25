@@ -1737,8 +1737,7 @@ impl DirectClient {
     /// - The error the token endpoint returned.
     /// - `server_error` when the response carries an `id_token` that does
     ///   not pass [`verify_id_token`](Self::verify_id_token) (its `iss` may
-    ///   also be the issuer at the options' origin), or, after a refresh,
-    ///   does not keep the options' ID token's `iss` and `sub`.
+    ///   also be the issuer at the options' origin).
     pub async fn exchange_authorization_code(
         &self,
         code: &str,
@@ -2916,8 +2915,6 @@ fn rounded_seconds_until(now: SystemTime, expires_at: SystemTime) -> i64 {
     i64::try_from(millis.saturating_add(500).div_euclid(1000)).unwrap_or(i64::MAX)
 }
 
-/// The one description every ID token refusal carries; the reason is its
-/// source.
 const LOGOUT_TOKEN_REFUSED: &str =
     "the logout_token did not verify (OpenID Connect Back-Channel Logout 1.0 §2.6)";
 const ID_TOKEN_REFUSED: &str = "the authorization server returned an id_token that did not verify (OpenID Connect Core 1.0 \

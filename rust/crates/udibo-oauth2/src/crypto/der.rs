@@ -43,7 +43,6 @@ pub(crate) fn elements(mut contents: &[u8]) -> Option<Vec<Element<'_>>> {
 pub(crate) const INTEGER: u8 = 0x02;
 pub(crate) const OCTET_STRING: u8 = 0x04;
 pub(crate) const SEQUENCE: u8 = 0x30;
-pub(crate) const CONTEXT_0: u8 = 0x80;
 
 /// The `privateKey` OCTET STRING contents of a PKCS#8 `PrivateKeyInfo`.
 pub(crate) fn pkcs8_private_key(document: &[u8]) -> Option<&[u8]> {

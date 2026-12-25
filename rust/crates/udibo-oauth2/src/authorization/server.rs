@@ -77,9 +77,6 @@ pub struct RotatedOutRevocation<T: OAuth2Types> {
 /// Told each time revocation of a rotated-out refresh token revokes its
 /// family, for audit logs or session cleanup. An error it returns is logged,
 /// never answered.
-///
-/// A failing hook is logged and changes nothing: the revocation it reports
-/// is already committed and the client's answer is the same.
 #[async_trait]
 pub trait OnRotatedOutRevocation<T: OAuth2Types, C>: Send + Sync {
     /// Called after the family was revoked.
@@ -1184,12 +1181,7 @@ where
         }
         response.aud = token.resource.clone().map(Audience::One);
         response.act = token.actor.clone();
-        response.cnf = token
-            .confirmation
-            .as_ref()
-            .map(|confirmation| TokenConfirmation {
-                jkt: confirmation.jkt.clone(),
-            });
+        response.cnf = token.confirmation.clone();
         response.scope = token.scope.as_ref().map(ToString::to_string);
         response.iss = context
             .issuer()

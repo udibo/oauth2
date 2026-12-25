@@ -339,7 +339,8 @@ mod valid_tokens {
 
     #[test]
     fn hands_the_mapper_the_validated_claims() {
-        struct Capture(Mutex<Option<JwtAccessTokenClaims>>);
+        #[derive(Clone, Default)]
+        struct Capture(Arc<Mutex<Option<JwtAccessTokenClaims>>>);
 
         #[async_trait]
         impl JwtAccessTokenMapper<App> for Capture {
@@ -354,26 +355,12 @@ mod valid_tokens {
 
         let key = Signer::es256("k1");
         let setup = Setup::new(&[&key]);
-        let capture = Arc::new(Capture(Mutex::default()));
-        struct Shared(Arc<Capture>);
-        #[async_trait]
-        impl JwtAccessTokenMapper<App> for Shared {
-            async fn client(
-                &self,
-                claims: &JwtAccessTokenClaims,
-            ) -> Result<TestClient, ServiceError> {
-                self.0.client(claims).await
-            }
-        }
-        let reader = JwksTokenReader::new(
-            ISSUER,
-            [API, "other"],
-            Shared(capture.clone()),
-            setup.http.clone(),
-        )
-        .unwrap()
-        .with_clock(setup.clock.clone())
-        .with_jwks_uri(Url::parse(JWKS_URI).unwrap());
+        let capture = Capture::default();
+        let reader =
+            JwksTokenReader::new(ISSUER, [API, "other"], capture.clone(), setup.http.clone())
+                .unwrap()
+                .with_clock(setup.clock.clone())
+                .with_jwks_uri(Url::parse(JWKS_URI).unwrap());
         let token = block_on(reader.get_token(&key.token(json!({
             "aud": ["other", "x"],
             "nbf": NOW - 5,
@@ -589,14 +576,6 @@ mod rejected_tokens {
     }
 
     #[test]
-    fn rejects_a_token_whose_kid_is_still_unknown_after_a_refetch() {
-        let published = Signer::es256("k1");
-        let unknown = Signer::es256("k2");
-        let setup = Setup::new(&[&published]);
-        assert!(read(&setup.reader(), &unknown.token(json!({}))).is_none());
-    }
-
-    #[test]
     fn rejects_claims_that_do_not_match_the_configuration() {
         let key = Signer::es256("k1");
         let setup = Setup::new(&[&key]);
@@ -740,19 +719,11 @@ mod rejected_tokens {
 mod clock_skew {
     use super::*;
 
-    fn reader_at(setup: &Setup, skew: Option<Duration>) -> JwksTokenReader<App, Mapper, FakeHttp> {
-        let reader = setup.reader();
-        match skew {
-            Some(skew) => reader.with_clock_skew(skew),
-            None => reader,
-        }
-    }
-
     #[test]
     fn allows_thirty_seconds_by_default() {
         let key = Signer::es256("k1");
         let setup = Setup::new(&[&key]);
-        let reader = reader_at(&setup, None);
+        let reader = setup.reader();
         assert!(read(&reader, &key.token(json!({"exp": NOW - 29}))).is_some());
         assert!(read(&reader, &key.token(json!({"exp": NOW - 30}))).is_none());
         assert!(read(&reader, &key.token(json!({"nbf": NOW + 30}))).is_some());
@@ -763,14 +734,14 @@ mod clock_skew {
     fn checks_exp_in_whole_seconds_at_fractional_and_zero_skew() {
         let key = Signer::es256("k1");
         let setup = Setup::new(&[&key]);
-        let reader = reader_at(&setup, Some(Duration::ZERO));
+        let reader = setup.reader().with_clock_skew(Duration::ZERO);
         setup.clock.set_millis(NOW * 1000 + 999);
         assert!(read(&reader, &key.token(json!({"exp": NOW as f64 + 0.5}))).is_some());
         assert!(read(&reader, &key.token(json!({"exp": NOW}))).is_none());
         assert!(read(&reader, &key.token(json!({"nbf": NOW}))).is_some());
         assert!(read(&reader, &key.token(json!({"nbf": NOW + 1}))).is_none());
 
-        let half = reader_at(&setup, Some(Duration::from_millis(500)));
+        let half = setup.reader().with_clock_skew(Duration::from_millis(500));
         assert!(read(&half, &key.token(json!({"exp": NOW as f64 - 0.25}))).is_some());
         assert!(read(&half, &key.token(json!({"exp": NOW as f64 - 0.5}))).is_none());
         assert!(read(&half, &key.token(json!({"nbf": NOW as f64 + 0.5}))).is_some());

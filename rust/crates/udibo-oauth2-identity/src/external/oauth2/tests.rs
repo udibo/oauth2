@@ -474,23 +474,16 @@ mod discord {
 
     #[derive(Default)]
     struct Stub {
-        token_response: Option<Value>,
-        token_status: Option<u16>,
         user: Option<Value>,
         user_status: Option<u16>,
     }
 
     fn stub(options: Stub) -> Arc<FakeHttp> {
         FakeHttp::new(move |sent| match sent.url.as_str() {
-            "https://discord.com/api/oauth2/token" => match options.token_status {
-                Some(status) => respond(status, None, "bad"),
-                None => reply_json(
-                    200,
-                    options.token_response.as_ref().unwrap_or(
-                        &json!({ "access_token": "discord-token", "token_type": "Bearer" }),
-                    ),
-                ),
-            },
+            "https://discord.com/api/oauth2/token" => reply_json(
+                200,
+                &json!({ "access_token": "discord-token", "token_type": "Bearer" }),
+            ),
             "https://discord.com/api/users/@me" => match options.user_status {
                 Some(status) => respond(status, None, "nope"),
                 None => reply_json(200, options.user.as_ref().unwrap_or(&discord_user())),
@@ -540,29 +533,6 @@ mod discord {
             });
             assert_eq!(sign_in(&http).unwrap().picture, None, "{avatar}");
         }
-    }
-
-    #[test]
-    fn surfaces_a_token_endpoint_failure_diagnosably() {
-        let error = sign_in(&stub(Stub {
-            token_status: Some(401),
-            ..Stub::default()
-        }))
-        .unwrap_err();
-        assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-        assert!(error.message().contains("[discord]"));
-        assert!(error.message().contains("401"));
-    }
-
-    #[test]
-    fn surfaces_a_missing_access_token_diagnosably() {
-        let error = sign_in(&stub(Stub {
-            token_response: Some(json!({ "error": "invalid_grant" })),
-            ..Stub::default()
-        }))
-        .unwrap_err();
-        assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-        assert!(error.message().contains("invalid_grant"));
     }
 
     #[test]

@@ -102,10 +102,6 @@ pub(crate) fn is_loopback_hostname(hostname: &str) -> bool {
             .is_ok_and(|address| address.octets()[0] == 127)
 }
 
-fn is_wildcard(address: IpAddr) -> bool {
-    address.is_unspecified()
-}
-
 /// A seeded user.
 #[derive(Clone, Debug)]
 pub(crate) struct IdpUser {
@@ -1671,7 +1667,7 @@ pub(crate) async fn start(options: StartOptions) -> Result<Listening, String> {
     };
     let url = format!("http://{host}:{}", address.port());
     let issuer = config.issuer.clone().unwrap_or_else(|| {
-        let host = if is_wildcard(address.ip()) {
+        let host = if address.ip().is_unspecified() {
             "localhost"
         } else {
             &host
@@ -1682,7 +1678,7 @@ pub(crate) async fn start(options: StartOptions) -> Result<Listening, String> {
     let state = build_state(&config, &signing_keys, &issuer)?;
     let provider = Arc::new(Provider {
         quick_sign_in: loopback,
-        served_hosts: (loopback || !is_wildcard(address.ip()))
+        served_hosts: (loopback || !address.ip().is_unspecified())
             .then(|| served_hosts(&issuer, address, &config.hostname, loopback)),
         cors_origins: config::cors_origins_of(&config),
         config,
