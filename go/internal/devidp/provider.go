@@ -130,7 +130,7 @@ func newProvider(ctx context.Context, c config, clock oauth2.Clock, keys *oauth2
 		}
 	}
 	var err error
-	p.directory, err = oauthtest.NewDirectory(ctx, users, clients, identity.PasswordHasher{})
+	p.directory, err = oauthtest.NewDirectory(ctx, users, clients, identity.PasswordHasher{Iterations: 1000})
 	if err != nil {
 		return nil, err
 	}
