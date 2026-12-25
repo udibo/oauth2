@@ -1,11 +1,7 @@
 package com.udibo.oauth2.bff;
 
 import com.udibo.oauth2.http.HttpHeaders;
-import java.io.ByteArrayOutputStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
-import java.nio.charset.CodingErrorAction;
-import java.nio.charset.StandardCharsets;
+import com.udibo.oauth2.internal.UriComponent;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,7 +76,7 @@ public final class CookieJar {
    * percent-encoded as JavaScript's {@code encodeURIComponent} does.
    */
   void set(String name, String value, CookieAttributes attributes, @Nullable Duration maxAge) {
-    StringBuilder cookie = new StringBuilder(name).append('=').append(encodeUriComponent(value));
+    StringBuilder cookie = new StringBuilder(name).append('=').append(UriComponent.encode(value));
     if (maxAge != null) {
       Duration capped = maxAge.compareTo(MAX_COOKIE_AGE) > 0 ? MAX_COOKIE_AGE : maxAge;
       long seconds = Math.max(0, capped.getSeconds()) + (capped.getNano() > 0 ? 1 : 0);
@@ -162,24 +158,6 @@ public final class CookieJar {
         || (c >= ']' && c <= '~');
   }
 
-  static String encodeUriComponent(String value) {
-    StringBuilder out = new StringBuilder(value.length());
-    for (byte b : value.getBytes(StandardCharsets.UTF_8)) {
-      int c = b & 0xff;
-      if ((c >= 'a' && c <= 'z')
-          || (c >= 'A' && c <= 'Z')
-          || (c >= '0' && c <= '9')
-          || "-_.!~*'()".indexOf(c) >= 0) {
-        out.append((char) c);
-      } else {
-        out.append('%')
-            .append(Character.toUpperCase(Character.forDigit(c >> 4, 16)))
-            .append(Character.toUpperCase(Character.forDigit(c & 0xf, 16)));
-      }
-    }
-    return out.toString();
-  }
-
   private static int hex(char c) {
     return Character.digit(c, 16);
   }
@@ -193,7 +171,7 @@ public final class CookieJar {
     if (value.indexOf('%') < 0) {
       return value;
     }
-    String whole = decodeEscapes(value);
+    String whole = ProxyUrl.decode(value);
     if (whole != null) {
       return whole;
     }
@@ -203,7 +181,7 @@ public final class CookieJar {
       int runEnd = escapeRunEnd(value, index);
       if (runEnd > index) {
         String run = value.substring(index, runEnd);
-        String decoded = decodeEscapes(run);
+        String decoded = ProxyUrl.decode(run);
         out.append(decoded == null ? run : decoded);
         index = runEnd;
       } else {
@@ -227,35 +205,5 @@ public final class CookieJar {
       index += 3;
     }
     return index;
-  }
-
-  private static @Nullable String decodeEscapes(String value) {
-    ByteArrayOutputStream bytes = new ByteArrayOutputStream(value.length());
-    int i = 0;
-    while (i < value.length()) {
-      char c = value.charAt(i);
-      if (c == '%') {
-        if (i + 2 >= value.length()
-            || hex(value.charAt(i + 1)) < 0
-            || hex(value.charAt(i + 2)) < 0) {
-          return null;
-        }
-        bytes.write(hex(value.charAt(i + 1)) << 4 | hex(value.charAt(i + 2)));
-        i += 3;
-      } else {
-        bytes.write(c);
-        i++;
-      }
-    }
-    try {
-      return StandardCharsets.UTF_8
-          .newDecoder()
-          .onMalformedInput(CodingErrorAction.REPORT)
-          .onUnmappableCharacter(CodingErrorAction.REPORT)
-          .decode(ByteBuffer.wrap(bytes.toByteArray()))
-          .toString();
-    } catch (CharacterCodingException e) {
-      return null;
-    }
   }
 }

@@ -151,19 +151,12 @@ public final class Pbkdf2Verifier implements LegacyPasswordVerifier {
       return null;
     }
     String name = fields[0].equals("pbkdf2") ? "sha1" : fields[0].substring("pbkdf2-".length());
-    String rounds = fields[1];
-    if (rounds.isEmpty()
-        || rounds.length() > 10
-        || rounds.startsWith("0")
-        || !rounds.chars().allMatch(c -> c >= '0' && c <= '9')) {
-      return null;
-    }
     byte[] salt = passlibBase64(fields[2]);
     byte[] checksum = passlibBase64(fields[3]);
     if (salt == null || checksum == null) {
       return null;
     }
-    return digest(name, Long.parseLong(rounds), salt, checksum);
+    return digest(name, StrictPhc.decimal(fields[1]), salt, checksum);
   }
 
   private static byte @Nullable [] passlibBase64(String segment) {

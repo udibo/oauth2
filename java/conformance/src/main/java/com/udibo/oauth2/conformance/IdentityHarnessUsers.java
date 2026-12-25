@@ -7,6 +7,7 @@ import com.udibo.oauth2.identity.IdentityUser;
 import com.udibo.oauth2.identity.IdentityUserStore;
 import com.udibo.oauth2.identity.PasswordCredential;
 import com.udibo.oauth2.identity.ReplaceCredentialBinding;
+import com.udibo.oauth2.testing.contract.IdentityUserStoreFixture.ResetStep;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -47,16 +48,6 @@ final class IdentityHarnessUsers implements IdentityUserStore<IdentityHarnessUse
      * @throws Exception the fault's failure
      */
     boolean hit(String point) throws Exception;
-  }
-
-  /** The step a reset fails at, for the contract's all-or-nothing reset cases. */
-  enum ResetStep {
-    /** Before the credential is written. */
-    CREDENTIAL,
-    /** Before the legacy credential is cleared. */
-    LEGACY,
-    /** Before the sessions are revoked. */
-    SESSIONS
   }
 
   /**

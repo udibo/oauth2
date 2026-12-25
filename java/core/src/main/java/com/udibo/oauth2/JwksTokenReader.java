@@ -140,13 +140,7 @@ public final class JwksTokenReader<C extends Client, U extends User> implements 
     if (Secret.isPlaceholder(accessToken)) {
       return null;
     }
-    Map<String, @Nullable Object> header = header(accessToken);
-    if (header == null) {
-      return null;
-    }
-    String alg = header.get("alg") instanceof String a ? a : "";
-    String kid = header.get("kid") instanceof String k ? k : null;
-    Map<String, @Nullable Object> claims = verify(accessToken, alg, kid);
+    Map<String, @Nullable Object> claims = verifyJwt(accessToken);
     return claims == null ? null : token(accessToken, claims);
   }
 

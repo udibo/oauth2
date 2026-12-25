@@ -37,7 +37,6 @@ public final class PasskeyService {
   /** The default ceremony lifetime. */
   public static final Duration DEFAULT_CHALLENGE_TTL = Duration.ofMinutes(5);
 
-  private static final System.Logger LOG = System.getLogger("com.udibo.oauth2.identity");
   private static final int MAX_NAME_CODE_POINTS = 64;
   private static final int MAX_CREDENTIAL_ID_CHARS = 1366;
   private static final String DEFAULT_NAME = "Passkey";
@@ -393,7 +392,7 @@ public final class PasskeyService {
       return verifyFailed(PasskeyVerifyFailureReason.REPLAYED, credentialId, passkey.userId());
     }
     if (rateKey != null) {
-      resetThrottle(rateKey);
+      RateLimits.reset(rateLimiter, rateKey, "passkey");
     }
     emit(
         new IdentityEvent.PasskeyVerifySucceeded(
@@ -503,23 +502,6 @@ public final class PasskeyService {
       throws InterruptedException {
     emit(new IdentityEvent.PasskeyVerifyFailed(reason, userId, credentialId));
     return new PasskeyVerification.Failed(reason);
-  }
-
-  private void resetThrottle(String key) throws InterruptedException {
-    RateLimiter limiter = rateLimiter;
-    if (limiter == null) {
-      return;
-    }
-    try {
-      limiter.reset(key);
-    } catch (InterruptedException e) {
-      throw e;
-    } catch (Exception e) {
-      LOG.log(
-          System.Logger.Level.ERROR,
-          "passkey rate-limit reset failed; the window stays filled until it lapses: {0}",
-          e.getClass().getName());
-    }
   }
 
   private void emit(IdentityEvent event) throws InterruptedException {

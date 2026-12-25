@@ -1,5 +1,7 @@
 package com.udibo.oauth2.identity.external;
 
+import com.udibo.oauth2.Pkce;
+import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
@@ -283,12 +285,26 @@ final class ExternalShared {
     return snippet.isEmpty() ? "" : ": " + snippet;
   }
 
+  /** Appends the PKCE challenge and the {@code prompt}, each only when {@code input} has one. */
+  static void addPkceAndPrompt(
+      List<Map.Entry<String, String>> params, ExternalAuthorizationUrlInput input) {
+    Secret verifier = input.codeVerifier();
+    if (verifier != null && !verifier.expose().isEmpty()) {
+      params.add(Map.entry("code_challenge", Pkce.codeChallenge(verifier)));
+      params.add(Map.entry("code_challenge_method", Pkce.S256));
+    }
+    String prompt = input.prompt();
+    if (prompt != null && !prompt.isEmpty()) {
+      params.add(Map.entry("prompt", prompt));
+    }
+  }
+
   /**
    * A failure reading {@code source}, as {@code provider_error}. An interruption is rethrown as it
    * is.
    */
-  static ExternalAuthException readFailed(String provider, String source, Exception error)
-      throws InterruptedException {
+  static ExternalAuthException readFailed(
+      String provider, String source, Exception error, int maxBytes) throws InterruptedException {
     if (error instanceof InterruptedException interrupted) {
       throw interrupted;
     }
@@ -297,7 +313,7 @@ final class ExternalShared {
                 && transport.kind() == HttpTransportException.Kind.RESPONSE_TOO_LARGE
             ? source
                 + " response exceeded "
-                + MAX_PROVIDER_RESPONSE_BYTES
+                + maxBytes
                 + " bytes — refusing to parse a response this large."
             : "could not reach " + source + " (" + describe(error) + "). Try again.";
     return new ExternalAuthException(

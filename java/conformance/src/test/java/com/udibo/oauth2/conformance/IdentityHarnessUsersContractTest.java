@@ -63,7 +63,7 @@ class IdentityHarnessUsersContractTest
 
       @Override
       public void failNextReset(ResetStep step) {
-        store.failNextReset(IdentityHarnessUsers.ResetStep.valueOf(step.name()));
+        store.failNextReset(step);
       }
     };
   }

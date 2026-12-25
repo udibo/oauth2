@@ -7,6 +7,7 @@ import com.udibo.oauth2.CodeExchange;
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.DpopReplayStore;
 import com.udibo.oauth2.ErrorCode;
+import com.udibo.oauth2.Form;
 import com.udibo.oauth2.IdTokenAudiencePolicy;
 import com.udibo.oauth2.InvalidIdTokenException;
 import com.udibo.oauth2.LoginContinuationOptions;
@@ -28,6 +29,7 @@ import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.internal.Base64Url;
 import com.udibo.oauth2.internal.ClientAccess;
 import com.udibo.oauth2.internal.Json;
+import com.udibo.oauth2.internal.UriComponent;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -742,10 +744,7 @@ public final class Bff {
   }
 
   private static BffPaths resolvePaths(BffPaths paths, boolean backchannelMounted) {
-    String basePath = paths.basePath();
-    while (basePath.endsWith("/")) {
-      basePath = basePath.substring(0, basePath.length() - 1);
-    }
+    String basePath = trimSlashes(paths.basePath());
     BffPaths resolved = paths.withBasePath(basePath);
     if (!basePath.isEmpty() && !basePath.startsWith("/")) {
       throw new IllegalArgumentException("BFF path basePath must start with \"/\" (or be \"\")");
@@ -1006,10 +1005,7 @@ public final class Bff {
         throw OAuth2Exception.from(e);
       }
     } else {
-      Map<String, @Nullable Object> body = new LinkedHashMap<>();
-      body.put("error", failure.error());
-      body.put("error_description", failure.errorDescription());
-      response = json(400, body);
+      response = errorJson(400, failure.error(), failure.errorDescription());
     }
     return finish(jar, noStore(response));
   }
@@ -1034,7 +1030,7 @@ public final class Bff {
   private @Nullable BffCallbackError issuerRefusal(
       @Nullable String rawQuery, @Nullable String origin) throws InterruptedException {
     List<String> iss = new ArrayList<>();
-    for (Map.Entry<String, String> pair : ProxyUrl.formParse(rawQuery == null ? "" : rawQuery)) {
+    for (Map.Entry<String, String> pair : Form.parse(rawQuery == null ? "" : rawQuery).pairs()) {
       if (pair.getKey().equals("iss")) {
         iss.add(pair.getValue());
       }
@@ -1365,8 +1361,7 @@ public final class Bff {
     essence = (semicolon < 0 ? essence : essence.substring(0, semicolon)).trim();
     String logoutToken = null;
     if (essence.equalsIgnoreCase("application/x-www-form-urlencoded")) {
-      for (Map.Entry<String, String> pair :
-          ProxyUrl.formParse(new String(request.body(), StandardCharsets.UTF_8))) {
+      for (Map.Entry<String, String> pair : Form.parse(request.body()).pairs()) {
         if (pair.getKey().equals("logout_token")) {
           logoutToken = pair.getValue();
           break;
@@ -1439,10 +1434,7 @@ public final class Bff {
   }
 
   private static HttpResponse badBackchannel(String description) {
-    Map<String, @Nullable Object> body = new LinkedHashMap<>();
-    body.put("error", "invalid_request");
-    body.put("error_description", description);
-    return noStore(json(400, body));
+    return noStore(errorJson(400, "invalid_request", description));
   }
 
   /**
@@ -1999,7 +1991,7 @@ public final class Bff {
   }
 
   private @Nullable SessionCookieTooLargeException sessionCookieTooLarge(String cookieValue) {
-    int size = cookieName.length() + 1 + CookieJar.encodeUriComponent(cookieValue).length();
+    int size = cookieName.length() + 1 + UriComponent.encode(cookieValue).length();
     return size > MAX_SESSION_COOKIE_NAME_VALUE_BYTES
         ? new SessionCookieTooLargeException(size, MAX_SESSION_COOKIE_NAME_VALUE_BYTES)
         : null;
@@ -2222,7 +2214,7 @@ public final class Bff {
 
   private static Map<String, String> firstValues(@Nullable String rawQuery) {
     Map<String, String> values = new LinkedHashMap<>();
-    for (Map.Entry<String, String> pair : ProxyUrl.formParse(rawQuery == null ? "" : rawQuery)) {
+    for (Map.Entry<String, String> pair : Form.parse(rawQuery == null ? "" : rawQuery).pairs()) {
       values.putIfAbsent(pair.getKey(), pair.getValue());
     }
     return values;

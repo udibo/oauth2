@@ -1,8 +1,8 @@
 package com.udibo.oauth2.crypto;
 
+import com.udibo.oauth2.internal.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -132,14 +132,6 @@ public final class Crypto {
    * @return 64 hex characters
    */
   public static String sha256Hex(String value) {
-    return HexFormat.of().formatHex(sha256(value.getBytes(StandardCharsets.UTF_8)));
-  }
-
-  static byte[] sha256(byte[] bytes) {
-    try {
-      return MessageDigest.getInstance("SHA-256").digest(bytes);
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("every Java platform has SHA-256", e);
-    }
+    return HexFormat.of().formatHex(Sha256.digest(value));
   }
 }

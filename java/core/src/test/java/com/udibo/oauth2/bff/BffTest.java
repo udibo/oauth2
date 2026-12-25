@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.DpopKey;
+import com.udibo.oauth2.Form;
 import com.udibo.oauth2.MemoryDpopReplayStore;
 import com.udibo.oauth2.MovingClock;
 import com.udibo.oauth2.OAuth2Exception;
@@ -205,7 +206,7 @@ class BffTest {
 
   private static Map<String, String> query(String url) {
     Map<String, String> values = new LinkedHashMap<>();
-    for (Map.Entry<String, String> pair : ProxyUrl.formParse(URI.create(url).getRawQuery())) {
+    for (Map.Entry<String, String> pair : Form.parse(URI.create(url).getRawQuery()).pairs()) {
       values.putIfAbsent(pair.getKey(), pair.getValue());
     }
     return values;

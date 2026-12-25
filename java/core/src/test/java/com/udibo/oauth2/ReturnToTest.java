@@ -3,6 +3,7 @@ package com.udibo.oauth2;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.udibo.oauth2.internal.UriComponent;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -201,8 +202,7 @@ class ReturnToTest {
 
   @Test
   void encodesLikeEncodeUriComponent() {
-    assertEquals(
-        "%2Fa%20b%3F%C3%A9%3D~!*'()-_.%26%23", ReturnTo.encodeUriComponent("/a b?é=~!*'()-_.&#"));
+    assertEquals("%2Fa%20b%3F%C3%A9%3D~!*'()-_.%26%23", UriComponent.encode("/a b?é=~!*'()-_.&#"));
   }
 
   @Test

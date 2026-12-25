@@ -77,4 +77,23 @@ final class RateLimits {
     }
     return result;
   }
+
+  /** Clears a key's window. A no-op without a limiter; a failure is logged, naming the flow. */
+  static void reset(@Nullable RateLimiter limiter, String key, String label)
+      throws InterruptedException {
+    if (limiter == null) {
+      return;
+    }
+    try {
+      limiter.reset(key);
+    } catch (InterruptedException e) {
+      throw e;
+    } catch (Exception e) {
+      LOG.log(
+          System.Logger.Level.ERROR,
+          "{0} rate-limit reset failed; the window stays filled until it lapses: {1}",
+          label,
+          e.getClass().getName());
+    }
+  }
 }

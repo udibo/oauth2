@@ -481,12 +481,9 @@ final class IdentityHarnessExternal {
       throws Exception {
     ExternalState external = state(st);
     ExternalAuthStart options = ExternalAuthStart.DEFAULTS;
-    if (a.get("scopes") instanceof List<?> scopes) {
-      List<String> names = new ArrayList<>();
-      for (Object scope : scopes) {
-        names.add(String.valueOf(scope));
-      }
-      options = options.withScopes(names);
+    List<String> scopes = strings(a.get("scopes"));
+    if (scopes != null) {
+      options = options.withScopes(scopes);
     }
     if (a.get("prompt") instanceof String prompt) {
       options = options.withPrompt(prompt);

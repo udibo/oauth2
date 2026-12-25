@@ -1,6 +1,7 @@
 package com.udibo.oauth2;
 
 import com.udibo.httperror.HttpException;
+import com.udibo.oauth2.internal.Json;
 import java.io.Serial;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -164,15 +165,13 @@ public class OAuth2Exception extends HttpException {
    * @return the JSON text
    */
   public String toOAuth2Json() {
-    StringBuilder out = new StringBuilder("{\"error\":");
-    quote(out, code.value());
-    out.append(",\"error_description\":");
-    quote(out, detail());
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("error", code.value());
+    body.put("error_description", detail());
     if (uri != null) {
-      out.append(",\"error_uri\":");
-      quote(out, uri);
+      body.put("error_uri", uri);
     }
-    return out.append('}').toString();
+    return Json.write(body);
   }
 
   /**
@@ -182,38 +181,6 @@ public class OAuth2Exception extends HttpException {
    */
   public byte[] toOAuth2JsonBytes() {
     return toOAuth2Json().getBytes(StandardCharsets.UTF_8);
-  }
-
-  private static void quote(StringBuilder out, String value) {
-    out.append('"');
-    for (int i = 0; i < value.length(); i++) {
-      char c = value.charAt(i);
-      switch (c) {
-        case '"' -> out.append("\\\"");
-        case '\\' -> out.append("\\\\");
-        case '\n' -> out.append("\\n");
-        case '\r' -> out.append("\\r");
-        case '\t' -> out.append("\\t");
-        case '\b' -> out.append("\\b");
-        case '\f' -> out.append("\\f");
-        default -> {
-          if (c < 0x20 || (Character.isSurrogate(c) && !validSurrogate(value, i))) {
-            out.append(String.format("\\u%04x", (int) c));
-          } else {
-            out.append(c);
-          }
-        }
-      }
-    }
-    out.append('"');
-  }
-
-  private static boolean validSurrogate(String value, int i) {
-    char c = value.charAt(i);
-    if (Character.isHighSurrogate(c)) {
-      return i + 1 < value.length() && Character.isLowSurrogate(value.charAt(i + 1));
-    }
-    return i > 0 && Character.isHighSurrogate(value.charAt(i - 1));
   }
 
   /** The data an {@link OAuth2Exception} is built from. A builder is not thread-safe. */

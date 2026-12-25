@@ -2,13 +2,10 @@ package com.udibo.oauth2.internal;
 
 import com.udibo.oauth2.crypto.Crypto;
 import java.math.BigInteger;
-import java.nio.charset.StandardCharsets;
 import java.security.AlgorithmParameters;
 import java.security.GeneralSecurityException;
 import java.security.Key;
 import java.security.KeyFactory;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.ECGenParameterSpec;
 import java.security.spec.ECParameterSpec;
@@ -72,13 +69,7 @@ public final class Jwk {
       }
       canonical.put(member, value);
     }
-    try {
-      return Crypto.base64urlEncode(
-          MessageDigest.getInstance("SHA-256")
-              .digest(Json.write(canonical).getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("every Java platform has SHA-256", e);
-    }
+    return Crypto.base64urlEncode(Sha256.digest(Json.write(canonical)));
   }
 
   /**

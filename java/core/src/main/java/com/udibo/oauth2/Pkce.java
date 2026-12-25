@@ -1,8 +1,8 @@
 package com.udibo.oauth2;
 
+import com.udibo.oauth2.internal.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Map;
@@ -155,11 +155,6 @@ public final class Pkce {
   }
 
   private static String s256(String verifier) {
-    try {
-      return BASE64URL.encodeToString(
-          MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("every Java platform has SHA-256", e);
-    }
+    return BASE64URL.encodeToString(Sha256.digest(verifier));
   }
 }

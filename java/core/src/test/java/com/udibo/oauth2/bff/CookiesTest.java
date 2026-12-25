@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.oauth2.Fixtures;
 import com.udibo.oauth2.http.HttpHeaders;
+import com.udibo.oauth2.internal.UriComponent;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -50,7 +51,7 @@ class CookiesTest {
             "d=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict"),
         jar.setCookieHeaders());
     assertEquals("CookieJar[set=4]", jar.toString());
-    assertEquals("-_.!~*'()", CookieJar.encodeUriComponent("-_.!~*'()"));
+    assertEquals("-_.!~*'()", UriComponent.encode("-_.!~*'()"));
   }
 
   private static String name(CookieOptions options) {

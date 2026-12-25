@@ -1,5 +1,6 @@
 package com.udibo.oauth2.identity.external;
 
+import static com.udibo.oauth2.identity.external.ExternalShared.MAX_PROVIDER_RESPONSE_BYTES;
 import static com.udibo.oauth2.identity.external.ExternalShared.assertAuthorizationResponseIssuer;
 import static com.udibo.oauth2.identity.external.ExternalShared.describe;
 import static com.udibo.oauth2.identity.external.ExternalShared.get;
@@ -8,7 +9,6 @@ import static com.udibo.oauth2.identity.external.ExternalShared.readFailed;
 import static com.udibo.oauth2.identity.external.ExternalShared.stringMember;
 import static com.udibo.oauth2.identity.external.ExternalShared.withQueryParams;
 
-import com.udibo.oauth2.Pkce;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
@@ -91,15 +91,7 @@ public final class GithubProvider implements ExternalProvider {
     params.add(Map.entry("redirect_uri", input.redirectUri()));
     params.add(Map.entry("scope", String.join(" ", input.scopes())));
     params.add(Map.entry("state", input.state()));
-    Secret verifier = input.codeVerifier();
-    if (verifier != null && !verifier.expose().isEmpty()) {
-      params.add(Map.entry("code_challenge", Pkce.codeChallenge(verifier)));
-      params.add(Map.entry("code_challenge_method", Pkce.S256));
-    }
-    String prompt = input.prompt();
-    if (prompt != null && !prompt.isEmpty()) {
-      params.add(Map.entry("prompt", prompt));
-    }
+    ExternalShared.addPkceAndPrompt(params, input);
     return withQueryParams(GITHUB_AUTHORIZE_URL, params);
   }
 
@@ -240,7 +232,7 @@ public final class GithubProvider implements ExternalProvider {
                   "accept",
                   "application/vnd.github+json"));
     } catch (Exception e) {
-      throw readFailed(PROVIDER, url, e);
+      throw readFailed(PROVIDER, url, e, MAX_PROVIDER_RESPONSE_BYTES);
     }
     if (!isSuccess(response.status())) {
       return null;

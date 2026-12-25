@@ -8,7 +8,6 @@ import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
-import com.udibo.oauth2.http.HttpTransportException;
 import com.udibo.oauth2.internal.Base64Url;
 import com.udibo.oauth2.internal.Json;
 import com.udibo.oauth2.internal.Jwk;
@@ -116,20 +115,8 @@ final class ProviderKeySet {
     HttpResponse response;
     try {
       response = transport.send(request, new HttpLimits(JWKS_REQUEST_TIMEOUT, MAX_JWKS_BYTES));
-    } catch (InterruptedException e) {
-      throw e;
     } catch (Exception e) {
-      if (e instanceof HttpTransportException transportError
-          && transportError.kind() == HttpTransportException.Kind.RESPONSE_TOO_LARGE) {
-        throw rejected(
-            source
-                + " response exceeded "
-                + MAX_JWKS_BYTES
-                + " bytes — refusing to parse a response this large.",
-            e);
-      }
-      throw rejected(
-          "could not reach " + source + " (" + ExternalShared.describe(e) + "). Try again.", e);
+      throw ExternalShared.readFailed(provider, source, e, MAX_JWKS_BYTES);
     }
     if (!isSuccess(response.status())) {
       throw rejected(source + " responded with HTTP " + response.status() + ".");

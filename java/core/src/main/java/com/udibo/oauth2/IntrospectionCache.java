@@ -1,8 +1,5 @@
 package com.udibo.oauth2;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Iterator;
@@ -28,16 +25,6 @@ final class IntrospectionCache {
     this.ttl = ttl;
     this.maxEntries = maxEntries;
     this.nanoTime = nanoTime;
-  }
-
-  static String key(String accessToken) {
-    try {
-      byte[] digest =
-          MessageDigest.getInstance("SHA-256").digest(accessToken.getBytes(StandardCharsets.UTF_8));
-      return java.util.HexFormat.of().formatHex(digest);
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("SHA-256 is required of every Java platform", e);
-    }
   }
 
   Moment moment(Instant wall) {

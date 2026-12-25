@@ -881,16 +881,12 @@ public final class IdentityService<U extends IdentityUser> {
   private static String rateKey(Flow flow, String value) {
     return switch (flow) {
       case SIGN_IN -> "signin:" + value;
-      case PASSWORD_RESET -> "pwreset:" + foldEmail(value);
+      case PASSWORD_RESET -> "pwreset:" + Identifiers.foldEmail(value);
       case EMAIL_VERIFICATION -> "verifyemail:" + value;
       case ACCOUNT_UNLOCK -> "unlock:" + value;
-      case SIGN_IN_LINK -> "pwless:" + foldEmail(value);
+      case SIGN_IN_LINK -> "pwless:" + Identifiers.foldEmail(value);
       case SIGN_IN_CODE -> EmailOtpService.rateKey(TokenPurpose.SIGN_IN, value);
     };
-  }
-
-  private static String foldEmail(String email) {
-    return Identifiers.trim(email).toLowerCase(Locale.ROOT);
   }
 
   private void equalizeTiming(Secret password) throws Exception {

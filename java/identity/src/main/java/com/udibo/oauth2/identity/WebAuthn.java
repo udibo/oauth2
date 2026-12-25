@@ -3,10 +3,10 @@ package com.udibo.oauth2.identity;
 import com.udibo.oauth2.crypto.Crypto;
 import com.udibo.oauth2.internal.Json;
 import com.udibo.oauth2.internal.Jwk;
+import com.udibo.oauth2.internal.Sha256;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.MessageDigest;
@@ -338,16 +338,8 @@ final class WebAuthn {
     return bytes;
   }
 
-  private static byte[] sha256(byte[] bytes) {
-    try {
-      return MessageDigest.getInstance("SHA-256").digest(bytes);
-    } catch (GeneralSecurityException e) {
-      throw new IllegalStateException("SHA-256 is unavailable", e);
-    }
-  }
-
   private static void checkRpIdHash(AuthenticatorData data, String rpId) throws Invalid {
-    if (!MessageDigest.isEqual(data.rpIdHash(), sha256(rpId.getBytes(StandardCharsets.UTF_8)))) {
+    if (!MessageDigest.isEqual(data.rpIdHash(), Sha256.digest(rpId))) {
       throw new Invalid();
     }
   }
@@ -444,7 +436,7 @@ final class WebAuthn {
     boolean[] backup = data.backup();
     byte[] raw = key.algorithm() == PasskeyAlgorithm.ES256 ? derToRaw(signature) : signature;
     byte[] signed = Arrays.copyOf(authData, authData.length + 32);
-    System.arraycopy(sha256(clientData), 0, signed, authData.length, 32);
+    System.arraycopy(Sha256.digest(clientData), 0, signed, authData.length, 32);
     if (!verify(key, signed, raw)) {
       throw new Invalid();
     }
