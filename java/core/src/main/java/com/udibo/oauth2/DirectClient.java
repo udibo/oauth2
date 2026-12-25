@@ -95,6 +95,9 @@ public final class DirectClient {
 
   private volatile @Nullable DiscoveryEntry discovered;
 
+  /** The issuer as checked metadata spells it, which is how the provider writes {@code iss}. */
+  private volatile @Nullable String reportedIssuer;
+
   private DirectClient(Builder b) {
     this.issuer = b.issuer == null ? null : trimSlashes(b.issuer);
     this.clientId = b.clientId;
@@ -473,6 +476,7 @@ public final class DirectClient {
     }
     // A shared cache is trusted no further than the network: check what it returns too.
     checkMetadata(metadata, expected);
+    reportedIssuer = (String) metadata.get("issuer");
     return Collections.unmodifiableMap(metadata);
   }
 
@@ -1192,8 +1196,8 @@ public final class DirectClient {
 
   private @Nullable String issuerProblem(List<String> iss, @Nullable String origin)
       throws InterruptedException {
-    if ((!iss.isEmpty() || responseIssuerRequired())
-        && (iss.size() != 1 || !acceptedIssuer(iss.get(0), origin))) {
+    boolean required = responseIssuerRequired();
+    if ((!iss.isEmpty() || required) && (iss.size() != 1 || !acceptedIssuer(iss.get(0), origin))) {
       return "the callback's iss does not name the issuer";
     }
     return null;
@@ -1213,11 +1217,21 @@ public final class DirectClient {
     return value;
   }
 
-  /** Whether {@code iss} is the issuer, or the issuer moved to {@code origin}. */
+  /**
+   * Whether {@code iss} is the issuer, or the issuer moved to {@code origin}. The metadata decides
+   * whether the issuer ends in a slash; while none has been read, either spelling passes.
+   */
   private boolean acceptedIssuer(String iss, @Nullable String origin) {
     if (issuer == null) {
       return false;
     }
+    String reported = reportedIssuer;
+    return reported != null
+        ? names(iss, reported, origin)
+        : names(iss, issuer, origin) || names(iss, issuer + "/", origin);
+  }
+
+  private static boolean names(String iss, String issuer, @Nullable String origin) {
     return iss.equals(issuer) || (origin != null && iss.equals(issuerAtOrigin(issuer, origin)));
   }
 
