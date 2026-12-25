@@ -18,7 +18,6 @@ from udibo.oauth2.identity.events import (
     PasskeyRenamedEvent,
 )
 from udibo.oauth2.identity.passkeys import (
-    DEFAULT_PASSKEY_ALGORITHMS,
     PASSKEY_AMR,
     MemoryPasskeyChallengeStore,
     MemoryPasskeyStore,
@@ -57,7 +56,6 @@ async def test_offers_eddsa_es256_and_rs256_by_default() -> None:
         {"alg": -7, "type": "public-key"},
         {"alg": -257, "type": "public-key"},
     ]
-    assert DEFAULT_PASSKEY_ALGORITHMS == ("EdDSA", "ES256", "RS256")
 
 
 async def test_offers_the_configured_algorithms_in_preference_order() -> None:

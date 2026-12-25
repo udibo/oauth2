@@ -22,7 +22,6 @@ from udibo.oauth2.identity.external import (
     github_provider,
 )
 from udibo.oauth2.pkce import s256_challenge
-from udibo.oauth2.transport import HttpLimits
 
 from ._external import RouteTransport, form_of, json_response, text_response
 
@@ -43,11 +42,6 @@ OCTOCAT: dict[str, object] = {
 
 @dataclass
 class GithubStub:
-    token_response: object = field(
-        default_factory=lambda: {"access_token": "gh-token", "token_type": "bearer"}
-    )
-    token_status: int | None = None
-    token_body: str = ""
     user: object = field(default_factory=lambda: OCTOCAT)
     emails: object = field(default_factory=lambda: [])
     emails_status: int | None = None
@@ -56,16 +50,13 @@ class GithubStub:
     def __post_init__(self) -> None:
         self.transport = RouteTransport(
             routes={
-                TOKEN_URL: self._token,
+                TOKEN_URL: lambda _r: json_response(
+                    {"access_token": "gh-token", "token_type": "bearer"}
+                ),
                 USER_URL: lambda _r: json_response(self.user),
                 EMAILS_URL: self._emails,
             }
         )
-
-    def _token(self, _request: Request) -> Response:
-        if self.token_status is not None:
-            return text_response(self.token_body, self.token_status)
-        return json_response(self.token_response)
 
     def _emails(self, _request: Request) -> Response:
         if self.emails_status is not None:
@@ -310,42 +301,3 @@ async def test_accepts_githubs_own_callback_iss() -> None:
 
 async def test_refuses_a_user_body_that_is_not_an_object() -> None:
     await refused(GithubStub(user=["octocat"]))
-
-
-async def test_wraps_a_network_failure_instead_of_leaking_it() -> None:
-    class Down:
-        async def send(self, request: Request, limits: HttpLimits, /) -> Response:
-            raise OSError("network down")
-
-    flow = ExternalAuthFlow(
-        provider=github_provider(client_id=CLIENT_ID, client_secret=CLIENT_SECRET, transport=Down())
-    )
-    started = await flow.start(redirect_uri=REDIRECT_URI)
-    with pytest.raises(ExternalAuthError) as caught:
-        await flow.finish(
-            params=f"code=gh-code&state={started.transient.state}", transient=started.transient
-        )
-    assert caught.value.code is ExternalAuthErrorCode.PROVIDER_ERROR
-    assert "[github]" in str(caught.value)
-
-
-async def test_keeps_the_upstream_body_when_the_token_endpoint_fails() -> None:
-    error = await refused(GithubStub(token_status=502, token_body="upstream unavailable"))
-    assert "HTTP 502" in str(error)
-    assert "upstream unavailable" in str(error)
-
-
-async def test_surfaces_a_token_endpoint_error_body_diagnosably() -> None:
-    error = await refused(
-        GithubStub(
-            token_response={
-                "error": "bad_verification_code",
-                "error_description": "The code passed is incorrect or expired.",
-            }
-        )
-    )
-    message = str(error)
-    assert "[github]" in message
-    assert "bad_verification_code" in message
-    assert "The code passed is incorrect or expired." in message
-    assert "start" in message

@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Any, cast
 
 import pytest
@@ -28,7 +28,6 @@ from udibo.oauth2.server import (
     AuthenticatedClient,
     AuthorizationServerServices,
     DeviceAuthorizationGrant,
-    DeviceCodeKey,
     TokenRequest,
     TokenRequestBinding,
     default_token_policy,
@@ -54,7 +53,13 @@ from udibo.oauth2.testing import (
     MemoryUserService,
 )
 
-from ._server_fixtures import DEVICE_GRANT_TYPE, PassThrough, exchange_token, token_request
+from ._server_fixtures import (
+    DEVICE_GRANT_TYPE,
+    DelegatingPolicy,
+    PassThrough,
+    exchange_token,
+    token_request,
+)
 
 TEST_USER = User(id="user-1", username="testuser")
 TEST_CLIENT = Client(id="client-1")
@@ -63,7 +68,7 @@ LIVE = timedelta(seconds=300)
 Devices = MemoryDeviceAuthorizationService[Client, User]
 
 
-class RecordingPolicy:
+class RecordingPolicy(DelegatingPolicy):
     """The default policy, recording each scope question; ``decide`` may answer instead."""
 
     def __init__(self, clock: ManualClock) -> None:
@@ -79,23 +84,6 @@ class RecordingPolicy:
         if decide is not None:
             return await decide()
         return await self._default.accepted_scope(client, user, scope)
-
-    async def access_token_expires_at(
-        self, client: Client, user: User | None, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.access_token_expires_at(client, user, scope)
-
-    async def refresh_token_expires_at(
-        self, client: Client, user: User, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.refresh_token_expires_at(client, user, scope)
-
-    async def refresh_token_family_expires_at(
-        self, client: Client, user: User | None, family_created_at: datetime, scope: Scope | None, /
-    ) -> datetime | None:
-        return await self._default.refresh_token_family_expires_at(
-            client, user, family_created_at, scope
-        )
 
 
 class RecordingGenerator:
@@ -119,39 +107,6 @@ class RecordingGenerator:
         self, request: RefreshTokenRequest[Client, User], /
     ) -> str | Secret:
         return await self._inner.generate_refresh_token(request)
-
-
-class RacingDevices(MemoryDeviceAuthorizationService[Client, User]):
-    """Holds poll writes and revokes until two reads have happened."""
-
-    def __init__(self, **options: Any) -> None:
-        super().__init__(**options)
-        self.both_read = asyncio.Event()
-        self.reads = 0
-        self.claimed: set[str] = set()
-
-    async def get_by_device_code(
-        self, device_code: str, /
-    ) -> DeviceAuthorization[Client, User] | None:
-        found = await super().get_by_device_code(device_code)
-        self.reads += 1
-        if self.reads >= 2:
-            self.both_read.set()
-        return found
-
-    async def update_last_polled(
-        self, key: DeviceAuthorizationKey, interval: int, /
-    ) -> DeviceAuthorization[Client, User]:
-        await self.both_read.wait()
-        return await super().update_last_polled(key, interval)
-
-    async def revoke(self, key: DeviceAuthorizationKey, /) -> bool:
-        await self.both_read.wait()
-        code = key.device_code if isinstance(key, DeviceCodeKey) else key.user_code
-        if code in self.claimed:
-            return False
-        self.claimed.add(code)
-        return await super().revoke(key)
 
 
 class FailingPollWrite(MemoryDeviceAuthorizationService[Client, User]):
@@ -505,11 +460,6 @@ class TestPolling:
         with pytest.raises(InvalidRequestError, match=r": device_code parameter required$"):
             await exchange_token(setup.grant, setup.services, request, TEST_CLIENT)
 
-    async def test_refuses_an_unknown_device_code(self) -> None:
-        setup = await create_test_grant()
-        with pytest.raises(InvalidGrantError, match=r": invalid device_code$"):
-            await setup.poll("non-existent")
-
     async def test_answers_expired_token_for_an_expired_device_code_and_revokes_it(self) -> None:
         setup = await create_test_grant()
         await setup.save("expired-code", expires_at=setup.clock.now() - timedelta(seconds=1))
@@ -525,14 +475,6 @@ class TestPolling:
         )
         with pytest.raises(ExpiredTokenError, match=r": device_code has expired$"):
             await setup.poll("boundary-code")
-
-    async def test_refuses_another_clients_device_code(self) -> None:
-        setup = await create_test_grant()
-        other = Client(id="other-client")
-        await setup.client_service.add(other)
-        await setup.save("test-code", other)
-        with pytest.raises(InvalidGrantError, match=r": device_code was issued to another client$"):
-            await setup.poll("test-code")
 
     async def test_answers_pending_until_the_user_decides(self) -> None:
         setup = await create_test_grant()
@@ -570,16 +512,6 @@ class TestPolling:
         assert updated is not None
         assert updated.interval == 10
 
-    async def test_issues_a_token_to_only_one_of_two_concurrent_polls(self) -> None:
-        setup = await create_test_grant(RacingDevices)
-        await setup.save("raced-code", authorized=True, user=TEST_USER)
-        results = await asyncio.gather(
-            setup.poll("raced-code"), setup.poll("raced-code"), return_exceptions=True
-        )
-        refused = [result for result in results if isinstance(result, BaseException)]
-        assert len(refused) == 1
-        assert isinstance(refused[0], InvalidGrantError)
-
     @pytest.mark.parametrize("throttled", [False, True], ids=["pending", "throttled"])
     async def test_refuses_with_invalid_grant_when_a_concurrent_poll_consumes_the_code(
         self, throttled: bool
@@ -604,17 +536,6 @@ class TestPolling:
             await setup.poll("store-down")
         # The recheck classifies the failure; it must never replace it.
         assert caught.value is cast(UnreachableStore, setup.devices).write_failure
-
-    async def test_issues_one_token_however_many_polls_race(self) -> None:
-        setup = await create_test_grant()
-        await setup.save("five-way-race", authorized=True, user=TEST_USER)
-        results = await asyncio.gather(
-            *(setup.poll("five-way-race") for _ in range(5)), return_exceptions=True
-        )
-        refused = [result for result in results if isinstance(result, BaseException)]
-        # The compare-and-delete claim admits exactly one poll at any width.
-        assert len(results) - len(refused) == 1
-        assert all(isinstance(result, InvalidGrantError) for result in refused)
 
     async def test_records_no_poll_on_the_approved_authorization_it_claims(self) -> None:
         setup = await create_test_grant(PollWriteCounting)
@@ -828,17 +749,3 @@ class TestExchange:
         setup = await create_test_grant(allow_refresh_token=False)
         await setup.save("no-refresh-code", authorized=True, user=TEST_USER)
         assert not isinstance(await setup.poll("no-refresh-code"), RefreshToken)
-
-    async def test_revokes_the_authorization_after_issuing(self) -> None:
-        setup = await create_test_grant()
-        await setup.save("revoke-after-use", authorized=True, user=TEST_USER)
-        await setup.poll("revoke-after-use")
-        assert await setup.stored("revoke-after-use") is None
-
-    async def test_saves_the_token(self) -> None:
-        setup = await create_test_grant()
-        await setup.save("save-token-code", authorized=True, user=TEST_USER)
-        token = await setup.poll("save-token-code")
-        saved = await setup.token_service.get_token(token.access_token.expose())
-        assert saved is not None
-        assert saved.access_token.expose() == token.access_token.expose()

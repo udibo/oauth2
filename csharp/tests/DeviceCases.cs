@@ -7,20 +7,13 @@ public sealed class DeviceCases
 {
     private sealed record App(string Id) : IClient;
     private sealed record Person(string Id) : IUser;
-    private sealed class PausedUsers : IUserService<Person>
-    {
-        public TaskCompletionSource<Person?> Found { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public Task<Person?> GetAsync(string id, CancellationToken cancellationToken = default) => Found.Task.WaitAsync(cancellationToken);
-        public Task<Person?> GetAuthenticatedAsync(string username, string password, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
-    }
 
     [Fact]
     public async Task CannotDecideReplacementAsync()
     {
         var ct = TestContext.Current.CancellationToken;
         var clock = new ManualClock(DateTimeOffset.UnixEpoch);
-        var users = new PausedUsers();
+        var users = new PausedUsers<Person>();
         var clients = new MemoryClientService<App, Person>(users);
         var app = new App("device");
         clients.Register(app);

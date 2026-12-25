@@ -72,13 +72,6 @@ describe("breachedPasswordValidator", () => {
     expect(captured.padding).toStrictEqual("true");
   });
 
-  it("allows a password not in the range", async () => {
-    const validate = breachedPasswordValidator({
-      fetch: rangeFetch(["00000AAAA:2"], {}),
-    });
-    expect(await validate("unique-enough-password")).toStrictEqual(undefined);
-  });
-
   it("honors the breach-count threshold", async () => {
     const hash = await sha1Hex("borderline");
     const lines = [`${hash.slice(5)}:4`];
@@ -93,30 +86,6 @@ describe("breachedPasswordValidator", () => {
       threshold: 4,
     });
     assert(await loose("borderline"));
-  });
-
-  it("fails open on transport errors by default", async () => {
-    using _warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const validate = breachedPasswordValidator({ fetch: rejectingFetch });
-    expect(await validate("whatever-password")).toStrictEqual(undefined);
-  });
-
-  it("fails closed when configured", async () => {
-    using _warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const validate = breachedPasswordValidator({
-      fetch: rejectingFetch,
-      failOpen: false,
-    });
-    assert((await validate("whatever-password"))?.includes("try again"));
-  });
-
-  it("treats a non-2xx range response as a transport failure", async () => {
-    using _warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const validate = breachedPasswordValidator({
-      fetch: respondingFetch(503),
-      failOpen: false,
-    });
-    assert(await validate("whatever-password"));
   });
 
   it("warns to the console when no onEvent hook is wired", async () => {

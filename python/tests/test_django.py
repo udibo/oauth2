@@ -59,7 +59,7 @@ from udibo.oauth2.server import (
     ResourceServer,
     ResourceServerServices,
 )
-from udibo.oauth2.sync import LoopRunner, default_runner
+from udibo.oauth2.sync import default_runner
 from udibo.oauth2.testing import ManualClock
 from udibo.oauth2.transport import HttpLimits
 
@@ -165,25 +165,23 @@ def _who(request: HttpRequest) -> HttpResponse:
     return JsonResponse({"client": context.client.id, "scope": str(context.scope)})
 
 
+async def _me(request: HttpRequest) -> HttpResponse:
+    return _who(request)
+
+
 def _rs_patterns(rs: Any) -> list[Any]:
-    async def me(request: HttpRequest) -> HttpResponse:
-        return _who(request)
-
-    def me_sync(request: HttpRequest) -> HttpResponse:
-        return _who(request)
-
     async def form(request: HttpRequest) -> HttpResponse:
         get_context(request)
         return HttpResponse(request.POST.get("note", ""))
 
     editor = RequireConditions(role=("editor",))
     return [
-        path("me", protect(rs)(me)),
-        path("me-sync", protect(rs)(me_sync)),
-        path("write", protect(rs, "write")(me)),
-        path("edit", require(rs, editor)(me)),
-        path("edit-sync", require(rs, editor)(me_sync)),
-        path("nested", protect(rs, "read")(require(rs, editor)(me))),
+        path("me", protect(rs)(_me)),
+        path("me-sync", protect(rs)(_who)),
+        path("write", protect(rs, "write")(_me)),
+        path("edit", require(rs, editor)(_me)),
+        path("edit-sync", require(rs, editor)(_who)),
+        path("nested", protect(rs, "read")(require(rs, editor)(_me))),
         path("form", protect(rs)(form)),
     ]
 
@@ -280,10 +278,7 @@ def test_guards_check_their_arguments() -> None:
 async def test_a_context_of_another_server_is_not_reused() -> None:
     first, second = _rs(), server(clock=ManualClock(NOW))
 
-    async def me(request: HttpRequest) -> HttpResponse:
-        return _who(request)
-
-    with _django.urls([path("both", protect(second)(protect(first)(me)))]):
+    with _django.urls([path("both", protect(second)(protect(first)(_me)))]):
         response = await AsyncClient().get("/both", headers={"authorization": "Bearer token-1"})
     assert response.status_code == 401
 
@@ -387,10 +382,9 @@ async def test_bff_protect_guards_a_view_by_the_session() -> None:
     fixture, bff = await _bff_fixture()
     cookie = await fixture.protected_session(bff)
 
-    async def me(request: HttpRequest) -> HttpResponse:
-        return _who(request)
-
-    with _django.urls([path("me", bff_protect(bff)(me)), path("w", bff_protect(bff, "nope")(me))]):
+    with _django.urls(
+        [path("me", bff_protect(bff)(_me)), path("w", bff_protect(bff, "nope")(_me))]
+    ):
         refused = await _local().get("/me")
         assert refused.status_code == 401
         ok = await _local(cookie).get("/me")
@@ -407,10 +401,7 @@ def test_bff_protect_and_routes_under_wsgi() -> None:
 
     bff, cookie = default_runner().run(build())
 
-    def me(request: HttpRequest) -> HttpResponse:
-        return _who(request)
-
-    with _django.urls([*bff_urls(bff), path("me", bff_protect(bff)(me))]):
+    with _django.urls([*bff_urls(bff), path("me", bff_protect(bff)(_who))]):
         client = Client(headers={"host": "localhost"})
         assert client.get("/auth/login").status_code == 302
         assert client.get("/me").status_code == 401
@@ -459,7 +450,6 @@ async def test_the_bff_helpers_check_their_runner() -> None:
         bff_urls(bff, runner=object())  # type: ignore[arg-type]
     with pytest.raises(TypeError, match="LoopRunner"):
         bff_protect(bff, runner=object())  # type: ignore[arg-type]
-    assert isinstance(default_runner(), LoopRunner)
 
 
 async def test_bff_protect_adds_the_cookies_a_refresh_set() -> None:
@@ -474,10 +464,7 @@ async def test_bff_protect_adds_the_cookies_a_refresh_set() -> None:
     )
     session = await session_cookie(fixture, App(bff))
 
-    async def me(request: HttpRequest) -> HttpResponse:
-        return _who(request)
-
-    with _django.urls([path("me", bff_protect(bff)(me))]):
+    with _django.urls([path("me", bff_protect(bff)(_me))]):
         response = await _local(f"oauth2_session={session}").get("/me")
     assert response.status_code == 200
     assert response.cookies["oauth2_session"].value
@@ -495,10 +482,7 @@ async def test_bff_protect_answers_a_refusal_with_its_cookies() -> None:
         access_token_expires_at=fixture.clock.now() + timedelta(seconds=5),
     )
 
-    async def me(request: HttpRequest) -> HttpResponse:
-        return _who(request)
-
-    with _django.urls([path("me", bff_protect(bff)(me))]):
+    with _django.urls([path("me", bff_protect(bff)(_me))]):
         response = await _local(cookie).get("/me")
     assert response.status_code == 401
     assert response.cookies["oauth2_session"].OutputString().startswith("oauth2_session=;")
@@ -567,12 +551,9 @@ async def test_every_view_refuses_a_request_it_cannot_read() -> None:
     proxied = bff_proxy(bff.proxy("http://upstream.example/v1", strip_prefix="/api"))
     assert (await proxied(_asgi_request())).status_code == 400
 
-    async def me(request: HttpRequest) -> HttpResponse:
-        return _who(request)
-
-    guarded = bff_protect(bff)(me)
+    guarded = bff_protect(bff)(_me)
     assert (await guarded(_asgi_request())).status_code == 400
-    protected = protect(_rs())(me)
+    protected = protect(_rs())(_me)
     refused = await protected(_asgi_request())
     assert refused.status_code == 400
     assert b"invalid_request" in refused.content
@@ -708,8 +689,7 @@ async def test_serves_one_endpoint_at_a_path_of_its_own() -> None:
             headers={"authorization": BASIC},
         )
     assert issued.status_code == 200
-    authorize = endpoint_view(test.server, Endpoint.AUTHORIZATION, authenticate_user=no_user)
-    assert callable(authorize)
+    endpoint_view(test.server, Endpoint.AUTHORIZATION, authenticate_user=no_user)
     with pytest.raises(TypeError, match="authenticate_user"):
         endpoint_view(test.server, Endpoint.AUTHORIZATION)
     with pytest.raises(TypeError, match="Endpoint"):

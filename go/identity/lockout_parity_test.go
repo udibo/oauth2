@@ -3,42 +3,25 @@ package identity_test
 import (
 	"context"
 	"fmt"
-	"sync"
 	"testing"
 	"time"
 
 	"github.com/udibo/oauth2/go/identity"
+	"github.com/udibo/oauth2/go/oauthtest"
 )
 
 const lockNow = 1_000_000
 
 func at(ms int64) time.Time { return time.UnixMilli(ms) }
 
-type manualClock struct {
-	mu  sync.Mutex
-	now time.Time
-}
-
-func newManualClock(ms int64) *manualClock { return &manualClock{now: at(ms)} }
-func (c *manualClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.now
-}
-func (c *manualClock) Set(ms int64) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.now = at(ms)
-}
-
 type lockHarness struct {
-	clock *manualClock
+	clock *oauthtest.ManualClock
 	store *identity.MemoryLockoutStore
 }
 
 func newLockHarness(t *testing.T, o identity.MemoryLockoutOptions) *lockHarness {
 	t.Helper()
-	clock := newManualClock(lockNow)
+	clock := oauthtest.NewManualClock(at(lockNow))
 	o.Clock = clock.Now
 	store, err := identity.NewMemoryLockoutStore(o)
 	if err != nil {
@@ -98,33 +81,30 @@ func TestLockoutLocksAfterConsecutiveFailureThreshold(t *testing.T) {
 		}
 	}
 	sameStatus(t, reserve(t, l, "u1"), want(3, true, true, lockNow+60_000))
-	h.clock.Set(lockNow + 1)
+	h.clock.Set(at(lockNow + 1))
 	sameStatus(t, lockStatus(t, l, "u1"), want(3, true, false, lockNow+60_000))
 }
 
-// beforeLock runs before ahead of the inner store's Lock when the lock is for
-// failures attempts (any when zero), so a test can interleave another caller.
+// beforeLock runs before ahead of the inner store's Lock so a test can
+// interleave another caller.
 type beforeLock struct {
 	identity.LockoutStore
-	failures int
-	before   func()
+	before func()
 }
 
 func (s *beforeLock) Lock(ctx context.Context, user string, observed int, until, now time.Time) (time.Time, error) {
-	if s.failures == 0 || s.failures == observed {
-		s.before()
-	}
+	s.before()
 	return s.LockoutStore.Lock(ctx, user, observed, until, now)
 }
 
 func TestLockoutKeepsReportedLockEndWhenLaterOverBudgetAttemptLocksToo(t *testing.T) {
 	h := newLockHarness(t, identity.MemoryLockoutOptions{})
 	l := h.lockout(3, time.Minute)
-	h.clock.Set(1000)
+	h.clock.Set(at(1000))
 	for range 3 {
 		reserve(t, l, "u1")
 	}
-	h.clock.Set(1001)
+	h.clock.Set(at(1001))
 	sameStatus(t, reserve(t, l, "u1"), want(4, true, false, 61_000))
 	sameStatus(t, lockStatus(t, l, "u1"), want(4, true, false, 61_000))
 }
@@ -141,7 +121,7 @@ func TestLockoutReportsNoNewLockWhenResetLandsBeforeThresholdLock(t *testing.T) 
 	if reserve(t, l, "u1").JustLocked {
 		t.Fatal("the lockout event fires only for a lock that exists")
 	}
-	h.clock.Set(lockNow + 1)
+	h.clock.Set(at(lockNow + 1))
 	if lockStatus(t, l, "u1").Locked {
 		t.Fatal("locked after reset")
 	}
@@ -155,7 +135,7 @@ func TestLockoutTwoInstancesSharingAStoreAgree(t *testing.T) {
 	if !reserve(t, first, "u1").JustLocked {
 		t.Fatal("third attempt did not lock")
 	}
-	h.clock.Set(lockNow + 1)
+	h.clock.Set(at(lockNow + 1))
 	sameStatus(t, lockStatus(t, second, "u1"), want(3, true, false, lockNow+60_000))
 	if err := second.Reset(context.Background(), "u1"); err != nil {
 		t.Fatal(err)
@@ -263,7 +243,7 @@ func TestMemoryLockoutStoreEvictsUnlockedRecordBeforeLockedOne(t *testing.T) {
 		increment(t, h.store, "busy", lockNow)
 	}
 	increment(t, h.store, "new", lockNow+1)
-	h.clock.Set(lockNow + 1)
+	h.clock.Set(at(lockNow + 1))
 	if !lockStatus(t, l, "locked").Locked || failuresAt(t, h.store, "busy", lockNow+1) != -1 {
 		t.Fatal("a lock was evicted before an unlocked record")
 	}

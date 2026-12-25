@@ -15,10 +15,8 @@ from typing import Any
 import pytest
 from ada_url import URL, URLSearchParams
 
-from udibo.oauth2.bff import Bff, MemoryAuthRequestStorageFactory
 from udibo.oauth2.client import (
     AuthorizationServerEndpoints,
-    AuthRequestRecord,
     DirectClient,
     MemoryAuthRequestStorage,
 )
@@ -29,6 +27,7 @@ from ._bff import (
     RESERVED_AUTHORIZE_PARAMS,
     App,
     Fixture,
+    RecordingStorage,
     build_fixture,
     complete_login,
     cookie_value,
@@ -55,28 +54,6 @@ def names(params: URLSearchParams) -> list[str]:
 
 def plus(*extra: str) -> list[str]:
     return sorted([*BASE_AUTHORIZE_PARAMS, *extra])
-
-
-class RecordingStorage:
-    """An auth-request storage the test can look into."""
-
-    def __init__(self) -> None:
-        self.records: dict[str, AuthRequestRecord] = {}
-
-    async def get(self, state: str, /) -> AuthRequestRecord | None:
-        return self.records.get(state)
-
-    async def set(self, state: str, record: AuthRequestRecord, /) -> None:
-        self.records[state] = record
-
-    async def take(self, state: str, /) -> AuthRequestRecord | None:
-        return self.records.pop(state, None)
-
-    async def delete(self, state: str, /) -> None:
-        self.records.pop(state, None)
-
-    async def clear(self) -> None:
-        self.records.clear()
 
 
 class Factory:
@@ -383,11 +360,6 @@ class TestExtraAuthorizeParameters:
         params = await authorize_url(App(fixture.make_bff()), "/auth/login?prompt=none")
         assert names(params) == list(BASE_AUTHORIZE_PARAMS)
 
-    async def test_sends_the_configured_scope(self, fixture: Fixture) -> None:
-        app = App(fixture.make_bff(scope="openid profile"))
-        params = await authorize_url(app, "/auth/login?return_to=/dashboard")
-        assert params.get_all("scope") == ["openid profile"]
-
     @pytest.mark.parametrize(
         ("query", "expected"),
         [
@@ -410,7 +382,7 @@ class TestExtraAuthorizeParameters:
         params = await authorize_url(app, f"/auth/login{query}")
         assert params.get_all("scope") == [expected]
         assert names(params) == plus("scope")
-        record = storage.records[params.get("state") or ""]
+        record = storage.by_state[params.get("state") or ""]
         assert record.scope == expected
         assert record.scope_forwarded is True
 
@@ -420,7 +392,7 @@ class TestExtraAuthorizeParameters:
             fixture.make_bff(extra_params={"max_age": "300"}, auth_request_storage=Factory(storage))
         )
         params = await authorize_url(app)
-        record = storage.records[params.get("state") or ""]
+        record = storage.by_state[params.get("state") or ""]
         assert record.max_age == 300
         assert record.scope_forwarded is False
 
@@ -506,11 +478,6 @@ class TestLoginHandler:
         with pytest.raises(TypeError, match=r"take\(state\)"):
             await app.request("/auth/login")
 
-    async def test_forwards_prompt_none_once_named(self, fixture: Fixture) -> None:
-        app = App(fixture.make_bff(forwarded_params=["prompt"]))
-        params = await authorize_url(app, "/auth/login?prompt=none&return_to=/x")
-        assert params.get("prompt") == "none"
-
     async def test_redirects_to_the_authorize_endpoint_with_pkce(self, fixture: Fixture) -> None:
         response = await App(fixture.make_bff()).request("/auth/login?return_to=/dashboard")
         assert response.status == 302
@@ -524,16 +491,3 @@ class TestLoginHandler:
         assert params.get("code_challenge")
         assert header(response, "cache-control") == "no-store"
         assert header(response, "vary") == "Cookie"
-
-    async def test_login_post_works_like_get(self, fixture: Fixture) -> None:
-        response = await App(fixture.make_bff()).request(
-            "/auth/login?return_to=/dashboard", method="POST"
-        )
-        assert response.status == 302
-
-    async def test_sends_the_login_state_cookie(self, fixture: Fixture) -> None:
-        bff: Bff = fixture.make_bff(
-            auth_request_storage=MemoryAuthRequestStorageFactory(clock=fixture.clock)
-        )
-        response = await App(bff).request("/auth/login")
-        assert cookie_value(response, "oauth2_login_state")

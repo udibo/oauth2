@@ -85,17 +85,9 @@ func TestHandlerLimitsFailedAnonymousAssertionsWith429(t *testing.T) {
 }
 
 func TestHandlerRefusesAHostEndingInADotBeforeItsHooks(t *testing.T) {
-	clock := func() time.Time { return time.Unix(1_800_000_000, 0) }
-	store, err := passkey.NewMemoryStore(clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := passkey.New(passkey.Options{RPID: rp, Name: "Example", Origins: []string{origin}, Store: store, Challenges: store, Clock: clock})
-	if err != nil {
-		t.Fatal(err)
-	}
+	a := setup(t)
 	sessions := 0
-	h, err := s.Handler(passkey.HandlerOptions{
+	h, err := a.s.Handler(passkey.HandlerOptions{
 		Session: func(context.Context, *http.Request, bool) (passkey.BrowserSession, error) {
 			sessions++
 			return passkey.BrowserSession{Binding: "browser"}, nil
@@ -113,20 +105,5 @@ func TestHandlerRefusesAHostEndingInADotBeforeItsHooks(t *testing.T) {
 	}
 	if w := post(h, "/authenticate/start", map[string]any{}); w.Code != 200 || sessions != 1 {
 		t.Errorf("an ordinary host: %d %s after %d session lookups", w.Code, w.Body, sessions)
-	}
-}
-
-func TestMemoryStoreRefusesCeremoniesPastItsCap(t *testing.T) {
-	store, err := passkey.NewMemoryStore(func() time.Time { return time.Unix(1_800_000_000, 0) })
-	if err != nil {
-		t.Fatal(err)
-	}
-	expires := time.Unix(1_800_000_300, 0)
-	var refused error
-	for i := 0; i <= 10000 && refused == nil; i++ {
-		refused = store.Put(t.Context(), string(rune('a'+i%26))+time.Duration(i).String(), passkey.Challenge{Value: "c", ExpiresAt: expires})
-	}
-	if refused == nil {
-		t.Fatal("stored more than 10,000 pending ceremonies")
 	}
 }

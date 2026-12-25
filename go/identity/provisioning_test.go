@@ -46,4 +46,10 @@ func TestRecoveryMatchIndex(t *testing.T) {
 	if i, ok := identity.MatchRecoveryCode("invalid", hashes); ok || i != -1 {
 		t.Fatal(i, ok)
 	}
+	if _, ok := identity.MatchRecoveryCode(codes[0].Code.Expose(), nil); ok {
+		t.Fatal("matched against an empty set")
+	}
+	if got := identity.NormalizeRecoveryCode(" abcd-efgh 2345\tjkmn "); got != "ABCDEFGH2345JKMN" {
+		t.Fatal(got)
+	}
 }

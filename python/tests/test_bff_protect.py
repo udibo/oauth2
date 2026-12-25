@@ -111,18 +111,6 @@ class TestAttachToken:
             "body": body,
         }
 
-    async def test_passes_a_request_with_its_own_bearer_token_untouched(
-        self, fixture: Fixture
-    ) -> None:
-        echo = Echo()
-        bff = fixture.make_bff()
-        app = App(bff, bff.attach_token(echo))
-        cookie = await fixture.protected_session(bff)
-        response = await app.request(
-            "/api/me", headers={"authorization": "Bearer inbound"}, cookies=[cookie]
-        )
-        assert body_json(response)["authorization"] == "Bearer inbound"
-
     async def test_passes_a_request_without_a_session_without_the_header(
         self, fixture: Fixture
     ) -> None:
@@ -143,16 +131,6 @@ class TestAttachToken:
         )
         assert body_json(response)["authorization"].startswith("Bearer ")
         assert len(echo.seen[0].header_values("authorization")) == 1
-
-    async def test_refuses_a_session_without_the_csrf_header(self, fixture: Fixture) -> None:
-        echo = Echo()
-        bff = fixture.make_csrf_bff()
-        app = App(bff, bff.attach_token(echo))
-        cookie = await fixture.protected_session(bff)
-        response = await app.request("/api/me", cookies=[cookie])
-        assert response.status == 403
-        assert body_json(response)["error"] == "csrf_validation_failed"
-        assert echo.seen == []
 
     async def test_answers_400_to_a_malformed_request(self, fixture: Fixture) -> None:
         echo = Echo()
@@ -635,6 +613,7 @@ class TestCsrf:
         cookie = await create_test_session(bff, access_token="session-token")
         denied = await app.request("/api/echo", cookies=[cookie])
         assert denied.status == 403
+        assert body_json(denied)["error"] == "csrf_validation_failed"
         assert echo.seen == []
         allowed = await app.request("/api/echo", headers={"x-csrf": "1"}, cookies=[cookie])
         assert allowed.status == 200

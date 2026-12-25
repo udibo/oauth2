@@ -32,8 +32,8 @@ use udibo_oauth2_testing::bff::{
 use udibo_oauth2_testing::{MemoryClientService, MemoryTokenStore, MemoryUserService};
 
 use crate::{
-    App, Fixture, Req, SESSION, TestApp, body_text, fixture, fixture_with, run, set_cookies,
-    test_client, test_user, text,
+    App, Fixture, Req, SESSION, TestApp, body_text, fixture, fixture_with, run, send_to,
+    session_cookie_cleared, test_client, test_user, text,
 };
 
 /// A resolved context that reads tokens from one store.
@@ -127,8 +127,6 @@ where
     R: Resolver<TestApp> + Send + Sync + 'static,
     R::Context: ResourceContext<TestApp>,
 {
-    use http_body_util::BodyExt as _;
-    use tower::ServiceExt as _;
     let routes = BffRoutes::new(bff.clone()).on_error(|error| panic!("protect failed: {error}"));
     let router = axum::Router::new()
         .fallback(|Protected(authenticated): Protected<TestApp>| async move {
@@ -140,12 +138,7 @@ where
         .layer(axum::middleware::from_fn(
             routes.protect(resource.clone(), required_scope.cloned()),
         ));
-    let response = router
-        .oneshot(request.map(axum::body::Body::from))
-        .await
-        .unwrap_or_else(|never| match never {});
-    let (parts, body) = response.into_parts();
-    Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
+    send_to(router, request).await
 }
 
 fn protected_session(fixture: &Fixture, bff: &Bff) -> String {
@@ -427,14 +420,7 @@ fn a_required_scope_the_token_grants_is_served() {
     let bff = plain_bff(&fixture);
     let resource = resource_server(&fixture);
     let read: Scope = "read".parse().unwrap();
-    let cookie = run(create_authenticated_test_session(
-        &bff,
-        fixture.tokens.as_ref(),
-        AuthenticatedTestSession::new(test_client())
-            .with_user(test_user())
-            .with_scope(read.clone()),
-    ))
-    .unwrap();
+    let cookie = scoped_session(&fixture, &bff, "read");
 
     let response = run(guard(
         &bff,
@@ -462,14 +448,7 @@ fn a_required_scope_is_checked_with_the_resource_servers_predicate() {
             },
         ),
     );
-    let cookie = run(create_authenticated_test_session(
-        &bff,
-        fixture.tokens.as_ref(),
-        AuthenticatedTestSession::new(test_client())
-            .with_user(test_user())
-            .with_scope("repo".parse().unwrap()),
-    ))
-    .unwrap();
+    let cookie = scoped_session(&fixture, &bff, "repo");
 
     for (required, status) in [
         ("repo:read", StatusCode::OK),
@@ -503,12 +482,6 @@ fn dead_session(bff: &Bff) -> String {
             .with_refresh_token("refresh-the-server-never-issued"),
     ))
     .unwrap()
-}
-
-fn session_cookie_cleared(response: &Response) -> bool {
-    set_cookies(response)
-        .iter()
-        .any(|cookie| cookie.starts_with(&format!("{SESSION}=;")) && cookie.contains("Max-Age=0"))
 }
 
 #[test]
@@ -646,8 +619,6 @@ fn require_write(
     resource: &Arc<ResourceServer<TestApp, ByHost>>,
     cookie: &str,
 ) -> Response {
-    use http_body_util::BodyExt as _;
-    use tower::ServiceExt as _;
     let routes = BffRoutes::new(bff.clone());
     let router = axum::Router::new()
         .route(
@@ -661,14 +632,7 @@ fn require_write(
             routes.protect(resource.clone(), None),
         ));
     let request = Req::post("/api/items").cookie(cookie).build();
-    run(async move {
-        let response = router
-            .oneshot(request.map(axum::body::Body::from))
-            .await
-            .unwrap_or_else(|never| match never {});
-        let (parts, body) = response.into_parts();
-        Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
-    })
+    run(send_to(router, request))
 }
 
 fn scoped_session(fixture: &Fixture, bff: &Bff, scope: &str) -> String {
@@ -733,8 +697,6 @@ fn hands_the_rotated_cookie_to_the_browser_when_the_refreshed_request_is_served(
 
 #[test]
 fn hands_inner_routers_the_path_they_were_routed_by() {
-    use http_body_util::BodyExt as _;
-    use tower::ServiceExt as _;
     let fixture = fixture();
     let bff = plain_bff(&fixture);
     let resource = resource_server(&fixture);
@@ -750,14 +712,7 @@ fn hands_inner_routers_the_path_they_were_routed_by() {
     let app = axum::Router::new().nest("/api", api);
     let request = Req::get("/api/v1/x").cookie(&cookie).build();
 
-    let response = run(async move {
-        let response = app
-            .oneshot(request.map(axum::body::Body::from))
-            .await
-            .unwrap_or_else(|never| match never {});
-        let (parts, body) = response.into_parts();
-        Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
-    });
+    let response = run(send_to(app, request));
 
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(body_text(&response), "/x");

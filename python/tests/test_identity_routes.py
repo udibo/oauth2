@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 import pytest
 
@@ -72,6 +73,15 @@ async def answer_json(request: Request, user: TestUser, action: IdentityAction) 
     )
 
 
+def json_post(path: str, body: bytes, headers: tuple[tuple[str, str], ...] = ()) -> Request:
+    return Request(
+        method="POST",
+        url=f"http://localhost{path}",
+        headers=(("content-type", "application/json"), *headers),
+        body=body,
+    )
+
+
 @dataclass
 class Built:
     routes: IdentityRoutes[TestUser]
@@ -106,8 +116,6 @@ class Built:
     async def post_form(
         self, path: str, body: Mapping[str, str], headers: Mapping[str, str] | None = None
     ) -> Response:
-        from urllib.parse import urlencode  # noqa: PLC0415 - test-only encoding
-
         return await self.post(
             path, urlencode(body).encode(), "application/x-www-form-urlencoded", headers
         )
@@ -277,11 +285,8 @@ class TestRoutes:
         service = service_without_floor(users=Taken(), tokens=tokens_for())
         routes = IdentityRoutes(service, on_authenticated=answer_json)
         response = await routes.handle(
-            Request(
-                method="POST",
-                url="http://localhost/signup",
-                headers=(("content-type", "application/json"),),
-                body=json.dumps({"password": "hunter2hunter2", "email": "d@b.co"}).encode(),
+            json_post(
+                "/signup", json.dumps({"password": "hunter2hunter2", "email": "d@b.co"}).encode()
             )
         )
         assert response is not None
@@ -296,14 +301,7 @@ class TestRoutes:
 
         service = service_without_floor(users=Limited(), tokens=tokens_for())
         routes = IdentityRoutes(service)
-        response = await routes.handle(
-            Request(
-                method="POST",
-                url="http://localhost/password/reset-request",
-                headers=(("content-type", "application/json"),),
-                body=b'{"email":"a@b.co"}',
-            )
-        )
+        response = await routes.handle(json_post("/password/reset-request", b'{"email":"a@b.co"}'))
         assert response is not None
         assert response.status == 429
         assert response.header("retry-after") == "3"
@@ -315,14 +313,7 @@ class TestRoutes:
 
         routes = IdentityRoutes(service_without_floor(users=Broken(), tokens=tokens_for()))
         with pytest.raises(RuntimeError, match="store down"):
-            await routes.handle(
-                Request(
-                    method="POST",
-                    url="http://localhost/password/reset-request",
-                    headers=(("content-type", "application/json"),),
-                    body=b'{"email":"a@b.co"}',
-                )
-            )
+            await routes.handle(json_post("/password/reset-request", b'{"email":"a@b.co"}'))
 
     async def test_coerces_a_numeric_json_password_so_the_policy_applies(self) -> None:
         built = build(password_policy=PasswordPolicy())
@@ -421,12 +412,7 @@ class TestRoutes:
     async def test_does_not_mount_email_verify_without_session_user_id(self) -> None:
         built = build(session_user_id=None)
         _, token = await built.signed_up_with_link()
-        request = Request(
-            method="POST",
-            url="http://localhost/auth/email/verify",
-            headers=(("content-type", "application/json"),),
-            body=json.dumps({"token": token}).encode(),
-        )
+        request = json_post("/auth/email/verify", json.dumps({"token": token}).encode())
         assert await built.routes.handle(request) is None
         assert built.store.verified_calls == []
         assert built.routes.mounted_paths == (
@@ -451,24 +437,14 @@ class TestRoutes:
         routes = IdentityRoutes(service, on_authenticated=lambda *_: "ok")  # type: ignore[arg-type]
         with pytest.raises(TypeError, match="on_authenticated"):
             await routes.handle(
-                Request(
-                    method="POST",
-                    url="http://localhost/signup",
-                    headers=(("content-type", "application/json"),),
-                    body=b'{"password":"hunter2hunter2","email":"x@b.co"}',
-                )
+                json_post("/signup", b'{"password":"hunter2hunter2","email":"x@b.co"}')
             )
 
     async def test_takes_a_sync_on_authenticated_hook(self) -> None:
         service = service_without_floor(users=RecordingStore(), tokens=tokens_for())
         routes = IdentityRoutes(service, on_authenticated=lambda _r, user, _a: Response(status=204))
         response = await routes.handle(
-            Request(
-                method="POST",
-                url="http://localhost/signup",
-                headers=(("content-type", "application/json"),),
-                body=b'{"password":"hunter2hunter2","email":"x@b.co"}',
-            )
+            json_post("/signup", b'{"password":"hunter2hunter2","email":"x@b.co"}')
         )
         assert response is not None
         assert response.status == 204
@@ -514,12 +490,7 @@ class TestReviewCases:
         service = service_without_floor(users=RecordingStore(), tokens=tokens_for())
         routes = IdentityRoutes(service, on_authenticated=refuse)
         response = await routes.handle(
-            Request(
-                method="POST",
-                url="http://localhost/signup",
-                headers=(("content-type", "application/json"),),
-                body=b'{"password":"hunter2hunter2","email":"x@b.co"}',
-            )
+            json_post("/signup", b'{"password":"hunter2hunter2","email":"x@b.co"}')
         )
         assert response is not None
         assert body_of(response) == {"error": "email_not_verified"}
@@ -545,12 +516,7 @@ class TestReviewCases:
     ) -> None:
         built = build()
         response = await built.routes.handle(
-            Request(
-                method="POST",
-                url="http://localhost/auth/signup",
-                headers=(("content-type", "application/json"), *headers),
-                body=json.dumps(CREDENTIALS).encode(),
-            )
+            json_post("/auth/signup", json.dumps(CREDENTIALS).encode(), headers)
         )
         assert response is not None
         assert response.status == 403
@@ -579,31 +545,12 @@ class TestReviewCases:
             reached.append(scope["path"])
 
         app = built.routes.asgi(inner)
-        result = Asgi()
-
-        async def receive() -> Message:
-            return {"type": "http.request", "body": json.dumps(CREDENTIALS).encode()}
-
-        async def send(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                result.status = message["status"]
-
-        await app(
-            {
-                "type": "http",
-                "method": "POST",
-                "scheme": "http",
-                "path": "/auth/signup",
-                "raw_path": b"/auth/signup",
-                "query_string": b"",
-                "headers": [
-                    (b"host", b"localhost"),
-                    (b"content-type", b"application/json"),
-                    (b"sec-fetch-site", b"cross-site"),
-                ],
-            },
-            receive,
-            send,
+        result = await call_asgi(
+            app,
+            "/auth/signup",
+            json.dumps(CREDENTIALS).encode(),
+            content_type="application/json",
+            extra_headers=((b"sec-fetch-site", b"cross-site"),),
         )
         assert result.status == 403
         assert reached == []
@@ -719,8 +666,6 @@ class TestCrossSite:
 
     async def test_refuses_an_http_origin_for_routes_served_over_https(self) -> None:
         built = build()
-        from urllib.parse import urlencode  # noqa: PLC0415
-
         body = urlencode(CREDENTIALS).encode()
         form = "application/x-www-form-urlencoded"
         refused = await built.post(
@@ -809,10 +754,11 @@ async def call_asgi(
     *,
     content_type: str,
     content_length: bool = False,
+    extra_headers: tuple[tuple[bytes, bytes], ...] = (),
 ) -> Asgi:
     result = Asgi()
     chunks = [body[i : i + CHUNK_BYTES] for i in range(0, len(body), CHUNK_BYTES)] or [b""]
-    headers = [(b"host", b"localhost"), (b"content-type", content_type.encode())]
+    headers = [(b"host", b"localhost"), (b"content-type", content_type.encode()), *extra_headers]
     if content_length:
         headers.append((b"content-length", str(len(body)).encode()))
     index = 0

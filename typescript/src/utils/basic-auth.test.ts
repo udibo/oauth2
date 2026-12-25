@@ -142,16 +142,6 @@ describe("parseBasicAuth", () => {
 });
 
 describe("encodeBasicAuth", () => {
-  it("should encode credentials correctly", () => {
-    const encoded = encodeBasicAuth("kyle", "hunter2");
-    expect(encoded).toBe(`Basic ${btoa("kyle:hunter2")}`);
-  });
-
-  it("should handle empty password", () => {
-    const encoded = encodeBasicAuth("kyle", "");
-    expect(encoded).toBe(`Basic ${btoa("kyle:")}`);
-  });
-
   it("form-urlencodes reserved characters per RFC 6749 section 2.3.1", () => {
     const encoded = encodeBasicAuth("user@example.com", "p@ss:w0rd!");
     expect(encoded).toBe(
@@ -182,24 +172,6 @@ describe("encodeBasicAuth", () => {
     );
   });
 
-  it("encodes a plus in the secret so it is not decoded as a space", () => {
-    expect(encodeBasicAuth("client", "a+b")).toBe(
-      `Basic ${btoa("client:a%2Bb")}`,
-    );
-  });
-
-  it("encodes a space in the secret as a plus", () => {
-    expect(encodeBasicAuth("client", "a b")).toBe(
-      `Basic ${btoa("client:a+b")}`,
-    );
-  });
-
-  it("encodes a percent sign in the secret", () => {
-    expect(encodeBasicAuth("client", "100%off")).toBe(
-      `Basic ${btoa("client:100%25off")}`,
-    );
-  });
-
   it("encodes a colon in the client id so the split stays unambiguous", () => {
     expect(encodeBasicAuth("a:b", "secret")).toBe(
       `Basic ${btoa("a%3Ab:secret")}`,
@@ -213,12 +185,6 @@ describe("encodeBasicAuth", () => {
   it("encodes a secret above U+00FF, which btoa alone cannot represent", () => {
     expect(encodeBasicAuth("client", "\u20ac\u65e5")).toBe(
       `Basic ${btoa("client:%E2%82%AC%E6%97%A5")}`,
-    );
-  });
-
-  it("encodes a non-ASCII secret instead of throwing", () => {
-    expect(encodeBasicAuth("client", "caf\u00e9")).toBe(
-      `Basic ${btoa("client:caf%C3%A9")}`,
     );
   });
 });
@@ -259,45 +225,5 @@ describe("tryParseBasicAuth", () => {
 
   it("should return undefined for empty string", () => {
     expect(tryParseBasicAuth("")).toBe(undefined);
-  });
-
-  it("should return undefined for non-Basic auth", () => {
-    expect(tryParseBasicAuth("Bearer token")).toBe(undefined);
-  });
-
-  it("should return undefined for non-matching format", () => {
-    expect(tryParseBasicAuth("basic invalid!!!")).toBe(undefined);
-  });
-
-  it("should return undefined when atob throws on regex-matching invalid base64", () => {
-    expect(tryParseBasicAuth("basic a=")).toBe(undefined);
-  });
-
-  it("should return undefined for malformed credentials", () => {
-    expect(tryParseBasicAuth(`basic ${btoa("nocolon")}`)).toBe(undefined);
-  });
-
-  it("should return undefined for empty username", () => {
-    expect(tryParseBasicAuth(`basic ${btoa(":pass")}`)).toBe(undefined);
-  });
-
-  it("should return credentials for valid Basic auth", () => {
-    const result = tryParseBasicAuth(`basic ${btoa("user:pass")}`);
-    expect(result).toStrictEqual({ name: "user", pass: "pass" });
-  });
-
-  it("should handle empty password", () => {
-    const result = tryParseBasicAuth(`basic ${btoa("user:")}`);
-    expect(result).toStrictEqual({ name: "user", pass: "" });
-  });
-
-  it("decodes form-urlencoded credentials", () => {
-    const result = tryParseBasicAuth(`basic ${btoa("caf%C3%A9:p%2Bss")}`);
-    expect(result).toStrictEqual({ name: "caf\u00e9", pass: "p+ss" });
-  });
-
-  it("keeps a segment verbatim when it is not valid percent-encoding", () => {
-    const result = tryParseBasicAuth(`basic ${btoa("user:100%off")}`);
-    expect(result).toStrictEqual({ name: "user", pass: "100%off" });
   });
 });

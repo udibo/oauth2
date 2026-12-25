@@ -3,7 +3,6 @@
 package interop_test
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -32,16 +31,7 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 	}
 	seed["clients"] = json.RawMessage(`[{"id":"web-app","secret":"web-app-secret","redirect_uris":["https://bff.example/auth/callback"],"grant_types":["authorization_code","refresh_token"]}]`)
 	raw, _ = json.Marshal(seed)
-	req, _ := http.NewRequestWithContext(t.Context(), "POST", issuer+"/__conformance/reset", bytes.NewReader(raw))
-	req.Header.Set("Content-Type", "application/json")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res.Body.Close()
-	if res.StatusCode != 204 {
-		t.Fatal("reset", res.StatusCode)
-	}
+	resetHarness(t, issuer, raw)
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") || r.Header.Get("Cookie") != "" || r.URL.Path != "/v1/me" || r.URL.Query().Get("tenant") != "pinned" {
 			t.Error("proxy changed target or disclosed cookie")
@@ -115,8 +105,8 @@ func TestBFFWithTypeScriptIssuer(t *testing.T) {
 		t.Fatal("login", w.Code)
 	}
 	noRedirect := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	req, _ = http.NewRequestWithContext(t.Context(), "GET", w.Header().Get("Location"), nil)
-	res, err = noRedirect.Do(req)
+	req, _ := http.NewRequestWithContext(t.Context(), "GET", w.Header().Get("Location"), nil)
+	res, err := noRedirect.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}

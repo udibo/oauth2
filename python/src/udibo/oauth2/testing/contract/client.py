@@ -8,7 +8,7 @@ from typing import Generic
 from udibo.oauth2.models import ClientT, UserT
 from udibo.oauth2.secret import SECRET_PLACEHOLDER
 from udibo.oauth2.server.services import ClientService, UserService
-from udibo.oauth2.testing.contract._base import ModelFactory, contract_suite
+from udibo.oauth2.testing.contract._base import RegistrationModelFactory, contract_suite
 
 __all__ = ["ClientServiceContract", "ClientServices"]
 
@@ -24,7 +24,7 @@ class ClientServices(Generic[ClientT, UserT]):
 
 
 @contract_suite
-class ClientServiceContract(ModelFactory[ClientT, UserT]):
+class ClientServiceContract(RegistrationModelFactory[ClientT, UserT]):
     """The shared ``client-service`` cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_services`, :meth:`add_user` and :meth:`add_client`.
@@ -32,20 +32,6 @@ class ClientServiceContract(ModelFactory[ClientT, UserT]):
 
     async def make_services(self) -> ClientServices[ClientT, UserT]:
         """Return fresh, empty services."""
-        raise NotImplementedError
-
-    async def add_user(self, service: UserService[UserT], user: UserT, password: str) -> None:
-        """Register ``user`` with ``password``."""
-        raise NotImplementedError
-
-    async def add_client(
-        self,
-        service: ClientService[ClientT, UserT],
-        client: ClientT,
-        secret: str | None = None,
-        owner_user_id: str | None = None,
-    ) -> None:
-        """Register ``client``: confidential with ``secret``, owned by ``owner_user_id``."""
         raise NotImplementedError
 
     async def _added(

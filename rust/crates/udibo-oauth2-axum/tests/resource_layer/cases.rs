@@ -26,7 +26,6 @@ use udibo_oauth2::models::{Client, RequireConditions, Token};
 use udibo_oauth2::resource::ResourceServer;
 use udibo_oauth2::services::{Resolver, ResourceContext, TokenReader, async_trait};
 use udibo_oauth2_axum::resource::{Protect, Protected, Require};
-use udibo_oauth2_testing as _;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct App;

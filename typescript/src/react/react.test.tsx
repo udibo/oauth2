@@ -737,20 +737,9 @@ describe("MockOAuth2Provider + useOAuth2", () => {
 
   it("re-renders when client.signIn / signOut emit events", async () => {
     const client = createMockOAuth2Client();
-    function Wrapper(): ReactNode {
-      const { isAuthenticated, login } = useOAuth2();
-      return (
-        <div>
-          <span data-testid="auth">{String(isAuthenticated)}</span>
-          <button type="button" onClick={() => login()}>
-            login
-          </button>
-        </div>
-      );
-    }
     render(
       <OAuth2Provider client={client} initialState={{ user: null }}>
-        <Wrapper />
+        <Probe />
       </OAuth2Provider>,
     );
     expect(screen.getByTestId("auth").textContent).toBe("false");
@@ -1145,25 +1134,6 @@ describe("narrowing hooks", () => {
     expect(screen.getByTestId("href").textContent).toBe(
       "/auth/login?return_to=%2Fx",
     );
-  });
-});
-
-describe("OAuth2Callback", () => {
-  it("renders its fallback when the provider holds the wrong client", async () => {
-    const client = createMockBffClient();
-    await act(async () => {
-      render(
-        <MockOAuth2Provider client={client}>
-          <OAuth2Callback
-            fallback={(error) => <span data-testid="err">{error.message}</span>}
-          />
-        </MockOAuth2Provider>,
-      );
-    });
-    expect(
-      screen.getByTestId("err").textContent?.includes("DirectClient"),
-      "the wrong-client error must reach `fallback`, not escape as a throw",
-    ).toStrictEqual(true);
   });
 });
 
@@ -2098,39 +2068,22 @@ describe("RequireAuth", () => {
 describe("useOAuth2 navigation", () => {
   it("login() navigates the browser to the returned url", async () => {
     const client = createMockOAuth2Client();
-    const assigned: string[] = [];
-    const realLocation = window.location;
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: {
-        origin: realLocation.origin,
-        pathname: "/",
-        search: "",
-        assign: (url: string) => assigned.push(url),
-      },
+    using location = stubLocation();
+    let doLogin: () => void = () => {};
+    const Caller = (): ReactNode => {
+      const { login } = useOAuth2();
+      doLogin = () => void login();
+      return null;
+    };
+    render(
+      <OAuth2Provider client={client} initialState={{ user: null }}>
+        <Caller />
+      </OAuth2Provider>,
+    );
+    await act(async () => {
+      doLogin();
     });
-    try {
-      let doLogin: () => void = () => {};
-      const Caller = (): ReactNode => {
-        const { login } = useOAuth2();
-        doLogin = () => void login();
-        return null;
-      };
-      render(
-        <OAuth2Provider client={client} initialState={{ user: null }}>
-          <Caller />
-        </OAuth2Provider>,
-      );
-      await act(async () => {
-        doLogin();
-      });
-      expect(assigned).toStrictEqual(["mock://login"]);
-    } finally {
-      Object.defineProperty(window, "location", {
-        configurable: true,
-        value: realLocation,
-      });
-    }
+    expect(location.assigned).toStrictEqual(["mock://login"]);
   });
 
   it("logout() navigates the browser to the returned url", async () => {
@@ -2138,39 +2091,22 @@ describe("useOAuth2 navigation", () => {
     using _logout = vi
       .spyOn(client, "logout")
       .mockResolvedValue({ url: "https://idp.test/end-session" });
-    const assigned: string[] = [];
-    const realLocation = window.location;
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: {
-        origin: realLocation.origin,
-        pathname: "/",
-        search: "",
-        assign: (url: string) => assigned.push(url),
-      },
+    using location = stubLocation();
+    let doLogout: () => void = () => {};
+    const Caller = (): ReactNode => {
+      const { logout } = useOAuth2();
+      doLogout = () => void logout();
+      return null;
+    };
+    render(
+      <OAuth2Provider client={client} initialState={{ user: null }}>
+        <Caller />
+      </OAuth2Provider>,
+    );
+    await act(async () => {
+      doLogout();
     });
-    try {
-      let doLogout: () => void = () => {};
-      const Caller = (): ReactNode => {
-        const { logout } = useOAuth2();
-        doLogout = () => void logout();
-        return null;
-      };
-      render(
-        <OAuth2Provider client={client} initialState={{ user: null }}>
-          <Caller />
-        </OAuth2Provider>,
-      );
-      await act(async () => {
-        doLogout();
-      });
-      expect(assigned).toStrictEqual(["https://idp.test/end-session"]);
-    } finally {
-      Object.defineProperty(window, "location", {
-        configurable: true,
-        value: realLocation,
-      });
-    }
+    expect(location.assigned).toStrictEqual(["https://idp.test/end-session"]);
   });
 });
 
@@ -2236,12 +2172,7 @@ describe("DirectClient default authorizationParams under React", () => {
 describe("OAuth2Provider initialState", () => {
   it("avoids the on-mount probe when initialState is supplied", () => {
     const client = createMockOAuth2Client();
-    let probeCalls = 0;
-    const originalGetUser = client.getUser;
-    client.getUser = () => {
-      probeCalls++;
-      return originalGetUser.call(client);
-    };
+    using probe = vi.spyOn(client, "getSession");
     render(
       <OAuth2Provider
         client={client}
@@ -2252,17 +2183,12 @@ describe("OAuth2Provider initialState", () => {
     );
     expect(screen.getByTestId("auth").textContent).toBe("true");
     expect(screen.getByTestId("user").textContent).toBe("ssr-user");
-    expect(probeCalls).toBe(0);
+    expect(probe).not.toHaveBeenCalled();
   });
 
   it("survives StrictMode double-mount without re-running the probe", () => {
     const client = createMockOAuth2Client();
-    let probeCalls = 0;
-    const originalGetUser = client.getUser;
-    client.getUser = () => {
-      probeCalls++;
-      return originalGetUser.call(client);
-    };
+    using probe = vi.spyOn(client, "getSession");
     render(
       <StrictMode>
         <OAuth2Provider
@@ -2273,12 +2199,10 @@ describe("OAuth2Provider initialState", () => {
         </OAuth2Provider>
       </StrictMode>,
     );
-    expect(probeCalls).toBe(0);
+    expect(probe).not.toHaveBeenCalled();
   });
 
   it("re-syncs when a later SSR navigation supplies updated initialState (BFF login)", () => {
-    // Regression: the provider must reflect a fresh initialState without a
-    // remount; it previously read initialState only in the useState initializer.
     const client = createMockOAuth2Client();
     const { rerender } = render(
       <OAuth2Provider

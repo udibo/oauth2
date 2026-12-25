@@ -160,7 +160,7 @@ fn readable<'a>(state: &'a State, caller: &Caller, id: &str) -> Result<&'a Organ
     state
         .organizations
         .get(id)
-        .filter(|organization| state.is_member(Some(&organization.id), &caller.user.id))
+        .filter(|organization| state.is_member(&organization.id, &caller.user.id))
         .ok_or_else(|| problem(404, ORGANIZATION_NOT_FOUND))
 }
 
@@ -302,13 +302,13 @@ impl Inner {
         let memberships: Vec<Value> = state
             .organizations
             .values()
-            .filter(|organization| state.is_member(Some(&organization.id), &caller.user.id))
+            .filter(|organization| state.is_member(&organization.id, &caller.user.id))
             .map(|organization| {
                 json!({
                     "org_id": organization.id,
                     "org_slug": organization.slug,
                     "name": organization.name,
-                    "roles": state.accepted_roles(Some(&organization.id), &caller.user.id),
+                    "roles": state.accepted_roles(&organization.id, &caller.user.id),
                 })
             })
             .collect();
@@ -421,23 +421,19 @@ impl Inner {
             return not_found();
         }
         let params = query(request.uri());
-        let kind = query_get(&params, "type").filter(|kind| !kind.is_empty());
-        let id = query_get(&params, "id").filter(|id| !id.is_empty());
+        let kind = query_get(&params, "type")
+            .filter(|kind| !kind.is_empty() && js_length(kind) <= RESOURCE_TYPE_MAX_LENGTH);
+        let id = query_get(&params, "id").filter(|id| {
+            !id.is_empty()
+                && js_length(id) <= RESOURCE_ID_MAX_LENGTH
+                && !id.chars().any(|c| c.is_ascii_control())
+        });
         let (Some(kind), Some(id)) = (kind, id) else {
             return invalid(
                 "resource",
                 "Pass the resource as `type` and `id` query parameters.",
             );
         };
-        if js_length(kind) > RESOURCE_TYPE_MAX_LENGTH
-            || js_length(id) > RESOURCE_ID_MAX_LENGTH
-            || id.chars().any(|c| c.is_ascii_control())
-        {
-            return invalid(
-                "resource",
-                "Pass the resource as `type` and `id` query parameters.",
-            );
-        }
         let state = self.shared.state();
         if !state.resource_types.contains(kind) {
             return invalid(
@@ -479,7 +475,7 @@ impl Inner {
                 let rows = state
                     .organizations
                     .values()
-                    .filter(|organization| state.is_member(Some(&organization.id), &caller.user.id))
+                    .filter(|organization| state.is_member(&organization.id, &caller.user.id))
                     .map(organization_json)
                     .collect();
                 ok(&page(rows, &params))
@@ -565,12 +561,10 @@ impl Inner {
             permissions: std::collections::HashMap::new(),
         };
         let id = organization.id.clone();
+        let body = organization_json(&organization);
         state.organizations.insert(id.clone(), organization);
         grant_accepted(&mut state, &id, &caller.user.id, OWNER, None, now);
-        match state.organizations.get(&id) {
-            Some(organization) => created(&organization_json(organization)),
-            None => not_found(),
-        }
+        created(&body)
     }
 
     fn patch_organization(&self, caller: &Caller, id: &str, body: Option<Value>) -> Response {
@@ -762,7 +756,7 @@ impl Inner {
             return problem(404, "Organization membership not found");
         };
         organization.grants.remove(index);
-        if accepted && !state.is_member(Some(id), user_id) {
+        if accepted && !state.is_member(id, user_id) {
             state.end_membership_standing(id, user_id, now);
         }
         no_content()
@@ -773,7 +767,7 @@ impl Inner {
         if let Err(refusal) = managed(&state, caller, id) {
             return refusal;
         }
-        if !state.is_member(Some(id), user_id) {
+        if !state.is_member(id, user_id) {
             return problem(404, MEMBER_NOT_FOUND);
         }
         let mut roles: Vec<(String, Value)> = state
@@ -820,7 +814,7 @@ impl Inner {
         else {
             return invalid("roleId", "A role id is required");
         };
-        if !state.is_member(Some(id), user_id) {
+        if !state.is_member(id, user_id) {
             return problem(404, MEMBER_NOT_FOUND);
         }
         let Some(role_id) = state

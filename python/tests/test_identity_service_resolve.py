@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import types
 from datetime import timedelta
 from typing import Any
 
@@ -16,7 +15,6 @@ from udibo.oauth2.identity import (
     PasswordHasher,
     ProtectionMode,
 )
-from udibo.oauth2.identity import service as service_module
 from udibo.oauth2.identity.events import (
     SignInFailedEvent,
     SignInLockedEvent,
@@ -36,13 +34,6 @@ from ._identity_timing import CostedHasher, LockoutHolding, VirtualTime
 RESOLVER = timedelta(milliseconds=40)
 FLOOR = timedelta(milliseconds=150)
 NATIVE_KDF = timedelta(milliseconds=6)
-
-
-@pytest.fixture
-def virtual(monkeypatch: pytest.MonkeyPatch) -> VirtualTime:
-    clock = VirtualTime()
-    monkeypatch.setattr(service_module, "time", types.SimpleNamespace(monotonic=clock.monotonic))
-    return clock
 
 
 class Resolver:

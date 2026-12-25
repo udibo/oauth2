@@ -273,6 +273,7 @@ fn completes_start_authorize_finish_with_a_normalized_profile_and_nonce_round_tr
     assert!(transient.nonce.is_some());
 
     let callback = harness.authorize(&url);
+    assert_eq!(param(&callback, "iss").as_deref(), Some(ISSUER));
     let profile = block_on(harness.flow.finish(callback.as_str(), &transient)).unwrap();
     let claims = user_claims();
     assert_eq!(profile.provider, "test-idp");
@@ -324,16 +325,6 @@ fn rejects_a_tampered_state_on_a_real_callback() {
     let error = block_on(harness.flow.finish(&callback, &transient)).unwrap_err();
     assert_eq!(error.code(), ExternalAuthErrorCode::StateMismatch);
     assert!(error.message().contains("[test-idp]"));
-}
-
-#[test]
-fn redeems_the_embedded_servers_callback_whose_iss_names_the_issuer() {
-    let harness = harness();
-    let (url, transient) = harness.start();
-    let callback = harness.authorize(&url);
-    assert_eq!(param(&callback, "iss").as_deref(), Some(ISSUER));
-    let profile = block_on(harness.flow.finish(callback.as_str(), &transient)).unwrap();
-    assert_eq!(profile.subject, "user-1");
 }
 
 #[test]

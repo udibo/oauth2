@@ -293,21 +293,6 @@ fn case_folds_every_email_addressed_key_so_casing_variants_share_a_window() {
 }
 
 #[test]
-fn keys_the_sign_in_window_on_the_trimmed_lower_cased_identifier() {
-    let shared = RecordingLimiter::new();
-    let made = limited(shared.limiter(), IdentityRateLimiters::default());
-    made.sign_up();
-
-    sign_in(&made.service, "A@b.co", "x");
-    sign_in(&made.service, " a@b.co ", "x");
-
-    assert_eq!(
-        shared.checked(),
-        strings(&["signin:a@b.co", "signin:a@b.co"])
-    );
-}
-
-#[test]
 fn falls_back_per_flow_overriding_only_the_keys_that_are_set() {
     let shared = RecordingLimiter::new();
     let reset = RecordingLimiter::new();

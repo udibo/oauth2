@@ -181,19 +181,7 @@ public final class FakeTenant {
 
   private record ChosenSignIn(String userId, FakeTenantSignIn signIn) {}
 
-  private static final class DefinedRole {
-    final String id;
-    final String slug;
-    final String name;
-    final List<String> permissions;
-
-    DefinedRole(String id, String slug, String name, List<String> permissions) {
-      this.id = id;
-      this.slug = slug;
-      this.name = name;
-      this.permissions = permissions;
-    }
-  }
+  private record DefinedRole(String id, String slug, String name, List<String> permissions) {}
 
   private record AppRoleAssignment(
       String id, String organizationId, String userId, String roleId) {}
@@ -307,17 +295,7 @@ public final class FakeTenant {
       @Nullable String email,
       Instant createdAt) {}
 
-  private static final class Caller {
-    final FakeTenantUser user;
-    final @Nullable String organizationId;
-    final Secret accessToken;
-
-    Caller(FakeTenantUser user, @Nullable String organizationId, Secret accessToken) {
-      this.user = user;
-      this.organizationId = organizationId;
-      this.accessToken = accessToken;
-    }
-  }
+  private record Caller(FakeTenantUser user, @Nullable String organizationId, Secret accessToken) {}
 
   private record MachineCaller(FakeTenantClient client, List<String> scopes) {}
 
@@ -327,6 +305,13 @@ public final class FakeTenant {
   @FunctionalInterface
   private interface Route {
     HttpResponse answer(HttpRequest request, List<String> params) throws Exception;
+  }
+
+  @FunctionalInterface
+  private interface ManagedRoute {
+    HttpResponse answer(
+        Caller caller, Organization organization, HttpRequest request, List<String> params)
+        throws Exception;
   }
 
   @FunctionalInterface
@@ -449,7 +434,7 @@ public final class FakeTenant {
                 .endpoint(AuthorizationServerEndpoint.USERINFO, issuer + USERINFO_PATH)
                 .endpoint(AuthorizationServerEndpoint.JWKS, issuer + JWKS_PATH)
                 .build();
-    List<String> scopesSupported = new ArrayList<>(List.of("openid", "profile", "email"));
+    List<String> scopesSupported = new ArrayList<>(OIDC_SCOPES);
     scopesSupported.add("offline_access");
     scopesSupported.addAll(MACHINE_SCOPES);
     server =
@@ -485,8 +470,6 @@ public final class FakeTenant {
     registerRoutes();
   }
 
-  // ---------------------------------------------------------------- token policy and generator
-
   private static List<String> machineScopeCeiling(FakeTenantClient client) {
     List<String> scopes = client.scopes();
     return scopes == null ? List.of() : scopes.stream().filter(MACHINE_SCOPES::contains).toList();
@@ -508,13 +491,12 @@ public final class FakeTenant {
         return ScopeDecision.accept();
       }
       List<String> ceiling = machineScopeCeiling(client);
-      boolean allowed = true;
       for (String name : scope) {
-        if (OIDC_SCOPES.contains(name) || !ceiling.contains(name)) {
-          allowed = false;
+        if (!ceiling.contains(name)) {
+          return ScopeDecision.reject();
         }
       }
-      return allowed ? ScopeDecision.accept() : ScopeDecision.reject();
+      return ScopeDecision.accept();
     }
 
     @Override
@@ -585,8 +567,6 @@ public final class FakeTenant {
     return builder.build();
   }
 
-  // ---------------------------------------------------------------- membership and permissions
-
   private List<String> acceptedRoles(@Nullable String organizationId, String userId) {
     if (organizationId == null) {
       return List.of();
@@ -614,7 +594,7 @@ public final class FakeTenant {
 
   private @Nullable DefinedRole definedRoleById(String roleId) {
     for (DefinedRole role : definedRoles.values()) {
-      if (role.id.equals(roleId)) {
+      if (role.id().equals(roleId)) {
         return role;
       }
     }
@@ -643,7 +623,7 @@ public final class FakeTenant {
       for (AppRoleAssignment assignment : appRolesHeld(organizationId, userId)) {
         DefinedRole role = definedRoleById(assignment.roleId());
         if (role != null) {
-          all.addAll(role.permissions);
+          all.addAll(role.permissions());
         }
       }
     }
@@ -704,8 +684,6 @@ public final class FakeTenant {
     return authorizationClaims(user.id(), credential == null ? null : credential.organizationId);
   }
 
-  // ---------------------------------------------------------------- responses
-
   private static HttpResponse json(int status, @Nullable Object body) {
     return HttpResponse.of(
         status, HttpHeaders.of("Content-Type", "application/json"), Json.write(body));
@@ -762,8 +740,6 @@ public final class FakeTenant {
   private static @Nullable String iso(@Nullable Instant instant) {
     return instant == null ? null : ISO.format(instant);
   }
-
-  // ---------------------------------------------------------------- request parsing
 
   private static boolean isRecord(@Nullable Object value) {
     return value instanceof Map<?, ?>;
@@ -1029,8 +1005,6 @@ public final class FakeTenant {
     }
   }
 
-  // ---------------------------------------------------------------- handling
-
   /**
    * Handles one request to the tenant. Serve it on {@link #issuer()}.
    *
@@ -1142,28 +1116,20 @@ public final class FakeTenant {
     pattern("GET", "/api/organizations/offers", organizationApi(this::listOffers));
     pattern("POST", "/api/organizations/offers/{}/accept", organizationApi(this::acceptOffer));
     pattern("GET", "/api/organizations/{}", organizationApi(this::getOrganization));
-    pattern("PATCH", "/api/organizations/{}", organizationApi(this::patchOrganization));
-    pattern("DELETE", "/api/organizations/{}", organizationApi(this::deleteOrganization));
+    pattern("PATCH", "/api/organizations/{}", managedApi(this::patchOrganization));
+    pattern("DELETE", "/api/organizations/{}", managedApi(this::deleteOrganization));
     pattern("GET", "/api/organizations/{}/members", organizationApi(this::listMembers));
     pattern("GET", "/api/organizations/{}/member-roles", organizationApi(this::listMemberRoles));
-    pattern(
-        "GET", "/api/organizations/{}/members/{}/roles", organizationApi(this::listMemberAppRoles));
-    pattern(
-        "POST",
-        "/api/organizations/{}/members/{}/roles",
-        organizationApi(this::grantMemberAppRole));
+    pattern("GET", "/api/organizations/{}/members/{}/roles", managedApi(this::listMemberAppRoles));
+    pattern("POST", "/api/organizations/{}/members/{}/roles", managedApi(this::grantMemberAppRole));
     pattern(
         "DELETE",
         "/api/organizations/{}/members/{}/roles/{}",
-        organizationApi(this::revokeMemberAppRole));
-    pattern(
-        "DELETE", "/api/organizations/{}/members/{}/{}", organizationApi(this::revokeMembership));
-    pattern("POST", "/api/organizations/{}/invitations", organizationApi(this::invite));
-    pattern("GET", "/api/organizations/{}/invitations", organizationApi(this::listInvitations));
-    pattern(
-        "DELETE",
-        "/api/organizations/{}/invitations/{}",
-        organizationApi(this::withdrawInvitation));
+        managedApi(this::revokeMemberAppRole));
+    pattern("DELETE", "/api/organizations/{}/members/{}/{}", managedApi(this::revokeMembership));
+    pattern("POST", "/api/organizations/{}/invitations", managedApi(this::invite));
+    pattern("GET", "/api/organizations/{}/invitations", managedApi(this::listInvitations));
+    pattern("DELETE", "/api/organizations/{}/invitations/{}", managedApi(this::withdrawInvitation));
     pattern("GET", "/api/account", accountApi(this::readAccount));
     pattern("PATCH", "/api/account", accountApi(this::patchAccount));
     pattern("GET", "/api/account/sessions", accountApi(this::listSessions));
@@ -1172,8 +1138,6 @@ public final class FakeTenant {
     pattern("GET", "/api/account/linked-accounts", accountApi(this::listLinkedAccounts));
     pattern("DELETE", "/api/account/linked-accounts/{}", accountApi(this::unlinkAccount));
   }
-
-  // ---------------------------------------------------------------- callers
 
   /** The person a request's token is for, or the refusal to send. */
   private Object authenticated(HttpRequest request, Map<String, @Nullable Object> machineRefusal) {
@@ -1204,6 +1168,16 @@ public final class FakeTenant {
     };
   }
 
+  private Route managedApi(ManagedRoute handler) {
+    return organizationApi((caller, request, params) -> {
+      Object managed = managedOrganization(caller, params.get(0));
+      if (managed instanceof HttpResponse refusal) {
+        return refusal;
+      }
+      return handler.answer(caller, (Organization) managed, request, params);
+    });
+  }
+
   private Route accountApi(CallerRoute handler) {
     return (request, params) -> {
       Object caller = authenticated(request, PERSON_ONLY);
@@ -1231,8 +1205,6 @@ public final class FakeTenant {
     }
     return new MachineCaller(token.client(), scopes);
   }
-
-  // ---------------------------------------------------------------- authorization questions
 
   private Set<String> resourcePermissions(String userId, String type, String id) {
     Set<String> held = permissionsIn(userId, null);
@@ -1296,12 +1268,12 @@ public final class FakeTenant {
       return problem(400, "permissions is invalid");
     }
     if (!fields.containsKey("resource")) {
-      String organizationId = caller.organizationId;
+      String organizationId = caller.organizationId();
       return json(
           checkAnswer(
-              caller.user.id(),
+              caller.user().id(),
               organizationId != null ? resourceJson("organization", organizationId) : null,
-              answer(asked, permissionsIn(caller.user.id(), organizationId))));
+              answer(asked, permissionsIn(caller.user().id(), organizationId))));
     }
     Object resource = fields.get("resource");
     if (!(resource instanceof Map<?, ?> map)
@@ -1315,18 +1287,18 @@ public final class FakeTenant {
       }
       return json(
           checkAnswer(
-              caller.user.id(),
+              caller.user().id(),
               resourceJson("organization", id),
-              answer(asked, permissionsIn(caller.user.id(), id))));
+              answer(asked, permissionsIn(caller.user().id(), id))));
     }
     if (!resourceTypes.contains(type)) {
       return problem(400, "resource.type \"" + type + "\" is not registered");
     }
     return json(
         checkAnswer(
-            caller.user.id(),
+            caller.user().id(),
             resourceJson(type, id),
-            answer(asked, resourcePermissions(caller.user.id(), type, id))));
+            answer(asked, resourcePermissions(caller.user().id(), type, id))));
   }
 
   private HttpResponse checkBatch(HttpRequest request) {
@@ -1357,9 +1329,10 @@ public final class FakeTenant {
     Map<String, @Nullable Object> results = new LinkedHashMap<>();
     for (Object id : idList) {
       results.put(
-          (String) id, answer(asked, resourcePermissions(caller.user.id(), typeName, (String) id)));
+          (String) id,
+          answer(asked, resourcePermissions(caller.user().id(), typeName, (String) id)));
     }
-    return json(checkAnswer(caller.user.id(), resourceJson(typeName, null), results));
+    return json(checkAnswer(caller.user().id(), resourceJson(typeName, null), results));
   }
 
   private HttpResponse memberships(HttpRequest request) {
@@ -1370,14 +1343,14 @@ public final class FakeTenant {
     Caller caller = (Caller) authenticated;
     List<Object> joined = new ArrayList<>();
     for (Organization organization : organizations.values()) {
-      if (!isMember(organization.id, caller.user.id())) {
+      if (!isMember(organization.id, caller.user().id())) {
         continue;
       }
       Map<String, @Nullable Object> row = new LinkedHashMap<>();
       row.put("org_id", organization.id);
       row.put("org_slug", organization.slug);
       row.put("name", organization.name);
-      row.put("roles", acceptedRoles(organization.id, caller.user.id()));
+      row.put("roles", acceptedRoles(organization.id, caller.user().id()));
       joined.add(row);
     }
     Map<String, @Nullable Object> body = new LinkedHashMap<>();
@@ -1385,8 +1358,6 @@ public final class FakeTenant {
     body.put("cursor", null);
     return json(body);
   }
-
-  // ---------------------------------------------------------------- sign-in and tokens
 
   private @Nullable String soleOrganizationOf(String userId) {
     List<String> joined = new ArrayList<>();
@@ -1636,8 +1607,6 @@ public final class FakeTenant {
     return server.handleUserInfoRequest(request);
   }
 
-  // ---------------------------------------------------------------- organization API
-
   private static Map<String, @Nullable Object> organizationJson(Organization organization) {
     Map<String, @Nullable Object> row = new LinkedHashMap<>();
     row.put("id", organization.id);
@@ -1692,9 +1661,9 @@ public final class FakeTenant {
     }
     for (DefinedRole defined : definedRoles.values()) {
       Map<String, @Nullable Object> role = new LinkedHashMap<>();
-      role.put("id", defined.id);
-      role.put("slug", defined.slug);
-      role.put("name", defined.name);
+      role.put("id", defined.id());
+      role.put("slug", defined.slug());
+      role.put("name", defined.name());
       roles.add(role);
     }
     return roles;
@@ -1775,21 +1744,21 @@ public final class FakeTenant {
 
   private Object readableOrganization(Caller caller, String organizationId) {
     Organization organization = organizations.get(organizationId);
-    return organization != null && isMember(organization.id, caller.user.id())
+    return organization != null && isMember(organization.id, caller.user().id())
         ? organization
         : problem(404, ORGANIZATION_NOT_FOUND);
   }
 
   private Object managedOrganization(Caller caller, String organizationId) {
     Organization organization = organizations.get(organizationId);
-    return organization != null && holdsAny(organization.id, caller.user.id(), MANAGER_ROLES)
+    return organization != null && holdsAny(organization.id, caller.user().id(), MANAGER_ROLES)
         ? organization
         : problem(404, ORGANIZATION_NOT_FOUND);
   }
 
   private @Nullable HttpResponse ownerTierRefusal(
       Organization organization, Caller caller, String role) {
-    return role.equals(OWNER) && !holdsAny(organization.id, caller.user.id(), List.of(OWNER))
+    return role.equals(OWNER) && !holdsAny(organization.id, caller.user().id(), List.of(OWNER))
         ? problem(403, "Only an owner of this organization can offer or revoke its owner role.")
         : null;
   }
@@ -1863,7 +1832,7 @@ public final class FakeTenant {
   private HttpResponse listOrganizations(Caller caller, HttpRequest request, List<String> params) {
     List<Map<String, @Nullable Object>> rows = new ArrayList<>();
     for (Organization organization : organizations.values()) {
-      if (isMember(organization.id, caller.user.id())) {
+      if (isMember(organization.id, caller.user().id())) {
         rows.add(organizationJson(organization));
       }
     }
@@ -1912,7 +1881,7 @@ public final class FakeTenant {
       organization.metadata = record(body.get("metadata"));
     }
     organizations.put(organization.id, organization);
-    grantAccepted(organization, caller.user.id(), OWNER, null);
+    grantAccepted(organization, caller.user().id(), OWNER, null);
     return json(201, organizationJson(organization));
   }
 
@@ -1924,12 +1893,8 @@ public final class FakeTenant {
     return json(organizationJson((Organization) organization));
   }
 
-  private HttpResponse patchOrganization(Caller caller, HttpRequest request, List<String> params) {
-    Object managed = managedOrganization(caller, params.get(0));
-    if (managed instanceof HttpResponse refusal) {
-      return refusal;
-    }
-    Organization organization = (Organization) managed;
+  private HttpResponse patchOrganization(
+      Caller caller, Organization organization, HttpRequest request, List<String> params) {
     Object parsed = jsonBody(request);
     if (!isRecord(parsed)) {
       return problem(400, "Invalid organization");
@@ -1971,13 +1936,9 @@ public final class FakeTenant {
     return json(organizationJson(organization));
   }
 
-  private HttpResponse deleteOrganization(Caller caller, HttpRequest request, List<String> params) {
-    Object managed = managedOrganization(caller, params.get(0));
-    if (managed instanceof HttpResponse refusal) {
-      return refusal;
-    }
-    Organization organization = (Organization) managed;
-    if (!holdsAny(organization.id, caller.user.id(), List.of(OWNER))) {
+  private HttpResponse deleteOrganization(
+      Caller caller, Organization organization, HttpRequest request, List<String> params) {
+    if (!holdsAny(organization.id, caller.user().id(), List.of(OWNER))) {
       return problem(403, "Only an owner of this organization can delete it.");
     }
     List<String> held = new ArrayList<>();
@@ -2053,8 +2014,8 @@ public final class FakeTenant {
     }
     Set<String> matching = new HashSet<>();
     for (DefinedRole role : definedRoles.values()) {
-      if (role.permissions.stream().anyMatch(named::contains)) {
-        matching.add(role.id);
+      if (role.permissions().stream().anyMatch(named::contains)) {
+        matching.add(role.id());
       }
     }
     List<Map<String, @Nullable Object>> roles = new ArrayList<>();
@@ -2067,12 +2028,8 @@ public final class FakeTenant {
     return json(roles);
   }
 
-  private HttpResponse revokeMembership(Caller caller, HttpRequest request, List<String> params) {
-    Object managed = managedOrganization(caller, params.get(0));
-    if (managed instanceof HttpResponse refusal) {
-      return refusal;
-    }
-    Organization organization = (Organization) managed;
+  private HttpResponse revokeMembership(
+      Caller caller, Organization organization, HttpRequest request, List<String> params) {
     String userId = params.get(1);
     String role = params.get(2);
     HttpResponse refusal = ownerTierRefusal(organization, caller, role);
@@ -2102,12 +2059,8 @@ public final class FakeTenant {
     return noContent();
   }
 
-  private HttpResponse listMemberAppRoles(Caller caller, HttpRequest request, List<String> params) {
-    Object managed = managedOrganization(caller, params.get(0));
-    if (managed instanceof HttpResponse refusal) {
-      return refusal;
-    }
-    Organization organization = (Organization) managed;
+  private HttpResponse listMemberAppRoles(
+      Caller caller, Organization organization, HttpRequest request, List<String> params) {
     String userId = params.get(1);
     if (!isMember(organization.id, userId)) {
       return problem(404, MEMBER_NOT_FOUND);
@@ -2124,23 +2077,19 @@ public final class FakeTenant {
     List<Object> rows = new ArrayList<>();
     for (DefinedRole role : held) {
       Map<String, @Nullable Object> row = new LinkedHashMap<>();
-      row.put("id", role.id);
+      row.put("id", role.id());
       row.put("builtInRole", null);
       row.put("organizationId", null);
-      row.put("slug", role.slug);
-      row.put("name", role.name);
-      row.put("permissions", role.permissions.stream().filter(this::registered).toList());
+      row.put("slug", role.slug());
+      row.put("name", role.name());
+      row.put("permissions", role.permissions().stream().filter(this::registered).toList());
       rows.add(row);
     }
     return json(rows);
   }
 
-  private HttpResponse grantMemberAppRole(Caller caller, HttpRequest request, List<String> params) {
-    Object managed = managedOrganization(caller, params.get(0));
-    if (managed instanceof HttpResponse refusal) {
-      return refusal;
-    }
-    Organization organization = (Organization) managed;
+  private HttpResponse grantMemberAppRole(
+      Caller caller, Organization organization, HttpRequest request, List<String> params) {
     String userId = params.get(1);
     Object parsed = jsonBody(request);
     if (!isRecord(parsed)
@@ -2157,14 +2106,15 @@ public final class FakeTenant {
     }
     AppRoleAssignment held = null;
     for (AppRoleAssignment assignment : appRolesHeld(organization.id, userId)) {
-      if (assignment.roleId().equals(role.id)) {
+      if (assignment.roleId().equals(role.id())) {
         held = assignment;
       }
     }
     AppRoleAssignment assignment =
         held != null
             ? held
-            : new AppRoleAssignment(UUID.randomUUID().toString(), organization.id, userId, role.id);
+            : new AppRoleAssignment(
+                UUID.randomUUID().toString(), organization.id, userId, role.id());
     if (held == null) {
       appRoles.add(assignment);
     }
@@ -2172,7 +2122,7 @@ public final class FakeTenant {
     row.put("id", assignment.id());
     row.put("subjectId", userId);
     row.put("subjectRole", null);
-    row.put("roleId", role.id);
+    row.put("roleId", role.id());
     row.put("builtInRole", null);
     row.put("scopeType", "organization");
     row.put("scopeId", organization.id);
@@ -2181,12 +2131,7 @@ public final class FakeTenant {
   }
 
   private HttpResponse revokeMemberAppRole(
-      Caller caller, HttpRequest request, List<String> params) {
-    Object managed = managedOrganization(caller, params.get(0));
-    if (managed instanceof HttpResponse refusal) {
-      return refusal;
-    }
-    Organization organization = (Organization) managed;
+      Caller caller, Organization organization, HttpRequest request, List<String> params) {
     String userId = params.get(1);
     String roleId = params.get(2);
     if (BUILT_IN_APP_ROLES.contains(roleId)) {
@@ -2206,12 +2151,8 @@ public final class FakeTenant {
     return noContent();
   }
 
-  private HttpResponse invite(Caller caller, HttpRequest request, List<String> params) {
-    Object managed = managedOrganization(caller, params.get(0));
-    if (managed instanceof HttpResponse refusal) {
-      return refusal;
-    }
-    Organization organization = (Organization) managed;
+  private HttpResponse invite(
+      Caller caller, Organization organization, HttpRequest request, List<String> params) {
     Object parsed = jsonBody(request);
     if (!isRecord(parsed)) {
       return problem(400, "Invalid invitation");
@@ -2270,7 +2211,7 @@ public final class FakeTenant {
         return undefinedRole;
       }
       MembershipGrant membership =
-          newGrant(organization, subject.id(), role, caller.user.id(), null, returnTo);
+          newGrant(organization, subject.id(), role, caller.user().id(), null, returnTo);
       Map<String, @Nullable Object> out = new LinkedHashMap<>();
       out.put("status", "membership");
       out.put("membership", grantJson(membership));
@@ -2280,7 +2221,7 @@ public final class FakeTenant {
       return undefinedRole;
     }
     Invitation invitation =
-        new Invitation(organization.id, email, role, caller.user.id(), returnTo, clock.instant());
+        new Invitation(organization.id, email, role, caller.user().id(), returnTo, clock.instant());
     invitations.put(invitation.id, invitation);
     Map<String, @Nullable Object> out = new LinkedHashMap<>();
     out.put("status", "invitation");
@@ -2288,12 +2229,8 @@ public final class FakeTenant {
     return json(201, out);
   }
 
-  private HttpResponse listInvitations(Caller caller, HttpRequest request, List<String> params) {
-    Object managed = managedOrganization(caller, params.get(0));
-    if (managed instanceof HttpResponse refusal) {
-      return refusal;
-    }
-    Organization organization = (Organization) managed;
+  private HttpResponse listInvitations(
+      Caller caller, Organization organization, HttpRequest request, List<String> params) {
     String status = query(request).first("status");
     String filter = status == null ? "" : status;
     if (!List.of("", "outstanding", "unaccepted").contains(filter)) {
@@ -2312,12 +2249,8 @@ public final class FakeTenant {
     return json(page(rows, request));
   }
 
-  private HttpResponse withdrawInvitation(Caller caller, HttpRequest request, List<String> params) {
-    Object managed = managedOrganization(caller, params.get(0));
-    if (managed instanceof HttpResponse refusal) {
-      return refusal;
-    }
-    Organization organization = (Organization) managed;
+  private HttpResponse withdrawInvitation(
+      Caller caller, Organization organization, HttpRequest request, List<String> params) {
     Invitation invitation = invitations.get(params.get(1));
     if (invitation == null
         || !invitation.organizationId.equals(organization.id)
@@ -2343,12 +2276,12 @@ public final class FakeTenant {
   }
 
   private HttpResponse listOffers(Caller caller, HttpRequest request, List<String> params) {
-    String email = caller.user.email();
-    String unverifiedEmail = email != null && !caller.user.emailVerified() ? email : null;
+    String email = caller.user().email();
+    String unverifiedEmail = email != null && !caller.user().emailVerified() ? email : null;
     String address = email == null ? null : email.toLowerCase(Locale.ROOT);
     Instant now = clock.instant();
     List<Object> offers = new ArrayList<>();
-    for (MembershipGrant grant : pendingGrantsOf(caller.user.id())) {
+    for (MembershipGrant grant : pendingGrantsOf(caller.user().id())) {
       addOffer(offers, grant.id, grant.organizationId, grant.role);
     }
     if (address != null && unverifiedEmail == null) {
@@ -2387,9 +2320,9 @@ public final class FakeTenant {
     String offerId = params.get(0);
     Invitation invitation = invitations.get(offerId);
     if (invitation != null && invitation.acceptedAt == null && invitation.deletedAt == null) {
-      String email = caller.user.email();
+      String email = caller.user().email();
       if (email == null
-          || !caller.user.emailVerified()
+          || !caller.user().emailVerified()
           || !email.toLowerCase(Locale.ROOT).equals(invitation.email)) {
         return status("wrong-account");
       }
@@ -2401,18 +2334,18 @@ public final class FakeTenant {
         return status("invalid");
       }
       invitation.acceptedAt = clock.instant();
-      invitation.acceptedByUserId = caller.user.id();
+      invitation.acceptedByUserId = caller.user().id();
       invitation.updatedAt = invitation.acceptedAt;
       MembershipGrant membership =
           grantAccepted(
-              organization, caller.user.id(), invitation.role, invitation.invitedByUserId);
+              organization, caller.user().id(), invitation.role, invitation.invitedByUserId);
       Map<String, @Nullable Object> body = new LinkedHashMap<>();
       body.put("status", "accepted");
       body.put("membership", grantJson(membership));
       return json(body);
     }
     MembershipGrant offered = null;
-    for (MembershipGrant grant : pendingGrantsOf(caller.user.id())) {
+    for (MembershipGrant grant : pendingGrantsOf(caller.user().id())) {
       if (grant.id.equals(offerId)) {
         offered = grant;
         break;
@@ -2427,11 +2360,9 @@ public final class FakeTenant {
     return json(body);
   }
 
-  // ---------------------------------------------------------------- account API
-
   private HttpResponse readAccount(Caller caller, HttpRequest request, List<String> params) {
     Map<String, @Nullable Object> body = new LinkedHashMap<>();
-    body.put("userMetadata", userMetadata.getOrDefault(caller.user.id(), Map.of()));
+    body.put("userMetadata", userMetadata.getOrDefault(caller.user().id(), Map.of()));
     return json(body);
   }
 
@@ -2448,7 +2379,7 @@ public final class FakeTenant {
       return invalid("userMetadata", incomingRefusal);
     }
     Map<String, @Nullable Object> merged =
-        new LinkedHashMap<>(userMetadata.getOrDefault(caller.user.id(), Map.of()));
+        new LinkedHashMap<>(userMetadata.getOrDefault(caller.user().id(), Map.of()));
     for (Map.Entry<String, @Nullable Object> entry : record(incoming).entrySet()) {
       if (entry.getValue() == null) {
         merged.remove(entry.getKey());
@@ -2460,14 +2391,14 @@ public final class FakeTenant {
     if (result != null) {
       return invalid("userMetadata", result);
     }
-    userMetadata.put(caller.user.id(), merged);
+    userMetadata.put(caller.user().id(), merged);
     Map<String, @Nullable Object> body = new LinkedHashMap<>();
     body.put("userMetadata", merged);
     return json(body);
   }
 
   private @Nullable String currentSessionOf(Caller caller) {
-    Credential credential = credentials.get(caller.accessToken.expose());
+    Credential credential = credentials.get(caller.accessToken().expose());
     String sessionId = credential == null ? null : credential.sessionId;
     return sessionId != null && loginSessions.containsKey(sessionId) ? sessionId : null;
   }
@@ -2476,7 +2407,7 @@ public final class FakeTenant {
     String current = currentSessionOf(caller);
     List<LoginSession> mine = new ArrayList<>();
     for (LoginSession session : loginSessions.values()) {
-      if (session.userId.equals(caller.user.id())) {
+      if (session.userId.equals(caller.user().id())) {
         mine.add(session);
       }
     }
@@ -2512,7 +2443,7 @@ public final class FakeTenant {
           Map.of("reason", "current_session"));
     }
     LoginSession session = loginSessions.get(sessionId);
-    if (session == null || !session.userId.equals(caller.user.id())) {
+    if (session == null || !session.userId.equals(caller.user().id())) {
       return problem(404, "Session not found.");
     }
     endSession(sessionId);
@@ -2530,7 +2461,7 @@ public final class FakeTenant {
     }
     List<String> others = new ArrayList<>();
     for (LoginSession session : loginSessions.values()) {
-      if (session.userId.equals(caller.user.id()) && !session.id.equals(current)) {
+      if (session.userId.equals(caller.user().id()) && !session.id.equals(current)) {
         others.add(session.id);
       }
     }
@@ -2546,7 +2477,7 @@ public final class FakeTenant {
 
   private HttpResponse listLinkedAccounts(Caller caller, HttpRequest request, List<String> params) {
     List<Object> identities = new ArrayList<>();
-    for (LinkedAccount account : linkedAccountsOf(caller.user.id())) {
+    for (LinkedAccount account : linkedAccountsOf(caller.user().id())) {
       Map<String, @Nullable Object> row = new LinkedHashMap<>();
       row.put("id", account.id());
       row.put("provider", account.provider());
@@ -2557,7 +2488,7 @@ public final class FakeTenant {
     }
     Map<String, @Nullable Object> body = new LinkedHashMap<>();
     body.put("identities", identities);
-    body.put("hasPassword", caller.user.hasPassword());
+    body.put("hasPassword", caller.user().hasPassword());
     body.put("connectable", List.of());
     return json(body);
   }
@@ -2567,11 +2498,11 @@ public final class FakeTenant {
       return problem(400, "Only an empty request body is accepted");
     }
     LinkedAccount account = linkedAccounts.get(params.get(0));
-    if (account == null || !account.userId().equals(caller.user.id())) {
+    if (account == null || !account.userId().equals(caller.user().id())) {
       return problem(404, "Connected account not found.");
     }
-    boolean othersRemain = linkedAccountsOf(caller.user.id()).size() > 1;
-    if (!othersRemain && !caller.user.hasPassword()) {
+    boolean othersRemain = linkedAccountsOf(caller.user().id()).size() > 1;
+    if (!othersRemain && !caller.user().hasPassword()) {
       return problem(
           409,
           "This is your only way to sign in. Set a password or connect another provider before"
@@ -2581,8 +2512,6 @@ public final class FakeTenant {
     linkedAccounts.remove(account.id());
     return noContent();
   }
-
-  // ---------------------------------------------------------------- resource grants
 
   private Map<String, @Nullable Object> resourceGrantJson(ResourceGrant entry) {
     FakeTenantSubject subject = entry.grant().subject();
@@ -2652,8 +2581,6 @@ public final class FakeTenant {
     body.put("grants", listed);
     return noStore(json(body));
   }
-
-  // ---------------------------------------------------------------- seeding
 
   private <T extends @Nullable Object> T locked(LockedWork<T> work) {
     lock.lock();
@@ -2839,16 +2766,16 @@ public final class FakeTenant {
       }
       DefinedRole existing = definedRoles.get(slug);
       String id = role.id();
-      if (id != null && existing != null && !id.equals(existing.id)) {
+      if (id != null && existing != null && !id.equals(existing.id())) {
         throw new IllegalArgumentException(
-            "Role \"" + slug + "\" already has the id \"" + existing.id + "\"");
+            "Role \"" + slug + "\" already has the id \"" + existing.id() + "\"");
       }
       String roleId =
-          id != null ? id : existing != null ? existing.id : UUID.randomUUID().toString();
+          id != null ? id : existing != null ? existing.id() : UUID.randomUUID().toString();
       DefinedRole holder = definedRoleById(roleId);
-      if (holder != null && !holder.slug.equals(slug)) {
+      if (holder != null && !holder.slug().equals(slug)) {
         throw new IllegalArgumentException(
-            "Role id \"" + roleId + "\" belongs to \"" + holder.slug + "\"");
+            "Role id \"" + roleId + "\" belongs to \"" + holder.slug() + "\"");
       }
       for (String key : role.permissions()) {
         if (!registered(key)) {
@@ -2901,7 +2828,7 @@ public final class FakeTenant {
         DefinedRole defined = definedRoles.get(role);
         roleId =
             defined != null
-                ? defined.id
+                ? defined.id()
                 : resourceRoleIds.computeIfAbsent(role, slug -> UUID.randomUUID().toString());
       }
       grants.add(new ResourceGrant(grant, UUID.randomUUID().toString(), role, roleId));

@@ -90,7 +90,7 @@ class BffServletTest {
     return request;
   }
 
-  private static OAuth2FilterTest.FakeResponse run(
+  static OAuth2FilterTest.FakeResponse run(
       jakarta.servlet.http.HttpServlet servlet, OAuth2FilterTest.FakeRequest request)
       throws Exception {
     OAuth2FilterTest.FakeResponse response = new OAuth2FilterTest.FakeResponse();

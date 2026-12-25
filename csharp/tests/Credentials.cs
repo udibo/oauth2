@@ -6,7 +6,6 @@ using Xunit;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using System.Text;
-using System.Xml;
 
 namespace Udibo.OAuth2.Tests;
 
@@ -118,14 +117,11 @@ public sealed class Credentials
     }
 
     [Fact]
-    public void StructuredLoggingAndBinaryOutput()
+    public void StructuredLoggingRedactsTheCredential()
     {
         var secret = new Secret("private-value");
         var map = new Dictionary<string, object> { ["credential"] = secret };
         Assert.Equal("{\"credential\":\"[REDACTED]\"}", JsonSerializer.Serialize(map));
-        using var output = new MemoryStream();
-        using var writer = XmlDictionaryWriter.CreateBinaryWriter(output);
-        Assert.Throws<InvalidDataContractException>(() => new DataContractSerializer(typeof(Secret)).WriteObject(writer, secret));
         var logger = new CaptureLogger();
         LogCredential(logger, secret);
         Assert.Equal("credential [REDACTED]", logger.Message);

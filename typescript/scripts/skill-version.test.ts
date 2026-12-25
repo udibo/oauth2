@@ -16,8 +16,6 @@ const manifest = JSON.parse(
   exports: Record<string, { types?: string }>;
 };
 
-const LAST_RELEASE_BEFORE_TYPESCRIPT_DIRECTORY = "0.86.0";
-
 function checkPins(source: string, version: string, layout: string): void {
   const frontmatter = parse(source.split("---\n")[1]!) as {
     name: string;
@@ -46,13 +44,7 @@ function checkPins(source: string, version: string, layout: string): void {
 
 describe("the package skill", () => {
   it("uses the package version, exported integration types and the installed CLI", () => {
-    checkPins(
-      skill,
-      manifest.version,
-      manifest.version === LAST_RELEASE_BEFORE_TYPESCRIPT_DIRECTORY
-        ? ""
-        : "typescript/",
-    );
+    checkPins(skill, manifest.version, "typescript/");
     const subpaths = [...skill.matchAll(/`@udibo\/oauth2\/(.+?)`/g)].map(
       ([, subpath]) => `./${subpath}`,
     );

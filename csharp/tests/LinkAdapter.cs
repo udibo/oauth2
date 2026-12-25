@@ -34,7 +34,6 @@ public sealed class LinkAdapter
         Assert.IsType<TokenStatus.Consumed>(await service.InspectAsync(purpose, link.Token, ct));
         var expired = await service.CreateAsync(TokenPurpose.SignIn, "user", TimeSpan.Zero, cancellationToken: ct);
         Assert.IsType<TokenStatus.Expired>(await service.InspectAsync(TokenPurpose.SignIn, expired.Token, ct));
-        Assert.NotEqual(TokenPurpose.AccountUnlock.ToString(), TokenPurpose.PasswordReset.ToString());
     }
 
     [Fact]

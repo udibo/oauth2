@@ -7,13 +7,12 @@ import secrets
 import uuid
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import ClassVar, Generic, Protocol, cast
+from typing import ClassVar, Generic, Protocol
 
 import pytest
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
-from udibo.oauth2.grant_types import GrantType
-from udibo.oauth2.models import Client, ClientT, RefreshToken, Token, UserT
+from udibo.oauth2.models import ClientT, RefreshToken, Token, UserT
 from udibo.oauth2.scope import Scope
 from udibo.oauth2.secret import SECRET_PLACEHOLDER, Secret
 from udibo.oauth2.server.services import (
@@ -23,7 +22,12 @@ from udibo.oauth2.server.services import (
     TokenTypeHint,
     UserService,
 )
-from udibo.oauth2.testing.contract._base import ModelFactory, contract_suite, race, secret_text
+from udibo.oauth2.testing.contract._base import (
+    RefreshModelFactory,
+    contract_suite,
+    race,
+    secret_text,
+)
 
 __all__ = ["ContractTokenStore", "TokenStoreContract", "TokenStoreServices"]
 
@@ -64,7 +68,7 @@ def _verifier_hash() -> str:
 
 
 @contract_suite
-class TokenStoreContract(ModelFactory[ClientT, UserT]):
+class TokenStoreContract(RefreshModelFactory[ClientT, UserT]):
     """The shared ``token-store`` cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_services`, :meth:`add_user` and :meth:`add_client`.
@@ -101,36 +105,9 @@ class TokenStoreContract(ModelFactory[ClientT, UserT]):
         """Return fresh, empty services."""
         raise NotImplementedError
 
-    async def add_user(self, service: UserService[UserT], user: UserT, password: str) -> None:
-        """Register ``user`` with ``password``."""
-        raise NotImplementedError
-
-    async def add_client(
-        self,
-        service: ClientService[ClientT, UserT],
-        client: ClientT,
-        secret: str | None = None,
-        owner_user_id: str | None = None,
-    ) -> None:
-        """Register ``client``."""
-        raise NotImplementedError
-
     async def advance(self, seconds: float) -> None:
         """Move :attr:`clock` on by ``seconds``. Override with a manual clock to skip the wait."""
         await asyncio.sleep(seconds)
-
-    def make_family_id(self) -> str:
-        """Return a new rotation family id."""
-        return str(uuid.uuid4())
-
-    def make_client(self, seq: int) -> ClientT:
-        """Return a new client allowed the authorization code and refresh token grants."""
-        return cast(
-            "ClientT",
-            Client(
-                id=f"client-{seq}", grants=(GrantType.AUTHORIZATION_CODE, GrantType.REFRESH_TOKEN)
-            ),
-        )
 
     async def _fixture(self) -> _Fixture[ClientT, UserT]:
         services = await self.make_services()

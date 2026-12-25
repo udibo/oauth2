@@ -1,12 +1,10 @@
 import type { CodeExchange } from "../../server/services/token.ts";
 import type { OAuth2Types } from "../../models/types.ts";
-import type { Scope } from "../../models/scope.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
-import type {
-  ScopeDecision,
-  TokenTypeHint,
-} from "../../server/services/token.ts";
+import type { TokenTypeHint } from "../../server/services/token.ts";
+import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import type { MemoryUserShape } from "../services.ts";
+import { KeyedLocks } from "./_test_keyed_locks.ts";
 import type {
   RotationTokenStore,
   TokenRotationBarriers,
@@ -25,8 +23,6 @@ type AnyToken<App extends OAuth2Types> = Token<App> | RefreshToken<App>;
 export class LockingTokenService<
   App extends OAuth2Types<MemoryUserShape>,
 > implements RotationTokenStore<App> {
-  accessTokenLifetime = 3600;
-  refreshTokenLifetime = 1_209_600;
   readonly #barriers: TokenRotationBarriers;
   readonly #byAccess = new Map<string, AnyToken<App>>();
   readonly #byRefresh = new Map<string, RefreshToken<App>>();
@@ -35,7 +31,7 @@ export class LockingTokenService<
   readonly #codeClients = new Map<string, string>();
   readonly #codeVerifierHashes = new Map<string, string | undefined>();
   readonly #codeFamilies = new Map<string, Set<string>>();
-  readonly #locks = new Map<string, Promise<void>>();
+  readonly #locks = new KeyedLocks();
   readonly #familyIdFormat: RegExp | undefined;
   readonly #revokeByUserLocksFamilies: boolean;
   readonly #tombstoneAfterInsert: boolean;
@@ -62,38 +58,6 @@ export class LockingTokenService<
     ) {
       throw new TypeError(`invalid input syntax for family id: "${familyId}"`);
     }
-  }
-
-  acceptedScope(
-    _client: App["client"],
-    _user: App["user"] | undefined,
-    _scope?: Scope | null,
-  ): Promise<ScopeDecision> {
-    return Promise.resolve({ kind: "accept" });
-  }
-
-  generateAccessToken(): Promise<string> {
-    return Promise.resolve(crypto.randomUUID());
-  }
-
-  generateRefreshToken(): Promise<string> {
-    return Promise.resolve(crypto.randomUUID());
-  }
-
-  accessTokenExpiresAt(): Promise<Date> {
-    return Promise.resolve(
-      new Date(Date.now() + this.accessTokenLifetime * 1000),
-    );
-  }
-
-  refreshTokenExpiresAt(): Promise<Date> {
-    return Promise.resolve(
-      new Date(Date.now() + this.refreshTokenLifetime * 1000),
-    );
-  }
-
-  refreshTokenFamilyExpiresAt(): Promise<Date | undefined> {
-    return Promise.resolve(undefined);
   }
 
   getToken(accessToken: string): Promise<Token<App> | undefined> {
@@ -306,16 +270,37 @@ export class LockingTokenService<
     critical: () => Promise<T>,
   ): Promise<T> {
     if (familyId === undefined) return await critical();
-    const previous = this.#locks.get(familyId) ?? Promise.resolve();
-    const released = Promise.withResolvers<void>();
-    const tail = previous.then(() => released.promise);
-    this.#locks.set(familyId, tail);
-    await previous;
-    try {
-      return await critical();
-    } finally {
-      released.resolve();
-      if (this.#locks.get(familyId) === tail) this.#locks.delete(familyId);
-    }
+    return await this.#locks.hold(familyId, critical);
+  }
+}
+
+/**
+ * A store whose `rotate` claims and inserts without the family lock, so a
+ * `revokeFamily` or other call that runs while the rotation is held after its
+ * claim leaves the successor live.
+ */
+export class UnlockedRotateTokenService extends LockingTokenService<{
+  client: TestClient;
+  user: TestUser;
+}> {
+  readonly #barriers: TokenRotationBarriers;
+
+  constructor(
+    barriers: TokenRotationBarriers,
+    options: { familyIdFormat?: RegExp } = {},
+  ) {
+    super(barriers, options);
+    this.#barriers = barriers;
+  }
+
+  override async rotate(
+    current: RefreshToken<{ client: TestClient; user: TestUser }>,
+    next: RefreshToken<{ client: TestClient; user: TestUser }>,
+  ): Promise<RefreshToken<{ client: TestClient; user: TestUser }> | undefined> {
+    this.checkFamilyId(current.familyId);
+    this.checkFamilyId(next.familyId);
+    if (!(await this.claimRotated(current))) return undefined;
+    await this.#barriers.afterClaim();
+    return await this.saveRefreshToken({ ...next });
   }
 }

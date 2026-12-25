@@ -454,7 +454,8 @@ class TestUserInfo:
         stub = self.stub(
             lambda _r: json_response(
                 {"sub": "sso-1", "name": "Ada", "iss": "https://evil.example", "picture": "p"}
-            )
+            ),
+            name="Stale",
         )
         profile = await finish(stub)
         assert profile.name == "Ada"
@@ -505,12 +506,12 @@ class TestUserInfo:
         profile = await finish(denied)
         assert (profile.email, profile.email_verified) == ("id@sso.example", False)
 
-    @pytest.mark.parametrize("email", ["", None, 7])
+    @pytest.mark.parametrize("address", [{}, {"email": ""}, {"email": None}, {"email": 7}])
     async def test_keeps_the_id_tokens_pair_for_an_empty_or_missing_address(
-        self, email: object
+        self, address: dict[str, object]
     ) -> None:
         stub = self.stub(
-            lambda _r: json_response({"sub": "sso-1", "email": email, "email_verified": False})
+            lambda _r: json_response({"sub": "sso-1", "email_verified": False, **address})
         )
         profile = await finish(stub)
         assert (profile.email, profile.email_verified) == ("id@sso.example", True)

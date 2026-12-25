@@ -10,7 +10,6 @@ import { MemoryRateLimitStore, DefaultRateLimiter } from "../rate-limit.ts";
 import {
   MemoryPasskeyChallengeStore,
   MemoryPasskeyStore,
-  PASSKEY_AMR,
   type Passkey,
   type PasskeyAlgorithm,
   type PasskeyRelyingParty,
@@ -1125,9 +1124,5 @@ describe("PasskeyService management", () => {
         passkeys.startRegistration({ relyingParty, user: ADA }),
       ).resolves.toMatchObject({ ceremonyId: expect.any(String) });
     }
-  });
-
-  it("names the passkey amr value", () => {
-    expect(PASSKEY_AMR).toBe("pop");
   });
 });

@@ -1,7 +1,6 @@
 package com.udibo.oauth2.identity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -219,6 +218,5 @@ class BreachedPasswordValidatorTest {
   @Test
   void defaultsToTheSocketTransport() {
     assertNotNull(BreachedPasswordValidator.create());
-    assertInstanceOf(PasswordValidator.class, BreachedPasswordValidator.create());
   }
 }

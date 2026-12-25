@@ -17,8 +17,11 @@ require_once __DIR__ . '/LockoutWorkers.php';
 
 require_once __DIR__ . '/IdentityFixture.php';
 
+require_once __DIR__ . '/Support.php';
+
 final class PdoStoreTest extends TestCase
 {
+    use Refusals;
     use Udibo\OAuth2\Testing\Contract\SessionStoreContract;
     use DirectoryFixtures;
     use TokenFixtures;
@@ -301,39 +304,18 @@ final class PdoStoreTest extends TestCase
             $name = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_database()';
             self::assertSame('udibo_php_contract_test', $connection->query("SELECT $name")->fetchColumn());
         }
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/bff-sessions.sql'));
-        $connection->exec('DELETE FROM udibo_bff_sessions');
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/auth-requests.sql'));
-        $connection->exec('DELETE FROM udibo_requests');
-        $connection->exec('DELETE FROM udibo_request_clients');
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/codes.sql'));
-        $connection->exec('DELETE FROM udibo_codes');
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/devices.sql'));
-        $connection->exec('DELETE FROM udibo_devices');
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/lockout.sql'));
-        $connection->exec('DELETE FROM udibo_lockouts');
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/otp.sql'));
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/mfa.sql'));
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/passkeys.sql'));
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/identity-sessions.sql'));
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/identity-users.sql'));
-        $connection->exec('DELETE FROM udibo_identity_keys');
-        $connection->exec('DELETE FROM udibo_identity_users');
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/token-flows.sql'));
-        $connection->exec('DELETE FROM udibo_flow_tokens');
-        $connection->exec('DELETE FROM udibo_flow_pairs');
-        $connection->exec('DELETE FROM udibo_identity_sessions');
-        $connection->exec('DELETE FROM udibo_passkeys');
-        $connection->exec('DELETE FROM udibo_passkey_owners');
-        $connection->exec('DELETE FROM udibo_mfa');
-        $connection->exec('DELETE FROM udibo_otp');
-        $connection->exec('DELETE FROM udibo_otp_pairs');
-        $schema = file_get_contents(__DIR__ . '/../schema/tokens.sql');
+        foreach (['bff-sessions', 'auth-requests', 'codes', 'devices', 'lockout', 'otp', 'mfa', 'passkeys', 'identity-sessions', 'identity-users', 'token-flows'] as $schema) {
+            $connection->exec(file_get_contents(__DIR__ . "/../schema/$schema.sql"));
+        }
+        foreach (['udibo_bff_sessions', 'udibo_requests', 'udibo_request_clients', 'udibo_codes', 'udibo_devices', 'udibo_lockouts', 'udibo_identity_keys', 'udibo_identity_users', 'udibo_flow_tokens', 'udibo_flow_pairs', 'udibo_identity_sessions', 'udibo_passkeys', 'udibo_passkey_owners', 'udibo_mfa', 'udibo_otp', 'udibo_otp_pairs'] as $table) {
+            $connection->exec("DELETE FROM $table");
+        }
+        $tokensSchema = file_get_contents(__DIR__ . '/../schema/tokens.sql');
         if ($this->file === null) {
             $schemaName = $connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql' ? 'DATABASE()' : 'current_schema()';
             $exists = $connection->query("SELECT 1 FROM information_schema.tables WHERE table_schema = $schemaName AND table_name = 'udibo_tokens'")->fetchColumn();
             if ($exists === false) {
-                $connection->exec($schema);
+                $connection->exec($tokensSchema);
             }
             if ($connection->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {
                 if ($connection->query("SHOW INDEX FROM udibo_tokens WHERE Key_name = 'reject_next'")->fetchColumn() !== false) {
@@ -345,16 +327,16 @@ final class PdoStoreTest extends TestCase
             $connection->exec('DELETE FROM udibo_tokens');
             $connection->exec('DELETE FROM udibo_families');
         } else {
-            $connection->exec($schema);
+            $connection->exec($tokensSchema);
         }
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/principals.sql'));
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/windows.sql'));
-        $connection->exec(file_get_contents(__DIR__ . '/../schema/challenges.sql'));
+        foreach (['principals', 'windows', 'challenges'] as $schema) {
+            $connection->exec(file_get_contents(__DIR__ . "/../schema/$schema.sql"));
+        }
         if ($this->file === null) {
             // This variable names a disposable test database.
-            $connection->exec('DELETE FROM udibo_principals');
-            $connection->exec('DELETE FROM udibo_windows');
-            $connection->exec('DELETE FROM udibo_challenges');
+            foreach (['udibo_principals', 'udibo_windows', 'udibo_challenges'] as $table) {
+                $connection->exec("DELETE FROM $table");
+            }
         }
     }
 
@@ -492,12 +474,7 @@ final class PdoStoreTest extends TestCase
 
     private function reject(Closure $operation, string $exception): void
     {
-        try {
-            $operation();
-            self::fail('Unexpected success');
-        } catch (Throwable $failure) {
-            self::assertInstanceOf($exception, $failure);
-        }
+        $this->refusal($operation, $exception);
     }
 
     protected function requestNow(): DateTimeImmutable

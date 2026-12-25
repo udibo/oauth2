@@ -12,7 +12,7 @@ describe("generateRecoveryCodes", () => {
     const { codes, hashes } = await generateRecoveryCodes();
     expect(codes.length).toStrictEqual(10);
     expect(hashes.length).toStrictEqual(10);
-    expect(new Set(codes).size).toStrictEqual(10);
+    expect(new Set(codes.map((code) => code.expose())).size).toStrictEqual(10);
     for (const code of codes) {
       assert(
         /^[0-9A-HJKMNP-TV-Z]{8}-[0-9A-HJKMNP-TV-Z]{8}$/.test(code.expose()),

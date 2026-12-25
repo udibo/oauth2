@@ -66,7 +66,6 @@ def test_basic_auth_parse(case: dict[str, Any]) -> None:
     assert parsed is not None
     assert raised.name == parsed.name
     assert oauth2.same_secret(raised.secret, parsed.secret)
-    assert parsed is not None
     assert parsed.name == case["credentials"]["name"]
     assert parsed.secret.expose() == case["credentials"]["pass"]
 
@@ -76,7 +75,6 @@ def test_basic_auth_encode(case: dict[str, Any]) -> None:
     header = oauth2.encode_basic_auth(case["client_id"], case["client_secret"])
     assert header == case["header"]
     parsed = oauth2.parse_basic_auth(header)
-    assert parsed is not None
     assert (parsed.name, parsed.secret.expose()) == (case["client_id"], case["client_secret"])
 
 

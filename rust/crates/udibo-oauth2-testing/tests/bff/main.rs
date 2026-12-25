@@ -439,10 +439,6 @@ impl TestClock {
     pub(crate) fn advance(&self, by: Duration) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) += by;
     }
-
-    pub(crate) fn set(&self, to: SystemTime) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = to;
-    }
 }
 
 impl Clock for TestClock {
@@ -466,6 +462,26 @@ pub(crate) struct Fixture {
     pub(crate) codes: Arc<MemoryAuthorizationCodeService<TestApp>>,
     pub(crate) http: Arc<Embedded>,
     pub(crate) client: Arc<DirectClient>,
+}
+
+pub(crate) fn endpoints() -> AuthorizationServerEndpoints {
+    AuthorizationServerEndpoints::new()
+        .with_jwks(JWKS_URL)
+        .with_authorization(AUTHORIZE_URL)
+        .with_token(TOKEN_URL)
+        .with_revocation(REVOKE_URL)
+}
+
+pub(crate) fn client_options(
+    http: Arc<dyn HttpClient>,
+    endpoints: AuthorizationServerEndpoints,
+) -> DirectClientOptions {
+    DirectClientOptions::new(CLIENT_ID, http)
+        .with_client_secret(CLIENT_SECRET)
+        .with_redirect_uri(REDIRECT_URI)
+        .with_allow_insecure_endpoints(true)
+        .with_expected_issuer(ISSUER)
+        .with_endpoints(endpoints)
 }
 
 pub(crate) fn fixture() -> Fixture {
@@ -502,23 +518,7 @@ pub(crate) fn fixture_with_refresh(
             .unwrap(),
     );
     let http = Embedded::over(server.clone());
-    let client = Arc::new(
-        DirectClient::new(
-            DirectClientOptions::new(CLIENT_ID, http.clone())
-                .with_client_secret(CLIENT_SECRET)
-                .with_redirect_uri(REDIRECT_URI)
-                .with_allow_insecure_endpoints(true)
-                .with_expected_issuer(crate::ISSUER)
-                .with_endpoints(
-                    AuthorizationServerEndpoints::new()
-                        .with_jwks(crate::JWKS_URL)
-                        .with_authorization(AUTHORIZE_URL)
-                        .with_token(TOKEN_URL)
-                        .with_revocation(REVOKE_URL),
-                ),
-        )
-        .unwrap(),
-    );
+    let client = Arc::new(DirectClient::new(client_options(http.clone(), endpoints())).unwrap());
     Fixture {
         server,
         tokens,
@@ -582,22 +582,7 @@ impl Fixture {
                 body["id_token"] = Value::from(id_token.clone());
             })));
         }
-        Arc::new(
-            DirectClient::new(
-                DirectClientOptions::new(CLIENT_ID, http)
-                    .with_client_secret(CLIENT_SECRET)
-                    .with_redirect_uri(REDIRECT_URI)
-                    .with_allow_insecure_endpoints(true)
-                    .with_expected_issuer(ISSUER)
-                    .with_endpoints(
-                        AuthorizationServerEndpoints::new()
-                            .with_authorization(AUTHORIZE_URL)
-                            .with_token(TOKEN_URL)
-                            .with_jwks(JWKS_URL),
-                    ),
-            )
-            .unwrap(),
-        )
+        Arc::new(DirectClient::new(client_options(http, endpoints())).unwrap())
     }
 
     /// A client registered on `https://app.example`, for a BFF behind a
@@ -725,18 +710,33 @@ impl App {
 
     /// Like [`App::handle`] with a body of the caller's making.
     pub(crate) async fn handle_body(&self, request: http::Request<axum::body::Body>) -> Response {
-        use http_body_util::BodyExt as _;
-        use tower::ServiceExt as _;
-        let response = self
-            .router
-            .clone()
-            .oneshot(request)
-            .await
-            .unwrap_or_else(|never| match never {});
-        let (parts, body) = response.into_parts();
-        let body = body.collect().await.unwrap().to_bytes();
-        Response::from_parts(parts, body)
+        send_to(self.router.clone(), request).await
     }
+}
+
+pub(crate) async fn send_to<B: Into<axum::body::Body>>(
+    router: axum::Router,
+    request: http::Request<B>,
+) -> Response {
+    use http_body_util::BodyExt as _;
+    use tower::ServiceExt as _;
+    let response = router
+        .oneshot(request.map(Into::into))
+        .await
+        .unwrap_or_else(|never| match never {});
+    let (parts, body) = response.into_parts();
+    let body = body.collect().await.unwrap().to_bytes();
+    Response::from_parts(parts, body)
+}
+
+pub(crate) fn cookie_value_of(cookie: &str) -> &str {
+    cookie.split_once('=').unwrap().1
+}
+
+pub(crate) fn session_cookie_cleared(response: &Response) -> bool {
+    set_cookies(response)
+        .iter()
+        .any(|cookie| cookie.starts_with(&format!("{SESSION}=;")) && cookie.contains("Max-Age=0"))
 }
 
 pub(crate) fn text(status: StatusCode, body: &str) -> Response {
@@ -849,7 +849,7 @@ impl Req {
     }
 }
 
-pub(crate) fn header(response: &Response, name: HeaderName) -> Option<String> {
+pub(crate) fn header(response: &Response, name: impl http::header::AsHeaderName) -> Option<String> {
     response
         .headers()
         .get(name)
@@ -952,9 +952,6 @@ pub(crate) struct SpyStore {
     pub(crate) inner: Arc<dyn SessionStore>,
     pub(crate) create_answer: Mutex<Option<String>>,
     pub(crate) destroyed: Mutex<Vec<String>>,
-    pub(crate) creates: AtomicUsize,
-    pub(crate) updates: AtomicUsize,
-    pub(crate) reads: AtomicUsize,
 }
 
 impl SpyStore {
@@ -963,9 +960,6 @@ impl SpyStore {
             inner,
             create_answer: Mutex::new(None),
             destroyed: Mutex::new(Vec::new()),
-            creates: AtomicUsize::new(0),
-            updates: AtomicUsize::new(0),
-            reads: AtomicUsize::new(0),
         })
     }
 
@@ -987,7 +981,6 @@ impl SpyStore {
 #[async_trait]
 impl SessionStore for SpyStore {
     async fn create(&self, data: SessionData) -> Result<String, ServiceError> {
-        self.creates.fetch_add(1, Ordering::SeqCst);
         let answer = self
             .create_answer
             .lock()
@@ -1000,12 +993,10 @@ impl SessionStore for SpyStore {
     }
 
     async fn read(&self, cookie_value: &str) -> Result<Option<SessionData>, ServiceError> {
-        self.reads.fetch_add(1, Ordering::SeqCst);
         self.inner.read(cookie_value).await
     }
 
     async fn update(&self, cookie_value: &str, data: SessionData) -> Result<String, ServiceError> {
-        self.updates.fetch_add(1, Ordering::SeqCst);
         self.inner.update(cookie_value, data).await
     }
 
@@ -1041,20 +1032,7 @@ pub(crate) struct Alg(pub(crate) &'static str, pub(crate) usize);
 pub(crate) const ML_DSA_44: Alg = Alg("ML-DSA-44", 2420);
 pub(crate) const ES256: Alg = Alg("ES256", 64);
 
-pub(crate) fn base64url(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::with_capacity(bytes.len() * 4 / 3 + 3);
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, byte)| n | (u32::from(*byte) << (16 - 8 * i)));
-        for i in 0..=chunk.len() {
-            out.push(char::from(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize]));
-        }
-    }
-    out
-}
+pub(crate) use udibo_oauth2::crypto::base64url_encode as base64url;
 
 fn random_bytes(len: usize) -> Vec<u8> {
     let mut bytes = vec![0u8; len];
@@ -1102,10 +1080,7 @@ pub(crate) struct SizedTokens {
 }
 
 pub(crate) fn sized_tokens(alg: Alg) -> SizedTokens {
-    let iat = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
+    let iat = now_seconds();
     SizedTokens {
         access_token: sized_jwt(
             alg,
@@ -1249,10 +1224,6 @@ impl LiveStore {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
-    }
-
-    pub(crate) fn fail(flag: &std::sync::atomic::AtomicBool, on: bool) {
-        flag.store(on, Ordering::SeqCst);
     }
 
     fn unavailable() -> std::io::Error {

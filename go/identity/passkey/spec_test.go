@@ -2,9 +2,9 @@ package passkey_test
 
 import (
 	"crypto/ed25519"
-	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -16,25 +16,6 @@ import (
 )
 
 var algorithmNames = map[passkey.Algorithm]string{passkey.EdDSA: "EdDSA", passkey.ES256: "ES256", passkey.RS256: "RS256", passkey.MLDSA44: "ML-DSA-44", passkey.MLDSA65: "ML-DSA-65", passkey.MLDSA87: "ML-DSA-87"}
-
-func (a *authenticator) registerName(t *testing.T, name string) (*passkey.Verification, error) {
-	t.Helper()
-	u := passkey.User{ID: "alice", Name: "Alice"}
-	c, err := a.s.BeginRegistration(t.Context(), "browser", u)
-	if err != nil {
-		return nil, err
-	}
-	raw := data(a.registrationFlags, 0)
-	raw = append(raw, make([]byte, 16)...)
-	raw = binary.BigEndian.AppendUint16(raw, uint16(len(a.id)))
-	raw = append(raw, a.id...)
-	raw = append(raw, toCBOR(t, map[int]any{1: 1, 3: -8, -1: 6, -2: []byte(a.priv.Public().(ed25519.PublicKey))})...)
-	id := enc.EncodeToString(a.id)
-	response := passkey.RegistrationResponse{ID: id, RawID: id, Type: "public-key"}
-	response.Response.ClientData = enc.EncodeToString(a.ceremonyData(t, "webauthn.create", c, origin))
-	response.Response.Attestation = enc.EncodeToString(toCBOR(t, map[string]any{"fmt": "none", "attStmt": map[string]any{}, "authData": raw}))
-	return a.s.FinishRegistration(t.Context(), c.ID, "browser", u.ID, name, response)
-}
 
 func TestPasskeySpec(t *testing.T) {
 	var spec struct {
@@ -62,13 +43,7 @@ func TestPasskeySpec(t *testing.T) {
 			t.Fatal(defaults, spec.Algorithms.Default)
 		}
 		for _, name := range spec.Algorithms.OptIn {
-			if !slices.Contains(slices.Collect(func(yield func(string) bool) {
-				for _, n := range algorithmNames {
-					if !yield(n) {
-						return
-					}
-				}
-			}), name) {
+			if !slices.Contains(slices.Collect(maps.Values(algorithmNames)), name) {
 				t.Fatal("no opt-in algorithm", name)
 			}
 		}
@@ -81,7 +56,7 @@ func TestPasskeySpec(t *testing.T) {
 		t.Fatal(err)
 	}
 	selection, _ := reg.Options["authenticatorSelection"].(map[string]any)
-	got["challenge_ttl"] = fmt.Sprint(toInt(reg.Options["timeout"]) / 1000)
+	got["challenge_ttl"] = fmt.Sprint(reg.Options["timeout"].(int64) / 1000)
 	got["resident_key"] = fmt.Sprint(selection["residentKey"])
 	got["registration_user_verification"] = fmt.Sprint(selection["userVerification"])
 	got["attestation"] = fmt.Sprint(reg.Options["attestation"])
@@ -139,10 +114,11 @@ func largestUserHandle(t *testing.T, a *authenticator) string {
 func nameAndLimit(t *testing.T) (string, string) {
 	a := setup(t)
 	long := strings.Repeat("ü", 70)
+	key := toCBOR(t, map[int]any{1: 1, 3: -8, -1: 6, -2: []byte(a.priv.Public().(ed25519.PublicKey))})
 	var nameLength string
 	for i := 0; ; i++ {
 		a.id = fmt.Appendf(nil, "credential-%d", i)
-		v, err := a.registerName(t, " "+long+" ")
+		v, err := a.registerAs(t, " "+long+" ", key, map[string]any{})
 		if err != nil {
 			if !errors.Is(err, passkey.ErrLimit) {
 				t.Fatal(err)
@@ -170,16 +146,4 @@ func probeRSAKeySize(t *testing.T) {
 			t.Errorf("registered a %d-bit RSA key: %v", bits, err)
 		}
 	}
-}
-
-func toInt(v any) int64 {
-	switch n := v.(type) {
-	case int:
-		return int64(n)
-	case int64:
-		return n
-	case float64:
-		return int64(n)
-	}
-	return -1
 }

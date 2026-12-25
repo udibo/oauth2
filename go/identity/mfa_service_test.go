@@ -201,14 +201,23 @@ func TestMFAVerifyIsLimitedPerUserWithoutAConfiguredLimiter(t *testing.T) {
 	if r, err := s.ConfirmEnrollment(ctx, "user", code); err != nil || !r.Confirmed {
 		t.Fatal(err)
 	}
+	wrong := "000000"
+	if wrong == code {
+		wrong = "111111"
+	}
 	for i := range 10 {
-		if r, err := s.Verify(ctx, "user", "000000", identity.FactorTOTP); err != nil || r.Valid {
+		if r, err := s.Verify(ctx, "user", wrong, identity.FactorTOTP); err != nil || r.Valid {
 			t.Fatal(i, r.Valid, err)
 		}
 	}
-	_, err = s.Verify(ctx, "user", "000000", identity.FactorTOTP)
+	_, err = s.Verify(ctx, "user", wrong, identity.FactorTOTP)
 	var limited *identity.AccountError
 	if !errors.As(err, &limited) || limited.Code != "rate_limited" {
 		t.Fatal("eleventh guess admitted", err)
+	}
+	clock = clock.Add(30 * time.Second)
+	unused, _ := options.TOTP.Code(secret, clock)
+	if r, err := s.Verify(ctx, "user", unused, identity.FactorTOTP); r.Valid || !errors.As(err, &limited) || limited.Code != "rate_limited" {
+		t.Fatal("the right code was checked while the limit was spent", r.Valid, err)
 	}
 }

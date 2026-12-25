@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.udibo.oauth2.BasicAuth;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.http.HttpHeaders;
 import com.udibo.oauth2.http.HttpLimits;
@@ -17,7 +18,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,7 +61,7 @@ final class TenantWorld implements AutoCloseable {
   record Person(String id, String email, Secret token) {}
 
   /** An organization as the organization API answers it. */
-  record Organization(String id, String slug, String name) {}
+  record Organization(String id, String slug) {}
 
   final TenantContractFixture tenant;
   private final HttpTransport transport;
@@ -279,12 +279,7 @@ final class TenantWorld implements AutoCloseable {
             "/api/organizations",
             object("name", "Contract " + slug, "slug", slug));
     assertEquals(201, reply.status(), reply::toString);
-    return organization(reply);
-  }
-
-  static Organization organization(Reply reply) {
-    return new Organization(
-        string(reply.get("id")), string(reply.get("slug")), string(reply.get("name")));
+    return new Organization(string(reply.get("id")), string(reply.get("slug")));
   }
 
   Reply invite(Secret accessToken, String organizationId, String email, String role)
@@ -669,21 +664,13 @@ final class TenantWorld implements AutoCloseable {
   // ---- values ----
 
   static String basic(TenantContractClient client) {
-    Secret secret = Objects.requireNonNull(client.secret(), "a confidential client's secret");
-    String pair =
-        URLEncoder.encode(client.id(), StandardCharsets.UTF_8)
-            + ":"
-            + URLEncoder.encode(secret.expose(), StandardCharsets.UTF_8);
-    return "Basic " + Base64.getEncoder().encodeToString(pair.getBytes(StandardCharsets.UTF_8));
+    return BasicAuth.encode(
+        client.id(), Objects.requireNonNull(client.secret(), "a confidential client's secret"));
   }
 
   static String form(Map<String, String> fields) {
     List<String> pairs = new ArrayList<>();
-    fields.forEach((name, value) ->
-        pairs.add(
-            URLEncoder.encode(name, StandardCharsets.UTF_8)
-                + "="
-                + URLEncoder.encode(value, StandardCharsets.UTF_8)));
+    fields.forEach((name, value) -> pairs.add(encode(name) + "=" + encode(value)));
     return String.join("&", pairs);
   }
 

@@ -12,8 +12,11 @@ use Udibo\OAuth2\Store\{MemoryIdentitySessionService,MemoryIdentityUserStore,Mem
 use Udibo\OAuth2\Testing\ManualClock;
 use Udibo\OAuth2\Secret;
 
+require_once __DIR__ . '/Support.php';
+
 final class IdentityRouteAdapterTest extends TestCase
 {
+    use Refusals;
     private Psr17Factory $factory;
     private IdentityService $identity;
     private RequestHandlerInterface $next;
@@ -100,12 +103,7 @@ final class IdentityRouteAdapterTest extends TestCase
     public function testBadConfigurationAndStalledStream(): void
     {
         foreach ([fn() => $this->routes(prefix: '/bad/'),fn() => $this->routes(paths: new IdentityPaths(resetPassword: '/password/reset-request')),fn() => new IdentityPaths(signIn: 'no'),fn() => new IdentityCsrfOptions(allowedOrigins: ['https://app.example/'])] as $invalid) {
-            try {
-                $invalid();
-                self::fail('Unexpected configuration');
-            } catch (InvalidArgumentException $e) {
-                self::assertNotSame('', $e->getMessage());
-            }
+            self::assertNotSame('', $this->refusal($invalid, InvalidArgumentException::class)->getMessage());
         }
         $stream = $this->createStub(StreamInterface::class);
         $stream->method('read')->willReturn('');

@@ -4,13 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -21,30 +17,7 @@ import org.junit.jupiter.api.Test;
 class DiscoveryCacheTest {
   private static final String ISSUER = "https://as.example";
 
-  private static final class MutableClock extends Clock {
-    private volatile Instant now = Instant.parse("2026-01-01T00:00:00Z");
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return now;
-    }
-
-    void advance(Duration by) {
-      now = now.plus(by);
-    }
-  }
-
-  private final MutableClock clock = new MutableClock();
+  private final MovingClock clock = new MovingClock(Instant.parse("2026-01-01T00:00:00Z"));
   private final MemoryDiscoveryCache cache = MemoryDiscoveryCache.builder().clock(clock).build();
   private final AtomicInteger loads = new AtomicInteger();
 
@@ -331,6 +304,5 @@ class DiscoveryCacheTest {
         () -> MemoryDiscoveryCache.builder().ttl(Duration.ofSeconds(-1)));
     assertThrows(
         IllegalArgumentException.class, () -> MemoryDiscoveryCache.builder().maxEntries(0));
-    assertTrue(MemoryDiscoveryCache.create() != null);
   }
 }

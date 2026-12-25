@@ -3,11 +3,12 @@ import { saveIssuedToken } from "../../server/grants/grant.ts";
 import type { DeviceAuthorization } from "../../models/device-authorization.ts";
 import type { Token } from "../../models/token.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
+import { KeyedLocks } from "./_test_keyed_locks.ts";
+import { memoryServices } from "./_test_memory_services.ts";
+import type { MemoryClientService, MemoryUserService } from "../services.ts";
 import {
-  MemoryClientService,
   MemoryDeviceAuthorizationService,
   MemoryTokenStore,
-  MemoryUserService,
 } from "../services.ts";
 import type {
   DeviceCodeExchangeBarriers,
@@ -20,24 +21,6 @@ type TestAuthorization = DeviceAuthorization<{
 }>;
 type TestToken = Token<{ client: TestClient; user: TestUser }>;
 
-class DeviceCodeLocks {
-  readonly #tails = new Map<string, Promise<void>>();
-
-  async hold<T>(deviceCode: string, critical: () => Promise<T>): Promise<T> {
-    const previous = this.#tails.get(deviceCode) ?? Promise.resolve();
-    const released = Promise.withResolvers<void>();
-    const tail = previous.then(() => released.promise);
-    this.#tails.set(deviceCode, tail);
-    await previous;
-    try {
-      return await critical();
-    } finally {
-      released.resolve();
-      if (this.#tails.get(deviceCode) === tail) this.#tails.delete(deviceCode);
-    }
-  }
-}
-
 class SaveThenRevokeTokenService extends MemoryTokenStore<{
   client: TestClient;
   user: TestUser;
@@ -47,7 +30,7 @@ class SaveThenRevokeTokenService extends MemoryTokenStore<{
     user: TestUser;
   }>;
   readonly #barriers: DeviceCodeExchangeBarriers;
-  readonly #locks: DeviceCodeLocks | undefined;
+  readonly #locks: KeyedLocks | undefined;
   readonly #awaitsBarrier: boolean;
 
   constructor(
@@ -63,7 +46,7 @@ class SaveThenRevokeTokenService extends MemoryTokenStore<{
       user: TestUser;
     }>,
     barriers: DeviceCodeExchangeBarriers,
-    locks: DeviceCodeLocks | undefined,
+    locks: KeyedLocks | undefined,
     awaitsBarrier: boolean,
   ) {
     super(services);
@@ -108,13 +91,7 @@ export function lockingDeviceCodeExchangeServices(
   barriers: DeviceCodeExchangeBarriers,
   shape: { locksDeviceCodes?: boolean; awaitsBarrier?: boolean } = {},
 ): DeviceCodeExchangeContractServices<{ client: TestClient; user: TestUser }> {
-  const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    userService,
-  });
+  const { userService, clientService } = memoryServices();
   const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
     client: TestClient;
     user: TestUser;
@@ -123,7 +100,7 @@ export function lockingDeviceCodeExchangeServices(
     { clientService, userService },
     deviceAuthorizationService,
     barriers,
-    (shape.locksDeviceCodes ?? true) ? new DeviceCodeLocks() : undefined,
+    (shape.locksDeviceCodes ?? true) ? new KeyedLocks() : undefined,
     shape.awaitsBarrier ?? shape.locksDeviceCodes ?? true,
   );
   return {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import type { MemoryClientService, MemoryUserService } from "../services.ts";
-import { runSuiteInChild } from "./_test_child.ts";
+import { expectSuiteFails, runSuiteInChild } from "./_test_child.ts";
 import { lockingCodeExchangeServices } from "./_test_locking_code_exchange.ts";
 import { runCodeExchangeContractTests } from "./code-exchange.ts";
 
@@ -124,16 +124,7 @@ describe("runCodeExchangeContractTests catches a store whose racing call arrives
         "src/testing/contract/_test_late_racing_calls.ts",
         { LATE_FAULT: fault },
       );
-      expect(
-        run.exitCode,
-        `the suite must fail this store:\n${run.output}`,
-      ).not.toBe(0);
-      expect(
-        run.tests
-          .filter((test) => test.status === "failed")
-          .map((test) => test.fullName)
-          .sort(),
-      ).toStrictEqual([...failing].sort());
+      expectSuiteFails(run, failing);
     });
   }
 });
@@ -143,21 +134,14 @@ describe("runCodeExchangeContractTests with openHandle", () => {
     const run = await runSuiteInChild(
       "src/testing/contract/_test_handle_code_exchange.ts",
     );
-    const failed = run.tests
-      .filter((test) => test.status === "failed")
-      .map((test) => test.fullName)
-      .sort();
-
-    expect(
-      run.exitCode,
-      `the suite must fail these stores:\n${run.output}`,
-    ).not.toBe(0);
-    expect(failed).toStrictEqual(
+    expectSuiteFails(
+      run,
       [
         "a durable code store that keeps codes in each handle independent handles exchanges a code saved through one handle after that handle closes",
         "a durable code store that keeps codes in each handle independent handles hands a code to exactly one of 8 independent handles exchanging it at once",
         "a durable store whose exchange reads the code, yields, then deletes it independent handles hands a code to exactly one of 8 independent handles exchanging it at once",
-      ].sort(),
+      ],
+      "these stores",
     );
   });
 });

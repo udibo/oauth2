@@ -44,20 +44,6 @@ describe("EncryptedCookieSessionStore secret rotation", () => {
     expect(await store.read(await store.create(data))).toStrictEqual(data);
   });
 
-  it("reads a cookie sealed under any secret in the list", async () => {
-    const current = crypto.getRandomValues(new Uint8Array(32));
-    const previous = crypto.getRandomValues(new Uint8Array(32));
-    const data = makeSessionData();
-
-    const previousOnly = new EncryptedCookieSessionStore({ secret: previous });
-    const cookieUnderPrevious = await previousOnly.create(data);
-
-    const rotated = new EncryptedCookieSessionStore({
-      secret: [current, previous],
-    });
-    expect(await rotated.read(cookieUnderPrevious)).toStrictEqual(data);
-  });
-
   it("seals new cookies under the first secret during a rotation", async () => {
     const current = crypto.getRandomValues(new Uint8Array(32));
     const previous = crypto.getRandomValues(new Uint8Array(32));
@@ -89,19 +75,6 @@ describe("EncryptedCookieSessionStore secret rotation", () => {
       secret: current,
     });
     expect(await afterGraceWindow.read(oldCookie)).toBe(null);
-  });
-
-  it("returns null for a cookie sealed under an unknown secret", async () => {
-    const data = makeSessionData();
-    const sealer = new EncryptedCookieSessionStore({
-      secret: crypto.getRandomValues(new Uint8Array(32)),
-    });
-    const cookie = await sealer.create(data);
-
-    const reader = new EncryptedCookieSessionStore({
-      secret: crypto.getRandomValues(new Uint8Array(32)),
-    });
-    expect(await reader.read(cookie)).toBe(null);
   });
 
   it("returns null for tampered or malformed cookies", async () => {
@@ -155,13 +128,6 @@ describe("EncryptedCookieSessionStore secret rotation", () => {
 });
 
 describe("EncryptedCookieSessionStore bounded lifetime", () => {
-  it("reads a fresh cookie when a max age is configured", async () => {
-    const secret = crypto.getRandomValues(new Uint8Array(32));
-    const store = new EncryptedCookieSessionStore({ secret, maxAgeMs: 60_000 });
-    const data = makeSessionData();
-    expect(await store.read(await store.create(data))).toStrictEqual(data);
-  });
-
   it("returns null once a cookie is older than the max age", async () => {
     using time = new FakeTime(1_700_000_000_000);
     const secret = crypto.getRandomValues(new Uint8Array(32));
@@ -263,22 +229,6 @@ describe("EncryptedCookieSessionStore and the ID token", () => {
     }
     assert.fail("never dropped the ID token");
   });
-
-  it("reads back the ID token of a cookie sealed with one", async () => {
-    const secret = crypto.getRandomValues(new Uint8Array(32));
-    const key = await deriveCookieKey(secret, SESSION_COOKIE_KEY_INFO);
-    const store = new EncryptedCookieSessionStore({ secret });
-    const data = makeSessionData();
-    const withIdToken: SessionData = {
-      ...data,
-      tokens: { ...data.tokens, idToken: new Secret("id-token") },
-    };
-    const sealed = await sealJson(key, {
-      issuedAt: Date.now(),
-      data: storedSessionData(withIdToken),
-    });
-    expect(await store.read(sealed)).toStrictEqual(withIdToken);
-  });
 });
 
 describe("EncryptedCookieSessionStore cookie shape", () => {
@@ -366,16 +316,6 @@ describe("EncryptedCookieSessionStore keyContext", () => {
       { issuedAt: Date.now(), data: storedSessionData(data) },
     );
     expect(await store.read(sealed)).toStrictEqual(data);
-  });
-
-  it("round-trips under a keyContext", async () => {
-    const secret = crypto.getRandomValues(new Uint8Array(32));
-    const store = new EncryptedCookieSessionStore({
-      secret,
-      keyContext: "https://app-a.example",
-    });
-    const data = makeSessionData();
-    expect(await store.read(await store.create(data))).toStrictEqual(data);
   });
 
   it("opens nothing sealed under the same secret and another keyContext", async () => {

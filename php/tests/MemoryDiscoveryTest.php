@@ -6,8 +6,11 @@ use PHPUnit\Framework\TestCase;
 use Udibo\OAuth2\Client\MemoryDiscoveryCache;
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class MemoryDiscoveryTest extends TestCase
 {
+    use Refusals;
     use Udibo\OAuth2\Testing\Contract\IndependentDiscoveryCacheContract;
 
     protected function discoveryCache(): MemoryDiscoveryCache
@@ -41,12 +44,7 @@ final class MemoryDiscoveryTest extends TestCase
         $get('c');
         self::assertSame(7, $count);
         foreach ([fn() => new MemoryDiscoveryCache($clock, -1),fn() => new MemoryDiscoveryCache($clock, 100, -1),fn() => $get('')] as $bad) {
-            try {
-                $bad();
-                self::fail('Expected invalid cache input to throw');
-            } catch (InvalidArgumentException) {
-                self::assertTrue(true);
-            }
+            $this->refusal($bad, InvalidArgumentException::class);
         }
         $this->expectException(UnexpectedValueException::class);
         $cache->resolve('a', fn() => (object) ['issuer' => 'b']);

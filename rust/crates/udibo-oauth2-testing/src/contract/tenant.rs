@@ -23,7 +23,7 @@ use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2::transport::{HttpClient, HttpLimits};
 
-use super::Fixture;
+use super::{Fixture, uuid};
 
 /// The tokens a sign-in issued.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -537,16 +537,8 @@ impl<'a, F: TenantContractFixture> Tenant<'a, F> {
     }
 
     async fn introspect(&self, access_token: &str) -> Value {
-        let endpoint = self.endpoint("introspection_endpoint");
-        let reply = self
-            .form(
-                &endpoint,
-                Some(&self.client_auth()),
-                &[("token", access_token)],
-            )
-            .await;
-        assert_eq!(reply.status, StatusCode::OK);
-        reply.body
+        self.introspect_as(&self.fixture.client(), access_token)
+            .await
     }
 
     async fn refresh(&self, refresh_token: &str) -> Reply {
@@ -1168,6 +1160,21 @@ impl<F: TenantContractFixture> Tenant<'_, F> {
         .await
     }
 
+    async fn offer(
+        &self,
+        manager_token: &str,
+        organization_id: &str,
+        email: &str,
+        role: &str,
+        kind: &str,
+    ) -> String {
+        let offered = self
+            .invite(manager_token, organization_id, email, role)
+            .await;
+        assert_eq!(offered.body["status"], json!(kind), "{}", offered.body);
+        str_of(&offered.body[kind], "id")
+    }
+
     async fn accept(&self, access_token: &str, offer_id: &str) -> Value {
         let reply = self
             .call(
@@ -1621,16 +1628,15 @@ pub async fn organizations_answers_an_offer_for_someone_else_as_invalid<
     let tenant = Tenant::new(fixture).await;
     let seats = seats(&tenant).await;
     let invitee = someone(&tenant).await;
-    let offered = tenant
-        .invite(&seats.owner.token, &seats.id(), &invitee.email, "member")
+    let offer_id = tenant
+        .offer(
+            &seats.owner.token,
+            &seats.id(),
+            &invitee.email,
+            "member",
+            "membership",
+        )
         .await;
-    assert_eq!(
-        offered.body["status"],
-        json!("membership"),
-        "{}",
-        offered.body
-    );
-    let offer_id = str_of(&offered.body["membership"], "id");
     assert_eq!(
         tenant.accept(&seats.outsider.token, &offer_id).await["status"],
         json!("invalid")
@@ -1676,14 +1682,12 @@ pub async fn organizations_keeps_the_owner_tier_to_owners<F: TenantContractFixtu
         .await;
     assert_eq!(offered.status, StatusCode::FORBIDDEN);
     let revoked = tenant
-        .call(
-            Some(&seats.admin.token),
-            Method::DELETE,
+        .delete(
+            &seats.admin.token,
             &format!("/api/organizations/{id}/members/{}/owner", seats.owner.id),
-            None,
         )
         .await;
-    assert_eq!(revoked.status, StatusCode::FORBIDDEN);
+    assert_eq!(revoked, StatusCode::FORBIDDEN);
 }
 
 /// A plain member gets a stranger's 404 for every manager action, and
@@ -1694,16 +1698,15 @@ pub async fn organizations_refuses_a_plain_member_every_manager_action<F: Tenant
     let tenant = Tenant::new(fixture).await;
     let seats = seats(&tenant).await;
     let id = seats.id();
-    let pending = tenant
-        .invite(&seats.admin.token, &id, &new_email(), "member")
+    let pending_id = tenant
+        .offer(
+            &seats.admin.token,
+            &id,
+            &new_email(),
+            "member",
+            "invitation",
+        )
         .await;
-    assert_eq!(
-        pending.body["status"],
-        json!("invitation"),
-        "{}",
-        pending.body
-    );
-    let pending_id = str_of(&pending.body["invitation"], "id");
     let base = format!("/api/organizations/{id}");
     let actions = [
         (
@@ -1753,23 +1756,19 @@ pub async fn organizations_keeps_a_managers_actions_to_the_named_organization<
     let seats = seats(&tenant).await;
     let base = format!("/api/organizations/{}", seats.id());
     let withdrawn = tenant
-        .call(
-            Some(&seats.owner.token),
-            Method::DELETE,
+        .delete(
+            &seats.owner.token,
             &format!("{base}/invitations/{}", seats.rival_invitation_id),
-            None,
         )
         .await;
-    assert_eq!(withdrawn.status, StatusCode::NOT_FOUND);
+    assert_eq!(withdrawn, StatusCode::NOT_FOUND);
     let revoked = tenant
-        .call(
-            Some(&seats.owner.token),
-            Method::DELETE,
+        .delete(
+            &seats.owner.token,
             &format!("{base}/members/{}/member", seats.rival_member.id),
-            None,
         )
         .await;
-    assert_eq!(revoked.status, StatusCode::NOT_FOUND);
+    assert_eq!(revoked, StatusCode::NOT_FOUND);
     assert!(
         !tenant
             .invitation_ids_of(&seats.owner.token, &seats.id())
@@ -1928,15 +1927,15 @@ pub async fn organizations_hides_an_invitation_from_an_unverified_holder<
     let tenant = Tenant::new(fixture).await;
     let seats = seats(&tenant).await;
     let address = new_email();
-    let offered = tenant
-        .invite(&seats.admin.token, &seats.id(), &address, "member")
+    let invitation_id = tenant
+        .offer(
+            &seats.admin.token,
+            &seats.id(),
+            &address,
+            "member",
+            "invitation",
+        )
         .await;
-    assert_eq!(
-        offered.body["status"],
-        json!("invitation"),
-        "{}",
-        offered.body
-    );
     let holder = person(
         &tenant,
         TenantContractProfile {
@@ -1958,7 +1957,6 @@ pub async fn organizations_hides_an_invitation_from_an_unverified_holder<
         waiting.body,
         json!({ "offers": [], "unverifiedEmail": address })
     );
-    let invitation_id = str_of(&offered.body["invitation"], "id");
     assert_eq!(
         tenant.accept(&holder.token, &invitation_id).await["status"],
         json!("wrong-account")
@@ -1971,17 +1969,16 @@ pub async fn organizations_converts_an_invitation_only_for_its_address<F: Tenant
 ) {
     let tenant = Tenant::new(fixture).await;
     let seats = seats(&tenant).await;
-    let offered = tenant
-        .invite(&seats.admin.token, &seats.id(), &new_email(), "member")
+    let invitation_id = tenant
+        .offer(
+            &seats.admin.token,
+            &seats.id(),
+            &new_email(),
+            "member",
+            "invitation",
+        )
         .await;
-    assert_eq!(
-        offered.body["status"],
-        json!("invitation"),
-        "{}",
-        offered.body
-    );
     let other = someone(&tenant).await;
-    let invitation_id = str_of(&offered.body["invitation"], "id");
     assert_eq!(
         tenant.accept(&other.token, &invitation_id).await["status"],
         json!("wrong-account")
@@ -1994,25 +1991,16 @@ pub async fn organizations_withdraws_an_invitation<F: TenantContractFixture>(fix
     let seats = seats(&tenant).await;
     let id = seats.id();
     let address = new_email();
-    let offered = tenant
-        .invite(&seats.admin.token, &id, &address, "member")
+    let invitation_id = tenant
+        .offer(&seats.admin.token, &id, &address, "member", "invitation")
         .await;
-    assert_eq!(
-        offered.body["status"],
-        json!("invitation"),
-        "{}",
-        offered.body
-    );
-    let invitation_id = str_of(&offered.body["invitation"], "id");
     let withdrawn = tenant
-        .call(
-            Some(&seats.admin.token),
-            Method::DELETE,
+        .delete(
+            &seats.admin.token,
             &format!("/api/organizations/{id}/invitations/{invitation_id}"),
-            None,
         )
         .await;
-    assert_eq!(withdrawn.status, StatusCode::NO_CONTENT);
+    assert_eq!(withdrawn, StatusCode::NO_CONTENT);
     assert!(
         !tenant
             .invitation_ids_of(&seats.admin.token, &id)
@@ -2045,10 +2033,8 @@ pub async fn organizations_ends_access_when_a_tier_is_revoked<F: TenantContractF
         .seat(&seats.admin.token, &id, &leaver, "member")
         .await;
     let path = format!("/api/organizations/{id}/members/{}/member", leaver.id);
-    let revoked = tenant
-        .call(Some(&seats.admin.token), Method::DELETE, &path, None)
-        .await;
-    assert_eq!(revoked.status, StatusCode::NO_CONTENT);
+    let revoked = tenant.delete(&seats.admin.token, &path).await;
+    assert_eq!(revoked, StatusCode::NO_CONTENT);
     assert!(tenant.memberships_of(&leaver.token).await.is_empty());
     let read = tenant
         .call(
@@ -2059,10 +2045,8 @@ pub async fn organizations_ends_access_when_a_tier_is_revoked<F: TenantContractF
         )
         .await;
     assert_eq!(read.status, StatusCode::NOT_FOUND);
-    let again = tenant
-        .call(Some(&seats.admin.token), Method::DELETE, &path, None)
-        .await;
-    assert_eq!(again.status, StatusCode::NOT_FOUND);
+    let again = tenant.delete(&seats.admin.token, &path).await;
+    assert_eq!(again, StatusCode::NOT_FOUND);
 }
 
 /// An organization is never left without an owner.
@@ -2070,18 +2054,16 @@ pub async fn organizations_never_loses_its_last_owner<F: TenantContractFixture>(
     let tenant = Tenant::new(fixture).await;
     let seats = seats(&tenant).await;
     let reply = tenant
-        .call(
-            Some(&seats.owner.token),
-            Method::DELETE,
+        .delete(
+            &seats.owner.token,
             &format!(
                 "/api/organizations/{}/members/{}/owner",
                 seats.id(),
                 seats.owner.id
             ),
-            None,
         )
         .await;
-    assert_eq!(reply.status, StatusCode::CONFLICT);
+    assert_eq!(reply, StatusCode::CONFLICT);
 }
 
 /// Only an owner deletes an organization, and not while it holds a grant.
@@ -2100,14 +2082,10 @@ pub async fn organizations_deletes_for_its_owner_alone_and_not_while_holding_a_g
         .seat(&seats.owner.token, &doomed, &seats.member, "member")
         .await;
     let path = format!("/api/organizations/{doomed}");
-    let by_admin = tenant
-        .call(Some(&seats.admin.token), Method::DELETE, &path, None)
-        .await;
-    assert_eq!(by_admin.status, StatusCode::FORBIDDEN);
-    let by_member = tenant
-        .call(Some(&seats.member.token), Method::DELETE, &path, None)
-        .await;
-    assert_eq!(by_member.status, StatusCode::NOT_FOUND);
+    let by_admin = tenant.delete(&seats.admin.token, &path).await;
+    assert_eq!(by_admin, StatusCode::FORBIDDEN);
+    let by_member = tenant.delete(&seats.member.token, &path).await;
+    assert_eq!(by_member, StatusCode::NOT_FOUND);
     let holding = str_of(&tenant.create_organization(&seats.owner.token).await, "id");
     fixture
         .grant(TenantContractGrant {
@@ -2118,18 +2096,11 @@ pub async fn organizations_deletes_for_its_owner_alone_and_not_while_holding_a_g
         })
         .await;
     let blocked = tenant
-        .call(
-            Some(&seats.owner.token),
-            Method::DELETE,
-            &format!("/api/organizations/{holding}"),
-            None,
-        )
+        .delete(&seats.owner.token, &format!("/api/organizations/{holding}"))
         .await;
-    assert_eq!(blocked.status, StatusCode::CONFLICT);
-    let deleted = tenant
-        .call(Some(&seats.owner.token), Method::DELETE, &path, None)
-        .await;
-    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    assert_eq!(blocked, StatusCode::CONFLICT);
+    let deleted = tenant.delete(&seats.owner.token, &path).await;
+    assert_eq!(deleted, StatusCode::NO_CONTENT);
     let gone = tenant
         .call(Some(&seats.member.token), Method::GET, &path, None)
         .await;
@@ -2474,19 +2445,6 @@ pub async fn member_roles_refuses_a_plain_member_before_reading_keys<F: TenantCo
 
 const APP_PERMISSION: &str = "contract:app";
 
-fn random_uuid() -> String {
-    let hex = random_hex(16);
-    let part = |range: std::ops::Range<usize>| hex.get(range).unwrap_or_default().to_owned();
-    format!(
-        "{}-{}-4{}-a{}-{}",
-        part(0..8),
-        part(8..12),
-        part(13..16),
-        part(17..20),
-        part(20..32)
-    )
-}
-
 /// Seats plus a tenant-wide role conferring [`APP_PERMISSION`], with the
 /// entry member-roles lists for it.
 struct AppRoles {
@@ -2502,20 +2460,20 @@ async fn app_roles<F: TenantContractFixture>(tenant: &Tenant<'_, F>) -> AppRoles
         .member_roles(&seats.admin.token, &seats.id(), "")
         .await;
     assert_eq!(listed.status, StatusCode::OK);
-    let option = listed.body.as_array().and_then(|entries| {
-        entries
-            .iter()
-            .find(|entry| entry["id"] == json!(role_id))
-            .cloned()
-    });
-    assert!(
-        option.is_some(),
-        "member-roles does not list the role by its id"
-    );
+    let option = listed
+        .body
+        .as_array()
+        .and_then(|entries| {
+            entries
+                .iter()
+                .find(|entry| entry["id"] == json!(role_id))
+                .cloned()
+        })
+        .expect("member-roles does not list the role by its id");
     AppRoles {
         seats,
         role_id,
-        option: option.unwrap_or_default(),
+        option,
     }
 }
 
@@ -2581,10 +2539,6 @@ impl<F: TenantContractFixture> Tenant<'_, F> {
             .await
             .status
     }
-}
-
-fn role_ids(held: &Value) -> Vec<String> {
-    ids_of(held)
 }
 
 /// member-roles names a tenant-wide role by the id a grant takes, and no
@@ -2665,7 +2619,7 @@ pub async fn app_roles_count_inside_the_organization_only<F: TenantContractFixtu
     assert_eq!(again.body["id"], granted.body["id"]);
     assert_eq!(again.body["created"], json!(false));
     assert_eq!(
-        role_ids(
+        ids_of(
             &tenant
                 .held_by(&member.id, &seats.admin.token, &seats.id())
                 .await
@@ -2717,7 +2671,7 @@ pub async fn app_roles_refuse_callers_below_the_manager_tier<F: TenantContractFi
         .grant_role(&seats.admin.token, &member.id, &app.role_id, &seats.id())
         .await;
     assert_eq!(granted.status, StatusCode::CREATED);
-    let unknown = random_uuid();
+    let unknown = uuid();
     let grant = Some(json!({ "roleId": app.role_id }));
     let verbs = [
         (Method::GET, String::new(), None),
@@ -2772,17 +2726,17 @@ pub async fn app_roles_answer_anyone_not_an_accepted_member_alike<F: TenantContr
     let app = app_roles(&tenant).await;
     let seats = &app.seats;
     let pending = someone(&tenant).await;
-    let offered = tenant
-        .invite(&seats.admin.token, &seats.id(), &pending.email, "member")
+    let pending_offer = tenant
+        .offer(
+            &seats.admin.token,
+            &seats.id(),
+            &pending.email,
+            "member",
+            "membership",
+        )
         .await;
-    assert_eq!(
-        offered.body["status"],
-        json!("membership"),
-        "{}",
-        offered.body
-    );
     let mut details = Vec::new();
-    for user_id in [pending.id.clone(), seats.outsider.id.clone(), random_uuid()] {
+    for user_id in [pending.id.clone(), seats.outsider.id.clone(), uuid()] {
         let read = tenant
             .call(
                 Some(&seats.admin.token),
@@ -2804,9 +2758,7 @@ pub async fn app_roles_answer_anyone_not_an_accepted_member_alike<F: TenantContr
     }
     details.dedup();
     assert_eq!(details.len(), 1, "{details:?}");
-    let accepted = tenant
-        .accept(&pending.token, &str_of(&offered.body["membership"], "id"))
-        .await;
+    let accepted = tenant.accept(&pending.token, &pending_offer).await;
     assert_eq!(accepted["status"], json!("accepted"));
     assert_eq!(
         tenant
@@ -2825,7 +2777,7 @@ pub async fn app_roles_refuse_an_unknown_or_unnamed_role<F: TenantContractFixtur
     let seats = &app.seats;
     let member = tenant.seated(&app).await;
     let unknown = tenant
-        .grant_role(&seats.admin.token, &member.id, &random_uuid(), &seats.id())
+        .grant_role(&seats.admin.token, &member.id, &uuid(), &seats.id())
         .await;
     assert_eq!(unknown.status, StatusCode::NOT_FOUND);
     let unnamed = tenant
@@ -2881,16 +2833,15 @@ pub async fn app_roles_end_with_the_last_membership<F: TenantContractFixture>(fi
     let app = app_roles(&tenant).await;
     let seats = &app.seats;
     let address = new_email();
-    let invited = tenant
-        .invite(&seats.owner.token, &seats.id(), &address, "admin")
+    let invitation_id = tenant
+        .offer(
+            &seats.owner.token,
+            &seats.id(),
+            &address,
+            "admin",
+            "invitation",
+        )
         .await;
-    assert_eq!(
-        invited.body["status"],
-        json!("invitation"),
-        "{}",
-        invited.body
-    );
-    let invitation_id = str_of(&invited.body["invitation"], "id");
     let leaver = person(
         &tenant,
         TenantContractProfile {
@@ -2903,22 +2854,19 @@ pub async fn app_roles_end_with_the_last_membership<F: TenantContractFixture>(fi
         .seat(&seats.owner.token, &seats.id(), &leaver, "member")
         .await;
     let owner_offer = tenant
-        .invite(&seats.owner.token, &seats.id(), &address, "owner")
+        .offer(
+            &seats.owner.token,
+            &seats.id(),
+            &address,
+            "owner",
+            "membership",
+        )
         .await;
-    assert_eq!(
-        owner_offer.body["status"],
-        json!("membership"),
-        "{}",
-        owner_offer.body
-    );
     let granted = tenant
         .grant_role(&seats.admin.token, &leaver.id, &app.role_id, &seats.id())
         .await;
     assert_eq!(granted.status, StatusCode::CREATED);
-    let mut expected = vec![
-        invitation_id.clone(),
-        str_of(&owner_offer.body["membership"], "id"),
-    ];
+    let mut expected = vec![invitation_id.clone(), owner_offer];
     expected.sort();
     assert_eq!(tenant.offers_of(&leaver.token).await, expected);
 
@@ -2976,14 +2924,14 @@ pub async fn app_roles_keep_revokes_to_the_named_person_and_organization<
     let seats = &app.seats;
     let address = new_email();
     let elsewhere = tenant
-        .invite(&seats.rival.token, &seats.rival_id(), &address, "member")
+        .offer(
+            &seats.rival.token,
+            &seats.rival_id(),
+            &address,
+            "member",
+            "invitation",
+        )
         .await;
-    assert_eq!(
-        elsewhere.body["status"],
-        json!("invitation"),
-        "{}",
-        elsewhere.body
-    );
     let leaver = person(
         &tenant,
         TenantContractProfile {
@@ -3025,7 +2973,7 @@ pub async fn app_roles_keep_revokes_to_the_named_person_and_organization<
         StatusCode::NO_CONTENT
     );
     assert_eq!(
-        role_ids(
+        ids_of(
             &tenant
                 .held_by(&bystander.id, &seats.admin.token, &seats.id())
                 .await
@@ -3037,7 +2985,7 @@ pub async fn app_roles_keep_revokes_to_the_named_person_and_organization<
         tenant
             .invitation_ids_of(&seats.rival.token, &seats.rival_id())
             .await
-            .contains(&str_of(&elsewhere.body["invitation"], "id")),
+            .contains(&elsewhere),
         "a membership ending here withdrew an invitation elsewhere"
     );
     let role_path = format!("{}/{}", app.path(&bystander.id), app.role_id);
@@ -3045,7 +2993,7 @@ pub async fn app_roles_keep_revokes_to_the_named_person_and_organization<
         assert_eq!(tenant.delete(&seats.admin.token, &role_path).await, status);
     }
     assert_eq!(
-        role_ids(
+        ids_of(
             &tenant
                 .held_by(&bystander.id, &seats.rival.token, &seats.rival_id())
                 .await
@@ -3064,16 +3012,17 @@ pub async fn app_roles_withdraw_only_the_offer_named<F: TenantContractFixture>(f
     let invitee = someone(&tenant).await;
     let mut offers = Vec::new();
     for role in ["member", "admin"] {
-        let offered = tenant
-            .invite(&seats.owner.token, &seats.id(), &invitee.email, role)
-            .await;
-        assert_eq!(
-            offered.body["status"],
-            json!("membership"),
-            "{}",
-            offered.body
+        offers.push(
+            tenant
+                .offer(
+                    &seats.owner.token,
+                    &seats.id(),
+                    &invitee.email,
+                    role,
+                    "membership",
+                )
+                .await,
         );
-        offers.push(str_of(&offered.body["membership"], "id"));
     }
     let membership = format!(
         "/api/organizations/{}/members/{}/member",
@@ -3103,14 +3052,14 @@ pub async fn app_roles_end_nothing_while_another_tier_is_held<F: TenantContractF
         .seat(&seats.owner.token, &seats.id(), &stayer, "admin")
         .await;
     let owner_offer = tenant
-        .invite(&seats.owner.token, &seats.id(), &stayer.email, "owner")
+        .offer(
+            &seats.owner.token,
+            &seats.id(),
+            &stayer.email,
+            "owner",
+            "membership",
+        )
         .await;
-    assert_eq!(
-        owner_offer.body["status"],
-        json!("membership"),
-        "{}",
-        owner_offer.body
-    );
     let granted = tenant
         .grant_role(&seats.owner.token, &stayer.id, &app.role_id, &seats.id())
         .await;
@@ -3123,7 +3072,7 @@ pub async fn app_roles_end_nothing_while_another_tier_is_held<F: TenantContractF
         StatusCode::NO_CONTENT
     );
     assert_eq!(
-        role_ids(
+        ids_of(
             &tenant
                 .held_by(&stayer.id, &seats.admin.token, &seats.id())
                 .await
@@ -3131,10 +3080,7 @@ pub async fn app_roles_end_nothing_while_another_tier_is_held<F: TenantContractF
         vec![app.role_id.clone()]
     );
     assert!(tenant.holds(&stayer.token, Some(&seats.id())).await);
-    assert_eq!(
-        tenant.offers_of(&stayer.token).await,
-        vec![str_of(&owner_offer.body["membership"], "id")]
-    );
+    assert_eq!(tenant.offers_of(&stayer.token).await, vec![owner_offer]);
     assert_eq!(
         tenant
             .delete(&seats.owner.token, &format!("{base}/owner"))
@@ -3459,14 +3405,12 @@ pub async fn sessions_ends_another_session_and_its_tokens<F: TenantContractFixtu
     let current = tenant.sign_in(&id, None).await;
     let other_session = current_of(&tenant.sessions_of(&other.access_token).await).concat();
     let ended = tenant
-        .call(
-            Some(&current.access_token),
-            Method::DELETE,
+        .delete(
+            &current.access_token,
             &format!("/api/account/sessions/{other_session}"),
-            None,
         )
         .await;
-    assert_eq!(ended.status, StatusCode::NO_CONTENT);
+    assert_eq!(ended, StatusCode::NO_CONTENT);
     assert!(!tenant.is_active(&other.access_token).await);
     assert_eq!(
         tenant.refresh(&other.refresh_token).await.status,
@@ -3489,16 +3433,14 @@ pub async fn sessions_answers_anothers_or_unknown_sessions_as_not_found<
     let caller = someone(&tenant).await;
     let stranger = someone(&tenant).await;
     let theirs = current_of(&tenant.sessions_of(&stranger.token).await).concat();
-    for session_id in [theirs, random_uuid(), "not-a-session".to_owned()] {
+    for session_id in [theirs, uuid(), "not-a-session".to_owned()] {
         let reply = tenant
-            .call(
-                Some(&caller.token),
-                Method::DELETE,
+            .delete(
+                &caller.token,
                 &format!("/api/account/sessions/{session_id}"),
-                None,
             )
             .await;
-        assert_eq!(reply.status, StatusCode::NOT_FOUND, "{session_id}");
+        assert_eq!(reply, StatusCode::NOT_FOUND, "{session_id}");
     }
     assert_eq!(tenant.sessions_of(&stranger.token).await.len(), 1);
 }
@@ -3702,7 +3644,7 @@ pub async fn linked_accounts_answers_anothers_or_unknown_ids_as_not_found<
     let caller = someone(&tenant).await;
     let stranger = someone(&tenant).await;
     let theirs = fixture.link_account(&stranger.id, "github", None).await;
-    for identity_id in [theirs.clone(), random_uuid(), "not-an-id".to_owned()] {
+    for identity_id in [theirs.clone(), uuid(), "not-an-id".to_owned()] {
         assert_eq!(
             tenant.unlink(&caller.token, &identity_id).await.status,
             StatusCode::NOT_FOUND,
@@ -4112,7 +4054,7 @@ pub async fn resource_grants_lists_who_holds_a_grant<F: TenantContractFixture>(f
     );
 
     let nobody = tenant
-        .grants_on(token, &grants_query(&format!("nobody-{}", random_uuid())))
+        .grants_on(token, &grants_query(&format!("nobody-{}", uuid())))
         .await;
     assert_eq!(nobody.status, StatusCode::OK);
     assert_eq!(nobody.body["grants"], json!([]));

@@ -107,7 +107,7 @@ func TestSpecPresenceAuthRequestMaxAgeKeepsThreeStates(t *testing.T) {
 		forms[f.Name] = f.Forms["go"]
 	}
 	if !strings.HasPrefix(forms["auth-request-max-age"], "RecordedMaxAge") || !strings.HasPrefix(forms["passkey-assertion-user-handle"], "assertionUserHandle") {
-		t.Fatalf("Go forms %v; update this test and identity/passkey's with the spec", forms)
+		t.Fatalf("Go forms %v; update this test with the spec", forms)
 	}
 	for _, tc := range []struct{ stored, recorded, requested string }{
 		{`{}`, "absent", `{}`},

@@ -17,11 +17,6 @@ _TEXT_A = _SECRET_A.expose()
 _TEXT_B = _SECRET_B.expose()
 
 
-def _exposed(secret: object, field: str) -> str:
-    # Activation compares a fresh Secret, so a store matching by identity fails.
-    return secret_text(secret, field)
-
-
 @contract_suite
 class MfaStoreContract:
     """The shared ``mfa-store`` cases. Subclass it as a pytest test class.
@@ -61,7 +56,7 @@ class MfaStoreContract:
         store = await self.make_store()
         await store.set_pending_totp(self.user_id, _SECRET_A)
         record = await self._record(store)
-        assert _exposed(record.pending_secret_base32, "pending_secret_base32") == _TEXT_A
+        assert secret_text(record.pending_secret_base32, "pending_secret_base32") == _TEXT_A
         assert record.secret_base32 is None
 
     async def test_set_pending_replaces_the_previous_pending_secret(self) -> None:
@@ -70,7 +65,7 @@ class MfaStoreContract:
         await store.set_pending_totp(self.user_id, _SECRET_A)
         await store.set_pending_totp(self.user_id, _SECRET_B)
         assert (
-            _exposed((await self._record(store)).pending_secret_base32, "pending_secret_base32")
+            secret_text((await self._record(store)).pending_secret_base32, "pending_secret_base32")
             == _TEXT_B
         )
 
@@ -81,9 +76,9 @@ class MfaStoreContract:
         await store.activate_totp(self.user_id, Secret(_TEXT_A), 100)
         await store.set_pending_totp(self.user_id, _SECRET_B)
         record = await self._record(store)
-        assert _exposed(record.secret_base32, "secret_base32") == _TEXT_A
+        assert secret_text(record.secret_base32, "secret_base32") == _TEXT_A
         assert record.last_step == 100
-        assert _exposed(record.pending_secret_base32, "pending_secret_base32") == _TEXT_B
+        assert secret_text(record.pending_secret_base32, "pending_secret_base32") == _TEXT_B
 
     async def test_keeps_each_users_totp_record_apart(self) -> None:
         """Keeps each user's record separate [contract:mfa-store/gettotp-setpendingtotp/keeps-each-users-record-separate]."""
@@ -99,7 +94,7 @@ class MfaStoreContract:
         await store.set_pending_totp(self.user_id, _SECRET_A)
         assert await store.activate_totp(self.user_id, Secret(_TEXT_A), 42) is True
         record = await self._record(store)
-        assert _exposed(record.secret_base32, "secret_base32") == _TEXT_A
+        assert secret_text(record.secret_base32, "secret_base32") == _TEXT_A
         assert record.last_step == 42
         assert record.pending_secret_base32 is None
 
@@ -117,7 +112,7 @@ class MfaStoreContract:
         assert await store.activate_totp(self.user_id, Secret(_TEXT_A), 42) is False
         record = await self._record(store)
         assert record.secret_base32 is None
-        assert _exposed(record.pending_secret_base32, "pending_secret_base32") == _TEXT_B
+        assert secret_text(record.pending_secret_base32, "pending_secret_base32") == _TEXT_B
 
     async def test_activate_admits_one_of_concurrent_confirmations(self) -> None:
         """Activates for exactly one of N concurrent confirmations [contract:mfa-store/activatetotp/activates-exactly-n-concurrent-confirmations]."""
@@ -131,7 +126,7 @@ class MfaStoreContract:
             " it already spent"
         )
         record = await self._record(store)
-        assert _exposed(record.secret_base32, "secret_base32") == _TEXT_A
+        assert secret_text(record.secret_base32, "secret_base32") == _TEXT_A
         assert record.pending_secret_base32 is None
 
     async def test_activate_admits_one_of_two_concurrent_enrollments(self) -> None:
@@ -143,7 +138,7 @@ class MfaStoreContract:
             store.activate_totp(self.user_id, Secret(_TEXT_B), 20),
         )
         assert list(results).count(True) == 1
-        assert _exposed((await self._record(store)).secret_base32, "secret_base32") == _TEXT_B, (
+        assert secret_text((await self._record(store)).secret_base32, "secret_base32") == _TEXT_B, (
             "only the secret that was actually pending may become active"
         )
 

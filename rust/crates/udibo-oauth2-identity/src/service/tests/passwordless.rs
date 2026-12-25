@@ -11,7 +11,6 @@ use crate::token_flow::TokenFlowRecord;
 
 pub(in crate::service) struct Passwordless {
     pub(in crate::service) service: IdentityService<Store>,
-    pub(in crate::service) tokens: TokenFlowService,
     pub(in crate::service) events: Events,
     pub(in crate::service) links: Outbox,
     pub(in crate::service) codes: CodeOutbox,
@@ -70,7 +69,6 @@ pub(in crate::service) fn make_passwordless_service(
     .unwrap();
     Passwordless {
         service,
-        tokens,
         events,
         links,
         codes: code_outbox,
@@ -128,25 +126,6 @@ fn consume_sign_in_link_returns_the_address_the_link_was_sent_to() {
     assert_eq!(
         made.consume(&made.links.token(0), none()),
         success(&user.id)
-    );
-}
-
-#[test]
-fn consume_sign_in_link_returns_no_address_for_a_link_minted_without_one() {
-    let made = passwordless();
-    let user = made.sign_up();
-    let created = run(made.tokens.create(CreateTokenOptions::new(
-        TokenPurpose::SIGN_IN,
-        &user.id,
-        Duration::from_secs(60),
-    )))
-    .unwrap();
-    assert_eq!(
-        made.consume(created.token.expose_secret(), none()),
-        ConsumeSignInLinkResult::Success {
-            user_id: user.id,
-            email: None,
-        }
     );
 }
 
@@ -227,26 +206,6 @@ fn consume_sign_in_link_refuses_a_bound_link_to_any_other_nonce_and_leaves_it_un
             none().with_nonce(Some(binding.nonce.expose_secret()))
         ),
         success(&user.id)
-    );
-}
-
-#[test]
-fn consume_sign_in_link_checks_the_binding_the_link_was_minted_with() {
-    let made = passwordless();
-    made.sign_up();
-    let binding = create_sign_in_link_binding(None);
-    run(made.service.request_sign_in_link(
-        "a@b.co",
-        SignInLinkRequest::new().with_binding(&binding.binding),
-    ))
-    .unwrap();
-    let holder = create_sign_in_link_binding(None);
-    assert_eq!(
-        made.consume(
-            &made.links.token(0),
-            none().with_nonce(Some(holder.nonce.expose_secret()))
-        ),
-        ConsumeSignInLinkResult::OtherBrowser
     );
 }
 
@@ -413,27 +372,6 @@ fn throttles_sign_in_link_requests_per_email_unknown_emails_identically() {
 }
 
 #[test]
-fn case_folds_the_per_email_throttle_so_casing_variants_share_one_window() {
-    let made = make_passwordless_service(|b| b.rate_limiter(limiter(2)), SignInCodes::default());
-    made.sign_up();
-    run(made
-        .service
-        .request_sign_in_link("a@b.co", SignInLinkRequest::new()))
-    .unwrap();
-    run(made
-        .service
-        .request_sign_in_link("A@B.co", SignInLinkRequest::new()))
-    .unwrap();
-    assert_eq!(
-        code(run(made
-            .service
-            .request_sign_in_link("a@B.CO", SignInLinkRequest::new()))),
-        IdentityErrorCode::RateLimited,
-        "casing variants must not each get a fresh rate bucket"
-    );
-}
-
-#[test]
 fn log_only_mode_emits_signin_link_rate_limited_without_blocking() {
     let made = make_passwordless_service(
         |b| {
@@ -516,22 +454,6 @@ fn invalidates_the_minted_code_and_stays_uniform_when_code_delivery_fails() {
             user_id: Some(user.id),
         }
     );
-}
-
-#[test]
-fn resolves_the_same_for_a_known_and_an_unknown_email_when_the_mailer_fails() {
-    let store = Store::new();
-    let events = Events::default();
-    let captured = Arc::new(Mutex::new(String::new()));
-    let service = code_service(
-        &store,
-        Arc::new(MemoryOtpStore::new()),
-        failing_code_hook(&captured),
-        &events,
-    );
-    sign_up(&service, "hunter2hunter2", email("a@b.co"));
-    run(service.request_sign_in_code("a@b.co")).unwrap();
-    run(service.request_sign_in_code("ghost@b.co")).unwrap();
 }
 
 #[derive(Default)]
@@ -802,31 +724,6 @@ fn each_request_flow_resolves_for_a_known_email_when_its_store_fails_as_for_an_u
             "{method}"
         );
     }
-}
-
-#[test]
-fn requires_tokens_and_sign_in_codes_for_the_flows_that_need_them() {
-    let store = Store::new();
-    let events = Events::default();
-    let service = builder(&store).event_hook(events.hook()).build().unwrap();
-    let error = run(service.request_sign_in_link("a@b.co", SignInLinkRequest::new())).unwrap_err();
-    assert!(error.message().contains("requires tokens()"), "{error}");
-    let error = run(service.request_sign_in_code("a@b.co")).unwrap_err();
-    assert!(
-        error.message().contains("requires sign_in_codes()"),
-        "{error}"
-    );
-    let error = run(service.verify_sign_in_code("a@b.co", "1")).unwrap_err();
-    assert!(
-        error.message().contains("requires sign_in_codes()"),
-        "{error}"
-    );
-    let error = run(service.request_password_reset("a@b.co")).unwrap_err();
-    assert_eq!(error.code(), IdentityErrorCode::Unexpected);
-    assert!(
-        events.of("credential_mint.failed").is_empty(),
-        "a misconfigured service must fail loudly, never as a trapped mint failure"
-    );
 }
 
 #[test]

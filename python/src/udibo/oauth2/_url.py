@@ -13,8 +13,9 @@ from typing import Final
 
 from ada_url import URL
 
-__all__ = ["URL", "parse_url"]
+__all__ = ["URL", "decode_uri_component", "parse_url"]
 
+_HEX: Final = frozenset("0123456789abcdefABCDEF")
 _LONE_SURROGATE: Final = re.compile("[\ud800-\udfff]")
 
 
@@ -65,3 +66,26 @@ def parse_url(value: str, base: str | None = None) -> URL | None:
     ):
         return None
     return url
+
+
+def decode_uri_component(value: str) -> str | None:
+    """Decode as JavaScript's ``decodeURIComponent``, or ``None`` where it throws."""
+    out: list[str] = []
+    index = 0
+    while index < len(value):
+        if value[index] != "%":
+            out.append(value[index])
+            index += 1
+            continue
+        run = bytearray()
+        while index < len(value) and value[index] == "%":
+            pair = value[index + 1 : index + 3]
+            if len(pair) != 2 or not set(pair) <= _HEX:
+                return None
+            run.append(int(pair, 16))
+            index += 3
+        try:
+            out.append(run.decode("utf-8"))
+        except UnicodeDecodeError:
+            return None
+    return "".join(out)

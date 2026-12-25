@@ -6,17 +6,15 @@ use PHPUnit\Framework\TestCase;
 use Udibo\OAuth2\Identity\{LegacyVerificationLimit,BcryptVerifier,PasswordNotCheckedException};
 use Udibo\OAuth2\Secret;
 
+require_once __DIR__ . '/Support.php';
+
 final class LegacyProviderTest extends TestCase
 {
+    use Refusals;
     public function testInvalidProviderLimits(): void
     {
         foreach ([static fn() => new LegacyVerificationLimit(0),static fn() => new BcryptVerifier(3),static fn() => new ScryptVerifier(maxMemoryBytes: 0),static fn() => new Argon2Verifier(maxIterations: 11)] as $create) {
-            try {
-                $create();
-                self::fail('Expected invalid configuration');
-            } catch (InvalidArgumentException) {
-                $this->addToAssertionCount(1);
-            }
+            $this->refusal($create, InvalidArgumentException::class);
         }
     }
     public function testUnavailableExtensionNamesRequiredDependency(): void

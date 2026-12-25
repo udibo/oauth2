@@ -58,10 +58,6 @@ export interface MfaStoreContractOptions {
 const SECRET_A = "AAAAAAAAAAAAAAAA";
 const SECRET_B = "BBBBBBBBBBBBBBBB";
 
-function countTrue(results: boolean[]): number {
-  return results.filter((result) => result).length;
-}
-
 /**
  * Runs the {@link MfaStore} contract suite. Call it from your own test file —
  * it registers `describe` / `it` blocks the test runner picks up.
@@ -150,7 +146,7 @@ export function runMfaStoreContractTests(
           store.activateTotp(USER, SECRET_A, 10 + caller),
         );
         expect(
-          countTrue(results),
+          results.filter(Boolean).length,
           "the pending secret must be claimable once — a second concurrent " +
             "confirmation finds it already spent",
         ).toBe(1);
@@ -165,7 +161,7 @@ export function runMfaStoreContractTests(
           store.activateTotp(USER, SECRET_A, 10),
           store.activateTotp(USER, SECRET_B, 20),
         ]);
-        expect(countTrue(results)).toBe(1);
+        expect(results.filter(Boolean).length).toBe(1);
         const record = await store.getTotp(USER);
         expect(
           record?.secretBase32?.expose(),
@@ -217,7 +213,7 @@ export function runMfaStoreContractTests(
       it(`admits exactly one of ${CONCURRENT_CALLERS} concurrent claims on the same step [contract:mfa-store/advancelaststep/admits-exactly-n-concurrent-claims]`, async () => {
         const results = await race(() => store.advanceLastStep(USER, 101));
         expect(
-          countTrue(results),
+          results.filter(Boolean).length,
           "a time step is spendable once — the loser must read as a replay",
         ).toBe(1);
         expect((await store.getTotp(USER))?.lastStep).toStrictEqual(101);
@@ -293,7 +289,7 @@ export function runMfaStoreContractTests(
         await store.setRecoveryHashes(USER, ["h1", "h2"]);
         const results = await race(() => store.consumeRecoveryHash(USER, "h1"));
         expect(
-          countTrue(results),
+          results.filter(Boolean).length,
           "a recovery code is single-use — requests racing one code must " +
             "not each be told they redeemed it",
         ).toBe(1);
@@ -306,7 +302,7 @@ export function runMfaStoreContractTests(
           store.consumeRecoveryHash(USER, "h1"),
           store.consumeRecoveryHash(USER, "h2"),
         ]);
-        expect(countTrue(results)).toBe(2);
+        expect(results.filter(Boolean).length).toBe(2);
         expect(
           await store.getRecoveryHashes(USER),
           "neither deletion may be lost to the other's stale read",

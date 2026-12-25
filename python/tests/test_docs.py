@@ -6,7 +6,6 @@ Python side of the documentation gate.
 
 from __future__ import annotations
 
-import importlib.util
 import re
 import subprocess
 import sys
@@ -16,17 +15,13 @@ from types import ModuleType
 
 import pytest
 
+from ._shared import load_script
+
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "doc_check.py"
 
 
 def _doc_check() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("doc_check", _SCRIPT)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["doc_check"] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_script("doc_check", _SCRIPT)
 
 
 _CHECK = _doc_check()

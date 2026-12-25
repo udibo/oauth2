@@ -6,35 +6,17 @@ use std::time::SystemTime;
 use http::StatusCode;
 use http::header::LOCATION;
 use udibo_oauth2::bff::{Bff, BffBuilder, SessionData};
-use udibo_oauth2::client::{
-    AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle,
-};
+use udibo_oauth2::client::{DirectClient, TokenBundle};
 
 use crate::{
-    AUTHORIZE_URL, App, CLIENT_ID, CLIENT_SECRET, Fixture, ISSUER, REDIRECT_URI, REVOKE_URL, Req,
-    SESSION, Setup, TOKEN_URL, fixture, header, query_param, run, set_cookies, warnings_during,
+    App, Fixture, ISSUER, Req, SESSION, Setup, client_options, endpoints, fixture, header,
+    query_param, run, set_cookies, warnings_during,
 };
 
 fn rp_bff(fixture: &Fixture, client: Option<Arc<DirectClient>>) -> BffBuilder {
     let client = client.unwrap_or_else(|| {
-        Arc::new(
-            DirectClient::new(
-                DirectClientOptions::new(CLIENT_ID, fixture.http.clone())
-                    .with_client_secret(CLIENT_SECRET)
-                    .with_redirect_uri(REDIRECT_URI)
-                    .with_allow_insecure_endpoints(true)
-                    .with_expected_issuer(crate::ISSUER)
-                    .with_endpoints(
-                        AuthorizationServerEndpoints::new()
-                            .with_jwks(crate::JWKS_URL)
-                            .with_authorization(AUTHORIZE_URL)
-                            .with_token(TOKEN_URL)
-                            .with_revocation(REVOKE_URL)
-                            .with_end_session(format!("{ISSUER}/end_session")),
-                    ),
-            )
-            .unwrap(),
-        )
+        let endpoints = endpoints().with_end_session(format!("{ISSUER}/end_session"));
+        Arc::new(DirectClient::new(client_options(fixture.http.clone(), endpoints)).unwrap())
     });
     fixture
         .setup(Setup {

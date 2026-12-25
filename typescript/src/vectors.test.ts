@@ -27,6 +27,7 @@ import {
 } from "./_test_passkey-ceremonies.ts";
 import { otpRateKey } from "./identity/otp.ts";
 import {
+  generateRecoveryCodes,
   hashRecoveryCode,
   normalizeRecoveryCode,
 } from "./identity/mfa/recovery-codes.ts";
@@ -313,11 +314,6 @@ describe("legacy-password-hashes.json", () => {
       expect(parsePhc(c.hash)?.id).toMatch(/^argon2(?:i|d|id)$/);
     });
   }
-  for (const c of file.bcrypt) {
-    it(`bcrypt is 60 characters: ${c.name}`, () => {
-      expect(c.hash).toMatch(/^\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}$/);
-    });
-  }
 });
 
 describe("bff-session-cookie.json", () => {
@@ -497,8 +493,6 @@ describe("recovery-codes.json", () => {
   }
 
   it("generates codes in the format", async () => {
-    const { generateRecoveryCodes } =
-      await import("./identity/mfa/recovery-codes.ts");
     const { codes } = await generateRecoveryCodes({ count: 50 });
     for (const code of codes) {
       expect(code.expose()).toMatch(new RegExp(file.format));

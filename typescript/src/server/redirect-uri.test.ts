@@ -102,6 +102,10 @@ describe("checkRedirectUriPattern", () => {
       "https://*.eu-west-1.elasticbeanstalk.com/cb",
       "https://*.blogspot.com/cb",
       "https://*.github.io/cb",
+      "https://*.user.srcf.net/cb",
+      "https://*.abiko.chiba.jp/cb",
+      "https://*.centralus.azurestaticapps.net/cb",
+      "https://*.cdn.cloudflare.net/cb",
     ]) {
       expect(check(pattern)?.rule, pattern).toBe("parent-domain");
     }
@@ -112,17 +116,6 @@ describe("checkRedirectUriPattern", () => {
       "https://*.r.appspot.com/cb",
       "https://*.compute.amazonaws.com/cb",
       "https://*.compute-1.amazonaws.com/cb",
-    ]) {
-      expect(check(pattern)?.rule, pattern).toBe("parent-domain");
-    }
-  });
-
-  it("refuses a public suffix the old platform denylist never named", () => {
-    for (const pattern of [
-      "https://*.user.srcf.net/cb",
-      "https://*.abiko.chiba.jp/cb",
-      "https://*.centralus.azurestaticapps.net/cb",
-      "https://*.cdn.cloudflare.net/cb",
     ]) {
       expect(check(pattern)?.rule, pattern).toBe("parent-domain");
     }

@@ -43,6 +43,7 @@ import com.udibo.oauth2.identity.TokenPurpose;
 import com.udibo.oauth2.identity.UnlockAccountResult;
 import com.udibo.oauth2.identity.VerifyEmailResult;
 import com.udibo.oauth2.identity.VerifySignInCodeResult;
+import com.udibo.oauth2.testing.contract.IdentityUserStoreFixture.ResetStep;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -420,15 +421,10 @@ class IdentityServiceTest {
   }
 
   @Test
-  void aResetForAnUnknownOrUnmailableAddressSendsNothing() throws Exception {
+  void aResetForAnUnknownAddressSendsNothing() throws Exception {
     IdentityService<TableIdentityUserStore.User> service = builder().build();
-    TableIdentityUserStore.User user = signUp(service);
+    signUp(service);
     service.requestPasswordReset("nobody@example.com");
-    users.removeEmail(user.id());
-    users.setEmail(user.id(), EMAIL);
-    TableIdentityUserStore.User other =
-        users.create(Map.of("identifier", "noemail", "email", "n@x.test"), hasher.hash(PASSWORD));
-    users.removeEmail(other.id());
     assertTrue(mail.isEmpty());
     assertEquals(
         List.of(new IdentityEvent.PasswordResetRequested("nobody@example.com", null)),
@@ -469,7 +465,7 @@ class IdentityServiceTest {
         IllegalStateException.class,
         () -> service.resetPassword(tokenOf(mail.get(0)), Secret.of("a brand new password")));
     service.requestPasswordReset(EMAIL);
-    users.failNextReset(TableIdentityUserStore.Step.CREDENTIAL);
+    users.failNextReset(ResetStep.CREDENTIAL);
     assertThrows(
         IllegalStateException.class,
         () -> service.resetPassword(tokenOf(mail.get(1)), Secret.of("a brand new password")));

@@ -264,14 +264,6 @@ class TestEncryptedCookieAuthRequestStorage:
         b.cookie = value
         assert await b.get("state-1") is None
 
-    async def test_reads_no_pending_sign_in_under_an_inherited_name(self) -> None:
-        b = await sealed([("state-1", record())])
-        for state in ("constructor", "__proto__", "toString", "__class__", "get", "items"):
-            assert await b.get(state) is None, state
-        found = await b.get("state-1")
-        assert found is not None
-        assert found.return_to == "/home"
-
     def test_refuses_a_secret_shorter_than_16_bytes(self) -> None:
         with pytest.raises(ValueError, match="at least 16 bytes"):
             EncryptedCookieAuthRequestStorage(secret="x" * 15)

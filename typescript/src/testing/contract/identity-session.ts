@@ -12,6 +12,7 @@ import type {
   RevocableSessionService,
   SessionSummary,
 } from "../../identity/session.ts";
+import { drain } from "./_race.ts";
 
 /** Session states the application translates into its own storage fields. */
 export type IdentitySessionContractState =
@@ -195,15 +196,11 @@ export function runRevocableSessionServiceContractTests(
     });
     it("does not double-count concurrent revocations [contract:revocable-session-service/does-not-double-count-concurrent]", async () => {
       await seed();
-      const results = await Promise.allSettled(
+      const counts = await drain(
         Array.from({ length: 8 }, () =>
           fixture.service.revokeAllByUser(fixture.userId),
         ),
       );
-      const counts = results.map((result) => {
-        if (result.status === "rejected") throw result.reason;
-        return result.value;
-      });
       expect(
         counts.reduce((sum, count) => sum + count, 0),
         "concurrent revocation counts must not count a live session twice",

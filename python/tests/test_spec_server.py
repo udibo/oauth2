@@ -1,7 +1,7 @@
 """Replays ``spec/metadata.yaml``, ``spec/identity.yaml`` and ``spec/presence.yaml``.
 
 The first two as ``typescript/src/spec.test.ts`` does; the presence cases as
-Go's ``text_spec_internal_test.go`` and ``presence_spec_test.go`` do.
+Go's ``text_spec_internal_test.go`` does.
 """
 
 from __future__ import annotations

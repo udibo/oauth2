@@ -8,6 +8,7 @@ mod device_authorization;
 mod token;
 mod user;
 
+use std::borrow::Cow;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
@@ -25,6 +26,6 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn refused(description: &'static str) -> OAuth2Error {
+fn refused(description: impl Into<Cow<'static, str>>) -> OAuth2Error {
     OAuth2Error::new(ErrorCode::Server, description)
 }

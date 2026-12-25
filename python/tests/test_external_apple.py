@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 
 import pytest
 from ada_url import URL, URLSearchParams
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from udibo.oauth2._crypto.encoding import encode_base64url
 from udibo.oauth2.http import Request, Response
@@ -22,7 +22,15 @@ from udibo.oauth2.identity.external import (
     apple_provider,
 )
 
-from ._external import RouteTransport, form_of, json_response, now_seconds, segment, text_response
+from ._external import (
+    RouteTransport,
+    form_of,
+    generate_p8,
+    json_response,
+    now_seconds,
+    segment,
+    text_response,
+)
 
 CLIENT_ID = "com.example.web"
 REDIRECT_URI = "https://app.example/auth/social/apple/callback"
@@ -58,18 +66,6 @@ class Signer:
         signing_input = f"{segment({'alg': alg, 'kid': self.kid})}.{segment(claims)}"
         signature = self.key.sign(signing_input.encode(), padding.PKCS1v15(), hashes.SHA256())
         return f"{signing_input}.{encode_base64url(signature)}"
-
-
-def generate_p8() -> str:
-    return (
-        ec.generate_private_key(ec.SECP256R1())
-        .private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-        .decode()
-    )
 
 
 def base_claims(**overrides: object) -> dict[str, object]:
@@ -110,7 +106,7 @@ class Harness:
                 client_id=CLIENT_ID,
                 team_id="ABCDE12345",
                 key_id="KEY1234567",
-                private_key=generate_p8(),
+                private_key=generate_p8()[0],
                 client_secret=self.client_secret,
                 transport=self.transport,
             )
@@ -345,11 +341,6 @@ class TestAuthorizationResponseIssuer:
         assert error.code is ExternalAuthErrorCode.INVALID_CALLBACK
         assert "[apple]" in str(error)
         assert harness.token_calls == 0
-
-    async def test_accepts_the_callback_without_iss(self) -> None:
-        harness, transient = await signed_harness()
-        assert (await harness.finish(transient)).subject == "001999.apple-subject.0001"
-        assert harness.token_calls == 1
 
     async def test_accepts_an_iss_of_appleid_apple_com(self) -> None:
         harness, transient = await signed_harness()

@@ -2,6 +2,7 @@ import { Secret } from "../models/secret.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { assert, describe, expect, it } from "vitest";
 import { thrown } from "../_test_assert.ts";
+import { fakeSessionStorage } from "../_test_session-storage.ts";
 import {
   IndexedDBRefreshTokenStorage,
   SessionStorageAuthRequestStorage,
@@ -289,24 +290,9 @@ describe("SessionStorageAuthRequestStorage", () => {
   });
 
   it("uses sessionStorage when available", () => {
-    const backing = new Map<string, string>();
-    const storage = {
-      length: 0,
-      getItem: (k: string) => backing.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        backing.set(k, v);
-      },
-      removeItem: (k: string) => {
-        backing.delete(k);
-      },
-      clear: () => backing.clear(),
-      key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    };
-    Object.defineProperty(storage, "length", {
-      get: () => backing.size,
-    });
+    const { storage, entries: backing } = fakeSessionStorage();
     (globalThis as unknown as { sessionStorage: Storage }).sessionStorage =
-      storage as unknown as Storage;
+      storage;
 
     try {
       const sStore = new SessionStorageAuthRequestStorage();
@@ -333,23 +319,9 @@ describe("SessionStorageAuthRequestStorage", () => {
   });
 
   it("prunes entries past ttlMs and treats them as missing", () => {
-    const backing = new Map<string, string>();
-    const storage = {
-      get length() {
-        return backing.size;
-      },
-      getItem: (k: string) => backing.get(k) ?? null,
-      setItem: (k: string, v: string) => {
-        backing.set(k, v);
-      },
-      removeItem: (k: string) => {
-        backing.delete(k);
-      },
-      clear: () => backing.clear(),
-      key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    };
+    const { storage, entries: backing } = fakeSessionStorage();
     (globalThis as unknown as { sessionStorage: Storage }).sessionStorage =
-      storage as unknown as Storage;
+      storage;
 
     try {
       const sStore = new SessionStorageAuthRequestStorage({ ttlMs: 50 });

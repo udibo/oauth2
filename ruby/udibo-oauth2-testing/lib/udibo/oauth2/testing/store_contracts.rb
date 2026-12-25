@@ -18,17 +18,8 @@ module Udibo
         #   kit::Contracts.token_store(client: app, other_client: second, user: user, other_user: other) do |clock|
         #     kit::MemoryTokenStore.new(clients: clients, users: users, clock: clock)
         #   end
-        def self.token_store(client:, other_client:, user:, other_user:)
-          Tokens::TOKEN_STORE.to_h do |tag, scenario|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              clock = ManualClock.new(now: Time.at(1_700_000_000))
-              fixture = Tokens.new(yield(clock), client, other_client, user, other_user, clock)
-              raise "Failed #{id}" unless fixture.run(scenario)
-
-              true
-            end]
-          end
+        def self.token_store(client:, other_client:, user:, other_user:, &)
+          token_cases(Tokens::TOKEN_STORE, client, other_client, user, other_user, &)
         end
 
         # Check token-rotation cases. Supply fresh storage with both clients and both users registered.
@@ -44,17 +35,8 @@ module Udibo
         #   kit::Contracts.token_rotation(client: app, other_client: second, user: user, other_user: other) do |clock|
         #     kit::MemoryTokenStore.new(clients: clients, users: users, clock: clock)
         #   end
-        def self.token_rotation(client:, other_client:, user:, other_user:)
-          Tokens::TOKEN_ROTATION.to_h do |tag, scenario|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              clock = ManualClock.new(now: Time.at(1_700_000_000))
-              fixture = Tokens.new(yield(clock), client, other_client, user, other_user, clock)
-              raise "Failed #{id}" unless fixture.run(scenario)
-
-              true
-            end]
-          end
+        def self.token_rotation(client:, other_client:, user:, other_user:, &)
+          token_cases(Tokens::TOKEN_ROTATION, client, other_client, user, other_user, &)
         end
 
         # Check token-reader cases. Supply fresh storage with both clients and both users registered.
@@ -70,17 +52,8 @@ module Udibo
         #   kit::Contracts.token_reader(client: app, other_client: second, user: user, other_user: other) do |clock|
         #     kit::MemoryTokenStore.new(clients: clients, users: users, clock: clock)
         #   end
-        def self.token_reader(client:, other_client:, user:, other_user:)
-          Tokens::TOKEN_READER.to_h do |tag, scenario|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              clock = ManualClock.new(now: Time.at(1_700_000_000))
-              fixture = Tokens.new(yield(clock), client, other_client, user, other_user, clock)
-              raise "Failed #{id}" unless fixture.run(scenario)
-
-              true
-            end]
-          end
+        def self.token_reader(client:, other_client:, user:, other_user:, &)
+          token_cases(Tokens::TOKEN_READER, client, other_client, user, other_user, &)
         end
 
         # Check token-exchange cases. Supply fresh storage with both clients and both users registered.
@@ -96,17 +69,8 @@ module Udibo
         #   kit::Contracts.token_exchange(client: app, other_client: second, user: user, other_user: other) do |clock|
         #     kit::MemoryTokenStore.new(clients: clients, users: users, clock: clock)
         #   end
-        def self.token_exchange(client:, other_client:, user:, other_user:)
-          Tokens::TOKEN_EXCHANGE.to_h do |tag, scenario|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              clock = ManualClock.new(now: Time.at(1_700_000_000))
-              fixture = Tokens.new(yield(clock), client, other_client, user, other_user, clock)
-              raise "Failed #{id}" unless fixture.run(scenario)
-
-              true
-            end]
-          end
+        def self.token_exchange(client:, other_client:, user:, other_user:, &)
+          token_cases(Tokens::TOKEN_EXCHANGE, client, other_client, user, other_user, &)
         end
 
         # Check dpop-token-storage cases. Supply fresh storage with both clients and both users registered.
@@ -122,18 +86,18 @@ module Udibo
         #   kit::Contracts.dpop_token_storage(client: app, other_client: second, user: user, other_user: other) do |clock|
         #     kit::MemoryTokenStore.new(clients: clients, users: users, clock: clock)
         #   end
-        def self.dpop_token_storage(client:, other_client:, user:, other_user:)
-          Tokens::DPOP_TOKEN_STORAGE.to_h do |tag, scenario|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              clock = ManualClock.new(now: Time.at(1_700_000_000))
-              fixture = Tokens.new(yield(clock), client, other_client, user, other_user, clock)
-              raise "Failed #{id}" unless fixture.run(scenario)
+        def self.dpop_token_storage(client:, other_client:, user:, other_user:, &)
+          token_cases(Tokens::DPOP_TOKEN_STORAGE, client, other_client, user, other_user, &)
+        end
 
-              true
-            end]
+        def self.token_cases(scenarios, client, other_client, user, other_user)
+          runs = scenarios.transform_values { |scenario| ->(fixture) { fixture.run(scenario) } }
+          checked_cases(runs) do
+            clock = ManualClock.new(now: Time.at(1_700_000_000))
+            Tokens.new(yield(clock), client, other_client, user, other_user, clock)
           end
         end
+        private_class_method :token_cases
 
         # Fresh fixtures and checks for the four storage suites.
         class Tokens

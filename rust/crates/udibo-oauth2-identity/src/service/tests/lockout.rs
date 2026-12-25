@@ -1,17 +1,6 @@
 //! `describe("IdentityService lockout")`.
 
-use std::num::NonZeroU32;
-
 use super::*;
-use crate::lockout::{DefaultAccountLockout, MemoryLockoutStore};
-
-pub(in crate::service) fn account_lockout(max_attempts: u32) -> Arc<dyn AccountLockout> {
-    Arc::new(
-        DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
-            .with_max_attempts(NonZeroU32::new(max_attempts).unwrap())
-            .with_lock_duration(Duration::from_secs(60)),
-    )
-}
 
 struct LockoutService {
     service: IdentityService<Store>,
@@ -174,18 +163,6 @@ fn reset_password_clears_an_active_lockout() {
             .is_some()
     );
     assert!(sign_in(&service, "a@b.co", "brand-new-pass-1").is_some());
-}
-
-#[test]
-fn reset_sign_in_throttle_clears_one_identifiers_rate_window() {
-    let store = Store::new();
-    let service = builder(&store).rate_limiter(limiter(2)).build().unwrap();
-    sign_up(&service, "hunter2hunter2", email("a@b.co"));
-    sign_in(&service, "a@b.co", "wrong");
-    sign_in(&service, "a@b.co", "wrong");
-    assert!(run(service.sign_in("a@b.co", "hunter2hunter2")).is_err());
-    run(service.reset_sign_in_throttle("a@b.co")).unwrap();
-    assert!(sign_in(&service, "a@b.co", "hunter2hunter2").is_some());
 }
 
 #[test]

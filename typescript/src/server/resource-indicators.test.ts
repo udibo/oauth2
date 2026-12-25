@@ -31,7 +31,6 @@ const RESOURCE = "https://api.example.com/workspaces/one";
 const OTHER = "https://api.example.com/workspaces/two";
 const CLIENT: TestClient = {
   id: "inventory-worker",
-  confidential: true,
   grants: ["client_credentials", "refresh_token"],
 };
 const BOT: TestUser = { id: "inventory-bot", username: "inventory-bot" };
@@ -283,20 +282,6 @@ describe("resource policy and persisted authority", () => {
     );
   });
 
-  it("accepts a policy-approved absolute URN without fetching it", async () => {
-    const target = "urn:example:inventory";
-    const f = await fixture({
-      policy: async (_client, _user, resource) => resource === target,
-    });
-    const response = await f.send([target]);
-    expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(
-      ((await f.tokenService.getToken(body.access_token)) as BoundToken)
-        ?.resource,
-    ).toBe(target);
-  });
-
   for (const target of [
     "https://api.example.com/a%2Fb?version=1&filter=a/b?c",
     "https://[2001:db8::1]:8443/inventory",
@@ -308,6 +293,7 @@ describe("resource policy and persisted authority", () => {
     "https://user:pass@api.example.com/inventory",
     "https://user%40example.com@api.example.com/inventory",
     "https://api.example.com/%C3%A9",
+    "urn:example:inventory",
     "urn:example:inventory?version=1",
   ]) {
     it(`preserves a policy-approved URI exactly: ${target}`, async () => {

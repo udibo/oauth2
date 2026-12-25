@@ -10,7 +10,6 @@ from typing import Any, TypeVar
 import pytest
 
 from udibo.oauth2.identity import (
-    AccountLockout,
     DefaultAccountLockout,
     LockoutFailureResult,
     LockoutRecord,
@@ -55,36 +54,11 @@ def _lockout(
     )
 
 
-class _Delegate:
-    """A LockoutStore that forwards to a memory store, so tests can wrap one method."""
-
-    def __init__(self, inner: MemoryLockoutStore) -> None:
-        self.inner = inner
-
-    async def get(self, user_id: str, now: datetime, /) -> LockoutRecord | None:
-        return await self.inner.get(user_id, now)
-
-    async def increment(self, user_id: str, now: datetime, /) -> LockoutRecord:
-        return await self.inner.increment(user_id, now)
-
-    async def set(self, user_id: str, record: LockoutRecord, /) -> None:
-        await self.inner.set(user_id, record)
-
-    async def lock(self, user_id: str, record: LockoutRecord, now: datetime, /) -> datetime | None:
-        return await self.inner.lock(user_id, record, now)
-
-    async def release(self, user_id: str, max_attempts: int, now: datetime, /) -> None:
-        await self.inner.release(user_id, max_attempts, now)
-
-    async def clear(self, user_id: str, /) -> None:
-        await self.inner.clear(user_id)
-
-
-class _HeldLocks(_Delegate):
+class _HeldLocks(MemoryLockoutStore):
     """Holds every ``set`` and ``lock`` write until ``release`` is set."""
 
-    def __init__(self, inner: MemoryLockoutStore) -> None:
-        super().__init__(inner)
+    def __init__(self) -> None:
+        super().__init__()
         self.reached = asyncio.Event()
         self.release_writes = asyncio.Event()
 
@@ -101,7 +75,7 @@ class _HeldLocks(_Delegate):
         return await super().lock(user_id, record, now)
 
 
-class _Yielding(_Delegate):
+class _Yielding(MemoryLockoutStore):
     """Suspends before every write, so concurrent attempts interleave between steps."""
 
     async def increment(self, user_id: str, now: datetime, /) -> LockoutRecord:
@@ -118,15 +92,10 @@ def _memory() -> LockoutStore:
 
 
 def _yielding() -> LockoutStore:
-    return _Yielding(MemoryLockoutStore())
+    return _Yielding()
 
 
 _STORES = pytest.mark.parametrize("make_store", [_memory, _yielding], ids=["memory", "yielding"])
-
-
-def test_is_an_account_lockout(clock: ManualClock) -> None:
-    lockout: AccountLockout = _lockout(clock)
-    assert isinstance(lockout, DefaultAccountLockout)
 
 
 async def test_locks_after_the_consecutive_failure_threshold(clock: ManualClock) -> None:
@@ -251,7 +220,7 @@ async def test_reports_the_stored_lock_end_when_a_later_lock_lands_first(
     reached = asyncio.Event()
     released = asyncio.Event()
 
-    class ThresholdHeld(_Delegate):
+    class ThresholdHeld(MemoryLockoutStore):
         async def lock(
             self, user_id: str, record: LockoutRecord, now: datetime, /
         ) -> datetime | None:
@@ -260,7 +229,7 @@ async def test_reports_the_stored_lock_end_when_a_later_lock_lands_first(
                 await released.wait()
             return await super().lock(user_id, record, now)
 
-    lockout = _lockout(clock, ThresholdHeld(MemoryLockoutStore()))
+    lockout = _lockout(clock, ThresholdHeld())
     t1 = _NOW + timedelta(seconds=1)
     await _at(clock, t1, lambda: lockout.reserve_attempt("u1"))
     await _at(clock, t1, lambda: lockout.reserve_attempt("u1"))
@@ -301,11 +270,10 @@ async def test_starts_a_new_lock_reported_once_after_a_release_undid_the_last(
 async def test_does_not_re_lock_an_account_reset_while_an_attempt_was_locking_it(
     clock: ManualClock,
 ) -> None:
-    inner = MemoryLockoutStore()
-    store = _HeldLocks(inner)
+    store = _HeldLocks()
     lockout = _lockout(clock, store)
     for _ in range(3):
-        await inner.increment("u1", _NOW)
+        await store.increment("u1", _NOW)
     over_budget = asyncio.ensure_future(_at(clock, _NOW, lambda: lockout.reserve_attempt("u1")))
     await store.reached.wait()
     await lockout.reset("u1")
@@ -321,11 +289,10 @@ async def test_does_not_re_lock_an_account_reset_while_an_attempt_was_locking_it
 async def test_reports_no_new_lock_when_a_reset_lands_before_the_threshold_lock(
     clock: ManualClock,
 ) -> None:
-    inner = MemoryLockoutStore()
-    store = _HeldLocks(inner)
+    store = _HeldLocks()
     lockout = _lockout(clock, store)
     for _ in range(2):
-        await inner.increment("u1", _NOW)
+        await store.increment("u1", _NOW)
     threshold = asyncio.ensure_future(_at(clock, _NOW, lambda: lockout.reserve_attempt("u1")))
     await store.reached.wait()
     await lockout.reset("u1")
@@ -340,7 +307,7 @@ async def test_admits_the_attempt_unlocked_when_its_recounts_lock_is_refused_too
 ) -> None:
     increments = 0
 
-    class Refusing(_Delegate):
+    class Refusing(MemoryLockoutStore):
         async def increment(self, user_id: str, now: datetime, /) -> LockoutRecord:
             nonlocal increments
             increments += 1
@@ -351,9 +318,10 @@ async def test_admits_the_attempt_unlocked_when_its_recounts_lock_is_refused_too
         ) -> datetime | None:
             return None
 
-    inner = MemoryLockoutStore()
-    lockout = _lockout(clock, Refusing(inner), max_attempts=2)
-    await inner.increment("u1", _NOW)
+    store = Refusing()
+    lockout = _lockout(clock, store, max_attempts=2)
+    await store.increment("u1", _NOW)
+    increments = 0
     attempt = await _at(clock, _NOW, lambda: lockout.reserve_attempt("u1"))
     # A refused lock is retried against one fresh count, never looped.
     assert increments == 2

@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.udibo.oauth2.GrantsTest.App;
+import com.udibo.oauth2.GrantsTest.Person;
 import com.udibo.oauth2.http.HttpRequest;
 import java.net.URI;
 import java.util.List;
@@ -14,10 +16,6 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
 class ClientAuthenticationTest {
-  record App(String id) implements Client {}
-
-  record Person(String id) implements User {}
-
   private static final URI TOKEN = URI.create("https://auth.example.com/token");
 
   private static HttpRequest request(String... headers) {
@@ -32,30 +30,7 @@ class ClientAuthenticationTest {
     return assertThrows(OAuth2Exception.class, call::run).code();
   }
 
-  /** Knows client-1 with secret s3cret, and public-1 with no secret. */
-  private static final ClientService<App, Person> SERVICE =
-      new ClientService<>() {
-        @Override
-        public @Nullable App get(String id) {
-          return null;
-        }
-
-        @Override
-        public @Nullable App getAuthenticated(String id, @Nullable String secret) {
-          if (id.equals("client-1") && "s3cret".equals(secret)) {
-            return new App(id);
-          }
-          if (id.equals("public-1") && (secret == null || secret.isEmpty())) {
-            return new App(id);
-          }
-          return null;
-        }
-
-        @Override
-        public @Nullable Person getUser(App client) {
-          return null;
-        }
-      };
+  private static final ClientService<App, Person> SERVICE = new GrantsTest.Clients();
 
   @Test
   void readsBasicCredentials() {

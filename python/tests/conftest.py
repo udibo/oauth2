@@ -12,6 +12,7 @@ only shrink. The static tag check is ``node typescript/scripts/contract-coverage
 from __future__ import annotations
 
 import os
+import types
 from collections.abc import Generator
 
 import pytest
@@ -23,6 +24,8 @@ from tests._contract_coverage import (
     ledger_ids,
     listed_contract_ids,
 )
+from tests._identity_timing import VirtualTime
+from udibo.oauth2.identity import service as service_module
 
 # Property tests: a short run in CI, many more examples in the nightly fuzz job.
 settings.register_profile("ci", max_examples=300, deadline=None)
@@ -33,6 +36,13 @@ settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "ci"))
 
 _PASSED = pytest.StashKey[set[str]]()
 _SEEN = pytest.StashKey[set[str]]()
+
+
+@pytest.fixture
+def virtual(monkeypatch: pytest.MonkeyPatch) -> VirtualTime:
+    clock = VirtualTime()
+    monkeypatch.setattr(service_module, "time", types.SimpleNamespace(monotonic=clock.monotonic))
+    return clock
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

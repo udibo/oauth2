@@ -49,7 +49,6 @@ from udibo.oauth2.client import (
     MemoryDiscoveryCache,
     MemoryRefreshTokenStorage,
     MemoryTokenStorage,
-    OAuth2Client,
     OAuth2ClientEvent,
     PrivateNetworkRefusedError,
     TokenBundle,
@@ -103,10 +102,6 @@ def record(client: DirectClient) -> list[OAuth2ClientEvent]:
     events: list[OAuth2ClientEvent] = []
     client.subscribe(events.append)
     return events
-
-
-def upstream_error(error: BaseException) -> bool:
-    return isinstance(error, OAuth2Error) and error.is_upstream
 
 
 # Authorization code and PKCE ---------------------------------------------------
@@ -555,15 +550,9 @@ async def test_keeps_a_token_another_tab_rotated_in_and_refreshes_with_it() -> N
 
     original = server._token  # pyright: ignore[reportPrivateUsage]
 
-    def rotate_first(request: Request) -> Response:
-        server.overrides.pop("/token")
-        response = original(request)
-        asyncio.get_running_loop().call_soon(lambda: None)
-        return response
-
     async def swap_then_answer(request: Request) -> Response:
         await refresh.set(Secret(newer))
-        server.override("/token", rotate_first)
+        server.overrides.pop("/token")
         return original(request)
 
     server.override("/token", swap_then_answer)
@@ -747,17 +736,6 @@ async def test_basic_auth_form_encodes_the_credentials() -> None:
     client = make_client(server)
     await client.get_client_credentials_token()
     assert server.requests_to("/token")[0].header("authorization") == basic("a+b", "p%3Ass%26")
-
-
-async def test_client_secret_post_sends_the_secret_in_the_body() -> None:
-    server = FakeAuthServer(client_secret="s3cret")
-    client = make_client(server, token_endpoint_auth_method="client_secret_post")
-    await client.get_client_credentials_token()
-    request = server.requests_to("/token")[0]
-    assert request.header("authorization") is None
-    form = form_of(request)
-    assert form["client_id"] == "app"
-    assert form["client_secret"] == "s3cret"
 
 
 async def test_public_client_sends_only_a_body_client_id() -> None:
@@ -1961,10 +1939,6 @@ async def test_aclose_waits_for_an_in_flight_refresh() -> None:
     await closing
     assert refreshing.done()
     assert (await refreshing).expose()
-
-
-def test_direct_client_is_an_oauth2_client() -> None:
-    _: OAuth2Client = make_client(FakeAuthServer())
 
 
 async def test_subscription_ends() -> None:

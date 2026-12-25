@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 import time
 from typing import Any, cast
@@ -10,7 +9,6 @@ from typing import Any, cast
 import pytest
 
 from udibo.oauth2 import Client
-from udibo.oauth2._crypto.encoding import decode_base64url
 from udibo.oauth2.errors import ServerError
 from udibo.oauth2.models import AccessTokenFormat
 from udibo.oauth2.server import (
@@ -25,11 +23,9 @@ from udibo.oauth2.server import (
 )
 from udibo.oauth2.server.services import AccessTokenRequest
 
+from ._shared import header_of
+
 ISSUER = "https://auth.example.com"
-
-
-def header_of(jwt: str) -> dict[str, Any]:
-    return cast("dict[str, Any]", json.loads(decode_base64url(jwt.split(".", maxsplit=1)[0])))
 
 
 def es256_and_rs256() -> StaticSigningKeyProvider:

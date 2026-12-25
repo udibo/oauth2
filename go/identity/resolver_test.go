@@ -7,10 +7,11 @@ import (
 	"time"
 
 	"github.com/udibo/oauth2/go/identity"
+	"github.com/udibo/oauth2/go/oauthtest"
 )
 
 func TestResolvedAccountUnderLockoutIsRefusedWithOnlyTheLockedEvent(t *testing.T) {
-	clock := newManualClock(lockNow)
+	clock := oauthtest.NewManualClock(at(lockNow))
 	store, err := identity.NewMemoryLockoutStore(identity.MemoryLockoutOptions{Clock: clock.Now})
 	if err != nil {
 		t.Fatal(err)
@@ -19,7 +20,7 @@ func TestResolvedAccountUnderLockoutIsRefusedWithOnlyTheLockedEvent(t *testing.T
 	if res, err := lockout.ReserveAttempt(t.Context(), "1"); err != nil || !res.Locked {
 		t.Fatal(res, err)
 	}
-	clock.Set(lockNow + 1)
+	clock.Set(at(lockNow + 1))
 	users := newMemUsers()
 	hasher := identity.PasswordHasher{Iterations: 10}
 	var events []identity.IdentityEvent

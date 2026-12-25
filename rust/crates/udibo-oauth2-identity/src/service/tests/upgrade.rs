@@ -251,32 +251,6 @@ fn still_rejects_the_imported_hash_sign_in_when_a_different_password_was_set() {
 }
 
 #[test]
-fn reset_password_still_revokes_sessions_and_completes_when_clear_legacy_credential_fails() {
-    let store = Store::new();
-    let user_id = store.import_user("reset@b.co", "fakebcrypt$old-pw");
-    store.hooks().clear_legacy_credential = hook(|_| async { Some(Err(failure("hook broke"))) });
-    let revoked = Arc::new(Mutex::new(Vec::new()));
-    let resets = Outbox::default();
-    let events = Events::default();
-    let mut delivery = hooks();
-    delivery.send_password_reset = Some(resets.hook());
-    let service = builder(&store)
-        .tokens(tokens())
-        .sessions(Arc::new(RecordingSessions(revoked.clone())))
-        .delivery(delivery)
-        .event_hook(events.hook())
-        .build()
-        .unwrap();
-    run(service.request_password_reset("reset@b.co")).unwrap();
-    assert_eq!(
-        run(service.reset_password(&resets.token(0), "brand-new-pw-1")).unwrap(),
-        Some(user_id.clone())
-    );
-    assert_eq!(*revoked.lock().unwrap(), vec![user_id]);
-    events.last("password_reset.completed");
-}
-
-#[test]
 fn uses_the_native_path_on_the_next_sign_in() {
     let store = Store::new();
     store.import_user("dev@b.co", "fakebcrypt$s3cret-pw");

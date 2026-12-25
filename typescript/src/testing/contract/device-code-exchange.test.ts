@@ -1,37 +1,19 @@
 import { describe, expect, it } from "vitest";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
 import {
-  MemoryClientService,
   MemoryDeviceAuthorizationService,
   MemoryTokenStore,
-  MemoryUserService,
 } from "../services.ts";
-import { runSuiteInChild } from "./_test_child.ts";
+import { addClient, addUser, memoryServices } from "./_test_memory_services.ts";
+import { expectSuiteFails, runSuiteInChild } from "./_test_child.ts";
 import { lockingDeviceCodeExchangeServices } from "./_test_locking_device_code_exchange.ts";
 import { runDeviceCodeExchangeContractTests } from "./device-code-exchange.ts";
-
-const addUser = (
-  service: unknown,
-  user: TestUser,
-  password: string,
-): Promise<void> =>
-  (service as MemoryUserService<TestUser>).add(user, password);
-const addClient = (service: unknown, client: TestClient): Promise<void> =>
-  (service as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-    client,
-  );
 
 runDeviceCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "MemoryTokenStore paired with its device store satisfies the device code exchange contract",
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
       client: TestClient;
       user: TestUser;
@@ -104,16 +86,7 @@ describe("runDeviceCodeExchangeContractTests catches a store whose racing call a
         "src/testing/contract/_test_late_racing_calls.ts",
         { LATE_FAULT: fault },
       );
-      expect(
-        run.exitCode,
-        `the suite must fail this store:\n${run.output}`,
-      ).not.toBe(0);
-      expect(
-        run.tests
-          .filter((test) => test.status === "failed")
-          .map((test) => test.fullName)
-          .sort(),
-      ).toStrictEqual([...failing].sort());
+      expectSuiteFails(run, failing);
     });
   }
 });
@@ -123,21 +96,14 @@ describe("runDeviceCodeExchangeContractTests with openHandle", () => {
     const run = await runSuiteInChild(
       "src/testing/contract/_test_handle_device_code_exchange.ts",
     );
-    const failed = run.tests
-      .filter((test) => test.status === "failed")
-      .map((test) => test.fullName)
-      .sort();
-
-    expect(
-      run.exitCode,
-      `the suite must fail these stores:\n${run.output}`,
-    ).not.toBe(0);
-    expect(failed).toStrictEqual(
+    expectSuiteFails(
+      run,
       [
         "a durable device store that keeps approvals in each handle independent handles exchanges an authorization approved through one handle after that handle closes",
         "a durable device store that keeps approvals in each handle independent handles hands an authorization to exactly one of 8 independent handles exchanging it at once",
         "a durable store whose exchange reads the authorization, yields, then deletes it independent handles hands an authorization to exactly one of 8 independent handles exchanging it at once",
-      ].sort(),
+      ],
+      "these stores",
     );
   });
 });

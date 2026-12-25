@@ -11,9 +11,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import pytest
-from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
 from udibo.oauth2 import InvalidDpopProofError, UseDpopNonceError
 from udibo.oauth2._crypto import jose
@@ -28,6 +26,8 @@ from udibo.oauth2.server import (
     verify_dpop_proof,
 )
 from udibo.oauth2.testing import ManualClock
+
+from ._external import sign_es256
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 TARGET = DpopProofTarget(method="POST", url="https://auth.example.com/token")
@@ -74,9 +74,7 @@ def create_proof(
     protected = {k: v for k, v in protected.items() if v is not _DROP}
     signing_input = f"{segment(protected)}.{segment(payload)}"
     private = cast("ec.EllipticCurvePrivateKey", key.key.private_key)
-    r, s = decode_dss_signature(private.sign(signing_input.encode(), ec.ECDSA(hashes.SHA256())))
-    signature = r.to_bytes(32, "big") + s.to_bytes(32, "big")
-    return f"{signing_input}.{encode_base64url(signature)}"
+    return f"{signing_input}.{sign_es256(private, signing_input)}"
 
 
 def headers(proof: str) -> tuple[tuple[str, str], ...]:

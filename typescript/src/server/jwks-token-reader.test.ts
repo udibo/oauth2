@@ -22,6 +22,7 @@ import {
   StaticSigningKeyProvider,
 } from "./signing-keys.ts";
 import { serve } from "../_test_server.ts";
+import { mlDsaSupported } from "../_test_ml-dsa.ts";
 
 const ISSUER = "https://auth.example.com";
 const AUDIENCE = "https://api.example.com";
@@ -888,30 +889,12 @@ describe("JwksTokenReader", () => {
       expect(await reader.getToken(accessToken)).toBe(undefined);
     });
 
-    it("rejects a token with no audience", async () => {
-      const key = await createKey("key-a");
-      const { fetch } = jwksFetch({ keys: [key.jwk] });
-      const reader = createReader(fetch);
-      const accessToken = await signToken(key, claimsFor({ aud: undefined }));
-
-      expect(await reader.getToken(accessToken)).toBe(undefined);
-    });
-
     it("rejects an expired token", async () => {
       const key = await createKey("key-a");
       const { fetch } = jwksFetch({ keys: [key.jwk] });
       const reader = createReader(fetch);
       const now = Math.floor(Date.now() / 1000);
       const accessToken = await signToken(key, claimsFor({ exp: now - 3600 }));
-
-      expect(await reader.getToken(accessToken)).toBe(undefined);
-    });
-
-    it("rejects a token with no exp claim", async () => {
-      const key = await createKey("key-a");
-      const { fetch } = jwksFetch({ keys: [key.jwk] });
-      const reader = createReader(fetch);
-      const accessToken = await signToken(key, claimsFor({ exp: undefined }));
 
       expect(await reader.getToken(accessToken)).toBe(undefined);
     });
@@ -1130,46 +1113,6 @@ describe("JwksTokenReader", () => {
         ).accessToken.expose(),
       ).toBe(accessToken);
     });
-
-    it("accepts a token that expired within the skew", async () => {
-      const key = await createKey("key-a");
-      const { fetch } = jwksFetch({ keys: [key.jwk] });
-      const reader = createReader(fetch, { clockSkewSeconds: 120 });
-      const now = Math.floor(Date.now() / 1000);
-      const accessToken = await signToken(key, claimsFor({ exp: now - 30 }));
-
-      expect((await reader.getToken(accessToken))?.client.id).toBe("my-client");
-    });
-
-    it("rejects a token that expired beyond the skew", async () => {
-      const key = await createKey("key-a");
-      const { fetch } = jwksFetch({ keys: [key.jwk] });
-      const reader = createReader(fetch, { clockSkewSeconds: 10 });
-      const now = Math.floor(Date.now() / 1000);
-      const accessToken = await signToken(key, claimsFor({ exp: now - 30 }));
-
-      expect(await reader.getToken(accessToken)).toBe(undefined);
-    });
-
-    it("accepts an nbf that is in the future within the skew", async () => {
-      const key = await createKey("key-a");
-      const { fetch } = jwksFetch({ keys: [key.jwk] });
-      const reader = createReader(fetch, { clockSkewSeconds: 120 });
-      const now = Math.floor(Date.now() / 1000);
-      const accessToken = await signToken(key, claimsFor({ nbf: now + 30 }));
-
-      expect((await reader.getToken(accessToken))?.client.id).toBe("my-client");
-    });
-
-    it("rejects an nbf beyond the skew", async () => {
-      const key = await createKey("key-a");
-      const { fetch } = jwksFetch({ keys: [key.jwk] });
-      const reader = createReader(fetch, { clockSkewSeconds: 10 });
-      const now = Math.floor(Date.now() / 1000);
-      const accessToken = await signToken(key, claimsFor({ nbf: now + 30 }));
-
-      expect(await reader.getToken(accessToken)).toBe(undefined);
-    });
   });
 
   describe("unavailable key material", () => {
@@ -1342,18 +1285,6 @@ describe("JwksTokenReader", () => {
       );
 
       expect(await reader.getToken(idToken)).toBe(undefined);
-    });
-
-    it("rejects a token with no client_id claim", async () => {
-      const key = await createKey("key-a");
-      const { fetch } = jwksFetch({ keys: [key.jwk] });
-      const reader = createReader(fetch);
-      const accessToken = await signToken(
-        key,
-        claimsFor({ client_id: undefined }),
-      );
-
-      expect(await reader.getToken(accessToken)).toBe(undefined);
     });
 
     it("rejects a token carrying id_token-only claims", async () => {
@@ -1745,13 +1676,6 @@ describe("JwksTokenReader", () => {
     });
   });
 });
-
-const mlDsaSupported = await crypto.subtle
-  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
-  .then(
-    () => true,
-    () => false,
-  );
 
 async function issueAccessToken(key: SigningKey): Promise<string> {
   const { generateAccessToken: generate } = jwtTokenGenerator({

@@ -40,10 +40,6 @@ class RotateTest {
     return path.toString();
   }
 
-  static Object parse(String text) {
-    return Json.parse(text);
-  }
-
   @SuppressWarnings("unchecked")
   static Map<String, Object> read(String path) throws IOException {
     return (Map<String, Object>) Json.parse(Files.readAllBytes(Path.of(path)));
@@ -133,7 +129,7 @@ class RotateTest {
         rotate("--keys", keys, "--stdout", "--alg", "RS256", "--token-lifetime", "60");
     assertEquals(0, ran.code(), ran.stderr());
     @SuppressWarnings("unchecked")
-    Map<String, Object> rotated = (Map<String, Object>) parse(ran.stdout());
+    Map<String, Object> rotated = (Map<String, Object>) Json.parse(ran.stdout());
     List<String> current = kids(rotated.get("current"));
     assertEquals(es.get("kid"), current.get(0));
     assertNotEquals(rs.get("kid"), current.get(1));
@@ -149,7 +145,7 @@ class RotateTest {
     Map<String, Object> rs = jwk(SigningAlgorithm.RS256);
     String keys = write("keys.json", List.of(es, rs));
     CliTest.Ran ran = rotate("--keys", keys, "--stdout", "--token-lifetime", "60");
-    Map<String, Object> rotated = (Map<String, Object>) parse(ran.stdout());
+    Map<String, Object> rotated = (Map<String, Object>) Json.parse(ran.stdout());
     assertEquals(List.of(es.get("kid")), kids(rotated.get("previous")));
     assertEquals(rs.get("kid"), kids(rotated.get("current")).get(1));
   }
@@ -164,7 +160,7 @@ class RotateTest {
     String keys = write("keys.json", Map.of("current", es, "previous", List.of(rs)));
     CliTest.Ran ran = rotate("--keys=" + keys, "--stdout", "--token-lifetime=60");
     assertEquals(0, ran.code(), ran.stderr());
-    Map<String, Object> rotated = (Map<String, Object>) parse(ran.stdout());
+    Map<String, Object> rotated = (Map<String, Object>) Json.parse(ran.stdout());
     assertEquals("ES256", at(rotated.get("current"), 0).get("alg"));
     assertEquals(2, ((List<Object>) rotated.get("previous")).size());
   }
@@ -187,7 +183,7 @@ class RotateTest {
     CliTest.Ran ran =
         CliTest.run(clock, "oidc", "rotate", "--keys", keys, "--stdout", "--token-lifetime", "60");
     @SuppressWarnings("unchecked")
-    String newKid = kids(((Map<String, Object>) parse(ran.stdout())).get("current")).get(0);
+    String newKid = kids(((Map<String, Object>) Json.parse(ran.stdout())).get("current")).get(0);
     assertEquals(
         String.join(
             "\n",

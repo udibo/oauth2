@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import com.udibo.oauth2.AccessTokenExtensions;
 import com.udibo.oauth2.AccessTokenRequest;
 import com.udibo.oauth2.Client;
-import com.udibo.oauth2.ResourcePolicy;
-import com.udibo.oauth2.ResourcePolicyContext;
 import com.udibo.oauth2.TokenGenerator;
 import com.udibo.oauth2.User;
 import org.junit.jupiter.api.Test;
@@ -39,12 +37,5 @@ class OpaqueTokenGeneratorContractTest
     AccessTokenRequest<App, Person> request = AccessTokenRequest.of(client(), null);
     assertNull(request.user());
     assertEquals(AccessTokenExtensions.NONE, request.extensions());
-    ResourcePolicy<App, Person> policy =
-        (client, user, resource, scope, context) ->
-            "authorization_code".equals(context.grantType());
-    assertEquals(
-        true,
-        policy.acceptedResource(
-            client(), null, null, null, new ResourcePolicyContext("authorization_code")));
   }
 }

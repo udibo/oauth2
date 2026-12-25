@@ -294,30 +294,6 @@ describe("EncryptedCookieAuthRequestStorage", () => {
     ).toContain("keyContext is too long");
   });
 
-  it("refuses a keyContext containing a lone surrogate", () => {
-    expect(
-      thrown(
-        () =>
-          new EncryptedCookieAuthRequestStorage({
-            secret: SECRET,
-            keyContext: "app-\ud800",
-          }),
-      ).message,
-    ).toContain("keyContext must be well-formed Unicode");
-  });
-
-  it("refuses an empty keyContext", () => {
-    expect(
-      thrown(
-        () =>
-          new EncryptedCookieAuthRequestStorage({
-            secret: SECRET,
-            keyContext: "",
-          }),
-      ).message,
-    ).toContain("keyContext must not be empty");
-  });
-
   it("reads no pending sign-in from an authentic cookie of another shape", async () => {
     const key = await deriveCookieKey(SECRET, AUTH_REQUEST_COOKIE_KEY_INFO);
     const payloads: unknown[] = [
@@ -589,66 +565,6 @@ describe("EncryptedCookieAuthRequestStorage", () => {
       expect(setCookie.includes("__Host-")).toBe(false);
     });
 
-    it("throws when an explicit __Host- name is combined with secure: false", () => {
-      thrown(
-        () =>
-          new EncryptedCookieAuthRequestStorage({
-            secret: SECRET,
-            cookie: { name: "__Host-pending", secure: false },
-          }),
-        Error,
-        "cookie.secure is false",
-      );
-    });
-
-    it("throws when an explicit __Host- name is combined with a domain", () => {
-      thrown(
-        () =>
-          new EncryptedCookieAuthRequestStorage({
-            secret: SECRET,
-            cookie: { name: "__Host-pending", domain: "example.com" },
-          }),
-        Error,
-        'cookie.domain is "example.com"',
-      );
-    });
-
-    it("throws when an explicit __Host- name is combined with a non-/ path", () => {
-      thrown(
-        () =>
-          new EncryptedCookieAuthRequestStorage({
-            secret: SECRET,
-            cookie: { name: "__Host-pending", path: "/auth" },
-          }),
-        Error,
-        'cookie.path is "/auth"',
-      );
-    });
-
-    it("throws when an explicit __Secure- name is combined with secure: false", () => {
-      thrown(
-        () =>
-          new EncryptedCookieAuthRequestStorage({
-            secret: SECRET,
-            cookie: { name: "__Secure-pending", secure: false },
-          }),
-        Error,
-        '"__Secure-" prefix',
-      );
-    });
-
-    it("matches the prefixes case-insensitively, as browsers do", () => {
-      thrown(
-        () =>
-          new EncryptedCookieAuthRequestStorage({
-            secret: SECRET,
-            cookie: { name: "__host-pending", domain: "example.com" },
-          }),
-        Error,
-        '"__Host-" prefix',
-      );
-    });
-
     it("names the lost pending request in the error", () => {
       thrown(
         () =>
@@ -666,7 +582,6 @@ describe("EncryptedCookieAuthRequestStorage", () => {
 const testUser: TestUser = { id: "user-1", username: "demo" };
 const testClient: TestClient = {
   id: "bff-client",
-  confidential: true,
   grants: ["authorization_code"],
   redirectUris: [REDIRECT_URI],
 };

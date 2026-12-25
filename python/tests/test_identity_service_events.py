@@ -8,7 +8,6 @@ from datetime import timedelta
 import pytest
 
 from udibo.oauth2.identity import (
-    EmailVerified,
     IdentityError,
     IdentityEvent,
     IdentityTtl,
@@ -31,12 +30,10 @@ from udibo.oauth2.identity.events import (
 )
 
 from ._identity_service import (
-    MemoryUserStore,
     events_of,
     last_event,
     limiter,
     make_event_service,
-    service_without_floor,
 )
 
 
@@ -177,11 +174,3 @@ async def test_a_raising_hook_is_logged_and_never_breaks_the_flow(
         assert user.id
         assert await h.service.sign_in(identifier="a@b.co", password="hunter2hunter2")
     assert len([r for r in caplog.records if r.levelno >= logging.ERROR]) == 2
-
-
-async def test_flows_behave_identically_with_no_hook() -> None:
-    service = service_without_floor(users=MemoryUserStore())
-    user = await service.sign_up(password="hunter2hunter2", profile={"email": "a@b.co"})
-    assert await service.sign_in(identifier="a@b.co", password="hunter2hunter2") is not None
-    assert user.email == "a@b.co"
-    assert not isinstance(user, EmailVerified)

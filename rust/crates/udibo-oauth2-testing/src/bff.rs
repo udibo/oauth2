@@ -2,13 +2,12 @@
 //! sign-in round trip, age its access token so the next request refreshes,
 //! and read what the store holds.
 
-use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::bff::{Bff, SessionData};
 use udibo_oauth2::client::{TokenBundle, UserInfoClaims};
-use udibo_oauth2::crypto::fill_random;
+use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::models::Token;
 use udibo_oauth2::scope::Scope;
@@ -90,7 +89,7 @@ impl TestSession {
 pub async fn create_test_session(bff: &Bff, session: TestSession) -> Result<String, OAuth2Error> {
     let now = bff.clock().now();
     let tokens = session.tokens.unwrap_or_else(|| {
-        let mut bundle = TokenBundle::new(random_token());
+        let mut bundle = TokenBundle::new(random_token(16));
         bundle.access_token_expires_at = now.checked_add(DEFAULT_ACCESS_TOKEN_LIFETIME);
         bundle
     });
@@ -171,7 +170,7 @@ pub async fn create_authenticated_test_session<T: OAuth2Types>(
     token_store: &dyn TokenStore<T>,
     session: AuthenticatedTestSession<T>,
 ) -> Result<String, OAuth2Error> {
-    let access_token = random_token();
+    let access_token = random_token(16);
     let expires_at = bff.clock().now().checked_add(session.access_token_lifetime);
     let mut token = Token::<T>::new(access_token.clone(), session.client);
     token.access_token_expires_at = expires_at;
@@ -243,17 +242,6 @@ fn cookie_value(header: &str, name: &str) -> Result<String, OAuth2Error> {
         ErrorCode::InvalidRequest,
         format!("cookie \"{name}\" not found in header \"{header}\""),
     ))
-}
-
-fn random_token() -> String {
-    let mut bytes = [0u8; 16];
-    fill_random(&mut bytes);
-    bytes
-        .iter()
-        .fold(String::with_capacity(32), |mut out, byte| {
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
 }
 
 #[cfg(test)]

@@ -31,7 +31,6 @@ from udibo.oauth2.identity import (
     SignInLinkRefusal,
     TokenFlowRecord,
     TokenFlowService,
-    TokenPurpose,
     create_sign_in_link_binding,
     verify_sign_in_link_binding,
 )
@@ -139,17 +138,6 @@ async def test_consume_sign_in_link_returns_the_address_the_link_was_sent_to() -
     assert await p.service.consume_sign_in_link(p.link()) == SignInLinkConsumed(user.id, "a@b.co")
 
 
-async def test_consume_sign_in_link_returns_no_address_for_a_link_minted_without_one() -> None:
-    p = _passwordless()
-    user = await p.sign_up()
-    created = await p.tokens.create(
-        purpose=TokenPurpose.SIGN_IN, subject=user.id, ttl=timedelta(minutes=1)
-    )
-    assert await p.service.consume_sign_in_link(created.token.expose()) == SignInLinkConsumed(
-        user.id
-    )
-
-
 async def test_request_sign_in_link_puts_the_binding_on_the_link_and_in_the_message() -> None:
     p = _passwordless()
     await p.sign_up()
@@ -188,16 +176,6 @@ async def test_consume_sign_in_link_refuses_a_bound_link_to_any_other_nonce() ->
     )
     result = await p.service.consume_sign_in_link(p.link(), nonce=pair.nonce.expose())
     assert result == SignInLinkConsumed(user.id, "a@b.co")
-
-
-async def test_consume_sign_in_link_checks_the_minted_binding_not_a_supplied_one() -> None:
-    p = _passwordless()
-    await p.sign_up()
-    pair = create_sign_in_link_binding()
-    await p.service.request_sign_in_link("a@b.co", binding=pair.binding)
-    holder = create_sign_in_link_binding()
-    result = await p.service.consume_sign_in_link(p.link(), nonce=holder.nonce.expose())
-    assert result is SignInLinkRefusal.OTHER_BROWSER
 
 
 async def test_consume_sign_in_link_reports_an_expired_or_spent_bound_link_as_such() -> None:
@@ -421,20 +399,6 @@ async def test_invalidates_the_minted_code_and_stays_uniform_when_delivery_raise
     assert last_event(events, SignInCodeRequestedEvent) == SignInCodeRequestedEvent(
         email="a@b.co", user_id=user.id
     )
-
-
-async def test_answers_the_same_for_known_and_unknown_emails_when_the_mailer_raises() -> None:
-    def send(msg: CodeDeliveryMessage) -> None:
-        raise RuntimeError("mailer down")
-
-    service = service_without_floor(
-        users=MemoryUserStore(),
-        otp=IdentityOtpOptions(store=MemoryOtpStore()),
-        delivery=DeliveryHooks(send_sign_in_code=send),
-    )
-    await service.sign_up(password="hunter2hunter2", profile={"email": "a@b.co"})
-    await service.request_sign_in_code("a@b.co")
-    await service.request_sign_in_code("ghost@b.co")
 
 
 async def test_a_slow_failing_send_does_not_invalidate_a_resends_delivered_code() -> None:

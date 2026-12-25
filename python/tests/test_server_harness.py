@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import importlib.util
+import importlib
 import sys
 from collections.abc import Generator
 from pathlib import Path
@@ -15,6 +15,7 @@ from aiohttp.test_utils import TestClient, TestServer
 from udibo.oauth2.server import export_signing_key_jwk, generate_signing_key
 
 from ._server_fixtures import basic_auth_header
+from ._shared import load_script
 
 KEY = generate_signing_key()
 
@@ -44,13 +45,7 @@ def load_harness() -> ModuleType:
     # The harness imports its sibling ``_frameworks``, as it does when run as a script.
     if str(PATH.parent) not in sys.path:
         sys.path.insert(0, str(PATH.parent))
-    spec = importlib.util.spec_from_file_location("server_harness", PATH)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["server_harness"] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_script("server_harness", PATH)
 
 
 @pytest.fixture(params=["asgi", "django", "flask"])

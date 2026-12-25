@@ -1,5 +1,7 @@
 package com.udibo.oauth2;
 
+import static com.udibo.oauth2.Fixtures.privateKey;
+import static com.udibo.oauth2.Fixtures.publicKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -16,11 +18,8 @@ import com.udibo.oauth2.http.HttpTransportException;
 import com.udibo.oauth2.internal.Json;
 import com.udibo.oauth2.internal.Jwk;
 import com.udibo.oauth2.internal.Jws;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,25 +40,6 @@ class JwksTokenReaderTest {
   private static final String ISSUER = "https://auth.example.com";
   private static final String AUDIENCE = "https://api.example.com";
   private static final long NOW = 1767225600L;
-
-  private static final class MutableClock extends Clock {
-    Instant now = Instant.ofEpochSecond(NOW);
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return now;
-    }
-  }
 
   /** Serves documents by URL and counts requests. */
   private static final class Server implements HttpTransport {
@@ -87,25 +67,11 @@ class JwksTokenReaderTest {
     }
   }
 
-  @SuppressWarnings("unchecked")
-  private static Map<String, Object> privateKey(String name) {
-    return (Map<String, Object>)
-        ((Map<String, Object>) Fixtures.vector("jws.json").get("keys")).get(name);
-  }
-
-  private static Map<String, Object> publicKey(String name) {
-    Map<String, Object> jwk = new LinkedHashMap<>(privateKey(name));
-    for (String member : List.of("d", "p", "q", "dp", "dq", "qi")) {
-      jwk.remove(member);
-    }
-    return jwk;
-  }
-
   private static String keySet(List<Map<String, Object>> keys) {
     return Json.write(Map.of("keys", keys));
   }
 
-  private final MutableClock clock = new MutableClock();
+  private final MovingClock clock = new MovingClock(Instant.ofEpochSecond(NOW));
   private final Server server = new Server();
 
   private JwksTokenReader.Builder<App, Member> builder() {
@@ -366,13 +332,13 @@ class JwksTokenReaderTest {
     assertNull(reader.getToken(rotated));
     assertEquals(1, server.count(ISSUER + "/jwks"), "an unknown kid waits for the fetch interval");
 
-    clock.now = clock.now.plusSeconds(31);
+    clock.advance(Duration.ofSeconds(31));
     server.documents.put(
         ISSUER + "/jwks", keySet(List.of(publicKey("es256-a"), publicKey("es256-b"))));
     assertNotNull(reader.getToken(rotated));
     assertEquals(2, server.count(ISSUER + "/jwks"));
 
-    clock.now = clock.now.plus(JwksTokenReader.DEFAULT_CACHE_MAX_AGE);
+    clock.advance(JwksTokenReader.DEFAULT_CACHE_MAX_AGE);
     server.down = true;
     assertNotNull(reader.getToken(valid), "a failed refresh keeps the cached keys");
     assertEquals(3, server.count(ISSUER + "/jwks"));
@@ -405,14 +371,14 @@ class JwksTokenReaderTest {
     assertNotNull(reader.getToken(valid));
     server.down = true;
 
-    clock.now = clock.now.plus(JwksTokenReader.DEFAULT_MAX_STALE);
+    clock.advance(JwksTokenReader.DEFAULT_MAX_STALE);
     assertNotNull(reader.getToken(valid), "served up to the max stale age");
-    clock.now = clock.now.plusSeconds(1);
+    clock.advance(Duration.ofSeconds(1));
     OAuth2Exception dropped = assertThrows(OAuth2Exception.class, () -> reader.getToken(valid));
     assertEquals(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, dropped.code());
 
     server.down = false;
-    clock.now = clock.now.plusSeconds(31);
+    clock.advance(Duration.ofSeconds(31));
     assertNotNull(reader.getToken(valid), "a successful fetch restores the keys");
   }
 
@@ -425,9 +391,9 @@ class JwksTokenReaderTest {
     String valid = token(late);
     assertNotNull(reader.getToken(valid));
     server.down = true;
-    server.onSend = () -> clock.now = clock.now.plusSeconds(5);
+    server.onSend = () -> clock.advance(Duration.ofSeconds(5));
 
-    clock.now = clock.now.plus(JwksTokenReader.DEFAULT_MAX_STALE).minusSeconds(1);
+    clock.advance(JwksTokenReader.DEFAULT_MAX_STALE.minusSeconds(1));
     OAuth2Exception dropped = assertThrows(OAuth2Exception.class, () -> reader.getToken(valid));
     assertEquals(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, dropped.code());
   }
@@ -442,7 +408,7 @@ class JwksTokenReaderTest {
     String valid = token(late);
     assertNotNull(reader.getToken(valid));
     server.down = true;
-    clock.now = clock.now.plus(Duration.ofDays(30));
+    clock.advance(Duration.ofDays(30));
     assertNotNull(reader.getToken(valid));
   }
 

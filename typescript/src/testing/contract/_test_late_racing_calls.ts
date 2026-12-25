@@ -1,12 +1,11 @@
 import { vi } from "vitest";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
-import type { RefreshToken } from "../../models/token.ts";
-import { MemoryClientService, MemoryUserService } from "../services.ts";
+import { addClient, addUser, memoryServices } from "./_test_memory_services.ts";
 import { runCodeExchangeContractTests } from "./code-exchange.ts";
 import { runDeviceCodeExchangeContractTests } from "./device-code-exchange.ts";
 import { lockingCodeExchangeServices } from "./_test_locking_code_exchange.ts";
 import { lockingDeviceCodeExchangeServices } from "./_test_locking_device_code_exchange.ts";
-import { LockingTokenService } from "./_test_locking_token_service.ts";
+import { UnlockedRotateTokenService } from "./_test_locking_token_service.ts";
 import {
   runTokenRotationContractTests,
   type TokenRotationBarriers,
@@ -20,8 +19,6 @@ import {
 const LATE_MS = 99;
 
 vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-
-type TestRefreshToken = RefreshToken<{ client: TestClient; user: TestUser }>;
 
 interface Barriers {
   afterClaim(): Promise<void>;
@@ -96,49 +93,11 @@ function instrumented<T extends object>(
   });
 }
 
-class UnlockedRotateTokenService extends LockingTokenService<{
-  client: TestClient;
-  user: TestUser;
-}> {
-  readonly #barriers: TokenRotationBarriers;
-
-  constructor(barriers: TokenRotationBarriers) {
-    super(barriers);
-    this.#barriers = barriers;
-  }
-
-  override async rotate(
-    current: TestRefreshToken,
-    next: TestRefreshToken,
-  ): Promise<TestRefreshToken | undefined> {
-    if (!(await this.claimRotated(current))) return undefined;
-    await this.#barriers.afterClaim();
-    return await this.saveRefreshToken({ ...next });
-  }
-}
-
-const addUser = (
-  service: unknown,
-  user: TestUser,
-  password: string,
-): Promise<void> =>
-  (service as MemoryUserService<TestUser>).add(user, password);
-const addClient = (service: unknown, client: TestClient): Promise<void> =>
-  (service as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-    client,
-  );
-
 function rotationServices(
   barriers: TokenRotationBarriers,
   lateMethod: keyof UnlockedRotateTokenService,
 ) {
-  const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    userService,
-  });
+  const { userService, clientService } = memoryServices();
   const calls = new HeldCalls();
   const tokenService = instrumented(
     new UnlockedRotateTokenService(calls.barriers(barriers)),

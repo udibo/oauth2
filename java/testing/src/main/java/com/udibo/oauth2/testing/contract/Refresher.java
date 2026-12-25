@@ -55,25 +55,7 @@ final class Refresher<C extends Client, U extends User> {
         };
     this.services =
         RefreshTokenGrantServices.of(
-            new ClientService<>() {
-              @Override
-              public @Nullable C get(String id) {
-                return null;
-              }
-
-              @Override
-              public @Nullable C getAuthenticated(String id, @Nullable String secret) {
-                return null;
-              }
-
-              @Override
-              public @Nullable U getUser(C c) {
-                return null;
-              }
-            },
-            store,
-            DefaultTokenPolicy.<C, U>builder().clock(clock).build(),
-            generator);
+            noClients(), store, DefaultTokenPolicy.<C, U>builder().clock(clock).build(), generator);
   }
 
   /** Refreshes {@code refreshToken} as the fixture's public client. */
@@ -87,5 +69,24 @@ final class Refresher<C extends Client, U extends User> {
         services,
         new AuthenticatedClient<>(client, ClientAuthenticationMethod.NONE),
         TokenRequestBinding.NONE);
+  }
+
+  static <C extends Client, U extends User> ClientService<C, U> noClients() {
+    return new ClientService<>() {
+      @Override
+      public @Nullable C get(String id) {
+        return null;
+      }
+
+      @Override
+      public @Nullable C getAuthenticated(String id, @Nullable String secret) {
+        return null;
+      }
+
+      @Override
+      public @Nullable U getUser(C c) {
+        return null;
+      }
+    };
   }
 }

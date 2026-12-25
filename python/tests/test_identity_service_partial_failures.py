@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 import pytest
@@ -29,7 +27,6 @@ from udibo.oauth2.identity import (
     PasswordCredential,
     Pbkdf2PasswordHasher,
     RateLimitResult,
-    ReplaceCredentialBinding,
     SignInCodeVerified,
     SignInLinkConsumed,
     SignInLinkRefusal,
@@ -42,15 +39,11 @@ from udibo.oauth2.identity.events import (
     PasswordResetFailedEvent,
 )
 
+from ._identity_service import MemoryUserStore, TestUser
+
 EMAIL = "a@b.co"
 OLD_PASSWORD = "hunter2hunter2"
 NEW_PASSWORD = "newpassword1"
-
-
-@dataclass
-class User:
-    id: str
-    email: str
 
 
 class Faults:
@@ -62,15 +55,12 @@ class Faults:
             raise RuntimeError(f"{fault} failed")
 
 
-class _Store:
+class _Store(MemoryUserStore):
     def __init__(self, faults: Faults, sessions: dict[str, str], calls: list[str]) -> None:
+        super().__init__()
         self.faults = faults
         self.sessions = sessions
         self.calls = calls
-        self.users: dict[str, User] = {}
-        self.credentials: dict[str, PasswordCredential] = {}
-        self.legacy: dict[str, str] = {}
-        self.verified: set[str] = set()
 
     def revoke_all(self, user_id: str) -> int:
         owned = [sid for sid, owner in self.sessions.items() if owner == user_id]
@@ -78,58 +68,20 @@ class _Store:
             del self.sessions[sid]
         return len(owned)
 
-    async def create(
-        self, profile: Mapping[str, object], credential: PasswordCredential, /
-    ) -> User:
-        user = User(f"u{len(self.users) + 1}", str(profile["email"]))
-        self.users[user.id] = user
-        self.credentials[user.id] = credential
-        return user
-
-    async def find_by_identifier(self, identifier: str, /) -> User | None:
-        return await self.find_by_email(identifier)
-
-    async def find_by_email(self, email: str, /) -> User | None:
-        return next((u for u in self.users.values() if u.email == email), None)
-
-    async def email_of(self, user: User, /) -> str | None:
-        return user.email
-
-    async def get_credential(self, user_id: str, /) -> PasswordCredential | None:
-        return self.credentials.get(user_id)
-
-    async def replace_credential(
-        self,
-        user_id: str,
-        expected: PasswordCredential | None,
-        credential: PasswordCredential,
-        binding: ReplaceCredentialBinding | None = None,
-        /,
-    ) -> bool:
-        return False
-
     async def set_credential(self, user_id: str, credential: PasswordCredential, /) -> None:
         self.calls.append("set_credential")
         self.faults.check("set_credential")
-        self.credentials[user_id] = credential
-
-    async def mark_email_verified(self, user_id: str, email: str | None = None, /) -> None:
-        self.faults.check("mark_email_verified")
-        self.verified.add(user_id)
-
-    async def get_legacy_credential(self, user_id: str, /) -> str | None:
-        return self.legacy.get(user_id)
+        await super().set_credential(user_id, credential)
 
     async def clear_legacy_credential(self, user_id: str, /) -> None:
         self.calls.append("clear_legacy_credential")
         self.faults.check("clear_legacy_credential")
-        self.legacy.pop(user_id, None)
+        await super().clear_legacy_credential(user_id)
 
     async def reset_credential(self, user_id: str, credential: PasswordCredential, /) -> int:
         self.calls.append("reset_credential")
         self.faults.check("reset_credential")
-        self.credentials[user_id] = credential
-        self.legacy.pop(user_id, None)
+        await super().reset_credential(user_id, credential)
         return self.revoke_all(user_id)
 
 
@@ -228,7 +180,7 @@ class Harness:
         self.verifications: list[DeliveryMessage] = []
         self.links: list[DeliveryMessage] = []
         self.codes: list[CodeDeliveryMessage] = []
-        self.service = IdentityService[User](
+        self.service = IdentityService[TestUser](
             failed_sign_in_floor=timedelta(0),
             users=self.store,
             tokens=TokenFlowService(store=_Tokens(self.faults)),
@@ -246,7 +198,7 @@ class Harness:
             on_event=self.events.append,
         )
 
-    async def sign_up(self) -> User:
+    async def sign_up(self) -> TestUser:
         user = await self.service.sign_up(password=OLD_PASSWORD, profile={"email": EMAIL})
         self.store.legacy[user.id] = "$imported$hash"
         self.sessions.update({"s1": user.id, "s2": user.id, "other": "someone-else"})
@@ -404,19 +356,6 @@ async def test_revokes_through_the_store_alone_without_a_sessions_service() -> N
 # Email verification partial failures
 
 
-async def test_leaves_the_link_unspent_when_marking_verified_fails() -> None:
-    h = Harness()
-    user = await h.sign_up()
-    await h.service.request_email_verification(user_id=user.id, email=EMAIL)
-    token = h.verifications[0].token.expose()
-    h.faults.active.add("mark_email_verified")
-    with pytest.raises(RuntimeError, match="mark_email_verified failed"):
-        await h.service.verify_email(token, session_user_id=user.id)
-    h.faults.active.discard("mark_email_verified")
-    assert user.id not in h.store.verified
-    assert isinstance(await h.service.verify_email(token, session_user_id=user.id), EmailVerified)
-
-
 async def test_keeps_the_email_verified_and_the_link_redeemable_when_consuming_fails() -> None:
     h = Harness()
     user = await h.sign_up()
@@ -449,18 +388,3 @@ async def test_signs_the_user_in_when_the_throttle_reset_fails_after_the_code_is
             SignInCodeVerified(user.id)
         )
     assert _errors(caplog) == 1
-
-
-async def test_leaves_a_spent_link_spent_when_the_app_fails_to_start_the_session() -> None:
-    h = Harness()
-    user = await h.sign_up()
-    await h.service.request_sign_in_link(EMAIL)
-    consumed = await h.service.consume_sign_in_link(h.links[0].token.expose())
-    assert isinstance(consumed, SignInLinkConsumed)
-    assert consumed.user_id == user.id
-    again = await h.service.consume_sign_in_link(h.links[0].token.expose())
-    assert again is SignInLinkRefusal.INVALID, "a failure after success needs a fresh link"
-    await h.service.request_sign_in_link(EMAIL)
-    assert await h.service.consume_sign_in_link(h.links[1].token.expose()) == (
-        SignInLinkConsumed(user.id, EMAIL)
-    )

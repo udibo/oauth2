@@ -9,8 +9,11 @@ use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore,MemoryRateLimitStore};
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class IdentityRuntimeTest extends TestCase
 {
+    use Refusals;
     private function accounts(): MemoryIdentityUserStore
     {
         return new MemoryIdentityUserStore(new MemoryIdentitySessionService(new ManualClock(new DateTimeImmutable())));
@@ -27,12 +30,7 @@ final class IdentityRuntimeTest extends TestCase
     public function testConfigurationFailures(): void
     {
         foreach ([fn() => new DefaultRateLimiter(new MemoryRateLimitStore(), limit: 0),fn() => new Pbkdf2PasswordHasher(0),fn() => new PasswordPolicy(-1),fn() => new IdentityService($this->accounts(), failedSignInFloorMs: -1),fn() => (new Pbkdf2PasswordHasher())->hash(new Secret(''))] as $invalid) {
-            try {
-                $invalid();
-                self::fail('Configuration accepted');
-            } catch (InvalidArgumentException $error) {
-                self::assertNotSame('', $error->getMessage());
-            }
+            self::assertNotSame('', $this->refusal($invalid, InvalidArgumentException::class)->getMessage());
         }
         $foreign = new PasswordCredential(new Secret('hash'), 'salt', new PasswordHashParams('other', 10));
         self::assertFalse((new Pbkdf2PasswordHasher())->verify(new Secret('test'), $foreign));

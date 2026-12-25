@@ -10,7 +10,7 @@ use udibo_oauth2::models::{Client as _, DeviceAuthorization};
 use udibo_oauth2::secret::SECRET_PLACEHOLDER;
 use udibo_oauth2::services::DeviceAuthorizationKey;
 
-use super::{CONCURRENT_CALLERS, DeviceAuthorizationFixture, ServicesFixture, race};
+use super::{CONCURRENT_CALLERS, DeviceAuthorizationFixture, ServicesFixture, Setup, race, seed};
 
 const GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
@@ -64,11 +64,6 @@ type Types<F> = <F as ServicesFixture>::Types;
 type Authorization<F> = DeviceAuthorization<Types<F>>;
 type User<F> = <Types<F> as OAuth2Types>::User;
 
-struct Setup<T: OAuth2Types> {
-    client: T::Client,
-    user: T::User,
-}
-
 struct Saved<T: OAuth2Types> {
     auth: DeviceAuthorization<T>,
     by_device_code: DeviceAuthorization<T>,
@@ -95,17 +90,13 @@ enum Shape {
 
 const SHAPES: [Shape; 3] = [Shape::DeviceCode, Shape::UserCode, Shape::Alternating];
 
-async fn setup<F: DeviceAuthorizationFixture>(fixture: &F) -> Setup<Types<F>> {
-    let user = fixture.make_user(1);
-    let client = fixture.make_client(1, GRANT);
-    fixture.add_user(&user, "pw").await;
-    fixture.add_client(&client, None, None).await;
-    Setup { client, user }
+async fn setup<F: DeviceAuthorizationFixture>(fixture: &F) -> Setup<F> {
+    seed(fixture, GRANT).await
 }
 
 async fn make_device_auth<F: DeviceAuthorizationFixture>(
     fixture: &F,
-    setup: &Setup<Types<F>>,
+    setup: &Setup<F>,
 ) -> Authorization<F> {
     let devices = fixture.device_authorization_service();
     DeviceAuthorization::new(
@@ -125,7 +116,7 @@ async fn make_device_auth<F: DeviceAuthorizationFixture>(
 
 async fn save_device_auth<F: DeviceAuthorizationFixture>(
     fixture: &F,
-    setup: &Setup<Types<F>>,
+    setup: &Setup<F>,
 ) -> Saved<Types<F>> {
     let auth = make_device_auth(fixture, setup).await;
     save_and_read(fixture, auth).await
@@ -622,7 +613,7 @@ struct Expired<T: OAuth2Types> {
 
 async fn save_expired<F: DeviceAuthorizationFixture>(
     fixture: &F,
-    setup: &Setup<Types<F>>,
+    setup: &Setup<F>,
 ) -> Expired<Types<F>> {
     let mut auth = make_device_auth(fixture, setup).await;
     auth.expires_at = SystemTime::now() - Duration::from_secs(1);

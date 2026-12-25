@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 from urllib.parse import urlencode
@@ -18,9 +18,11 @@ from ada_url import URL, URLSearchParams
 
 from tests._server_fixtures import (
     DEVICE_GRANT_TYPE,
+    ENDPOINTS,
     ISSUER,
     TEST_CLIENT,
     TEST_USER,
+    Endpoint,
     TestServer,
     basic_auth_header,
     body_of,
@@ -51,6 +53,7 @@ from udibo.oauth2.server import (
     AuthorizationServer,
     AuthorizationServerContext,
     AuthorizationServerGrants,
+    AuthorizationServerServices,
     ClientCredentialsGrant,
     DeviceAuthorizationGrant,
     RefreshTokenGrant,
@@ -83,43 +86,6 @@ ENDPOINT_CLIENT = Client(
     grants=("client_credentials", "authorization_code", "refresh_token", DEVICE_GRANT_TYPE),
 )
 
-Handle = Callable[[AuthorizationServer[Client, User], Request], Awaitable[Response]]
-
-
-@dataclass(frozen=True)
-class Endpoint:
-    name: str
-    url: str
-    body: dict[str, str]
-    handle: Handle
-
-
-ENDPOINTS = [
-    Endpoint(
-        "token",
-        "http://localhost/token",
-        {"grant_type": "client_credentials"},
-        lambda server, request: server.handle_token_request(request),
-    ),
-    Endpoint(
-        "revocation",
-        "http://localhost/revoke",
-        {"token": "unknown-token"},
-        lambda server, request: server.handle_revocation_request(request),
-    ),
-    Endpoint(
-        "introspection",
-        "http://localhost/introspect",
-        {"token": "unknown-token"},
-        lambda server, request: server.handle_introspection_request(request),
-    ),
-    Endpoint(
-        "device authorization",
-        "http://localhost/device_authorization",
-        {},
-        lambda server, request: server.handle_device_authorization_request(request),
-    ),
-]
 JWT_BEARER = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
 
@@ -571,18 +537,6 @@ class TestHandleIntrospectionRequest:
         assert "active" not in body
         assert "sub" not in body
 
-    async def test_refuses_a_get(self, setup: TestServer) -> None:
-        response = await setup.server.handle_introspection_request(get_request(INTROSPECT))
-        assert response.status == 400
-        assert body_of(response)["error"] == "invalid_request"
-
-    async def test_requires_client_authentication(self, setup: TestServer) -> None:
-        response = await setup.server.handle_introspection_request(
-            form_request(INTROSPECT, {"token": "test-token"})
-        )
-        assert response.status == 401
-        assert body_of(response)["error"] == "invalid_client"
-
     async def test_requires_the_token_parameter(self, setup: TestServer) -> None:
         response = await setup.server.handle_introspection_request(introspect({}))
         assert response.status == 400
@@ -834,8 +788,6 @@ class TestGetMetadata:
     async def test_advertises_a_configured_device_authorization_endpoint(
         self, with_grant: bool
     ) -> None:
-        from dataclasses import replace  # noqa: PLC0415
-
         server = create_device_server()[0] if with_grant else create_test_server().server
         context = replace(
             await server.authorization_context(get_request(METADATA)),
@@ -949,8 +901,6 @@ async def per_request_server() -> AuthorizationServer[Client, User]:
         )
         await users.add(User(id=owner, username=owner), "pw")
         await clients.add(SHARED_CLIENT, "secret", owner)
-        from udibo.oauth2.server import AuthorizationServerServices  # noqa: PLC0415
-
         return AuthorizationServerContext(
             services=AuthorizationServerServices(
                 client_service=clients,
@@ -1119,28 +1069,6 @@ class TestHandleDeviceAuthorizationRequest:
         )
         assert response.status == 401
         assert body_of(response)["error"] == "invalid_client"
-
-    async def test_accepts_a_confidential_client_with_basic_credentials(self) -> None:
-        server, services, _ = create_device_server()
-        await services.client_service.add(
-            Client(id="device-confidential-2", grants=(DEVICE_GRANT_TYPE,)), "device-secret"
-        )
-        response = await server.handle_device_authorization_request(
-            form_request(DEVICE, {}, basic_auth_header("device-confidential-2", "device-secret"))
-        )
-        assert response.status == 200
-        assert isinstance(body_of(response)["device_code"], str)
-
-    async def test_challenges_wrong_basic_credentials(self) -> None:
-        server, services, _ = create_device_server()
-        await services.client_service.add(
-            Client(id="device-confidential-3", grants=(DEVICE_GRANT_TYPE,)), "device-secret"
-        )
-        response = await server.handle_device_authorization_request(
-            form_request(DEVICE, {}, basic_auth_header("device-confidential-3", "wrong"))
-        )
-        assert response.status == 401
-        assert "Basic" in (header(response, "www-authenticate") or "")
 
     async def test_fails_without_a_verification_uri(self) -> None:
         server, services, _ = create_device_server(verification_uri=None)

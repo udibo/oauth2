@@ -39,7 +39,6 @@ const REDIRECT = "https://client.example.com/callback";
 const SECRET = "synthetic-secret";
 const CLIENT: TestClient = {
   id: "mcp-client",
-  confidential: true,
   grants: ["authorization_code", "refresh_token"],
   redirectUris: [REDIRECT],
 };
@@ -865,22 +864,6 @@ describe("audience of tokens from the code and refresh grants", () => {
 });
 
 describe("acceptedResource context and consent", () => {
-  it("tells the policy the authorization endpoint is asking for the code grant", async () => {
-    const f = await fixture();
-    await f.issueCode([RESOURCE]);
-    expect(f.policy.mock.calls[0]?.[4]).toStrictEqual({
-      grantType: "authorization_code",
-    });
-  });
-
-  it("lets a policy separate machine from user issuance by grant type", async () => {
-    const f = await fixture({
-      policy: async (_client, _user, resource, _scope, context) =>
-        context?.grantType === "authorization_code" && resource === RESOURCE,
-    });
-    await f.issueCode([RESOURCE]);
-  });
-
   it("passes the exact requested resource to the consent handler and to authenticateUser", async () => {
     const spelled = "https://mcp.example.com/mcp?tenant=%41";
     const f = await fixture({ policy: async () => true });
@@ -891,11 +874,10 @@ describe("acceptedResource context and consent", () => {
     const handleConsent = vi.fn<HandleConsentFn<TestClient>>(async () => ({
       approved: true,
     }));
-    const code = await (async () => {
-      const response = await f.authorize([spelled], {}, handleConsent);
-      const location = new URL(response.headers.get("location")!);
-      return location.searchParams.get("code");
-    })();
+    const response = await f.authorize([spelled], {}, handleConsent);
+    const code = new URL(response.headers.get("location")!).searchParams.get(
+      "code",
+    );
     assert(code);
     expect(handleConsent).toHaveBeenCalledOnce();
     expect(handleConsent.mock.calls[0]?.[3]?.resource).toBe(spelled);

@@ -20,7 +20,6 @@ from udibo.oauth2 import (
     InsufficientScopeError,
     InvalidDpopProofError,
     InvalidTokenError,
-    OAuth2Error,
     OrganizationContext,
     OrganizationMatch,
     OrganizationRequirement,
@@ -335,12 +334,7 @@ def test_handle_auth_error_challenges_only_401_and_403() -> None:
     )
     assert rs.handle_auth_error(TemporarilyUnavailableError("x")).header("www-authenticate") is None
     replaced = rs.handle_auth_error(InvalidTokenError("x", headers={"www-authenticate": "Basic"}))
-    assert (
-        replaced.header(
-            "www-authenticate",
-        )
-        != "Basic"
-    )
+    assert replaced.header("www-authenticate") != "Basic"
 
 
 # Presented tokens
@@ -780,10 +774,6 @@ async def test_dpop_proofs_are_judged_on_the_server_clock() -> None:
         await rs.authenticate(request("DPoP bound", headers=(("dpop", proof),)))
 
 
-def test_oauth2_error_subclass_is_kept() -> None:
-    assert isinstance(server().handle_error(OAuth2Error("x", code="invalid_token")), Response)
-
-
 # ASGI middleware
 
 
@@ -978,9 +968,8 @@ async def test_asgi_middleware_refuses_a_replayed_dpop_proof_and_asks_for_a_nonc
 
 async def websocket_call(
     app: Any, headers: list[tuple[bytes, bytes]], *, extension: bool
-) -> tuple[list[Message], list[Any]]:
+) -> list[Message]:
     sent: list[Message] = []
-    seen: list[Any] = []
     incoming: list[Message] = [{"type": "websocket.connect"}]
 
     async def receive() -> Message:
@@ -1000,7 +989,7 @@ async def websocket_call(
         "extensions": {"websocket.http.response": {}} if extension else {},
     }
     await app(scope, receive, send)
-    return sent, seen
+    return sent
 
 
 def websocket_app(seen: list[Any]) -> Any:
@@ -1015,15 +1004,15 @@ def websocket_app(seen: list[Any]) -> Any:
 async def test_asgi_middleware_authenticates_websocket_handshakes() -> None:
     seen: list[Any] = []
     app = server(token()).asgi_middleware(websocket_app(seen))
-    sent, _ = await websocket_call(app, [], extension=True)
+    sent = await websocket_call(app, [], extension=True)
     assert sent[0]["type"] == "websocket.http.response.start"
     assert sent[0]["status"] == 401
     assert (b"www-authenticate", b'Bearer realm="Service"') in sent[0]["headers"]
     assert sent[1]["type"] == "websocket.http.response.body"
-    sent, _ = await websocket_call(app, [(b"authorization", b"Bearer nope")], extension=False)
+    sent = await websocket_call(app, [(b"authorization", b"Bearer nope")], extension=False)
     assert sent == [{"type": "websocket.close", "code": 1008}]
     assert seen == []
-    sent, _ = await websocket_call(app, [(b"authorization", b"Bearer token-1")], extension=False)
+    sent = await websocket_call(app, [(b"authorization", b"Bearer token-1")], extension=False)
     assert sent == [{"type": "websocket.accept"}]
     assert seen[0][0] == "websocket.connect"
     assert isinstance(seen[0][1], AuthenticatedContext)

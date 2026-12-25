@@ -396,7 +396,6 @@ const MACHINE_SCOPES: readonly string[] = [
   ORGANIZATIONS_READ,
   "identity:organizations:write",
 ];
-const OIDC_SCOPES: readonly string[] = ["openid", "profile", "email"];
 const RESOURCE_GRANTS_READ: FakeTenantMachinePermission =
   "resource_grants.read";
 const RESOURCE_TYPE_MAX_LENGTH = 64;
@@ -598,9 +597,7 @@ function tenantTokenPolicy(
       if (!scope || user) return Promise.resolve({ kind: "accept" });
       const requested = [...scope];
       const ceiling = machineScopeCeiling(client);
-      const allowed =
-        !requested.some((name) => OIDC_SCOPES.includes(name)) &&
-        requested.every((name) => ceiling.includes(name));
+      const allowed = requested.every((name) => ceiling.includes(name));
       return Promise.resolve({ kind: allowed ? "accept" : "reject" });
     },
   };
@@ -1633,19 +1630,23 @@ export async function createFakeTenant(
         grant.subject.id === organizationId,
     );
 
-  const organizationApi =
+  const personApi =
     (
       handler: (
         caller: Caller,
         request: Request,
         params: string[],
       ) => Response | Promise<Response>,
+      machineRefusal?: typeof personOnly,
     ): Route =>
     async (request, params) => {
-      const caller = await authenticated(request);
+      const caller = await authenticated(request, machineRefusal);
       if (caller instanceof Response) return noStore(caller);
       return noStore(await handler(caller, request, params));
     };
+
+  const organizationApi = (handler: Parameters<typeof personApi>[0]): Route =>
+    personApi(handler);
 
   const listOrganizations = organizationApi((caller, request) =>
     Response.json(
@@ -2133,19 +2134,8 @@ export async function createFakeTenant(
     });
   });
 
-  const accountApi =
-    (
-      handler: (
-        caller: Caller,
-        request: Request,
-        params: string[],
-      ) => Response | Promise<Response>,
-    ): Route =>
-    async (request, params) => {
-      const caller = await authenticated(request, personOnly);
-      if (caller instanceof Response) return noStore(caller);
-      return noStore(await handler(caller, request, params));
-    };
+  const accountApi = (handler: Parameters<typeof personApi>[0]): Route =>
+    personApi(handler, personOnly);
 
   const userinfo = async (request: Request): Promise<Response> => {
     try {

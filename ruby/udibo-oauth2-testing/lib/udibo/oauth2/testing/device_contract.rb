@@ -20,14 +20,8 @@ module Udibo
         def self.device_authorization_service(client:, user:, other:, clock: Clock.new)
           raise ArgumentError, "expected different users" if user.id == other.id
 
-          Devices::SCENARIOS.to_h do |tag, scenario|
-            id = tag.delete_prefix("[contract:").delete_suffix("]")
-            [id, lambda do
-              raise "Failed #{id}" unless Devices.new(yield, client, user, other, clock).run(scenario)
-
-              true
-            end]
-          end
+          runs = Devices::SCENARIOS.transform_values { |scenario| ->(fixture) { fixture.run(scenario) } }
+          checked_cases(runs) { Devices.new(yield, client, user, other, clock) }
         end
 
         # A fresh fixture for each store scenario.

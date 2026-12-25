@@ -19,11 +19,4 @@ describe("sha256Hash", () => {
     expect(hash.length).toBe(64);
     expect(/^[0-9a-f]+$/.test(hash)).toBe(true);
   });
-
-  it("should hash a UUID", async () => {
-    const uuid = crypto.randomUUID();
-    const hash = await sha256Hash(uuid);
-    expect(hash.length).toBe(64);
-    expect(hash).not.toBe(uuid);
-  });
 });

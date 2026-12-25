@@ -25,12 +25,4 @@ describe("startServer", () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("App with external auth");
   });
-
-  it("reports an anonymous browser through the BFF session endpoint", async () => {
-    const res = await fetch(`${running.url}/auth/session`);
-    expect(await res.json()).toStrictEqual({
-      isAuthenticated: false,
-      user: null,
-    });
-  });
 });

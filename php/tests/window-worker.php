@@ -12,10 +12,12 @@ ini_set('display_errors', 'stderr');
 $pdo = new PDO($dsn, getenv('WINDOW_DB_USER') ?: null, getenv('WINDOW_DB_PASSWORD') ?: null);
 $clock = new ManualClock(new DateTimeImmutable('@123'));
 $store = $expiry === 'challenge' ? new Udibo\OAuth2\Store\PdoPasskeyChallengeStore($pdo, $clock) : new PdoWindowStore($pdo, $clock);
-if (in_array($expiry, ['revoke', 'rotate', 'compete'], true)) {
+if (in_array($expiry, ['revoke', 'rotate', 'compete', 'device-action', 'exchange-code', 'claim-code'], true)) {
     $users = new Udibo\OAuth2\Store\PdoUserService($pdo);
     $clients = new Udibo\OAuth2\Store\PdoClientService($pdo, $users);
     $tokens = new Udibo\OAuth2\Store\PdoTokenStore($pdo, $clients, $users, $clock);
+}
+if (in_array($expiry, ['revoke', 'rotate', 'compete'], true)) {
     $parent = $tokens->getRefreshToken($key) ?? throw new RuntimeException('Missing parent');
     $name = $expiry === 'compete' ? 'successor' : "next-$index";
     $next = new Udibo\OAuth2\RefreshToken(
@@ -27,9 +29,6 @@ if (in_array($expiry, ['revoke', 'rotate', 'compete'], true)) {
     );
 }
 if ($expiry === 'device-action') {
-    $users = new Udibo\OAuth2\Store\PdoUserService($pdo);
-    $clients = new Udibo\OAuth2\Store\PdoClientService($pdo, $users);
-    $tokens = new Udibo\OAuth2\Store\PdoTokenStore($pdo, $clients, $users, $clock);
     $devices = $tokens->devices();
     $deviceKey = $index % 2 === 0 ? Udibo\OAuth2\DeviceAuthorizationKey::device('device') : Udibo\OAuth2\DeviceAuthorizationKey::user('user');
     if ($window === 'exchange') {
@@ -40,9 +39,6 @@ if ($expiry === 'device-action') {
     }
 }
 if ($expiry === 'exchange-code' || $expiry === 'claim-code') {
-    $users = new Udibo\OAuth2\Store\PdoUserService($pdo);
-    $clients = new Udibo\OAuth2\Store\PdoClientService($pdo, $users);
-    $tokens = new Udibo\OAuth2\Store\PdoTokenStore($pdo, $clients, $users, $clock);
     $codes = $tokens->authorizationCodes();
     $code = $codes->get($key) ?? throw new RuntimeException('Missing authorization');
     $candidate = new Udibo\OAuth2\Token(new Udibo\OAuth2\Secret("access-$index"), $code->client, $code->user);

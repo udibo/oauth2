@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { runSuiteInChild } from "./_test_child.ts";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
-import { MemoryClientService, MemoryUserService } from "../services.ts";
+import { addClient, addUser, memoryServices } from "./_test_memory_services.ts";
 import { LockingTokenService } from "./_test_locking_token_service.ts";
 import { runTokenRotationContractTests } from "./token-rotation.ts";
 
@@ -9,25 +9,15 @@ runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store that awaits between its claim and its insert satisfies the rotation contract when held there",
   makeServices: (barriers) => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const tokenService = new LockingTokenService<{
       client: TestClient;
       user: TestUser;
     }>(barriers);
     return { userService, clientService, tokenService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-    ),
+  addUser,
+  addClient,
 });
 
 let serial = 0;
@@ -35,25 +25,15 @@ runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store with fam_<n> family ids satisfies the rotation contract with makeFamilyId",
   makeServices: (barriers) => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const tokenService = new LockingTokenService<{
       client: TestClient;
       user: TestUser;
     }>(barriers, { familyIdFormat: /^fam_[0-9]+$/ });
     return { userService, clientService, tokenService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-    ),
+  addUser,
+  addClient,
   makeFamilyId: () => `fam_${++serial}`,
 });
 
@@ -176,39 +156,32 @@ describe("runTokenRotationContractTests with default options", () => {
 });
 
 describe("runTokenRotationContractTests catches a store whose racing call arrives late", () => {
-  const cases: [fault: string, failing: string[]][] = [
-    [
-      "rotation-revoke-family",
-      [
-        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the family is revoked while a rotation is in flight",
-        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the code that issued the family is replayed while a rotation is in flight",
-        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the user's tokens are revoked while a rotation is in flight",
-        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the rotated-out token is revoked while its rotation is in flight",
-        "a store whose rotate takes no family lock and whose revokeFamily arrives late answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family",
-        "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves the parent live and persists nothing when the successor cannot be persisted",
-        "a store whose rotate takes no family lock and whose revokeFamily arrives late rolls the claim back when the insert fails after it",
-      ],
-    ],
+  const failing = [
+    "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the family is revoked while a rotation is in flight",
+    "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the code that issued the family is replayed while a rotation is in flight",
+    "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the user's tokens are revoked while a rotation is in flight",
+    "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves no live member when the rotated-out token is revoked while its rotation is in flight",
+    "a store whose rotate takes no family lock and whose revokeFamily arrives late answers a replay that arrives while a rotation is held after its claim with invalid_grant, without revoking the family",
+    "a store whose rotate takes no family lock and whose revokeFamily arrives late leaves the parent live and persists nothing when the successor cannot be persisted",
+    "a store whose rotate takes no family lock and whose revokeFamily arrives late rolls the claim back when the insert fails after it",
   ];
 
-  for (const [fault, failing] of cases) {
-    it(`fails ${fault} when the call reaches the store 99 ms into the 100 ms hold`, async () => {
-      const run = await runSuiteInChild(
-        "src/testing/contract/_test_late_racing_calls.ts",
-        { LATE_FAULT: fault },
-      );
-      expect(
-        run.exitCode,
-        `the suite must fail this store:\n${run.output}`,
-      ).not.toBe(0);
-      expect(
-        run.tests
-          .filter((test) => test.status === "failed")
-          .map((test) => test.fullName)
-          .sort(),
-      ).toStrictEqual([...failing].sort());
-    });
-  }
+  it("fails rotation-revoke-family when the call reaches the store 99 ms into the 100 ms hold", async () => {
+    const run = await runSuiteInChild(
+      "src/testing/contract/_test_late_racing_calls.ts",
+      { LATE_FAULT: "rotation-revoke-family" },
+    );
+    expect(
+      run.exitCode,
+      `the suite must fail this store:\n${run.output}`,
+    ).not.toBe(0);
+    expect(
+      run.tests
+        .filter((test) => test.status === "failed")
+        .map((test) => test.fullName)
+        .sort(),
+    ).toStrictEqual([...failing].sort());
+  });
 });
 
 describe("runTokenRotationContractTests with openHandle", () => {

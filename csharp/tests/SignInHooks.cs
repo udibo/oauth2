@@ -17,7 +17,6 @@ public sealed partial class SignInHooks
         Assert.True(IdentitySessions.IsRecentlyAuthenticated(row.LastSeenAt, TimeSpan.Zero, clock));
         clock.Advance(TimeSpan.FromTicks(1));
         Assert.False(IdentitySessions.IsRecentlyAuthenticated(row.CreatedAt, TimeSpan.Zero, clock));
-        Assert.Equal(("opaque-row", "browser", "region"), (row.Id, row.UserAgent, row.Location));
     }
     private sealed record User(string Id) : IUser;
     private sealed class RecordingOtpStore : IOtpStore

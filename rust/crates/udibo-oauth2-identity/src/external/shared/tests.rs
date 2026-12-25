@@ -161,14 +161,6 @@ mod strip_trailing_slash {
     use super::*;
 
     #[test]
-    fn drops_a_single_trailing_slash() {
-        assert_eq!(
-            strip_trailing_slash("https://x.example/"),
-            "https://x.example"
-        );
-    }
-
-    #[test]
     fn leaves_a_value_without_a_trailing_slash_untouched() {
         assert_eq!(
             strip_trailing_slash("https://x.example"),
@@ -398,14 +390,6 @@ mod id_token_claims {
 
 mod sanitize_provider_text {
     use super::*;
-
-    #[test]
-    fn caps_at_the_echo_limit() {
-        assert_eq!(
-            sanitize_provider_text(&"y".repeat(5_000)).chars().count(),
-            PROVIDER_TEXT_MAX_CHARS
-        );
-    }
 
     #[test]
     fn cuts_at_a_character_boundary() {

@@ -16,10 +16,6 @@ def _pending(heading: str, suffix: str) -> set[str]:
     return set(re.findall(rf"^- `([^`]+\{suffix})`", section, re.MULTILINE))
 
 
-def _pending_vectors() -> set[str]:
-    return _pending("Not yet replayed", ".json")
-
-
 def test_every_spec_file_is_checked_or_pending() -> None:
     files = {path.name for path in SPEC.glob("*.yaml")}
     pending = _pending("Spec files not yet checked", ".yaml")
@@ -33,7 +29,7 @@ def test_every_spec_file_is_checked_or_pending() -> None:
 
 def test_every_vector_file_is_replayed_or_pending() -> None:
     files = {path.name for path in VECTORS.glob("*.json")}
-    pending = _pending_vectors()
+    pending = _pending("Not yet replayed", ".json")
     assert not (unknown := files - loaded_vectors - pending), (
         f"vector files no test loads and VECTORS.md does not list as pending: {sorted(unknown)}"
     )

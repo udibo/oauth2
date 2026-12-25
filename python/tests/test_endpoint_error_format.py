@@ -1,7 +1,4 @@
-"""Ported from ``typescript/src/server/endpoint-error-format.test.ts``.
-
-The Hono runs arrive with the framework adapters.
-"""
+"""Ported from ``typescript/src/server/endpoint-error-format.test.ts``."""
 
 from __future__ import annotations
 

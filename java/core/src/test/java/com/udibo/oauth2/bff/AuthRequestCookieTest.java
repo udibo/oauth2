@@ -11,6 +11,7 @@ import com.udibo.oauth2.AuthRequestRecord;
 import com.udibo.oauth2.AuthRequestStorage;
 import com.udibo.oauth2.Fixtures;
 import com.udibo.oauth2.MemoryAuthRequestStorage;
+import com.udibo.oauth2.MovingClock;
 import com.udibo.oauth2.Presence;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.http.HttpHeaders;
@@ -59,8 +60,7 @@ class AuthRequestCookieTest {
   @SuppressWarnings("unchecked")
   void opensEverySealedValueInTheVector() throws Exception {
     Map<String, Object> vector = Fixtures.vector("bff-auth-request-cookie.json");
-    SessionStoresTest.MovingClock clock =
-        new SessionStoresTest.MovingClock(Instant.ofEpochMilli((Long) vector.get("now_ms")));
+    MovingClock clock = new MovingClock(Instant.ofEpochMilli((Long) vector.get("now_ms")));
     EncryptedCookieAuthRequestStorage storage =
         EncryptedCookieAuthRequestStorage.builder(Secret.of((String) vector.get("secret")))
             .keyContext((String) vector.get("key_context"))
@@ -87,7 +87,7 @@ class AuthRequestCookieTest {
 
   @Test
   void keepsPendingSignInsAcrossRequests() throws Exception {
-    SessionStoresTest.MovingClock clock = new SessionStoresTest.MovingClock(NOW);
+    MovingClock clock = new MovingClock(NOW);
     EncryptedCookieAuthRequestStorage storage =
         EncryptedCookieAuthRequestStorage.builder(SECRET).maxPending(2).clock(clock).build();
     assertEquals("__Host-oauth2_auth_request", storage.cookieName());
@@ -120,7 +120,7 @@ class AuthRequestCookieTest {
 
   @Test
   void dropsExpiredAndForeignValues() throws Exception {
-    SessionStoresTest.MovingClock clock = new SessionStoresTest.MovingClock(NOW);
+    MovingClock clock = new MovingClock(NOW);
     EncryptedCookieAuthRequestStorage storage =
         EncryptedCookieAuthRequestStorage.builder(SECRET)
             .ttl(Duration.ofMinutes(1))

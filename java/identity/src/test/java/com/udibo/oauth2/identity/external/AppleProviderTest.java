@@ -1,5 +1,7 @@
 package com.udibo.oauth2.identity.external;
 
+import static com.udibo.oauth2.identity.external.ProviderTestSupport.privateKey;
+import static com.udibo.oauth2.identity.external.ProviderTestSupport.publicKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -14,7 +16,7 @@ import com.udibo.oauth2.http.HttpLimits;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.http.HttpTransport;
-import com.udibo.oauth2.identity.Fixtures;
+import com.udibo.oauth2.identity.external.ProviderTestSupport.MovableClock;
 import com.udibo.oauth2.internal.Json;
 import com.udibo.oauth2.internal.Jwk;
 import com.udibo.oauth2.internal.Jws;
@@ -23,11 +25,8 @@ import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
 import java.security.spec.ECGenParameterSpec;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -41,26 +40,7 @@ class AppleProviderTest {
   private static final String CLIENT_ID = "com.example.web";
   private static final String REDIRECT_URI = "https://app.example/cb";
 
-  static final class MovableClock extends Clock {
-    Instant now = Instant.ofEpochSecond(NOW);
-
-    @Override
-    public ZoneId getZone() {
-      return ZoneOffset.UTC;
-    }
-
-    @Override
-    public Clock withZone(ZoneId zone) {
-      return this;
-    }
-
-    @Override
-    public Instant instant() {
-      return now;
-    }
-  }
-
-  private final MovableClock clock = new MovableClock();
+  private final MovableClock clock = new MovableClock(Instant.ofEpochSecond(NOW));
 
   private static KeyPair keyPair(String curve) throws Exception {
     KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
@@ -164,18 +144,6 @@ class AppleProviderTest {
         AppleClientSecretFactory.create(options(" ").build(), Duration.ZERO);
     assertThrows(ExternalAuthException.class, broken::clientSecret);
     assertThrows(ExternalAuthException.class, broken::clientSecret);
-  }
-
-  @SuppressWarnings("unchecked")
-  private static Map<String, Object> privateKey(String kid) {
-    return (Map<String, Object>) ((Map<?, ?>) Fixtures.vector("jws.json").get("keys")).get(kid);
-  }
-
-  private static Map<String, Object> publicKey(String kid) {
-    Map<String, Object> jwk = new LinkedHashMap<>(privateKey(kid));
-    jwk.keySet().removeAll(List.of("d", "p", "q", "dp", "dq", "qi"));
-    jwk.put("kid", kid);
-    return jwk;
   }
 
   /** Apple's token endpoint and JWKS. */

@@ -59,7 +59,7 @@ class TableIdentityUserStoreContractTest {
 
       @Override
       public void failNextReset(ResetStep step) {
-        store.failNextReset(TableIdentityUserStore.Step.valueOf(step.name()));
+        store.failNextReset(step);
       }
     };
   }

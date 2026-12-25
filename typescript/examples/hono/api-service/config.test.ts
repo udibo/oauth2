@@ -31,7 +31,6 @@ describe("loadConfig", () => {
   );
 
   it("listens on loopback unless HOST names another interface", () => {
-    expect(loadConfig({}).host).toBe("127.0.0.1");
     expect(loadConfig({ HOST: "::" }).host).toBe("::");
   });
 

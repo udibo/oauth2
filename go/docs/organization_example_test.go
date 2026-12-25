@@ -31,11 +31,6 @@ func Example_organizationPolicy() {
 	const issuer = "https://issuer.example"
 	const api = "https://reports.example"
 	ctx := context.Background()
-	must := func(err error) {
-		if err != nil {
-			panic(err)
-		}
-	}
 	provider, err := tenant.New(ctx, tenant.Options{Issuer: issuer, Clock: time.Now})
 	must(err)
 	must(provider.AddUser(ctx, tenant.User{ID: "42", Username: "ada"}))

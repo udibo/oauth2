@@ -56,20 +56,10 @@ def test_default_printing_hides_the_secret(model: Any) -> None:
 def test_reflection_and_encoders_never_reveal_the_secret(model: Any) -> None:
     with pytest.raises(TypeError):
         pickle.dumps(model)
-    try:
-        flattened = dataclasses.asdict(model)
-    except TypeError:
-        flattened = None
-    if flattened is not None:
-        assert RAW not in repr(flattened)
+    assert RAW not in repr(dataclasses.asdict(model))
     with pytest.raises(TypeError):
         json.dumps(model)
-    try:
-        copied = copy.deepcopy(model)
-    except TypeError:
-        copied = None
-    if copied is not None:
-        assert RAW not in repr(copied)
+    assert RAW not in repr(copy.deepcopy(model))
 
 
 @pytest.mark.parametrize("model", _models(), ids=lambda m: type(m).__name__)

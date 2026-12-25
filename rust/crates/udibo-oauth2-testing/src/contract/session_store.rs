@@ -11,9 +11,7 @@
 //! lapsed and another call took it.
 
 use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime};
 
 use futures_util::future::{Either, join, select};
@@ -69,7 +67,7 @@ pub trait SessionStoreFixture: Fixture {
     /// store whose lock lives in memory; a store that polls a backend
     /// should sleep about 100 milliseconds on its runtime's timer.
     async fn contend(&self) {
-        YieldOnce(false).await;
+        super::yield_now().await;
     }
 
     /// How long a case waits for a refresh that should run now before it
@@ -79,7 +77,7 @@ pub trait SessionStoreFixture: Fixture {
     /// a few seconds on its runtime's timer.
     async fn patience(&self) {
         for _ in 0..100 {
-            YieldOnce(false).await;
+            super::yield_now().await;
         }
     }
 
@@ -95,22 +93,6 @@ pub trait SessionStoreFixture: Fixture {
     /// The time the cases stamp sessions with. Defaults to the system clock.
     fn now(&self) -> SystemTime {
         SystemClock.now()
-    }
-}
-
-struct YieldOnce(bool);
-
-impl Future for YieldOnce {
-    type Output = ();
-
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        if self.0 {
-            Poll::Ready(())
-        } else {
-            self.0 = true;
-            cx.waker().wake_by_ref();
-            Poll::Pending
-        }
     }
 }
 
@@ -238,14 +220,9 @@ pub async fn read_answers_none_for_a_garbage_cookie_value<F: SessionStoreFixture
         "%%%not base64%%%".to_owned(),
         "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".to_owned(),
     ] {
-        assert_eq!(
-            store.read(&garbage).await.ok().flatten(),
-            None,
-            "a garbage cookie value must read as no session: {garbage:?}"
-        );
         assert!(
-            store.read(&garbage).await.is_ok(),
-            "a garbage cookie value must not be an error: {garbage:?}"
+            matches!(store.read(&garbage).await, Ok(None)),
+            "a garbage cookie value must read as no session, not an error: {garbage:?}"
         );
     }
 }

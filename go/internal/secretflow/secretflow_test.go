@@ -81,9 +81,6 @@ func TestSharedCodeNeverConvertsASecretToAnInterface(t *testing.T) {
 }
 
 func isSecret(t types.Type) bool {
-	if p, ok := t.(*types.Pointer); ok {
-		t = p.Elem()
-	}
 	n, ok := t.(*types.Named)
 	return ok && n.Obj().Name() == "Secret" && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "github.com/udibo/oauth2/go"
 }

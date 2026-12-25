@@ -21,7 +21,7 @@ from udibo.oauth2.server.services import (
 )
 from udibo.oauth2.testing.contract._base import (
     CONCURRENT_CALLERS,
-    ModelFactory,
+    RegistrationModelFactory,
     contract_suite,
     race,
     secret_text,
@@ -81,7 +81,7 @@ async def _refused(decision: Awaitable[object]) -> bool:
 
 
 @contract_suite
-class DeviceAuthorizationServiceContract(ModelFactory[ClientT, UserT]):
+class DeviceAuthorizationServiceContract(RegistrationModelFactory[ClientT, UserT]):
     """The shared ``device-authorization-service`` cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_services`, :meth:`add_user` and :meth:`add_client`.
@@ -94,20 +94,6 @@ class DeviceAuthorizationServiceContract(ModelFactory[ClientT, UserT]):
 
     async def make_services(self) -> DeviceAuthorizationServices[ClientT, UserT]:
         """Return fresh, empty services."""
-        raise NotImplementedError
-
-    async def add_user(self, service: UserService[UserT], user: UserT, password: str) -> None:
-        """Register ``user`` with ``password``."""
-        raise NotImplementedError
-
-    async def add_client(
-        self,
-        service: ClientService[ClientT, UserT],
-        client: ClientT,
-        secret: str | None = None,
-        owner_user_id: str | None = None,
-    ) -> None:
-        """Register ``client``."""
         raise NotImplementedError
 
     def make_client(self, seq: int) -> ClientT:

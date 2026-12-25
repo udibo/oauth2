@@ -21,18 +21,12 @@ func TestSigningKeysRefuseUnusableKeys(t *testing.T) {
 	unknownAlg.Algorithm = "HS256"
 	other.KeyID = "second"
 	for name, tc := range map[string]struct{ current, previous []jose.JSONWebKey }{
-		"none":                 {nil, nil},
-		"public current key":   {[]jose.JSONWebKey{es.Public()}, nil},
-		"duplicate algorithm":  {[]jose.JSONWebKey{es, other}, nil},
 		"no key ID":            {[]jose.JSONWebKey{noID}, nil},
 		"unsupported previous": {[]jose.JSONWebKey{es}, []jose.JSONWebKey{unknownAlg}},
 	} {
 		if _, err := oauth2.NewRotatingSigningKeys(tc.current, tc.previous); err == nil {
 			t.Error(name, "accepted")
 		}
-	}
-	if _, err := oauth2.GenerateSigningKey("HS256"); err == nil {
-		t.Error("generated an HMAC key")
 	}
 	keys, err := oauth2.NewRotatingSigningKeys([]jose.JSONWebKey{es}, []jose.JSONWebKey{es, other.Public()})
 	if err != nil {

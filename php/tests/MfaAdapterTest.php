@@ -10,8 +10,11 @@ use Udibo\OAuth2\Store\{MemoryMfaStore,MfaStoreInterface,MfaTotpRecord};
 use Udibo\OAuth2\Testing\ManualClock;
 use Udibo\OAuth2\Secret;
 
+require_once __DIR__ . '/Support.php';
+
 final class MfaAdapterTest extends TestCase
 {
+    use Refusals;
     public function testInvalidSettingsAndProvisioning(): void
     {
         $clock = new ManualClock(new DateTimeImmutable());
@@ -19,12 +22,7 @@ final class MfaAdapterTest extends TestCase
         self::assertSame(20, strlen($key->secret->expose()));
         self::assertTrue($key->secret->matches(Totp::decode("\u{feff}=" . $key->base32->expose())->expose()));
         foreach ([fn() => new MfaTotpOptions(windows: -1),fn() => Totp::verify($key->secret, new Secret('0'), $clock, windows: -1),fn() => Totp::provisioningUri(new Secret('bad*'), 'service', 'name'),fn() => new MfaService(new MemoryMfaStore(), $clock, new \Udibo\OAuth2\Identity\DefaultRateLimiter(new \Udibo\OAuth2\Store\MemoryRateLimitStore()), recoveryCodeCount: 0)] as $invalid) {
-            try {
-                $invalid();
-                self::fail('Invalid MFA configuration accepted');
-            } catch (InvalidArgumentException $error) {
-                self::assertNotSame('', $error->getMessage());
-            }
+            self::assertNotSame('', $this->refusal($invalid, InvalidArgumentException::class)->getMessage());
         }
     }
     public function testFailedRecoveryHashWriteRollsBackEnrollment(): void

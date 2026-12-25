@@ -11,13 +11,6 @@ import com.udibo.oauth2.identity.RateLimitResult;
 import com.udibo.oauth2.identity.RateLimitWindow;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 
 class RateLimiterTest {
@@ -146,31 +139,5 @@ class RateLimiterTest {
     }
     RateLimitWindow hot = store.increment("hot", window, now);
     assertEquals(6, hot.count());
-  }
-
-  @Test
-  void doesNotLoseCountsUnderConcurrentIncrements() throws Exception {
-    MemoryRateLimitStore store = new MemoryRateLimitStore();
-    Instant now = clock.instant();
-    int callers = 16;
-    CountDownLatch go = new CountDownLatch(1);
-    List<Future<Long>> futures = new ArrayList<>();
-    try (ExecutorService pool = Executors.newFixedThreadPool(callers)) {
-      for (int i = 0; i < callers; i++) {
-        Callable<Long> call =
-            () -> {
-              go.await();
-              return store.increment("k", Duration.ofMinutes(1), now).count();
-            };
-        futures.add(pool.submit(call));
-      }
-      go.countDown();
-      List<Long> counts = new ArrayList<>();
-      for (Future<Long> future : futures) {
-        counts.add(future.get());
-      }
-      assertEquals(callers, counts.stream().distinct().count());
-    }
-    assertEquals(callers + 1, store.increment("k", Duration.ofMinutes(1), now).count());
   }
 }

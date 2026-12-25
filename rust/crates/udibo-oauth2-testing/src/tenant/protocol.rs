@@ -381,7 +381,7 @@ impl AuthenticateUser<FakeTenantTypes, Arc<Context>> for SignInHook<'_> {
                 let organization = state
                     .organization_by_id_or_slug(requested)
                     .map(|organization| organization.id.clone())
-                    .filter(|id| state.is_member(Some(id), &user.id));
+                    .filter(|id| state.is_member(id, &user.id));
                 match organization {
                     Some(id) => Some(id),
                     None => {
@@ -718,7 +718,7 @@ impl Inner {
             .credentials
             .get(&access_token)
             .and_then(|credential| credential.issuance.organization_id.clone())
-            .filter(|id| state.is_member(Some(id), &user.id));
+            .filter(|id| state.is_member(id, &user.id));
         Ok(Caller {
             user,
             organization_id,

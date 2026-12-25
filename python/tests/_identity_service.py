@@ -354,3 +354,7 @@ class CountingLockout:
 
     async def reset(self, user_id: str, /) -> None:
         self._uncount(user_id)
+
+
+async def sign_up_alice(service: IdentityService[TestUser]) -> TestUser:
+    return await service.sign_up(password="hunter2hunter2", profile={"email": "a@b.co"})

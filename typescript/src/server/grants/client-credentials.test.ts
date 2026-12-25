@@ -26,7 +26,7 @@ const tokenGenerator = opaqueTokenGenerator<{
 }>();
 
 const testUser: TestUser = { id: "user-1", username: "service-account" };
-const testClient: TestClient = { id: "client-1", confidential: true };
+const testClient: TestClient = { id: "client-1" };
 
 async function createTestGrant() {
   const userService = new MemoryUserService();
@@ -120,14 +120,9 @@ describe("ClientCredentialsGrant", () => {
       const { grant, clientService } = await createTestGrant();
       await clientService.add(testClient, "secret");
 
-      const body = new URLSearchParams({
+      const request = tokenRequest({
         grant_type: "client_credentials",
         scope: "read write",
-      });
-      const request = new Request("http://localhost/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
       });
 
       const token = await exchangeToken(grant, request, testClient);
@@ -139,12 +134,7 @@ describe("ClientCredentialsGrant", () => {
       const { grant, clientService, tokenService } = await createTestGrant();
       await clientService.add(testClient, "secret");
 
-      const body = new URLSearchParams({ grant_type: "client_credentials" });
-      const request = new Request("http://localhost/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body,
-      });
+      const request = tokenRequest({ grant_type: "client_credentials" });
 
       const token = await exchangeToken(grant, request, testClient);
 
@@ -182,7 +172,6 @@ describe("ClientCredentialsGrant", () => {
   describe("client authentication", () => {
     const machineClient: TestClient = {
       id: "machine",
-      confidential: true,
       grants: ["client_credentials"],
     };
     const publicClient: TestClient = {

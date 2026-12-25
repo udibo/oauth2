@@ -14,6 +14,7 @@ import { AuthorizationServer } from "./authorization-server.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import { DeviceAuthorizationGrant } from "./grants/device-authorization.ts";
 import { defaultTokenPolicy, opaqueTokenGenerator } from "./services/token.ts";
+import { countingStream } from "../_test_counting-stream.ts";
 
 const DEVICE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:device_code";
 const DEFAULT_LIMIT = 64 * 1024;
@@ -27,7 +28,6 @@ const TEE_READ_AHEAD_BYTES = 4 * CHUNK_BYTES;
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
   id: "client-1",
-  confidential: true,
   grants: ["client_credentials", DEVICE_GRANT_TYPE],
   redirectUris: ["https://example.com/callback"],
 };
@@ -135,27 +135,6 @@ function paddedForm(fields: string, bytes: number): string {
   return prefix + "a".repeat(bytes - prefix.length);
 }
 
-/**
- * A chunked stream of `form`, counting what the reader pulls, so a test can
- * tell a reader that stopped at the limit from one that drained the stream.
- */
-function countingStream(form: string) {
-  const bytes = new TextEncoder().encode(form);
-  const state = { pulled: 0, cancelled: false };
-  const stream = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (state.pulled >= bytes.byteLength) return controller.close();
-      const chunk = bytes.subarray(state.pulled, state.pulled + CHUNK_BYTES);
-      state.pulled += chunk.byteLength;
-      controller.enqueue(chunk);
-    },
-    cancel() {
-      state.cancelled = true;
-    },
-  });
-  return { stream, state };
-}
-
 function formHeaders(): Record<string, string> {
   return {
     "content-type": "application/x-www-form-urlencoded",
@@ -235,6 +214,7 @@ describe("AuthorizationServer request body limit", () => {
         const { server, calls } = await createServer();
         const { stream } = countingStream(
           paddedForm(endpoint.fields, 1024 * 1024),
+          { chunkBytes: CHUNK_BYTES },
         );
         await withHttpServer(server, async (origin) => {
           const response = await fetch(`${origin}${endpoint.path}`, {
@@ -254,6 +234,7 @@ describe("AuthorizationServer request body limit", () => {
         const { server, calls } = await createServer();
         const { stream, state } = countingStream(
           paddedForm(endpoint.fields, 4 * 1024 * 1024),
+          { chunkBytes: CHUNK_BYTES },
         );
         const response = await endpoint.handle(
           server,
@@ -278,6 +259,7 @@ describe("AuthorizationServer request body limit", () => {
         const { server, calls } = await createServer();
         const { stream, state } = countingStream(
           paddedForm(endpoint.fields, 1024 * 1024),
+          { chunkBytes: CHUNK_BYTES },
         );
         const response = await endpoint.handle(
           server,

@@ -22,7 +22,6 @@ use udibo_oauth2::authorization::{
     AuthenticateUser, Authenticated, Authentication, AuthorizationServer, AuthorizeAuthentication,
     Consent, HandleConsent,
 };
-use udibo_oauth2::clock::Clock;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{AuthenticationContext, Client, User};
@@ -33,6 +32,7 @@ use udibo_oauth2::services::{
 };
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::MemoryContext;
+use udibo_oauth2_testing::clock::ManualClock;
 use url::Url;
 
 const ISSUER: &str = "https://auth.example.com";
@@ -91,15 +91,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-}
-
-#[derive(Debug)]
-struct Now(Mutex<SystemTime>);
-
-impl Clock for Now {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
 }
 
 fn start() -> SystemTime {
@@ -389,7 +380,7 @@ struct Options {
 }
 
 fn fixture_with(options: Options) -> Fixture {
-    let clock = Arc::new(Now(Mutex::new(start())));
+    let clock = Arc::new(ManualClock::new(start()));
     let issuer = if options.empty_issuer {
         Some("")
     } else {
@@ -1217,18 +1208,6 @@ mod consenting {
     }
 
     #[test]
-    fn issues_without_a_consent_hook() {
-        let fixture = fixture();
-        assert!(
-            param(
-                &location(&authorize(&fixture, &get(&query("")), &user())),
-                "code"
-            )
-            .is_some()
-        );
-    }
-
-    #[test]
     fn asks_when_the_user_has_no_consented_scope() {
         let fixture = fixture();
         let consent = ConsentHook::new(Answer::Approve(None));
@@ -1521,6 +1500,7 @@ mod posted_requests {
     fn refuses_a_content_type_that_only_mentions_a_form() {
         for content_type in [
             "text/plain; x=application/x-www-form-urlencoded",
+            "application/json",
             "application/x-www-form-urlencodedx",
         ] {
             assert_endpoint_error(
@@ -1557,16 +1537,6 @@ mod posted_requests {
                 .authorize_request_as_get(&get(&query("")))
                 .unwrap()
                 .is_none()
-        );
-    }
-
-    #[test]
-    fn refuses_a_post_body_that_is_not_form_encoded() {
-        assert_endpoint_error(
-            &authorize(&fixture(), &post("", "{}", "application/json"), &user()),
-            StatusCode::BAD_REQUEST,
-            "invalid_request",
-            "content-type header must be application/x-www-form-urlencoded",
         );
     }
 

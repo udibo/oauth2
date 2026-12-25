@@ -3,7 +3,6 @@ package com.udibo.oauth2.testing;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -366,10 +365,8 @@ class MfaServiceTest {
         IllegalArgumentException.class,
         () -> new MfaEnrollmentConfirmation(false, List.of(Secret.of("x"))));
     assertThrows(NullPointerException.class, () -> new MfaVerification.Refused(null));
-    assertSame(MfaEnrollmentConfirmation.notConfirmed(), MfaEnrollmentConfirmation.notConfirmed());
     assertEquals("totp", MfaMethod.TOTP.value());
     assertEquals("replayed", MfaVerifyFailureReason.REPLAYED.value());
-    assertEquals("mfa.enrollment.confirmed", new IdentityEvent.MfaEnrollmentConfirmed("u").type());
   }
 
   /** Delegates to a store, failing recovery reads or writes on demand. */

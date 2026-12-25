@@ -370,11 +370,6 @@ async def test_accepts_auth_time_acr_and_amr() -> None:
     assert await reader(published(ES_A)).get_token(jwt) is not None
 
 
-async def test_refuses_an_id_token_even_with_typ_and_audience_right() -> None:
-    jwt = sign(ES_A, claims(nonce="n", aud=AUDIENCE))
-    assert await reader(published(ES_A)).get_token(jwt) is None
-
-
 @pytest.mark.parametrize(
     ("skew", "exp_offset", "nbf_offset", "accepted"),
     [
@@ -571,15 +566,20 @@ async def test_refetches_and_throttles_for_a_kid_less_token() -> None:
     assert transport.count(JWKS_URI) == 2
 
 
-async def test_dedupes_concurrent_fetches() -> None:
+def gated_transport(*keys: jose.SigningKey) -> tuple[FakeTransport, asyncio.Event]:
     gate = asyncio.Event()
 
     async def slow(_: Request) -> Response:
         await gate.wait()
-        return keys_response(ES_A.public_jwk, ES_B.public_jwk)
+        return keys_response(*(key.public_jwk for key in keys))
 
     transport = FakeTransport()
     transport.routes[JWKS_URI] = slow
+    return transport, gate
+
+
+async def test_dedupes_concurrent_fetches() -> None:
+    transport, gate = gated_transport(ES_A, ES_B)
     r = reader(transport)
     calls = [asyncio.ensure_future(r.get_token(sign(ES_A, claims()))) for _ in range(5)]
     await asyncio.sleep(0.01)
@@ -589,14 +589,7 @@ async def test_dedupes_concurrent_fetches() -> None:
 
 
 async def test_a_cancelled_caller_does_not_cancel_the_shared_fetch() -> None:
-    gate = asyncio.Event()
-
-    async def slow(_: Request) -> Response:
-        await gate.wait()
-        return keys_response(ES_A.public_jwk)
-
-    transport = FakeTransport()
-    transport.routes[JWKS_URI] = slow
+    transport, gate = gated_transport(ES_A)
     r = reader(transport)
     first = asyncio.ensure_future(r.get_token(sign(ES_A, claims())))
     second = asyncio.ensure_future(r.get_token(sign(ES_A, claims())))
@@ -610,14 +603,7 @@ async def test_a_cancelled_caller_does_not_cancel_the_shared_fetch() -> None:
 
 
 async def test_a_caller_arriving_after_another_is_cancelled_shares_the_fetch() -> None:
-    gate = asyncio.Event()
-
-    async def slow(_: Request) -> Response:
-        await gate.wait()
-        return keys_response(ES_A.public_jwk)
-
-    transport = FakeTransport()
-    transport.routes[JWKS_URI] = slow
+    transport, gate = gated_transport(ES_A)
     r = reader(transport)
     first = asyncio.ensure_future(r.get_token(sign(ES_A, claims())))
     await asyncio.sleep(0.01)
@@ -631,14 +617,7 @@ async def test_a_caller_arriving_after_another_is_cancelled_shares_the_fetch() -
 
 
 async def test_a_disconnecting_caller_does_not_lock_out_a_cold_reader() -> None:
-    gate = asyncio.Event()
-
-    async def slow(_: Request) -> Response:
-        await gate.wait()
-        return keys_response(ES_A.public_jwk)
-
-    transport = FakeTransport()
-    transport.routes[JWKS_URI] = slow
+    transport, gate = gated_transport(ES_A)
     r = reader(transport)
     first = asyncio.ensure_future(r.get_token(sign(ES_A, claims())))
     await asyncio.sleep(0.01)

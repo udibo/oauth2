@@ -12,6 +12,7 @@ import type {
   IdentityUserStore,
 } from "../../identity/service.ts";
 import type { PasswordCredential } from "../../identity/password.ts";
+import { drain } from "./_race.ts";
 
 /** App-specific profile and lookup keys for one fresh test user. */
 export interface IdentityUserContractProfile {
@@ -83,14 +84,6 @@ const REPLACEMENT: PasswordCredential = {
   salt: "44".repeat(16),
   params: { algorithm: "pbkdf2-sha256", iterations: 700_000 },
 };
-
-async function drain<T>(calls: Promise<T>[]): Promise<T[]> {
-  const results = await Promise.allSettled(calls);
-  return results.map((result) => {
-    if (result.status === "rejected") throw result.reason;
-    return result.value;
-  });
-}
 
 /**
  * Register the IdentityUserStore suite in a Vitest test file. Credential fixtures
@@ -400,8 +393,6 @@ export function runIdentityUserStoreContractTests<U extends IdentityUser>(
         ).toBe(true);
         expect(await store.getCredential(user.id)).toStrictEqual(REPLACEMENT);
       });
-    }
-    if (options.legacyCredentials) {
       it("clears the selected imported credential and is idempotent [contract:identity-user-store/clears-selected-imported-credential-idempotent]", async () => {
         const user = await create();
         const other = await create(2);

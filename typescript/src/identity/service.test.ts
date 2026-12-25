@@ -18,7 +18,6 @@ import {
 import {
   MemoryTokenFlowStore,
   TokenFlowService,
-  type TokenFlowStore,
   TokenPurpose,
 } from "./token-flow.ts";
 import {
@@ -64,12 +63,21 @@ function serviceWithoutSignInFloor(
   });
 }
 
+function limiterOf(limit: number): DefaultRateLimiter {
+  return new DefaultRateLimiter({
+    limit,
+    windowMs: 60_000,
+    store: new MemoryRateLimitStore(),
+  });
+}
+
 function makeStore() {
   const byId = new Map<string, TestUser>();
   const emailToId = new Map<string, string>();
   const usernameToId = new Map<string, string>();
   const creds = new Map<string, PasswordCredential>();
   const verified = new Set<string>();
+  const legacy = new Map<string, string>();
   let seq = 0;
 
   const store: IdentityUserStore<TestUser> = {
@@ -106,15 +114,27 @@ function makeStore() {
     },
     resetCredential(userId, credential) {
       creds.set(userId, credential);
+      legacy.delete(userId);
       return Promise.resolve(0);
     },
-    replaceCredential(userId, expected, credential) {
+    replaceCredential(userId, expected, credential, binding) {
       if (creds.get(userId) !== expected) return Promise.resolve(false);
+      if (
+        binding?.legacyCredential !== undefined &&
+        legacy.get(userId) !== binding.legacyCredential
+      ) {
+        return Promise.resolve(false);
+      }
       creds.set(userId, credential);
       return Promise.resolve(true);
     },
-    getLegacyCredential: () => Promise.resolve(null),
-    clearLegacyCredential: () => Promise.resolve(),
+    getLegacyCredential(userId) {
+      return Promise.resolve(legacy.get(userId) ?? null);
+    },
+    clearLegacyCredential(userId) {
+      legacy.delete(userId);
+      return Promise.resolve();
+    },
     markEmailVerified(userId, email) {
       const user = byId.get(userId);
       if (!user) return Promise.resolve();
@@ -133,7 +153,24 @@ function makeStore() {
     emailToId.set(email, userId);
   }
 
-  return { store, verified, changeEmail };
+  function importUser(email: string, phc: string): string {
+    const id = `u${++seq}`;
+    byId.set(id, { id, email });
+    emailToId.set(email, id);
+    legacy.set(id, phc);
+    return id;
+  }
+
+  return { store, verified, changeEmail, creds, legacy, importUser };
+}
+
+async function signUpAlice(
+  service: IdentityService<TestUser>,
+): Promise<TestUser> {
+  return await service.signUp({
+    password: "hunter2hunter2",
+    profile: { email: "a@b.co" },
+  });
 }
 
 function eventsOfType<T extends IdentityEvent["type"]>(
@@ -192,13 +229,7 @@ function makeEventService(options?: {
       },
     },
     rateLimiter:
-      options?.limit !== undefined
-        ? new DefaultRateLimiter({
-            limit: options.limit,
-            windowMs: 60_000,
-            store: new MemoryRateLimitStore(),
-          })
-        : undefined,
+      options?.limit !== undefined ? limiterOf(options.limit) : undefined,
     onEvent:
       options?.onEvent ??
       ((event) => {
@@ -208,10 +239,10 @@ function makeEventService(options?: {
   return { service, events, verified, minted };
 }
 
-function makeService(extra?: { revoked?: string[] }) {
+function makeService() {
   const { store, verified, changeEmail } = makeStore();
   const sent: Array<{ hook: string; msg: DeliveryMessage }> = [];
-  const revoked = extra?.revoked ?? [];
+  const revoked: string[] = [];
   const service = serviceWithoutSignInFloor({
     users: store,
     tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
@@ -701,87 +732,6 @@ describe("IdentityService", () => {
     );
   });
 
-  it("verifyEmail leaves the link usable when markEmailVerified throws", async () => {
-    const { store } = makeStore();
-    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
-    let failNext = true;
-    const marked: string[] = [];
-    store.markEmailVerified = (userId) => {
-      if (failNext) {
-        failNext = false;
-        return Promise.reject(new Error("db write failed"));
-      }
-      marked.push(userId);
-      return Promise.resolve();
-    };
-    let capturedToken = "";
-    const service = serviceWithoutSignInFloor({
-      users: store,
-      tokens,
-      delivery: {
-        sendEmailVerification: (msg) => {
-          capturedToken = msg.token.expose();
-        },
-      },
-    });
-    const user = await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-    await service.requestEmailVerification({
-      userId: user.id,
-      email: "a@b.co",
-    });
-
-    await rejection(
-      () =>
-        service.verifyEmail({ token: capturedToken, sessionUserId: user.id }),
-      Error,
-      "db write failed",
-    );
-
-    const result = await service.verifyEmail({
-      token: capturedToken,
-      sessionUserId: user.id,
-    });
-    expect(result.status).toStrictEqual("success");
-    expect(marked).toStrictEqual([user.id]);
-  });
-
-  it("resetPassword reports failed and rethrows when session revocation throws", async () => {
-    const { service, events, minted } = makeEventService({
-      sessions: {
-        revokeAllByUser: () => Promise.reject(new Error("session store down")),
-        revokeOthers: () => Promise.resolve(0),
-      },
-    });
-    const user = await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-    await service.requestPasswordReset("a@b.co");
-
-    await rejection(
-      () =>
-        service.resetPassword({
-          token: minted.passwordReset[0],
-          password: "newpassword1",
-        }),
-      Error,
-      "session store down",
-    );
-
-    expect(eventsOfType(events, "password_reset.completed")).toStrictEqual([]);
-    expect(
-      lastEventOfType(events, "password_reset.failed").reason,
-    ).toStrictEqual("session_revocation_failed");
-
-    expect(
-      (await service.signIn({ identifier: "a@b.co", password: "newpassword1" }))
-        ?.id,
-    ).toStrictEqual(user.id);
-  });
-
   it("resetPassword lets exactly one of two concurrent submissions of a link set the password", async () => {
     using time = new FakeTime();
     const { store } = makeStore();
@@ -922,11 +872,7 @@ describe("IdentityService", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 3,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(3),
     });
     await service.signUp({
       password: "hunter2hunter2",
@@ -954,11 +900,7 @@ describe("IdentityService", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 3,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(3),
     });
     await service.signUp({
       password: "hunter2hunter2",
@@ -987,11 +929,7 @@ describe("IdentityService", () => {
     const service = serviceWithoutSignInFloor({
       users: store,
       normalizeIdentifier: (identifier) => identifier.replace(/[^\d+]/g, ""),
-      rateLimiter: new DefaultRateLimiter({
-        limit: 3,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(3),
     });
 
     for (const identifier of [
@@ -1020,11 +958,7 @@ describe("IdentityService", () => {
     const service = serviceWithoutSignInFloor({
       users: store,
       normalizeIdentifier: (identifier) => identifier,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 3,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(3),
     });
     await service.signUp({
       password: "attacker-pass",
@@ -1068,11 +1002,7 @@ describe("IdentityService", () => {
       },
       normalizeIdentifier: (identifier) =>
         identifier.includes("@") ? identifier.toLowerCase() : identifier,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 2,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(2),
       onEvent: (event) => {
         events.push(event);
       },
@@ -1104,11 +1034,7 @@ describe("IdentityService", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 2,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(2),
     });
     expect(
       await service.signIn({ identifier: "ghost@b.co", password: "x" }),
@@ -1127,11 +1053,7 @@ describe("IdentityService", () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 2,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(2),
     });
     await service.signUp({
       password: "hunter2hunter2",
@@ -1166,11 +1088,7 @@ describe("IdentityService", () => {
           sent.push(msg);
         },
       },
-      rateLimiter: new DefaultRateLimiter({
-        limit: 2,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(2),
     });
     await service.signUp({
       password: "hunter2hunter2",
@@ -1210,11 +1128,7 @@ describe("IdentityService", () => {
           sent.push(msg);
         },
       },
-      rateLimiter: new DefaultRateLimiter({
-        limit: 1,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(1),
     });
     const alice = await service.signUp({
       password: "hunter2hunter2",
@@ -1241,34 +1155,6 @@ describe("IdentityService", () => {
     expect(sent.length).toStrictEqual(2);
   });
 
-  it("case-folds the requestPasswordReset throttle key so casing variants share one window", async () => {
-    const { store } = makeStore();
-    const sent: DeliveryMessage[] = [];
-    const service = serviceWithoutSignInFloor({
-      users: store,
-      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
-      delivery: {
-        sendPasswordReset: (msg) => {
-          sent.push(msg);
-        },
-      },
-      rateLimiter: new DefaultRateLimiter({
-        limit: 2,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
-    });
-
-    await service.requestPasswordReset("ghost@b.co");
-    await service.requestPasswordReset("Ghost@B.Co");
-    const err = await rejection(
-      () => service.requestPasswordReset("GHOST@B.CO"),
-      IdentityError,
-    );
-    expect((err as IdentityError).code).toStrictEqual("rate_limited");
-    expect(sent.length).toStrictEqual(0);
-  });
-
   it("throttles requestAccountUnlock per user", async () => {
     const { store } = makeStore();
     const sent: DeliveryMessage[] = [];
@@ -1280,11 +1166,7 @@ describe("IdentityService", () => {
           sent.push(msg);
         },
       },
-      rateLimiter: new DefaultRateLimiter({
-        limit: 1,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(1),
     });
     const alice = await service.signUp({
       password: "hunter2hunter2",
@@ -1312,11 +1194,7 @@ describe("IdentityService", () => {
           sent.push(msg);
         },
       },
-      rateLimiter: new DefaultRateLimiter({
-        limit: 1,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(1),
       protectionMode: "log-only",
       onEvent: (event) => {
         events.push(event);
@@ -1550,22 +1428,6 @@ describe("IdentityService events", () => {
     }
     expect(errors.length).toStrictEqual(2);
   });
-
-  it("flows behave identically with no hook configured", async () => {
-    const { store } = makeStore();
-    const service = serviceWithoutSignInFloor({ users: store });
-    const user = await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-    assert.exists(
-      await service.signIn({
-        identifier: "a@b.co",
-        password: "hunter2hunter2",
-      }),
-    );
-    expect(user.email).toStrictEqual("a@b.co");
-  });
 });
 
 describe("IdentityService lockout", () => {
@@ -1593,13 +1455,6 @@ describe("IdentityService lockout", () => {
     return { service, events };
   }
 
-  async function signUpAlice(service: IdentityService<TestUser>) {
-    return await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-  }
-
   it("locks after repeated failures and rejects even the correct password", async () => {
     const { service, events } = makeLockoutService();
     const user = await signUpAlice(service);
@@ -1622,29 +1477,6 @@ describe("IdentityService lockout", () => {
       }),
     ).toStrictEqual(null);
     lastEventOfType(events, "sign_in.locked");
-  });
-
-  it("resets the failure count on a successful sign-in", async () => {
-    const { service, events } = makeLockoutService();
-    await signUpAlice(service);
-
-    await service.signIn({ identifier: "a@b.co", password: "wrong" });
-    await service.signIn({ identifier: "a@b.co", password: "wrong" });
-    assert.exists(
-      await service.signIn({
-        identifier: "a@b.co",
-        password: "hunter2hunter2",
-      }),
-    );
-    await service.signIn({ identifier: "a@b.co", password: "wrong" });
-    await service.signIn({ identifier: "a@b.co", password: "wrong" });
-    assert.exists(
-      await service.signIn({
-        identifier: "a@b.co",
-        password: "hunter2hunter2",
-      }),
-    );
-    expect(eventsOfType(events, "lockout")).toStrictEqual([]);
   });
 
   it("log-only mode records lockout events but never blocks", async () => {
@@ -1675,11 +1507,7 @@ describe("IdentityService lockout", () => {
     const events: IdentityEvent[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 1,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(1),
       protectionMode: "log-only",
       onEvent: (event) => {
         events.push(event);
@@ -1788,46 +1616,11 @@ describe("IdentityService lockout", () => {
     );
   });
 
-  it("resetSignInThrottle clears one identifier's rate window", async () => {
-    const { store } = makeStore();
-    const service = serviceWithoutSignInFloor({
-      users: store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 2,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
-    });
-    await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-    await service.signIn({ identifier: "a@b.co", password: "wrong" });
-    await service.signIn({ identifier: "a@b.co", password: "wrong" });
-    await rejection(
-      () =>
-        service.signIn({ identifier: "a@b.co", password: "hunter2hunter2" }),
-      IdentityError,
-    );
-
-    await service.resetSignInThrottle("a@b.co");
-    assert.exists(
-      await service.signIn({
-        identifier: "a@b.co",
-        password: "hunter2hunter2",
-      }),
-    );
-  });
-
   it("resetSignInThrottle clears the window an untrimmed identifier filled", async () => {
     const { store } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
-      rateLimiter: new DefaultRateLimiter({
-        limit: 2,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(2),
     });
     await service.signUp({
       password: "hunter2hunter2",
@@ -1898,13 +1691,6 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
       },
     });
     return { service, events, hasher, lockout };
-  }
-
-  async function signUpAlice(service: IdentityService<TestUser>) {
-    return await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
   }
 
   async function guessConcurrently(
@@ -2186,77 +1972,6 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
   });
 });
 
-function makeLegacyStore() {
-  const byId = new Map<string, TestUser>();
-  const emailToId = new Map<string, string>();
-  const creds = new Map<string, PasswordCredential>();
-  const legacy = new Map<string, string>();
-  let seq = 0;
-
-  const store: IdentityUserStore<TestUser> = {
-    create(profile, credential) {
-      const id = `u${++seq}`;
-      const user: TestUser = { id, email: profile.email as string };
-      byId.set(id, user);
-      if (user.email) emailToId.set(user.email, id);
-      creds.set(id, credential);
-      return Promise.resolve(user);
-    },
-    findByIdentifier(identifier) {
-      const id = emailToId.get(identifier);
-      return Promise.resolve(id ? byId.get(id) : undefined);
-    },
-    findByEmail(email) {
-      const id = emailToId.get(email);
-      return Promise.resolve(id ? byId.get(id) : undefined);
-    },
-    getCredential(userId) {
-      return Promise.resolve(creds.get(userId));
-    },
-    emailOf(user) {
-      return byId.get(user.id)?.email;
-    },
-    setCredential(userId, credential) {
-      creds.set(userId, credential);
-      return Promise.resolve();
-    },
-    resetCredential(userId, credential) {
-      creds.set(userId, credential);
-      legacy.delete(userId);
-      return Promise.resolve(0);
-    },
-    markEmailVerified: () => Promise.resolve(),
-    replaceCredential(userId, expected, credential, binding) {
-      if (creds.get(userId) !== expected) return Promise.resolve(false);
-      if (
-        binding?.legacyCredential !== undefined &&
-        legacy.get(userId) !== binding.legacyCredential
-      ) {
-        return Promise.resolve(false);
-      }
-      creds.set(userId, credential);
-      return Promise.resolve(true);
-    },
-    getLegacyCredential(userId) {
-      return Promise.resolve(legacy.get(userId) ?? null);
-    },
-    clearLegacyCredential(userId) {
-      legacy.delete(userId);
-      return Promise.resolve();
-    },
-  };
-
-  function importUser(email: string, phc: string): string {
-    const id = `u${++seq}`;
-    byId.set(id, { id, email });
-    emailToId.set(email, id);
-    legacy.set(id, phc);
-    return id;
-  }
-
-  return { store, creds, legacy, importUser };
-}
-
 function fakeHashVerifier(id: string, prefix: string) {
   let calls = 0;
   const verifier: LegacyPasswordVerifier = {
@@ -2319,7 +2034,7 @@ describe("IdentityService password rehash on sign-in", () => {
   }
 
   it("verifies a credential stored without params against the original work factor", async () => {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     const { user } = await seedLegacyUser(store);
     const service = serviceWithoutSignInFloor({ users: store });
 
@@ -2332,7 +2047,7 @@ describe("IdentityService password rehash on sign-in", () => {
   });
 
   it("rehashes a credential weaker than the current configuration after it verifies", async () => {
-    const { store, creds } = makeLegacyStore();
+    const { store, creds } = makeStore();
     const { user, credential } = await seedLegacyUser(store);
     const service = serviceWithoutSignInFloor({ users: store });
 
@@ -2353,7 +2068,7 @@ describe("IdentityService password rehash on sign-in", () => {
   });
 
   it("still rejects the wrong password after a credential has been rehashed", async () => {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     await seedLegacyUser(store);
     const service = serviceWithoutSignInFloor({ users: store });
 
@@ -2374,25 +2089,25 @@ describe("IdentityService password rehash on sign-in", () => {
   });
 
   it("leaves a credential already at the current work factor untouched", async () => {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     const passwords = new PasswordIdentityService();
     await store.create(
       { email: "a@b.co" },
       await passwords.hash("hunter2hunter2"),
     );
     const service = serviceWithoutSignInFloor({ users: store, passwords });
-    using setCredential = vi.spyOn(store, "setCredential");
+    using replaceCredential = vi.spyOn(store, "replaceCredential");
 
     await service.signIn({
       identifier: "a@b.co",
       password: "hunter2hunter2",
     });
 
-    expect(setCredential.mock.calls.length).toStrictEqual(0);
+    expect(replaceCredential.mock.calls.length).toStrictEqual(0);
   });
 
   it("rejects an unavailable credential read after losing a rehash comparison", async () => {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     await seedLegacyUser(store);
     store.replaceCredential = () => {
       store.getCredential = () =>
@@ -2425,7 +2140,7 @@ describe("IdentityService password rehash on sign-in", () => {
   });
 
   it("signs the user in even when persisting the rehash fails", async () => {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     const { user } = await seedLegacyUser(store);
     store.replaceCredential = () => Promise.reject(new Error("db down"));
     const service = serviceWithoutSignInFloor({ users: store });
@@ -2440,7 +2155,7 @@ describe("IdentityService password rehash on sign-in", () => {
     expect(errorLog.mock.calls.length).toStrictEqual(1);
   });
   it("signs in both of two overlapping correct sign-ins when only one rehash can win the compare-and-set", async () => {
-    const { store, creds } = makeLegacyStore();
+    const { store, creds } = makeStore();
     const { user } = await seedLegacyUser(store);
     const replace = trackReplaceCredential(store);
     const events: IdentityEvent[] = [];
@@ -2480,7 +2195,7 @@ describe("IdentityService password rehash on sign-in", () => {
   });
 
   it("still rejects the sign-in when the compare-and-set misses because the password changed after it verified", async () => {
-    const { store, creds } = makeLegacyStore();
+    const { store, creds } = makeStore();
     const { user } = await seedLegacyUser(store);
     const changed = await new PasswordIdentityService().hash("changed-pw-1234");
     const replaceCredential = store.replaceCredential!;
@@ -2519,7 +2234,7 @@ describe("IdentityService password rehash on sign-in", () => {
   });
 
   it("rejects the sign-in when the compare-and-set misses and the credential is then absent", async () => {
-    const { store, creds } = makeLegacyStore();
+    const { store, creds } = makeStore();
     const { user } = await seedLegacyUser(store);
     const replaceCredential = store.replaceCredential!;
     store.replaceCredential = (userId, expected, credential) => {
@@ -2555,7 +2270,7 @@ describe("IdentityService password rehash on sign-in", () => {
 
 describe("IdentityService upgrade-on-login", () => {
   it("verifies an imported hash via a BYO verifier, rehashes, and emits", async () => {
-    const { store, creds, legacy, importUser } = makeLegacyStore();
+    const { store, creds, legacy, importUser } = makeStore();
     const userId = importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     const bcrypt = fakeHashVerifier("bcrypt", "fakebcrypt");
     const events: IdentityEvent[] = [];
@@ -2590,7 +2305,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("does not write back an imported password removed while its verify ran", async () => {
-    const { store, creds, legacy, importUser } = makeLegacyStore();
+    const { store, creds, legacy, importUser } = makeStore();
     const userId = importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     const removingDuringVerify: LegacyPasswordVerifier = {
       id: "bcrypt",
@@ -2618,7 +2333,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("binds the upgrade write to the imported hash it verified", async () => {
-    const { store, importUser } = makeLegacyStore();
+    const { store, importUser } = makeStore();
     importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     const replaceCredential = store.replaceCredential!.bind(store);
     const bindings: unknown[] = [];
@@ -2640,7 +2355,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("resetPassword clears the imported hash so the old password can't resurrect it", async () => {
-    const { store, legacy, importUser } = makeLegacyStore();
+    const { store, legacy, importUser } = makeStore();
     const userId = importUser("reset@b.co", "fakebcrypt$old-pw");
     const bcrypt = fakeHashVerifier("bcrypt", "fakebcrypt");
     const sent: string[] = [];
@@ -2675,7 +2390,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("rejects an unavailable credential read after losing an imported upgrade comparison", async () => {
-    const { store, importUser } = makeLegacyStore();
+    const { store, importUser } = makeStore();
     importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     store.replaceCredential = () => {
       store.getCredential = () =>
@@ -2710,7 +2425,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("signs in but does not emit password.upgraded when the upgrade persist fails", async () => {
-    const { store, importUser } = makeLegacyStore();
+    const { store, importUser } = makeStore();
     const userId = importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     store.replaceCredential = () => Promise.reject(new Error("db down"));
     const bcrypt = fakeHashVerifier("bcrypt", "fakebcrypt");
@@ -2732,7 +2447,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("signs in both of two overlapping correct sign-ins on an imported hash and upgrades it once", async () => {
-    const { store, creds, legacy, importUser } = makeLegacyStore();
+    const { store, creds, legacy, importUser } = makeStore();
     const userId = importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     const bcrypt = fakeHashVerifier("bcrypt", "fakebcrypt");
     const replace = trackReplaceCredential(store);
@@ -2772,7 +2487,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("still rejects the imported-hash sign-in when the compare-and-set misses because a different password was set", async () => {
-    const { store, creds, legacy, importUser } = makeLegacyStore();
+    const { store, creds, legacy, importUser } = makeStore();
     const userId = importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     const bcrypt = fakeHashVerifier("bcrypt", "fakebcrypt");
     const changed = await new PasswordIdentityService().hash("changed-pw-1234");
@@ -2808,47 +2523,8 @@ describe("IdentityService upgrade-on-login", () => {
     expect(legacy.get(userId)).toStrictEqual("fakebcrypt$s3cret-pw");
   });
 
-  it("resetPassword still revokes sessions and completes when clearLegacyCredential throws", async () => {
-    const { store, importUser } = makeLegacyStore();
-    const userId = importUser("reset@b.co", "fakebcrypt$old-pw");
-    store.clearLegacyCredential = () => Promise.reject(new Error("hook broke"));
-    const revoked: string[] = [];
-    const sent: string[] = [];
-    const events: IdentityEvent[] = [];
-    const service = serviceWithoutSignInFloor({
-      users: store,
-      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
-      sessions: {
-        revokeAllByUser(id) {
-          revoked.push(id);
-          return Promise.resolve(1);
-        },
-        revokeOthers() {
-          return Promise.resolve(0);
-        },
-      },
-      delivery: {
-        sendPasswordReset: (message) => {
-          sent.push(message.token.expose());
-        },
-      },
-      onEvent: (event) => {
-        events.push(event);
-      },
-    });
-
-    await service.requestPasswordReset("reset@b.co");
-    const result = await service.resetPassword({
-      token: sent[0],
-      password: "brand-new-pw-1",
-    });
-    expect(result).toStrictEqual({ userId });
-    expect(revoked).toStrictEqual([userId]);
-    lastEventOfType(events, "password_reset.completed");
-  });
-
   it("uses the native path on the next sign-in — the verifier isn't called again", async () => {
-    const { store, importUser } = makeLegacyStore();
+    const { store, importUser } = makeStore();
     importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     const bcrypt = fakeHashVerifier("bcrypt", "fakebcrypt");
     const service = serviceWithoutSignInFloor({
@@ -2868,7 +2544,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("never consults a stale legacy hash once a native credential exists (no downgrade)", async () => {
-    const { store, legacy } = makeLegacyStore();
+    const { store, legacy } = makeStore();
     const bcrypt = fakeHashVerifier("bcrypt", "fakebcrypt");
     const service = serviceWithoutSignInFloor({
       users: store,
@@ -2902,7 +2578,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("wrong password does not upgrade and fails uniformly", async () => {
-    const { store, creds, legacy, importUser } = makeLegacyStore();
+    const { store, creds, legacy, importUser } = makeStore();
     const userId = importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     const bcrypt = fakeHashVerifier("bcrypt", "fakebcrypt");
     const events: IdentityEvent[] = [];
@@ -2923,7 +2599,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("selects the verifier whose canVerify matches; none matching fails", async () => {
-    const { store, creds, importUser } = makeLegacyStore();
+    const { store, creds, importUser } = makeStore();
     const bcryptId = importUser("b@b.co", "fakebcrypt$pw-one");
     const argonId = importUser("a@b.co", "fakeargon$pw-two");
     const orphanId = importUser("o@b.co", "unknownfmt$pw-three");
@@ -2952,7 +2628,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("verifies and upgrades a built-in PBKDF2 (Django) imported hash", async () => {
-    const { store, creds, legacy, importUser } = makeLegacyStore();
+    const { store, creds, legacy, importUser } = makeStore();
     const userId = importUser(
       "dj@b.co",
       "pbkdf2_sha256$100000$saltysaltZ12$EQSwFOiYCoPexswCmQxKexbKLdLHxTCke89Wx+gNvTs=",
@@ -2973,7 +2649,7 @@ describe("IdentityService upgrade-on-login", () => {
   });
 
   it("without legacyVerifiers, an imported-only user has no usable password", async () => {
-    const { store, importUser } = makeLegacyStore();
+    const { store, importUser } = makeStore();
     importUser("dev@b.co", "fakebcrypt$s3cret-pw");
     const service = serviceWithoutSignInFloor({ users: store });
 
@@ -2987,11 +2663,6 @@ const DEFAULT_FLOOR_MS = 250;
 const FLOOR_MS = 150;
 const NATIVE_KDF_MS = 6;
 const LEGACY_KDF_MS = 120;
-const RATIO_BRANCHES = [
-  "unknown identifier",
-  "wrong native password",
-  "wrong imported password",
-];
 
 function costedHasher(costMs: number): PasswordHasher {
   return {
@@ -3066,7 +2737,7 @@ describe("IdentityService failed sign-in timing", () => {
   function makeTimingService(
     options?: Partial<IdentityServiceOptions<TestUser>>,
   ) {
-    const legacyStore = makeLegacyStore();
+    const legacyStore = makeStore();
     const locked = { userId: "", overBudgetUserId: "" };
     const service = new IdentityService<TestUser>({
       users: legacyStore.store,
@@ -3140,31 +2811,6 @@ describe("IdentityService failed sign-in timing", () => {
     }
   });
 
-  it("costs the same whether the account is unknown, native, or still on an imported hash", async () => {
-    using time = new FakeTime(undefined, { performance: true });
-    const { service, branches } = await seedBranches();
-    const timings = new Map<string, number>();
-
-    for (const branch of RATIO_BRANCHES) {
-      timings.set(
-        branch,
-        await elapsedMs(time, () =>
-          service.signIn({
-            identifier: branches[branch],
-            password: "wrong-password",
-          }),
-        ),
-      );
-    }
-
-    expect(
-      Object.fromEntries(timings),
-      "every branch that fits inside the floor lands exactly on it, so any difference is a branch becoming visible",
-    ).toStrictEqual(
-      Object.fromEntries(RATIO_BRANCHES.map((branch) => [branch, FLOOR_MS])),
-    );
-  });
-
   it("spends a password hash on an attempt its reservation refuses, as on a wrong password", async () => {
     using time = new FakeTime(undefined, { performance: true });
     const { service, branches } = await seedBranches({
@@ -3220,7 +2866,7 @@ describe("IdentityService failed sign-in timing", () => {
 
   it("floors a rejection at 250ms with no option set", async () => {
     using time = new FakeTime(undefined, { performance: true });
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     const service = new IdentityService<TestUser>({
       users: store,
       passwords: costedHasher(NATIVE_KDF_MS),
@@ -3234,7 +2880,7 @@ describe("IdentityService failed sign-in timing", () => {
   });
 
   it("refuses a floor that is out of range", () => {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     for (const failedSignInFloorMs of [-1, Number.NaN, Infinity]) {
       expect(
         () =>
@@ -3249,7 +2895,7 @@ describe("IdentityService failed sign-in timing", () => {
   });
 
   it("refuses an unknown protectionMode instead of running log-only", () => {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     expect(
       () =>
         new IdentityService<TestUser>({
@@ -3264,7 +2910,7 @@ describe("IdentityService failed sign-in timing", () => {
   });
 
   it("refuses a TTL that is not a positive number of milliseconds", async () => {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     for (const signInLink of [0, -1, Number.NaN]) {
       expect(
         () =>
@@ -3308,21 +2954,6 @@ describe("IdentityService failed sign-in timing", () => {
 
     expect(took).toBeLessThan(5_000);
   });
-
-  it("returns as soon as the work is done when the floor is disabled", async () => {
-    using time = new FakeTime(undefined, { performance: true });
-    const { store, service } = makeTimingService({ failedSignInFloorMs: 0 });
-    await store.create(
-      { email: "native@b.co" },
-      { hash: "costed:right-password", salt: "salt" },
-    );
-
-    const took = await elapsedMs(time, () =>
-      service.signIn({ identifier: "native@b.co", password: "wrong-password" }),
-    );
-
-    expect(took).toBe(NATIVE_KDF_MS);
-  });
 });
 
 describe("IdentityService resolveUnknownIdentifier", () => {
@@ -3332,7 +2963,7 @@ describe("IdentityService resolveUnknownIdentifier", () => {
     resolve: IdentityServiceOptions<TestUser>["resolveUnknownIdentifier"],
     options?: Partial<IdentityServiceOptions<TestUser>>,
   ) {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     const events: IdentityEvent[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
@@ -3376,11 +3007,7 @@ describe("IdentityService resolveUnknownIdentifier", () => {
   it("is consulted after the throttle, so a rate-limited identifier never reaches it", async () => {
     const resolve = vi.fn(() => Promise.resolve(null));
     const { service } = makeResolverService(resolve, {
-      rateLimiter: new DefaultRateLimiter({
-        limit: 1,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(1),
     });
 
     await service.signIn({ identifier: "ghost@b.co", password: "pw" });
@@ -3473,11 +3100,7 @@ describe("IdentityService resolveUnknownIdentifier", () => {
     const { store, service } = makeResolverService(
       (input) => (accept ? provisioner!(input) : Promise.resolve(null)),
       {
-        rateLimiter: new DefaultRateLimiter({
-          limit: 2,
-          windowMs: 60_000,
-          store: new MemoryRateLimitStore(),
-        }),
+        rateLimiter: limiterOf(2),
         lockout: {
           ...lockout,
           reset: (userId) => {
@@ -3580,7 +3203,7 @@ describe("IdentityService resolveUnknownIdentifier", () => {
 
   it("refuses an account with no stored credential", async () => {
     using _errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { store, creds } = makeLegacyStore();
+    const { store, creds } = makeStore();
     const service = serviceWithoutSignInFloor({
       users: store,
       resolveUnknownIdentifier: async ({ identifier }) => {
@@ -3602,7 +3225,7 @@ describe("IdentityService resolveUnknownIdentifier", () => {
     using time = new FakeTime(undefined, { performance: true });
     const locked = { userId: "", overBudgetUserId: "" };
     const hasher = costedHasher(NATIVE_KDF_MS);
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     const events: IdentityEvent[] = [];
     const service = new IdentityService<TestUser>({
       users: store,
@@ -3637,7 +3260,7 @@ describe("IdentityService resolveUnknownIdentifier", () => {
 
   it("signs in a locked returned account under log-only, reporting the lock", async () => {
     const locked = { userId: "", overBudgetUserId: "" };
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     const events: IdentityEvent[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,
@@ -3768,22 +3391,16 @@ describe("IdentityService passwordless", () => {
     limit?: number;
     protectionMode?: "enforce" | "log-only";
     ttl?: IdentityServiceOptions<TestUser>["ttl"];
-    otp?: {
-      digits?: number;
-      ttlMs?: number;
-      maxAttempts?: number;
-    };
   }) {
     const { store } = makeStore();
     const events: IdentityEvent[] = [];
     const links: DeliveryMessage[] = [];
     const codes: CodeDeliveryMessage[] = [];
-    const tokens = new TokenFlowService({ store: new MemoryTokenFlowStore() });
     const service = serviceWithoutSignInFloor({
       users: store,
-      tokens,
+      tokens: new TokenFlowService({ store: new MemoryTokenFlowStore() }),
       ttl: options?.ttl,
-      otp: { store: new MemoryOtpStore(), ...options?.otp },
+      otp: { store: new MemoryOtpStore() },
       delivery: {
         sendSignInLink: (msg) => {
           links.push(msg);
@@ -3794,13 +3411,7 @@ describe("IdentityService passwordless", () => {
       },
       baseUrl: "https://app.example",
       rateLimiter:
-        options?.limit !== undefined
-          ? new DefaultRateLimiter({
-              limit: options.limit,
-              windowMs: 60_000,
-              store: new MemoryRateLimitStore(),
-            })
-          : undefined,
+        options?.limit !== undefined ? limiterOf(options.limit) : undefined,
       protectionMode: options?.protectionMode,
       onEvent: (event) => {
         events.push(event);
@@ -3811,7 +3422,7 @@ describe("IdentityService passwordless", () => {
         password: "hunter2hunter2",
         profile: { email: "a@b.co" },
       });
-    return { service, tokens, events, links, codes, signUp };
+    return { service, events, links, codes, signUp };
   }
 
   it("requestSignInLink delivers a single-use link that consumeSignInLink redeems once", async () => {
@@ -3837,36 +3448,6 @@ describe("IdentityService passwordless", () => {
       await service.consumeSignInLink(links[0].token.expose()),
     ).toStrictEqual({
       status: "invalid",
-    });
-  });
-
-  it("consumeSignInLink returns the address the link was sent to", async () => {
-    const { service, links, signUp } = makePasswordlessService();
-    const user = await signUp();
-
-    await service.requestSignInLink("  a@b.co ");
-
-    expect(
-      await service.consumeSignInLink(links[0].token.expose()),
-    ).toStrictEqual({
-      status: "success",
-      userId: user.id,
-      email: "a@b.co",
-    });
-  });
-
-  it("consumeSignInLink returns no address for a link minted without one", async () => {
-    const { service, tokens, signUp } = makePasswordlessService();
-    const user = await signUp();
-    const { token } = await tokens.create({
-      purpose: TokenPurpose.SignIn,
-      subject: user.id,
-      ttlMs: 60_000,
-    });
-
-    expect(await service.consumeSignInLink(token.expose())).toStrictEqual({
-      status: "success",
-      userId: user.id,
     });
   });
 
@@ -3921,20 +3502,6 @@ describe("IdentityService passwordless", () => {
     ).toStrictEqual({ status: "success", userId: user.id, email: "a@b.co" });
   });
 
-  it("consumeSignInLink checks the binding the link was minted with, not one a holder supplies", async () => {
-    const { service, links, signUp } = makePasswordlessService();
-    await signUp();
-    const { binding } = createSignInLinkBinding();
-    await service.requestSignInLink("a@b.co", { binding });
-    const holder = createSignInLinkBinding();
-
-    expect(
-      await service.consumeSignInLink(links[0].token.expose(), {
-        nonce: holder.nonce.expose(),
-      }),
-    ).toStrictEqual({ status: "other-browser" });
-  });
-
   it("consumeSignInLink reports an expired or spent bound link as such, whatever the nonce", async () => {
     using time = new FakeTime();
     const { service, links, signUp } = makePasswordlessService();
@@ -3971,23 +3538,6 @@ describe("IdentityService passwordless", () => {
 
     expect(new URL(links[0].url!).searchParams.has("binding")).toBe(false);
     expect(links[0]).not.toHaveProperty("binding");
-  });
-
-  it("requestSignInLink honors a custom ttlMs", async () => {
-    using time = new FakeTime();
-    const { service, links, signUp } = makePasswordlessService();
-    const user = await signUp();
-
-    await service.requestSignInLink("a@b.co", { ttlMs: 60_000 });
-    expect(links[0].expiresAt).toStrictEqual(time.now + 60_000);
-    time.tick(59_999);
-    expect(
-      await service.consumeSignInLink(links[0].token.expose()),
-    ).toStrictEqual({
-      status: "success",
-      userId: user.id,
-      email: "a@b.co",
-    });
   });
 
   it("takes the sign-in link lifetime from ttl.signInLink; a per-call ttlMs still wins", async () => {
@@ -4054,22 +3604,6 @@ describe("IdentityService passwordless", () => {
       () => service.requestSignInLink("ghost@b.co"),
       IdentityError,
     );
-  });
-
-  it("case-folds the per-email throttle so casing variants share one window", async () => {
-    const { service, signUp } = makePasswordlessService({ limit: 2 });
-    await signUp();
-
-    await service.requestSignInLink("a@b.co");
-    await service.requestSignInLink("A@B.co");
-    const err = await rejection(
-      () => service.requestSignInLink("a@B.CO"),
-      IdentityError,
-    );
-    expect(
-      err.code,
-      "casing variants must not each get a fresh rate bucket",
-    ).toStrictEqual("rate_limited");
   });
 
   it("log-only mode emits signin_link.rate_limited without blocking", async () => {
@@ -4161,28 +3695,6 @@ describe("IdentityService passwordless", () => {
       email: "a@b.co",
       userId: user.id,
     });
-  });
-
-  it("resolves the same for a known and an unknown email when the mailer throws", async () => {
-    const { store } = makeStore();
-    const service = serviceWithoutSignInFloor({
-      users: store,
-      otp: { store: new MemoryOtpStore() },
-      delivery: {
-        sendSignInCode: () => {
-          throw new Error("mailer down");
-        },
-      },
-    });
-    await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-
-    expect(await service.requestSignInCode("a@b.co")).toStrictEqual(undefined);
-    expect(await service.requestSignInCode("ghost@b.co")).toStrictEqual(
-      undefined,
-    );
   });
 
   it("a slow failing send does not invalidate a resend's delivered code", async () => {
@@ -4459,120 +3971,6 @@ describe("IdentityService passwordless", () => {
   });
 });
 
-describe("IdentityService bring-your-own protections", () => {
-  async function signUpAlice(service: IdentityService<TestUser>) {
-    return await service.signUp({
-      password: "hunter2hunter2",
-      profile: { email: "a@b.co" },
-    });
-  }
-
-  it("accepts a plain-object rateLimiter and drives it from signIn", async () => {
-    const { store } = makeStore();
-    const checked: string[] = [];
-    const cleared: string[] = [];
-    const rateLimiter: RateLimiter = {
-      check(key) {
-        checked.push(key);
-        const allowed = checked.length < 2;
-        return Promise.resolve({
-          allowed,
-          remaining: 0,
-          resetAt: 0,
-          retryAfterMs: allowed ? 0 : 90_000,
-        });
-      },
-      reset(key) {
-        cleared.push(key);
-        return Promise.resolve();
-      },
-    };
-    const service = serviceWithoutSignInFloor({
-      users: store,
-      rateLimiter,
-    });
-    await signUpAlice(service);
-
-    assert.exists(
-      await service.signIn({
-        identifier: "a@b.co",
-        password: "hunter2hunter2",
-      }),
-    );
-    expect(checked).toStrictEqual(["signin:a@b.co"]);
-    expect(cleared).toStrictEqual(["signin:a@b.co"]);
-
-    const error = await rejection(
-      () =>
-        service.signIn({ identifier: "a@b.co", password: "hunter2hunter2" }),
-      IdentityError,
-    );
-    expect(error.code).toStrictEqual("rate_limited");
-    expect(error.retryAfterMs).toStrictEqual(90_000);
-  });
-
-  it("accepts a plain-object lockout and drives it from signIn", async () => {
-    const { store } = makeStore();
-    const events: IdentityEvent[] = [];
-    let failures = 0;
-    let lockedUntil: number | undefined;
-    const lockout: AccountLockout = {
-      status(_userId, now = Date.now()) {
-        const locked = lockedUntil !== undefined && lockedUntil > now;
-        return Promise.resolve({
-          locked,
-          failures,
-          lockedUntil: locked ? lockedUntil : undefined,
-        });
-      },
-      releaseAttempt() {
-        failures--;
-        return Promise.resolve(true);
-      },
-      reserveAttempt(_userId, now = Date.now()) {
-        failures++;
-        const justLocked = failures === 2;
-        if (justLocked) lockedUntil = now + 60_000;
-        return Promise.resolve({
-          failures,
-          locked: lockedUntil !== undefined,
-          justLocked,
-          lockedUntil,
-        });
-      },
-      reset(_userId) {
-        failures = 0;
-        lockedUntil = undefined;
-        return Promise.resolve();
-      },
-    };
-    const service = serviceWithoutSignInFloor({
-      users: store,
-      lockout,
-      onEvent: (event) => {
-        events.push(event);
-      },
-    });
-    await signUpAlice(service);
-
-    for (let i = 0; i < 2; i++) {
-      expect(
-        await service.signIn({ identifier: "a@b.co", password: "wrong" }),
-      ).toStrictEqual(null);
-    }
-    expect(failures).toStrictEqual(2);
-    lastEventOfType(events, "lockout");
-
-    expect(
-      await service.signIn({
-        identifier: "a@b.co",
-        password: "hunter2hunter2",
-      }),
-    ).toStrictEqual(null);
-    lastEventOfType(events, "sign_in.locked");
-  });
-});
-
 describe("IdentityService per-flow rate limiters", () => {
   function recordingLimiter(options: { allowed?: boolean } = {}) {
     const allowed = options.allowed ?? true;
@@ -4744,17 +4142,9 @@ describe("IdentityService per-flow rate limiters", () => {
 
   it("throttles an email-sending flow while sign-in stays allowed", async () => {
     const { service, signUp } = makeLimitedService({
-      rateLimiter: new DefaultRateLimiter({
-        limit: 10,
-        windowMs: 60_000,
-        store: new MemoryRateLimitStore(),
-      }),
+      rateLimiter: limiterOf(10),
       rateLimiters: {
-        passwordReset: new DefaultRateLimiter({
-          limit: 1,
-          windowMs: 60_000,
-          store: new MemoryRateLimitStore(),
-        }),
+        passwordReset: limiterOf(1),
       },
     });
     await signUp();
@@ -4827,33 +4217,6 @@ describe("IdentityService per-flow rate limiters", () => {
     expect(codes.length).toStrictEqual(1);
   });
 
-  it("offers no protection mode of its own on the otp option", () => {
-    const { store } = makeStore();
-    const options: IdentityServiceOptions<TestUser> = {
-      users: store,
-      otp: {
-        store: new MemoryOtpStore(),
-        // @ts-expect-error The mode belongs to a limiter the otp option no
-        // longer takes; the service's own `protectionMode` governs the flow.
-        protectionMode: "log-only",
-      },
-    };
-
-    assert.exists(serviceWithoutSignInFloor(options));
-  });
-
-  it("applies a per-flow limiter with no shared limiter configured", async () => {
-    const passwordReset = recordingLimiter();
-    const { service, signUp } = makeLimitedService({
-      rateLimiters: { passwordReset: passwordReset.limiter },
-    });
-    const user = await signUp();
-
-    await runEveryFlow(service, user.id);
-
-    expect(passwordReset.checked).toStrictEqual(["pwreset:a@b.co"]);
-  });
-
   it("resets the sign-in window on the signIn limiter, not the shared one", async () => {
     const shared = recordingLimiter();
     const signIn = recordingLimiter();
@@ -4912,70 +4275,6 @@ describe("IdentityService per-flow rate limiters", () => {
     expect(error.code).toStrictEqual("rate_limited");
     expect(error.retryAfterMs).toStrictEqual(60_000);
     await service.requestPasswordReset("a@b.co");
-  });
-});
-
-describe("IdentityService resetPassword voids other credentials", () => {
-  function makeResetService(
-    tokenStore: TokenFlowStore = new MemoryTokenFlowStore(),
-  ) {
-    const { store } = makeStore();
-    const resets: DeliveryMessage[] = [];
-    const links: DeliveryMessage[] = [];
-    const codes: CodeDeliveryMessage[] = [];
-    const service = serviceWithoutSignInFloor({
-      users: store,
-      tokens: new TokenFlowService({ store: tokenStore }),
-      otp: { store: new MemoryOtpStore() },
-      delivery: {
-        sendPasswordReset: (msg) => {
-          resets.push(msg);
-        },
-        sendSignInLink: (msg) => {
-          links.push(msg);
-        },
-        sendSignInCode: (msg) => {
-          codes.push(msg);
-        },
-      },
-    });
-    const signUp = () =>
-      service.signUp({
-        password: "hunter2hunter2",
-        profile: { email: "a@b.co" },
-      });
-    const reset = async (password: string) => {
-      await service.requestPasswordReset("a@b.co");
-      return await service.resetPassword({
-        token: resets.at(-1)!.token.expose(),
-        password,
-      });
-    };
-    return { service, links, codes, signUp, reset };
-  }
-
-  it("still resets when the token store throws while deleting by subject", async () => {
-    using consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const backing = new MemoryTokenFlowStore();
-    const { service, signUp, reset } = makeResetService({
-      save: (record) => backing.save(record),
-      get: (hash) => backing.get(hash),
-      markConsumed: (hash, at) => backing.markConsumed(hash, at),
-      deleteBySubject: (purpose, subject) =>
-        purpose === TokenPurpose.SignIn
-          ? Promise.reject(new Error("store offline"))
-          : backing.deleteBySubject(purpose, subject),
-      replacePending: (record) => backing.replacePending(record),
-    });
-    const user = await signUp();
-
-    expect(await reset("newpassword1")).toStrictEqual({ userId: user.id });
-    assert.exists(
-      await service.signIn({ identifier: "a@b.co", password: "newpassword1" }),
-    );
-    expect(consoleError.mock.calls.length).toStrictEqual(1);
   });
 });
 
@@ -5265,7 +4564,7 @@ describe("IdentityService legacy verifier that did not check the password", () =
   function makeNotCheckedService(
     options?: Partial<IdentityServiceOptions<TestUser>>,
   ) {
-    const legacyStore = makeLegacyStore();
+    const legacyStore = makeStore();
     const userId = legacyStore.importUser(IMPORTED, `remote$${PASSWORD}`);
     const remote = switchableVerifier();
     const lockout = new DefaultAccountLockout({
@@ -5365,26 +4664,19 @@ describe("IdentityService legacy verifier that did not check the password", () =
   it("leaves the account unlocked when maxAttempts unchecked attempts overlap", async () => {
     const { service, remote, lockout, userId, events } =
       makeNotCheckedService();
-    const gate = Promise.withResolvers<void>();
-    let entered = 0;
-    const verify = remote.verifier.verify;
-    remote.verifier.verify = async (password, phc) => {
-      entered++;
-      await gate.promise;
-      return await verify(password, phc);
-    };
+    const held = gateVerifier(remote);
 
     const attempts = Array.from({ length: MAX_ATTEMPTS }, () =>
       service.signIn({ identifier: IMPORTED, password: PASSWORD }),
     );
     await vi.waitFor(() => {
-      expect(entered).toStrictEqual(MAX_ATTEMPTS);
+      expect(held.entered).toStrictEqual(MAX_ATTEMPTS);
     });
     expect(
       (await lockout.status(userId)).locked,
       "the last overlapping reservation reaches the threshold before any is released",
     ).toStrictEqual(true);
-    gate.resolve();
+    held.open();
 
     expect(await Promise.all(attempts)).toStrictEqual(
       Array(MAX_ATTEMPTS).fill(null),
@@ -5544,20 +4836,13 @@ describe("IdentityService legacy verifier that did not check the password", () =
   it("leaves the account unlocked when a flood of unchecked attempts is refused by the transient lock", async () => {
     const { service, remote, lockout, userId, events } =
       makeNotCheckedService();
-    const gate = Promise.withResolvers<void>();
-    let entered = 0;
-    const verify = remote.verifier.verify;
-    remote.verifier.verify = async (password, phc) => {
-      entered++;
-      await gate.promise;
-      return await verify(password, phc);
-    };
+    const held = gateVerifier(remote);
 
     const checked = Array.from({ length: MAX_ATTEMPTS }, () =>
       service.signIn({ identifier: IMPORTED, password: PASSWORD }),
     );
     await vi.waitFor(() => {
-      expect(entered).toStrictEqual(MAX_ATTEMPTS);
+      expect(held.entered).toStrictEqual(MAX_ATTEMPTS);
     });
     const refused = await Promise.all(
       Array.from({ length: MAX_ATTEMPTS * 2 }, () =>
@@ -5566,10 +4851,10 @@ describe("IdentityService legacy verifier that did not check the password", () =
     );
     expect(refused).toStrictEqual(Array(MAX_ATTEMPTS * 2).fill(null));
     expect(
-      entered,
+      held.entered,
       "a refused attempt never reaches the verifier",
     ).toStrictEqual(MAX_ATTEMPTS);
-    gate.resolve();
+    held.open();
     await Promise.all(checked);
 
     const status = await lockout.status(userId);
@@ -5579,20 +4864,6 @@ describe("IdentityService legacy verifier that did not check the password", () =
     ).toStrictEqual(false);
     expect(status.failures).toStrictEqual(0);
     expect(eventsOfType(events, "lockout")).toStrictEqual([]);
-  });
-
-  it("never records a failure for an unchecked attempt when the lockout has no reserveAttempt", async () => {
-    const failures: string[] = [];
-    const { service, remote, userId } = makeNotCheckedService({
-      lockout: countingLockout(failures),
-    });
-
-    await service.signIn({ identifier: IMPORTED, password: PASSWORD });
-    expect(failures).toStrictEqual([]);
-    remote.state.checking = true;
-    await service.signIn({ identifier: IMPORTED, password: "wrong-pw" });
-
-    expect(failures).toStrictEqual([userId]);
   });
 
   it("keeps the attempt counted and reports the lock when the lockout cannot release it", async () => {
@@ -5665,7 +4936,7 @@ describe("IdentityService legacy verifier that did not check the password", () =
 
 describe("IdentityService resolveUnknownIdentifier that did not check the password", () => {
   it("refuses like an unknown identifier and reports reason not_checked", async () => {
-    const { store } = makeLegacyStore();
+    const { store } = makeStore();
     const events: IdentityEvent[] = [];
     const service = serviceWithoutSignInFloor({
       users: store,

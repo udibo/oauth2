@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
-import {
-  MemoryClientService,
-  MemoryTokenStore,
-  MemoryUserService,
-} from "../services.ts";
-import { runSuiteInChild } from "./_test_child.ts";
+import { MemoryTokenStore } from "../services.ts";
+import { runSuiteInChild, type ChildSuiteRun } from "./_test_child.ts";
+import { addClient, addUser, memoryServices } from "./_test_memory_services.ts";
 import { runTokenStoreContractTests } from "./token.ts";
 import { runTokenPolicyContractTests } from "./token-policy.ts";
 import { defaultTokenPolicy } from "../../server/services/token.ts";
@@ -59,13 +56,7 @@ function typedStore(
 }
 
 function typedServices(familyId: RegExp) {
-  const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    userService,
-  });
+  const { userService, clientService } = memoryServices();
   const tokenService = typedStore(
     new MemoryTokenStore<{ client: TestClient; user: TestUser }>({
       clientService,
@@ -79,12 +70,8 @@ function typedServices(familyId: RegExp) {
 runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "a store with uuid family ids satisfies the contract",
   makeServices: () => typedServices(UUID),
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-    ),
+  addUser,
+  addClient,
   supportedScope: "openid",
   supportedResource: "https://api.example.com/inventory",
 });
@@ -112,14 +99,16 @@ runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "a store with its own family id format satisfies the contract with makeFamilyId",
   makeServices: () => typedServices(SERIAL_FAMILY),
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-    ),
+  addUser,
+  addClient,
   makeFamilyId: () => `fam_${++serial}`,
 });
+
+const inSuite = (run: ChildSuiteRun, suite: string, status: string): string[] =>
+  run.tests
+    .filter((test) => test.status === status && test.fullName.startsWith(suite))
+    .map((test) => test.fullName.slice(suite.length).trim())
+    .toSorted();
 
 describe("runTokenStoreContractTests revokeCode verifier check", () => {
   it("fails a store whose revokeCode ignores the verifier by default, and registers an ignored case when it opts out", async () => {
@@ -129,19 +118,11 @@ describe("runTokenStoreContractTests revokeCode verifier check", () => {
     const unbound = "a token service whose revokeCode ignores the verifier ";
     const optedOut =
       "a token service whose revokeCode ignores the verifier, opted out ";
-    const inSuite = (suite: string, status: string): string[] =>
-      run.tests
-        .filter(
-          (test) => test.status === status && test.fullName.startsWith(suite),
-        )
-        .map((test) => test.fullName.slice(suite.length).trim())
-        .toSorted();
-
     expect(
       run.exitCode,
       `the suite must fail this store:\n${run.output}`,
     ).not.toBe(0);
-    expect(inSuite(unbound, "failed")).toStrictEqual(
+    expect(inSuite(run, unbound, "failed")).toStrictEqual(
       [
         "revokeCode revokes for the codeVerifierHash the code's tokens were saved with, after another was refused",
         "revokeCode revokes nothing for a codeVerifierHash other than the one the code's tokens were saved with",
@@ -149,8 +130,8 @@ describe("runTokenStoreContractTests revokeCode verifier check", () => {
         "revokeCode revokes nothing in a rotated family for a codeVerifierHash other than the one the code's tokens were saved with",
       ].toSorted(),
     );
-    expect(inSuite(optedOut, "failed")).toStrictEqual([]);
-    expect(inSuite(optedOut, "skipped")).toContain(
+    expect(inSuite(run, optedOut, "failed")).toStrictEqual([]);
+    expect(inSuite(run, optedOut, "skipped")).toContain(
       "revokeCode revokeCode ignores the presented verifier — a replay that names a public client, with any verifier, revokes its spent code's tokens (revokeCodeChecksVerifier: false)",
     );
   });
@@ -164,19 +145,11 @@ describe("runTokenStoreContractTests revokeCode client check", () => {
     const ungated = "a token service whose revokeCode ignores the client ";
     const optedOut =
       "a token service whose revokeCode ignores the client, opted out ";
-    const inSuite = (suite: string, status: string): string[] =>
-      run.tests
-        .filter(
-          (test) => test.status === status && test.fullName.startsWith(suite),
-        )
-        .map((test) => test.fullName.slice(suite.length).trim())
-        .toSorted();
-
     expect(
       run.exitCode,
       `the suite must fail this store:\n${run.output}`,
     ).not.toBe(0);
-    expect(inSuite(ungated, "failed")).toStrictEqual(
+    expect(inSuite(run, ungated, "failed")).toStrictEqual(
       [
         "revokeCode revokes for the client the code's tokens were issued to, after another client was refused",
         "revokeCode revokes nothing for another client that presents the codeVerifierHash the code's tokens were saved with",
@@ -184,39 +157,30 @@ describe("runTokenStoreContractTests revokeCode client check", () => {
         "revokeCode revokes nothing in a rotated family for a client other than the one the code's tokens were issued to",
       ].toSorted(),
     );
-    expect(inSuite(optedOut, "failed")).toStrictEqual([]);
-    expect(inSuite(optedOut, "skipped")).toContain(
+    expect(inSuite(run, optedOut, "failed")).toStrictEqual([]);
+    expect(inSuite(run, optedOut, "skipped")).toContain(
       "revokeCode revokeCode ignores the presenting client — any client that presents a spent code revokes its tokens (revokeCodeChecksClient: false)",
     );
   });
 });
 
 describe("runTokenStoreContractTests single-use claims", () => {
-  const cases: [fault: string, failing: string[]][] = [
-    [
-      "token-revoke",
-      [
-        "a token store whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
-      ],
-    ],
-  ];
-
-  for (const [fault, failing] of cases) {
-    it(`fails ${fault} at its claim`, async () => {
-      const run = await runSuiteInChild(
-        "src/testing/contract/_test_read_then_delete_claims.ts",
-        { CLAIM_FAULT: fault },
-      );
-      expect(
-        run.exitCode,
-        `the suite must fail this store:\n${run.output}`,
-      ).not.toBe(0);
-      expect(
-        run.tests
-          .filter((test) => test.status === "failed")
-          .map((test) => test.fullName)
-          .sort(),
-      ).toStrictEqual([...failing].sort());
-    });
-  }
+  it("fails token-revoke at its claim", async () => {
+    const run = await runSuiteInChild(
+      "src/testing/contract/_test_read_then_delete_claims.ts",
+      { CLAIM_FAULT: "token-revoke" },
+    );
+    expect(
+      run.exitCode,
+      `the suite must fail this store:\n${run.output}`,
+    ).not.toBe(0);
+    expect(
+      run.tests
+        .filter((test) => test.status === "failed")
+        .map((test) => test.fullName)
+        .sort(),
+    ).toStrictEqual([
+      "a token store whose revoke reads then deletes revoke claims a saved refresh token for exactly one of 8 concurrent callers",
+    ]);
+  });
 });

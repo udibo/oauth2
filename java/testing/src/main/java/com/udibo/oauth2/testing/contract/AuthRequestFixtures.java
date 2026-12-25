@@ -4,8 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.oauth2.AuthRequestRecord;
+import com.udibo.oauth2.Client;
 import com.udibo.oauth2.Presence;
 import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.Token;
+import com.udibo.oauth2.TokenStore;
+import com.udibo.oauth2.User;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
@@ -109,5 +113,20 @@ final class AuthRequestFixtures {
       }
     }
     return winners;
+  }
+
+  static <C extends Client, U extends User> List<String> live(
+      TokenStore<C, U> store, List<Token<C, U>> tokens) throws Exception {
+    List<String> found = new ArrayList<>();
+    for (Token<C, U> token : tokens) {
+      if (store.getToken(token.accessToken().expose()) != null) {
+        found.add(token.accessToken().expose());
+      }
+    }
+    return found;
+  }
+
+  static String accessOf(@Nullable Token<?, ?> token) {
+    return token == null ? "none" : token.accessToken().expose();
   }
 }

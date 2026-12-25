@@ -17,17 +17,13 @@ use bytes::Bytes;
 use futures_executor::block_on;
 use http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HOST, PRAGMA};
 use http::{Method, StatusCode};
-use p256::ecdsa::signature::Signer;
-use p256::ecdsa::{Signature, SigningKey};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use udibo_oauth2::authorization::grants::ClientCredentialsGrant;
 use udibo_oauth2::authorization::{
     AuthenticatedClient, AuthorizationServer, Grant, IssuedToken, TokenBinding, TokenRequest,
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::crypto::base64url_encode;
 use udibo_oauth2::dpop::{DPOP_NONCE, DpopNonceOptions, DpopOptions, MemoryDpopReplayStore};
 use udibo_oauth2::error::{OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
@@ -35,6 +31,10 @@ use udibo_oauth2::models::{Client, Token, User};
 use udibo_oauth2::services::{Resolver, StaticResolver, TokenReader, TokenStore, async_trait};
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::MemoryContext;
+
+#[path = "common/proof_key.rs"]
+mod proof_key;
+use proof_key::ProofKey;
 
 const ISSUER: &str = "https://auth.example.com";
 const TOKEN_URL: &str = "https://auth.example.com/token";
@@ -130,40 +130,13 @@ impl Grant<App, Context> for NoBind {
     }
 }
 
-struct ProofKey {
-    key: SigningKey,
-    jwk: Value,
-    jkt: String,
-}
-
 impl ProofKey {
-    fn new(seed: u8) -> Self {
-        let key = SigningKey::from_slice(&[seed; 32]).unwrap();
-        let point = key.verifying_key().to_sec1_bytes();
-        let x = base64url_encode(&point[1..33]);
-        let y = base64url_encode(&point[33..65]);
-        let canonical = format!(r#"{{"crv":"P-256","kty":"EC","x":"{x}","y":"{y}"}}"#);
-        let jkt = base64url_encode(&Sha256::digest(canonical.as_bytes()));
-        Self {
-            key,
-            jwk: json!({"kty": "EC", "crv": "P-256", "x": x, "y": y}),
-            jkt,
-        }
-    }
-
     fn proof(&self, jti: &str, htu: &str, nonce: Option<&str>) -> String {
-        let header = json!({"typ": "dpop+jwt", "alg": "ES256", "jwk": self.jwk});
         let mut claims = json!({"jti": jti, "htm": "POST", "htu": htu, "iat": NOW});
         if let Some(nonce) = nonce {
             claims["nonce"] = json!(nonce);
         }
-        let input = format!(
-            "{}.{}",
-            base64url_encode(header.to_string().as_bytes()),
-            base64url_encode(claims.to_string().as_bytes())
-        );
-        let signature: Signature = self.key.sign(input.as_bytes());
-        format!("{input}.{}", base64url_encode(&signature.to_bytes()))
+        self.sign(&claims)
     }
 }
 

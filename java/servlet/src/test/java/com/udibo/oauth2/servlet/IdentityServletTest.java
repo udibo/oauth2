@@ -1,5 +1,6 @@
 package com.udibo.oauth2.servlet;
 
+import static com.udibo.oauth2.servlet.BffServletTest.run;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -102,13 +103,6 @@ class IdentityServletTest {
     request.type("application/json");
     request.body = json.getBytes(StandardCharsets.UTF_8);
     return request;
-  }
-
-  private static OAuth2FilterTest.FakeResponse run(
-      IdentityServlet servlet, OAuth2FilterTest.FakeRequest request) throws Exception {
-    OAuth2FilterTest.FakeResponse response = new OAuth2FilterTest.FakeResponse();
-    servlet.service(request.proxy(), response.proxy());
-    return response;
   }
 
   @Test

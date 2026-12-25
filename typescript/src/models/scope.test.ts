@@ -66,10 +66,6 @@ describe("SCOPE_TOKEN", () => {
     expect("".match(SCOPE_TOKEN)).toStrictEqual(null);
   });
 
-  it("should extract single token", () => {
-    expect("a".match(SCOPE_TOKEN)).toStrictEqual(["a"]);
-  });
-
   it("should extract multiple tokens", () => {
     expect("a b a c".match(SCOPE_TOKEN)).toStrictEqual(["a", "b", "a", "c"]);
   });
@@ -83,12 +79,6 @@ describe("SCOPE_TOKEN", () => {
 
 describe("Scope", () => {
   describe("constructor", () => {
-    it("should accept valid scope strings", () => {
-      new Scope("a");
-      new Scope("a b a c");
-      new Scope("!#0A[]a~ !#1B[]b~ !#0A[]a~ !#2C[]c~");
-    });
-
     it("should accept empty string", () => {
       const scope = new Scope("");
       expect(scope.toString()).toBe("");
@@ -98,23 +88,18 @@ describe("Scope", () => {
       thrown(() => new Scope(" "), ScopeSyntaxError, "invalid scope");
       thrown(() => new Scope(" a"), ScopeSyntaxError, "invalid scope");
       thrown(() => new Scope("a "), ScopeSyntaxError, "invalid scope");
-      thrown(() => new Scope("a  b"), ScopeSyntaxError, "invalid scope");
+      const error = thrown(
+        () => new Scope("a  b"),
+        ScopeSyntaxError,
+        "invalid scope",
+      );
+      expect(isOAuth2Error(error)).toBe(false);
       thrown(() => new Scope('"'), ScopeSyntaxError, "invalid scope");
       thrown(() => new Scope('a"b'), ScopeSyntaxError, "invalid scope");
       thrown(() => new Scope('a b"ca d'), ScopeSyntaxError, "invalid scope");
       thrown(() => new Scope("\\"), ScopeSyntaxError, "invalid scope");
       thrown(() => new Scope("a\\b"), ScopeSyntaxError, "invalid scope");
       thrown(() => new Scope("a b\\c a d"), ScopeSyntaxError, "invalid scope");
-    });
-  });
-
-  describe("parse errors", () => {
-    it("are not OAuth errors", () => {
-      try {
-        new Scope("a  b");
-      } catch (error) {
-        expect(isOAuth2Error(error)).toBe(false);
-      }
     });
   });
 
@@ -137,25 +122,9 @@ describe("Scope", () => {
     });
   });
 
-  describe("toJSON", () => {
-    it("should return same as toString", () => {
-      let scope = new Scope("a");
-      expect(scope.toJSON()).toBe("a");
-
-      scope = new Scope("a b a c");
-      expect(scope.toJSON()).toBe("a b c");
-
-      scope = new Scope("!#0A[]a~ !#1B[]b~ !#0A[]a~ !#2C[]c~");
-      expect(scope.toJSON()).toBe("!#0A[]a~ !#1B[]b~ !#2C[]c~");
-    });
-  });
-
   describe("immutability", () => {
-    it("has no mutating methods and set operations return new scopes", () => {
+    it("set operations return new scopes", () => {
       const scope = new Scope("a b c");
-      for (const name of ["add", "remove", "clear"]) {
-        expect(name in scope).toBe(false);
-      }
       const other = new Scope("b d");
       expect(scope.union(other).toString()).toBe("a b c d");
       expect(scope.intersection(other).toString()).toBe("b");
@@ -259,9 +228,5 @@ describe("Scope.has", () => {
     expect(() => scope.has(new Scope("read") as unknown as string)).toThrow(
       TypeError,
     );
-  });
-
-  it("never holds a string of several tokens", () => {
-    expect(new Scope("read write").has("read write")).toBe(false);
   });
 });

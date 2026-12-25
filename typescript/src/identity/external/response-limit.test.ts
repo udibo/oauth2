@@ -7,7 +7,6 @@ import {
   type ReplyServer,
   serveReplies,
 } from "../../_test_response-server.ts";
-import { encodeBase64 } from "../../utils/_encoding.ts";
 import { base64urlEncode } from "../../utils/crypto.ts";
 import { appleProvider } from "./apple.ts";
 import { ExternalAuthError } from "./errors.ts";
@@ -189,15 +188,6 @@ describe("external provider response size limit", () => {
   });
 
   it("refuses an Apple JWKS over 256 KiB", async () => {
-    const pair = await crypto.subtle.generateKey(
-      { name: "ECDSA", namedCurve: "P-256" },
-      true,
-      ["sign", "verify"],
-    );
-    const pkcs8 = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
-    const privateKey = `-----BEGIN PRIVATE KEY-----\n${encodeBase64(
-      new Uint8Array(pkcs8),
-    )}\n-----END PRIVATE KEY-----`;
     const segment = (value: unknown) =>
       base64urlEncode(new TextEncoder().encode(JSON.stringify(value)));
     await using server = await serveRoutes({
@@ -216,7 +206,8 @@ describe("external provider response size limit", () => {
       clientId: "com.example.web",
       teamId: "ABCDE12345",
       keyId: "KEY1234567",
-      privateKey,
+      privateKey: "unused",
+      clientSecret: () => Promise.resolve("stub.secret.jwt"),
       fetch: sameHostFetch(server),
     });
 

@@ -1,92 +1,14 @@
 //! `describe("IdentityService resetPassword voids other credentials")` and
 //! `describe("IdentityService mailed links bind to the address they were
-//! sent to")`. The TypeScript store-offline case also counts one
-//! `console.error` line; the Rust service logs it as a `tracing` event,
-//! which the test does not capture.
+//! sent to")`.
 
-use std::sync::Weak;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde_json::{Map, Value};
 
 use super::*;
-use crate::lockout::{AccountLockout, DefaultAccountLockout, MemoryLockoutStore};
-use crate::otp::MemoryOtpStore;
-use crate::token_flow::{
-    CreateTokenOptions, ResolvedToken, TokenFlowRecord, TokenPurpose, TokenStatus,
-};
-
-/// A token store whose `delete_by_subject` fails for sign-in links.
-#[derive(Default)]
-struct SignInVoidFails(MemoryTokenFlowStore);
-
-#[async_trait]
-impl TokenFlowStore for SignInVoidFails {
-    async fn save(&self, record: TokenFlowRecord) -> Result<(), IdentityError> {
-        self.0.save(record).await
-    }
-
-    async fn get(&self, token_hash: &str) -> Result<Option<TokenFlowRecord>, IdentityError> {
-        self.0.get(token_hash).await
-    }
-
-    async fn mark_consumed(&self, token_hash: &str, at: SystemTime) -> Result<bool, IdentityError> {
-        self.0.mark_consumed(token_hash, at).await
-    }
-
-    async fn delete_by_subject(&self, purpose: &str, subject: &str) -> Result<(), IdentityError> {
-        if purpose == TokenPurpose::SIGN_IN {
-            return Err(failure("store offline"));
-        }
-        self.0.delete_by_subject(purpose, subject).await
-    }
-
-    async fn replace_pending(&self, record: TokenFlowRecord) -> Result<(), IdentityError> {
-        self.0.replace_pending(record).await
-    }
-}
-
-struct ResetService {
-    service: IdentityService<Store>,
-    resets: Outbox,
-}
-
-impl ResetService {
-    fn new(token_store: Arc<dyn TokenFlowStore>) -> Self {
-        let store = Store::new();
-        let (resets, links, codes): (Outbox, Outbox, CodeOutbox) = Default::default();
-        let mut delivery = hooks();
-        delivery.send_password_reset = Some(Outbox::hook(&resets));
-        delivery.send_sign_in_link = Some(Outbox::hook(&links));
-        delivery.send_sign_in_code = Some(CodeOutbox::hook(&codes));
-        let service = builder(&store)
-            .tokens(TokenFlowService::new(token_store))
-            .sign_in_codes(Arc::new(MemoryOtpStore::new()), SignInCodes::default())
-            .delivery(delivery)
-            .build()
-            .unwrap();
-        Self { service, resets }
-    }
-
-    fn sign_up(&self) -> TestUser {
-        sign_up(&self.service, "hunter2hunter2", email("a@b.co"))
-    }
-
-    fn reset(&self, password: &str) -> Option<String> {
-        run(self.service.request_password_reset("a@b.co")).unwrap();
-        let token = self.resets.token(self.resets.len() - 1);
-        run(self.service.reset_password(&token, password)).unwrap()
-    }
-}
-
-#[test]
-fn reset_still_resets_when_the_token_store_fails_while_deleting_by_subject() {
-    let made = ResetService::new(Arc::new(SignInVoidFails::default()));
-    let user = made.sign_up();
-
-    assert_eq!(made.reset("newpassword1"), Some(user.id));
-    assert!(sign_in(&made.service, "a@b.co", "newpassword1").is_some());
-}
+use crate::lockout::{AccountLockout, DefaultAccountLockout};
+use crate::token_flow::{CreateTokenOptions, ResolvedToken, TokenPurpose, TokenStatus};
 
 struct Mailed {
     service: IdentityService<Store>,
@@ -106,11 +28,7 @@ impl Mailed {
         let tokens = tokens();
         let events = Events::default();
         let (reset, sign_in, unlock): (Outbox, Outbox, Outbox) = Default::default();
-        let lockout = Arc::new(
-            DefaultAccountLockout::new(Arc::new(MemoryLockoutStore::new()))
-                .with_max_attempts(NonZeroU32::new(3).unwrap())
-                .with_lock_duration(Duration::from_secs(60)),
-        );
+        let lockout = account_lockout(3);
         let mut delivery = hooks();
         delivery.send_password_reset = Some(reset.hook());
         delivery.send_sign_in_link = Some(sign_in.hook());
@@ -317,20 +235,7 @@ fn leaves_a_refused_link_unspent_so_it_redeems_once_the_account_holds_its_addres
 #[test]
 fn matches_the_stamped_address_through_the_stores_own_email_lookup() {
     let made = Mailed::new(|store| {
-        let weak: Weak<Store> = Arc::downgrade(store);
-        store.hooks().find_by_email = hook(move |address: String| {
-            let weak = weak.clone();
-            async move {
-                let store = weak.upgrade()?;
-                let state = store.state();
-                let found = state
-                    .email_to_id
-                    .get(&address.to_lowercase())
-                    .and_then(|id| state.by_id.get(id))
-                    .cloned();
-                Some(Ok(found))
-            }
-        });
+        fold_lookups(store, str::to_lowercase);
     });
     let user = made.sign_up("a@b.co");
     run(made

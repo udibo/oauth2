@@ -1,9 +1,9 @@
 import { assert, describe, expect, it } from "vitest";
 import { FakeTime } from "../../_test_fake-time.ts";
 import { rejection } from "../../_test_assert.ts";
-import { encodeBase64 } from "../../utils/_encoding.ts";
 import { toArrayBuffer } from "../../utils/_buffer.ts";
 import { base64urlDecode } from "../../utils/crypto.ts";
+import { generateP8 } from "./_test_apple_key.ts";
 import { ExternalAuthError } from "./errors.ts";
 import {
   APPLE_AUDIENCE,
@@ -11,20 +11,6 @@ import {
   createAppleClientSecretFactory,
   generateAppleClientSecret,
 } from "./apple-client-secret.ts";
-
-async function generateP8(
-  namedCurve: "P-256" | "P-384" = "P-256",
-): Promise<{ pem: string; publicKey: CryptoKey }> {
-  const pair = await crypto.subtle.generateKey(
-    { name: "ECDSA", namedCurve },
-    true,
-    ["sign", "verify"],
-  );
-  const pkcs8 = await crypto.subtle.exportKey("pkcs8", pair.privateKey);
-  const body = encodeBase64(new Uint8Array(pkcs8)).replace(/(.{64})/g, "$1\n");
-  const pem = `-----BEGIN PRIVATE KEY-----\n${body}\n-----END PRIVATE KEY-----`;
-  return { pem, publicKey: pair.publicKey };
-}
 
 function decodeSegment(segment: string): Record<string, unknown> {
   return JSON.parse(new TextDecoder().decode(base64urlDecode(segment)));

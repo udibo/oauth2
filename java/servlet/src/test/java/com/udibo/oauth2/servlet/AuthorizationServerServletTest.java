@@ -192,8 +192,6 @@ class AuthorizationServerServletTest {
   @Test
   void refusesAMalformedUrl() throws Exception {
     OAuth2FilterTest.FakeRequest request = at("GET", "/jwks");
-    request.url = "https://as.example/jwks";
-    request.query = "a=%%";
     request.query = "bad query";
     OAuth2FilterTest.FakeResponse response = run(servlet(), request);
     assertEquals(400, response.status);

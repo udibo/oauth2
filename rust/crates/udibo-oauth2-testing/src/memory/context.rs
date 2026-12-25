@@ -13,7 +13,7 @@ use udibo_oauth2::services::{
 
 use super::{
     MemoryAuthorizationCodeService, MemoryClientService, MemoryDeviceAuthorizationService,
-    MemoryTokenStore, MemoryUserService, MemoryUserShape,
+    MemoryTokenStore, MemoryUserService,
 };
 
 /// A resolved authorization server context over the in-memory stores, for
@@ -69,10 +69,7 @@ impl<T: OAuth2Types> fmt::Debug for MemoryContext<T> {
     }
 }
 
-impl<T: OAuth2Types> MemoryContext<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> MemoryContext<T> {
     /// Empty stores for `issuer`, on the system clock.
     pub fn new(issuer: Option<&str>) -> Self {
         Self::with_clock(issuer, Arc::new(SystemClock))
@@ -113,10 +110,7 @@ where
     }
 }
 
-impl<T: OAuth2Types> ResourceContext<T> for MemoryContext<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> ResourceContext<T> for MemoryContext<T> {
     type TokenReader = MemoryTokenStore<T>;
 
     fn token_reader(&self) -> &Self::TokenReader {
@@ -124,10 +118,7 @@ where
     }
 }
 
-impl<T: OAuth2Types> ServerContext<T> for MemoryContext<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> ServerContext<T> for MemoryContext<T> {
     type TokenStore = MemoryTokenStore<T>;
 
     fn issuer(&self) -> Option<&str> {
@@ -163,28 +154,19 @@ where
     }
 }
 
-impl<T: OAuth2Types> AuthorizationCodeContext<T> for MemoryContext<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> AuthorizationCodeContext<T> for MemoryContext<T> {
     fn authorization_code_service(&self) -> &dyn AuthorizationCodeService<T> {
         &*self.codes
     }
 }
 
-impl<T: OAuth2Types> PasswordContext<T> for MemoryContext<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> PasswordContext<T> for MemoryContext<T> {
     fn user_service(&self) -> &dyn UserService<T> {
         &*self.users
     }
 }
 
-impl<T: OAuth2Types> DeviceAuthorizationContext<T> for MemoryContext<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> DeviceAuthorizationContext<T> for MemoryContext<T> {
     fn device_authorization_service(&self) -> &dyn DeviceAuthorizationService<T> {
         &*self.devices
     }

@@ -9,9 +9,9 @@ __all__ = ["BarrierHold", "settled_within", "until_held"]
 
 
 class BarrierHold:
-    """One armed pause: the next :meth:`wait` blocks until :meth:`release` or :meth:`fail`.
+    """One armed pause: the next :meth:`after_claim` blocks until :meth:`release` or :meth:`fail`.
 
-    Unarmed, :meth:`wait` returns at once, so a store can await its barrier on
+    Unarmed, :meth:`after_claim` returns at once, so a store can await its barrier on
     every call.
     """
 
@@ -29,7 +29,7 @@ class BarrierHold:
         self._reached = loop.create_future()
         self._release = loop.create_future()
 
-    async def wait(self) -> None:
+    async def after_claim(self) -> None:
         """The barrier: pause here when armed, then disarm."""
         if not self._armed or self._reached is None or self._release is None:
             return

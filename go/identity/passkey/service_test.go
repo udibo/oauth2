@@ -2,7 +2,6 @@ package passkey_test
 
 import (
 	"bytes"
-	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -12,8 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/udibo/oauth2/go/internal/testvectors"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -93,10 +90,14 @@ func (a *authenticator) register(t *testing.T, stmt any) (*passkey.Verification,
 }
 func (a *authenticator) registerKey(t *testing.T, key []byte, stmt any) (*passkey.Verification, error) {
 	t.Helper()
+	return a.registerAs(t, "key", key, stmt)
+}
+func (a *authenticator) registerAs(t *testing.T, name string, key []byte, stmt any) (*passkey.Verification, error) {
+	t.Helper()
 	u := passkey.User{ID: "alice", Name: "Alice"}
 	c, err := a.s.BeginRegistration(t.Context(), "browser", u)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	raw := data(a.registrationFlags, 0)
 	raw = append(raw, make([]byte, 16)...)
@@ -107,7 +108,7 @@ func (a *authenticator) registerKey(t *testing.T, key []byte, stmt any) (*passke
 	response := passkey.RegistrationResponse{ID: id, RawID: id, Type: "public-key"}
 	response.Response.ClientData = enc.EncodeToString(a.ceremonyData(t, "webauthn.create", c, origin))
 	response.Response.Attestation = enc.EncodeToString(toCBOR(t, map[string]any{"fmt": "unrequested-format", "attStmt": stmt, "authData": raw}))
-	return a.s.FinishRegistration(t.Context(), c.ID, "browser", u.ID, "key", response)
+	return a.s.FinishRegistration(t.Context(), c.ID, "browser", u.ID, name, response)
 }
 func (a *authenticator) assertion(t *testing.T, c *passkey.Ceremony, flags byte, step uint32, site string, valid bool) []byte {
 	raw := data(flags, step)
@@ -198,31 +199,6 @@ func TestAuthenticatorDataVectors(t *testing.T) {
 		})
 	}
 }
-func TestHandlerRequiresOriginAndSession(t *testing.T) {
-	a := setup(t)
-	calls := 0
-	h, err := a.s.Handler(passkey.HandlerOptions{Session: func(_ context.Context, _ *http.Request, _ bool) (passkey.BrowserSession, error) {
-		calls++
-		return passkey.BrowserSession{}, nil
-	}, Authenticated: func(http.ResponseWriter, *http.Request, passkey.Verification) { t.Fatal("unexpected authentication") }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, site := range []string{"https://other.example", origin} {
-		r := httptest.NewRequest("POST", "/register/start", bytes.NewBufferString("{}"))
-		r.Header.Set("Origin", site)
-		r.Header.Set("Content-Type", "application/json")
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, r)
-		if site == origin && w.Code != 401 || site != origin && w.Code != 403 {
-			t.Fatal(w.Code)
-		}
-	}
-	if calls != 1 {
-		t.Fatal("untrusted request reached host session")
-	}
-}
-
 func TestSharedPasskeyStores(t *testing.T) {
 	contracttest.Passkeys(t, func(t *testing.T) (passkey.Store, passkey.ChallengeStore, func() time.Time) {
 		clock := func() time.Time { return time.Unix(1000, 0) }

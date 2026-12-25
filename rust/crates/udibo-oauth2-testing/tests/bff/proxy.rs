@@ -15,21 +15,19 @@ use futures_util::future::{BoxFuture, join_all};
 use http::{HeaderMap, HeaderValue, Method, StatusCode};
 use serde_json::{Value, json};
 use udibo_oauth2::bff::{
-    BackchannelLogoutStore, Bff, BffProxy, CsrfOptions, DEFAULT_PROXY_FORWARD_HEADERS,
+    BackchannelLogoutStore, Bff, CsrfOptions, DEFAULT_PROXY_FORWARD_HEADERS,
     EncryptedCookieSessionStore, LogoutCriteria, MemorySessionStore, ProxyOptions, SessionData,
     SessionStore,
 };
-use udibo_oauth2::client::{
-    AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle,
-};
+use udibo_oauth2::client::{DirectClient, TokenBundle};
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2::{Request, Response};
 use udibo_oauth2_axum::bff::{BffRoutes, BoxError};
 
 use crate::{
-    AUTHORIZE_URL, CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, REVOKE_URL, Req, SESSION, Setup,
-    TOKEN_URL, fixture, header, json, run, set_cookies,
+    Req, SESSION, Setup, client_options, endpoints, fixture, header, json, run, send_to,
+    set_cookies,
 };
 
 const UPSTREAM: &str = "https://api.example.test/v1";
@@ -217,23 +215,7 @@ impl HttpClient for Idp {
 }
 
 fn idp_client(idp: Arc<Idp>) -> Arc<DirectClient> {
-    Arc::new(
-        DirectClient::new(
-            DirectClientOptions::new(CLIENT_ID, idp)
-                .with_client_secret(CLIENT_SECRET)
-                .with_redirect_uri(REDIRECT_URI)
-                .with_allow_insecure_endpoints(true)
-                .with_expected_issuer(crate::ISSUER)
-                .with_endpoints(
-                    AuthorizationServerEndpoints::new()
-                        .with_jwks(crate::JWKS_URL)
-                        .with_authorization(AUTHORIZE_URL)
-                        .with_token(TOKEN_URL)
-                        .with_revocation(REVOKE_URL),
-                ),
-        )
-        .unwrap(),
-    )
+    Arc::new(DirectClient::new(client_options(idp, endpoints())).unwrap())
 }
 
 /// The TypeScript `makeBff`: CSRF on, insecure cookies, over `store`.
@@ -254,7 +236,6 @@ fn make_bff(idp: &Arc<Idp>, store: Arc<dyn SessionStore>, csrf: Option<CsrfOptio
 
 /// The adapter stand-in.
 struct Proxied {
-    proxy: BffProxy,
     router: axum::Router,
 }
 
@@ -290,11 +271,8 @@ impl Proxied {
             }
         };
         let routes = BffRoutes::new(bff.clone()).on_error(|error| panic!("proxy failed: {error}"));
-        let handler = routes
-            .proxy(target, options.clone(), Arc::new(client))
-            .unwrap();
+        let handler = routes.proxy(target, options, Arc::new(client)).unwrap();
         Self {
-            proxy: bff.proxy(target, options).unwrap(),
             router: mount(handler),
         }
     }
@@ -313,16 +291,7 @@ impl Proxied {
     }
 
     async fn handle(&self, request: Request) -> Response {
-        use http_body_util::BodyExt as _;
-        use tower::ServiceExt as _;
-        let response = self
-            .router
-            .clone()
-            .oneshot(request.map(axum::body::Body::from))
-            .await
-            .unwrap_or_else(|never| match never {});
-        let (parts, body) = response.into_parts();
-        Response::from_parts(parts, body.collect().await.unwrap().to_bytes())
+        send_to(self.router.clone(), request).await
     }
 }
 
@@ -370,8 +339,6 @@ fn setup(mode: IdpMode) -> Harness {
 fn first_url(upstream: &Upstream) -> String {
     upstream.calls()[0].url.clone()
 }
-
-// request passthrough
 
 #[test]
 fn maps_method_path_and_query_onto_the_configured_target() {
@@ -516,21 +483,6 @@ fn forwards_an_encoded_separator_inside_a_resource_id() {
 }
 
 #[test]
-fn forwards_an_encoded_separator_in_a_repo_style_id() {
-    let s = setup(IdpMode::Issues);
-    let upstream = Upstream::ok();
-    let proxied = Proxied::api(&s.bff, &upstream);
-
-    let response = proxied.send(get("/api/repos/octo%2Fcat", &seed(s.store.as_ref())));
-
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(
-        first_url(&upstream),
-        "https://api.example.test/v1/repos/octo%2Fcat"
-    );
-}
-
-#[test]
 fn rejects_a_segment_whose_percent_escape_is_malformed() {
     let s = setup(IdpMode::Issues);
     let upstream = Upstream::ok();
@@ -558,8 +510,6 @@ fn rejects_a_segment_that_hides_a_separator_from_the_url_parser() {
     assert_eq!(json(&response)["error"], "invalid_request");
     assert!(upstream.calls().is_empty());
 }
-
-// request header hygiene
 
 #[test]
 fn attaches_the_sessions_access_token() {
@@ -662,8 +612,6 @@ fn delivers_an_upstream_redirect_instead_of_following_it() {
     assert_eq!(upstream.calls().len(), 1);
 }
 
-// response header hygiene
-
 fn delivered(headers: &[(&str, &str)], body: Option<&str>) -> (Upstream, Response) {
     let s = setup(IdpMode::Issues);
     let owned: Vec<(String, String)> = headers
@@ -683,13 +631,6 @@ fn delivered(headers: &[(&str, &str)], body: Option<&str>) -> (Upstream, Respons
     (upstream, response)
 }
 
-fn response_header(response: &Response, name: &str) -> Option<String> {
-    response
-        .headers()
-        .get(name)
-        .map(|value| value.to_str().unwrap().to_owned())
-}
-
 #[test]
 fn passes_upstream_headers_through_but_drops_set_cookie_hop_by_hop_and_content_coding() {
     let (_, response) = delivered(
@@ -706,21 +647,18 @@ fn passes_upstream_headers_through_but_drops_set_cookie_hop_by_hop_and_content_c
     );
 
     assert_eq!(
-        response_header(&response, "content-type").as_deref(),
+        header(&response, "content-type").as_deref(),
         Some("application/json")
     );
-    assert_eq!(
-        response_header(&response, "x-total-count").as_deref(),
-        Some("17")
-    );
+    assert_eq!(header(&response, "x-total-count").as_deref(), Some("17"));
     assert!(set_cookies(&response).is_empty());
-    assert_eq!(response_header(&response, "connection"), None);
-    assert_eq!(response_header(&response, "transfer-encoding"), None);
-    assert_eq!(response_header(&response, "content-encoding"), None);
+    assert_eq!(header(&response, "connection"), None);
+    assert_eq!(header(&response, "transfer-encoding"), None);
+    assert_eq!(header(&response, "content-encoding"), None);
     // The upstream's length is of the coded body; axum sets the length of
     // the body it delivers when that is known.
     assert!(matches!(
-        response_header(&response, "content-length").as_deref(),
+        header(&response, "content-length").as_deref(),
         None | Some("11")
     ));
     assert_eq!(crate::body_text(&response), r#"{"ok":true}"#);
@@ -737,9 +675,9 @@ fn drops_headers_the_upstream_connection_field_names() {
         Some("[]"),
     );
 
-    assert_eq!(response_header(&response, "x-internal-hop"), None);
-    assert_eq!(response_header(&response, "connection"), None);
-    assert_eq!(response_header(&response, "x-kept").as_deref(), Some("yes"));
+    assert_eq!(header(&response, "x-internal-hop"), None);
+    assert_eq!(header(&response, "connection"), None);
+    assert_eq!(header(&response, "x-kept").as_deref(), Some("yes"));
 }
 
 #[test]
@@ -768,17 +706,17 @@ fn rewrites_an_upstream_location_into_the_mounts_namespace() {
 
     let absolute = proxied.send(get("/api/things", &value).method(Method::POST));
     assert_eq!(
-        response_header(&absolute, "location").as_deref(),
+        header(&absolute, "location").as_deref(),
         Some("/api/things/42")
     );
     assert_eq!(
-        response_header(&absolute, "content-location").as_deref(),
+        header(&absolute, "content-location").as_deref(),
         Some("/api/things/42?full=1")
     );
 
     let relative = proxied.send(get("/api/things", &value).method(Method::POST));
     assert_eq!(
-        response_header(&relative, "location").as_deref(),
+        header(&relative, "location").as_deref(),
         Some("/api/things/43")
     );
 }
@@ -798,7 +736,7 @@ fn leaves_a_genuinely_external_location_alone() {
     let response = proxied.send(get("/api/things", &seed(s.store.as_ref())));
 
     assert_eq!(
-        response_header(&response, "location").as_deref(),
+        header(&response, "location").as_deref(),
         Some("https://cdn.example.com/blob/1")
     );
 }
@@ -814,15 +752,15 @@ fn marks_the_response_private_cookie_varying_and_nosniff() {
     );
 
     assert_eq!(
-        response_header(&response, "cache-control").as_deref(),
+        header(&response, "cache-control").as_deref(),
         Some("private, max-age=60")
     );
     assert_eq!(
-        response_header(&response, "vary").as_deref(),
+        header(&response, "vary").as_deref(),
         Some("Accept-Encoding, Cookie")
     );
     assert_eq!(
-        response_header(&response, "x-content-type-options").as_deref(),
+        header(&response, "x-content-type-options").as_deref(),
         Some("nosniff")
     );
 }
@@ -832,13 +770,10 @@ fn does_not_double_up_an_upstream_that_is_already_private() {
     let (_, response) = delivered(&[("cache-control", "no-store")], Some("[]"));
 
     assert_eq!(
-        response_header(&response, "cache-control").as_deref(),
+        header(&response, "cache-control").as_deref(),
         Some("no-store")
     );
-    assert_eq!(
-        response_header(&response, "vary").as_deref(),
-        Some("Cookie")
-    );
+    assert_eq!(header(&response, "vary").as_deref(), Some("Cookie"));
 }
 
 #[test]
@@ -856,12 +791,9 @@ fn keeps_content_length_on_a_body_less_response() {
     let response = proxied.send(get("/api/things", &seed(s.store.as_ref())).method(Method::HEAD));
 
     assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(header(&response, "content-length").as_deref(), Some("42"));
     assert_eq!(
-        response_header(&response, "content-length").as_deref(),
-        Some("42")
-    );
-    assert_eq!(
-        response_header(&response, "content-type").as_deref(),
+        header(&response, "content-type").as_deref(),
         Some("text/plain")
     );
 }
@@ -891,13 +823,10 @@ fn passes_an_upstream_5xx_problem_details_body_through_verbatim() {
 
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(
-        response_header(&response, "content-type").as_deref(),
+        header(&response, "content-type").as_deref(),
         Some("application/problem+json")
     );
-    assert_eq!(
-        response_header(&response, "retry-after").as_deref(),
-        Some("30")
-    );
+    assert_eq!(header(&response, "retry-after").as_deref(), Some("30"));
     assert_eq!(json(&response), problem);
 }
 
@@ -913,8 +842,6 @@ fn answers_502_when_the_upstream_cannot_be_reached() {
     assert_eq!(json(&response)["error"], "temporarily_unavailable");
 }
 
-// session and refresh
-
 #[test]
 fn answers_401_without_calling_upstream_when_there_is_no_session() {
     let s = setup(IdpMode::Issues);
@@ -925,7 +852,7 @@ fn answers_401_without_calling_upstream_when_there_is_no_session() {
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
-        response_header(&response, "www-authenticate").as_deref(),
+        header(&response, "www-authenticate").as_deref(),
         Some("Bearer error=\"invalid_token\"")
     );
     assert_eq!(json(&response)["error"], "invalid_token");
@@ -1044,7 +971,7 @@ fn clears_the_session_and_answers_401_when_the_refresh_fails() {
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
-        response_header(&response, "www-authenticate").as_deref(),
+        header(&response, "www-authenticate").as_deref(),
         Some("Bearer error=\"invalid_token\"")
     );
     assert_eq!(json(&response)["error"], "invalid_token");
@@ -1270,8 +1197,6 @@ fn keeps_the_op_session_id_across_a_refresh() {
     assert_eq!(destroyed, 1);
     assert!(run(s.store.read(&value)).unwrap().is_none());
 }
-
-// CSRF parity
 
 #[test]
 fn rejects_a_credentialed_request_without_the_csrf_header() {

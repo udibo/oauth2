@@ -190,7 +190,7 @@ class TestPasskeyAuthenticatorTest {
                 .attestation(
                     new TestPasskeyAuthenticator.Attestation(
                         "packed", Map.of("alg", -7L, "sig", new byte[] {1, 2}, "x5c", List.of()))));
-    assertInstanceOf(PasskeyRegistration.class, result);
+    assertInstanceOf(PasskeyRegistration.Registered.class, result);
     assertThrows(
         IllegalArgumentException.class,
         () ->

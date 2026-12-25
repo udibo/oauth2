@@ -20,13 +20,13 @@
  */
 
 import "../_secret-equality.ts";
+import { defaultMakeClient, defaultMakeUser } from "./_default_fixtures.ts";
 import { Secret, SECRET_PLACEHOLDER } from "../../models/secret.ts";
 import { expectSecretFields } from "./_secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import type { OAuth2Types } from "../../models/types.ts";
 import { setTimeout as delay } from "node:timers/promises";
 import { assert, beforeEach, describe, expect, it } from "vitest";
-import type { Client } from "../../models/client.ts";
 import { Scope } from "../../models/scope.ts";
 import type { RefreshToken, Token } from "../../models/token.ts";
 import type { ClientService } from "../../server/services/client.ts";
@@ -149,13 +149,6 @@ export interface TokenStoreContractOptions<
   advance?(ms: number): Promise<void> | void;
 }
 
-const defaultMakeUser = <U extends MemoryUserShape>(seq: number): U =>
-  ({ id: `u${seq}`, username: `user${seq}` }) as U;
-const defaultMakeClient = <C extends Client>(seq: number): C =>
-  ({
-    id: `client-${seq}`,
-    grants: ["authorization_code", "refresh_token"],
-  }) as C;
 const defaultMakeFamilyId = (): string => crypto.randomUUID();
 const randomVerifierHash = (): string =>
   Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
@@ -193,16 +186,14 @@ export function runTokenStoreContractTests<
       await options.addClient(clientService, client);
     });
 
-    async function familyMember(
+    function familyMember(
       familyId: string,
       refreshTokenExpiresAt = new Date(clock.now() + 600_000),
-    ): Promise<RefreshToken<App>> {
-      const accessToken = crypto.randomUUID();
-      const refreshToken = crypto.randomUUID();
+    ): RefreshToken<App> {
       return {
-        accessToken: new Secret(accessToken),
+        accessToken: new Secret(crypto.randomUUID()),
         accessTokenExpiresAt: new Date(clock.now() + 60_000),
-        refreshToken: new Secret(refreshToken),
+        refreshToken: new Secret(crypto.randomUUID()),
         refreshTokenExpiresAt,
         familyId,
         familyCreatedAt: new Date(clock.now() - 60_000),
@@ -215,7 +206,7 @@ export function runTokenStoreContractTests<
       familyId: string,
       refreshTokenExpiresAt?: Date,
     ): Promise<RefreshToken<App>> {
-      const token = await familyMember(familyId, refreshTokenExpiresAt);
+      const token = familyMember(familyId, refreshTokenExpiresAt);
       await tokenService.saveRefreshToken(token);
       return token;
     }
@@ -264,7 +255,7 @@ export function runTokenStoreContractTests<
           familyId: string,
         ): Promise<RefreshToken<App>> {
           return {
-            ...(await familyMember(familyId)),
+            ...familyMember(familyId),
             scope: new Scope(supportedScope),
             resource,
           };
@@ -509,12 +500,10 @@ export function runTokenStoreContractTests<
           familyId: _,
           familyCreatedAt: __,
           ...familyless
-        } = await familyMember(makeFamilyId());
+        } = familyMember(makeFamilyId());
         await tokenService.saveRefreshToken(familyless);
         const othersToken: RefreshToken<App> = {
-          ...(await familyMember(makeFamilyId())),
-          accessToken: new Secret(crypto.randomUUID()),
-          refreshToken: new Secret(crypto.randomUUID()),
+          ...familyMember(makeFamilyId()),
           user: other,
         };
         await tokenService.saveRefreshToken(othersToken);
@@ -545,7 +534,7 @@ export function runTokenStoreContractTests<
       it("keeps the user's families revoked after revokeByUser [contract:token-store/revokebyuser/keeps-users-families-revoked-after]", async () => {
         const family = makeFamilyId();
         const parent = await saveFamilyMember(family);
-        const successor = await familyMember(family);
+        const successor = familyMember(family);
 
         await tokenService.revokeByUser(user.id);
         expect(
@@ -634,11 +623,11 @@ export function runTokenStoreContractTests<
           await options.addClient(clientService, other);
           const family = makeFamilyId();
           const issued = {
-            ...(await familyMember(family)),
+            ...familyMember(family),
             code: new Secret("rotated-replayed-code"),
           };
           await tokenService.saveRefreshToken(issued);
-          const rotated = await familyMember(family);
+          const rotated = familyMember(family);
           await rotateTo(issued, rotated);
 
           expect(
@@ -767,12 +756,12 @@ export function runTokenStoreContractTests<
         it("revokes nothing in a rotated family for a codeVerifierHash other than the one the code's tokens were saved with [contract:token-store/revokecode/revokes-nothing-rotated-family-codeverifierhash]", async () => {
           const family = makeFamilyId();
           const issued = {
-            ...(await familyMember(family)),
+            ...familyMember(family),
             code: new Secret("rotated-bound-code"),
             codeVerifierHash: randomVerifierHash(),
           };
           await tokenService.saveRefreshToken(issued);
-          const rotated = await familyMember(family);
+          const rotated = familyMember(family);
           await rotateTo(issued, rotated);
 
           expect(
@@ -875,7 +864,7 @@ export function runTokenStoreContractTests<
 
       it("rotates in one call: the parent is spent and stamped, the successor live [contract:token-store/refresh-token-rotation/rotates-call-parent-spent-stamped]", async () => {
         const parent = await saveFamilyMember(family);
-        const next = await familyMember(family);
+        const next = familyMember(family);
         const before = clock.now();
 
         const rotated = await tokenService.rotate(parent, next);
@@ -911,10 +900,10 @@ export function runTokenStoreContractTests<
 
       it("refuses to rotate a refresh token that is no longer live, persisting nothing [contract:token-store/refresh-token-rotation/refuses-rotate-refresh-token-no]", async () => {
         const parent = await saveFamilyMember(family);
-        const first = await familyMember(family);
-        const second = await familyMember(family);
+        const first = familyMember(family);
+        const second = familyMember(family);
         const revokedParent = await saveFamilyMember(family);
-        const third = await familyMember(family);
+        const third = familyMember(family);
         await tokenService.revoke(
           revokedParent.refreshToken.expose(),
           "refresh_token",
@@ -943,7 +932,7 @@ export function runTokenStoreContractTests<
 
       it("finds a rotated-out token's family, so revoking it ends the live successor [contract:token-store/refresh-token-rotation/finds-rotated-out-tokens-family]", async () => {
         const rotatedOut = await saveFamilyMember(family);
-        const successor = await familyMember(family);
+        const successor = familyMember(family);
         await rotateTo(rotatedOut, successor);
         const unrelated = await saveFamilyMember(otherFamily);
 
@@ -978,13 +967,13 @@ export function runTokenStoreContractTests<
       it("revokes the rotated successors of a replayed code's tokens, leaving other families live [contract:token-store/refresh-token-rotation/revokes-rotated-successors-replayed-codes]", async () => {
         const code = "rotated-code";
         const issued = {
-          ...(await familyMember(family)),
+          ...familyMember(family),
           code: new Secret(code),
         };
         await tokenService.saveRefreshToken(issued);
-        const rotated = await familyMember(family);
+        const rotated = familyMember(family);
         await rotateTo(issued, rotated);
-        const latest = await familyMember(family);
+        const latest = familyMember(family);
         await rotateTo(rotated, latest);
         const unrelated = await saveFamilyMember(otherFamily);
         expect(await isLive(latest)).toBe(true);
@@ -1054,7 +1043,7 @@ export function runTokenStoreContractTests<
         successor: RefreshToken<App>;
       }> {
         const parent = await saveFamilyMember(family);
-        const successor = await familyMember(family);
+        const successor = familyMember(family);
         assert(await tokenService.rotate(parent, successor));
         const tombstone = await tokenService.getRevokedRefreshToken(
           parent.refreshToken.expose(),

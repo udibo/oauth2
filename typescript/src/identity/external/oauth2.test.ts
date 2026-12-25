@@ -9,15 +9,8 @@ const redirectUri = "https://app.example/auth/social/acme/callback";
 
 function acmeProvider(authorizationParams: Record<string, string>) {
   return oauth2Provider({
-    id: "acme",
-    displayName: "Acme",
-    authorizationEndpoint: "https://acme.example/oauth/authorize",
-    tokenEndpoint: "https://acme.example/oauth/token",
-    clientId: "acme-client-id",
-    clientSecret: "acme-client-secret",
-    defaultScopes: ["profile"],
+    ...acmeOptions,
     usesPkce: true,
-    mapProfile: ({ profile }) => ({ subject: String(profile.id) }),
     authorizationParams,
   });
 }
@@ -165,13 +158,7 @@ describe("oauth2Provider authorization response issuer (RFC 9207)", () => {
     const context = { tokenCalls: 0 };
     const flow = new ExternalAuthFlow({
       provider: oauth2Provider({
-        id: "acme",
-        displayName: "Acme",
-        authorizationEndpoint: `${issuer}/oauth/authorize`,
-        tokenEndpoint: `${issuer}/oauth/token`,
-        clientId: "acme-client-id",
-        clientSecret: "acme-client-secret",
-        defaultScopes: ["profile"],
+        ...acmeOptions,
         mapProfile: ({ profile }) => ({ subject: String(profile.user_id) }),
         fetch: (input) => {
           const url = input instanceof Request ? input.url : String(input);
@@ -243,13 +230,7 @@ describe("oauth2Provider authorization response issuer (RFC 9207)", () => {
     const error = thrown(
       () =>
         oauth2Provider({
-          id: "acme",
-          displayName: "Acme",
-          authorizationEndpoint: `${issuer}/oauth/authorize`,
-          tokenEndpoint: `${issuer}/oauth/token`,
-          clientId: "acme-client-id",
-          clientSecret: "acme-client-secret",
-          defaultScopes: ["profile"],
+          ...acmeOptions,
           mapProfile: ({ profile }) => ({ subject: String(profile.user_id) }),
           authorizationResponseIssParameterSupported: true,
         }),

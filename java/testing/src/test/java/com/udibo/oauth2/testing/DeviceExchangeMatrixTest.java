@@ -1,5 +1,7 @@
 package com.udibo.oauth2.testing;
 
+import static com.udibo.oauth2.testing.ExchangeMatrixTest.STORE_ERRORS;
+import static com.udibo.oauth2.testing.ExchangeMatrixTest.outcomes;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -19,28 +21,20 @@ import com.udibo.oauth2.ErrorCode;
 import com.udibo.oauth2.Form;
 import com.udibo.oauth2.IssuedToken;
 import com.udibo.oauth2.OAuth2Exception;
-import com.udibo.oauth2.RefreshToken;
-import com.udibo.oauth2.Token;
 import com.udibo.oauth2.TokenGenerator;
 import com.udibo.oauth2.TokenRequest;
 import com.udibo.oauth2.TokenRequestBinding;
-import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.http.HttpRequest;
 import java.io.IOException;
 import java.net.URI;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
-import org.snakeyaml.engine.v2.api.Load;
-import org.snakeyaml.engine.v2.api.LoadSettings;
 
 /**
  * Replays spec/exchange.yaml through the device code grant: what the grant does with each outcome
@@ -54,34 +48,14 @@ class DeviceExchangeMatrixTest {
   private static final App CLIENT = new App("client-1");
   private static final Person USER = new Person("u1");
 
-  /** The store's error for the rows that answer with it, by outcome. */
-  private static final Map<String, Exception> STORE_ERRORS =
-      Map.of(
-          "refused", OAuth2Exception.of(ErrorCode.Standard.INVALID_SCOPE, "store refused"),
-          "refused_server_error",
-              OAuth2Exception.of(ErrorCode.Standard.SERVER_ERROR, "store refused at 500"),
-          "failed_client_error",
-              OAuth2Exception.of(ErrorCode.Standard.INVALID_SCOPE, "store failed at 400"),
-          "failed_server_error",
-              OAuth2Exception.of(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, "store down"),
-          "failed_other", new IllegalStateException("connection lost"));
-
-  @SuppressWarnings("unchecked")
-  private static List<Map<String, Object>> outcomes() throws IOException {
-    Path spec =
-        Path.of(System.getProperty("udibo.repository.dir", "../..")).resolve("spec/exchange.yaml");
-    Map<String, Object> doc =
-        (Map<String, Object>)
-            new Load(LoadSettings.builder().build()).loadFromString(Files.readString(spec));
-    return (List<Map<String, Object>>) doc.get("outcomes");
-  }
-
   /** A store that answers the scripted outcome once, then behaves as the memory store. */
-  private static final class Scripted implements DeviceCodeTokenStore<App, Person> {
+  private static final class Scripted extends ForwardingTokenStore<App, Person>
+      implements DeviceCodeTokenStore<App, Person> {
     private final MemoryTokenStore<App, Person> backing;
     private @Nullable String outcome;
 
     Scripted(MemoryTokenStore<App, Person> backing) {
+      super(backing);
       this.backing = backing;
     }
 
@@ -103,46 +77,6 @@ class DeviceExchangeMatrixTest {
             new CodeExchangeOutcome.Refused<>((OAuth2Exception) error);
         default -> throw error;
       };
-    }
-
-    @Override
-    public @Nullable Token<App, Person> getToken(String accessToken) {
-      return backing.getToken(accessToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken) {
-      return backing.getRefreshToken(refreshToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRevokedRefreshToken(String refreshToken) {
-      return backing.getRevokedRefreshToken(refreshToken);
-    }
-
-    @Override
-    public Token<App, Person> save(Token<App, Person> token) {
-      return backing.save(token);
-    }
-
-    @Override
-    public RefreshToken<App, Person> saveRefreshToken(RefreshToken<App, Person> token) {
-      return backing.saveRefreshToken(token);
-    }
-
-    @Override
-    public boolean revoke(String value, TokenTypeHint tokenType) {
-      return backing.revoke(value, tokenType);
-    }
-
-    @Override
-    public boolean revokeFamily(String familyId) {
-      return backing.revokeFamily(familyId);
-    }
-
-    @Override
-    public boolean revokeByUser(String userId) {
-      return backing.revokeByUser(userId);
     }
   }
 

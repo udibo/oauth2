@@ -67,7 +67,13 @@ func tsServer(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, address+"/__conformance/reset", bytes.NewReader(seed))
+	resetHarness(t, address, seed)
+	return address
+}
+
+func resetHarness(t *testing.T, origin string, seed []byte) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, origin+"/__conformance/reset", bytes.NewReader(seed))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +86,6 @@ func tsServer(t *testing.T) string {
 	if res.StatusCode != 204 {
 		t.Fatalf("harness reset status %d", res.StatusCode)
 	}
-	return address
 }
 
 func TestMachineTokenAgainstTypeScript(t *testing.T) {

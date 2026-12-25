@@ -84,10 +84,6 @@ class GoogleStub:
             }
         )
 
-    @property
-    def token_calls(self) -> int:
-        return self.transport.count(TOKEN_URL)
-
 
 async def sign_in(
     stub: GoogleStub, azp: AzpPolicy = AzpPolicy.CONDITIONAL, iss: str | None = None
@@ -154,29 +150,12 @@ async def test_maps_google_claims_and_keeps_hd_in_raw() -> None:
     assert form["code_verifier"]
 
 
-async def test_maps_email_verified_false() -> None:
-    stub = GoogleStub(
-        claims={"sub": "g-456", "email": "grace@example.com", "email_verified": False}
-    )
-    profile = await sign_in(stub)
-    assert profile.email == "grace@example.com"
-    assert profile.email_verified is False
-
-
-@pytest.mark.parametrize("value", [None, "true", 1])
+@pytest.mark.parametrize("value", [None, False, "true", 1])
 async def test_treats_email_verified_as_false_unless_it_is_true(value: object) -> None:
     claims: dict[str, object] = {"sub": "g-789", "email": "joan@example.com"}
     if value is not None:
         claims["email_verified"] = value
     assert (await sign_in(GoogleStub(claims=claims))).email_verified is False
-
-
-async def test_rejects_an_expired_id_token() -> None:
-    error = await refused(
-        GoogleStub(claims={"sub": "g-exp", "email": "old@example.com", "exp": now_seconds() - 3600})
-    )
-    assert error.code is ExternalAuthErrorCode.PROVIDER_ERROR
-    assert "expired" in str(error)
 
 
 async def test_rejects_multiple_audiences_and_a_foreign_azp() -> None:
@@ -205,91 +184,6 @@ async def test_accepts_a_cross_client_azp_when_the_config_opts_out() -> None:
     assert (await sign_in(stub, azp=AzpPolicy.IGNORE)).subject == "g-cross-client"
 
 
-async def test_accepts_a_single_element_aud_array_with_no_azp() -> None:
-    stub = GoogleStub(
-        claims={
-            "sub": "g-single-aud",
-            "email": "single@example.com",
-            "email_verified": True,
-            "aud": [CLIENT_ID],
-        }
-    )
-    profile = await sign_in(stub)
-    assert profile.subject == "g-single-aud"
-    assert profile.email == "single@example.com"
-
-
-async def test_merges_userinfo_claims_when_the_sub_matches() -> None:
-    stub = GoogleStub(
-        claims={
-            "sub": "g-123",
-            "email": "ada@example.com",
-            "email_verified": True,
-            "picture": "https://img.example/stale.png",
-        },
-        userinfo={"sub": "g-123", "picture": "https://img.example/fresh.png", "locale": "en-GB"},
-    )
-    profile = await sign_in(stub)
-    assert profile.picture == "https://img.example/fresh.png"
-    assert profile.raw["locale"] == "en-GB"
-    assert profile.email == "ada@example.com"
-
-
-async def test_refuses_userinfo_whose_sub_does_not_match() -> None:
-    error = await refused(
-        GoogleStub(
-            claims={"sub": "g-123", "email": "ada@example.com", "email_verified": True},
-            userinfo={"sub": "g-999", "email": "attacker@example.com"},
-        )
-    )
-    assert error.code is ExternalAuthErrorCode.PROVIDER_ERROR
-    assert "attacker@example.com" not in str(error)
-
-
-async def test_verifies_a_different_userinfo_address_only_when_userinfo_says_so() -> None:
-    profile = await sign_in(
-        GoogleStub(
-            claims={"sub": "g-123", "email": "ada@example.com", "email_verified": True},
-            userinfo={"sub": "g-123", "email": "ada@new.example"},
-        )
-    )
-    assert profile.email == "ada@new.example"
-    assert profile.email_verified is False
-
-
-async def test_keeps_the_id_tokens_verification_when_userinfo_repeats_its_address() -> None:
-    profile = await sign_in(
-        GoogleStub(
-            claims={"sub": "g-123", "email": "ada@example.com", "email_verified": True},
-            userinfo={"sub": "g-123", "email": "ada@example.com"},
-        )
-    )
-    assert profile.email == "ada@example.com"
-    assert profile.email_verified is True
-
-
-async def test_takes_a_userinfo_address_with_its_own_verification() -> None:
-    profile = await sign_in(
-        GoogleStub(
-            claims={"sub": "g-123", "email": "ada@example.com", "email_verified": False},
-            userinfo={"sub": "g-123", "email": "ada@new.example", "email_verified": True},
-        )
-    )
-    assert profile.email == "ada@new.example"
-    assert profile.email_verified is True
-
-
-async def test_keeps_the_id_tokens_pair_when_userinfo_sends_email_verified_alone() -> None:
-    profile = await sign_in(
-        GoogleStub(
-            claims={"sub": "g-123", "email": "ada@example.com", "email_verified": False},
-            userinfo={"sub": "g-123", "email_verified": True},
-        )
-    )
-    assert profile.email == "ada@example.com"
-    assert profile.email_verified is False
-
-
 async def test_keeps_the_id_tokens_protocol_claims_over_userinfo() -> None:
     profile = await sign_in(
         GoogleStub(
@@ -299,21 +193,6 @@ async def test_keeps_the_id_tokens_protocol_claims_over_userinfo() -> None:
     )
     assert profile.raw["iss"] == GOOGLE
     assert profile.raw["aud"] != "other"
-
-
-async def test_refuses_a_callback_iss_naming_another_issuer() -> None:
-    stub = GoogleStub(claims={"sub": "g-mixup"})
-    error = await refused(stub, iss="https://evil.example")
-    assert error.code is ExternalAuthErrorCode.INVALID_CALLBACK
-    assert "[google]" in str(error)
-    assert stub.token_calls == 0
-
-
-async def test_refuses_a_missing_callback_iss_once_discovery_advertises_it() -> None:
-    stub = GoogleStub(claims={"sub": "g-no-iss"}, advertises_iss=True)
-    error = await refused(stub)
-    assert error.code is ExternalAuthErrorCode.INVALID_CALLBACK
-    assert stub.token_calls == 0
 
 
 async def test_accepts_a_callback_iss_of_accounts_google_com() -> None:

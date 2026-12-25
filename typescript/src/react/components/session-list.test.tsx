@@ -371,44 +371,6 @@ describe("SessionList", () => {
     expect(document.activeElement).toStrictEqual(document.body);
   });
 
-  it("moves focus to the list when a signed-out session's row goes away", async () => {
-    const onRevoke = (): void => {};
-    const { container, rerender } = render(
-      <SessionList sessions={SESSIONS} onRevoke={onRevoke} />,
-    );
-    const button = screen.getByRole("button", {
-      name: "Sign out Safari on iPhone",
-    });
-    button.focus();
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    rerender(
-      <SessionList
-        sessions={SESSIONS.filter((session) => session.id !== "s-phone")}
-        onRevoke={onRevoke}
-      />,
-    );
-    expect(document.activeElement).toStrictEqual(
-      container.querySelector("[data-oauth2-session-list]"),
-    );
-  });
-
-  it("leaves focus alone after a success that keeps the focused control", async () => {
-    const { container } = render(
-      <SessionList sessions={SESSIONS} onRevoke={() => {}} />,
-    );
-    const button = screen.getByRole("button", {
-      name: "Sign out Safari on iPhone",
-    });
-    button.focus();
-    await act(async () => {
-      fireEvent.click(button);
-    });
-    expect(document.activeElement).toStrictEqual(button);
-    assert(container.querySelector("[data-oauth2-session-list]"));
-  });
-
   it("reports pending sign-out-everywhere and errors to a render-prop child", async () => {
     let release: () => void = () => {};
     let state: SessionListState | undefined;

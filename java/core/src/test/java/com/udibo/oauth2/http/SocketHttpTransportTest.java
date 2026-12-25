@@ -24,7 +24,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLContext;
-import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManagerFactory;
 import org.junit.jupiter.api.AfterEach;
@@ -113,7 +112,6 @@ class SocketHttpTransportTest {
             try (Socket socket = server.accept()) {
               if (socket instanceof SSLSocket ssl) {
                 ssl.startHandshake();
-                ssl.getSession();
               }
               requests.add(readRequest(socket.getInputStream()));
               if (socket instanceof SSLSocket ssl
@@ -132,9 +130,6 @@ class SocketHttpTransportTest {
             }
           }
         });
-    if (server instanceof SSLServerSocket) {
-      return server.getLocalPort();
-    }
     return server.getLocalPort();
   }
 
@@ -469,14 +464,12 @@ class SocketHttpTransportTest {
         InterruptedException.class,
         () -> open().send(HttpRequest.get(URI.create("http://127.0.0.1:" + port + "/")), LIMITS));
     assertFalse(Thread.currentThread().isInterrupted());
-    Thread.currentThread().interrupt();
     SocketHttpTransport resolving =
         SocketHttpTransport.builder()
             .resolver(host -> {
               throw new InterruptedException();
             })
             .build();
-    Thread.interrupted();
     assertThrows(
         InterruptedException.class,
         () -> resolving.send(HttpRequest.get(URI.create("https://as.test/")), LIMITS));

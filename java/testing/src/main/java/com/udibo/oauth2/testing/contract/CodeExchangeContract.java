@@ -1,5 +1,7 @@
 package com.udibo.oauth2.testing.contract;
 
+import static com.udibo.oauth2.testing.contract.AuthRequestFixtures.accessOf;
+import static com.udibo.oauth2.testing.contract.AuthRequestFixtures.live;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -17,7 +19,6 @@ import com.udibo.oauth2.AuthorizationCodeService;
 import com.udibo.oauth2.AuthorizationCodeTokenStore;
 import com.udibo.oauth2.Client;
 import com.udibo.oauth2.ClientAuthenticationMethod;
-import com.udibo.oauth2.ClientService;
 import com.udibo.oauth2.CodeExchangeOutcome;
 import com.udibo.oauth2.CodeReuseEvent;
 import com.udibo.oauth2.DefaultTokenPolicy;
@@ -32,17 +33,15 @@ import com.udibo.oauth2.TokenGenerator;
 import com.udibo.oauth2.TokenRequest;
 import com.udibo.oauth2.TokenRequestBinding;
 import com.udibo.oauth2.User;
+import com.udibo.oauth2.crypto.Crypto;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.testing.contract.HoldPoint.Hold;
 import com.udibo.oauth2.testing.contract.HoldPoint.Outcome;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -180,7 +179,7 @@ public interface CodeExchangeContract<
 
   /** One case's services, with the verifiers of the codes it saved. */
   private Fixture<C, U, S> fixture(HoldPoint barrier) throws Exception {
-    return new Fixture<>(newServices(barrier), barrier);
+    return new Fixture<>(newServices(barrier));
   }
 
   private AuthorizationCode<C, U> savedCode(Fixture<C, U, S> f) throws Exception {
@@ -206,18 +205,8 @@ public interface CodeExchangeContract<
         .user(user(1))
         .accessTokenExpiresAt(clock().instant().plusSeconds(60))
         .code(code.code())
-        .codeVerifierHash(verifier == null ? null : sha256Hex(verifier))
+        .codeVerifierHash(verifier == null ? null : Crypto.sha256Hex(verifier))
         .build();
-  }
-
-  private static String sha256Hex(String value) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-    } catch (java.security.NoSuchAlgorithmException e) {
-      throw new IllegalStateException(e);
-    }
   }
 
   /** Exchanges and answers the saved token, or {@code null} when the code was claimed. */
@@ -234,21 +223,6 @@ public interface CodeExchangeContract<
               "exchangeCode refused a token the suite expects it to save: "
                   + r.error().description());
     };
-  }
-
-  private static <C extends Client, U extends User> List<String> live(
-      AuthorizationCodeTokenStore<C, U> store, List<Token<C, U>> tokens) throws Exception {
-    List<String> found = new ArrayList<>();
-    for (Token<C, U> token : tokens) {
-      if (store.getToken(token.accessToken().expose()) != null) {
-        found.add(token.accessToken().expose());
-      }
-    }
-    return found;
-  }
-
-  private static String accessOf(@Nullable Token<?, ?> token) {
-    return token == null ? "none" : token.accessToken().expose();
   }
 
   private boolean claimable(Fixture<C, U, S> f, AuthorizationCode<C, U> code) throws Exception {
@@ -290,7 +264,7 @@ public interface CodeExchangeContract<
                 verifier));
     AuthorizationCodeGrantServices<C, U> services =
         AuthorizationCodeGrantServices.of(
-            noClients(),
+            Refresher.noClients(),
             f.services.tokenService(),
             DefaultTokenPolicy.<C, U>builder().clock(clock()).build(),
             TokenGenerator.opaque(),
@@ -302,25 +276,6 @@ public interface CodeExchangeContract<
             new AuthenticatedClient<>(client(1), ClientAuthenticationMethod.NONE),
             TokenRequestBinding.NONE)
         .token();
-  }
-
-  private ClientService<C, U> noClients() {
-    return new ClientService<>() {
-      @Override
-      public @Nullable C get(String id) {
-        return null;
-      }
-
-      @Override
-      public @Nullable C getAuthenticated(String id, @Nullable String secret) {
-        return null;
-      }
-
-      @Override
-      public @Nullable U getUser(C c) {
-        return null;
-      }
-    };
   }
 
   private static void assertInvalidGrant(@Nullable Throwable failure) {
@@ -418,7 +373,9 @@ public interface CodeExchangeContract<
     exchange(store, code, token);
     assertFalse(
         store.revokeCode(
-            code.code().expose(), client(1), sha256Hex(Pkce.generateCodeVerifier().expose())),
+            code.code().expose(),
+            client(1),
+            Crypto.sha256Hex(Pkce.generateCodeVerifier().expose())),
         "a replay that does not present the redeeming verifier must revoke nothing");
     assertEquals(List.of(token.accessToken().expose()), live(store, List.of(token)));
     assertTrue(store.revokeCode(code.code().expose(), client(1), token.codeVerifierHash()));
@@ -774,7 +731,6 @@ public interface CodeExchangeContract<
           + " [contract:code-exchange/independent-handles/exchanges-code-after-writer-closes]")
   default void exchangesAcrossHandles() throws Exception {
     Fixture<C, U, S> f = fixture(new HoldPoint());
-    assumeTrue(openHandle(f.services) != null, "no openHandle");
     AuthorizationCode<C, U> code = codeSavedThroughClosedHandle(f);
     Token<C, U> token = tokenFor(f, code);
     CodeExchangeContractServices<C, U, S> reader = openOrAbort(f.services);
@@ -807,7 +763,6 @@ public interface CodeExchangeContract<
           + " once [contract:code-exchange/independent-handles/hands-code-exactly-n-handles]")
   default void oneRedemptionAcrossHandles() throws Exception {
     Fixture<C, U, S> f = fixture(new HoldPoint());
-    assumeTrue(openHandle(f.services) != null, "no openHandle");
     AuthorizationCode<C, U> code = codeSavedThroughClosedHandle(f);
     List<Token<C, U>> tokens = new ArrayList<>();
     List<CodeExchangeContractServices<C, U, S>> handles = new ArrayList<>();

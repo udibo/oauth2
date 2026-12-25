@@ -12,15 +12,14 @@ use std::pin::pin;
 use std::time::{Duration, SystemTime};
 
 use futures_util::future::maybe_done;
-use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::models::{DeviceAuthorization, Token};
 use udibo_oauth2::services::{CodeExchange, DeviceAuthorizationKey, DeviceAuthorizationService};
 
 use super::{
-    ClaimFixture, DeviceAuthorizationFixture, ServicesFixture, barrier_or_skip,
-    exchanged_device_code, finish, race, settled_within,
+    ClaimFixture, DeviceAuthorizationFixture, ServicesFixture, Setup, access_of, barrier_or_skip,
+    exchanged_device_code, finish, live, race, seed, settled_within,
 };
 
 const GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
@@ -57,21 +56,10 @@ macro_rules! run_device_code_exchange_contract_tests {
 }
 
 type Types<F> = <F as ServicesFixture>::Types;
-type Client<F> = <Types<F> as OAuth2Types>::Client;
-type User<F> = <Types<F> as OAuth2Types>::User;
 type Authorization<F> = DeviceAuthorization<Types<F>>;
 
-struct Setup<F: ServicesFixture> {
-    client: Client<F>,
-    user: User<F>,
-}
-
 async fn setup<F: ClaimFixture>(fixture: &F) -> Setup<F> {
-    let user = fixture.make_user(1);
-    let client = fixture.make_client(1, GRANT);
-    fixture.add_user(&user, "pw").await;
-    fixture.add_client(&client, None, None).await;
-    Setup { client, user }
+    seed(fixture, GRANT).await
 }
 
 async fn approved<F: ClaimFixture + DeviceAuthorizationFixture>(
@@ -128,23 +116,6 @@ fn token_for<F: ServicesFixture>(setup: &Setup<F>) -> Token<Types<F>> {
     token
 }
 
-async fn live<F: ClaimFixture>(fixture: &F, tokens: &[&Token<Types<F>>]) -> Vec<String> {
-    let mut found = Vec::new();
-    for token in tokens {
-        let value = token.access_token.expose_secret();
-        if fixture
-            .token_store()
-            .get_token(value)
-            .await
-            .unwrap()
-            .is_some()
-        {
-            found.push(value.to_owned());
-        }
-    }
-    found
-}
-
 async fn claimable<F: DeviceAuthorizationFixture>(
     fixture: &F,
     authorization: &Authorization<F>,
@@ -157,8 +128,30 @@ async fn claimable<F: DeviceAuthorizationFixture>(
         .is_some()
 }
 
-fn access_of<T: OAuth2Types>(token: Option<&Token<T>>) -> Option<&str> {
-    token.map(|token| token.access_token.expose_secret())
+async fn assert_rolled_back<F: ClaimFixture + DeviceAuthorizationFixture>(
+    fixture: &F,
+    setup: &Setup<F>,
+    authorization: &Authorization<F>,
+    failed: &Token<Types<F>>,
+    outcome: &Result<Option<Token<Types<F>>>, udibo_oauth2::error::OAuth2Error>,
+    unclaimed: &str,
+) {
+    assert!(
+        !matches!(outcome, Ok(Some(_))),
+        "an exchange whose insert failed must not return a token"
+    );
+    assert!(claimable(fixture, authorization).await, "{unclaimed}");
+    assert!(live(fixture, &[failed]).await.is_empty());
+    let retry = token_for(setup);
+    assert_eq!(
+        access_of(
+            exchanged_device_code(fixture.token_store(), authorization, retry.clone())
+                .await
+                .unwrap()
+                .as_ref()
+        ),
+        Some(retry.access_token.expose_secret())
+    );
 }
 
 /// Claims the authorization by both codes and saves its token in one call.
@@ -374,25 +367,15 @@ pub async fn leaves_authorization_claimable_persists_nothing<
     barrier.arm().fail();
     let outcome = exchanged_device_code(store, &authorization, unpersistable.clone()).await;
 
-    assert!(
-        !matches!(outcome, Ok(Some(_))),
-        "an exchange whose insert failed must not return a token"
-    );
-    assert!(
-        claimable(fixture, &authorization).await,
-        "a failed exchange must not spend the user's approval"
-    );
-    assert!(live(fixture, &[&unpersistable]).await.is_empty());
-    let retry = token_for(&setup);
-    assert_eq!(
-        access_of(
-            exchanged_device_code(store, &authorization, retry.clone())
-                .await
-                .unwrap()
-                .as_ref()
-        ),
-        Some(retry.access_token.expose_secret())
-    );
+    assert_rolled_back(
+        fixture,
+        &setup,
+        &authorization,
+        &unpersistable,
+        &outcome,
+        "a failed exchange must not spend the user's approval",
+    )
+    .await;
 }
 
 /// Rolls the claim back when the insert fails after it.
@@ -422,25 +405,15 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture + DeviceAuthorization
     call.as_mut().await;
     let outcome = call.as_mut().take_output().unwrap();
 
-    assert!(
-        !matches!(outcome, Ok(Some(_))),
-        "an exchange whose insert failed must not return a token"
-    );
-    assert!(
-        claimable(fixture, &authorization).await,
-        "the claim and the insert are one step: a failed insert must leave the authorization claimable"
-    );
-    assert!(live(fixture, &[&token]).await.is_empty());
-    let retry = token_for(&setup);
-    assert_eq!(
-        access_of(
-            exchanged_device_code(store, &authorization, retry.clone())
-                .await
-                .unwrap()
-                .as_ref()
-        ),
-        Some(retry.access_token.expose_secret())
-    );
+    assert_rolled_back(
+        fixture,
+        &setup,
+        &authorization,
+        &token,
+        &outcome,
+        "the claim and the insert are one step: a failed insert must leave the authorization claimable",
+    )
+    .await;
 }
 
 const NO_DEVICE_STORE: &str =

@@ -19,10 +19,7 @@ use udibo_oauth2::services::{
     RefreshTokenStore, TokenReader, TokenStore, TokenTypeHint, UserService, async_trait,
 };
 
-use super::{
-    MemoryAuthorizationCodeService, MemoryDeviceAuthorizationService, MemoryUserShape, lock,
-    refused,
-};
+use super::{MemoryAuthorizationCodeService, MemoryDeviceAuthorizationService, lock, refused};
 
 #[derive(Clone)]
 struct Stored<S> {
@@ -227,10 +224,7 @@ impl<T: OAuth2Types> MemoryTokenStore<T> {
     }
 }
 
-impl<T: OAuth2Types> MemoryTokenStore<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> MemoryTokenStore<T> {
     fn prepare(token: &Token<T>, refresh: Option<&RefreshToken<T>>) -> Stored<Scope> {
         Stored {
             access_token_hash: sha256_hash(token.access_token.expose_secret()),
@@ -306,10 +300,7 @@ where
 }
 
 #[async_trait]
-impl<T: OAuth2Types> TokenReader<T> for MemoryTokenStore<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> TokenReader<T> for MemoryTokenStore<T> {
     async fn get_token(&self, access_token: &str) -> Result<Option<Token<T>>, ServiceError> {
         let hash = sha256_hash(access_token);
         let stored = {
@@ -328,10 +319,7 @@ where
 }
 
 #[async_trait]
-impl<T: OAuth2Types> TokenStore<T> for MemoryTokenStore<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> TokenStore<T> for MemoryTokenStore<T> {
     async fn get_refresh_token(
         &self,
         refresh_token: &str,
@@ -427,10 +415,7 @@ where
 }
 
 #[async_trait]
-impl<T: OAuth2Types> AuthorizationCodeTokenStore<T> for MemoryTokenStore<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> AuthorizationCodeTokenStore<T> for MemoryTokenStore<T> {
     async fn exchange_code(
         &self,
         code: &str,
@@ -461,8 +446,7 @@ where
         let Some(bucket) = state.by_code.get(&code_hash) else {
             return Ok(false);
         };
-        if bucket.access_token_hashes.is_empty()
-            || client.is_some_and(|client| client.id() != bucket.client_id)
+        if client.is_some_and(|client| client.id() != bucket.client_id)
             || code_verifier_hash
                 .is_some_and(|hash| bucket.code_verifier_hash.as_deref() != Some(hash))
         {
@@ -485,10 +469,7 @@ where
 }
 
 #[async_trait]
-impl<T: OAuth2Types> DeviceCodeTokenStore<T> for MemoryTokenStore<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> DeviceCodeTokenStore<T> for MemoryTokenStore<T> {
     async fn exchange_device_code(
         &self,
         device_code: &str,
@@ -511,10 +492,7 @@ where
 }
 
 #[async_trait]
-impl<T: OAuth2Types> RefreshTokenStore<T> for MemoryTokenStore<T>
-where
-    T::User: MemoryUserShape,
-{
+impl<T: OAuth2Types> RefreshTokenStore<T> for MemoryTokenStore<T> {
     async fn rotate(
         &self,
         current: &RefreshToken<T>,

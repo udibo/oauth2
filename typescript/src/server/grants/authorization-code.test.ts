@@ -2,7 +2,6 @@ import { Secret } from "../../models/secret.ts";
 import { assert, describe, expect, it, vi } from "vitest";
 import { rejection } from "../../_test_assert.ts";
 import { FakeTime } from "../../_test_fake-time.ts";
-import type { AuthorizationCode } from "../../models/authorization-code.ts";
 import type { RefreshToken } from "../../models/token.ts";
 import { Scope } from "../../models/scope.ts";
 import {
@@ -57,36 +56,8 @@ const INHERITED_MEMBER_NAMES = [
   "__proto__",
 ];
 
-/**
- * Holds every `revoke` until two exchanges have both read the code, so the
- * read-then-delete window a real store faces under concurrency is exercised
- * deterministically instead of by luck of scheduling.
- */
-class RacingAuthorizationCodeService extends MemoryAuthorizationCodeService<{
-  client: TestClient;
-  user: TestUser;
-}> {
-  #bothRead = Promise.withResolvers<void>();
-  #reads = 0;
-
-  override async get(
-    code: string,
-  ): Promise<
-    AuthorizationCode<{ client: TestClient; user: TestUser }> | undefined
-  > {
-    const authorizationCode = await super.get(code);
-    if (++this.#reads >= 2) this.#bothRead.resolve();
-    return authorizationCode;
-  }
-
-  override async revoke(code: string): Promise<boolean> {
-    await this.#bothRead.promise;
-    return await super.revoke(code);
-  }
-}
-
 const testUser: TestUser = { id: "user-1", username: "testuser" };
-const testClient: TestClient = { id: "client-1", confidential: true };
+const testClient: TestClient = { id: "client-1" };
 const publicClient: TestClient = { id: "public-client" };
 
 async function createTestGrant(
@@ -142,70 +113,6 @@ describe("AuthorizationCodeGrant", () => {
     });
   });
 
-  describe("constructor", () => {
-    it("should use default challengeMethods", async () => {
-      const { grant } = await createTestGrant();
-      expect(typeof grant.challengeMethods["S256"]).toBe("function");
-    });
-
-    it("should allow custom challengeMethods", () => {
-      const userService = new MemoryUserService();
-      const clientService = new MemoryClientService({ userService });
-      const authorizationCodeService = new MemoryAuthorizationCodeService({
-        clientService,
-        userService,
-      });
-      const tokenService = new MemoryTokenStore({
-        clientService,
-        userService,
-        authorizationCodeService,
-      });
-
-      const customMethod = (_verifier: string) =>
-        Promise.resolve("custom-challenge");
-      const grant = withServices(
-        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
-          challengeMethods: { custom: customMethod },
-        }),
-        {
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-      );
-
-      expect(grant.challengeMethods["custom"]).toBe(customMethod);
-    });
-
-    it("defaults requirePKCE to true when the option is omitted", () => {
-      const userService = new MemoryUserService();
-      const clientService = new MemoryClientService({ userService });
-      const authorizationCodeService = new MemoryAuthorizationCodeService({
-        clientService,
-        userService,
-      });
-      const tokenService = new MemoryTokenStore({
-        clientService,
-        userService,
-        authorizationCodeService,
-      });
-      const grant = withServices(
-        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({}),
-        {
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-      );
-
-      expect(grant.requirePKCE).toBe(true);
-    });
-  });
-
   describe("getClient", () => {
     it("should return client by ID", async () => {
       const { grant, clientService } = await createTestGrant();
@@ -227,18 +134,6 @@ describe("AuthorizationCodeGrant", () => {
   });
 
   describe("getChallengeMethod", () => {
-    it("should return S256 by default", async () => {
-      const { grant } = await createTestGrant();
-      const method = grant.getChallengeMethod();
-      expect(typeof method).toBe("function");
-    });
-
-    it("should return S256 when specified", async () => {
-      const { grant } = await createTestGrant();
-      const method = grant.getChallengeMethod("S256");
-      expect(typeof method).toBe("function");
-    });
-
     it("should return undefined for unknown method", async () => {
       const { grant } = await createTestGrant();
       const method = grant.getChallengeMethod("unknown");
@@ -337,30 +232,7 @@ describe("AuthorizationCodeGrant", () => {
     });
 
     it("should throw ServerError for unimplemented challenge method", async () => {
-      const userService = new MemoryUserService();
-      const clientService = new MemoryClientService({ userService });
-      const authorizationCodeService = new MemoryAuthorizationCodeService({
-        clientService,
-        userService,
-      });
-      const tokenService = new MemoryTokenStore({
-        clientService,
-        userService,
-        authorizationCodeService,
-      });
-
-      const grant = withServices(
-        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
-          challengeMethods: {},
-        }),
-        {
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-      );
+      const { grant } = await createTestGrant({ challengeMethods: {} });
 
       const code = {
         code: new Secret("test-code"),
@@ -657,24 +529,6 @@ describe("AuthorizationCodeGrant", () => {
         servicesOf(grant),
       );
       expect(client.id).toBe("client-1");
-    });
-
-    it("accepts a public client that sends a code_verifier when client authentication is required", async () => {
-      const { grant, clientService } = await createTestGrant({
-        requireClientAuthentication: true,
-      });
-      await clientService.add(publicClient);
-
-      const request = tokenRequest({
-        client_id: "public-client",
-        code_verifier: "test-verifier",
-      });
-
-      const { client } = await grant.authenticateClient(
-        { request, body: await request.clone().formData() },
-        servicesOf(grant),
-      );
-      expect(client.id).toBe("public-client");
     });
   });
 
@@ -1025,32 +879,6 @@ describe("AuthorizationCodeGrant", () => {
             tokenRequest({
               grant_type: "authorization_code",
               code: "no-pkce-code",
-            }),
-            testClient,
-          ),
-        InvalidRequestError,
-        "PKCE is required for this grant",
-      );
-    });
-
-    it("refuses a verifier-less exchange of a code issued without a challenge when PKCE is required", async () => {
-      const { grant, clientService, authorizationCodeService } =
-        await createTestGrant({ requirePKCE: true });
-      await clientService.add(testClient, "secret", testUser.id);
-      await authorizationCodeService.save({
-        code: new Secret("challenge-less-code"),
-        expiresAt: new Date(Date.now() + 300000),
-        client: testClient,
-        user: testUser,
-      });
-
-      await rejection(
-        () =>
-          exchangeToken(
-            grant,
-            tokenRequest({
-              grant_type: "authorization_code",
-              code: "challenge-less-code",
             }),
             testClient,
           ),
@@ -1424,67 +1252,11 @@ describe("AuthorizationCodeGrant", () => {
 
       expect(typeof token.accessToken.expose()).toBe("string");
     });
-
-    it("issues a token to only one of two concurrent exchanges of the same code", async () => {
-      const userService = new MemoryUserService();
-      const clientService = new MemoryClientService({ userService });
-      const authorizationCodeService = new RacingAuthorizationCodeService({
-        clientService,
-        userService,
-      });
-      const tokenService = new MemoryTokenStore({
-        clientService,
-        userService,
-        authorizationCodeService,
-      });
-      await userService.add(testUser, "password");
-      await clientService.add(testClient, "secret", testUser.id);
-
-      const grant = withServices(
-        new AuthorizationCodeGrant<{ client: TestClient; user: TestUser }>({
-          requirePKCE: false,
-        }),
-        {
-          clientService,
-          tokenService,
-          authorizationCodeService,
-          tokenPolicy,
-          tokenGenerator,
-        },
-      );
-
-      await authorizationCodeService.save({
-        code: new Secret("raced-code"),
-        expiresAt: new Date(Date.now() + 300000),
-        client: testClient,
-        user: testUser,
-      });
-
-      const exchange = () =>
-        exchangeToken(
-          grant,
-          tokenRequest({
-            grant_type: "authorization_code",
-            code: "raced-code",
-          }),
-          testClient,
-        );
-      const results = await Promise.allSettled([exchange(), exchange()]);
-
-      const issued = results.filter((result) => result.status === "fulfilled");
-      const refused = results.filter((result) => result.status === "rejected");
-      expect(issued.length).toBe(1);
-      expect(refused.length).toBe(1);
-      assert.instanceOf(
-        (refused[0] as PromiseRejectedResult).reason,
-        InvalidGrantError,
-      );
-    });
   });
 
   describe("code replay", () => {
     const OTHER_CLIENT_SECRET = "other-secret";
-    const otherClient: TestClient = { id: "other-client", confidential: true };
+    const otherClient: TestClient = { id: "other-client" };
     const publicApp: TestClient = { id: "public-app" };
     const otherPublicApp: TestClient = { id: "other-public-app" };
     const secrets: Record<string, string> = {

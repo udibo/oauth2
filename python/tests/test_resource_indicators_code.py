@@ -7,7 +7,6 @@ machine (client credentials) cases are in ``test_resource_indicators.py``.
 from __future__ import annotations
 
 import asyncio
-import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -38,9 +37,14 @@ from udibo.oauth2.server import (
 )
 from udibo.oauth2.server.services import AccessTokenRequest, ResourcePolicyContext
 from udibo.oauth2.testing import ManualClock
-from udibo.oauth2.transport import HttpLimits
 
-from ._server_fixtures import basic_auth_header, body_of, create_test_services, header
+from ._server_fixtures import (
+    JwksTransport,
+    basic_auth_header,
+    body_of,
+    create_test_services,
+    header,
+)
 
 ISSUER = "https://auth.example.com"
 RESOURCE = "https://mcp.example.com/mcp"
@@ -232,18 +236,6 @@ class Consent:
     ) -> ConsentDecision:
         self.calls.append(authentication)
         return ConsentDecision(approved=True)
-
-
-class _JwksTransport:
-    def __init__(self, jwks: object) -> None:
-        self.jwks = jwks
-
-    async def send(self, _request: Request, _limits: HttpLimits, /) -> Response:
-        return Response(
-            status=200,
-            headers=(("content-type", "application/json"),),
-            body=json.dumps(self.jwks).encode(),
-        )
 
 
 @dataclass
@@ -919,7 +911,7 @@ class TestAudience:
                 audience=audience,
                 jwks_uri=f"{ISSUER}/jwks",
                 get_client=client_of,
-                transport=_JwksTransport(jwks),
+                transport=JwksTransport(jwks),
                 clock=f.clock,
             )
 

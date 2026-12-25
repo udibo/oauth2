@@ -62,7 +62,6 @@ class RequestLogFilterTest {
                   throw new ServletException("boom");
                 }));
     assertTrue(lines.get(0).startsWith("--> POST /token 500 "));
-    new RequestLogFilter();
   }
 
   private static HttpServletResponse statusful(OAuth2FilterTest.FakeResponse response) {

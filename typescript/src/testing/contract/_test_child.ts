@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { expect } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const VITEST = fileURLToPath(
@@ -26,6 +27,23 @@ export interface ChildSuiteRun {
   exitCode: number | null;
   tests: ChildTestResult[];
   output: string;
+}
+
+export function expectSuiteFails(
+  run: ChildSuiteRun,
+  titles: string[],
+  subject = "this store",
+): void {
+  expect(
+    run.exitCode,
+    `the suite must fail ${subject}:\n${run.output}`,
+  ).not.toBe(0);
+  expect(
+    run.tests
+      .filter((test) => test.status === "failed")
+      .map((test) => test.fullName)
+      .sort(),
+  ).toStrictEqual([...titles].sort());
 }
 
 /**

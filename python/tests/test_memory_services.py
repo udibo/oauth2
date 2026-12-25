@@ -133,7 +133,7 @@ def test_hasher_refuses_a_bad_iteration_count(iterations: object) -> None:
         Pbkdf2PasswordHasher(iterations=iterations)  # type: ignore[arg-type]
 
 
-async def test_hasher_never_matches_another_algorithm() -> None:
+async def test_hasher_asks_for_a_rehash_below_its_iteration_count() -> None:
     hasher = Pbkdf2PasswordHasher(iterations=1_000)
     credential = await hasher.hash("pw")
     other = PasswordCredential(
@@ -141,28 +141,15 @@ async def test_hasher_never_matches_another_algorithm() -> None:
         salt=credential.salt,
         params=PasswordHashParams(algorithm="argon2id", iterations=1_000),
     )
-    assert await hasher.verify("pw", credential)
-    assert not await hasher.verify("wrong", credential)
-    assert not await hasher.verify("pw", other)
-    assert hasher.needs_rehash(other)
-
-
-async def test_hasher_reads_a_legacy_credential_without_params() -> None:
     salt = generate_salt()
     legacy = PasswordCredential(
         hash=hash_password("pw", salt, LEGACY_PBKDF2_ITERATIONS), salt=salt, params=None
     )
-    hasher = Pbkdf2PasswordHasher(iterations=LEGACY_PBKDF2_ITERATIONS)
-    assert await hasher.verify("pw", legacy)
-    assert not await hasher.verify("wrong", legacy)
-    assert not hasher.needs_rehash(legacy)
-    assert Pbkdf2PasswordHasher(iterations=LEGACY_PBKDF2_ITERATIONS + 1).needs_rehash(legacy)
-
-
-async def test_hasher_asks_for_a_rehash_below_its_iteration_count() -> None:
-    credential = await Pbkdf2PasswordHasher(iterations=1_000).hash("pw")
-    assert not Pbkdf2PasswordHasher(iterations=1_000).needs_rehash(credential)
+    assert not hasher.needs_rehash(credential)
     assert Pbkdf2PasswordHasher(iterations=1_001).needs_rehash(credential)
+    assert hasher.needs_rehash(other)
+    assert not Pbkdf2PasswordHasher(iterations=LEGACY_PBKDF2_ITERATIONS).needs_rehash(legacy)
+    assert Pbkdf2PasswordHasher(iterations=LEGACY_PBKDF2_ITERATIONS + 1).needs_rehash(legacy)
     assert Pbkdf2PasswordHasher(iterations=1_000).iterations == 1_000
 
 

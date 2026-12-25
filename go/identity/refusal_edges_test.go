@@ -96,10 +96,8 @@ func TestLockoutRefusesMissingInputsAndInvalidStoreCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := identity.AccountLockout{Store: store, Clock: func() time.Time { return now }}
-	for name, verify := range map[string]func(context.Context) (bool, error){"no verifier": nil} {
-		if ok, err := l.CheckPassword(t.Context(), "u1", verify); ok || err == nil {
-			t.Error(name)
-		}
+	if ok, err := l.CheckPassword(t.Context(), "u1", nil); ok || err == nil {
+		t.Error("no verifier")
 	}
 	if ok, err := l.CheckPassword(t.Context(), "", func(context.Context) (bool, error) { return true, nil }); ok || err == nil {
 		t.Error("no user")

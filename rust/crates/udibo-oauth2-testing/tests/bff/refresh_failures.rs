@@ -11,17 +11,15 @@ use udibo_oauth2::bff::{
     BackchannelLogoutStore, LockedRefresh, MemorySessionStore, RefreshLease, RefreshLockStore,
     SessionData, SessionStore,
 };
-use udibo_oauth2::client::{
-    AuthorizationServerEndpoints, DirectClient, DirectClientOptions, TokenBundle,
-};
+use udibo_oauth2::client::{DirectClient, TokenBundle};
 use udibo_oauth2::error::ServiceError;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 use udibo_oauth2_testing::bff::{TestSession, create_test_session};
 
 use crate::{
-    AUTHORIZE_URL, App, CLIENT_ID, CLIENT_SECRET, REDIRECT_URI, Req, SESSION, Setup, TOKEN_URL,
-    body_text, fixture, json, run, set_cookies,
+    App, Req, Setup, body_text, client_options, cookie_value_of, endpoints, fixture, json, run,
+    session_cookie_cleared,
 };
 
 struct Unreachable;
@@ -51,27 +49,8 @@ fn expiring_session(bff: &udibo_oauth2::bff::Bff, refresh_token: &str) -> String
     .unwrap()
 }
 
-fn cookie_value_of(cookie: &str) -> &str {
-    cookie.split_once('=').unwrap().1
-}
-
 fn unreachable_client() -> Arc<DirectClient> {
-    Arc::new(
-        DirectClient::new(
-            DirectClientOptions::new(CLIENT_ID, Arc::new(Unreachable))
-                .with_client_secret(CLIENT_SECRET)
-                .with_redirect_uri(REDIRECT_URI)
-                .with_allow_insecure_endpoints(true)
-                .with_expected_issuer(crate::ISSUER)
-                .with_endpoints(
-                    AuthorizationServerEndpoints::new()
-                        .with_jwks(crate::JWKS_URL)
-                        .with_authorization(AUTHORIZE_URL)
-                        .with_token(TOKEN_URL),
-                ),
-        )
-        .unwrap(),
-    )
+    Arc::new(DirectClient::new(client_options(Arc::new(Unreachable), endpoints())).unwrap())
 }
 
 fn unavailable_app(store: Arc<MemorySessionStore>) -> App {
@@ -254,12 +233,6 @@ fn raced_app(store: &Arc<RacedLeaseStore>) -> (App, String) {
     );
     let cookie = expiring_session(&app.bff, "refresh-the-server-never-issued");
     (app, cookie)
-}
-
-fn session_cookie_cleared(response: &udibo_oauth2::Response) -> bool {
-    set_cookies(response)
-        .iter()
-        .any(|cookie| cookie.starts_with(&format!("{SESSION}=;")) && cookie.contains("Max-Age=0"))
 }
 
 #[test]

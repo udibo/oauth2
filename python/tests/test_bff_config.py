@@ -48,6 +48,7 @@ from ._bff import (
     begin_login,
     body_json,
     build_fixture,
+    call_asgi,
     complete_login,
     cookie_value,
     header,
@@ -310,6 +311,21 @@ class TestSessionCookieSize:
             assert cookie_value(response, self.NAME) is None
 
 
+def _patch_refresh_exchange(
+    monkeypatch: pytest.MonkeyPatch, *, access_token: str, id_token: str
+) -> None:
+    async def exchange(
+        _client: DirectClient, _token: object, /, *, origin: str | None = None, **_: Any
+    ) -> ExchangeResult:
+        return ExchangeResult(
+            tokens=TokenBundle(access_token=Secret(access_token), id_token=Secret(id_token)),
+            refresh_token=Secret("refresh-2"),
+            raw={"access_token": access_token, "token_type": "Bearer"},
+        )
+
+    monkeypatch.setattr(DirectClient, "exchange_refresh_token", exchange)
+
+
 @pytest.mark.parametrize("guard", ["attach_token", "protect"])
 async def test_fails_a_refresh_whose_ml_dsa_44_tokens_would_not_fit_and_clears_the_cookie(
     fixture: Fixture, monkeypatch: pytest.MonkeyPatch, guard: str
@@ -328,18 +344,7 @@ async def test_fails_a_refresh_whose_ml_dsa_44_tokens_would_not_fit_and_clears_t
     )
     large = sized_tokens(ML_DSA_44)
 
-    async def exchange(
-        _client: DirectClient, _token: object, /, *, origin: str | None = None, **_: Any
-    ) -> ExchangeResult:
-        return ExchangeResult(
-            tokens=TokenBundle(
-                access_token=Secret(large.access_token), id_token=Secret(large.id_token)
-            ),
-            refresh_token=Secret("refresh-2"),
-            raw={"access_token": large.access_token, "token_type": "Bearer"},
-        )
-
-    monkeypatch.setattr(DirectClient, "exchange_refresh_token", exchange)
+    _patch_refresh_exchange(monkeypatch, access_token=large.access_token, id_token=large.id_token)
     wrap = bff.protect if guard == "protect" else bff.attach_token
     sent: list[Response] = []
 
@@ -384,51 +389,17 @@ async def test_fails_a_refresh_whose_ml_dsa_44_tokens_would_not_fit_and_clears_t
 async def _refresh_through_the_proxy(
     bff: Bff, cookie: str, refreshed_id_token: str, monkeypatch: pytest.MonkeyPatch
 ) -> list[Response]:
-    access_token = sized_tokens(ES256).access_token
-
-    async def exchange(
-        _client: DirectClient, _token: object, /, *, origin: str | None = None, **_: Any
-    ) -> ExchangeResult:
-        return ExchangeResult(
-            tokens=TokenBundle(
-                access_token=Secret(access_token), id_token=Secret(refreshed_id_token)
-            ),
-            refresh_token=Secret("refresh-2"),
-            raw={"access_token": access_token, "token_type": "Bearer"},
-        )
-
-    monkeypatch.setattr(DirectClient, "exchange_refresh_token", exchange)
-    sent: list[Response] = []
-
-    async def receive() -> dict[str, Any]:
-        return {"type": "http.request", "body": b"", "more_body": False}
-
-    async def send(message: Any) -> None:
-        if message["type"] == "http.response.start":
-            sent.append(
-                Response(
-                    status=message["status"],
-                    headers=tuple(
-                        (bytes(name).decode(), bytes(value).decode())
-                        for name, value in message["headers"]
-                    ),
-                )
-            )
-
-    await bff.attach_token(Echo())(
-        {
-            "type": "http",
-            "method": "GET",
-            "scheme": "http",
-            "path": "/api/me",
-            "raw_path": b"/api/me",
-            "query_string": b"",
-            "headers": [(b"host", b"localhost"), (b"cookie", cookie.encode())],
-        },
-        receive,
-        send,
+    _patch_refresh_exchange(
+        monkeypatch,
+        access_token=sized_tokens(ES256).access_token,
+        id_token=refreshed_id_token,
     )
-    return sent
+    return [
+        await call_asgi(
+            bff.attach_token(Echo()),
+            Request(method="GET", url="http://localhost/api/me", headers=(("cookie", cookie),)),
+        )
+    ]
 
 
 async def _expired_cookie_session(
@@ -536,15 +507,6 @@ class TestAFactoryThatReturnsNoStorage:
 
 
 class TestMemoryAuthRequestStorageFactory:
-    async def test_completes_a_sign_in_on_the_instance_that_started_it(
-        self, fixture: Fixture
-    ) -> None:
-        app = App(fixture.make_bff())
-        response = await complete_login(fixture, app, "/auth/login?return_to=/dashboard")
-        assert response.status == 302
-        assert header(response, "location") == "/dashboard"
-        assert cookie_value(response, "oauth2_session")
-
     async def test_holds_at_most_max_entries_pending_sign_ins(self, fixture: Fixture) -> None:
         app = App(
             fixture.make_bff(
@@ -626,18 +588,7 @@ async def test_authenticate_raises_an_oversized_refresh_with_the_clearing_cookie
         refresh_token="refresh-1",
     )
 
-    async def exchange(
-        _client: DirectClient, _token: object, /, *, origin: str | None = None, **_: Any
-    ) -> ExchangeResult:
-        return ExchangeResult(
-            tokens=TokenBundle(
-                access_token=Secret(large.access_token), id_token=Secret(large.id_token)
-            ),
-            refresh_token=Secret("refresh-2"),
-            raw={},
-        )
-
-    monkeypatch.setattr(DirectClient, "exchange_refresh_token", exchange)
+    _patch_refresh_exchange(monkeypatch, access_token=large.access_token, id_token=large.id_token)
     with pytest.raises(SessionCookieTooLargeError) as raised:
         await bff.authenticate(
             Request(method="GET", url="http://localhost/api/me", headers=(("cookie", cookie),))

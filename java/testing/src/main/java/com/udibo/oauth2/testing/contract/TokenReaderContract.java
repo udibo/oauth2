@@ -3,6 +3,7 @@ package com.udibo.oauth2.testing.contract;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.udibo.oauth2.Client;
 import com.udibo.oauth2.Token;
@@ -135,7 +136,8 @@ public interface TokenReaderContract<C extends Client, U extends User> {
     Fixture<C, U> fixture = newFixture();
     var expiresAt = accepted(fixture).accessTokenExpiresAt();
     if (expiresAt != null) {
-      assertEquals(java.time.Instant.class, expiresAt.getClass());
+      assertTrue(
+          expiresAt.isAfter(java.time.Instant.now()), "an accepted token must not be expired");
     }
   }
 

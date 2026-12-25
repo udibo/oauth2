@@ -119,6 +119,7 @@ def test_refuses_a_malformed_request() -> None:
     client = make_app()
     answer = client.get("/me", headers={"authorization": "Bearer token-1", "host": "bad host"})
     assert answer.status_code == 400
+    assert answer.json()["error"] == "invalid_request"
 
 
 def test_exception_carries_the_response() -> None:
@@ -154,12 +155,6 @@ def test_the_default_handler_keeps_the_dpop_nonce_header() -> None:
     assert error.headers is not None
     assert error.headers["dpop-nonce"] == "n"
     assert "content-type" not in error.headers
-
-
-def test_a_malformed_request_is_invalid_request() -> None:
-    client = make_app()
-    answer = client.get("/me", headers={"authorization": "Bearer token-1", "host": "bad host"})
-    assert answer.json()["error"] == "invalid_request"
 
 
 def test_reads_the_first_access_token_of_a_parsed_form() -> None:

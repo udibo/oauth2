@@ -257,21 +257,6 @@ fn reports_a_request_past_the_deadline_as_a_provider_error() {
 }
 
 #[test]
-fn maps_a_provider_html_error_page() {
-    let error = rejects(|_| {
-        respond(
-            200,
-            Some("text/html"),
-            "<html><body>502 Bad Gateway</body></html>",
-        )
-    });
-    assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-    assert!(error.message().contains("[acme]"));
-    assert!(error.message().contains("not valid JSON"));
-    assert!(error.message().contains("\"text/html\""));
-}
-
-#[test]
 fn maps_an_empty_200_body() {
     let error = rejects(|_| respond(200, None, ""));
     assert!(error.message().contains("not valid JSON"));

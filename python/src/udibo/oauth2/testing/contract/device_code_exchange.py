@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import timedelta
-from typing import ClassVar, Generic, Protocol, TypeVar, cast
+from typing import ClassVar, Generic, Protocol, cast
 
 import pytest
 
@@ -28,7 +28,9 @@ from udibo.oauth2.server.services import (
 )
 from udibo.oauth2.testing.contract._base import (
     CONCURRENT_CALLERS,
-    ModelFactory,
+    IndependentHandles,
+    RegistrationModelFactory,
+    UnpersistableSecret,
     contract_suite,
     race,
 )
@@ -40,7 +42,6 @@ __all__ = [
     "DeviceCodeExchangeServices",
 ]
 
-_T = TypeVar("_T")
 _METHOD = "exchange_device_code"
 _OPTION = "exchange_awaits_barrier"
 
@@ -71,19 +72,6 @@ class DeviceCodeExchangeServices(Generic[ClientT, UserT]):
     """The token store under test."""
 
 
-class _Unpersistable:
-    def expose(self) -> str:
-        raise RuntimeError("forced persistence failure")
-
-
-@dataclass(frozen=True, slots=True)
-class _Barriers:
-    hold: BarrierHold
-
-    async def after_claim(self) -> None:
-        await self.hold.wait()
-
-
 @dataclass(slots=True)
 class _Fixture(Generic[ClientT, UserT]):
     services: DeviceCodeExchangeServices[ClientT, UserT]
@@ -101,10 +89,14 @@ class _Fixture(Generic[ClientT, UserT]):
 
 
 @contract_suite
-class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
+class DeviceCodeExchangeContract(
+    RegistrationModelFactory[ClientT, UserT],
+    IndependentHandles[DeviceCodeExchangeServices[ClientT, UserT]],
+):
     """The shared ``device-code-exchange`` cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_services`, :meth:`add_user` and :meth:`add_client`.
+    The suite registers public clients, without a secret.
     ``make_services`` receives the :class:`DeviceCodeExchangeBarriers` the
     store's exchange awaits between its claim and its insert. Only a store
     that never awaits between the two sets :attr:`exchange_awaits_barrier` to
@@ -128,20 +120,6 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
         """Return fresh, empty services whose exchange awaits ``barriers.after_claim``."""
         raise NotImplementedError
 
-    async def add_user(self, service: UserService[UserT], user: UserT, password: str) -> None:
-        """Register ``user`` with ``password``."""
-        raise NotImplementedError
-
-    async def add_client(
-        self,
-        service: ClientService[ClientT, UserT],
-        client: ClientT,
-        secret: str | None = None,
-        owner_user_id: str | None = None,
-    ) -> None:
-        """Register ``client``; the suite registers public clients, without a secret."""
-        raise NotImplementedError
-
     async def open_handle(
         self, services: DeviceCodeExchangeServices[ClientT, UserT]
     ) -> DeviceCodeExchangeServices[ClientT, UserT]:
@@ -151,13 +129,16 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
     async def close_handle(self, services: DeviceCodeExchangeServices[ClientT, UserT]) -> None:
         """Close a handle :meth:`open_handle` returned."""
 
+    def _runs_handles(self) -> bool:
+        return type(self).open_handle is not DeviceCodeExchangeContract.open_handle
+
     def make_client(self, seq: int) -> ClientT:
         """Return a new client allowed the device code grant."""
         return cast("ClientT", Client(id=f"client-{seq}", grants=(GrantType.DEVICE_CODE,)))
 
     async def _fixture(self) -> _Fixture[ClientT, UserT]:
         hold = BarrierHold()
-        services = await self.make_services(_Barriers(hold))
+        services = await self.make_services(hold)
         user = self.make_user(1)
         client = self.make_client(1)
         await self.add_user(services.user_service, user, "pw")
@@ -313,7 +294,7 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
         fixture = await self._fixture()
         authorization = await self._approved(fixture)
         token = self._token(fixture)
-        unpersistable = replace(token, access_token=cast("Secret", _Unpersistable()))
+        unpersistable = replace(token, access_token=cast("Secret", UnpersistableSecret()))
         try:
             result = await self._exchange(fixture, authorization, unpersistable)
         except Exception:  # noqa: BLE001 - a store may raise or answer; both must persist nothing
@@ -355,27 +336,6 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
 
     # Independent handles
 
-    def _runs_handles(self) -> bool:
-        return type(self).open_handle is not DeviceCodeExchangeContract.open_handle
-
-    def _require_handles(self) -> None:
-        if not self._runs_handles():
-            pytest.skip("open_handle is not implemented")
-
-    async def _with_handles(
-        self,
-        fixture: _Fixture[ClientT, UserT],
-        count: int,
-        use: Callable[[list[DeviceCodeExchangeServices[ClientT, UserT]]], Awaitable[_T]],
-    ) -> _T:
-        handles: list[DeviceCodeExchangeServices[ClientT, UserT]] = []
-        try:
-            while len(handles) < count:
-                handles.append(await self.open_handle(fixture.services))
-            return await use(handles)
-        finally:
-            await asyncio.gather(*(self.close_handle(handle) for handle in handles))
-
     async def _approved_through_closed_handle(
         self, fixture: _Fixture[ClientT, UserT]
     ) -> DeviceAuthorization[ClientT, UserT]:
@@ -384,7 +344,7 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
         ) -> DeviceAuthorization[ClientT, UserT]:
             return await self._approved(fixture, handles[0].device_authorization_service)
 
-        return await self._with_handles(fixture, 1, approve)
+        return await self._with_handles(fixture.services, 1, approve)
 
     async def test_independent_handles_not_covered(self) -> None:
         """Not run across independent handles (open_handle is not implemented) [contract:device-code-exchange/independent-handles-not-covered]."""
@@ -408,7 +368,7 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
                 authorization.device_code.expose(), authorization, token
             )
 
-        result = await self._with_handles(fixture, 1, exchange)
+        result = await self._with_handles(fixture.services, 1, exchange)
         assert isinstance(result, CodeExchanged), (
             "an approval must outlive the worker connection that saved it"
         )
@@ -435,7 +395,7 @@ class DeviceCodeExchangeContract(ModelFactory[ClientT, UserT]):
                 )
             )
 
-        results = await self._with_handles(fixture, CONCURRENT_CALLERS, exchange_all)
+        results = await self._with_handles(fixture.services, CONCURRENT_CALLERS, exchange_all)
         winners = [
             tokens[index].access_token.expose()
             for index, result in enumerate(results)

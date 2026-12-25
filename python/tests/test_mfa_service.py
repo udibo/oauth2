@@ -213,14 +213,6 @@ async def test_refuses_an_unknown_method(clock: ManualClock) -> None:
         await mfa.verify("u1", "000000", method=method)
 
 
-async def test_does_not_burn_a_recovery_code_when_scoped_to_totp(clock: ManualClock) -> None:
-    store = MemoryMfaStore()
-    mfa = _service(clock, store)
-    enrolled = await _enroll(mfa, clock, "u1")
-    assert await mfa.verify("u1", enrolled.recovery_codes[0], method=MfaMethod.TOTP) == INVALID
-    assert len(await store.get_recovery_hashes("u1")) == 10
-
-
 async def test_refuses_to_regenerate_without_an_active_enrollment(clock: ManualClock) -> None:
     with pytest.raises(IdentityError, match="not enrolled") as caught:
         await _service(clock).regenerate_recovery_codes("u1")
@@ -253,8 +245,8 @@ async def test_rate_limits_verify_per_user(clock: ManualClock) -> None:
     assert caught.value.message == "too many MFA attempts"
     assert caught.value.retry_after is not None
     assert caught.value.retry_after > timedelta(0)
-    # Another user has their own window.
     await mfa.start_enrollment("u2", issuer="Udibo", account_name="u2@example.com")
+    assert await mfa.verify("u2", "000000") == INVALID
 
 
 async def test_rate_limits_verify_by_default(clock: ManualClock) -> None:

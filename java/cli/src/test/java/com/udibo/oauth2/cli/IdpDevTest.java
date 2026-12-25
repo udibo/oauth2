@@ -2,7 +2,6 @@ package com.udibo.oauth2.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -344,6 +343,5 @@ class IdpDevTest {
     CliTest.Ran bad = CliTest.run("idp", "dev", "--port", "x");
     assertEquals(1, bad.code());
     assertTrue(bad.stderr().contains("--port must be an integer between 0 and 65535"));
-    assertNull(null);
   }
 }

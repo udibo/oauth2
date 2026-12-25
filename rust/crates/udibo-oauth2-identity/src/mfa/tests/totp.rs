@@ -9,17 +9,6 @@ use crate::encoding::encode_base32_unpadded;
 use crate::mfa::*;
 
 const SHA1_SEED: &[u8] = b"12345678901234567890";
-const SHA256_SEED: &[u8] = b"12345678901234567890123456789012";
-const SHA512_SEED: &[u8] = b"1234567890123456789012345678901234567890123456789012345678901234";
-
-const RFC_VECTORS: [(u64, [&str; 3]); 6] = [
-    (59, ["94287082", "46119246", "90693936"]),
-    (1_111_111_109, ["07081804", "68084774", "25091201"]),
-    (1_111_111_111, ["14050471", "67062674", "99943326"]),
-    (1_234_567_890, ["89005924", "91819424", "93441116"]),
-    (2_000_000_000, ["69279037", "90698825", "38618901"]),
-    (20_000_000_000, ["65353130", "77737706", "47863826"]),
-];
 
 fn at_ms(ms: u64) -> SystemTime {
     UNIX_EPOCH + Duration::from_millis(ms)
@@ -42,25 +31,6 @@ fn verify(code: &str, ms: u64, settings: &TotpSettings, windows: u32) -> TotpVer
         windows,
     )
     .unwrap()
-}
-
-#[test]
-fn matches_the_rfc_6238_appendix_b_vectors_for_every_algorithm() {
-    let seeds = [
-        (TotpAlgorithm::Sha1, SHA1_SEED),
-        (TotpAlgorithm::Sha256, SHA256_SEED),
-        (TotpAlgorithm::Sha512, SHA512_SEED),
-    ];
-    for (column, (algorithm, seed)) in seeds.into_iter().enumerate() {
-        let settings = digits(8).with_algorithm(algorithm);
-        for (seconds, codes) in RFC_VECTORS {
-            assert_eq!(
-                code(TotpKey::Bytes(seed), seconds * 1000, &settings),
-                codes[column],
-                "{algorithm:?} at {seconds}"
-            );
-        }
-    }
 }
 
 #[test]

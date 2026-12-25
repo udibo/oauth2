@@ -25,7 +25,7 @@ func TestNewAuthorizationServerRefusesInconsistentOptions(t *testing.T) {
 	base := func() oauth2.AuthorizationServerOptions {
 		return oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", Services: oauth2.ServerServices{Tokens: store, AuthorizationCodes: store, DeviceCodes: store, RefreshTokens: store, Clients: &browserClients{}, Clock: clock}}
 	}
-	extension := &extensionGrant{name: "urn:example:grant"}
+	extension := &funcGrant{name: "urn:example:grant"}
 	cases := map[string]func(*oauth2.AuthorizationServerOptions){
 		"http issuer":             func(o *oauth2.AuthorizationServerOptions) { o.Issuer = "http://issuer.example" },
 		"issuer with query":       func(o *oauth2.AuthorizationServerOptions) { o.Issuer = "https://issuer.example/?x=1" },
@@ -84,7 +84,7 @@ func TestNewAuthorizationServerRefusesInconsistentOptions(t *testing.T) {
 		"exchange without policy": func(o *oauth2.AuthorizationServerOptions) { o.TokenExchange = &oauth2.TokenExchangeGrant{} },
 		"nil extra grant":         func(o *oauth2.AuthorizationServerOptions) { o.Extras = []oauth2.ServerGrant{nil} },
 		"extra with a core name": func(o *oauth2.AuthorizationServerOptions) {
-			o.Extras = []oauth2.ServerGrant{&extensionGrant{name: "password"}}
+			o.Extras = []oauth2.ServerGrant{&funcGrant{name: "password"}}
 		},
 		"duplicate extra grant": func(o *oauth2.AuthorizationServerOptions) { o.Extras = []oauth2.ServerGrant{extension, extension} },
 		"response for missing grant": func(o *oauth2.AuthorizationServerOptions) {

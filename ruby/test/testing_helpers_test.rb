@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 require_relative "test_helper"
-require "udibo/oauth2/identity"
-require "udibo/oauth2/testing"
 
 class TestingHelpersTest < Minitest::Test
   OAuth = Udibo::OAuth2

@@ -32,7 +32,6 @@ import com.udibo.oauth2.TokenGenerator;
 import com.udibo.oauth2.TokenPolicy;
 import com.udibo.oauth2.TokenRequest;
 import com.udibo.oauth2.TokenRequestBinding;
-import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
@@ -314,6 +313,5 @@ class DpopTokenEndpointTest {
                 .handleMetadataRequest(discovery))
             .containsKey("dpop_signing_alg_values_supported"));
     assertTrue(server().resolveEndpoints(discovery).containsKey(AuthorizationServerEndpoint.TOKEN));
-    assertNotNull(TokenTypeHint.ACCESS_TOKEN);
   }
 }

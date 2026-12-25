@@ -2,7 +2,7 @@ import { Secret } from "../models/secret.ts";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeTime } from "../_test_fake-time.ts";
 import { rejection, thrown } from "../_test_assert.ts";
-import type { OAuth2ErrorCode } from "../models/responses.ts";
+import { fakeSessionStorage } from "../_test_session-storage.ts";
 import { AuthorizationCodeGrant } from "../server/grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "../server/grants/client-credentials.ts";
 import { DeviceAuthorizationGrant } from "../server/grants/device-authorization.ts";
@@ -74,7 +74,6 @@ const REDIRECT_URI = "http://app.example/callback";
 const testUser: TestUser = { id: "user-1", username: "demo" };
 const testClient: TestClient = {
   id: "client-1",
-  confidential: true,
   grants: [
     "client_credentials",
     "authorization_code",
@@ -87,7 +86,6 @@ const CLIENT_SECRET = "secret";
 
 const testPublicClient: TestClient = {
   id: "spa-client",
-  confidential: false,
   grants: [
     "authorization_code",
     "refresh_token",
@@ -212,26 +210,19 @@ function urlOf(input: RequestInfo | URL): string {
     : input.url;
 }
 
-function fakeSessionStorage(): {
-  storage: Storage;
-  entries: Map<string, string>;
-} {
-  const entries = new Map<string, string>();
-  const storage = {
-    get length(): number {
-      return entries.size;
-    },
-    getItem: (key: string) => entries.get(key) ?? null,
-    setItem: (key: string, value: string) => {
-      entries.set(key, value);
-    },
-    removeItem: (key: string) => {
-      entries.delete(key);
-    },
-    clear: () => entries.clear(),
-    key: (index: number) => Array.from(entries.keys())[index] ?? null,
-  };
-  return { storage: storage as Storage, entries };
+function memoryPublicClient(
+  options: Partial<ConstructorParameters<typeof DirectClient>[0]> = {},
+): DirectClient {
+  return new DirectClient({
+    authRequestStorage: new MemoryAuthRequestStorage(),
+    refreshTokenStorage: new MemoryRefreshTokenStorage(),
+    clientId: testPublicClient.id,
+    redirectUri: REDIRECT_URI,
+    endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
+    idTokenKeys: { keys: [] },
+    expectedIssuer: "https://auth.example.com",
+    ...options,
+  });
 }
 
 function defineGlobal(name: string, value: unknown): () => void {
@@ -284,21 +275,6 @@ describe("DirectClient", () => {
       );
     });
 
-    function publicClient(
-      options: Partial<ConstructorParameters<typeof DirectClient>[0]> = {},
-    ): DirectClient {
-      return new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
-        ...options,
-      });
-    }
-
     const offSiteReturnTos = [
       "//evil.example/x",
       "/\\evil.example",
@@ -311,7 +287,9 @@ describe("DirectClient", () => {
       "stores a returnTo of %s as given, leaving its policy to the caller",
       async (returnTo) => {
         const authRequestStorage = new MemoryAuthRequestStorage();
-        const { state } = await publicClient({ authRequestStorage }).login({
+        const { state } = await memoryPublicClient({
+          authRequestStorage,
+        }).login({
           returnTo,
         });
         expect((await authRequestStorage.get(state))?.returnTo).toBe(returnTo);
@@ -320,7 +298,9 @@ describe("DirectClient", () => {
 
     it("records no returnTo when login was given none", async () => {
       const authRequestStorage = new MemoryAuthRequestStorage();
-      const { state } = await publicClient({ authRequestStorage }).login();
+      const { state } = await memoryPublicClient({
+        authRequestStorage,
+      }).login();
       expect((await authRequestStorage.get(state))?.returnTo).toBeUndefined();
     });
 
@@ -330,7 +310,7 @@ describe("DirectClient", () => {
     ])(
       "hands back a stored returnTo of %s from the callback as %s",
       async (stored, expected) => {
-        const client = publicClient();
+        const client = memoryPublicClient();
         using _exchange = vi
           .spyOn(client, "exchangeAuthorizationCode")
           .mockResolvedValue({
@@ -346,7 +326,7 @@ describe("DirectClient", () => {
     );
 
     it("sends the default authorizationParams on every authorize URL", async () => {
-      const client = publicClient({
+      const client = memoryPublicClient({
         authorizationParams: { audience: "https://api.example" },
       });
       const { url } = await client.login({ returnTo: "/dashboard" });
@@ -356,7 +336,7 @@ describe("DirectClient", () => {
     });
 
     it("lets a call's extraParams override a default authorizationParams entry", async () => {
-      const client = publicClient({
+      const client = memoryPublicClient({
         authorizationParams: {
           audience: "https://api.example",
           resource: "https://files.example",
@@ -373,7 +353,9 @@ describe("DirectClient", () => {
     });
 
     it("lets a call's prompt override a default authorizationParams prompt", async () => {
-      const client = publicClient({ authorizationParams: { prompt: "login" } });
+      const client = memoryPublicClient({
+        authorizationParams: { prompt: "login" },
+      });
       const silent = await client.login({ prompt: "none" });
       expect(new URL(silent.url).searchParams.getAll("prompt")).toStrictEqual([
         "none",
@@ -402,7 +384,7 @@ describe("DirectClient", () => {
       async (name) => {
         const authRequestStorage = new MemoryAuthRequestStorage();
         using stored = vi.spyOn(authRequestStorage, "set");
-        const client = publicClient({ authRequestStorage });
+        const client = memoryPublicClient({ authRequestStorage });
         await rejection(
           () => client.login({ extraParams: { [name]: "attacker-chosen" } }),
           TypeError,
@@ -416,7 +398,8 @@ describe("DirectClient", () => {
       "refuses a default authorizationParams entry named %s at construction",
       (name) => {
         thrown(
-          () => publicClient({ authorizationParams: { [name]: "pinned" } }),
+          () =>
+            memoryPublicClient({ authorizationParams: { [name]: "pinned" } }),
           TypeError,
           `authorizationParams may not set the authorize parameter "${name}"`,
         );
@@ -438,7 +421,7 @@ describe("DirectClient", () => {
       async (name) => {
         const authRequestStorage = new MemoryAuthRequestStorage();
         using stored = vi.spyOn(authRequestStorage, "set");
-        const client = publicClient({ authRequestStorage });
+        const client = memoryPublicClient({ authRequestStorage });
         await rejection(
           () => client.login({ extraParams: { [name]: "attacker-chosen" } }),
           TypeError,
@@ -452,7 +435,8 @@ describe("DirectClient", () => {
       "refuses a default authorizationParams entry named %j at construction",
       (name) => {
         thrown(
-          () => publicClient({ authorizationParams: { [name]: "pinned" } }),
+          () =>
+            memoryPublicClient({ authorizationParams: { [name]: "pinned" } }),
           TypeError,
           `authorizationParams may not use ${JSON.stringify(name)} as an authorize-parameter name`,
         );
@@ -489,7 +473,7 @@ describe("DirectClient", () => {
     });
 
     it('sends the scope "0" instead of falling back to the configured default', async () => {
-      const client = publicClient({ scope: "read" });
+      const client = memoryPublicClient({ scope: "read" });
       const { url } = await client.login({ scope: "0" });
       expect(new URL(url).searchParams.get("scope")).toBe("0");
       const fallback = await client.login();
@@ -497,7 +481,7 @@ describe("DirectClient", () => {
     });
 
     it("keeps the minted state, PKCE challenge and redirect_uri beside ordinary extra parameters", async () => {
-      const client = publicClient({
+      const client = memoryPublicClient({
         authorizationParams: { audience: "https://api.example" },
       });
       const { url, state } = await client.login({
@@ -519,21 +503,14 @@ describe("DirectClient", () => {
       const authorizationParams: Record<string, string> = {
         audience: "https://api.example",
       };
-      const client = publicClient({ authorizationParams });
+      const client = memoryPublicClient({ authorizationParams });
       authorizationParams.state = "attacker-chosen";
       const { url, state } = await client.login();
       expect(new URL(url).searchParams.get("state")).toBe(state);
     });
 
     it("performs a full auth-code round trip and persists the token bundle", async () => {
-      const client = new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+      const client = memoryPublicClient({
         fetch: fixture.fetchImpl,
       });
 
@@ -566,14 +543,7 @@ describe("DirectClient", () => {
     });
 
     it("is idempotent on duplicate callbacks for the same code (strict-mode guard)", async () => {
-      const client = new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+      const client = memoryPublicClient({
         fetch: fixture.fetchImpl,
       });
       const begin = await client.login();
@@ -610,14 +580,7 @@ describe("DirectClient", () => {
 
   describe("refresh flow", () => {
     it("deduplicates concurrent refreshes and rotates the refresh token", async () => {
-      const client = new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+      const client = memoryPublicClient({
         fetch: fixture.fetchImpl,
       });
       const begin = await client.login();
@@ -1304,14 +1267,7 @@ describe("DirectClient", () => {
 
   describe("wrapped fetch", () => {
     it("attaches Authorization: Bearer and refreshes on 401 invalid_token", async () => {
-      const client = new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+      const client = memoryPublicClient({
         fetch: (input, init) => {
           const url = new URL(
             typeof input === "string" || input instanceof URL
@@ -1395,14 +1351,7 @@ describe("DirectClient", () => {
 
     it("leaves an Authorization header set on a Request input alone", async () => {
       let sent: Headers | undefined;
-      const client = new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+      const client = memoryPublicClient({
         fetch: (input, init) => {
           if (urlOf(input) === `${ISSUER}/api/me`) {
             sent = new Request(input, init).headers;
@@ -1429,14 +1378,7 @@ describe("DirectClient", () => {
 
     it("replays a Request-shaped POST body on the retry after refreshing", async () => {
       const bodies: string[] = [];
-      const client = new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+      const client = memoryPublicClient({
         fetch: async (input, init) => {
           if (urlOf(input) !== `${ISSUER}/api/items`) {
             return await fixture.fetchImpl(input, init);
@@ -1477,14 +1419,7 @@ describe("DirectClient", () => {
 
     it("rejects when the retry itself fails rather than reporting the stale 401", async () => {
       let apiCalls = 0;
-      const client = new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+      const client = memoryPublicClient({
         fetch: (input, init) => {
           if (urlOf(input) !== `${ISSUER}/api/me`) {
             return fixture.fetchImpl(input, init);
@@ -1569,14 +1504,7 @@ describe("DirectClient", () => {
     });
 
     it("renewSession rotates the token and reports the fresh session", async () => {
-      const client = new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
+      const client = memoryPublicClient({
         fetch: fixture.fetchImpl,
       });
       const begin = await client.login();
@@ -1635,14 +1563,8 @@ describe("DirectClient", () => {
 
     it("reports signed in after a reload when only the refresh token survived, and renews from it", async () => {
       const refresh = new MemoryRefreshTokenStorage();
-      const beforeReload = new DirectClient({
-        authRequestStorage: new MemoryAuthRequestStorage(),
+      const beforeReload = memoryPublicClient({
         refreshTokenStorage: refresh,
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
         fetch: fixture.fetchImpl,
       });
       const begin = await beforeReload.login();
@@ -2094,28 +2016,6 @@ describe("DirectClient", () => {
         MISSING_REFRESH_TOKEN_STORAGE,
       );
       expect(urls).toStrictEqual([]);
-    });
-
-    it("completes a sign-in and refreshes with explicit storage", async () => {
-      const client = new DirectClient({
-        clientId: testPublicClient.id,
-        redirectUri: REDIRECT_URI,
-        endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-        idTokenKeys: { keys: [] },
-        expectedIssuer: "https://auth.example.com",
-        fetch: fixture.fetchImpl,
-        authRequestStorage: new MemoryAuthRequestStorage(),
-        refreshTokenStorage: new MemoryRefreshTokenStorage(),
-      });
-
-      const begin = await client.login({ returnTo: "/dashboard" });
-      const result = await client.handleAuthorizationCallback(
-        new URL(await performAuthorizeRedirect(fixture.authServer, begin.url))
-          .searchParams,
-      );
-
-      expect(result.returnTo).toBe("/dashboard");
-      expect(await client.refresh()).not.toBe(result.tokens.accessToken);
     });
 
     it("runs client credentials with neither storage", async () => {
@@ -3285,9 +3185,7 @@ describe("DirectClient endpoint URL schemes", () => {
             },
             expiresAt: Date.now() + 60_000,
           }),
-      } as unknown as NonNullable<
-        ConstructorParameters<typeof DirectClient>[0]["discoveryCache"]
-      >,
+      },
     });
     await rejection(
       () => client.login(),
@@ -3536,14 +3434,6 @@ describe("DirectClient discovery issuer validation (RFC 8414 §3.3)", () => {
   });
 });
 
-describe("OAuth2ErrorCode", () => {
-  it("includes the RFC 6750 bearer-token error codes (M1)", () => {
-    // Type-level guard: compiles only if the union covers both codes.
-    const codes: OAuth2ErrorCode[] = ["invalid_token", "insufficient_scope"];
-    expect(codes).toStrictEqual(["invalid_token", "insufficient_scope"]);
-  });
-});
-
 describe("DirectClient authorization response issuer (RFC 9207)", () => {
   const OTHER_ISSUER = "https://evil.example";
 
@@ -3616,7 +3506,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
     expect(typeof result.tokens.accessToken.expose()).toBe("string");
   });
 
-  it("refuses a response naming another issuer without redeeming the code", async () => {
+  it("refuses a response naming another issuer without redeeming the code, even when the issuer does not advertise it", async () => {
     const provider = issuerProvider();
     const client = issuerClient(provider.fetch);
     const events: OAuth2ClientEvent[] = [];
@@ -3695,20 +3585,6 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
     }
   });
 
-  it("refuses a mismatched iss even when the issuer does not advertise it", async () => {
-    const provider = issuerProvider();
-    const client = issuerClient(provider.fetch);
-
-    await rejection(
-      client.handleAuthorizationCallback(
-        new URL(await callbackFor(client, { iss: OTHER_ISSUER })).searchParams,
-      ),
-      InvalidRequestError,
-      "does not match",
-    );
-    expect(provider.tokenCalls()).toBe(0);
-  });
-
   it("refuses an error response naming another issuer instead of reporting its error", async () => {
     const client = issuerClient(issuerProvider().fetch);
 
@@ -3778,14 +3654,7 @@ describe("DirectClient authorization response issuer (RFC 9207)", () => {
 
   it("does not compare iss for a client configured with endpoints instead of an issuer", async () => {
     const provider = issuerProvider();
-    const client = new DirectClient({
-      authRequestStorage: new MemoryAuthRequestStorage(),
-      refreshTokenStorage: new MemoryRefreshTokenStorage(),
-      clientId: testPublicClient.id,
-      redirectUri: REDIRECT_URI,
-      endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-      idTokenKeys: { keys: [] },
-      expectedIssuer: "https://auth.example.com",
+    const client = memoryPublicClient({
       fetch: provider.fetch,
     });
 
@@ -3918,14 +3787,7 @@ describe("DirectClient OpenID Connect authentication errors", () => {
   ];
 
   function endpointsClient(fetchImpl: typeof fetch): DirectClient {
-    return new DirectClient({
-      authRequestStorage: new MemoryAuthRequestStorage(),
-      refreshTokenStorage: new MemoryRefreshTokenStorage(),
-      clientId: testPublicClient.id,
-      redirectUri: REDIRECT_URI,
-      endpoints: { authorization: AUTHORIZE_URL, token: TOKEN_URL },
-      idTokenKeys: { keys: [] },
-      expectedIssuer: "https://auth.example.com",
+    return memoryPublicClient({
       fetch: fetchImpl,
     });
   }

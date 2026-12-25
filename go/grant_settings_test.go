@@ -52,7 +52,7 @@ func TestApprovedCodeAndGrantRefreshSettings(t *testing.T) {
 
 func TestExtraGrantServiceValidation(t *testing.T) {
 	store, _, clock := memoryFixture(t)
-	g := &extensionGrant{name: "urn:example:grant"}
+	g := &funcGrant{name: "urn:example:grant"}
 	missing := errors.New("missing adapter")
 	called := 0
 	opts := oauth2.AuthorizationServerOptions{Issuer: "https://issuer.example", Services: oauth2.ServerServices{Clock: clock, Clients: &authRegistry{}, Tokens: store}, Extras: []oauth2.ServerGrant{g}, ExtraGrantResponses: map[oauth2.GrantType]oauth2.GrantResponseOptions{g.name: {IssuedTokenType: "urn:example:result", ValidateServices: func(s oauth2.ServerServices) error {

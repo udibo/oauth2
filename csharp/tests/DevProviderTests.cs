@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Text;
 using System.Text.Json.Nodes;
 using Xunit;
 using static Udibo.OAuth2.Cli.Program;

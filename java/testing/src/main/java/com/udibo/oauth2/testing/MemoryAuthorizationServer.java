@@ -56,18 +56,13 @@ import org.jspecify.annotations.Nullable;
  * @param <U> the application's user type
  */
 public final class MemoryAuthorizationServer<C extends Client, U extends User> {
-  private static final Map<AuthorizationServerEndpoint, String> DEFAULT_PATHS = defaultPaths();
-
-  private static Map<AuthorizationServerEndpoint, String> defaultPaths() {
-    Map<AuthorizationServerEndpoint, String> paths =
-        new EnumMap<>(AuthorizationServerEndpoint.class);
-    paths.put(AuthorizationServerEndpoint.TOKEN, "/oauth2/token");
-    paths.put(AuthorizationServerEndpoint.AUTHORIZATION, "/oauth2/authorize");
-    paths.put(AuthorizationServerEndpoint.REVOCATION, "/oauth2/revoke");
-    paths.put(AuthorizationServerEndpoint.INTROSPECTION, "/oauth2/introspect");
-    paths.put(AuthorizationServerEndpoint.DEVICE_AUTHORIZATION, "/oauth2/device_authorization");
-    return paths;
-  }
+  private static final List<AuthorizationServerEndpoint> OAUTH2_ENDPOINTS =
+      List.of(
+          AuthorizationServerEndpoint.TOKEN,
+          AuthorizationServerEndpoint.AUTHORIZATION,
+          AuthorizationServerEndpoint.REVOCATION,
+          AuthorizationServerEndpoint.INTROSPECTION,
+          AuthorizationServerEndpoint.DEVICE_AUTHORIZATION);
 
   /**
    * The memory services every grant reads, exposed for seeding mid-test.
@@ -394,9 +389,8 @@ public final class MemoryAuthorizationServer<C extends Client, U extends User> {
         AuthorizationServerContext.builder(services)
             .issuer(b.issuer)
             .verificationUri(b.verificationUri != null ? b.verificationUri : b.issuer + "/device");
-    for (Map.Entry<AuthorizationServerEndpoint, String> path : DEFAULT_PATHS.entrySet()) {
-      String url = b.endpoints.get(path.getKey());
-      context.endpoint(path.getKey(), url != null ? url : b.issuer + path.getValue());
+    for (AuthorizationServerEndpoint endpoint : OAUTH2_ENDPOINTS) {
+      context.endpoint(endpoint, b.issuer + "/oauth2" + endpoint.path());
     }
     for (Map.Entry<AuthorizationServerEndpoint, String> url : b.endpoints.entrySet()) {
       context.endpoint(url.getKey(), url.getValue());

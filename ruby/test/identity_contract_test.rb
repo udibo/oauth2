@@ -2,7 +2,6 @@
 
 require_relative "test_helper"
 require_relative "../conformance/identity_users"
-require "yaml"
 
 class IdentityContractTest < Minitest::Test
   Kit = Udibo::OAuth2::Testing::Contracts

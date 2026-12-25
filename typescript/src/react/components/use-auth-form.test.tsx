@@ -48,6 +48,7 @@ describe("useAuthForm", () => {
       calls,
       "the re-entrancy lock blocks the second submit",
     ).toStrictEqual(1);
+    expect(result.current.submitCount).toStrictEqual(1);
   });
 
   it("swallows an onSuccess that throws, keeping the success state", async () => {
@@ -177,40 +178,6 @@ describe("useAuthForm", () => {
       await pending;
     });
     expect(result.current.isSubmitting).toStrictEqual(false);
-  });
-
-  it("ignores a second submit while one is in flight", async () => {
-    let calls = 0;
-    let resolve: (() => void) | undefined;
-    const { result } = renderHook(() =>
-      useAuthForm({
-        initialValues: { email: "" },
-        onSubmit: () => {
-          calls++;
-          return new Promise<void>((r) => {
-            resolve = r;
-          });
-        },
-      }),
-    );
-
-    let pending: Promise<void>;
-    act(() => {
-      pending = result.current.handleSubmit();
-    });
-    expect(result.current.isSubmitting).toStrictEqual(true);
-
-    await act(async () => {
-      await result.current.handleSubmit();
-    });
-    expect(calls).toStrictEqual(1);
-    expect(result.current.submitCount).toStrictEqual(1);
-
-    await act(async () => {
-      resolve?.();
-      await pending;
-    });
-    expect(calls).toStrictEqual(1);
   });
 
   it("wires aria attributes through getFieldProps only when errored", async () => {

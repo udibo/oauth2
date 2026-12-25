@@ -11,8 +11,11 @@ use Udibo\OAuth2\Client\{ClientHttp,LogoutTokenSubject,TokenBundle};
 use Udibo\OAuth2\Store\MemoryDpopReplayStore;
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class BffAdapterTest extends TestCase
 {
+    use Refusals;
     private ManualClock $clock;
     private Secret $key;
     private Psr17Factory $factory;
@@ -176,12 +179,7 @@ final class BffAdapterTest extends TestCase
             fn() => $this->build(new MemorySessionStore($this->clock, 34560001)),
             fn() => $this->build(new MemorySessionStore($this->clock), backchannelReplay: $replay),
         ] as $invalid) {
-            try {
-                $invalid();
-                self::fail();
-            } catch (InvalidArgumentException) {
-                $this->addToAssertionCount(1);
-            }
+            $this->refusal($invalid, InvalidArgumentException::class);
         }
     }
     public function testCookieKeyRotationAndByteLimits(): void
@@ -264,12 +262,7 @@ final class BffAdapterTest extends TestCase
         $fallback = $app->handle(new ServerRequest('GET', '/auth/login?scope='));
         self::assertStringContainsString('scope=openid', $fallback->getHeaderLine('Location'));
         foreach (['state','client_id','redirect_uri','scope[]','nonce','response_mode','request','request_uri','code_challenge','MAX_AGE','acr_values'] as $name) {
-            try {
-                $this->build($store, forwardedParams: [$name]);
-                self::fail('Accepted reserved browser parameter');
-            } catch (InvalidArgumentException $e) {
-                self::assertNotSame('', $e->getMessage());
-            }
+            self::assertNotSame('', $this->refusal(fn() => $this->build($store, forwardedParams: [$name]), InvalidArgumentException::class)->getMessage());
         }
     }
 

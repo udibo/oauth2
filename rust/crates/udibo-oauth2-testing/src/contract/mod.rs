@@ -81,14 +81,15 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use udibo_oauth2::OAuth2Types;
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::clock::{Clock, SystemClock};
+use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::dpop::DpopReplayStore;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
-use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, Token};
+use udibo_oauth2::models::{AuthorizationCode, DeviceAuthorization, RefreshToken, Token};
 use udibo_oauth2::services::{
     AuthorizationCodeService, AuthorizationCodeTokenStore, ClientService, CodeExchange,
     DeviceAuthorizationService, DeviceCodeTokenStore, RefreshTokenStore, TokenGenerator,
@@ -147,6 +148,94 @@ pub trait ServicesFixture: Fixture {
     /// A distinct client for sequence number `seq` allowed `grant`, such as
     /// id `client-{seq}`.
     fn make_client(&self, seq: u32, grant: &str) -> <Self::Types as OAuth2Types>::Client;
+}
+
+pub(crate) struct Setup<F: ServicesFixture> {
+    client: <F::Types as OAuth2Types>::Client,
+    user: <F::Types as OAuth2Types>::User,
+}
+
+async fn seed<F: ServicesFixture>(fixture: &F, grant: &str) -> Setup<F> {
+    let user = fixture.make_user(1);
+    let client = fixture.make_client(1, grant);
+    fixture.add_user(&user, "pw").await;
+    fixture.add_client(&client, None, None).await;
+    Setup { client, user }
+}
+
+pub(crate) async fn live<F: ClaimFixture>(fixture: &F, tokens: &[&Token<F::Types>]) -> Vec<String> {
+    let mut found = Vec::new();
+    for token in tokens {
+        let value = token.access_token.expose_secret();
+        if fixture
+            .token_store()
+            .get_token(value)
+            .await
+            .unwrap()
+            .is_some()
+        {
+            found.push(value.to_owned());
+        }
+    }
+    found
+}
+
+pub(crate) fn access_of<T: OAuth2Types>(token: Option<&Token<T>>) -> Option<&str> {
+    token.map(|token| token.access_token.expose_secret())
+}
+
+pub(crate) fn value() -> String {
+    random_token(16)
+}
+
+pub(crate) fn after(seconds: u64) -> SystemTime {
+    SystemTime::now() + Duration::from_secs(seconds)
+}
+
+pub(crate) fn token<F: TokenStoreFixture>(setup: &Setup<F>) -> Token<F::Types> {
+    let mut token = Token::new(value(), setup.client.clone());
+    token.user = Some(setup.user.clone());
+    token
+}
+
+pub(crate) fn family_member<F: TokenStoreFixture>(
+    setup: &Setup<F>,
+    family_id: &str,
+    refresh_token_expires_at: SystemTime,
+) -> RefreshToken<F::Types> {
+    let mut access = token(setup);
+    access.access_token_expires_at = Some(after(60));
+    let mut member = RefreshToken::new(access, value());
+    member.refresh_token_expires_at = Some(refresh_token_expires_at);
+    member.family_id = Some(family_id.to_owned());
+    member.family_created_at = Some(SystemTime::now() - Duration::from_secs(60));
+    member
+}
+
+pub(crate) async fn save_member<F: TokenStoreFixture>(
+    fixture: &F,
+    setup: &Setup<F>,
+    family_id: &str,
+) -> RefreshToken<F::Types> {
+    let member = family_member(setup, family_id, after(600));
+    fixture
+        .token_store()
+        .save_refresh_token(member.clone())
+        .await
+        .unwrap();
+    member
+}
+
+pub(crate) async fn refresh_live<F: TokenStoreFixture>(
+    fixture: &F,
+    token: &RefreshToken<F::Types>,
+) -> bool {
+    fixture
+        .token_store()
+        .get_refresh_token(token.refresh_token.expose_secret())
+        .await
+        .unwrap()
+        .is_some()
 }
 
 /// A [`ServicesFixture`] that also has the authorization code store under
@@ -715,6 +804,27 @@ pub fn block_on<F: Future>(case: F) -> F::Output {
     futures_executor::block_on(case)
 }
 
+/// A random version 4 UUID, which a store with a `uuid` id column accepts.
+#[cfg(any(feature = "identity", feature = "tenant"))]
+pub(crate) fn uuid() -> String {
+    let mut bytes = [0_u8; 16];
+    udibo_oauth2::crypto::fill_random(&mut bytes);
+    if let Some(byte) = bytes.get_mut(6) {
+        *byte = (*byte & 0x0f) | 0x40;
+    }
+    if let Some(byte) = bytes.get_mut(8) {
+        *byte = (*byte & 0x3f) | 0x80;
+    }
+    let mut out = String::with_capacity(36);
+    for (index, byte) in bytes.iter().enumerate() {
+        if matches!(index, 4 | 6 | 8 | 10) {
+            out.push('-');
+        }
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
 /// Gives other futures a turn before continuing, on any runtime.
 pub(crate) async fn yield_now() {
     let mut yielded = false;
@@ -732,39 +842,14 @@ pub(crate) async fn yield_now() {
 
 /// Waits `duration` without blocking the runtime: a helper thread wakes the
 /// task when it has passed.
-pub(crate) fn sleep(duration: Duration) -> impl Future<Output = ()> {
-    Sleep {
-        duration,
-        started: None,
-    }
-}
-
-struct Sleep {
-    duration: Duration,
-    started: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
-}
-
-impl Future for Sleep {
-    type Output = ();
-
-    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        use std::sync::atomic::Ordering;
-        match &self.started {
-            Some(done) if done.load(Ordering::Acquire) => Poll::Ready(()),
-            Some(_) => Poll::Pending,
-            None => {
-                let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-                let (flag, waker, duration) = (done.clone(), cx.waker().clone(), self.duration);
-                std::thread::spawn(move || {
-                    std::thread::sleep(duration);
-                    flag.store(true, Ordering::Release);
-                    waker.wake();
-                });
-                self.started = Some(done);
-                Poll::Pending
-            }
-        }
-    }
+pub(crate) async fn sleep(duration: Duration) {
+    let signal = Arc::new(Signal::default());
+    let elapsed = signal.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(duration);
+        elapsed.set(true);
+    });
+    signal.wait().await;
 }
 
 /// Runs `call` for each of [`CONCURRENT_CALLERS`] callers at once and

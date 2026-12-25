@@ -2,7 +2,7 @@ import { Secret } from "../../models/secret.ts";
 import { describe, expect, it } from "vitest";
 import { rejection, thrown } from "../../_test_assert.ts";
 import type { Client as ClientInterface } from "../../models/client.ts";
-import type { RefreshToken, Token } from "../../models/token.ts";
+import type { Token } from "../../models/token.ts";
 import { Scope } from "../../models/scope.ts";
 import {
   InvalidClientError,
@@ -19,14 +19,12 @@ import type {
   ScopeDecision,
   TokenGenerator,
   TokenPolicy,
-  TokenStore,
 } from "../services/token.ts";
 import type { Clock } from "../../utils/clock.ts";
 import {
   type AuthenticatedClient,
   authenticateRequestClient,
   extractClientCredentials,
-  type PresentedClientCredentials,
 } from "../client-authentication.ts";
 import {
   acceptScope,
@@ -55,7 +53,10 @@ interface User {
  * A third-party grant built the way the package's own grants are: it
  * implements `Grant` and composes the shared functions.
  */
-class TestGrant implements Grant<{ client: Client; user: User }> {
+class TestGrant implements Grant<
+  { client: Client; user: User },
+  Pick<GrantServices<{ client: Client; user: User }>, "clientService">
+> {
   readonly grantType = "test";
   readonly issuesIdToken = true;
   readonly allowRefreshToken: boolean;
@@ -67,39 +68,12 @@ class TestGrant implements Grant<{ client: Client; user: User }> {
     this.clock = settings.clock;
   }
 
-  getClientCredentials(
-    request: Request,
-    body: FormData,
-  ): PresentedClientCredentials {
-    return extractClientCredentials(request, body);
-  }
-
-  parseScope(scopeText?: string | null): Scope | undefined {
-    return parseScope(scopeText);
-  }
-
-  acceptedScope(
-    client: Client,
-    user: User | undefined,
-    scope: Scope | undefined,
-    tokenPolicy: TokenPolicy<{ client: Client; user: User }>,
-  ): Promise<Scope | undefined> {
-    return acceptScope(client, user, scope, tokenPolicy);
-  }
-
-  generateToken(
-    ...args: Parameters<
-      typeof generateToken<{ client: Client; user: User }>
-    > extends [unknown, ...infer Rest]
-      ? Rest
-      : never
-  ): Promise<Token<{ client: Client; user: User }>> {
-    return generateToken(this, ...args);
-  }
-
   async authenticateClient(
     { request, body }: TokenRequest,
-    services: GrantServices<{ client: Client; user: User }>,
+    services: Pick<
+      GrantServices<{ client: Client; user: User }>,
+      "clientService"
+    >,
   ): Promise<AuthenticatedClient<Client>> {
     return await authenticateRequestClient(
       request,
@@ -110,7 +84,10 @@ class TestGrant implements Grant<{ client: Client; user: User }> {
 
   token(
     _tokenRequest: TokenRequest,
-    _services: GrantServices<{ client: Client; user: User }>,
+    _services: Pick<
+      GrantServices<{ client: Client; user: User }>,
+      "clientService"
+    >,
     _client: AuthenticatedClient<Client>,
   ): Promise<Token<{ client: Client; user: User }>> {
     throw new Error("Not implemented in test");
@@ -164,49 +141,6 @@ function decidingPolicy(
   };
 }
 
-/** Inline mock token store for grant base class tests. */
-class MockTokenStore implements TokenStore<{ client: Client; user: User }> {
-  getToken(): Promise<Token<{ client: Client; user: User }> | undefined> {
-    return Promise.resolve(undefined);
-  }
-
-  getRefreshToken(): Promise<
-    RefreshToken<{ client: Client; user: User }> | undefined
-  > {
-    return Promise.resolve(undefined);
-  }
-
-  save(
-    token: Token<{ client: Client; user: User }>,
-  ): Promise<Token<{ client: Client; user: User }>> {
-    return Promise.resolve(token);
-  }
-
-  saveRefreshToken(
-    token: RefreshToken<{ client: Client; user: User }>,
-  ): Promise<RefreshToken<{ client: Client; user: User }>> {
-    return Promise.resolve(token);
-  }
-
-  revoke(): Promise<boolean> {
-    return Promise.resolve(true);
-  }
-
-  getRevokedRefreshToken(): Promise<
-    RefreshToken<{ client: Client; user: User }> | undefined
-  > {
-    return Promise.resolve(undefined);
-  }
-
-  revokeFamily(): Promise<boolean> {
-    return Promise.resolve(false);
-  }
-
-  revokeByUser(): Promise<boolean> {
-    return Promise.resolve(false);
-  }
-}
-
 interface CreateTestGrantOptions {
   allowRefreshToken?: boolean;
   scopeDecision?: ScopeDecision;
@@ -214,7 +148,6 @@ interface CreateTestGrantOptions {
 
 function createTestGrant(options: CreateTestGrantOptions = {}) {
   const clientService = new MockClientService();
-  const tokenService = new MockTokenStore();
   const tokenPolicy = decidingPolicy(options.scopeDecision);
   const tokenGenerator: TokenGenerator<{ client: Client; user: User }> =
     opaqueTokenGenerator();
@@ -223,12 +156,11 @@ function createTestGrant(options: CreateTestGrantOptions = {}) {
   const grant = new TestGrant({
     allowRefreshToken: options.allowRefreshToken,
   });
-  const grantServices = { clientService, tokenService, ...services };
+  const grantServices = { clientService, ...services };
 
   return {
     grant,
     clientService,
-    tokenService,
     tokenPolicy,
     services,
     grantServices,
@@ -251,35 +183,24 @@ describe("a grant composed from the shared grant functions", () => {
     });
   });
 
-  describe("grantType", () => {
-    it("should return the grant type", () => {
-      const { grant } = createTestGrant();
-      expect(grant.grantType).toBe("test");
-    });
-  });
-
   describe("parseScope", () => {
     it("should return undefined for null scope", () => {
-      const { grant } = createTestGrant();
-      const scope = grant.parseScope(null);
+      const scope = parseScope(null);
       expect(scope).toBe(undefined);
     });
 
     it("should return undefined for undefined scope", () => {
-      const { grant } = createTestGrant();
-      const scope = grant.parseScope(undefined);
+      const scope = parseScope(undefined);
       expect(scope).toBe(undefined);
     });
 
     it("should return undefined for empty string", () => {
-      const { grant } = createTestGrant();
-      const scope = grant.parseScope("");
+      const scope = parseScope("");
       expect(scope).toBe(undefined);
     });
 
     it("should parse valid scope string", () => {
-      const { grant } = createTestGrant();
-      const scope = grant.parseScope("read write");
+      const scope = parseScope("read write");
       expect(scope?.toString()).toBe("read write");
     });
   });
@@ -287,10 +208,10 @@ describe("a grant composed from the shared grant functions", () => {
   describe("acceptedScope", () => {
     it("grants the narrowed scope a narrow decision names", async () => {
       const acceptedScope = new Scope("read");
-      const { grant, tokenPolicy } = createTestGrant({
+      const { tokenPolicy } = createTestGrant({
         scopeDecision: { kind: "grant", scope: acceptedScope },
       });
-      const result = await grant.acceptedScope(
+      const result = await acceptScope(
         testClient,
         testUser,
         new Scope("read write"),
@@ -301,10 +222,10 @@ describe("a grant composed from the shared grant functions", () => {
 
     it("grants the requested scope as-is on an accept decision", async () => {
       const requested = new Scope("read write");
-      const { grant, tokenPolicy } = createTestGrant({
+      const { tokenPolicy } = createTestGrant({
         scopeDecision: { kind: "accept" },
       });
-      const result = await grant.acceptedScope(
+      const result = await acceptScope(
         testClient,
         testUser,
         requested,
@@ -314,8 +235,8 @@ describe("a grant composed from the shared grant functions", () => {
     });
 
     it("should return undefined when no scope was requested and none granted", async () => {
-      const { grant, tokenPolicy } = createTestGrant();
-      const result = await grant.acceptedScope(
+      const { tokenPolicy } = createTestGrant();
+      const result = await acceptScope(
         testClient,
         testUser,
         undefined,
@@ -325,28 +246,23 @@ describe("a grant composed from the shared grant functions", () => {
     });
 
     it("throws InvalidScopeError on a reject decision with a requested scope", async () => {
-      const { grant, tokenPolicy } = createTestGrant({
+      const { tokenPolicy } = createTestGrant({
         scopeDecision: { kind: "reject" },
       });
       await rejection(
         () =>
-          grant.acceptedScope(
-            testClient,
-            testUser,
-            new Scope("invalid"),
-            tokenPolicy,
-          ),
+          acceptScope(testClient, testUser, new Scope("invalid"), tokenPolicy),
         InvalidScopeError,
         "invalid scope",
       );
     });
 
     it("throws InvalidScopeError on a reject decision with no requested scope", async () => {
-      const { grant, tokenPolicy } = createTestGrant({
+      const { tokenPolicy } = createTestGrant({
         scopeDecision: { kind: "reject" },
       });
       await rejection(
-        () => grant.acceptedScope(testClient, testUser, undefined, tokenPolicy),
+        () => acceptScope(testClient, testUser, undefined, tokenPolicy),
         InvalidScopeError,
         "scope required",
       );
@@ -355,13 +271,12 @@ describe("a grant composed from the shared grant functions", () => {
 
   describe("getClientCredentials", () => {
     it("should extract credentials from Basic Auth header", () => {
-      const { grant } = createTestGrant();
       const request = new Request("http://localhost/token", {
         method: "POST",
         headers: basicAuthHeader("client-1", "secret"),
       });
 
-      const credentials = grant.getClientCredentials(request, new FormData());
+      const credentials = extractClientCredentials(request, new FormData());
       expect(credentials).toStrictEqual({
         clientId: "client-1",
         clientSecret: new Secret("secret"),
@@ -370,13 +285,12 @@ describe("a grant composed from the shared grant functions", () => {
     });
 
     it("should extract credentials from POST body", async () => {
-      const { grant } = createTestGrant();
       const request = tokenRequest({
         client_id: "client-1",
         client_secret: "secret",
       });
 
-      const credentials = grant.getClientCredentials(
+      const credentials = extractClientCredentials(
         request,
         await request.clone().formData(),
       );
@@ -388,26 +302,24 @@ describe("a grant composed from the shared grant functions", () => {
     });
 
     it("names an empty secret's method none", async () => {
-      const { grant } = createTestGrant();
       const basic = new Request("http://localhost/token", {
         method: "POST",
         headers: basicAuthHeader("client-1", ""),
       });
       const post = tokenRequest({ client_id: "client-1", client_secret: "" });
 
-      expect(grant.getClientCredentials(basic, new FormData()).method).toBe(
+      expect(extractClientCredentials(basic, new FormData()).method).toBe(
         "none",
       );
       expect(
-        grant.getClientCredentials(post, await post.clone().formData()).method,
+        extractClientCredentials(post, await post.clone().formData()).method,
       ).toBe("none");
     });
 
     it("should extract client_id only from POST body", async () => {
-      const { grant } = createTestGrant();
       const request = tokenRequest({ client_id: "public-client" });
 
-      const credentials = grant.getClientCredentials(
+      const credentials = extractClientCredentials(
         request,
         await request.clone().formData(),
       );
@@ -418,18 +330,16 @@ describe("a grant composed from the shared grant functions", () => {
     });
 
     it("should throw InvalidClientError when no credentials", () => {
-      const { grant } = createTestGrant();
       const request = new Request("http://localhost/token", { method: "POST" });
 
       thrown(
-        () => grant.getClientCredentials(request, new FormData()),
+        () => extractClientCredentials(request, new FormData()),
         InvalidClientError,
         "client authentication required",
       );
     });
 
     it("refuses Basic Auth together with POST body credentials", async () => {
-      const { grant } = createTestGrant();
       const request = tokenRequest(
         {
           client_id: "body-client",
@@ -440,7 +350,7 @@ describe("a grant composed from the shared grant functions", () => {
       const body = await request.clone().formData();
 
       thrown(
-        () => grant.getClientCredentials(request, body),
+        () => extractClientCredentials(request, body),
         InvalidRequestError,
         "multiple client authentication methods",
       );
@@ -524,7 +434,7 @@ describe("a grant composed from the shared grant functions", () => {
       const { grant, clientService, services } = createTestGrant();
       clientService.addClient(testClient, testUser);
 
-      const token = await grant.generateToken(services, {
+      const token = await generateToken(grant, services, {
         client: testClient,
         user: testUser,
         scope: undefined,
@@ -540,7 +450,7 @@ describe("a grant composed from the shared grant functions", () => {
       clientService.addClient(testClient, testUser);
 
       await rejection(
-        grant.generateToken(services, {
+        generateToken(grant, services, {
           client: testClient,
           user: { username: "nameless" } as User,
           scope: undefined,
@@ -555,7 +465,7 @@ describe("a grant composed from the shared grant functions", () => {
       clientService.addClient(testClient, testUser);
       const scope = new Scope("read write");
 
-      const token = await grant.generateToken(services, {
+      const token = await generateToken(grant, services, {
         client: testClient,
         user: testUser,
         scope: scope,
@@ -569,7 +479,7 @@ describe("a grant composed from the shared grant functions", () => {
       clientService.addClient(testClient, testUser);
 
       const before = Date.now();
-      const token = await grant.generateToken(services, {
+      const token = await generateToken(grant, services, {
         client: testClient,
         user: testUser,
         scope: undefined,
@@ -591,7 +501,7 @@ describe("a grant composed from the shared grant functions", () => {
       });
       clientService.addClient(testClient, testUser);
 
-      const token = await grant.generateToken(services, {
+      const token = await generateToken(grant, services, {
         client: testClient,
         user: testUser,
         scope: undefined,
@@ -613,7 +523,7 @@ describe("a grant composed from the shared grant functions", () => {
       });
       clientService.addClient(testClient, testUser);
 
-      const token = await grant.generateToken(services, {
+      const token = await generateToken(grant, services, {
         client: testClient,
         user: testUser,
         scope: undefined,
@@ -626,7 +536,7 @@ describe("a grant composed from the shared grant functions", () => {
       const { grant, clientService, services } = createTestGrant();
       clientService.addClient(testClient);
 
-      const token = await grant.generateToken(services, {
+      const token = await generateToken(grant, services, {
         client: testClient,
         user: undefined,
         scope: undefined,
@@ -643,7 +553,7 @@ describe("a grant composed from the shared grant functions", () => {
       });
       clientService.addClient(testClient);
 
-      const token = await grant.generateToken(services, {
+      const token = await generateToken(grant, services, {
         client: testClient,
         user: undefined,
         scope: undefined,
@@ -665,7 +575,8 @@ describe("a grant composed from the shared grant functions", () => {
         confirmation: { jkt: "thumbprint" },
       };
 
-      const token = await grant.generateToken(
+      const token = await generateToken(
+        grant,
         {
           tokenPolicy: decidingPolicy(),
           tokenGenerator: {
@@ -698,40 +609,8 @@ describe("a grant composed from the shared grant functions", () => {
           extensions,
         },
       ]);
+      expect(token.accessToken.expose()).toBe("access");
       expect(token.accessTokenExpiresAt).toStrictEqual(familyExpiresAt);
-    });
-  });
-
-  describe("per-request services (resolve threading)", () => {
-    it("generateToken uses the generator passed per call", async () => {
-      const { grant, clientService } = createTestGrant();
-      clientService.addClient(testClient, testUser);
-
-      const token = await grant.generateToken(
-        {
-          tokenPolicy: decidingPolicy(),
-          tokenGenerator: {
-            generateAccessToken: () => Promise.resolve("sentinel-access-token"),
-            generateRefreshToken: () => Promise.resolve("sentinel-refresh"),
-          },
-        },
-        { client: testClient, user: testUser },
-      );
-
-      expect(token.accessToken.expose()).toBe("sentinel-access-token");
-    });
-
-    it("acceptedScope uses the policy passed per call", async () => {
-      const { grant } = createTestGrant();
-
-      const result = await grant.acceptedScope(
-        testClient,
-        testUser,
-        new Scope("read"),
-        decidingPolicy({ kind: "grant", scope: new Scope("alt") }),
-      );
-
-      expect(result?.toString()).toBe("alt");
     });
   });
 });

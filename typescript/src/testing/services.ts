@@ -867,7 +867,6 @@ export interface MemoryAuthorizationCodeServiceOptions<
 
 interface StoredAuthorizationCode {
   authenticationContext?: AuthenticationContext;
-  codeHash: string;
   expiresAt: Date;
   clientId: string;
   userId: string;
@@ -970,7 +969,6 @@ class MemoryAuthorizationCodeServiceClass<
   ): Promise<AuthorizationCode<App>> {
     const hashed = await sha256Hash(authorizationCode.code.expose());
     this.#codes.set(hashed, {
-      codeHash: hashed,
       expiresAt: authorizationCode.expiresAt,
       clientId: authorizationCode.client.id,
       userId: authorizationCode.user.id,

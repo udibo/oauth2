@@ -283,9 +283,7 @@ class DevIdentityProviderTest {
         browser.idpHandle(
             HttpRequest.builder("GET", URI.create(ORIGIN + "/")).header("host", "evil.example"));
     assertEquals(421, refused.status());
-    assertTrue(
-        refused.bodyText().contains("\\\"evil.example\\\"")
-            || refused.bodyText().contains("evil.example"));
+    assertTrue(refused.bodyText().contains("\\\"evil.example\\\""));
     HttpResponse noHost = browser.idpHandle(HttpRequest.builder("GET", URI.create(ORIGIN + "/")));
     assertEquals(421, noHost.status());
   }

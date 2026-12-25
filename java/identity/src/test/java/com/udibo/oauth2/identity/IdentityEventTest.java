@@ -13,7 +13,6 @@ import java.lang.reflect.RecordComponent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -88,25 +87,6 @@ class IdentityEventTest {
 
   @Test
   void reasonEnumsCarryTheirWireNames() {
-    List<Class<? extends Enum<?>>> enums =
-        List.of(
-            SignInFailureReason.class,
-            SignInCodeFailureReason.class,
-            TokenFailureReason.class,
-            PasswordResetFailureReason.class,
-            CredentialMintFlow.class,
-            DeliveryHookName.class);
-    for (Class<? extends Enum<?>> type : enums) {
-      for (Enum<?> constant : type.getEnumConstants()) {
-        String value;
-        try {
-          value = (String) type.getMethod("value").invoke(constant);
-        } catch (ReflectiveOperationException e) {
-          throw new LinkageError(e.getMessage(), e);
-        }
-        assertFalse(value.isEmpty());
-      }
-    }
     assertEquals("unknown_identifier", SignInFailureReason.UNKNOWN_IDENTIFIER.value());
     assertEquals("sendSignInCode", DeliveryHookName.SEND_SIGN_IN_CODE.value());
     assertEquals("other_browser", TokenFailureReason.OTHER_BROWSER.value());

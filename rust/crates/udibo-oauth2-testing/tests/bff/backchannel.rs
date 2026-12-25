@@ -66,14 +66,15 @@ struct Backchannel {
     verifier: Arc<Verifier>,
 }
 
-fn backchannel_with(verdict: Verdict, max_body_bytes: Option<usize>) -> Backchannel {
+fn backchannel_with(
+    verdict: Verdict,
+    configure: impl FnOnce(&mut BackchannelLogout),
+) -> Backchannel {
     let fixture = fixture();
     let store = Arc::new(MemorySessionStore::new());
     let verifier = Arc::new(Verifier(verdict, Mutex::new(Vec::new())));
     let mut options = BackchannelLogout::new(verifier.clone());
-    if let Some(max) = max_body_bytes {
-        options.max_body_bytes = max;
-    }
+    configure(&mut options);
     let bff = fixture
         .bff_with_store(store.clone())
         .default_return_to("/")
@@ -88,7 +89,7 @@ fn backchannel_with(verdict: Verdict, max_body_bytes: Option<usize>) -> Backchan
 }
 
 fn backchannel(verdict: Verdict) -> Backchannel {
-    backchannel_with(verdict, None)
+    backchannel_with(verdict, |_| {})
 }
 
 fn seed(store: &MemorySessionStore, sub: &str, sid: Option<&str>) -> String {
@@ -216,7 +217,9 @@ fn refuses_a_body_whose_content_length_declares_more_than_the_limit() {
 
 #[test]
 fn applies_a_configured_max_body_bytes() {
-    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), Some(512));
+    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), |options| {
+        options.max_body_bytes = 512;
+    });
     assert_eq!(post(&it.app, &padded_logout(512)).status(), StatusCode::OK);
     assert_refused(&post(&it.app, &padded_logout(513)));
     assert_eq!(verified(&it), vec!["tok"]);
@@ -333,7 +336,9 @@ fn backchannel_post(
 
 #[test]
 fn stops_reading_a_long_body_one_chunk_past_the_limit() {
-    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), Some(4096));
+    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), |options| {
+        options.max_body_bytes = 4096;
+    });
     let pulled = Arc::new(AtomicUsize::new(0));
     let response = run(it
         .app
@@ -345,7 +350,9 @@ fn stops_reading_a_long_body_one_chunk_past_the_limit() {
 
 #[test]
 fn reads_none_of_a_body_whose_content_length_declares_more_than_the_limit() {
-    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), Some(4096));
+    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), |options| {
+        options.max_body_bytes = 4096;
+    });
     let pulled = Arc::new(AtomicUsize::new(0));
     let response = run(it
         .app
@@ -385,10 +392,7 @@ fn client_verified() -> (App, Arc<MemorySessionStore>) {
 }
 
 fn logout_token(sub: &str) -> String {
-    let now = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap()
-        .as_secs();
+    let now = crate::now_seconds();
     crate::sign_id_token(&serde_json::json!({
         "iss": ISSUER,
         "aud": CLIENT_ID,
@@ -432,33 +436,12 @@ fn unsigned_logout_token(claims: &Value) -> String {
     )
 }
 
-fn backchannel_with_replay(verdict: Verdict) -> Backchannel {
-    let fixture = fixture();
-    let store = Arc::new(MemorySessionStore::new());
-    let verifier = Arc::new(Verifier(verdict, Mutex::new(Vec::new())));
-    let mut options = BackchannelLogout::new(verifier.clone());
-    options.replay_store = Some(Arc::new(MemoryDpopReplayStore::new()));
-    let bff = fixture
-        .bff_with_store(store.clone())
-        .default_return_to("/")
-        .backchannel_logout(options)
-        .build()
-        .unwrap();
-    Backchannel {
-        app: App::new(bff),
-        store,
-        verifier,
-    }
-}
-
 #[test]
 fn refuses_a_spent_jti_with_a_replay_store() {
-    let it = backchannel_with_replay(Verdict::Subject(Some("user-1"), None));
-    let exp = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .unwrap()
-        .as_secs()
-        + 120;
+    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), |options| {
+        options.replay_store = Some(Arc::new(MemoryDpopReplayStore::new()));
+    });
+    let exp = crate::now_seconds() + 120;
     let token = unsigned_logout_token(&serde_json::json!({ "jti": "j-1", "exp": exp }));
     let first = seed(&it.store, "user-1", None);
     assert_eq!(
@@ -485,7 +468,9 @@ fn refuses_a_spent_jti_with_a_replay_store() {
 
 #[test]
 fn refuses_a_token_without_jti_or_exp_with_a_replay_store() {
-    let it = backchannel_with_replay(Verdict::Subject(Some("user-1"), None));
+    let it = backchannel_with(Verdict::Subject(Some("user-1"), None), |options| {
+        options.replay_store = Some(Arc::new(MemoryDpopReplayStore::new()));
+    });
     let kept = seed(&it.store, "user-1", None);
     for claims in [
         serde_json::json!({ "exp": 4_000_000_000_u64 }),

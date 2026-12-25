@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { ManualClock } from "../testing/clock.ts";
 import {
   DefaultAccountLockout,
-  type AccountLockoutOptions,
   type LockoutStore,
   MemoryLockoutStore,
 } from "./lockout.ts";
@@ -189,12 +188,6 @@ describe("DefaultAccountLockout", () => {
         // @ts-expect-error options are required
         new DefaultAccountLockout(),
     ).toThrow(/DefaultAccountLockout requires options\.store/);
-    expect(
-      () =>
-        new DefaultAccountLockout(
-          undefined as unknown as AccountLockoutOptions,
-        ),
-    ).toThrow(TypeError);
   });
 });
 

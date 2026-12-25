@@ -1,5 +1,5 @@
-//! `describe("CSRF protection")`. The `protect()` and `proxy()` cases run
-//! with the proxy slice; a bare `false` for an option is a type error.
+//! `describe("CSRF protection")`. The `protect()` and `proxy()` cases are in
+//! protect.rs and proxy.rs; a bare `false` for an option is a type error.
 
 use http::StatusCode;
 use http::header::SET_COOKIE;
@@ -67,14 +67,6 @@ fn completes_the_callback_without_the_csrf_header() {
 }
 
 #[test]
-fn allows_an_anonymous_session_probe() {
-    let app = csrf_app();
-    let response = app.get("/auth/session");
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(json(&response)["isAuthenticated"], false);
-}
-
-#[test]
 fn rejects_a_credentialed_session_probe_without_the_header() {
     let app = csrf_app();
     let cookie = seed_session(&app.bff);
@@ -83,7 +75,7 @@ fn rejects_a_credentialed_session_probe_without_the_header() {
 }
 
 #[test]
-fn accepts_a_credentialed_session_probe_with_the_header() {
+fn enriches_the_authenticated_payload_with_session_expires_in_and_logout_url() {
     let app = csrf_app();
     let cookie = seed_session(&app.bff);
     let response = app.send(
@@ -92,20 +84,7 @@ fn accepts_a_credentialed_session_probe_with_the_header() {
             .header("x-csrf", "1"),
     );
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(json(&response)["isAuthenticated"], true);
-}
-
-#[test]
-fn enriches_the_authenticated_payload_with_session_expires_in_and_logout_url() {
-    let app = csrf_app();
-    let cookie = seed_session(&app.bff);
-    let body = json(
-        &app.send(
-            Req::get("/auth/session")
-                .cookie(&cookie)
-                .header("x-csrf", "1"),
-        ),
-    );
+    let body = json(&response);
     assert_eq!(body["isAuthenticated"], true);
     assert_eq!(body["logoutUrl"], "/auth/logout");
     assert!(body["sessionExpiresIn"].as_f64().unwrap() >= 0.0);
@@ -116,8 +95,10 @@ fn enriches_the_authenticated_payload_with_session_expires_in_and_logout_url() {
 #[test]
 fn keeps_the_anonymous_payload_minimal() {
     let app = csrf_app();
+    let response = app.get("/auth/session");
+    assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(
-        json(&app.get("/auth/session")),
+        json(&response),
         json!({ "isAuthenticated": false, "user": null })
     );
 }

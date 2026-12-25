@@ -21,6 +21,18 @@ This repository holds `@udibo/oauth2` and its ports. No language owns the root:
 - A change to `spec/` or `conformance/` affects every language: CI runs all of
   them, and the change lands with each implementation updated or with an entry
   in that language's expected-failures ledger.
+- Add a test only when a plausible mistake in our code would fail it and no
+  other test. A port replays the `conformance/` scenarios and the vectors, so a
+  unit test that repeats one costs every run and catches nothing; the same goes
+  for a second adapter or store given inputs the shared contract suite already
+  sends. Do not test the language, a dependency or what the type checker proves,
+  retype a table from the source or `spec/` as the expected value, or check that
+  something removed is still gone. Keep the refusals: a negative test for a
+  security check is never the duplicate to drop unless its twin sends the same
+  input to the same check.
+- Put a fixture a second test file needs in that language's shared test support
+  instead of pasting it, and never change a published testing package's API to
+  do so.
 - Each port's workflow ends in one `<Language> CI` job that the `main`
   ruleset requires. Add a new job to that job's `needs`, and never put `paths`
   on `pull_request`, since a required check that does not report blocks the

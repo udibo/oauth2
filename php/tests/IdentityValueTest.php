@@ -9,8 +9,11 @@ use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore};
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class IdentityValueTest extends TestCase
 {
+    use Refusals;
     public function testIdentitySpecErrors(): void
     {
         $spec = Yaml::parseFile('../spec/identity.yaml');
@@ -44,12 +47,7 @@ final class IdentityValueTest extends TestCase
             fn() => $store->setCredential('missing', $credential),
             fn() => $store->changeEmail('missing', 'a@b.invalid'),
         ] as $operation) {
-            try {
-                $operation();
-                self::fail('Expected bad input to throw');
-            } catch (InvalidArgumentException|OutOfBoundsException) {
-                self::assertTrue(true);
-            }
+            $this->refusal($operation, InvalidArgumentException::class, OutOfBoundsException::class);
         }
         $user = $store->create(['username' => '0','email' => 'Zero@example.invalid'], $credential);
         self::assertSame('0', $user->username());

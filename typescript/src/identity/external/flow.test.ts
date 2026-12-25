@@ -157,6 +157,7 @@ describe("ExternalAuthFlow with the embedded OIDC provider", () => {
     assert(transient.nonce);
 
     const callback = await authorize(url);
+    expect(callback.searchParams.get("iss")).toStrictEqual(issuer);
     const profile = await flow.finish({ params: callback, transient });
 
     expect(profile.provider).toStrictEqual("test-idp");
@@ -397,16 +398,6 @@ describe("ExternalAuthFlow with the embedded OIDC provider", () => {
     expect(error.message).toContain(
       "https://missing.example/.well-known/openid-configuration",
     );
-  });
-
-  it("redeems the embedded server's callback, whose iss names the issuer", async () => {
-    const { flow, authorize } = await createHarness();
-    const { url, transient } = await flow.start({ redirectUri });
-    const callback = await authorize(url);
-    expect(callback.searchParams.get("iss")).toStrictEqual(issuer);
-
-    const profile = await flow.finish({ params: callback, transient });
-    expect(profile.subject).toStrictEqual(user.id);
   });
 
   it("refuses the embedded server's callback when its iss is swapped for another issuer", async () => {

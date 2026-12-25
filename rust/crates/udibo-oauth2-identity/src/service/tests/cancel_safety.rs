@@ -292,29 +292,13 @@ impl Yielding {
     }
 }
 
-/// Drops `act` after every step count until it finishes, checking each
-/// dropped state with `check(&made, steps)`. Answers the step count it
-/// finished in.
-fn drop_at_every_await(
-    act: impl for<'a> Fn(&'a Yielding) -> BoxFutRef<'a>,
-    check: impl Fn(&Yielding),
-) -> usize {
-    for steps in 0..MAX_STEPS {
-        let made = Yielding::new();
-        if poll_steps(act(&made), steps).is_some() {
-            return steps;
-        }
-        check(&made);
-    }
-    panic!("the future did not finish in {MAX_STEPS} polls");
-}
-
 type BoxFutRef<'a> = Pin<Box<dyn Future<Output = ()> + Send + 'a>>;
 
 #[test]
 fn a_dropped_sign_in_never_checks_a_password_it_did_not_count() {
     for password in ["wrong", OLD_PASSWORD] {
-        let steps = drop_at_every_await(
+        let steps = drop_prepared_at_every_await(
+            |made| made,
             |made| {
                 Box::pin(async move {
                     let _ = made.service.sign_in(EMAIL, password).await;
@@ -385,7 +369,9 @@ impl Yielding {
     }
 }
 
-/// [`drop_at_every_await`] over a service prepared by `prepare`.
+/// Drops `act` after every step count until it finishes, checking each
+/// dropped state with `check(&made, steps)` over a service prepared by
+/// `prepare`. Answers the step count it finished in.
 fn drop_prepared_at_every_await(
     prepare: fn(Yielding) -> Yielding,
     act: impl for<'a> Fn(&'a Yielding) -> BoxFutRef<'a>,
@@ -414,13 +400,7 @@ fn a_dropped_reset_with_a_live_link_leaves_the_password_unchanged() {
             })
         },
         |made| {
-            let link_live = matches!(
-                run(made
-                    .tokens
-                    .inspect(TokenPurpose::PASSWORD_RESET, &made.resets.token(0)))
-                .unwrap(),
-                TokenStatus::Valid(_)
-            );
+            let link_live = made.link_is_live(TokenPurpose::PASSWORD_RESET, &made.resets.token(0));
             let (old, new) = (
                 made.password_is(OLD_PASSWORD),
                 made.password_is(NEW_PASSWORD),

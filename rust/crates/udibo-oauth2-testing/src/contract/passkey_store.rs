@@ -296,14 +296,7 @@ pub async fn holds_per_user_limit_under_concurrent_registration<F: PasskeyStoreF
     let passkeys: Vec<Passkey> = (0..CONCURRENT_CALLERS)
         .map(|caller| passkey(&case.user, &format!("cred-{caller}"), RP))
         .collect();
-    let (passkeys, racing) = (&passkeys, &case);
-    let results = race(|caller| async move {
-        match passkeys.get(caller) {
-            Some(passkey) => racing.add(passkey, 3).await,
-            None => PasskeyAddResult::Duplicate,
-        }
-    })
-    .await;
+    let results = race(|caller| case.add(&passkeys[caller], 3)).await;
     assert_eq!(count(&results, PasskeyAddResult::Added), 3);
     assert_eq!(case.ids(None).await.len(), 3);
 }

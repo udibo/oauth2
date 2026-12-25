@@ -12,7 +12,7 @@ from udibo.oauth2.crypto import sha256_hash
 from udibo.oauth2.models import ActorClaim, Client, ClientT, Token, UserT
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.server.services import ClientService, TokenStore, TokenTypeHint, UserService
-from udibo.oauth2.testing.contract._base import ModelFactory, contract_suite
+from udibo.oauth2.testing.contract._base import RegistrationModelFactory, contract_suite
 
 __all__ = ["TokenExchangeContract", "TokenExchangeServices"]
 
@@ -38,10 +38,11 @@ class _Fixture(Generic[ClientT, UserT]):
 
 
 @contract_suite
-class TokenExchangeContract(ModelFactory[ClientT, UserT]):
+class TokenExchangeContract(RegistrationModelFactory[ClientT, UserT]):
     """The shared ``token-exchange`` cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_services`, :meth:`add_user` and :meth:`add_client`.
+    The suite registers confidential clients with a secret.
     The store must persist ``actor`` and ``exchanged_from``, and revoking a
     token must end every token exchanged from it, however deep.
     """
@@ -52,20 +53,6 @@ class TokenExchangeContract(ModelFactory[ClientT, UserT]):
 
     async def make_services(self) -> TokenExchangeServices[ClientT, UserT]:
         """Return fresh, empty services."""
-        raise NotImplementedError
-
-    async def add_user(self, service: UserService[UserT], user: UserT, password: str) -> None:
-        """Register ``user`` with ``password``."""
-        raise NotImplementedError
-
-    async def add_client(
-        self,
-        service: ClientService[ClientT, UserT],
-        client: ClientT,
-        secret: str | None = None,
-        owner_user_id: str | None = None,
-    ) -> None:
-        """Register ``client`` as a confidential client with ``secret``."""
         raise NotImplementedError
 
     def make_client(self, seq: int) -> ClientT:

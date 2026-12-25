@@ -15,13 +15,7 @@ import {
   signJwt,
   verifyJwt,
 } from "./signing-keys.ts";
-
-const mlDsaSupported = await crypto.subtle
-  .generateKey({ name: "ML-DSA-44" }, false, ["sign", "verify"])
-  .then(
-    () => true,
-    () => false,
-  );
+import { mlDsaSupported } from "../_test_ml-dsa.ts";
 
 const ALGORITHMS: { alg: SigningAlgorithm; mlDsa: boolean }[] = [
   { alg: "ES256", mlDsa: false },

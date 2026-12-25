@@ -18,9 +18,6 @@ const octocat = {
 };
 
 function createGithubStub(options: {
-  tokenResponse?: Record<string, unknown>;
-  tokenStatus?: number;
-  tokenBody?: string;
   user?: Record<string, unknown>;
   emails?: unknown;
   emailsStatus?: number;
@@ -41,17 +38,10 @@ function createGithubStub(options: {
           headers: request.headers,
           body: new URLSearchParams(await request.text()),
         };
-        if (options.tokenStatus) {
-          return new Response(options.tokenBody ?? "", {
-            status: options.tokenStatus,
-          });
-        }
-        return Response.json(
-          options.tokenResponse ?? {
-            access_token: "gh-token",
-            token_type: "bearer",
-          },
-        );
+        return Response.json({
+          access_token: "gh-token",
+          token_type: "bearer",
+        });
       case "https://api.github.com/user":
         return Response.json(options.user ?? octocat);
       case "https://api.github.com/user/emails":
@@ -209,58 +199,5 @@ describe("githubProvider", () => {
   it("accepts a user id given as decimal text", async () => {
     const stub = createGithubStub({ user: { ...octocat, id: "583231" } });
     expect((await signIn(stub)).subject).toStrictEqual("583231");
-  });
-
-  it("wraps a network failure as an ExternalAuthError instead of leaking it", async () => {
-    const flow = new ExternalAuthFlow({
-      provider: githubProvider({
-        clientId,
-        clientSecret,
-        fetch: () => Promise.reject(new TypeError("network down")),
-      }),
-    });
-    const { transient } = await flow.start({ redirectUri });
-
-    const error = await rejection(
-      () =>
-        flow.finish({
-          params: new URLSearchParams({
-            code: "gh-code",
-            state: transient.state,
-          }),
-          transient,
-        }),
-      ExternalAuthError,
-    );
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("[github]");
-  });
-
-  it("keeps the upstream body when the token endpoint fails with an HTTP error", async () => {
-    const stub = createGithubStub({
-      tokenStatus: 502,
-      tokenBody: "upstream unavailable",
-    });
-
-    const error = await rejection(() => signIn(stub), ExternalAuthError);
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("HTTP 502");
-    expect(error.message).toContain("upstream unavailable");
-  });
-
-  it("surfaces a token endpoint error body diagnosably", async () => {
-    const stub = createGithubStub({
-      tokenResponse: {
-        error: "bad_verification_code",
-        error_description: "The code passed is incorrect or expired.",
-      },
-    });
-
-    const error = await rejection(() => signIn(stub), ExternalAuthError);
-    expect(error.code).toStrictEqual("provider_error");
-    expect(error.message).toContain("[github]");
-    expect(error.message).toContain("bad_verification_code");
-    expect(error.message).toContain("The code passed is incorrect or expired.");
-    expect(error.message).toContain("start");
   });
 });

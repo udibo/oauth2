@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runSuiteInChild } from "./_test_child.ts";
+import { expectSuiteFails, runSuiteInChild } from "./_test_child.ts";
 
 describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () => {
   const cases: [fault: string, failing: string[], message: string][] = [
@@ -66,16 +66,7 @@ describe("runDeviceAuthorizationServiceContractTests rejects faulty stores", () 
         "src/testing/contract/_test_read_then_delete_claims.ts",
         { CLAIM_FAULT: fault },
       );
-      expect(
-        run.exitCode,
-        `the suite must fail this store:\n${run.output}`,
-      ).not.toBe(0);
-      expect(
-        run.tests
-          .filter((test) => test.status === "failed")
-          .map((test) => test.fullName)
-          .sort(),
-      ).toStrictEqual([...failing].sort());
+      expectSuiteFails(run, failing);
       expect(
         run.tests.flatMap((test) => test.failureMessages).join("\n"),
       ).toContain(message);

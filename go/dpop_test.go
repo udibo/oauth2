@@ -2,15 +2,20 @@ package oauth2_test
 
 import (
 	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	jose "github.com/go-jose/go-jose/v4"
 	"github.com/udibo/oauth2/go"
 )
 
@@ -63,19 +68,45 @@ func TestDPoPProofBoundary(t *testing.T) {
 	if wins.Load() != 1 {
 		t.Fatalf("%d replay winners", wins.Load())
 	}
-	for _, field := range []string{"crit", "b64", "alg", "typ", "jwk"} {
-		parts := strings.Split(proof, ".")
-		raw, _ := base64.RawURLEncoding.DecodeString(parts[0])
-		var hdr map[string]any
-		_ = json.Unmarshal(raw, &hdr)
-		if field == "jwk" {
+	raw, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawThumb, err := (&jose.JSONWebKey{Key: &raw.PublicKey}).Thumbprint(crypto.SHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ath := sha256.Sum256([]byte("token"))
+	signed := func(field string) string {
+		hdr := map[string]any{"typ": "dpop+jwt", "alg": "ES256", "jwk": map[string]any{
+			"kty": "EC", "crv": "P-256",
+			"x": base64.RawURLEncoding.EncodeToString(raw.X.FillBytes(make([]byte, 32))),
+			"y": base64.RawURLEncoding.EncodeToString(raw.Y.FillBytes(make([]byte, 32))),
+		}}
+		switch field {
+		case "":
+		case "jwk":
 			hdr["jwk"].(map[string]any)["d"] = "private"
-		} else {
+		default:
 			hdr[field] = false
 		}
-		raw, _ = json.Marshal(hdr)
-		parts[0] = base64.RawURLEncoding.EncodeToString(raw)
-		if _, err = verifier.Verify(t.Context(), strings.Join(parts, "."), "GET", target, "token", key.Thumbprint()); err == nil {
+		h, _ := json.Marshal(hdr)
+		p, _ := json.Marshal(map[string]any{"jti": oauth2.NewVerifier(), "htm": "GET", "htu": target, "iat": now.Unix(), "ath": base64.RawURLEncoding.EncodeToString(ath[:])})
+		input := base64.RawURLEncoding.EncodeToString(h) + "." + base64.RawURLEncoding.EncodeToString(p)
+		digest := sha256.Sum256([]byte(input))
+		r, sv, err := ecdsa.Sign(rand.Reader, raw, digest[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig := append(r.FillBytes(make([]byte, 32)), sv.FillBytes(make([]byte, 32))...)
+		return input + "." + base64.RawURLEncoding.EncodeToString(sig)
+	}
+	boundTo := base64.RawURLEncoding.EncodeToString(rawThumb)
+	if _, err = verifier.Verify(t.Context(), signed(""), "GET", target, "token", boundTo); err != nil {
+		t.Fatal("unmodified re-signed proof refused", err)
+	}
+	for _, field := range []string{"crit", "b64", "alg", "typ", "jwk"} {
+		if _, err = verifier.Verify(t.Context(), signed(field), "GET", target, "token", boundTo); err == nil {
 			t.Errorf("accepted invalid header %s", field)
 		}
 	}

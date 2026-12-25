@@ -33,15 +33,6 @@ public sealed class TokenModels
         Assert.False(token.Claims!["profile"]!["admin"]!.GetValue<bool>());
         Assert.Same(client, token.Client);
         Assert.Same(user, token.User);
-        Assert.NotNull(token.Actor);
-        Assert.NotNull(token.AuthenticationContext);
-        Assert.NotNull(token.AccessTokenExpiresAt);
-        Assert.NotNull(token.Scope);
-        Assert.NotNull(token.Resource);
-        Assert.NotNull(token.Nonce);
-        Assert.NotNull(token.CodeVerifierHash);
-        Assert.NotNull(token.ExchangedFrom);
-        Assert.NotNull(token.Confirmation);
         Assert.True(token.AccessToken.MatchesPresented("credential"));
         Assert.True(token.Code!.MatchesPresented("grant"));
     }
@@ -57,10 +48,6 @@ public sealed class TokenModels
             FamilyCreatedAt = DateTimeOffset.UnixEpoch,
             RotatedAt = null
         };
-        Assert.NotNull(refresh.FamilyCreatedAt);
-        Assert.NotNull(refresh.FamilyId);
-        Assert.NotNull(refresh.RefreshTokenExpiresAt);
-        Assert.Null(refresh.RotatedAt);
         Assert.True(refresh.Credential.MatchesPresented("sensitive-refresh"));
         var pair = new IssuedToken<Client, User>.WithRefresh(refresh);
         Assert.Same(refresh, pair.Refresh);

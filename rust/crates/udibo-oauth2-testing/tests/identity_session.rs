@@ -4,12 +4,13 @@
 //! no Rust form: `SessionSummary` has no field for secret material.
 #![cfg(feature = "identity")]
 
+#[path = "common/failure.rs"]
+mod failure;
+
 use std::cmp::Reverse;
-use std::future::Future;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use futures_executor::block_on;
+use failure::failure;
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_identity::error::IdentityError;
 use udibo_oauth2_identity::session::{
@@ -207,21 +208,6 @@ mod defaults {
 
     run_revocable_session_service_contract_tests!(Defaults);
     run_listable_session_service_contract_tests!(Defaults, allow(dead_code));
-}
-
-fn failure<Fut: Future<Output = ()>>(case: Fut) -> String {
-    let Err(payload) = catch_unwind(AssertUnwindSafe(|| block_on(case))) else {
-        return String::new();
-    };
-    payload
-        .downcast_ref::<String>()
-        .cloned()
-        .or_else(|| {
-            payload
-                .downcast_ref::<&str>()
-                .map(|message| (*message).to_owned())
-        })
-        .unwrap_or_default()
 }
 
 #[test]

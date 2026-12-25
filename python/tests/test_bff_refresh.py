@@ -307,16 +307,6 @@ class TestARefusedRefreshWhoseFencedDestroyLosesARace:
         assert stored.refresh_token.expose() == "peer-refresh-token"
 
 
-class TestSessionStoreSwap:
-    async def test_an_encrypted_cookie_store_is_a_drop_in(self, fixture: Fixture) -> None:
-        bff = fixture.make_bff(
-            session_store=EncryptedCookieSessionStore(secret=SECRET, clock=fixture.clock)
-        )
-        app = App(bff)
-        probe = await app.request("/auth/session", cookies=[await login_cookie(fixture, app)])
-        assert body_json(probe)["isAuthenticated"] is True
-
-
 @dataclass
 class _Instances:
     """BFF instances, as separate processes would build them, over one authorization server."""

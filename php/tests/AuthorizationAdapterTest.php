@@ -9,8 +9,11 @@ use Udibo\OAuth2\Resource\{AuthenticatedContext,ResourceServer};
 use Udibo\OAuth2\Store\TokenReaderInterface;
 use Udibo\OAuth2\Testing\ManualClock;
 
+require_once __DIR__ . '/Support.php';
+
 final class AuthorizationAdapterTest extends TestCase
 {
+    use Refusals;
     private function server(?Closure $policy = null): ResourceServer
     {
         $factory = new Psr17Factory();
@@ -82,12 +85,7 @@ final class AuthorizationAdapterTest extends TestCase
             static fn() => new RequireConditions(permissions: [false]),
             static fn() => new AuthorizationFailure('organization', 'untyped'),
         ] as $invalid) {
-            try {
-                $invalid();
-                self::fail('Accepted invalid condition');
-            } catch (InvalidArgumentException $e) {
-                self::assertNotSame('', $e->getMessage());
-            }
+            self::assertNotSame('', $this->refusal($invalid, InvalidArgumentException::class)->getMessage());
         }
     }
 }

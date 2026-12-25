@@ -17,6 +17,7 @@ import {
 import { runAuthorizationCodeServiceContractTests } from "./authorization-code.ts";
 import { runDeviceAuthorizationServiceContractTests } from "./device-authorization.ts";
 import { runTokenStoreContractTests } from "./token.ts";
+import { overridden } from "./_test_overridden.ts";
 
 /**
  * Answers a claim from a read and then deletes in a separate step. Every call
@@ -51,20 +52,6 @@ class ReadThenDelete {
     }
     return arrival.promise;
   }
-}
-
-type Overrides<T> = { [K in keyof T]?: T[K] | undefined };
-
-function overridden<T extends object>(target: T, overrides: Overrides<T>): T {
-  return new Proxy(target, {
-    get(store, prop) {
-      if (Object.hasOwn(overrides, prop)) {
-        return overrides[prop as keyof T];
-      }
-      const value = Reflect.get(store, prop, store);
-      return typeof value === "function" ? value.bind(store) : value;
-    },
-  });
 }
 
 type TestToken = Token<{ client: TestClient; user: TestUser }>;

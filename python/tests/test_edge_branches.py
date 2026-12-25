@@ -1,8 +1,4 @@
-"""Refusal and failure branches no ported suite reached.
-
-Each case here covers a fail-closed path the coverage report showed as never
-run: a malformed input, a store that misbehaves, or a hook that raises.
-"""
+"""Refusal and failure branches of the library, each failing closed."""
 
 from __future__ import annotations
 

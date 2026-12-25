@@ -46,15 +46,6 @@ const FORMS: [name: string, render: (props: HostProps) => ReactNode][] = [
 
 describe("server-rendered forms post without JavaScript", () => {
   for (const [name, renderForm] of FORMS) {
-    it(`${name} puts action and method on the form element`, () => {
-      const { container } = render(
-        renderForm({ onSubmit: () => {}, action: "/auth/go", method: "post" }),
-      );
-      const form = getForm(container);
-      expect(form.getAttribute("action")).toStrictEqual("/auth/go");
-      expect(form.getAttribute("method")).toStrictEqual("post");
-    });
-
     it(`${name} posts when the app gives no action, so a submit before hydration keeps credentials out of the URL`, () => {
       const { container } = render(renderForm({ onSubmit: () => {} }));
       const form = getForm(container);

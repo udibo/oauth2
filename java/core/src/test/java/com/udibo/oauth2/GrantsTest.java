@@ -2,7 +2,6 @@ package com.udibo.oauth2;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -420,7 +419,6 @@ class GrantsTest {
 
   @Test
   void requestValuesHoldWhatTheyWereGiven() throws Exception {
-    assertEquals(GrantSettings.of(true).allowRefreshToken(), true);
     assertEquals(AccessTokenExtensions.NONE, TokenRequestBinding.NONE.extensions());
     HttpRequest http = HttpRequest.builder("POST", URI.create("https://a.example/token")).build();
     TokenRequest bare = TokenRequest.of(http, Form.EMPTY);
@@ -429,9 +427,5 @@ class GrantsTest {
     TokenRequest withPrepare = new TokenRequest(http, Form.EMPTY, prepared::add);
     withPrepare.prepare(Token.<App, Person>builder(Secret.of("y"), CLIENT).build());
     assertEquals(1, prepared.size());
-    GrantServices<App, Person> services =
-        GrantServices.of(new Clients(), new Store(), new Policy(), new Generator());
-    assertNotNull(services.clientService());
-    assertNotEquals(services.tokenPolicy(), services.tokenGenerator());
   }
 }

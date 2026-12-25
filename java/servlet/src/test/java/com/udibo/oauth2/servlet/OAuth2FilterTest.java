@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -478,6 +477,5 @@ class OAuth2FilterTest {
     HttpServletRequest request = new FakeRequest().proxy();
     assertThrows(IllegalStateException.class, () -> OAuth2Filter.token(request));
     assertThrows(IllegalStateException.class, () -> OAuth2Filter.authorization(request));
-    assertSame(ErrorFormat.OAUTH2, ErrorFormat.valueOf("OAUTH2"));
   }
 }

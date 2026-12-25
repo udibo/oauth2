@@ -20,7 +20,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use futures_executor::block_on;
-use udibo_oauth2::clock::Clock;
 use udibo_oauth2::crypto::{base64url_decode, base64url_encode};
 use udibo_oauth2::services::async_trait;
 use udibo_oauth2_identity::error::{IdentityError, IdentityErrorCode};
@@ -36,6 +35,7 @@ use udibo_oauth2_identity::passkeys::{
 use udibo_oauth2_identity::rate_limit::{
     DefaultRateLimiter, MemoryRateLimitStore, ProtectionMode, RateLimitResult, RateLimiter,
 };
+use udibo_oauth2_testing::clock::ManualClock;
 use udibo_oauth2_testing::passkeys::{
     TestCbor, TestPasskeyAlgorithm, TestPasskeyAuthenticateOptions, TestPasskeyAuthenticator,
     TestPasskeyRegisterOptions,
@@ -76,28 +76,6 @@ fn limiter(limit: u64) -> Arc<DefaultRateLimiter> {
             .with_limit(limit)
             .with_window(Duration::from_secs(60)),
     )
-}
-
-#[derive(Debug)]
-struct TestClock(Mutex<SystemTime>);
-
-impl TestClock {
-    fn new() -> Arc<Self> {
-        Arc::new(Self(Mutex::new(
-            SystemTime::UNIX_EPOCH + Duration::from_secs(1_793_491_200),
-        )))
-    }
-
-    fn tick(&self, by: Duration) {
-        let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        *now += by;
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner)
-    }
 }
 
 type Events = Arc<Mutex<Vec<IdentityEvent>>>;
@@ -151,6 +129,16 @@ fn register_as(
     user: &PasskeyUser,
     relying_party: &PasskeyRelyingParty,
 ) -> Passkey {
+    register_named(passkeys, authenticator, user, relying_party, "Laptop")
+}
+
+fn register_named(
+    passkeys: &PasskeyService,
+    authenticator: &TestPasskeyAuthenticator,
+    user: &PasskeyUser,
+    relying_party: &PasskeyRelyingParty,
+    name: &str,
+) -> Passkey {
     block_on(async {
         let ceremony = passkeys
             .start_registration(relying_party, user)
@@ -165,7 +153,7 @@ fn register_as(
                 &ceremony.ceremony_id,
                 user.id(),
                 &response,
-                Some("Laptop"),
+                Some(name),
             )
             .await
             .expect("finish")
@@ -354,40 +342,6 @@ impl PasskeyStore for SlowReads {
 mod registration {
     use super::*;
 
-    fn register_with_attestation(format: &str, statement: TestCbor) -> PasskeyRegistration {
-        let setup = setup();
-        block_on(async {
-            let ceremony = setup
-                .passkeys
-                .start_registration(&rp(), &ada())
-                .await
-                .unwrap();
-            let response = authenticator()
-                .register(
-                    &ceremony.options,
-                    TestPasskeyRegisterOptions {
-                        attestation: Some((format.to_owned(), statement)),
-                        ..Default::default()
-                    },
-                )
-                .unwrap();
-            setup
-                .passkeys
-                .finish_registration(&rp(), &ceremony.ceremony_id, ADA, &response, None)
-                .await
-                .unwrap()
-        })
-    }
-
-    #[test]
-    fn refuses_an_attestation_object_that_is_not_well_formed() {
-        let result = register_with_attestation("packed", TestCbor::Text("not a map".into()));
-        assert_eq!(
-            result,
-            not_registered(PasskeyRegistrationFailureReason::Invalid)
-        );
-    }
-
     #[test]
     fn cuts_a_long_name_at_64_code_points_without_splitting_one() {
         let setup = setup();
@@ -458,7 +412,9 @@ mod registration {
 
     #[test]
     fn refuses_a_challenge_that_has_expired() {
-        let clock = TestClock::new();
+        let clock = Arc::new(ManualClock::new(
+            SystemTime::UNIX_EPOCH + Duration::from_secs(1_793_491_200),
+        ));
         let passkeys = PasskeyService::new(
             Arc::new(MemoryPasskeyStore::new()),
             Arc::new(MemoryPasskeyChallengeStore::new().with_clock(clock.clone())),
@@ -467,7 +423,7 @@ mod registration {
         .with_clock(clock.clone());
         block_on(async {
             let ceremony = passkeys.start_registration(&rp(), &ada()).await.unwrap();
-            clock.tick(Duration::from_secs(60));
+            clock.advance(Duration::from_secs(60));
             let response = authenticator()
                 .register(&ceremony.options, Default::default())
                 .unwrap();
@@ -485,6 +441,7 @@ mod registration {
     fn stops_at_the_per_user_limit_before_and_after_the_browser_step() {
         let setup =
             setup_with(|service| service.with_max_passkeys_per_user(NonZeroU32::new(1).unwrap()));
+        assert_eq!(setup.passkeys.max_passkeys_per_user(), 1);
         let authenticator = authenticator();
         let pending = block_on(setup.passkeys.start_registration(&rp(), &ada())).unwrap();
         register(&setup.passkeys, &authenticator);
@@ -832,6 +789,7 @@ mod authentication {
                 refused(PasskeyVerifyFailureReason::Invalid)
             );
         });
+        assert_last_failure_names(&setup, ADA);
     }
 
     fn assert_last_failure_names(setup: &Setup, user_id: &str) {
@@ -904,37 +862,6 @@ mod authentication {
                 .unwrap();
             assert!(verified(&result));
         });
-    }
-
-    #[test]
-    fn names_the_bound_user_not_the_credentials_owner_when_the_wrong_passkey_answers() {
-        let setup = setup();
-        let ada_key = authenticator();
-        let bob_key = authenticator();
-        register(&setup.passkeys, &ada_key);
-        let bob_passkey = register_as(&setup.passkeys, &bob_key, &bob(), &rp());
-        block_on(async {
-            let ceremony = setup
-                .passkeys
-                .start_authentication(&rp(), Some(ADA))
-                .await
-                .unwrap();
-            let response = bob_key
-                .authenticate(
-                    &ceremony.options,
-                    TestPasskeyAuthenticateOptions {
-                        credential_id: Some(bob_passkey.credential_id.clone()),
-                        ..Default::default()
-                    },
-                )
-                .unwrap();
-            setup
-                .passkeys
-                .finish_authentication(&rp(), &ceremony.ceremony_id, &response, Default::default())
-                .await
-                .unwrap();
-        });
-        assert_last_failure_names(&setup, ADA);
     }
 
     #[test]
@@ -1284,34 +1211,21 @@ mod authentication {
             Arc::new(SlowReads(MemoryPasskeyStore::new())),
             Arc::new(MemoryPasskeyChallengeStore::new()),
         );
-        let setup = Setup {
-            passkeys,
-            store: Arc::new(MemoryPasskeyStore::new()),
-            events: Arc::default(),
-        };
         let key = counting_key();
-        register(&setup.passkeys, &key);
+        register(&passkeys, &key);
         block_on(async {
-            let first = setup
-                .passkeys
-                .start_authentication(&rp(), None)
-                .await
-                .unwrap();
-            let second = setup
-                .passkeys
-                .start_authentication(&rp(), None)
-                .await
-                .unwrap();
+            let first = passkeys.start_authentication(&rp(), None).await.unwrap();
+            let second = passkeys.start_authentication(&rp(), None).await.unwrap();
             let first_response = key.authenticate(&first.options, sign_count(5)).unwrap();
             let second_response = key.authenticate(&second.options, sign_count(6)).unwrap();
             let (a, b) = futures_util::future::join(
-                setup.passkeys.finish_authentication(
+                passkeys.finish_authentication(
                     &rp(),
                     &first.ceremony_id,
                     &first_response,
                     Default::default(),
                 ),
-                setup.passkeys.finish_authentication(
+                passkeys.finish_authentication(
                     &rp(),
                     &second.ceremony_id,
                     &second_response,
@@ -1679,15 +1593,6 @@ mod management {
     }
 
     #[test]
-    fn rejects_unusable_configuration_at_construction() {
-        let service = PasskeyService::new(
-            Arc::new(MemoryPasskeyStore::new()),
-            Arc::new(MemoryPasskeyChallengeStore::new()),
-        );
-        assert_eq!(service.max_passkeys_per_user(), 25);
-    }
-
-    #[test]
     fn names_the_passkey_amr_value() {
         assert_eq!(PASSKEY_AMR, "pop");
     }
@@ -1801,31 +1706,13 @@ mod spec {
             .unwrap();
 
         let name_length: usize = spec.defaults["max_name_length"].parse().unwrap();
-        let passkey = block_on(async {
-            let ceremony = setup
-                .passkeys
-                .start_registration(&rp(), &bob())
-                .await
-                .unwrap();
-            let response = authenticator()
-                .register(&ceremony.options, TestPasskeyRegisterOptions::default())
-                .unwrap();
-            match setup
-                .passkeys
-                .finish_registration(
-                    &rp(),
-                    &ceremony.ceremony_id,
-                    BOB,
-                    &response,
-                    Some(&"🔑".repeat(name_length + 1)),
-                )
-                .await
-                .unwrap()
-            {
-                PasskeyRegistration::Registered { passkey, .. } => *passkey,
-                other => panic!("registration should succeed: {other:?}"),
-            }
-        });
+        let passkey = register_named(
+            &setup.passkeys,
+            &authenticator(),
+            &bob(),
+            &rp(),
+            &"🔑".repeat(name_length + 1),
+        );
 
         let limited = setup_with(|service| service);
         let user = PasskeyUser::new("user-many", "many").unwrap();

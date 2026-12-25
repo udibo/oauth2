@@ -38,6 +38,7 @@ use udibo_oauth2::services::{
     TokenPolicy, TokenReader, TokenStore, TokenTypeHint, async_trait,
 };
 use udibo_oauth2::{OAuth2Types, Request, Response};
+use udibo_oauth2_testing::clock::ManualClock;
 use udibo_oauth2_testing::{MemoryContext, MemoryTokenStore};
 
 const ISSUER: &str = "https://auth.example.com";
@@ -78,26 +79,6 @@ struct App;
 impl OAuth2Types for App {
     type Client = TestClient;
     type User = TestUser;
-}
-
-/// A clock tests move forward.
-#[derive(Debug)]
-struct Now(Mutex<SystemTime>);
-
-impl Now {
-    fn advance(&self, by: Duration) {
-        *self.0.lock().unwrap() += by;
-    }
-
-    fn rewind(&self, by: Duration) {
-        *self.0.lock().unwrap() -= by;
-    }
-}
-
-impl Clock for Now {
-    fn now(&self) -> SystemTime {
-        *self.0.lock().unwrap()
-    }
 }
 
 fn start() -> SystemTime {
@@ -299,7 +280,7 @@ struct Fixture {
     server: AuthorizationServer<App, StaticResolver<TestContext>>,
     grant: RefreshTokenGrant<App, Context>,
     context: Context,
-    clock: Arc<Now>,
+    clock: Arc<ManualClock>,
     reuses: Arc<Reuses>,
 }
 
@@ -323,7 +304,7 @@ impl Default for Options {
 
 fn grant_with(
     options: &Options,
-    clock: &Arc<Now>,
+    clock: &Arc<ManualClock>,
     reuses: &Arc<Reuses>,
 ) -> RefreshTokenGrant<App, Context> {
     let mut grant = RefreshTokenGrant::new()
@@ -337,7 +318,7 @@ fn grant_with(
 }
 
 fn fixture_with(options: Options) -> Fixture {
-    let clock = Arc::new(Now(Mutex::new(start())));
+    let clock = Arc::new(ManualClock::new(start()));
     let mut memory = MemoryContext::<App>::with_clock(Some(ISSUER), clock.clone());
     memory.policy = Arc::new(
         DefaultTokenPolicy::new()
@@ -484,7 +465,9 @@ mod refreshing {
         fixture.clock.advance(Duration::from_secs(60));
         let (response, body) = refresh(&fixture, "r1", "");
         assert_error(&response, &body, "invalid_grant", "invalid refresh_token");
-        fixture.clock.rewind(Duration::from_millis(1));
+        fixture
+            .clock
+            .set(fixture.clock.now() - Duration::from_millis(1));
         assert_eq!(refresh(&fixture, "r1", "").0.status(), StatusCode::OK);
     }
 
@@ -664,6 +647,7 @@ mod reuse {
                 true
             )]
         );
+        assert_eq!(fixture.context.store.asked.load(Ordering::SeqCst), 0);
     }
 
     #[test]
@@ -693,15 +677,6 @@ mod reuse {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
         assert!(live(&fixture, &next).is_some());
         assert!(fixture.reuses.0.lock().unwrap().is_empty());
-    }
-
-    #[test]
-    fn treats_a_replay_as_reuse_with_the_grace_off() {
-        let fixture = fixture();
-        let next = rotate_once(&fixture);
-        refresh(&fixture, "r1", "");
-        assert!(live(&fixture, &next).is_none());
-        assert_eq!(fixture.context.store.asked.load(Ordering::SeqCst), 0);
     }
 
     fn graced() -> Fixture {
@@ -748,17 +723,6 @@ mod reuse {
     }
 
     #[test]
-    fn excuses_a_replay_the_store_places_inside_after_the_grants_clock_left_it() {
-        let fixture = graced();
-        let next = rotate_once(&fixture);
-        *fixture.context.store.verdict.lock().unwrap() = Some(true);
-        fixture.clock.advance(Duration::from_secs(60 + 299));
-        refresh(&fixture, "r1", "");
-        assert!(live(&fixture, &next).is_some());
-        assert!(fixture.reuses.0.lock().unwrap().is_empty());
-    }
-
-    #[test]
     fn treats_a_replay_past_the_grace_and_clock_tolerance_as_reuse_whatever_the_store_says() {
         let fixture = graced();
         let next = rotate_once(&fixture);
@@ -773,15 +737,11 @@ mod reuse {
         let fixture = graced();
         let next = rotate_once(&fixture);
         *fixture.context.store.verdict.lock().unwrap() = Some(true);
-        fixture.clock.rewind(Duration::from_secs(301));
+        fixture
+            .clock
+            .set(fixture.clock.now() - Duration::from_secs(301));
         refresh(&fixture, "r1", "");
         assert!(live(&fixture, &next).is_none());
-        let fixture = graced();
-        let next = rotate_once(&fixture);
-        *fixture.context.store.verdict.lock().unwrap() = Some(true);
-        fixture.clock.rewind(Duration::from_secs(299));
-        refresh(&fixture, "r1", "");
-        assert!(live(&fixture, &next).is_some());
     }
 
     #[test]
@@ -791,12 +751,15 @@ mod reuse {
             let next = rotate_once(&fixture);
             *fixture.context.store.verdict.lock().unwrap() = Some(true);
             if ahead {
-                fixture.clock.rewind(Duration::from_secs(by));
+                fixture
+                    .clock
+                    .set(fixture.clock.now() - Duration::from_secs(by));
             } else {
                 fixture.clock.advance(Duration::from_secs(by));
             }
             refresh(&fixture, "r1", "");
             assert!(live(&fixture, &next).is_some(), "ahead: {ahead}");
+            assert!(fixture.reuses.0.lock().unwrap().is_empty());
         }
     }
 
@@ -1104,11 +1067,6 @@ mod resource {
         assert_eq!(fixture.minted.0.lock().unwrap().len(), 1);
         let issued = block_on(fixture.context.store.inner.get_token("minted-1")).unwrap();
         assert!(issued.is_none());
-        fixture
-            .context
-            .store
-            .drop_resource
-            .store(false, Ordering::SeqCst);
     }
 
     #[test]

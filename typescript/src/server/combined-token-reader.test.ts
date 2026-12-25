@@ -85,14 +85,10 @@ async function createDeployment(keys: SigningKey[]) {
   });
   const client: SwitchableClient = {
     id: "orders-client",
-    confidential: true,
     grants: ["client_credentials"],
   };
   await clientService.add(client, "client-secret");
-  await clientService.add(
-    { id: "orders-api", confidential: true, grants: [] },
-    "api-secret",
-  );
+  await clientService.add({ id: "orders-api", grants: [] }, "api-secret");
   const server = new AuthorizationServer<{
     client: SwitchableClient;
     user: TestUser;

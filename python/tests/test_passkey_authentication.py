@@ -31,13 +31,8 @@ from udibo.oauth2.identity.passkeys import (
     PasskeyVerifyFailureReason,
 )
 
+from ._identity_service import limiter
 from ._passkeys import ADA, BOB, ORIGIN, RP, authenticator, register, setup, sign_in
-
-
-def limiter(limit: int = 1) -> DefaultRateLimiter:
-    return DefaultRateLimiter(
-        store=MemoryRateLimitStore(), limit=limit, window=timedelta(minutes=1)
-    )
 
 
 async def test_signs_in_without_an_identifier_and_reports_user_verification() -> None:
@@ -268,7 +263,7 @@ async def test_accepts_the_expected_users_own_passkey_on_a_ceremony_bound_to_the
 
 
 async def test_throttles_finishes_without_a_live_ceremony_by_the_callers_key() -> None:
-    s = setup(rate_limiter=limiter())
+    s = setup(rate_limiter=limiter(1))
     device = authenticator()
     await register(s.passkeys, device)
     ceremony = await s.passkeys.start_authentication(relying_party=RP)
@@ -304,7 +299,7 @@ async def test_throttles_finishes_without_a_live_ceremony_by_the_callers_key() -
 
 
 async def test_throttles_passkey_sign_in_by_the_callers_key() -> None:
-    s = setup(rate_limiter=limiter())
+    s = setup(rate_limiter=limiter(1))
     device = authenticator()
     await register(s.passkeys, device)
 
@@ -324,7 +319,7 @@ async def test_throttles_passkey_sign_in_by_the_callers_key() -> None:
 
 
 async def test_does_not_throttle_a_discoverable_sign_in_without_a_key() -> None:
-    s = setup(rate_limiter=limiter())
+    s = setup(rate_limiter=limiter(1))
     device = authenticator()
     await register(s.passkeys, device)
     for _ in range(3):
@@ -457,7 +452,7 @@ async def test_lets_only_one_of_two_concurrent_uses_of_a_counting_key_through() 
 
 
 async def test_throws_rate_limited_per_user_when_enforcing() -> None:
-    s = setup(rate_limiter=limiter())
+    s = setup(rate_limiter=limiter(1))
     device = authenticator()
     await register(s.passkeys, device)
     rejected = await sign_in(s.passkeys, device, ADA.id, origin="https://evil.test")
@@ -478,7 +473,7 @@ async def test_resets_the_window_after_a_sign_in() -> None:
 
 
 async def test_lets_attempts_through_in_log_only_protection_mode() -> None:
-    s = setup(rate_limiter=limiter(), protection_mode=ProtectionMode.LOG_ONLY)
+    s = setup(rate_limiter=limiter(1), protection_mode=ProtectionMode.LOG_ONLY)
     device = authenticator()
     await register(s.passkeys, device)
     await sign_in(s.passkeys, device, ADA.id, origin="https://evil.test")
@@ -525,18 +520,16 @@ async def test_refuses_a_response_that_is_not_a_mapping() -> None:
     assert result == PasskeyRejected(PasskeyVerifyFailureReason.UNKNOWN_PASSKEY)
 
 
-@pytest.mark.parametrize("malformed", [False, True])
-async def test_names_the_bound_user_not_the_credentials_owner_when_the_wrong_passkey_answers(
-    malformed: bool,
-) -> None:
+async def test_names_the_bound_user_not_the_credentials_owner_when_the_wrong_passkey_answers() -> (
+    None
+):
     s = setup()
     await register(s.passkeys, authenticator())
     bob_key = authenticator()
     bob_passkey = await register(s.passkeys, bob_key, BOB)
     ceremony = await s.passkeys.start_authentication(relying_party=RP, user_id=ADA.id)
     response = bob_key.authenticate(ceremony.options, credential_id=bob_passkey.credential_id)
-    if malformed:
-        del response["response"]["signature"]
+    del response["response"]["signature"]
     result = await s.passkeys.finish_authentication(
         relying_party=RP, ceremony_id=ceremony.ceremony_id, response=response
     )

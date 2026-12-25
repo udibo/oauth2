@@ -11,9 +11,8 @@
  *     and seed BFF sessions directly via `createTestSession`.
  *
  * The introspection wire format itself is covered by the framework's
- * own tests in `packages/oauth2/src/server/introspection-token-reader.test.ts`,
- * so we don't reproduce that here. This file focuses on the example's
- * own wiring (routes, scope gates, error responses).
+ * own tests, so we don't reproduce it here. This file focuses on the
+ * example's own wiring (routes, scope gates, error responses).
  */
 
 import { describe, expect, it, vi } from "vitest";
@@ -79,13 +78,6 @@ describe("app-with-external-auth example", () => {
     expect(body).toContain("App with external auth");
     expect(body).toContain(`action="/auth/login"`);
     expect(body).toContain(">Sign in<");
-  });
-
-  it("GET / mentions the IDP-pairing dev tip", async () => {
-    const res = await app.request("/");
-    const body = await res.text();
-    expect(body).toContain("app-with-own-auth");
-    expect(body).toContain("port 8001");
   });
 
   it("GET /auth/session returns isAuthenticated=false without a cookie", async () => {

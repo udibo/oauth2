@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import types
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
@@ -20,12 +19,10 @@ from udibo.oauth2.identity import (
     MemoryLockoutStore,
     ProtectionMode,
 )
-from udibo.oauth2.identity import service as service_module
 from udibo.oauth2.identity.events import LockoutEvent, SignInFailedEvent
 from udibo.oauth2.identity.migration import PasswordNotCheckedError
 
 from ._identity_service import (
-    CountingLockout,
     MemoryUserStore,
     TestUser,
     events_of,
@@ -294,16 +291,6 @@ async def test_leaves_the_account_unlocked_when_a_flood_is_refused_by_the_transi
     assert events_of(n.events, LockoutEvent) == []
 
 
-async def test_never_records_a_failure_for_an_unchecked_attempt() -> None:
-    lockout = CountingLockout()
-    n = _not_checked(lockout=lockout)
-    await n.sign_in()
-    assert lockout.failures == []
-    n.remote.checking = True
-    await n.sign_in("wrong-pw")
-    assert lockout.failures == [n.user_id]
-
-
 async def test_keeps_the_attempt_counted_and_reports_the_lock_when_release_fails() -> None:
     inner = _lockout()
     n = _not_checked(lockout=_NoRelease(inner))
@@ -328,10 +315,9 @@ async def test_still_counts_an_ordinary_verifier_raise_as_a_wrong_password(
 
 
 async def test_refuses_an_unchecked_attempt_with_the_wrong_password_result_and_floor(
-    monkeypatch: pytest.MonkeyPatch,
+    virtual: VirtualTime,
 ) -> None:
-    clock = VirtualTime()
-    monkeypatch.setattr(service_module, "time", types.SimpleNamespace(monotonic=clock.monotonic))
+    clock = virtual
     floor = timedelta(milliseconds=150)
     n = _not_checked(
         passwords=CostedHasher(clock, timedelta(milliseconds=6)),

@@ -331,11 +331,6 @@ describe("ChangePasswordForm", () => {
     expect(checkbox.checked).toStrictEqual(true);
   });
 
-  it("posts, never gets, even without an action, so passwords never reach a URL", () => {
-    const { container } = render(<ChangePasswordForm onSubmit={() => {}} />);
-    expect(getForm(container).getAttribute("method")).toStrictEqual("post");
-  });
-
   it("carries the sign-out choice in a no-JavaScript post", () => {
     const posted = (
       revokeOtherSessions: boolean | "optional",

@@ -4,4 +4,5 @@ includes:
 parameters:
     stubFiles: [scripts/native-password.stub]
     level: max
+    scanFiles: [tests/Support.php]
     paths: [src, symfony/src, laravel/src, tests/MemoryStoreTest.php, tests/ContractAnalysis.php]

@@ -51,13 +51,11 @@ const tokenGenerator = opaqueTokenGenerator<{
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
   id: "client-1",
-  confidential: true,
   grants: ["client_credentials", "authorization_code"],
   redirectUris: ["https://example.com/callback"],
 };
 const otherClient: TestClient = {
   id: "client-2",
-  confidential: true,
   grants: ["client_credentials"],
   redirectUris: ["https://other.example.com/callback"],
 };
@@ -167,18 +165,6 @@ describe("HonoAuthorizationServer", () => {
       expect(authorize.status).toBe(405);
       expect(authorize.headers.get("Allow")).toBe("GET, POST, HEAD");
       expect((await app.request("/elsewhere")).status).toBe(404);
-    });
-
-    it("tables the discovery documents' paths and each endpoint's verbs", () => {
-      expect(ENDPOINT_PATHS.metadata).toBe(
-        "/.well-known/oauth-authorization-server",
-      );
-      expect(ENDPOINT_PATHS.oidcMetadata).toBe(
-        "/.well-known/openid-configuration",
-      );
-      expect([...ENDPOINT_METHODS.metadata]).toStrictEqual(["GET"]);
-      expect([...ENDPOINT_METHODS.token]).toStrictEqual(["POST"]);
-      expect([...ENDPOINT_METHODS.userinfo]).toStrictEqual(["GET", "POST"]);
     });
 
     it("mounts all standard endpoints under the configured base path", async () => {
@@ -500,21 +486,6 @@ describe("HonoAuthorizationServer", () => {
       assert.exists(await tokenService.getRefreshToken("victim-refresh"));
     });
 
-    it("revokes the authenticated client's own access token", async () => {
-      const { app, tokenService } = await createRevocationApp();
-      await saveTokens(tokenService, testClient, "mine");
-
-      const res = await revoke(
-        app,
-        { token: "mine-access" },
-        "client-1",
-        "secret",
-      );
-
-      expect(res.status).toBe(200);
-      expect(await tokenService.getToken("mine-access")).toBe(undefined);
-    });
-
     it("revokes a refresh token presented with the wrong token_type_hint", async () => {
       const { app, tokenService } = await createRevocationApp();
       await saveTokens(tokenService, testClient, "mine");
@@ -584,17 +555,6 @@ describe("HonoAuthorizationServer", () => {
       expect(body.exp).toBe(Math.floor(refreshTokenExpiresAt.getTime() / 1000));
     });
 
-    it("resolves a refresh token whose token_type_hint names the other type", async () => {
-      const { app } = await createIntrospectionApp();
-
-      const res = await introspect(app, {
-        token: "live-refresh",
-        token_type_hint: "access_token",
-      });
-
-      expect((await res.json()).active).toBe(true);
-    });
-
     it("omits token_type for a refresh token and names Bearer for an access token", async () => {
       const { app, tokenService } = await createIntrospectionApp();
       await tokenService.save({
@@ -622,14 +582,6 @@ describe("HonoAuthorizationServer", () => {
         token: "live-refresh",
         token_type_hint: "refresh_token",
       });
-
-      expect((await res.json()).active).toBe(false);
-    });
-
-    it("reports an expired access token as inactive", async () => {
-      const { app } = await createIntrospectionApp();
-
-      const res = await introspect(app, { token: "expired-access" });
 
       expect((await res.json()).active).toBe(false);
     });

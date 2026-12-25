@@ -18,8 +18,6 @@ use futures_executor::block_on;
 use http::StatusCode;
 use http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, WWW_AUTHENTICATE};
 use http::request::Parts;
-use p256::ecdsa::signature::Signer;
-use p256::ecdsa::{Signature, SigningKey as ProofSigningKey};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use udibo_oauth2::authorization::grants::RefreshTokenGrant;
@@ -44,6 +42,10 @@ use udibo_oauth2::scope::Scope;
 use udibo_oauth2::services::{Resolver, TokenReader, TokenStore, async_trait};
 use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::MemoryContext;
+
+#[path = "common/proof_key.rs"]
+mod proof_key;
+use proof_key::ProofKey;
 
 const ISSUER: &str = "https://auth.example.com";
 const SIGN_IN: &str = "urn:example:sign-in";
@@ -705,17 +707,6 @@ mod prepared_id_tokens {
     }
 
     #[test]
-    fn builds_the_id_token_after_the_save_for_a_grant_that_never_prepares() {
-        let context = context();
-        let keys = keys();
-        let hook = claims(json!({}));
-        let server = server_with(&context, Prepare::Never, &hook, &keys);
-        let id_token = issued_id_token(&sign_in(&server, "app", "openid"));
-        assert_eq!(id_token_claims(&keys, &id_token)["nonce"], "issued");
-        assert_eq!(scopes(&hook), [Some("openid".to_owned())]);
-    }
-
-    #[test]
     fn rebuilds_the_id_token_when_the_grant_returns_another_token_than_it_prepared() {
         let context = context();
         let keys = keys();
@@ -921,48 +912,21 @@ mod userinfo {
         assert_eq!(json_body(&response), json!({"sub": "user-1"}));
     }
 
-    struct ProofKey {
-        key: ProofSigningKey,
-        jwk: Value,
-        jkt: String,
-    }
-
     impl ProofKey {
-        fn new() -> Self {
-            let key = ProofSigningKey::from_slice(&[7; 32]).unwrap();
-            let point = key.verifying_key().to_sec1_bytes();
-            let x = base64url_encode(&point[1..33]);
-            let y = base64url_encode(&point[33..65]);
-            let canonical = format!(r#"{{"crv":"P-256","kty":"EC","x":"{x}","y":"{y}"}}"#);
-            Self {
-                key,
-                jwk: json!({"kty": "EC", "crv": "P-256", "x": x, "y": y}),
-                jkt: base64url_encode(&Sha256::digest(canonical.as_bytes())),
-            }
-        }
-
         fn proof(&self, jti: &str, htu: &str, token: &str) -> String {
-            let header = json!({"typ": "dpop+jwt", "alg": "ES256", "jwk": self.jwk});
-            let claims = json!({
+            self.sign(&json!({
                 "jti": jti,
                 "htm": "GET",
                 "htu": htu,
                 "iat": NOW,
                 "ath": base64url_encode(&Sha256::digest(token.as_bytes())),
-            });
-            let input = format!(
-                "{}.{}",
-                base64url_encode(header.to_string().as_bytes()),
-                base64url_encode(claims.to_string().as_bytes())
-            );
-            let signature: Signature = self.key.sign(input.as_bytes());
-            format!("{input}.{}", base64url_encode(&signature.to_bytes()))
+            }))
         }
     }
 
     #[test]
     fn accepts_a_dpop_bound_token_with_a_proof_naming_the_userinfo_url_only() {
-        let key = ProofKey::new();
+        let key = ProofKey::new(7);
         let mut context = MemoryContext::<App>::with_clock(Some(ISSUER), Arc::new(At));
         context.endpoints.userinfo = Some("https://id.example.com/me".to_owned());
         context

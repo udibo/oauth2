@@ -342,7 +342,6 @@ class ResourceServerStarterTest {
     ResourceServer<TokenClient, TokenUser> server = ResourceServer.builder(reader).build();
     ResourceServerAuthenticationFilter filter =
         new ResourceServerAuthenticationFilter(server, ErrorFormat.PROBLEM_DETAILS, true);
-    filter.setSecurityContextHolderStrategy(SecurityContextHolder.getContextHolderStrategy());
 
     MockHttpServletRequest form = new MockHttpServletRequest("POST", "/posts");
     form.setContentType("application/x-www-form-urlencoded");

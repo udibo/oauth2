@@ -30,35 +30,16 @@ public record AuthenticatedTestSession<C extends Client, U extends User>(
   /** The access token's lifetime when none is set: one hour. */
   public static final Duration DEFAULT_ACCESS_TOKEN_LIFETIME = Duration.ofHours(1);
 
-  /**
-   * Checks the parts and copies {@code claims} into an unmodifiable map.
-   *
-   * @param client the client
-   * @param user the user, or {@code null}
-   * @param scope the scope, or {@code null}
-   * @param accessTokenLifetime the lifetime, which must be positive
-   * @param claims the claims, or {@code null}
-   */
-  public AuthenticatedTestSession(
-      C client,
-      @Nullable U user,
-      @Nullable Scope scope,
-      Duration accessTokenLifetime,
-      @Nullable Map<String, @Nullable Object> claims) {
-    this.client = Objects.requireNonNull(client, "client");
-    this.user = user;
-    this.scope = scope;
+  /** Checks the parts and copies {@code claims} into an unmodifiable map. */
+  public AuthenticatedTestSession {
+    Objects.requireNonNull(client, "client");
     Objects.requireNonNull(accessTokenLifetime, "accessTokenLifetime");
     if (accessTokenLifetime.isNegative() || accessTokenLifetime.isZero()) {
       throw new IllegalArgumentException("accessTokenLifetime must be positive");
     }
-    this.accessTokenLifetime = accessTokenLifetime;
-    Map<String, @Nullable Object> copy = null;
     if (claims != null) {
-      Map<String, @Nullable Object> values = new LinkedHashMap<>(claims);
-      copy = Collections.unmodifiableMap(values);
+      claims = Collections.unmodifiableMap(new LinkedHashMap<>(claims));
     }
-    this.claims = copy;
   }
 
   /**

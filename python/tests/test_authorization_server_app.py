@@ -218,14 +218,6 @@ async def test_a_malformed_request_is_an_oauth2_400() -> None:
     assert exchange.headers["cache-control"] == "no-store"
 
 
-async def test_the_authorization_endpoint_uses_the_callbacks() -> None:
-    app = await app_with_client()
-    scope = http_scope("GET", "/authorize")
-    scope["query_string"] = b"response_type=code&client_id=unknown"
-    exchange = await call(app, scope)
-    assert exchange.status in {400, 401}
-
-
 async def test_lifespan_and_other_scopes() -> None:
     app = await app_with_client()
     exchange = Exchange()

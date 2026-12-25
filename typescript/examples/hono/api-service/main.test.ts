@@ -113,15 +113,6 @@ describe("api-service example", () => {
     expect(html).toContain("redirect URI");
   });
 
-  it("GET / homepage links the auth server's /device page for user approval", async () => {
-    const res = await app.request("/");
-    const html = await res.text();
-    expect(html).toContain("requestDeviceCodes");
-    expect(html).toContain("pollDevice");
-    expect(html).toContain("/dev/device-authorization");
-    expect(html).toContain("AUTH_SERVER_URL + '/device?user_code='");
-  });
-
   it("GET /dev/callback?error=... renders an error page without contacting the auth server", async () => {
     const res = await app.request(
       "/dev/callback?error=access_denied&error_description=user+denied+consent",

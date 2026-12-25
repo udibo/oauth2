@@ -7,7 +7,7 @@ import (
 )
 
 func TestAttachTokenAddsTheSessionCredentialForSameOriginRequests(t *testing.T) {
-	h := tokenIssuingHandler(t, nil)
+	h := flowHandler(t, nil)
 	session := sessionCookieFrom(completeLogin(t, h))
 	if session == nil {
 		t.Fatal("login did not create a session")

@@ -17,7 +17,6 @@ import com.udibo.oauth2.User;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -704,8 +703,7 @@ public interface DeviceAuthorizationServiceContract<C extends Client, U extends 
                   return null;
                 }
               });
-      List<DeviceAuthorization<C, U>> approved =
-          results.stream().filter(Objects::nonNull).map(Objects::requireNonNull).toList();
+      List<DeviceAuthorization<C, U>> approved = AuthRequestFixtures.winners(results);
       assertEquals(
           1,
           approved.size(),

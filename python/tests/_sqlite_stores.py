@@ -120,7 +120,6 @@ class SqliteAuthorizationCodeService(MemoryAuthorizationCodeService[Client, User
     ) -> AuthorizationCode[Client, User]:
         code_hash = sha256_hash(authorization_code.code.expose())
         record = _StoredCode(
-            code_hash=code_hash,
             expires_at=authorization_code.expires_at,
             client_id=authorization_code.client.id,
             user_id=authorization_code.user.id,

@@ -7,7 +7,7 @@ use http::header::{CACHE_CONTROL, CONTENT_TYPE, COOKIE};
 use http::{HeaderMap, HeaderValue, StatusCode};
 use serde_json::{Map, Value, json};
 use udibo_oauth2::Response;
-use udibo_oauth2::crypto::{base64url_decode, base64url_encode, fill_random};
+use udibo_oauth2::crypto::{base64url_decode, base64url_encode};
 
 const DEFAULT_PAGE_SIZE: usize = 20;
 const MAX_PAGE_SIZE: usize = 100;
@@ -121,25 +121,7 @@ fn civil_from_days(days: u64) -> (u64, u64, u64) {
     (year_of_era + era * 400 + u64::from(month <= 2), month, day)
 }
 
-/// A random version 4 UUID.
-pub(super) fn uuid() -> String {
-    let mut bytes = [0_u8; 16];
-    fill_random(&mut bytes);
-    if let Some(byte) = bytes.get_mut(6) {
-        *byte = (*byte & 0x0f) | 0x40;
-    }
-    if let Some(byte) = bytes.get_mut(8) {
-        *byte = (*byte & 0x3f) | 0x80;
-    }
-    let mut out = String::with_capacity(36);
-    for (index, byte) in bytes.iter().enumerate() {
-        if matches!(index, 4 | 6 | 8 | 10) {
-            out.push('-');
-        }
-        out.push_str(&format!("{byte:02x}"));
-    }
-    out
-}
+pub(super) use crate::contract::uuid;
 
 /// The query string's parameters, in order.
 pub(super) fn query(uri: &http::Uri) -> Vec<(String, String)> {

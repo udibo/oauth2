@@ -1,9 +1,10 @@
 package com.udibo.oauth2;
 
+import static com.udibo.oauth2.Fixtures.privateKey;
+import static com.udibo.oauth2.Fixtures.publicKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -37,7 +38,7 @@ class CodeFlowTest {
   private static final Secret BINDING = Secret.of("browser-binding-1");
 
   /** A transport that answers by URL and records what it was sent. */
-  private static final class Stub implements HttpTransport {
+  static final class Stub implements HttpTransport {
     final Map<String, HttpResponse> routes = new LinkedHashMap<>();
     final List<HttpRequest> sent = new ArrayList<>();
     HttpTransportException failure;
@@ -75,19 +76,7 @@ class CodeFlowTest {
   private static Stub discovery(String extra) {
     return new Stub()
         .route(ISSUER + "/.well-known/oauth-authorization-server", 200, metadata(extra))
-        .route(ISSUER + "/jwks", 200, Json.write(Map.of("keys", List.of(publicKey()))));
-  }
-
-  @SuppressWarnings("unchecked")
-  private static Map<String, Object> privateKey() {
-    return (Map<String, Object>)
-        ((Map<String, Object>) Fixtures.vector("jws.json").get("keys")).get("es256-a");
-  }
-
-  private static Map<String, Object> publicKey() {
-    Map<String, Object> jwk = new LinkedHashMap<>(privateKey());
-    jwk.remove("d");
-    return jwk;
+        .route(ISSUER + "/jwks", 200, Json.write(Map.of("keys", List.of(publicKey("es256-a")))));
   }
 
   private static DirectClient client(Stub stub) {
@@ -120,9 +109,9 @@ class CodeFlowTest {
     payload.put("iat", NOW.getEpochSecond());
     object.forEach((k, v) -> payload.put((String) k, v));
     return Jws.sign(
-        Map.of("alg", "ES256", "kid", Objects.requireNonNull(privateKey().get("kid"))),
+        Map.of("alg", "ES256", "kid", Objects.requireNonNull(privateKey("es256-a").get("kid"))),
         payload,
-        Jwk.importPrivate(privateKey()));
+        Jwk.importPrivate(privateKey("es256-a")));
   }
 
   private static UpstreamOAuth2Exception upstream(org.junit.jupiter.api.function.Executable call) {
@@ -704,6 +693,5 @@ class CodeFlowTest {
         ErrorCode.Standard.INVALID_REQUEST,
         upstream(() -> client.callback(lying, BINDING, REDIRECT, REDIRECT + "?code=c&state=s"))
             .code());
-    assertNull(storage.get("anything"));
   }
 }

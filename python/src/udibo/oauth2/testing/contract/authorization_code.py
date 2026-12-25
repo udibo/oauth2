@@ -12,7 +12,7 @@ from udibo.oauth2.grant_types import GrantType
 from udibo.oauth2.models import ActorClaim, AuthorizationCode, Client, ClientT, UserT
 from udibo.oauth2.secret import SECRET_PLACEHOLDER, Secret
 from udibo.oauth2.server.services import AuthorizationCodeService, ClientService, UserService
-from udibo.oauth2.testing.contract._base import ModelFactory, contract_suite, race
+from udibo.oauth2.testing.contract._base import RegistrationModelFactory, contract_suite, race
 
 __all__ = ["AuthorizationCodeServiceContract", "AuthorizationCodeServices"]
 
@@ -37,7 +37,7 @@ class _Fixture(Generic[ClientT, UserT]):
 
 
 @contract_suite
-class AuthorizationCodeServiceContract(ModelFactory[ClientT, UserT]):
+class AuthorizationCodeServiceContract(RegistrationModelFactory[ClientT, UserT]):
     """The shared ``authorization-code-service`` cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_services`, :meth:`add_user` and :meth:`add_client`.
@@ -56,20 +56,6 @@ class AuthorizationCodeServiceContract(ModelFactory[ClientT, UserT]):
 
     async def make_services(self) -> AuthorizationCodeServices[ClientT, UserT]:
         """Return fresh, empty services."""
-        raise NotImplementedError
-
-    async def add_user(self, service: UserService[UserT], user: UserT, password: str) -> None:
-        """Register ``user`` with ``password``."""
-        raise NotImplementedError
-
-    async def add_client(
-        self,
-        service: ClientService[ClientT, UserT],
-        client: ClientT,
-        secret: str | None = None,
-        owner_user_id: str | None = None,
-    ) -> None:
-        """Register ``client``."""
         raise NotImplementedError
 
     def make_client(self, seq: int) -> ClientT:

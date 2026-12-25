@@ -2,27 +2,21 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import subprocess
-import sys
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 
 import pytest
 
+from ._shared import load_script
+
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "release.py"
 
 
 def _release() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("release", _SCRIPT)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["release"] = module
-    spec.loader.exec_module(module)
-    return module
+    return load_script("release", _SCRIPT)
 
 
 release = _release()

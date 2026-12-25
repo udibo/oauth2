@@ -270,18 +270,6 @@ async def test_an_unexpected_message_ends_the_body() -> None:
     assert wire.sent == []
 
 
-async def test_app_round_trips_repeated_request_headers() -> None:
-    wire = _Wire()
-    seen: list[tuple[str, ...]] = []
-
-    async def handler(request: Request) -> Response:
-        seen.append(request.header_values("cookie"))
-        return Response(status=204)
-
-    await AsgiApp(handler)(_scope(), wire.receive, wire.send)
-    assert seen == [("a=1", "b=2")]
-
-
 def _with_length(*values: bytes) -> Scope:
     headers = [(b"host", b"login.example.com")]
     headers += [(b"content-length", value) for value in values]

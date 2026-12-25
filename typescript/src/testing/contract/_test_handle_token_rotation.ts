@@ -6,6 +6,7 @@ import {
   MemoryTokenStore,
   MemoryUserService,
 } from "../services.ts";
+import { overridden } from "./_test_overridden.ts";
 import {
   runTokenRotationContractTests,
   type TokenRotationContractServices,
@@ -21,18 +22,6 @@ function memoryServices(): TokenRotationContractServices<App> {
     userService,
   });
   return { userService, clientService, tokenService };
-}
-
-function overriding<T extends object>(target: T, overrides: Partial<T>): T {
-  return new Proxy(target, {
-    get(store, property) {
-      if (property in overrides) {
-        return overrides[property as keyof T];
-      }
-      const value = Reflect.get(store, property, store);
-      return typeof value === "function" ? value.bind(store) : value;
-    },
-  });
 }
 
 const common = {
@@ -57,7 +46,7 @@ runTokenRotationContractTests<App>({
     "a durable store whose rotate reads the parent, yields, then revokes it",
   openHandle: (services) => ({
     ...services,
-    tokenService: overriding(services.tokenService, {
+    tokenService: overridden(services.tokenService, {
       rotate: async (
         current: RefreshToken<App>,
         next: RefreshToken<App>,

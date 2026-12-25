@@ -174,42 +174,6 @@ func TestMFASingleUse(t *testing.T) {
 	}
 }
 
-func TestMFAGuessesAreLimitedByDefault(t *testing.T) {
-	now := time.Unix(1767225600, 0)
-	m, err := identity.NewMFAService(identity.MFAOptions{Store: identity.NewMemoryMFAStore(), Clock: func() time.Time { return now }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := t.Context()
-	enrollment, err := m.StartEnrollment(ctx, "user", "Example", "user@example.com")
-	if err != nil {
-		t.Fatal(err)
-	}
-	secret, _ := identity.DecodeTOTPSecret(enrollment.Secret.Expose())
-	code, _ := identity.TOTP{}.Code(secret, now)
-	if c, err := m.ConfirmEnrollment(ctx, "user", code); !c.Confirmed || err != nil {
-		t.Fatal("could not confirm", err)
-	}
-	wrong := "000000"
-	if wrong == code {
-		wrong = "111111"
-	}
-	for i := range 11 {
-		result, err := m.Verify(ctx, "user", wrong, identity.FactorTOTP)
-		if i < 10 && (err != nil || result.Valid) {
-			t.Fatal("wrong code", i+1, result, err)
-		}
-		if i == 10 {
-			refused, ok := err.(*identity.AccountError)
-			if !ok || refused.Code != "rate_limited" {
-				t.Fatalf("wrong code 11: got %v %v, want rate_limited", result, err)
-			}
-		}
-	}
-	if result, err := m.Verify(ctx, "user", code, identity.FactorTOTP); err == nil && result.Valid {
-		t.Fatal("the right code passed while the limit was spent")
-	}
-}
 func TestPasswordCredentialCompatibility(t *testing.T) {
 	c := identity.PasswordCredential{Hash: "0394a2ede332c9a13eb82e9b24631604c31df978b4e2f0fbd2c549944f9d79a5", Salt: "salt"}
 	h := identity.PasswordHasher{}

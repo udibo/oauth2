@@ -17,15 +17,14 @@ use udibo_oauth2::bff::{
     Bff, BffBuilder, BffConfigError, CsrfOptions, EncryptedCookieSessionStore,
     MemoryAuthRequestStorageFactory, MemorySessionStore, RotatedCookieGrace, SessionStore,
 };
-use udibo_oauth2::client::{AuthorizationServerEndpoints, DirectClient, DirectClientOptions};
+use udibo_oauth2::client::DirectClient;
 use udibo_oauth2::services::{TokenReader, TokenStore, TokenTypeHint, async_trait};
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
 use crate::instances::{CountReuse, Latch};
 use crate::{
-    AUTHORIZE_URL, App, CLIENT_ID, CLIENT_SECRET, Embedded, Fixture, REDIRECT_URI, REVOKE_URL, Req,
-    SESSION, TOKEN_URL, TestClock, bearer_user, body_text, cookie_value, fixture_with_refresh,
-    insecure_cookie, run, set_cookies, thread_spawn,
+    App, Embedded, Fixture, Req, SESSION, TestClock, bearer_user, body_text, client_options,
+    cookie_value, endpoints, fixture_with_refresh, insecure_cookie, run, set_cookies, thread_spawn,
 };
 
 const SECRET: &str = "0123456789abcdef0123456789abcdef";
@@ -114,21 +113,7 @@ fn encrypted() -> Arc<dyn SessionStore> {
 
 impl World {
     fn builder(&self, store: Arc<dyn SessionStore>) -> BffBuilder {
-        let client = DirectClient::new(
-            DirectClientOptions::new(CLIENT_ID, self.http.clone())
-                .with_client_secret(CLIENT_SECRET)
-                .with_redirect_uri(REDIRECT_URI)
-                .with_allow_insecure_endpoints(true)
-                .with_expected_issuer(crate::ISSUER)
-                .with_endpoints(
-                    AuthorizationServerEndpoints::new()
-                        .with_jwks(crate::JWKS_URL)
-                        .with_authorization(AUTHORIZE_URL)
-                        .with_token(TOKEN_URL)
-                        .with_revocation(REVOKE_URL),
-                ),
-        )
-        .unwrap();
+        let client = DirectClient::new(client_options(self.http.clone(), endpoints())).unwrap();
         Bff::builder(
             Arc::new(client),
             store,

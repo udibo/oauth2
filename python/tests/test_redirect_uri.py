@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from tests._shared import vector
+from tests._shared import load_script, vector
 from udibo.oauth2 import InvalidTargetError
 from udibo.oauth2._url import parse_url
 from udibo.oauth2.server import (
@@ -171,12 +169,7 @@ def test_public_suffix_normalization_fails_closed() -> None:
 
 def test_public_suffix_snapshot_matches_typescript() -> None:
     script = Path(__file__).resolve().parents[1] / "scripts" / "public_suffix.py"
-    spec = importlib.util.spec_from_file_location("public_suffix_script", script)
-    assert spec is not None
-    assert spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
+    module = load_script("public_suffix_script", script)
     assert module.TARGET.read_text(encoding="utf-8") == module.render(), (
         "run: uv run python scripts/public_suffix.py"
     )

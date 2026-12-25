@@ -487,21 +487,6 @@ async def idp_process(args: Sequence[str], **env: str) -> AsyncGenerator[tuple[s
         await child.wait()
 
 
-async def spawn(*args: str) -> tuple[int, str]:
-    child = await asyncio.create_subprocess_exec(
-        sys.executable,
-        "-m",
-        "udibo.oauth2.cli",
-        *args,
-        env=_child_environment(),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    _, stderr = await child.communicate()
-    assert child.returncode is not None
-    return child.returncode, stderr.decode()
-
-
 class TestIdpDevProcess:
     async def test_serves_discovery_signed_by_the_key_in_idp_signing_key(self) -> None:
         key = generate_signing_key()
@@ -516,33 +501,3 @@ class TestIdpDevProcess:
             assert "loaded from IDP_SIGNING_KEY" in banner
             assert "Reachable from: this machine only (loopback)" in banner
             assert "Admin token: from --admin-token (not printed)" in banner
-
-    async def test_seeds_the_users_and_clients_from_a_config_file(self, tmp_path: Path) -> None:
-        path = config_file(
-            tmp_path,
-            {
-                "users": [{"username": "dev", "password": "pw"}],
-                "clients": [{"id": "web", "redirectUris": ["http://localhost:4000/cb"]}],
-            },
-        )
-        async with idp_process(["--config", path]) as (url, banner):
-            state = (
-                await fetch(f"{url}/__admin/state", headers={"x-admin-token": ADMIN_TOKEN})
-            ).json()
-            assert state["users"] == [{"id": "dev", "username": "dev"}]
-            assert state["clients"][0]["id"] == "web"
-            assert state["clients"][0]["confidential"] is False
-            assert "dev  password: (in the config file, not printed)" in banner
-
-    async def test_exits_with_the_config_error_when_the_file_is_malformed(
-        self, tmp_path: Path
-    ) -> None:
-        code, stderr = await spawn("idp", "dev", "--config", config_file(tmp_path, {"port": -1}))
-        assert code == 1
-        assert "config.port must be an integer" in stderr
-
-    async def test_refuses_a_non_loopback_bind_without_the_unsafe_opt_in(self) -> None:
-        code, stderr = await spawn("idp", "dev", "--port", "0", "--hostname", "0.0.0.0")
-        assert code == 1
-        assert "refusing to bind 0.0.0.0" in stderr
-        assert "--unsafe-remote-access" in stderr

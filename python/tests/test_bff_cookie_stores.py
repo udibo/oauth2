@@ -67,25 +67,15 @@ def callback_path(url: str) -> str:
     return parsed.pathname + parsed.search
 
 
-async def sign_in(fixture: Fixture, *, stateless: bool) -> Response:
-    login = await isolate(fixture, stateless_auth_requests=stateless).request("/auth/login")
-    assert login.status == 302
-    callback = await fixture.authorize(header(login, "location") or "")
-    return await isolate(fixture, stateless_auth_requests=stateless).request(
-        callback_path(callback), cookies=browser_cookies(login)
-    )
-
-
-async def test_completes_when_the_pending_request_rides_in_a_cookie(fixture: Fixture) -> None:
-    response = await sign_in(fixture, stateless=True)
-    assert response.status == 302
-    assert header(response, "location") == "/home"
-
-
 async def test_fails_when_the_pending_request_lives_in_another_instances_memory(
     fixture: Fixture,
 ) -> None:
-    response = await sign_in(fixture, stateless=False)
+    login = await isolate(fixture, stateless_auth_requests=False).request("/auth/login")
+    assert login.status == 302
+    callback = await fixture.authorize(header(login, "location") or "")
+    response = await isolate(fixture, stateless_auth_requests=False).request(
+        callback_path(callback), cookies=browser_cookies(login)
+    )
     assert response.status == 400
     assert body_json(response)["error"] == "invalid_grant"
 

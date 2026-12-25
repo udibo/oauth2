@@ -27,7 +27,6 @@ const SIGN_IN = "urn:example:sign-in";
 const testUser: TestUser = { id: "user-1", username: "testuser" };
 const testClient: TestClient = {
   id: "client-1",
-  confidential: true,
   grants: [SIGN_IN],
   redirectUris: [],
 };

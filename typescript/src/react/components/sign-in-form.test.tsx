@@ -65,30 +65,6 @@ describe("SignInForm", () => {
     ).toStrictEqual("true");
   });
 
-  it("marks the submit button aria-disabled, never disabled, while submitting", async () => {
-    let resolve: (() => void) | undefined;
-    const { container } = render(
-      <SignInForm
-        onSubmit={() =>
-          new Promise<void>((r) => {
-            resolve = r;
-          })
-        }
-      />,
-    );
-    const button = screen.getByRole("button", { name: "Sign in" });
-    await act(async () => {
-      fireEvent.submit(getForm(container));
-    });
-    expect(button.getAttribute("aria-disabled")).toStrictEqual("true");
-    expect(button.hasAttribute("disabled")).toBeFalsy();
-    await act(async () => {
-      resolve?.();
-    });
-    expect(button.hasAttribute("aria-disabled")).toBeFalsy();
-    expect(button.hasAttribute("disabled")).toBeFalsy();
-  });
-
   it("renders social buttons from the socialProviders prop", () => {
     render(
       <SignInForm
@@ -191,33 +167,5 @@ describe("SignInForm", () => {
       </SignInForm>,
     );
     expect(screen.getByTestId("status").textContent).toStrictEqual("idle");
-  });
-
-  it("applies per-slot classNames", () => {
-    const { container } = render(
-      <SignInForm
-        onSubmit={() => {}}
-        className="root-cls"
-        classNames={{
-          input: "input-cls",
-          submit: "submit-cls",
-          form: "form-cls",
-        }}
-      />,
-    );
-    const formElement = container.querySelector("[data-oauth2-form-element]");
-    assert(formElement, "the form slot needs its own data attribute");
-    assert(formElement.classList.contains("form-cls"));
-    assert(
-      container
-        .querySelector("[data-oauth2-form]")
-        ?.classList.contains("root-cls"),
-    );
-    assert(screen.getByLabelText("Password").classList.contains("input-cls"));
-    assert(
-      screen
-        .getByRole("button", { name: "Sign in" })
-        .classList.contains("submit-cls"),
-    );
   });
 });

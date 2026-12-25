@@ -2,13 +2,13 @@ package com.udibo.oauth2;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.udibo.oauth2.crypto.Crypto;
 import com.udibo.oauth2.internal.Json;
+import com.udibo.oauth2.internal.Jws;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
@@ -24,16 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class SigningKeyTest {
-  private static final boolean ML_DSA = mlDsaAvailable();
-
-  private static boolean mlDsaAvailable() {
-    try {
-      java.security.KeyFactory.getInstance("ML-DSA");
-      return true;
-    } catch (java.security.NoSuchAlgorithmException e) {
-      return false;
-    }
-  }
+  private static final boolean ML_DSA = Jws.isAvailable("ML-DSA-44");
 
   private static void assumeSupported(SigningAlgorithm alg) {
     assumeTrue(!alg.keyType().equals("AKP") || ML_DSA, "no ML-DSA provider");
@@ -259,6 +250,5 @@ class SigningKeyTest {
       assertEquals(alg.value(), alg.toString());
     }
     assertTrue(SigningAlgorithm.fromValue("HS256").isEmpty());
-    assertNotEquals(SigningAlgorithm.ES256.keyType(), SigningAlgorithm.RS256.keyType());
   }
 }

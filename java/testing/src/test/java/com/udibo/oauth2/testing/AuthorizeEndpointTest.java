@@ -539,8 +539,6 @@ class AuthorizeEndpointTest {
             authorized,
             consent(new ConsentDecision.Approved(null))));
     assertEquals(2, consents.size());
-    UserAuthenticator<App, Person> noScope =
-        signedIn(UserAuthentication.SignedIn.of(USER).withAuthorizedScope(Scope.of("other")));
     String scopeless =
         query(
             "response_type", "code",
@@ -549,7 +547,7 @@ class AuthorizeEndpointTest {
             "code_challenge", challenge);
     redirectParams(
         server.handleAuthorizeRequest(
-            get(scopeless), noScope, consent(new ConsentDecision.Declined())));
+            get(scopeless), narrow, consent(new ConsentDecision.Declined())));
     assertEquals(2, consents.size());
   }
 

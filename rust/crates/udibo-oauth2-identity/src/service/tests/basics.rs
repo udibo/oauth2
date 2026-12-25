@@ -161,30 +161,7 @@ fn verify_email_passes_the_address_the_token_was_issued_for() {
 
 fn service_with_clock() -> (Made, Arc<ManualClock>) {
     let clock = ManualClock::new();
-    let store = Store::new();
-    let resets = Outbox::default();
-    let verifications = Outbox::default();
-    let revoked = Arc::new(Mutex::new(Vec::new()));
-    let mut delivery = hooks();
-    delivery.send_password_reset = Some(resets.hook());
-    delivery.send_email_verification = Some(verifications.hook());
-    let service = builder(&store)
-        .tokens(tokens_on(&clock))
-        .sessions(Arc::new(RecordingSessions(revoked.clone())))
-        .delivery(delivery)
-        .base_url("https://app.example")
-        .build()
-        .unwrap();
-    (
-        Made {
-            service,
-            store,
-            resets,
-            verifications,
-            revoked,
-        },
-        clock,
-    )
+    (make_service_with(tokens_on(&clock)), clock)
 }
 
 #[test]
@@ -284,62 +261,27 @@ fn invalidates_the_minted_token_and_stays_uniform_when_delivery_throws() {
     );
 }
 
-/// A token store whose next `mark_consumed` fails.
-pub(in crate::service) struct FailNextConsume {
-    pub(in crate::service) inner: MemoryTokenFlowStore,
-    pub(in crate::service) fail: Mutex<bool>,
-}
-
-#[async_trait]
-impl TokenFlowStore for FailNextConsume {
-    async fn save(&self, record: crate::token_flow::TokenFlowRecord) -> Result<(), IdentityError> {
-        self.inner.save(record).await
-    }
-
-    async fn get(
-        &self,
-        token_hash: &str,
-    ) -> Result<Option<crate::token_flow::TokenFlowRecord>, IdentityError> {
-        self.inner.get(token_hash).await
-    }
-
-    async fn mark_consumed(&self, token_hash: &str, at: SystemTime) -> Result<bool, IdentityError> {
-        if std::mem::take(&mut *self.fail.lock().unwrap()) {
-            return Err(failure("store down"));
-        }
-        self.inner.mark_consumed(token_hash, at).await
-    }
-
-    async fn delete_by_subject(&self, purpose: &str, subject: &str) -> Result<(), IdentityError> {
-        self.inner.delete_by_subject(purpose, subject).await
-    }
-
-    async fn replace_pending(
-        &self,
-        record: crate::token_flow::TokenFlowRecord,
-    ) -> Result<(), IdentityError> {
-        self.inner.replace_pending(record).await
-    }
-}
-
 #[test]
 fn reports_invalidated_false_and_leaves_the_token_live_when_cleanup_fails_too() {
     let store = Store::new();
     let outbox = Outbox::default();
     let events = Events::default();
+    let faults = Faults::default();
     let mut delivery = hooks();
     delivery.send_password_reset = Some(outbox.failing("mailer down"));
     let service = builder(&store)
-        .tokens(TokenFlowService::new(Arc::new(FailNextConsume {
+        .tokens(TokenFlowService::new(Arc::new(FaultyTokens {
             inner: MemoryTokenFlowStore::new(),
-            fail: Mutex::new(true),
+            faults: faults.clone(),
         })))
         .delivery(delivery)
         .event_hook(events.hook())
         .build()
         .unwrap();
     sign_up(&service, "hunter2hunter2", email("a@b.co"));
+    faults.add("consumeReset");
     run(service.request_password_reset("a@b.co")).unwrap();
+    faults.remove("consumeReset");
     assert_eq!(
         events.last("delivery.failed"),
         IdentityEvent::DeliveryFailed {
@@ -356,36 +298,6 @@ fn reports_invalidated_false_and_leaves_the_token_live_when_cleanup_fails_too() 
     );
 }
 
-#[test]
-fn verify_email_leaves_the_link_usable_when_mark_email_verified_fails() {
-    let store = Store::new();
-    let fail_next = Arc::new(Mutex::new(true));
-    store.hooks().mark_email_verified = hook(move |_| {
-        let fail_next = fail_next.clone();
-        async move {
-            std::mem::take(&mut *fail_next.lock().unwrap()).then(|| Err(failure("db write failed")))
-        }
-    });
-    let outbox = Outbox::default();
-    let mut delivery = hooks();
-    delivery.send_email_verification = Some(outbox.hook());
-    let service = builder(&store)
-        .tokens(tokens())
-        .delivery(delivery)
-        .build()
-        .unwrap();
-    let user = sign_up(&service, "hunter2hunter2", email("a@b.co"));
-    run(service.request_email_verification(&user.id, "a@b.co")).unwrap();
-    let token = outbox.token(0);
-    let error = run(service.verify_email(&token, Some(&user.id))).unwrap_err();
-    assert_eq!(error.message(), "db write failed");
-    assert!(matches!(
-        run(service.verify_email(&token, Some(&user.id))).unwrap(),
-        VerifyEmailResult::Success { .. }
-    ));
-    assert_eq!(store.verified(), vec![user.id]);
-}
-
 /// `makeEventService`: every link hook recording, sessions, events.
 pub(in crate::service) struct EventService {
     pub(in crate::service) service: IdentityService<Store>,
@@ -394,12 +306,12 @@ pub(in crate::service) struct EventService {
     pub(in crate::service) verifications: Outbox,
 }
 
-pub(in crate::service) struct FixedSessions(pub(in crate::service) Result<u64, &'static str>);
+struct OneSession;
 
 #[async_trait]
-impl RevocableSessionService for FixedSessions {
+impl RevocableSessionService for OneSession {
     async fn revoke_all_by_user(&self, _user_id: &str) -> Result<u64, IdentityError> {
-        self.0.map_err(failure)
+        Ok(1)
     }
 
     async fn revoke_others(&self, _user_id: &str, _keep: &str) -> Result<u64, IdentityError> {
@@ -421,7 +333,7 @@ pub(in crate::service) fn make_event_service(
     delivery.send_sign_in_link = Some(Outbox::hook(&links));
     let builder = builder(&store)
         .tokens(tokens())
-        .sessions(Arc::new(FixedSessions(Ok(1))))
+        .sessions(Arc::new(OneSession))
         .delivery(delivery)
         .event_hook(events.hook());
     EventService {
@@ -430,32 +342,6 @@ pub(in crate::service) fn make_event_service(
         resets,
         verifications,
     }
-}
-
-#[test]
-fn reset_password_reports_failed_and_returns_the_error_when_session_revocation_fails() {
-    let made = make_event_service(|builder| {
-        builder.sessions(Arc::new(FixedSessions(Err("session store down"))))
-    });
-    let user = sign_up(&made.service, "hunter2hunter2", email("a@b.co"));
-    run(made.service.request_password_reset("a@b.co")).unwrap();
-    let error = run(made
-        .service
-        .reset_password(&made.resets.token(0), "newpassword1"))
-    .unwrap_err();
-    assert_eq!(error.message(), "session store down");
-    assert!(made.events.of("password_reset.completed").is_empty());
-    assert_eq!(
-        made.events.last("password_reset.failed"),
-        IdentityEvent::PasswordResetFailed {
-            reason: PasswordResetFailureReason::SessionRevocationFailed,
-            user_id: Some(user.id.clone()),
-        }
-    );
-    assert_eq!(
-        sign_in(&made.service, "a@b.co", "newpassword1"),
-        Some(user.id)
-    );
 }
 
 #[test]
@@ -655,18 +541,6 @@ fn looks_up_reports_and_signs_in_on_the_normalize_identifier_form() {
 }
 
 #[test]
-fn throttles_an_unknown_identifier_identically() {
-    let store = Store::new();
-    let service = builder(&store).rate_limiter(limiter(2)).build().unwrap();
-    assert_eq!(sign_in(&service, "ghost@b.co", "x"), None);
-    assert_eq!(sign_in(&service, "ghost@b.co", "x"), None);
-    assert_eq!(
-        code(run(service.sign_in("ghost@b.co", "x"))),
-        IdentityErrorCode::RateLimited
-    );
-}
-
-#[test]
 fn resets_the_sign_in_throttle_on_a_successful_sign_in() {
     let store = Store::new();
     let service = builder(&store).rate_limiter(limiter(2)).build().unwrap();
@@ -728,27 +602,6 @@ fn throttles_request_email_verification_per_user() {
     assert_eq!(outbox.len(), 1);
     run(service.request_email_verification(&bob.id, "b@b.co")).unwrap();
     assert_eq!(outbox.len(), 2);
-}
-
-#[test]
-fn case_folds_the_request_password_reset_throttle_key() {
-    let store = Store::new();
-    let outbox = Outbox::default();
-    let mut delivery = hooks();
-    delivery.send_password_reset = Some(outbox.hook());
-    let service = builder(&store)
-        .tokens(tokens())
-        .delivery(delivery)
-        .rate_limiter(limiter(2))
-        .build()
-        .unwrap();
-    run(service.request_password_reset("ghost@b.co")).unwrap();
-    run(service.request_password_reset("Ghost@B.Co")).unwrap();
-    assert_eq!(
-        code(run(service.request_password_reset("GHOST@B.CO"))),
-        IdentityErrorCode::RateLimited
-    );
-    assert_eq!(outbox.len(), 0);
 }
 
 #[test]

@@ -7,8 +7,9 @@ the top of ``authorization-server.test.ts``.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
 from urllib.parse import urlencode
 
@@ -24,6 +25,7 @@ from udibo.oauth2.server import (
     ClientCredentialsGrant,
     DeviceAuthorizationGrant,
     RefreshTokenGrant,
+    TokenPolicy,
     TokenRequest,
     TokenRequestBinding,
     default_token_policy,
@@ -40,6 +42,7 @@ from udibo.oauth2.testing import (
     MemoryTokenStore,
     MemoryUserService,
 )
+from udibo.oauth2.transport import HttpLimits
 
 ISSUER = "https://auth.example.com"
 TOKEN_ENDPOINT = "http://localhost/token"
@@ -285,9 +288,32 @@ async def exchange_token(
     )
 
 
-def scope(text: str) -> Scope:
-    """A scope from its text."""
-    return Scope(text)
+class DelegatingPolicy:
+    """A token policy forwarding every question to ``_default``, which a subclass sets."""
+
+    _default: TokenPolicy[Any, Any]
+
+    async def accepted_scope(
+        self, client: Client, user: User | None, scope: Scope | None, /
+    ) -> Any:
+        return await self._default.accepted_scope(client, user, scope)
+
+    async def access_token_expires_at(
+        self, client: Client, user: User | None, scope: Scope | None, /
+    ) -> datetime | None:
+        return await self._default.access_token_expires_at(client, user, scope)
+
+    async def refresh_token_expires_at(
+        self, client: Client, user: User, scope: Scope | None, /
+    ) -> datetime | None:
+        return await self._default.refresh_token_expires_at(client, user, scope)
+
+    async def refresh_token_family_expires_at(
+        self, client: Client, user: User | None, family_created_at: datetime, scope: Scope | None, /
+    ) -> datetime | None:
+        return await self._default.refresh_token_family_expires_at(
+            client, user, family_created_at, scope
+        )
 
 
 class PassThrough:
@@ -310,3 +336,54 @@ def returning(value: object) -> Callable[..., Any]:
         return value
 
     return answer
+
+
+class JwksTransport:
+    def __init__(self, jwks: object) -> None:
+        self.jwks = jwks
+
+    async def send(self, _request: Request, _limits: HttpLimits, /) -> Response:
+        return Response(
+            status=200,
+            headers=(("content-type", "application/json"),),
+            body=json.dumps(self.jwks).encode(),
+        )
+
+
+Handle = Callable[[AuthorizationServer[Client, User], Request], Awaitable[Response]]
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    name: str
+    url: str
+    body: dict[str, str]
+    handle: Handle
+
+
+ENDPOINTS = [
+    Endpoint(
+        "token",
+        "http://localhost/token",
+        {"grant_type": "client_credentials"},
+        lambda server, request: server.handle_token_request(request),
+    ),
+    Endpoint(
+        "revocation",
+        "http://localhost/revoke",
+        {"token": "unknown-token"},
+        lambda server, request: server.handle_revocation_request(request),
+    ),
+    Endpoint(
+        "introspection",
+        "http://localhost/introspect",
+        {"token": "unknown-token"},
+        lambda server, request: server.handle_introspection_request(request),
+    ),
+    Endpoint(
+        "device authorization",
+        "http://localhost/device_authorization",
+        {},
+        lambda server, request: server.handle_device_authorization_request(request),
+    ),
+]

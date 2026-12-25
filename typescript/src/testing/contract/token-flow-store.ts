@@ -67,10 +67,6 @@ export interface TokenFlowStoreContractOptions {
 const PURPOSE = "password-reset";
 const OTHER_PURPOSE = "email-verification";
 
-function countTrue(results: boolean[]): number {
-  return results.filter((result) => result).length;
-}
-
 /**
  * Runs the {@link TokenFlowStore} contract suite. Call it from your own test
  * file — it registers `describe` / `it` blocks the test runner picks up.
@@ -193,7 +189,7 @@ export function runTokenFlowStoreContractTests(
           store.markConsumed(hash("1"), now + caller),
         );
         expect(
-          countTrue(results),
+          results.filter(Boolean).length,
           "a link is single-use — requests racing one link must not each be " +
             "told they claimed it",
         ).toBe(1);
@@ -207,7 +203,7 @@ export function runTokenFlowStoreContractTests(
           store.markConsumed(hash("1"), now),
           store.markConsumed(hash("2"), now),
         ]);
-        expect(countTrue(results)).toBe(2);
+        expect(results.filter(Boolean).length).toBe(2);
         assert(
           (await store.get(hash("1")))?.consumedAt !== undefined &&
             (await store.get(hash("2")))?.consumedAt !== undefined,

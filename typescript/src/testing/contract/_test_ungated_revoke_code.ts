@@ -1,9 +1,6 @@
 import type { TestClient, TestUser } from "../_test_fixtures.ts";
-import {
-  MemoryClientService,
-  MemoryTokenStore,
-  MemoryUserService,
-} from "../services.ts";
+import { MemoryTokenStore } from "../services.ts";
+import { addClient, addUser, memoryServices } from "./_test_memory_services.ts";
 import { runTokenStoreContractTests } from "./token.ts";
 
 class UngatedTokenService extends MemoryTokenStore<{
@@ -20,38 +17,14 @@ class UngatedTokenService extends MemoryTokenStore<{
 }
 
 function makeServices(): {
-  userService: MemoryUserService<TestUser>;
-  clientService: MemoryClientService<{ client: TestClient; user: TestUser }>;
+  userService: ReturnType<typeof memoryServices>["userService"];
+  clientService: ReturnType<typeof memoryServices>["clientService"];
   tokenService: UngatedTokenService;
 } {
-  const userService = new MemoryUserService<TestUser>();
-  const clientService = new MemoryClientService<{
-    client: TestClient;
-    user: TestUser;
-  }>({
-    userService,
-  });
+  const { userService, clientService } = memoryServices();
   const tokenService = new UngatedTokenService({ clientService, userService });
   return { userService, clientService, tokenService };
 }
-
-const addUser = (
-  service: unknown,
-  user: TestUser,
-  password: string,
-): Promise<void> =>
-  (service as MemoryUserService<TestUser>).add(user, password);
-const addClient = (
-  service: unknown,
-  client: TestClient,
-  secret?: string,
-  ownerUserId?: string,
-): Promise<void> =>
-  (service as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-    client,
-    secret,
-    ownerUserId,
-  );
 
 runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "a token service whose revokeCode ignores the client",

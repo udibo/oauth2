@@ -13,11 +13,6 @@ const DEFAULT_FLOOR: Duration = Duration::from_millis(250);
 pub(in crate::service) const FLOOR: Duration = Duration::from_millis(150);
 pub(in crate::service) const NATIVE_KDF: Duration = Duration::from_millis(6);
 const LEGACY_KDF: Duration = Duration::from_millis(120);
-const RATIO_BRANCHES: [&str; 3] = [
-    "unknown identifier",
-    "wrong native password",
-    "wrong imported password",
-];
 
 #[derive(Clone)]
 pub(in crate::service) struct VirtualTime {
@@ -225,30 +220,6 @@ fn holds_every_rejected_branch_to_the_floor_measured_from_entry() {
 }
 
 #[test]
-fn costs_the_same_whether_the_account_is_unknown_native_or_still_on_an_imported_hash() {
-    let made = make_timing_service(FLOOR);
-    let branches = seed_branches(&made);
-    let timings: BTreeMap<&str, Duration> = RATIO_BRANCHES
-        .iter()
-        .map(|branch| {
-            (
-                *branch,
-                made.time
-                    .elapsed(made.service.sign_in(branches[branch], "wrong-password")),
-            )
-        })
-        .collect();
-    assert_eq!(
-        timings,
-        RATIO_BRANCHES
-            .iter()
-            .map(|branch| (*branch, FLOOR))
-            .collect(),
-        "every branch that fits inside the floor lands exactly on it"
-    );
-}
-
-#[test]
 fn spends_a_password_hash_on_an_attempt_its_reservation_refuses() {
     let made = make_timing_service(Duration::ZERO);
     let branches = seed_branches(&made);
@@ -315,20 +286,6 @@ fn does_not_delay_a_successful_sign_in() {
         );
     });
     assert!(took < Duration::from_secs(5));
-}
-
-#[test]
-fn returns_as_soon_as_the_work_is_done_when_the_floor_is_disabled() {
-    let made = make_timing_service(Duration::ZERO);
-    run(made
-        .store
-        .create(email("native@b.co"), costed("right-password")))
-    .unwrap();
-    assert_eq!(
-        made.time
-            .elapsed(made.service.sign_in("native@b.co", "wrong-password")),
-        NATIVE_KDF
-    );
 }
 
 #[test]

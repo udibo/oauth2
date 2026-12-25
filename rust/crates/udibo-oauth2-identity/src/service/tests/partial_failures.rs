@@ -5,9 +5,6 @@
 //! Rust. The `console.error` counts are not checked; the service logs
 //! those lines as `tracing` events.
 
-use std::collections::HashSet;
-use std::time::SystemTime;
-
 use super::*;
 use crate::lockout::{
     AccountLockout, DefaultAccountLockout, LockoutFailureResult, LockoutStatus, MemoryLockoutStore,
@@ -15,31 +12,10 @@ use crate::lockout::{
 use crate::otp::{MemoryOtpStore, OtpRecord, OtpStore};
 use crate::rate_limit::{RateLimitResult, RateLimiter};
 use crate::session::RevocableSessionService;
-use crate::token_flow::{TokenFlowRecord, TokenPurpose};
 
 const EMAIL: &str = "a@b.co";
 const OLD_PASSWORD: &str = "hunter2hunter2";
 const NEW_PASSWORD: &str = "newpassword1";
-
-#[derive(Clone, Default)]
-struct Faults(Arc<Mutex<HashSet<&'static str>>>);
-
-impl Faults {
-    fn add(&self, fault: &'static str) {
-        self.0.lock().unwrap().insert(fault);
-    }
-
-    fn remove(&self, fault: &'static str) {
-        self.0.lock().unwrap().remove(fault);
-    }
-
-    fn check(&self, fault: &'static str) -> Result<(), IdentityError> {
-        if self.0.lock().unwrap().contains(fault) {
-            return Err(failure(&format!("{fault} failed")));
-        }
-        Ok(())
-    }
-}
 
 /// Live sessions as `(session id, owner)`.
 #[derive(Clone, Default)]
@@ -81,41 +57,6 @@ impl Calls {
 
     fn all(&self) -> Vec<&'static str> {
         self.0.lock().unwrap().clone()
-    }
-}
-
-struct FaultyTokens {
-    inner: MemoryTokenFlowStore,
-    faults: Faults,
-}
-
-#[async_trait]
-impl TokenFlowStore for FaultyTokens {
-    async fn save(&self, record: TokenFlowRecord) -> Result<(), IdentityError> {
-        self.inner.save(record).await
-    }
-
-    async fn get(&self, token_hash: &str) -> Result<Option<TokenFlowRecord>, IdentityError> {
-        self.inner.get(token_hash).await
-    }
-
-    async fn mark_consumed(&self, token_hash: &str, at: SystemTime) -> Result<bool, IdentityError> {
-        let record = self.inner.get(token_hash).await?;
-        if record.is_some_and(|record| record.purpose == TokenPurpose::EMAIL_VERIFICATION) {
-            self.faults.check("consumeVerification")?;
-        }
-        self.inner.mark_consumed(token_hash, at).await
-    }
-
-    async fn delete_by_subject(&self, purpose: &str, subject: &str) -> Result<(), IdentityError> {
-        if purpose == TokenPurpose::SIGN_IN {
-            self.faults.check("voidSignInLinks")?;
-        }
-        self.inner.delete_by_subject(purpose, subject).await
-    }
-
-    async fn replace_pending(&self, record: TokenFlowRecord) -> Result<(), IdentityError> {
-        self.inner.replace_pending(record).await
     }
 }
 
@@ -403,6 +344,7 @@ fn still_voids_the_pending_sign_in_code_when_voiding_sign_in_links_fails() {
     h.faults.add("voidSignInLinks");
 
     assert_eq!(h.reset(&token).unwrap(), Some(user.id.clone()));
+    assert!(h.signs_in_with(NEW_PASSWORD));
 
     assert_eq!(h.verify_code(0), VerifySignInCodeResult::Invalid);
     assert_eq!(
@@ -603,26 +545,4 @@ fn signs_the_user_in_when_the_throttle_reset_fails_after_the_code_is_spent() {
         h.verify_code(0),
         VerifySignInCodeResult::Success { user_id: user.id }
     );
-}
-
-#[test]
-fn leaves_a_spent_sign_in_link_spent_when_the_app_fails_to_start_the_session() {
-    let h = Harness::new(true);
-    let user = h.sign_up();
-    run(h
-        .service
-        .request_sign_in_link(EMAIL, SignInLinkRequest::new()))
-    .unwrap();
-    assert_eq!(h.consume(0), link_success(&user.id));
-
-    assert_eq!(
-        h.consume(0),
-        ConsumeSignInLinkResult::Invalid,
-        "a session-start failure after success needs a fresh link"
-    );
-    run(h
-        .service
-        .request_sign_in_link(EMAIL, SignInLinkRequest::new()))
-    .unwrap();
-    assert_eq!(h.consume(1), link_success(&user.id));
 }

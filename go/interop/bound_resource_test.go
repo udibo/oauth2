@@ -80,19 +80,7 @@ func TestSignedTokenFromTypeScript(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reset, err := http.NewRequestWithContext(t.Context(), "POST", origin+"/__conformance/reset", bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	reset.Header.Set("Content-Type", "application/json")
-	response, err := http.DefaultClient.Do(reset)
-	if err != nil {
-		t.Fatal(err)
-	}
-	response.Body.Close()
-	if response.StatusCode != 204 {
-		t.Fatalf("reset %d", response.StatusCode)
-	}
+	resetHarness(t, origin, data)
 	clock := func() time.Time { return time.Unix(1767225600, 0) }
 	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: origin, ClientID: "service", ClientSecret: oauth2.MustSecret("test-secret"), Clock: clock, AllowLoopbackHTTP: true})
 	if err != nil {

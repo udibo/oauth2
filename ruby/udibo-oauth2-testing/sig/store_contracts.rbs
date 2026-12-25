@@ -9,6 +9,7 @@ module Udibo::OAuth2::Testing::Contracts
   def self.token_reader: (client: Udibo::OAuth2::_Client, other_client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, other_user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> _FullStore } -> cases
   def self.token_exchange: (client: Udibo::OAuth2::_Client, other_client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, other_user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> _FullStore } -> cases
   def self.dpop_token_storage: (client: Udibo::OAuth2::_Client, other_client: Udibo::OAuth2::_Client, user: Udibo::OAuth2::_User, other_user: Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> _FullStore } -> cases
+  def self.token_cases: (Hash[String, Symbol], Udibo::OAuth2::_Client, Udibo::OAuth2::_Client, Udibo::OAuth2::_User, Udibo::OAuth2::_User) { (Udibo::OAuth2::Testing::ManualClock) -> _FullStore } -> cases
   class Tokens
     class Unpersistable < Udibo::OAuth2::RefreshToken
       def refresh_token: () -> bot

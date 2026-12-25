@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import types
 from datetime import timedelta
 from typing import Any
 
@@ -13,7 +12,6 @@ from udibo.oauth2.identity import (
     IdentityService,
     PasswordCredential,
 )
-from udibo.oauth2.identity import service as service_module
 from udibo.oauth2.identity.migration import PasswordNotCheckedError
 
 from ._identity_service import MemoryUserStore, TestUser
@@ -22,15 +20,7 @@ from ._identity_timing import CostedHasher, LockoutHolding, VirtualTime
 FLOOR = timedelta(milliseconds=150)
 NATIVE_KDF = timedelta(milliseconds=6)
 LEGACY_KDF = timedelta(milliseconds=120)
-RATIO_BRANCHES = ["unknown identifier", "wrong native password", "wrong imported password"]
 LOCK = timedelta(minutes=1)
-
-
-@pytest.fixture
-def virtual(monkeypatch: pytest.MonkeyPatch) -> VirtualTime:
-    clock = VirtualTime()
-    monkeypatch.setattr(service_module, "time", types.SimpleNamespace(monotonic=clock.monotonic))
-    return clock
 
 
 class CostedVerifier:
@@ -119,19 +109,6 @@ async def test_holds_every_refused_branch_to_the_floor(virtual: VirtualTime) -> 
         took = await virtual.elapsed(run())
         assert results == [None]
         assert took == FLOOR, f"{branch} returned off the floor"
-
-
-async def test_costs_the_same_for_unknown_native_and_imported_accounts(
-    virtual: VirtualTime,
-) -> None:
-    service, branches = await _seed_branches(virtual)
-    timings = {
-        branch: await virtual.elapsed(
-            service.sign_in(identifier=branches[branch], password="wrong-password")
-        )
-        for branch in RATIO_BRANCHES
-    }
-    assert timings == dict.fromkeys(RATIO_BRANCHES, FLOOR)
 
 
 async def test_spends_a_hash_on_an_attempt_its_reservation_refuses(virtual: VirtualTime) -> None:

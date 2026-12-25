@@ -2,7 +2,6 @@
 
 require_relative "test_helper"
 require_relative "../conformance/server"
-require "yaml"
 
 class ServerSpecTest < Minitest::Test
   OAuth = Udibo::OAuth2

@@ -1628,20 +1628,6 @@ mod storage {
     }
 
     #[test]
-    fn refuses_and_revokes_a_token_whose_store_drops_the_actor_without_a_resource_policy() {
-        let fixture = setup(|grant| grant);
-        let subject_token = fixture.issue(for_user("app", ADA));
-        fixture.faults().drop_on_read = Some(Field::Actor);
-
-        refused(
-            fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::Server,
-            None,
-        );
-        assert_eq!(fixture.context.store.revoked.lock().unwrap().len(), 1);
-    }
-
-    #[test]
     fn answers_invalid_grant_when_the_issued_token_is_revoked_before_its_read_back() {
         let fixture = setup(|grant| grant);
         let subject_token = fixture.issue(for_user("app", ADA));

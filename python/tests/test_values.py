@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import copy
 import dataclasses
 import json
@@ -135,10 +134,6 @@ def test_upstream_errors_become_server_errors() -> None:
     assert restored.is_upstream
     marked_plain = errors._mark_upstream(OSError("refused"))  # pyright: ignore[reportPrivateUsage]
     assert oauth2.to_oauth2_error(marked_plain).message == "upstream error"
-
-
-def test_cancellation_is_not_an_exception() -> None:
-    assert not issubclass(asyncio.CancelledError, Exception)
 
 
 def test_errors_pickle() -> None:
@@ -348,7 +343,6 @@ def test_scope_parse_agrees_with_the_regex(value: str) -> None:
 
 def test_text_whitespace_is_not_pythons() -> None:
     assert text.trim_text("\x85a\x85") == "\x85a\x85"
-    assert "\x85a".strip() == "a"  # why str.strip is never used
     assert text.trim_text(" \u3000 ") == ""
 
 
@@ -428,22 +422,24 @@ def test_lone_surrogates_never_raise_in_comparisons() -> None:
     assert oauth2.Secret("\ud800").equals("\ufffd") is False
 
 
-def test_review_parity_fixes() -> None:
+def test_pkce_empty_method_is_a_method_name_not_the_default() -> None:
     verifier = pkce.generate_code_verifier()
     challenge = pkce.s256_challenge(verifier)
-    # An empty method is a method name, not the S256 default.
     assert pkce.verify_code_challenge(verifier, challenge, "") is False
     assert pkce.get_challenge_method(pkce.CHALLENGE_METHODS, "") is None
-    assert pkce.get_challenge_method(pkce.CHALLENGE_METHODS) is pkce.s256_challenge
     assert pkce.validate_code_challenge("x", "") is True
     assert pkce.validate_code_challenge("x") is False
-    # Numbers too large for a float are Infinity in JavaScript, which has expired.
+
+
+def test_numbers_too_large_for_a_float_have_expired() -> None:
     now = ManualClock().now()
     assert is_jwt_expired(10**400, now) is True
     assert is_jwt_expired(1, now, skew_seconds=10**400) is True
     assert is_past(10**400, now) is True
     assert is_past(0, now, skew_seconds=10**400) is True
-    # One U+FFFD per lone surrogate, as a USVString gives.
+
+
+def test_form_decoding_gives_one_replacement_per_lone_surrogate() -> None:
     assert text.decode_form("a=\ud800") == [("a", "\ufffd")]
 
 

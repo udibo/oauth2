@@ -216,7 +216,7 @@ func TestRedirectURI(t *testing.T) {
 			}
 		})
 	}
-	for _, uri := range []string{"https://a.foo.ck/cb", "https://name@a.example.org/cb", "https://a.example.org/cb#fragment", "https://bad..example.org/cb"} {
+	for _, uri := range []string{"https://a.foo.ck/cb", "https://name@a.example.org/cb", "https://a.example.org/cb#fragment", "https://bad..example.org/cb", "https://XN--zz.example.org/cb"} {
 		if _, ok := oauth2.MatchRedirectURI([]string{"https://*.ck/cb", "https://*.example.org/cb"}, uri, oauth2.IsPublicSuffix); ok {
 			t.Errorf("accepted %s", uri)
 		}

@@ -11,7 +11,6 @@
 import { vi } from "vitest";
 import {
   MemoryAuthorizationCodeService,
-  MemoryClientService,
   MemoryDeviceAuthorizationService,
   MemoryTokenStore,
   MemoryUserService,
@@ -22,6 +21,7 @@ import { IntrospectionTokenReader } from "../../server/introspection-token-reade
 import { JwksTokenReader } from "../../server/jwks-token-reader.ts";
 import { generateSigningKey, signJwt } from "../../server/signing-keys.ts";
 
+import { addClient, addUser, memoryServices } from "./_test_memory_services.ts";
 import { runUserServiceContractTests } from "./user.ts";
 import { runClientServiceContractTests } from "./client.ts";
 import { runTokenStoreContractTests } from "./token.ts";
@@ -94,36 +94,18 @@ runUserServiceContractTests<TestUser>({
 runClientServiceContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "MemoryClientService satisfies ClientService contract",
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     return { userService, clientService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-      secret,
-      ownerUserId,
-    ),
+  addUser,
+  addClient,
 });
 
 runTokenExchangeContractTests<{ client: TestClient; user: TestUser }>({
   describeName:
     "MemoryTokenStore satisfies the token exchange storage contract",
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const tokenService = new MemoryTokenStore<{
       client: TestClient;
       user: TestUser;
@@ -133,13 +115,8 @@ runTokenExchangeContractTests<{ client: TestClient; user: TestUser }>({
     });
     return { userService, clientService, tokenService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client, secret) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-      secret,
-    ),
+  addUser,
+  addClient,
 });
 
 runDpopReplayStoreContractTests({
@@ -158,13 +135,7 @@ runDpopReplayStoreContractTests({
 runDpopTokenStorageContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "MemoryTokenStore satisfies the DPoP token storage contract",
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const tokenService = new MemoryTokenStore<{
       client: TestClient;
       user: TestUser;
@@ -174,25 +145,15 @@ runDpopTokenStorageContractTests<{ client: TestClient; user: TestUser }>({
     });
     return { userService, clientService, tokenService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-    ),
+  addUser,
+  addClient,
 });
 
 runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   describeName: "MemoryTokenStore satisfies TokenStore contract",
   supportedRefreshResource: "https://api.example.com/inventory",
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const tokenService = new MemoryTokenStore<{
       client: TestClient;
       user: TestUser;
@@ -202,14 +163,8 @@ runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
     });
     return { userService, clientService, tokenService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-      secret,
-      ownerUserId,
-    ),
+  addUser,
+  addClient,
 });
 
 const tokenStoreClock = new ManualClock(Date.UTC(2040, 0, 1));
@@ -220,13 +175,7 @@ runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
   clock: tokenStoreClock,
   advance: (ms) => tokenStoreClock.advance(ms),
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const tokenService = new MemoryTokenStore<{
       client: TestClient;
       user: TestUser;
@@ -237,14 +186,8 @@ runTokenStoreContractTests<{ client: TestClient; user: TestUser }>({
     });
     return { userService, clientService, tokenService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-      secret,
-      ownerUserId,
-    ),
+  addUser,
+  addClient,
 });
 
 runTokenPolicyContractTests<{ client: TestClient; user: TestUser }>({
@@ -271,13 +214,7 @@ runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
   rotateAwaitsBarrier: false,
   openHandle: (services) => services,
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const tokenService = new MemoryTokenStore<{
       client: TestClient;
       user: TestUser;
@@ -287,12 +224,8 @@ runTokenRotationContractTests<{ client: TestClient; user: TestUser }>({
     });
     return { userService, clientService, tokenService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-    ),
+  addUser,
+  addClient,
 });
 
 runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
@@ -302,13 +235,7 @@ runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
   exchangeAwaitsBarrier: false,
   openHandle: (services) => services,
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const authorizationCodeService = new MemoryAuthorizationCodeService<{
       client: TestClient;
       user: TestUser;
@@ -328,12 +255,8 @@ runCodeExchangeContractTests<{ client: TestClient; user: TestUser }>({
       tokenService,
     };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-    ),
+  addUser,
+  addClient,
 });
 
 runAuthorizationCodeServiceContractTests<{
@@ -345,27 +268,15 @@ runAuthorizationCodeServiceContractTests<{
   supportedResource: "https://api.example.com/inventory",
   supportsActor: true,
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const authorizationCodeService = new MemoryAuthorizationCodeService<{
       client: TestClient;
       user: TestUser;
     }>({ clientService, userService });
     return { userService, clientService, authorizationCodeService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-      secret,
-      ownerUserId,
-    ),
+  addUser,
+  addClient,
 });
 
 runDeviceAuthorizationServiceContractTests<{
@@ -375,27 +286,15 @@ runDeviceAuthorizationServiceContractTests<{
   describeName:
     "MemoryDeviceAuthorizationService satisfies DeviceAuthorizationService contract",
   makeServices: () => {
-    const userService = new MemoryUserService<TestUser>();
-    const clientService = new MemoryClientService<{
-      client: TestClient;
-      user: TestUser;
-    }>({
-      userService,
-    });
+    const { userService, clientService } = memoryServices();
     const deviceAuthorizationService = new MemoryDeviceAuthorizationService<{
       client: TestClient;
       user: TestUser;
     }>({ clientService, userService });
     return { userService, clientService, deviceAuthorizationService };
   },
-  addUser: (svc, user, pw) =>
-    (svc as MemoryUserService<TestUser>).add(user, pw),
-  addClient: (svc, client, secret, ownerUserId) =>
-    (svc as MemoryClientService<{ client: TestClient; user: TestUser }>).add(
-      client,
-      secret,
-      ownerUserId,
-    ),
+  addUser,
+  addClient,
 });
 
 const ISSUER = "https://auth.example.com";

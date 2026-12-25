@@ -13,9 +13,8 @@ import pytest
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.errors import InvalidGrantError
-from udibo.oauth2.grant_types import GrantType
 from udibo.oauth2.http import Request
-from udibo.oauth2.models import Client, ClientT, RefreshToken, Token, UserT
+from udibo.oauth2.models import ClientT, RefreshToken, Token, UserT
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.server._form import Form
 from udibo.oauth2.server.authorization_services import AuthorizationServerServices
@@ -31,7 +30,9 @@ from udibo.oauth2.server.services import (
 )
 from udibo.oauth2.testing.contract._base import (
     CONCURRENT_CALLERS,
-    ModelFactory,
+    IndependentHandles,
+    RefreshModelFactory,
+    UnpersistableSecret,
     contract_suite,
     race,
 )
@@ -67,13 +68,6 @@ class TokenRotationServices(Generic[ClientT, UserT]):
     """The token store under test."""
 
 
-class _Unpersistable:
-    """A refresh token whose value cannot be read, so persisting it fails."""
-
-    def expose(self) -> str:
-        raise RuntimeError("forced persistence failure")
-
-
 @dataclass(slots=True)
 class _Fixture(Generic[ClientT, UserT]):
     services: TokenRotationServices[ClientT, UserT]
@@ -89,10 +83,13 @@ class _Fixture(Generic[ClientT, UserT]):
 
 
 @contract_suite
-class TokenRotationContract(ModelFactory[ClientT, UserT]):
+class TokenRotationContract(
+    RefreshModelFactory[ClientT, UserT], IndependentHandles[TokenRotationServices[ClientT, UserT]]
+):
     """The shared ``token-rotation`` cases. Subclass it as a pytest test class.
 
     Implement :meth:`make_services`, :meth:`add_user` and :meth:`add_client`.
+    The suite registers public clients, without a secret.
     ``make_services`` receives the :class:`TokenRotationBarriers` the store's
     ``rotate`` awaits between its claim and its insert; the held cases pause
     it there and race revocations and other rotations into the gap. Only a
@@ -121,20 +118,6 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
         """Return fresh, empty services whose rotation awaits ``barriers.after_claim``."""
         raise NotImplementedError
 
-    async def add_user(self, service: UserService[UserT], user: UserT, password: str) -> None:
-        """Register ``user`` with ``password``."""
-        raise NotImplementedError
-
-    async def add_client(
-        self,
-        service: ClientService[ClientT, UserT],
-        client: ClientT,
-        secret: str | None = None,
-        owner_user_id: str | None = None,
-    ) -> None:
-        """Register ``client``; the suite registers public clients, without a secret."""
-        raise NotImplementedError
-
     async def open_handle(
         self, services: TokenRotationServices[ClientT, UserT]
     ) -> TokenRotationServices[ClientT, UserT]:
@@ -144,22 +127,12 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
     async def close_handle(self, services: TokenRotationServices[ClientT, UserT]) -> None:
         """Close a handle :meth:`open_handle` returned."""
 
-    def make_family_id(self) -> str:
-        """Return a new rotation family id."""
-        return str(uuid.uuid4())
-
-    def make_client(self, seq: int) -> ClientT:
-        """Return a new client allowed the authorization code and refresh token grants."""
-        return cast(
-            "ClientT",
-            Client(
-                id=f"client-{seq}", grants=(GrantType.AUTHORIZATION_CODE, GrantType.REFRESH_TOKEN)
-            ),
-        )
+    def _runs_handles(self) -> bool:
+        return type(self).open_handle is not TokenRotationContract.open_handle
 
     async def _fixture(self) -> _Fixture[ClientT, UserT]:
         hold = BarrierHold()
-        services = await self.make_services(_Barriers(hold))
+        services = await self.make_services(hold)
         user = self.make_user(1)
         client = self.make_client(1)
         await self.add_user(services.user_service, user, "pw")
@@ -511,7 +484,7 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
         fixture = await self._fixture()
         parent = await self._saved_member(fixture, fixture.family)
         successor = self._member(fixture, fixture.family)
-        unpersistable = replace(successor, refresh_token=cast("Secret", _Unpersistable()))
+        unpersistable = replace(successor, refresh_token=cast("Secret", UnpersistableSecret()))
         try:
             result = await fixture.tokens.rotate(parent, unpersistable)
         except Exception:  # noqa: BLE001 - a store may raise or answer; both must persist nothing
@@ -553,27 +526,6 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
 
     # Independent handles
 
-    def _runs_handles(self) -> bool:
-        return type(self).open_handle is not TokenRotationContract.open_handle
-
-    def _require_handles(self) -> None:
-        if not self._runs_handles():
-            pytest.skip("open_handle is not implemented")
-
-    async def _with_handles(
-        self,
-        fixture: _Fixture[ClientT, UserT],
-        count: int,
-        use: Callable[[list[TokenRotationServices[ClientT, UserT]]], Awaitable[_T]],
-    ) -> _T:
-        handles: list[TokenRotationServices[ClientT, UserT]] = []
-        try:
-            while len(handles) < count:
-                handles.append(await self.open_handle(fixture.services))
-            return await use(handles)
-        finally:
-            await asyncio.gather(*(self.close_handle(handle) for handle in handles))
-
     async def _saved_through_closed_handle(
         self, fixture: _Fixture[ClientT, UserT]
     ) -> RefreshToken[ClientT, UserT]:
@@ -582,7 +534,7 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
         async def save(handles: list[TokenRotationServices[ClientT, UserT]]) -> None:
             await handles[0].token_store.save_refresh_token(token)
 
-        await self._with_handles(fixture, 1, save)
+        await self._with_handles(fixture.services, 1, save)
         return token
 
     async def test_independent_handles_not_covered(self) -> None:
@@ -601,9 +553,10 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
         async def rotate(handles: list[TokenRotationServices[ClientT, UserT]]) -> str | None:
             return await self._rotate(fixture, parent, successor, handles[0].token_store)
 
-        assert await self._with_handles(fixture, 1, rotate) == successor.refresh_token.expose(), (
-            "a refresh token must outlive the worker connection that saved it"
-        )
+        assert (
+            await self._with_handles(fixture.services, 1, rotate)
+            == successor.refresh_token.expose()
+        ), "a refresh token must outlive the worker connection that saved it"
         assert await self._live_of(
             fixture, [parent.refresh_token.expose(), successor.refresh_token.expose()]
         ) == [successor.refresh_token.expose()]
@@ -627,7 +580,7 @@ class TokenRotationContract(ModelFactory[ClientT, UserT]):
                 )
             )
 
-        results = await self._with_handles(fixture, CONCURRENT_CALLERS, rotate_all)
+        results = await self._with_handles(fixture.services, CONCURRENT_CALLERS, rotate_all)
         assert sum(result is not None for result in results) == 1, (
             "workers with their own connections rotating one refresh token at once must not each"
             " mint a successor"
@@ -648,11 +601,3 @@ class _Observed:
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._target, name)
-
-
-@dataclass(frozen=True, slots=True)
-class _Barriers:
-    hold: BarrierHold
-
-    async def after_claim(self) -> None:
-        await self.hold.wait()

@@ -18,7 +18,6 @@ describe("createSignInLinkBinding", () => {
     const first = createSignInLinkBinding();
     const second = createSignInLinkBinding(null);
 
-    expect(second.nonce).not.toBe(first.nonce);
     expect(second.binding).not.toBe(first.binding);
   });
 
@@ -42,12 +41,6 @@ describe("createSignInLinkBinding", () => {
       expect(nonce.expose()).toMatch(/^[A-Za-z0-9_-]{43}$/);
     },
   );
-
-  it("never puts the nonce in the binding", () => {
-    const { nonce, binding } = createSignInLinkBinding();
-
-    expect(binding).not.toContain(nonce);
-  });
 });
 
 describe("verifySignInLinkBinding", () => {

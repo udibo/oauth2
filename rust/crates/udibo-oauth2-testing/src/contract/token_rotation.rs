@@ -10,18 +10,18 @@
 
 use std::future::Future;
 use std::pin::pin;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 use futures_util::future::maybe_done;
 use udibo_oauth2::OAuth2Types;
-use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
-use udibo_oauth2::models::{RefreshToken, Token};
+use udibo_oauth2::models::RefreshToken;
 use udibo_oauth2::services::TokenTypeHint;
 
 use super::grants::{GrantContext, Reuses, refresh, refresh_grant};
 use super::{
-    ClaimBarrier, ClaimFixture, ServicesFixture, barrier_or_skip, finish, race, settled_within,
+    ClaimBarrier, ClaimFixture, ServicesFixture, Setup, after, barrier_or_skip, family_member,
+    finish, race, refresh_live, save_member, seed, settled_within,
 };
 
 const GRANT: &str = "refresh_token";
@@ -61,48 +61,15 @@ macro_rules! run_token_rotation_contract_tests {
 }
 
 type Types<F> = <F as ServicesFixture>::Types;
-type Client<F> = <Types<F> as OAuth2Types>::Client;
-type User<F> = <Types<F> as OAuth2Types>::User;
 type Member<F> = RefreshToken<Types<F>>;
 type Rotated<F> = Result<Option<Member<F>>, ServiceError>;
 
-struct Setup<F: ServicesFixture> {
-    client: Client<F>,
-    user: User<F>,
-}
-
 async fn setup<F: ClaimFixture>(fixture: &F) -> Setup<F> {
-    let user = fixture.make_user(1);
-    let client = fixture.make_client(1, GRANT);
-    fixture.add_user(&user, "pw").await;
-    fixture.add_client(&client, None, None).await;
-    Setup { client, user }
+    seed(fixture, GRANT).await
 }
 
-fn member<F: ServicesFixture>(setup: &Setup<F>, family_id: &str) -> Member<F> {
-    let now = SystemTime::now();
-    let mut token = Token::new(random_token(16), setup.client.clone());
-    token.access_token_expires_at = Some(now + Duration::from_secs(60));
-    token.user = Some(setup.user.clone());
-    let mut member = RefreshToken::new(token, random_token(16));
-    member.refresh_token_expires_at = Some(now + Duration::from_secs(600));
-    member.family_id = Some(family_id.to_owned());
-    member.family_created_at = Some(now - Duration::from_secs(60));
-    member
-}
-
-async fn saved_member<F: ClaimFixture>(
-    fixture: &F,
-    setup: &Setup<F>,
-    family_id: &str,
-) -> Member<F> {
-    let member = member(setup, family_id);
-    fixture
-        .token_store()
-        .save_refresh_token(member.clone())
-        .await
-        .unwrap();
-    member
+fn member<F: ClaimFixture>(setup: &Setup<F>, family_id: &str) -> Member<F> {
+    family_member(setup, family_id, after(600))
 }
 
 async fn live<F: ClaimFixture>(fixture: &F, members: &[&Member<F>]) -> Vec<String> {
@@ -125,15 +92,6 @@ async fn live<F: ClaimFixture>(fixture: &F, members: &[&Member<F>]) -> Vec<Strin
 
 fn refresh_of<T: OAuth2Types>(member: Option<&RefreshToken<T>>) -> Option<&str> {
     member.map(|member| member.refresh_token.expose_secret())
-}
-
-async fn parent_live<F: ClaimFixture>(fixture: &F, parent: &Member<F>) -> bool {
-    fixture
-        .token_store()
-        .get_refresh_token(parent.refresh_token.expose_secret())
-        .await
-        .unwrap()
-        .is_some()
 }
 
 /// Rotates `current` to `next` while `during` runs: held after the claim
@@ -176,7 +134,7 @@ fn assert_successor_or_none<F: ServicesFixture>(rotated: Rotated<F>, next: &Memb
 pub async fn refuses_rotate_member_family_revoked<F: ClaimFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let next = member(&setup, &family);
     let store = fixture.token_store();
     store.revoke_family(&family).await.unwrap();
@@ -194,7 +152,7 @@ pub async fn refuses_rotate_member_family_revoked<F: ClaimFixture>(fixture: &F) 
 pub async fn leaves_no_live_member_family<F: ClaimFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let next = member(&setup, &family);
 
     let (rotated, revoked) = while_rotating(
@@ -253,7 +211,7 @@ pub async fn leaves_no_live_member_code<F: ClaimFixture>(fixture: &F) {
 pub async fn leaves_no_live_member_users<F: ClaimFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let next = member(&setup, &family);
     let user_id = fixture.user_id(&setup.user);
 
@@ -279,7 +237,7 @@ pub async fn leaves_no_live_member_users<F: ClaimFixture>(fixture: &F) {
 pub async fn leaves_no_live_member_revoke<F: ClaimFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let next = member(&setup, &family);
     let store = fixture.token_store();
     let value = parent.refresh_token.expose_secret().to_owned();
@@ -315,7 +273,7 @@ pub async fn leaves_no_live_member_revoke<F: ClaimFixture>(fixture: &F) {
 pub async fn revokes_successor_rotation_committed_before<F: ClaimFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let next = member(&setup, &family);
     let store = fixture.token_store();
     let rotated = store.rotate(&parent, next.clone()).await.unwrap();
@@ -333,7 +291,7 @@ pub async fn revokes_successor_rotation_committed_before<F: ClaimFixture>(fixtur
 pub async fn gives_concurrent_rotations_refresh_token<F: ClaimFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let successors: Vec<_> = (0..super::CONCURRENT_CALLERS)
         .map(|_| member(&setup, &family))
         .collect();
@@ -368,7 +326,7 @@ pub async fn refuses_second_rotation_starts_first<F: ClaimFixture>(fixture: &F) 
     }
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let first = member(&setup, &family);
     let second = member(&setup, &family);
 
@@ -419,7 +377,7 @@ fn assert_invalid_grant<T: OAuth2Types>(outcome: Result<RefreshToken<T>, OAuth2E
 pub async fn answers_refresh_loses_claim_concurrent<F: ClaimFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let before_rotate = ClaimBarrier::new();
     let context = GrantContext::new(fixture, Some(before_rotate.clone()));
     let reuses = Reuses::default();
@@ -464,7 +422,7 @@ pub async fn answers_replay_arrives_rotation_held<F: ClaimFixture>(fixture: &F) 
     };
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let context = GrantContext::new(fixture, None);
     let reuses = Reuses::default();
     let grant = refresh_grant::<F>(&reuses);
@@ -498,9 +456,9 @@ pub async fn does_not_hold_rotation_another<F: ClaimFixture>(fixture: &F) {
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
     let other_family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let next = member(&setup, &family);
-    let other_parent = saved_member(fixture, &setup, &other_family).await;
+    let other_parent = save_member(fixture, &setup, &other_family).await;
     let other_next = member(&setup, &other_family);
     let store = fixture.token_store();
 
@@ -541,7 +499,7 @@ pub async fn leaves_parent_live_persists_nothing<F: ClaimFixture>(fixture: &F) {
     };
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let unpersistable = member(&setup, &family);
     let store = fixture.token_store();
 
@@ -553,7 +511,7 @@ pub async fn leaves_parent_live_persists_nothing<F: ClaimFixture>(fixture: &F) {
         "a rotation whose insert failed must not return a successor"
     );
     assert!(
-        parent_live(fixture, &parent).await,
+        refresh_live(fixture, &parent).await,
         "a failed rotation must not spend its parent"
     );
     assert!(live(fixture, &[&unpersistable]).await.is_empty());
@@ -573,7 +531,7 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture>(fixture: &F) {
     };
     let setup = setup(fixture).await;
     let family = fixture.make_family_id();
-    let parent = saved_member(fixture, &setup, &family).await;
+    let parent = save_member(fixture, &setup, &family).await;
     let next = member(&setup, &family);
     let store = fixture.token_store();
 
@@ -589,7 +547,7 @@ pub async fn rolls_claim_back_insert_fails<F: ClaimFixture>(fixture: &F) {
         "a rotation whose insert failed must not return a successor"
     );
     assert!(
-        parent_live(fixture, &parent).await,
+        refresh_live(fixture, &parent).await,
         "the claim and the insert are one step: a failed insert must leave the parent live"
     );
     assert!(live(fixture, &[&next]).await.is_empty());
@@ -647,7 +605,7 @@ pub async fn rotates_token_after_writer_closes<F: ClaimFixture>(fixture: &F) {
         Some(successor.refresh_token.expose_secret()),
         "a refresh token must outlive the worker connection that saved it"
     );
-    assert!(!parent_live(fixture, &parent).await);
+    assert!(!refresh_live(fixture, &parent).await);
 }
 
 /// Gives a refresh token exactly one successor across

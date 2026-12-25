@@ -68,6 +68,12 @@ func TestNewRefusesInconsistentOptions(t *testing.T) {
 		"foreign cookie domain":     func(o *bff.Options, _ *bff.MemorySessionStore) { o.Cookie.Domain = "other.example" },
 		"invalid SameSite":          func(o *bff.Options, _ *bff.MemorySessionStore) { o.SessionCookieSameSite = 9 },
 		"insecure cookies on https": func(o *bff.Options, _ *bff.MemorySessionStore) { o.InsecureLoopbackCookies = true },
+		"loopback lookalike host": func(o *bff.Options, _ *bff.MemorySessionStore) {
+			o.Origin, o.AllowLoopbackHTTP, o.InsecureLoopbackCookies = "http://localhost.example", true, true
+		},
+		"https with loopback opt-in and insecure cookies": func(o *bff.Options, _ *bff.MemorySessionStore) {
+			o.AllowLoopbackHTTP, o.InsecureLoopbackCookies = true, true
+		},
 		"insecure cookies with None": func(o *bff.Options, _ *bff.MemorySessionStore) {
 			o.Origin, o.AllowLoopbackHTTP, o.InsecureLoopbackCookies, o.SessionCookieSameSite = "http://localhost:3000", true, true, http.SameSiteNoneMode
 		},
@@ -106,6 +112,12 @@ func TestNewAcceptsLocalDevelopmentAndLogoutDefaults(t *testing.T) {
 		"loopback cookies": func(o *bff.Options, _ *bff.MemorySessionStore) {
 			o.Origin, o.AllowLoopbackHTTP, o.InsecureLoopbackCookies = "http://127.0.0.1:3000", true, true
 		},
+		"localhost cookies": func(o *bff.Options, _ *bff.MemorySessionStore) {
+			o.Origin, o.AllowLoopbackHTTP, o.InsecureLoopbackCookies = "http://localhost:8080", true, true
+		},
+		"strict SameSite with loopback cookies": func(o *bff.Options, _ *bff.MemorySessionStore) {
+			o.Origin, o.AllowLoopbackHTTP, o.InsecureLoopbackCookies, o.SessionCookieSameSite = "http://127.0.0.1", true, true, http.SameSiteStrictMode
+		},
 		"strict SameSite": func(o *bff.Options, _ *bff.MemorySessionStore) { o.SessionCookieSameSite = http.SameSiteStrictMode },
 		"back-channel": func(o *bff.Options, s *bff.MemorySessionStore) {
 			o.BackchannelLogout = &bff.BackchannelLogoutOptions{Store: s}
@@ -120,5 +132,12 @@ func TestNewAcceptsLocalDevelopmentAndLogoutDefaults(t *testing.T) {
 		if _, err := bff.New(o); err != nil {
 			t.Error(name, err)
 		}
+	}
+}
+
+func TestDirectClientRefusesLocalhostHostnameIssuer(t *testing.T) {
+	clock := func() time.Time { return time.Unix(100, 0) }
+	if _, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: "http://localhost", ClientID: "rp", Clock: clock, AllowLoopbackHTTP: true}); err == nil {
+		t.Fatal("outbound issuer accepted localhost hostname")
 	}
 }

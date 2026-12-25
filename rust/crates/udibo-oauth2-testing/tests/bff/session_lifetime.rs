@@ -19,12 +19,6 @@ use crate::{
 const DAY: u64 = 24 * 60 * 60;
 const DEFAULT_SECONDS: u64 = 14 * DAY;
 
-fn random_secret() -> Vec<u8> {
-    let mut secret = vec![0u8; 32];
-    udibo_oauth2::crypto::fill_random(&mut secret);
-    secret
-}
-
 fn session_set_cookie(fixture: &Fixture, bff: Bff) -> String {
     let name = bff.cookie_name().to_owned();
     let app = App::new(bff);
@@ -80,7 +74,7 @@ fn gives_a_bff_configured_with_no_cookie_or_session_options_a_max_age() {
 fn matches_the_cookies_max_age_to_the_stateless_stores_default_bound() {
     let fixture = fixture();
     let store = Arc::new(
-        EncryptedCookieSessionStore::builder(random_secret())
+        EncryptedCookieSessionStore::builder(crate::random_bytes(32))
             .build()
             .unwrap(),
     );
@@ -111,7 +105,7 @@ fn derives_the_cookies_max_age_from_session_max_age() {
 fn re_stamps_the_max_age_when_a_refresh_rotates_the_cookie_not_only_at_the_callback() {
     let fixture = fixture_with(Duration::from_secs(1));
     let store = Arc::new(
-        EncryptedCookieSessionStore::builder(random_secret())
+        EncryptedCookieSessionStore::builder(crate::random_bytes(32))
             .build()
             .unwrap(),
     );
@@ -166,7 +160,7 @@ fn refuses_a_cookie_max_age_shorter_than_the_session_lifetime() {
 fn refuses_a_store_that_outlives_the_cookie_the_bff_would_write() {
     let fixture = fixture();
     let store = Arc::new(
-        EncryptedCookieSessionStore::builder(random_secret())
+        EncryptedCookieSessionStore::builder(crate::random_bytes(32))
             .max_age(Duration::from_secs(30 * DAY))
             .build()
             .unwrap(),
@@ -186,7 +180,7 @@ fn refuses_a_store_that_outlives_the_cookie_the_bff_would_write() {
 fn points_a_store_cookie_mismatch_at_session_max_age_the_option_never_set() {
     let fixture = fixture();
     let store = Arc::new(
-        EncryptedCookieSessionStore::builder(random_secret())
+        EncryptedCookieSessionStore::builder(crate::random_bytes(32))
             .max_age(Duration::from_secs(30 * DAY))
             .build()
             .unwrap(),

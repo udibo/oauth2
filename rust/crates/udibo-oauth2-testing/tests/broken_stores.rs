@@ -6,6 +6,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use common::yield_once::yield_once;
 use common::{App, Memory};
 use udibo_oauth2::authorization::IssuedToken;
 use udibo_oauth2::error::ServiceError;
@@ -247,20 +248,6 @@ impl<S: ContractTokenStore<App> + ?Sized> RefreshTokenStore<App> for ReadThenDel
     ) -> Result<bool, ServiceError> {
         self.0.is_within_replay_grace(tombstone, grace).await
     }
-}
-
-async fn yield_once() {
-    let mut yielded = false;
-    std::future::poll_fn(|cx| {
-        if yielded {
-            std::task::Poll::Ready(())
-        } else {
-            yielded = true;
-            cx.waker().wake_by_ref();
-            std::task::Poll::Pending
-        }
-    })
-    .await;
 }
 
 async fn broken() -> Memory {

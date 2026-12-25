@@ -24,7 +24,6 @@ import com.udibo.oauth2.GrantType;
 import com.udibo.oauth2.IssuedToken;
 import com.udibo.oauth2.JwtTokenGenerator;
 import com.udibo.oauth2.OAuth2Exception;
-import com.udibo.oauth2.RefreshToken;
 import com.udibo.oauth2.ResourcePolicyContext;
 import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.ScopeDecision;
@@ -201,16 +200,14 @@ class TokenExchangeGrantTest {
         "actor_token was not issued to this client",
         refused(grant, subject(subject, "actor_token", foreign, "actor_token_type", AT))
             .description());
-    String exchanged =
-        saved(
-            Token.<App, Person>builder(Secret.of("ex"), AGENT)
-                .user(USER)
-                .exchangedFrom("abc")
-                .build());
+    saved(
+        Token.<App, Person>builder(Secret.of("ex"), AGENT)
+            .user(USER)
+            .exchangedFrom("abc")
+            .build());
     assertEquals(
         ErrorCode.Standard.INVALID_GRANT,
         refused(grant, subject(subject, "actor_token", "ex", "actor_token_type", AT)).code());
-    assertNotNull(exchanged);
     String acting =
         saved(
             Token.<App, Person>builder(Secret.of("acting"), AGENT)
@@ -521,11 +518,15 @@ class TokenExchangeGrantTest {
   }
 
   /** A store that drops what it is asked to keep, or loses the token before the read-back. */
-  private final class Lossy implements TokenStore<App, Person> {
+  private final class Lossy extends ForwardingTokenStore<App, Person> {
     boolean dropActor;
     boolean dropOnRead;
     boolean vanish;
     boolean failRevoke;
+
+    Lossy() {
+      super(store);
+    }
 
     @Override
     public @Nullable Token<App, Person> getToken(String accessToken) {
@@ -539,24 +540,9 @@ class TokenExchangeGrantTest {
     }
 
     @Override
-    public @Nullable RefreshToken<App, Person> getRefreshToken(String refreshToken) {
-      return store.getRefreshToken(refreshToken);
-    }
-
-    @Override
-    public @Nullable RefreshToken<App, Person> getRevokedRefreshToken(String refreshToken) {
-      return store.getRevokedRefreshToken(refreshToken);
-    }
-
-    @Override
     public Token<App, Person> save(Token<App, Person> token) {
       Token<App, Person> kept = dropActor ? token.toBuilder().actor(null).build() : token;
       return store.save(kept);
-    }
-
-    @Override
-    public RefreshToken<App, Person> saveRefreshToken(RefreshToken<App, Person> token) {
-      return store.saveRefreshToken(token);
     }
 
     @Override
@@ -565,16 +551,6 @@ class TokenExchangeGrantTest {
         throw new IllegalStateException("revoke failed");
       }
       return store.revoke(value, tokenType);
-    }
-
-    @Override
-    public boolean revokeFamily(String familyId) {
-      return store.revokeFamily(familyId);
-    }
-
-    @Override
-    public boolean revokeByUser(String userId) {
-      return store.revokeByUser(userId);
     }
   }
 

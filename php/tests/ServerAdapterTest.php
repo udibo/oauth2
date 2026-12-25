@@ -500,9 +500,6 @@ final class ServerAdapterTest extends TestCase
     {
         $keys = new SigningKeys([self::key()]);
         self::assertCount(1, (new SigningKeys([self::key()], $keys->publicKeys()))->publicKeys());
-        $defaults = array_column(Yaml::parseFile('../spec/defaults.yaml')['defaults'], 'value', 'name');
-        self::assertSame($defaults['max_id_token_bytes'], ClientTokenSizes::DEFAULT_MAX_ID_TOKEN_BYTES);
-        self::assertSame($defaults['max_access_token_bytes'], ClientTokenSizes::DEFAULT_MAX_ACCESS_TOKEN_BYTES);
         $sizes = ClientTokenSizes::check($this->client, $keys, self::ISSUER, $this->clock, scope: '0');
         self::assertSame('ES256', $sizes->idToken->alg->value);
         self::assertGreaterThan(0, $sizes->accessToken->bytes);
