@@ -332,17 +332,25 @@ describe("runTokenExchange", () => {
   });
 
   it("still reports the status when a non-2xx body cannot be read", async () => {
+    let breakBody: () => void = () => {};
     const error = await withServer(
       () => {
         const stream = new ReadableStream({
           start(controller) {
             controller.enqueue(new TextEncoder().encode("part"));
-            controller.error(new Error("stream blew up"));
+            breakBody = () => controller.error(new Error("stream blew up"));
           },
         });
         return new Response(stream, { status: 502 });
       },
-      (origin) => rejects(origin),
+      (origin) =>
+        rejects(origin, {
+          fetch: async (input, init) => {
+            const response = await fetch(input, init);
+            breakBody();
+            return response;
+          },
+        }),
     );
 
     expect(error.message).toContain("HTTP 502");
