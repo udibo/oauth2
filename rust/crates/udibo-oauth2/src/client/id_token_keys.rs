@@ -600,12 +600,7 @@ impl IdTokenKeySet {
         }
         if set.is_empty() {
             let with_kid = kid
-                .map(|kid| {
-                    format!(
-                        " with kid \"{}\"",
-                        quote(Some(&Value::String(kid.to_owned())))
-                    )
-                })
+                .map(|kid| format!(" with kid \"{}\"", sanitize_provider_text(kid)))
                 .unwrap_or_default();
             return Err(IdTokenRejected::new(format!(
                 "{label}'s JWKS has no {alg_name} key{with_kid} — the id_token was signed by a key \

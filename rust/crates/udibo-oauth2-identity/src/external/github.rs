@@ -268,7 +268,10 @@ impl ExternalProvider for GithubProvider {
                 .or_else(|| entries.first())
         });
         let public_email = user.get("email").and_then(Value::as_str).map(str::to_owned);
-        let profile = ExternalProfile {
+        if let Some(emails @ Value::Array(_)) = emails {
+            user.insert("emails".to_owned(), emails);
+        }
+        Ok(ExternalProfile {
             provider: "github".to_owned(),
             subject,
             email: chosen.map(|entry| entry.email.clone()).or(public_email),
@@ -280,14 +283,7 @@ impl ExternalProvider for GithubProvider {
                 .map(str::to_owned),
             given_name: None,
             family_name: None,
-            raw: Map::new(),
-        };
-        if let Some(emails @ Value::Array(_)) = emails {
-            user.insert("emails".to_owned(), emails);
-        }
-        Ok(ExternalProfile {
             raw: user,
-            ..profile
         })
     }
 }

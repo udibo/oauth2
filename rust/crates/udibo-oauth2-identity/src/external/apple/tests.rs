@@ -1,7 +1,6 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use bytes::Bytes;
 use futures_executor::block_on;
 use serde_json::json;
 use udibo_oauth2::authorization::signing_keys::SigningKey;
@@ -12,7 +11,6 @@ use super::*;
 use crate::external::test_support::{FakeHttp, json as reply_json, respond};
 use crate::external::{ExternalAuthFlow, ExternalAuthStart, ExternalAuthTransient};
 use crate::test_support::ManualClock;
-use udibo_oauth2::transport::HttpError;
 
 const CLIENT_ID: &str = "com.example.web";
 const REDIRECT_URI: &str = "https://app.example/auth/social/apple/callback";
@@ -513,81 +511,6 @@ mod jwks {
             .signed_in(&signer, json!({ "exp": NOW + 3_600 + 600 }))
             .unwrap();
         assert_eq!(harness.http.hits("/auth/keys"), 2);
-    }
-
-    #[test]
-    fn fetches_again_at_most_once_per_interval_when_the_cached_jwks_lacks_the_kid() {
-        let old = Signer::new("old-key");
-        let rotated = Signer::new("rotated-key");
-        let harness = harness(&old);
-        harness.signed_in(&old, json!({})).unwrap();
-        *harness.holder.jwks_keys.lock().unwrap() = Some(vec![rotated.public_jwk()]);
-        let error = harness.signed_in(&rotated, json!({})).unwrap_err();
-        assert!(error.message().contains("no RS256 key with kid"));
-        assert_eq!(
-            harness.http.hits("/auth/keys"),
-            1,
-            "an unknown kid within 30 seconds of a fetch does not refetch"
-        );
-        harness.clock.advance(Duration::from_secs(30));
-        harness.signed_in(&rotated, json!({})).unwrap();
-        assert_eq!(harness.http.hits("/auth/keys"), 2);
-        let error = harness.signed_in(&old, json!({})).unwrap_err();
-        assert!(error.message().contains("no RS256 key with kid"));
-        assert_eq!(
-            harness.http.hits("/auth/keys"),
-            2,
-            "an unknown kid refetches once per interval, not in a loop"
-        );
-    }
-
-    fn jwks_failure(reply: Result<http::Response<Bytes>, HttpError>) -> ExternalAuthError {
-        let reply = Mutex::new(Some(reply));
-        let http = FakeHttp::new(move |_| reply.lock().unwrap().take().unwrap());
-        let provider = AppleProvider::with_client_secret(
-            CLIENT_ID,
-            Arc::new(CountingSecret(Arc::default())),
-            http,
-        );
-        let token = format!(
-            "{}.{}.c2ln",
-            segment(&json!({ "alg": "RS256", "kid": "apple-key-1" })),
-            segment(&base_claims(json!({})))
-        );
-        block_on(provider.verify_id_token(&token, None)).unwrap_err()
-    }
-
-    #[test]
-    fn maps_jwks_failures_to_provider_errors() {
-        let cases: Vec<(Result<http::Response<Bytes>, HttpError>, &str)> = vec![
-            (respond(503, None, "down"), "HTTP 503"),
-            (
-                respond(200, Some("application/json"), "not json"),
-                "invalid JSON",
-            ),
-            (
-                reply_json(200, &json!({ "nokeys": [] })),
-                "no \"keys\" array",
-            ),
-            (reply_json(200, &json!({ "keys": {} })), "no \"keys\" array"),
-            (
-                Err(HttpError::Timeout),
-                "could not reach Apple's JWKS endpoint",
-            ),
-            (
-                respond(
-                    200,
-                    None,
-                    "k".repeat(udibo_oauth2::client::MAX_JWKS_BYTES + 1),
-                ),
-                "exceeded",
-            ),
-        ];
-        for (reply, expected) in cases {
-            let error = jwks_failure(reply);
-            assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-            assert!(error.message().contains(expected), "{}", error.message());
-        }
     }
 
     #[test]

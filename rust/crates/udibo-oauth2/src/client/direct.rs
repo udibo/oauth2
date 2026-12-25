@@ -2,6 +2,7 @@
 //! server itself and keeps the tokens it receives (RFC 6749, RFC 7636 PKCE,
 //! RFC 8414 metadata, RFC 9207 `iss` and RFC 9449 DPoP).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
 use std::future::Future;
@@ -946,7 +947,7 @@ impl DirectClient {
     pub fn new(options: DirectClientOptions) -> Result<Self, OAuth2Error> {
         if options.issuer.is_some() && options.endpoints.is_some() {
             return Err(misconfigured(
-                "pass either endpoints or an issuer, not both".to_owned(),
+                "pass either endpoints or an issuer, not both",
             ));
         }
         if options
@@ -956,15 +957,13 @@ impl DirectClient {
         {
             return Err(misconfigured(
                 "the client secret is empty; a confidential client cannot authenticate with a \
-                 blank secret. Leave it out for a public client."
-                    .to_owned(),
+                 blank secret. Leave it out for a public client.",
             ));
         }
         if options.client_secret.is_none() && options.token_endpoint_auth_method.is_some() {
             return Err(misconfigured(
                 "token_endpoint_auth_method needs a client secret; a public client sends only \
-                 its client_id"
-                    .to_owned(),
+                 its client_id",
             ));
         }
         assert_no_client_owned_params(&options.authorization_params, "authorization_params")?;
@@ -2025,7 +2024,7 @@ impl DirectClient {
     ) -> Result<DeviceAuthorizationResponse, OAuth2Error> {
         const WHAT: &str = "device authorization endpoint";
         self.require_refresh_token_storage()?;
-        let mut body = vec![("client_id", self.client_id.clone())];
+        let mut body = Vec::new();
         if let Some(scope) = scope
             .or(self.scope.as_deref())
             .filter(|value| !value.is_empty())
@@ -2088,7 +2087,6 @@ impl DirectClient {
                             "urn:ietf:params:oauth:grant-type:device_code".to_owned(),
                         ),
                         ("device_code", device_code.to_owned()),
-                        ("client_id", self.client_id.clone()),
                     ],
                     None,
                     None,
@@ -2278,7 +2276,7 @@ impl DirectClient {
             Some(TokenType::DPoP) => "DPoP",
             _ => "Bearer",
         };
-        let retry = copy_request(&request)?;
+        let retry = copy_request(&request);
         let first = self.send_with_token(request, stored, limits).await?;
         if first.status() != StatusCode::UNAUTHORIZED
             || !reports_challenge_error(first.headers(), scheme, "invalid_token")
@@ -2312,7 +2310,7 @@ impl DirectClient {
             client_error(ErrorCode::Server, "the request URL is not absolute").with_source(error)
         })?;
         let method = request.method().clone();
-        let retry = copy_request(&request)?;
+        let retry = copy_request(&request);
         let mut request = request;
         request
             .headers_mut()
@@ -2633,8 +2631,7 @@ impl DirectClient {
             misconfigured(
                 "starting or completing a sign-in needs auth-request storage: give the client \
                  storage every instance shares, give login and the exchange their own, or use \
-                 MemoryAuthRequestStorage for one process and tests"
-                    .to_owned(),
+                 MemoryAuthRequestStorage for one process and tests",
             )
         })
     }
@@ -2646,8 +2643,7 @@ impl DirectClient {
         Err(misconfigured(
             "keeping the refresh token a sign-in returns needs refresh-token storage: give the \
              client storage that outlives the process, or MemoryRefreshTokenStorage for one \
-             process and tests"
-                .to_owned(),
+             process and tests",
         ))
     }
 
@@ -2662,12 +2658,10 @@ impl DirectClient {
             Some(secret)
                 if self.token_endpoint_auth_method == TokenEndpointAuthMethod::ClientSecretPost =>
             {
-                body.retain(|(name, _)| *name != "client_id" && *name != "client_secret");
                 body.push(("client_id", self.client_id.clone()));
                 body.push(("client_secret", secret.expose_secret().to_owned()));
             }
             Some(secret) => {
-                body.retain(|(name, _)| *name != "client_id");
                 headers.insert(
                     AUTHORIZATION,
                     secret_header_value(&encode_basic_auth(
@@ -2676,11 +2670,7 @@ impl DirectClient {
                     ))?,
                 );
             }
-            None => {
-                if !body.iter().any(|(name, _)| *name == "client_id") {
-                    body.push(("client_id", self.client_id.clone()));
-                }
-            }
+            None => body.push(("client_id", self.client_id.clone())),
         }
         let body = Bytes::from(
             form_urlencoded::Serializer::new(String::new())
@@ -2896,15 +2886,10 @@ fn asks_for_dpop_nonce(response: &http::Response<Bytes>) -> bool {
         && reports_challenge_error(response.headers(), "DPoP", "use_dpop_nonce")
 }
 
-fn copy_request(request: &Request<Bytes>) -> Result<Request<Bytes>, OAuth2Error> {
-    let mut copy = Request::builder()
-        .method(request.method().clone())
-        .uri(request.uri().clone())
-        .version(request.version())
-        .body(request.body().clone())
-        .map_err(|error| request_error("resource server", error))?;
-    *copy.headers_mut() = request.headers().clone();
-    Ok(copy)
+fn copy_request(request: &Request<Bytes>) -> Request<Bytes> {
+    let mut copy = request.clone();
+    copy.extensions_mut().clear();
+    copy
 }
 
 fn rounded_seconds_until(now: SystemTime, expires_at: SystemTime) -> i64 {
@@ -2965,8 +2950,7 @@ fn assert_id_token_settings(options: &DirectClientOptions) -> Result<(), OAuth2E
     if options.issuer.is_some() && options.expected_issuer.is_some() {
         return Err(misconfigured(
             "pass expected_issuer only with endpoints; with an issuer the discovery document \
-             names it"
-                .to_owned(),
+             names it",
         ));
     }
     if jwks.is_some()
@@ -2976,13 +2960,13 @@ fn assert_id_token_settings(options: &DirectClientOptions) -> Result<(), OAuth2E
             .is_some_and(|keys| keys.is_fixed())
     {
         return Err(misconfigured(
-            "pass either endpoints.jwks or fixed id_token_keys, not both".to_owned(),
+            "pass either endpoints.jwks or fixed id_token_keys, not both",
         ));
     }
     if options.expected_issuer.as_deref() == Some("") {
         // An empty expected issuer would accept a signed token whose `iss` is "".
         return Err(misconfigured(
-            "expected_issuer must be a non-empty issuer identifier".to_owned(),
+            "expected_issuer must be a non-empty issuer identifier",
         ));
     }
     if options.issuer.is_none()
@@ -2991,8 +2975,7 @@ fn assert_id_token_settings(options: &DirectClientOptions) -> Result<(), OAuth2E
     {
         return Err(misconfigured(
             "an ID token key source without an issuer needs expected_issuer, the issuer an ID \
-             token's iss must equal"
-                .to_owned(),
+             token's iss must equal",
         ));
     }
     if let Some(endpoints) = &options.endpoints
@@ -3002,8 +2985,7 @@ fn assert_id_token_settings(options: &DirectClientOptions) -> Result<(), OAuth2E
     {
         return Err(misconfigured(
             "a client with an authorization or device_authorization endpoint receives ID tokens, \
-             which must be verified: set endpoints.jwks (the issuer's jwks_uri) or id_token_keys"
-                .to_owned(),
+             which must be verified: set endpoints.jwks (the issuer's jwks_uri) or id_token_keys",
         ));
     }
     if let Some(keys) = &options.id_token_keys
@@ -3012,13 +2994,13 @@ fn assert_id_token_settings(options: &DirectClientOptions) -> Result<(), OAuth2E
         && options.issuer.is_none()
     {
         return Err(misconfigured(
-            "id_token_keys that fetch need a jwks_uri: set endpoints.jwks or an issuer".to_owned(),
+            "id_token_keys that fetch need a jwks_uri: set endpoints.jwks or an issuer",
         ));
     }
     Ok(())
 }
 
-fn misconfigured(description: String) -> OAuth2Error {
+fn misconfigured(description: impl Into<Cow<'static, str>>) -> OAuth2Error {
     client_error(ErrorCode::Server, description)
 }
 

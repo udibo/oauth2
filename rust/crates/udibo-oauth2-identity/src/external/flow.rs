@@ -132,14 +132,10 @@ impl ExternalAuthFlow {
         let state = generate_state();
         let code_verifier = self.provider.uses_pkce().then(generate_code_verifier);
         let nonce = self.provider.uses_nonce().then(generate_state);
-        let default_scopes;
-        let scopes = match &options.scopes {
-            Some(scopes) => scopes.as_slice(),
-            None => {
-                default_scopes = self.provider.default_scopes().to_vec();
-                default_scopes.as_slice()
-            }
-        };
+        let scopes = options
+            .scopes
+            .as_deref()
+            .unwrap_or_else(|| self.provider.default_scopes());
         let url = self
             .provider
             .build_authorization_url(ExternalAuthorizationUrlInput {

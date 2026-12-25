@@ -2218,17 +2218,9 @@ impl AuthRequestStorage for Recording {
 }
 
 fn parts_of(request: &Request) -> Parts {
-    let mut builder = http::Request::builder()
-        .method(request.method().clone())
-        .uri(request.uri().clone())
-        .version(request.version());
-    if let Some(headers) = builder.headers_mut() {
-        headers.extend(request.headers().clone());
-    }
-    match builder.body(()) {
-        Ok(rebuilt) => rebuilt.into_parts().0,
-        Err(_) => http::Request::new(()).into_parts().0,
-    }
+    let mut parts = request.clone().into_parts().0;
+    parts.extensions.clear();
+    parts
 }
 
 /// The URL the browser reached: the request's absolute URI, else its

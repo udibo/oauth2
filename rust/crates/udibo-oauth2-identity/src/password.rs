@@ -272,28 +272,13 @@ impl PasswordHasher for PasswordIdentityService {
     }
 
     async fn verify(&self, password: &str, credential: &PasswordCredential) -> bool {
-        let (verified, completed_iterations) = match &credential.params {
-            Some(params) if params.algorithm != PBKDF2_SHA256 => (false, 0),
-            Some(params) => (
-                verify_password(
-                    password,
-                    &credential.salt,
-                    &credential.hash,
-                    params.iterations,
-                ),
-                params.iterations,
-            ),
-            None => (
-                verify_password(
-                    password,
-                    &credential.salt,
-                    &credential.hash,
-                    LEGACY_PBKDF2_ITERATIONS,
-                ),
-                LEGACY_PBKDF2_ITERATIONS,
-            ),
+        let iterations = match &credential.params {
+            Some(params) if params.algorithm != PBKDF2_SHA256 => 0,
+            Some(params) => params.iterations,
+            None => LEGACY_PBKDF2_ITERATIONS,
         };
-        self.spend_remaining_work(password, completed_iterations);
+        let verified = verify_password(password, &credential.salt, &credential.hash, iterations);
+        self.spend_remaining_work(password, iterations);
         verified
     }
 

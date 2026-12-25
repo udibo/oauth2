@@ -1006,17 +1006,6 @@ impl Provider {
         self.state().server.max_body_bytes()
     }
 
-    fn checked_body<'a>(&self, request: &'a Request) -> Result<&'a [u8], Failure> {
-        let max = self.max_body_bytes();
-        if request.body().len() > max {
-            return Err(Failure {
-                status: StatusCode::PAYLOAD_TOO_LARGE,
-                message: format!("request body exceeds {max} bytes"),
-            });
-        }
-        Ok(request.body())
-    }
-
     async fn current_user(&self, state: &State, request: &Request) -> Option<IdpUser> {
         let session = read_cookie(request.headers(), SESSION_COOKIE)
             .and_then(|id| lock(&state.sessions).get(&id).cloned())?;
@@ -1028,7 +1017,7 @@ impl Provider {
         state: &State,
         request: &Request,
     ) -> Result<Response, Failure> {
-        let form = parse_form(self.checked_body(request)?);
+        let form = parse_form(request.body());
         let return_to = safe(form_value(&form, "return_to").as_deref());
         let purpose = lock(&state.form_tokens).take(form_value(&form, "form_token").as_deref());
         if purpose != Some(FormPurpose::Login) {
@@ -1093,7 +1082,7 @@ impl Provider {
         let Some(user) = self.current_user(state, request).await else {
             return Ok(redirect("/login", None));
         };
-        let form = parse_form(self.checked_body(request)?);
+        let form = parse_form(request.body());
         let return_to = safe(form_value(&form, "return_to").as_deref());
         let target = return_to.parse::<Uri>().ok();
         let client_id = target
@@ -1142,7 +1131,7 @@ impl Provider {
 
     async fn end_session(&self, state: &State, request: &Request) -> Result<Response, Failure> {
         let params = if request.method() == Method::POST {
-            parse_form(self.checked_body(request)?)
+            parse_form(request.body())
         } else {
             form_urlencoded::parse(request.uri().query().unwrap_or_default().as_bytes())
                 .into_owned()
@@ -1212,7 +1201,7 @@ impl Provider {
     }
 
     async fn admin_session(&self, state: &State, request: &Request) -> Result<Response, Failure> {
-        let body = read_json_body(self.checked_body(request)?)?;
+        let body = read_json_body(request.body())?;
         let user = self.requested_user(state, &body).await?;
         let id = random_token(16);
         lock(&state.sessions).insert(id.clone(), Session::new(user.id.clone(), None));
@@ -1232,7 +1221,7 @@ impl Provider {
     }
 
     async fn admin_tokens(&self, state: &State, request: &Request) -> Result<Response, Failure> {
-        let body = read_json_body(self.checked_body(request)?)?;
+        let body = read_json_body(request.body())?;
         let user = self.requested_user(state, &body).await?;
         let Some(client_id) = body.get("clientId").and_then(Value::as_str) else {
             return Err(Failure::bad_request("\"clientId\" is required"));
@@ -1584,11 +1573,10 @@ pub(crate) fn router(provider: Arc<Provider>) -> Router {
         let provider = provider.clone();
         async move {
             let (parts, body) = request.into_parts();
-            let limit = provider.max_body_bytes().saturating_add(1);
-            let body = match Limited::new(body, limit).collect().await {
+            let max = provider.max_body_bytes();
+            let body = match Limited::new(body, max).collect().await {
                 Ok(collected) => collected.to_bytes(),
                 Err(_) => {
-                    let max = limit.saturating_sub(1);
                     return json_error(
                         StatusCode::PAYLOAD_TOO_LARGE,
                         &format!("request body exceeds {max} bytes"),

@@ -421,9 +421,10 @@ fn a_failed_fetch_refuses_and_is_not_retried_within_the_interval() {
     let keys = fetching(&http, &clock);
     let token = sign_test_id_token(&json!({}));
     assert!(refused(&keys, &token).contains("responded with HTTP 503"));
+    clock.advance(UNKNOWN_KID_REFETCH_INTERVAL - Duration::from_millis(1));
     assert!(refused(&keys, &token).contains("not asking again yet"));
     assert_eq!(http.fetches(), 1);
-    clock.advance(UNKNOWN_KID_REFETCH_INTERVAL);
+    clock.advance(Duration::from_millis(1));
     assert!(block_on(keys.verify(Some(JWKS_URI), &token)).is_ok());
 }
 

@@ -335,7 +335,7 @@ impl Provider for AwsLc {
                 ml_dsa_jwk(algorithm, jwk)?;
                 let key = ml_dsa_from_seed(algorithm, jwk::fixed::<32>(jwk.private.as_ref())?)?;
                 if let Some(public) = &jwk.public
-                    && *public != jwk::encode(Self::public_bytes(&key))
+                    && Self::public_jwk(&key).public.as_ref() != Some(public)
                 {
                     return Err(CryptoError::InvalidKey);
                 }
@@ -404,10 +404,14 @@ impl Provider for AwsLc {
                 x: Some(jwk::encode(pair.public_key().as_ref())),
                 ..Jwk::default()
             },
-            SigningKey::MlDsa { algorithm, .. } => Jwk {
+            SigningKey::MlDsa {
+                algorithm,
+                key_pair,
+                ..
+            } => Jwk {
                 kty: "AKP".into(),
                 alg: Some(algorithm.as_str().into()),
-                public: Some(jwk::encode(Self::public_bytes(key))),
+                public: Some(jwk::encode(key_pair.public_key().as_ref())),
                 ..Jwk::default()
             },
         }
@@ -524,17 +528,6 @@ impl Provider for AwsLc {
                         .verify(data, signature_bytes)
                         .is_ok()
                 }),
-        }
-    }
-}
-
-impl AwsLc {
-    fn public_bytes(key: &SigningKey) -> &[u8] {
-        match key {
-            SigningKey::Es256(pair) => pair.public_key().as_ref(),
-            SigningKey::Rs256(_) => &[],
-            SigningKey::EdDsa(pair) => pair.public_key().as_ref(),
-            SigningKey::MlDsa { key_pair, .. } => key_pair.public_key().as_ref(),
         }
     }
 }

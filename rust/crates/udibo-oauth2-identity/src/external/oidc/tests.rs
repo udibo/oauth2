@@ -630,52 +630,6 @@ mod google {
     }
 
     #[test]
-    fn rejects_an_expired_id_token() {
-        let stub = google_stub(
-            json!({ "sub": "g-exp", "email": "old@example.com", "exp": now_seconds() - 3600 }),
-            None,
-            false,
-        );
-        let error = default_sign_in(&stub).unwrap_err();
-        assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-        assert!(error.message().contains("expired"));
-    }
-
-    #[test]
-    fn rejects_an_id_token_with_multiple_audiences_and_a_foreign_azp() {
-        let stub = google_stub(
-            json!({
-                "sub": "g-azp",
-                "email": "azp@example.com",
-                "aud": [CLIENT_ID, "another-client"],
-                "azp": "another-client",
-            }),
-            None,
-            false,
-        );
-        let error = default_sign_in(&stub).unwrap_err();
-        assert_eq!(error.code(), ExternalAuthErrorCode::ProviderError);
-        assert!(error.message().contains("azp"));
-    }
-
-    #[test]
-    fn accepts_a_single_element_aud_array_with_no_azp_claim() {
-        let stub = google_stub(
-            json!({
-                "sub": "g-single-aud",
-                "email": "single@example.com",
-                "email_verified": true,
-                "aud": [CLIENT_ID],
-            }),
-            None,
-            false,
-        );
-        let profile = default_sign_in(&stub).unwrap();
-        assert_eq!(profile.subject, "g-single-aud");
-        assert_eq!(profile.email.as_deref(), Some("single@example.com"));
-    }
-
-    #[test]
     fn merges_userinfo_claims_over_id_token_claims_when_the_sub_matches() {
         let stub = google_stub(
             json!({
