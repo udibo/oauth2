@@ -262,7 +262,8 @@ has these limits:
 - **The Microsoft connector (TypeScript only so far) checks `iss` twice.**
   Microsoft has one issuer per directory, so before redeeming the code it
   accepts any directory that `audience` allows, and afterwards requires the ID
-  token's `iss`.
+  token's `iss`. Microsoft does not advertise the parameter today, so a callback
+  without one is accepted.
 - **A custom `ExternalProvider` checks `iss` itself.** The flow refuses a
   callback with more than one `iss` and hands a single one to `fetchProfile` as
   `input.iss`; comparing it with the provider's issuer is the connector's job.

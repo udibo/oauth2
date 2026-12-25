@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { generateCodeChallenge } from "../../utils/pkce.ts";
 import { MemoryDiscoveryCache } from "../../client/discovery-cache.ts";
 import { rejection } from "../../_test_assert.ts";
 import { accessTokenHash } from "./_id-token-keys.ts";
-import { signTestIdToken, testJwks } from "./_test_id_token.ts";
+import { signTestIdToken, TEST_KID, testJwks } from "./_test_id_token.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
 import { microsoftProvider } from "./microsoft.ts";
@@ -17,6 +18,15 @@ const personal = "9188040d-6c67-4c5b-b112-36a304b66dad";
 const oid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
 const clientId = "microsoft-client-id";
 const redirectUri = "https://app.example/auth/social/microsoft/callback";
+const decoyKey = (async () => {
+  const { publicKey } = (await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    true,
+    ["sign", "verify"],
+  )) as CryptoKeyPair;
+  const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", publicKey);
+  return { kty, crv, x, y, issuer: template };
+})();
 const issuerOf = (tid: string) => `${authority}/${tid}/v2.0`;
 
 interface Scenario {
@@ -26,6 +36,10 @@ interface Scenario {
   header?: Record<string, unknown>;
   /** The signing key's `issuer`; `null` publishes the key without one. */
   keyIssuer?: unknown;
+  /** A key published ahead of the signing key, under this `kid`. */
+  decoyKid?: string;
+  /** Changes the signed ID token before it is returned. */
+  tamper?: (idToken: string) => string;
   metadata?: Record<string, unknown>;
   iss?: string;
   cache?: MemoryDiscoveryCache;
@@ -34,11 +48,13 @@ interface Scenario {
 function setUp(scenario: Scenario = {}) {
   const audience = scenario.audience ?? "common";
   const requests: string[] = [];
+  const redirects = new Map<string, RequestRedirect | undefined>();
   const seen: { nonce?: string; body?: URLSearchParams } = {};
   const base = `${authority}/${audience.toLowerCase()}`;
   const fetchStub: typeof fetch = async (input, init) => {
     const url = String(input);
     requests.push(url);
+    redirects.set(url, init?.redirect);
     if (url === `${base}/v2.0/.well-known/openid-configuration`) {
       return Response.json({
         issuer:
@@ -55,23 +71,24 @@ function setUp(scenario: Scenario = {}) {
     if (url === `${base}/oauth2/v2.0/token`) {
       seen.body = new URLSearchParams(init?.body as URLSearchParams);
       const now = Math.floor(Date.now() / 1000);
+      const idToken = await signTestIdToken(
+        {
+          iss: issuerOf(directory),
+          tid: directory,
+          oid,
+          sub: "pairwise-sub",
+          aud: clientId,
+          iat: now,
+          exp: now + 3600,
+          nonce: seen.nonce,
+          ...scenario.claims,
+        },
+        scenario.header,
+      );
       return Response.json({
         token_type: "Bearer",
         access_token: "microsoft-access-token",
-        id_token: await signTestIdToken(
-          {
-            iss: issuerOf(directory),
-            tid: directory,
-            oid,
-            sub: "pairwise-sub",
-            aud: clientId,
-            iat: now,
-            exp: now + 3600,
-            nonce: seen.nonce,
-            ...scenario.claims,
-          },
-          scenario.header,
-        ),
+        id_token: scenario.tamper?.(idToken) ?? idToken,
       });
     }
     if (url === `${base}/discovery/v2.0/keys`) {
@@ -79,7 +96,12 @@ function setUp(scenario: Scenario = {}) {
       const issuer =
         scenario.keyIssuer === undefined ? template : scenario.keyIssuer;
       return Response.json({
-        keys: [issuer === null ? key : { ...key, issuer }],
+        keys: [
+          ...(scenario.decoyKid === undefined
+            ? []
+            : [{ ...(await decoyKey), kid: scenario.decoyKid }]),
+          issuer === null ? key : { ...key, issuer },
+        ],
       });
     }
     throw new Error(`unexpected fetch: ${url}`);
@@ -106,7 +128,7 @@ function setUp(scenario: Scenario = {}) {
     });
   }
   const redeemed = () => requests.some((url) => url.endsWith("/token"));
-  return { flow, signIn, requests, seen, redeemed };
+  return { flow, signIn, requests, redirects, seen, redeemed };
 }
 
 const signIn = (scenario?: Scenario) => setUp(scenario).signIn();
@@ -117,9 +139,9 @@ const fromDirectory = (tid: string) => ({ iss: issuerOf(tid), tid });
 
 describe("microsoftProvider", () => {
   it("sends the browser to the audience's authorize endpoint with PKCE and a nonce", async () => {
-    const { url } = await setUp({ audience: "organizations" }).flow.start({
-      redirectUri,
-    });
+    const { url, transient } = await setUp({
+      audience: "organizations",
+    }).flow.start({ redirectUri });
     const parsed = new URL(url);
     expect(parsed.origin + parsed.pathname).toBe(
       `${authority}/organizations/oauth2/v2.0/authorize`,
@@ -127,7 +149,11 @@ describe("microsoftProvider", () => {
     expect(parsed.searchParams.get("client_id")).toBe(clientId);
     expect(parsed.searchParams.get("scope")).toBe("openid email profile");
     expect(parsed.searchParams.get("code_challenge_method")).toBe("S256");
-    expect(parsed.searchParams.get("nonce")).toBeTruthy();
+    expect(parsed.searchParams.get("code_challenge")).toBe(
+      await generateCodeChallenge(transient.codeVerifier!.expose()),
+    );
+    expect(parsed.searchParams.get("nonce")).toBe(transient.nonce);
+    expect(parsed.searchParams.get("state")).toBe(transient.state);
   });
 
   it("maps the ID token's claims and redeems the code with the secret and verifier", async () => {
@@ -159,6 +185,15 @@ describe("microsoftProvider", () => {
     expect(requests.filter((url) => url.includes("graph"))).toEqual([]);
   });
 
+  it("follows no redirect on any request to Microsoft", async () => {
+    const { signIn, redirects } = setUp();
+    await signIn();
+    expect(redirects.size).toBe(3);
+    for (const redirect of redirects.values()) {
+      expect(["error", "manual"]).toContain(redirect);
+    }
+  });
+
   describe("audience", () => {
     it.each(["", "consumers", "contoso.com", "{tenantid}", `${directory}/x`])(
       "refuses %j at construction",
@@ -187,6 +222,14 @@ describe("microsoftProvider", () => {
         claims: fromDirectory(personal),
       });
       expect(error.code).toBe("provider_error");
+      expect(error.message).toContain("does not allow");
+    });
+
+    it("organizations refuses a personal account's directory in capitals", async () => {
+      const error = await refusal({
+        audience: "organizations",
+        claims: fromDirectory(personal.toUpperCase()),
+      });
       expect(error.message).toContain("does not allow");
     });
 
@@ -301,6 +344,7 @@ describe("microsoftProvider", () => {
       ],
       ["tid is a name", fromDirectory("contoso.com")],
       ["tid is missing", { tid: undefined }],
+      ["tid has a path before it", fromDirectory(`x/${directory}`)],
       ["tid carries a path", fromDirectory(`${directory}/v2.0/x`)],
       ["tid ends in a line break", fromDirectory(`${directory}\n`)],
       [
@@ -338,6 +382,22 @@ describe("microsoftProvider", () => {
         const error = await refusal({ keyIssuer });
         expect(error.code).toBe("provider_error");
         expect(error.message).toContain("not published for its issuer");
+      },
+    );
+
+    it.each(["another-key", TEST_KID])(
+      "is read from the key that verified, not one published first as %s",
+      async (decoyKid) => {
+        const error = await refusal({
+          decoyKid,
+          keyIssuer: issuerOf(personal),
+        });
+        expect(error.message).toContain("not published for its issuer");
+        await signIn({
+          decoyKid,
+          keyIssuer: issuerOf(personal),
+          claims: fromDirectory(personal),
+        });
       },
     );
 
@@ -398,6 +458,25 @@ describe("microsoftProvider", () => {
       const error = await refusal({ claims });
       expect(error.code).toBe("provider_error");
       expect(error.message).toContain(text);
+    });
+
+    it("refuse a token issued in the future", async () => {
+      const iat = Math.floor(Date.now() / 1000) + 3600;
+      expect((await refusal({ claims: { iat } })).message).toContain("iat");
+    });
+
+    it("refuse claims changed after signing", async () => {
+      const error = await refusal({
+        tamper: (idToken) => {
+          const [header, payload, signature] = idToken.split(".");
+          const claims = JSON.parse(
+            Buffer.from(payload, "base64url").toString(),
+          ) as Record<string, unknown>;
+          const changed = JSON.stringify({ ...claims, oid: otherDirectory });
+          return `${header}.${Buffer.from(changed).toString("base64url")}.${signature}`;
+        },
+      });
+      expect(error.message).toContain("signature did not verify");
     });
 
     it("refuse another sign-in's nonce", async () => {

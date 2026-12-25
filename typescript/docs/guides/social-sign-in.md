@@ -306,9 +306,10 @@ response from one provider is not accepted at another provider's callback.
 Generic `oidcProvider` and Google compare it with the discovered issuer and
 require it when discovery advertises
 `authorization_response_iss_parameter_supported`; Apple compares it with
-`https://appleid.apple.com`; Microsoft requires the issuer of a directory that
-`audience` allows, and the same one in the ID token; `oauth2Provider` compares
-it with `issuer` when you configure one. A refused callback is
+`https://appleid.apple.com`; Microsoft does not advertise the parameter today,
+so a callback without one is accepted, and one that is present must name a
+directory that `audience` allows and match the ID token; `oauth2Provider`
+compares it with `issuer` when you configure one. A refused callback is
 `invalid_callback`.
 
 **Every OIDC connector verifies the ID token.** Apple, Google, Microsoft and
