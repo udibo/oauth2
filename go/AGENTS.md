@@ -28,7 +28,7 @@ CI (`.github/workflows/go.yml`) runs these; run the ones your change reaches bef
 - `go test -tags=interop ./interop` after `pnpm --filter @udibo/oauth2 install` in `typescript/` and `pnpm install` in `conformance/runner/`: the shared scenario, client, BFF and tenant suites.
 - `node scripts/export-map.ts --check`.
 - `go run ./internal/doccheck`: every exported identifier in a public package has a doc comment.
-- `scripts/fuzz.sh 30`: every fuzz target.
+- `scripts/fuzz.sh 10`: every fuzz target. CI gives each 10 seconds on a pull request, 30 on `main` and 10 minutes a night (`go-fuzz-nightly.yml`).
 - Before a behavior change merges, run the differential runner against the TypeScript harness (`conformance/README.md`, "Diff two servers", with `--right-name go`) and turn each difference into a scenario and a fix.
 
 ## Rules

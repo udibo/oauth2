@@ -722,7 +722,7 @@ fn keeps_the_rotated_tokens_when_the_request_is_dropped_after_the_server_rotated
     let before = stored_refresh_token(&shared, &cookie);
 
     {
-        let mut request = Box::pin(app.handle(Req::get("/api/me").cookie(&cookie).build()));
+        let mut request = std::pin::pin!(app.handle(Req::get("/api/me").cookie(&cookie).build()));
         while !*barrier
             .reached
             .set

@@ -7,6 +7,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A newer push to a pull request cancels the run it replaces. Runs on main each
+# have a group of their own, so none is cancelled or queued behind another.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 defaults:
   run:
     working-directory: go
@@ -140,8 +145,10 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - name: Run every target for 30 seconds
-        run: scripts/fuzz.sh 30
+      # A pull request checks that every target still builds and holds on its
+      # seeds and a short search; go-fuzz-nightly.yml searches for longer.
+      - name: Run every target for ${{ github.event_name == 'pull_request' && '10' || '30' }} seconds
+        run: scripts/fuzz.sh ${{ github.event_name == 'pull_request' && '10' || '30' }}
       - name: Keep crashing inputs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
