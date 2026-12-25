@@ -22,12 +22,7 @@ public sealed interface ConsumeSignInLinkResult {
    * @param email the address the link was sent to, or {@code null} for a link minted without one
    */
   record Success(String userId, @Nullable String email) implements ConsumeSignInLinkResult {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the user to sign in
-     * @param email the address the link was sent to, or {@code null} for a link minted without one
-     */
+    /** Checks the fields. */
     public Success {
       Objects.requireNonNull(userId, "userId");
     }

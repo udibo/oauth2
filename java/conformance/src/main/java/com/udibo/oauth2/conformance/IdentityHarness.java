@@ -254,8 +254,6 @@ public final class IdentityHarness {
 
   IdentityHarness() {}
 
-  // ---- process -----------------------------------------------------------------------------
-
   /**
    * Starts the harness.
    *
@@ -456,8 +454,6 @@ public final class IdentityHarness {
     return null;
   }
 
-  // ---- clock and faults --------------------------------------------------------------------
-
   private @Nullable String moveClock(@Nullable Object body) {
     String refusal = "the body is { set_ms } or { advance_ms } in epoch milliseconds";
     if (!(body instanceof Map<?, ?> map) || map.size() != 1) {
@@ -651,8 +647,6 @@ public final class IdentityHarness {
     }
   }
 
-  // ---- sinks -------------------------------------------------------------------------------
-
   void emit(IdentityEvent event) {
     Map<String, @Nullable Object> json;
     try {
@@ -711,8 +705,6 @@ public final class IdentityHarness {
       sinkLock.unlock();
     }
   }
-
-  // ---- calls -------------------------------------------------------------------------------
 
   private Response serveCalls(String path, @Nullable Object body) {
     State current;
@@ -897,8 +889,6 @@ public final class IdentityHarness {
     return out;
   }
 
-  // ---- serialisation -----------------------------------------------------------------------
-
   /** Epoch milliseconds, saturated at the {@code long} range. */
   static long ms(Instant instant) {
     try {
@@ -979,8 +969,6 @@ public final class IdentityHarness {
       throw new LinkageError("no value() on " + constant.getDeclaringClass(), e);
     }
   }
-
-  // ---- configuration -----------------------------------------------------------------------
 
   private static @Nullable Map<String, @Nullable Object> section(
       Map<String, @Nullable Object> config, String key) {

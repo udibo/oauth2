@@ -530,8 +530,7 @@ public final class Bff {
       }
       BffPaths paths = resolvePaths(b.paths, b.backchannel != null);
       CookieOptions options = b.cookie.cookie();
-      SameSite sameSite = options.sameSite() == null ? SameSite.LAX : options.sameSite();
-      CookieAttributes resolved = CookieAttributes.resolve(options, sameSite);
+      CookieAttributes resolved = CookieAttributes.resolve(options, SameSite.LAX);
       Boolean httpOnly = b.cookie.httpOnly();
       CookieAttributes cookie =
           new CookieAttributes(
@@ -542,9 +541,9 @@ public final class Bff {
               httpOnly == null || httpOnly);
       String cookieName =
           cookie.resolveName(options, "oauth2_session", "the session would silently never persist");
-      CookieAttributes login = CookieAttributes.resolve(options, SameSite.LAX);
       CookieAttributes loginState =
-          new CookieAttributes(login.secure(), login.path(), login.domain(), SameSite.LAX, true);
+          new CookieAttributes(
+              resolved.secure(), resolved.path(), resolved.domain(), SameSite.LAX, true);
       String loginStateCookieName =
           loginState.resolveName(
               options.withName(null).withSameSite(null),
@@ -806,9 +805,6 @@ public final class Bff {
     return trimmed;
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Accessors
-
   /**
    * The session cookie's name.
    *
@@ -910,9 +906,6 @@ public final class Bff {
     return new BffProxy(this, target, options);
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Login
-
   /**
    * Starts a sign-in: records a pending request and redirects the browser to the authorization
    * endpoint. {@code return_to} in the query names where the browser lands afterwards.
@@ -977,9 +970,6 @@ public final class Bff {
     writeLoginState(jar, new LoginState(hashes, current.session()));
     return finish(jar, noStore(redirect(url, 302)));
   }
-
-  // ---------------------------------------------------------------------------------------------
-  // Callback
 
   /**
    * Completes a sign-in: checks the response came back to the browser that started it, redeems the
@@ -1204,9 +1194,6 @@ public final class Bff {
         new BffCallbackError("invalid_grant", "code exchange failed", cause));
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Logout
-
   /**
    * Signs the browser out: revokes the refresh token, ends the session, clears the cookie and
    * redirects to {@code return_to}, or to the authorization server's end-session endpoint with
@@ -1238,8 +1225,6 @@ public final class Bff {
         if (refreshToken != null) {
           try {
             client.revoke(refreshToken, TokenTypeHint.REFRESH_TOKEN);
-          } catch (InterruptedException e) {
-            throw e;
           } catch (RuntimeException e) {
             // Revocation is best effort: the session ends either way.
           }
@@ -1272,8 +1257,6 @@ public final class Bff {
     try {
       String target = client.endSessionUrl(postLogout, idToken);
       return target == null || target.equals(postLogout) ? null : target;
-    } catch (InterruptedException e) {
-      throw e;
     } catch (RuntimeException e) {
       return null;
     }
@@ -1289,9 +1272,6 @@ public final class Bff {
               + " configure the end_session_endpoint explicitly.");
     }
   }
-
-  // ---------------------------------------------------------------------------------------------
-  // Session probe
 
   /**
    * Answers the browser's session probe: {@code {"isAuthenticated", "user", "sessionExpiresIn",
@@ -1354,9 +1334,6 @@ public final class Bff {
     }
     return new SessionState(true, data.user(), expiresIn, paths.logout());
   }
-
-  // ---------------------------------------------------------------------------------------------
-  // Back-channel logout
 
   /**
    * Receives an OpenID Connect Back-Channel Logout request and ends the sessions its logout token
@@ -1467,9 +1444,6 @@ public final class Bff {
     body.put("error_description", description);
     return noStore(json(400, body));
   }
-
-  // ---------------------------------------------------------------------------------------------
-  // Token attachment and refresh
 
   /**
    * Prepares an API request: attaches the session's access token as {@code Authorization: Bearer},
@@ -1950,9 +1924,6 @@ public final class Bff {
         && !value.substring(space + 1).strip().isEmpty();
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Sessions
-
   private String safeReturnTo(@Nullable String value) {
     return ReturnTo.safe(value, defaultReturnTo, maxReturnToLength);
   }
@@ -2042,9 +2013,6 @@ public final class Bff {
         && cookieValue.length() <= MAX_RECORDED_SESSION_ID_LENGTH;
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // The pending sign-in state cookie
-
   /** The digests of the states this browser started, and the session it had when it started. */
   private record LoginState(List<String> hashes, @Nullable String session) {}
 
@@ -2108,9 +2076,6 @@ public final class Bff {
     jar.set(
         loginStateCookieName, String.join(LOGIN_STATE_SEPARATOR, parts), loginState, loginStateTtl);
   }
-
-  // ---------------------------------------------------------------------------------------------
-  // CSRF and origins
 
   /**
    * Whether the CSRF guard refuses a credentialed request: it has a session cookie but no header.
@@ -2256,9 +2221,6 @@ public final class Bff {
         + host.toLowerCase(Locale.ROOT)
         + (port < 0 || port == defaultPort ? "" : ":" + port);
   }
-
-  // ---------------------------------------------------------------------------------------------
-  // Responses
 
   private static @Nullable String nonEmpty(@Nullable String value) {
     return value == null || value.isEmpty() ? null : value;

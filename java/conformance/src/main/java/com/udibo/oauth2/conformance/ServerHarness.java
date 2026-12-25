@@ -887,8 +887,7 @@ public final class ServerHarness {
       return claims;
     });
 
-    Map<String, @Nullable Object> login =
-        seed.get("login") instanceof Map<?, ?> ? object(seed.get("login")) : nullUser();
+    Map<String, @Nullable Object> login = object(seed.get("login"));
     Built[] holder = new Built[1];
     builder.endSession(endSession -> {
       Map<String, @Nullable Object> next = new LinkedHashMap<>(holder[0].login);
@@ -948,12 +947,6 @@ public final class ServerHarness {
             .build();
     holder[0] = built;
     return built;
-  }
-
-  private static Map<String, @Nullable Object> nullUser() {
-    Map<String, @Nullable Object> login = new LinkedHashMap<>();
-    login.put("user", null);
-    return login;
   }
 
   private static @Nullable SigningAlgorithm algorithm(@Nullable Object value) throws Unsupported {

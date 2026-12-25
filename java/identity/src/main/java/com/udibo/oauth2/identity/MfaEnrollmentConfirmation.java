@@ -13,12 +13,7 @@ public record MfaEnrollmentConfirmation(boolean confirmed, List<Secret> recovery
   private static final MfaEnrollmentConfirmation NOT_CONFIRMED =
       new MfaEnrollmentConfirmation(false, List.of());
 
-  /**
-   * Copies the codes and checks an unconfirmed answer has none.
-   *
-   * @param confirmed whether the credential is now active
-   * @param recoveryCodes the recovery codes
-   */
+  /** Copies the codes and checks an unconfirmed answer has none. */
   public MfaEnrollmentConfirmation {
     recoveryCodes = List.copyOf(recoveryCodes);
     if (!confirmed && !recoveryCodes.isEmpty()) {

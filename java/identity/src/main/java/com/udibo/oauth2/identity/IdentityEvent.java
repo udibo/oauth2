@@ -24,11 +24,7 @@ public sealed interface IdentityEvent {
    * @param userId the account
    */
   record MfaEnrollmentConfirmed(String userId) implements IdentityEvent {
-    /**
-     * Checks the field.
-     *
-     * @param userId the account
-     */
+    /** Checks the field. */
     public MfaEnrollmentConfirmed {
       Objects.requireNonNull(userId, "userId");
     }
@@ -50,13 +46,7 @@ public sealed interface IdentityEvent {
   record MfaVerifySucceeded(
       String userId, MfaMethod method, @Nullable Integer remainingRecoveryCodes)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param method the factor that accepted it
-     * @param remainingRecoveryCodes unused recovery codes left, or {@code null}
-     */
+    /** Checks the fields. */
     public MfaVerifySucceeded {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(method, "method");
@@ -75,12 +65,7 @@ public sealed interface IdentityEvent {
    * @param reason why
    */
   record MfaVerifyFailed(String userId, MfaVerifyFailureReason reason) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param reason why
-     */
+    /** Checks the fields. */
     public MfaVerifyFailed {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(reason, "reason");
@@ -101,13 +86,7 @@ public sealed interface IdentityEvent {
    */
   record MfaVerifyRateLimited(String userId, Duration retryAfter, boolean enforced)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param retryAfter how long until a retry
-     * @param enforced whether the attempt was refused
-     */
+    /** Checks the fields. */
     public MfaVerifyRateLimited {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(retryAfter, "retryAfter");
@@ -125,11 +104,7 @@ public sealed interface IdentityEvent {
    * @param userId the account
    */
   record MfaRecoveryCodesRegenerated(String userId) implements IdentityEvent {
-    /**
-     * Checks the field.
-     *
-     * @param userId the account
-     */
+    /** Checks the field. */
     public MfaRecoveryCodesRegenerated {
       Objects.requireNonNull(userId, "userId");
     }
@@ -146,11 +121,7 @@ public sealed interface IdentityEvent {
    * @param userId the account
    */
   record MfaDisabled(String userId) implements IdentityEvent {
-    /**
-     * Checks the field.
-     *
-     * @param userId the account
-     */
+    /** Checks the field. */
     public MfaDisabled {
       Objects.requireNonNull(userId, "userId");
     }
@@ -172,13 +143,7 @@ public sealed interface IdentityEvent {
    */
   record PasswordPolicyCheckUnavailable(String validator, boolean failedOpen, String error)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param validator the validator's name
-     * @param failedOpen whether the password was accepted anyway
-     * @param error what went wrong
-     */
+    /** Checks the fields. */
     public PasswordPolicyCheckUnavailable {
       Objects.requireNonNull(validator, "validator");
       Objects.requireNonNull(error, "error");
@@ -197,12 +162,7 @@ public sealed interface IdentityEvent {
    * @param identifier the identifier, in its canonical form
    */
   record SignInSucceeded(String userId, String identifier) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param identifier the identifier, in its canonical form
-     */
+    /** Checks the fields. */
     public SignInSucceeded {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(identifier, "identifier");
@@ -223,13 +183,7 @@ public sealed interface IdentityEvent {
    */
   record SignInFailed(String identifier, SignInFailureReason reason, @Nullable String userId)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param identifier the identifier, in its canonical form
-     * @param reason why
-     * @param userId the account, when one was found
-     */
+    /** Checks the fields. */
     public SignInFailed {
       Objects.requireNonNull(identifier, "identifier");
       Objects.requireNonNull(reason, "reason");
@@ -250,13 +204,7 @@ public sealed interface IdentityEvent {
    */
   record SignInRateLimited(String identifier, Duration retryAfter, boolean enforced)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param identifier the identifier, in its canonical form
-     * @param retryAfter how long until a retry
-     * @param enforced whether the request was refused ({@code false} in log-only mode)
-     */
+    /** Checks the fields. */
     public SignInRateLimited {
       Objects.requireNonNull(identifier, "identifier");
       Objects.requireNonNull(retryAfter, "retryAfter");
@@ -276,13 +224,7 @@ public sealed interface IdentityEvent {
    * @param enforced whether the request was refused ({@code false} in log-only mode)
    */
   record SignInLocked(String userId, String identifier, boolean enforced) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param identifier the identifier, in its canonical form
-     * @param enforced whether the request was refused ({@code false} in log-only mode)
-     */
+    /** Checks the fields. */
     public SignInLocked {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(identifier, "identifier");
@@ -310,15 +252,7 @@ public sealed interface IdentityEvent {
       @Nullable Instant lockedUntil,
       boolean enforced)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param identifier the identifier, in its canonical form
-     * @param failures consecutive failures counted
-     * @param lockedUntil when the lock lifts, or {@code null} for a lock with no end
-     * @param enforced whether the request was refused ({@code false} in log-only mode)
-     */
+    /** Checks the fields. */
     public Lockout {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(identifier, "identifier");
@@ -337,12 +271,7 @@ public sealed interface IdentityEvent {
    * @param email the address as requested
    */
   record AccountUnlockRequested(String userId, String email) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param email the address as requested
-     */
+    /** Checks the fields. */
     public AccountUnlockRequested {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(email, "email");
@@ -364,14 +293,7 @@ public sealed interface IdentityEvent {
    */
   record AccountUnlockRateLimited(
       String userId, String email, Duration retryAfter, boolean enforced) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param email the address as requested
-     * @param retryAfter how long until a retry
-     * @param enforced whether the request was refused ({@code false} in log-only mode)
-     */
+    /** Checks the fields. */
     public AccountUnlockRateLimited {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(email, "email");
@@ -390,11 +312,7 @@ public sealed interface IdentityEvent {
    * @param userId the account
    */
   record AccountUnlockCompleted(String userId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     */
+    /** Checks the fields. */
     public AccountUnlockCompleted {
       Objects.requireNonNull(userId, "userId");
     }
@@ -411,11 +329,7 @@ public sealed interface IdentityEvent {
    * @param reason {@code EXPIRED} or {@code INVALID}
    */
   record AccountUnlockFailed(TokenFailureReason reason) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param reason {@code EXPIRED} or {@code INVALID}
-     */
+    /** Checks the fields. */
     public AccountUnlockFailed {
       Objects.requireNonNull(reason, "reason");
     }
@@ -432,11 +346,7 @@ public sealed interface IdentityEvent {
    * @param userId the account
    */
   record SignUp(String userId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     */
+    /** Checks the fields. */
     public SignUp {
       Objects.requireNonNull(userId, "userId");
     }
@@ -454,12 +364,7 @@ public sealed interface IdentityEvent {
    * @param verifierId the legacy verifier that accepted it
    */
   record PasswordUpgraded(String userId, String verifierId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param verifierId the legacy verifier that accepted it
-     */
+    /** Checks the fields. */
     public PasswordUpgraded {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(verifierId, "verifierId");
@@ -478,12 +383,7 @@ public sealed interface IdentityEvent {
    * @param userId the account, when one was found
    */
   record PasswordResetRequested(String email, @Nullable String userId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param email the address as requested
-     * @param userId the account, when one was found
-     */
+    /** Checks the fields. */
     public PasswordResetRequested {
       Objects.requireNonNull(email, "email");
     }
@@ -503,13 +403,7 @@ public sealed interface IdentityEvent {
    */
   record PasswordResetRateLimited(String email, Duration retryAfter, boolean enforced)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param email the address as requested
-     * @param retryAfter how long until a retry
-     * @param enforced whether the request was refused ({@code false} in log-only mode)
-     */
+    /** Checks the fields. */
     public PasswordResetRateLimited {
       Objects.requireNonNull(email, "email");
       Objects.requireNonNull(retryAfter, "retryAfter");
@@ -528,12 +422,7 @@ public sealed interface IdentityEvent {
    * @param sessionsRevoked the sessions the store and the sessions service revoked
    */
   record PasswordResetCompleted(String userId, int sessionsRevoked) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param sessionsRevoked the sessions the store and the sessions service revoked
-     */
+    /** Checks the fields. */
     public PasswordResetCompleted {
       Objects.requireNonNull(userId, "userId");
     }
@@ -552,12 +441,7 @@ public sealed interface IdentityEvent {
    */
   record PasswordResetFailed(PasswordResetFailureReason reason, @Nullable String userId)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param reason what failed, and so what already changed
-     * @param userId the account, once the link was spent
-     */
+    /** Checks the fields. */
     public PasswordResetFailed {
       Objects.requireNonNull(reason, "reason");
     }
@@ -575,12 +459,7 @@ public sealed interface IdentityEvent {
    * @param error what went wrong
    */
   record CredentialMintFailed(CredentialMintFlow flow, String error) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param flow the request flow
-     * @param error what went wrong
-     */
+    /** Checks the fields. */
     public CredentialMintFailed {
       Objects.requireNonNull(flow, "flow");
       Objects.requireNonNull(error, "error");
@@ -599,12 +478,7 @@ public sealed interface IdentityEvent {
    * @param email the address as requested
    */
   record EmailVerificationRequested(String userId, String email) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param email the address as requested
-     */
+    /** Checks the fields. */
     public EmailVerificationRequested {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(email, "email");
@@ -626,14 +500,7 @@ public sealed interface IdentityEvent {
    */
   record EmailVerificationRateLimited(
       String userId, String email, Duration retryAfter, boolean enforced) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param email the address as requested
-     * @param retryAfter how long until a retry
-     * @param enforced whether the request was refused ({@code false} in log-only mode)
-     */
+    /** Checks the fields. */
     public EmailVerificationRateLimited {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(email, "email");
@@ -654,12 +521,7 @@ public sealed interface IdentityEvent {
    */
   record EmailVerificationCompleted(String userId, @Nullable String email)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param email the address the link was issued for, or {@code null}
-     */
+    /** Checks the fields. */
     public EmailVerificationCompleted {
       Objects.requireNonNull(userId, "userId");
     }
@@ -676,11 +538,7 @@ public sealed interface IdentityEvent {
    * @param reason {@code EXPIRED} or {@code INVALID}
    */
   record EmailVerificationFailed(TokenFailureReason reason) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param reason {@code EXPIRED} or {@code INVALID}
-     */
+    /** Checks the fields. */
     public EmailVerificationFailed {
       Objects.requireNonNull(reason, "reason");
     }
@@ -698,12 +556,7 @@ public sealed interface IdentityEvent {
    * @param userId the account, when one was found
    */
   record SignInLinkRequested(String email, @Nullable String userId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param email the address as requested
-     * @param userId the account, when one was found
-     */
+    /** Checks the fields. */
     public SignInLinkRequested {
       Objects.requireNonNull(email, "email");
     }
@@ -720,11 +573,7 @@ public sealed interface IdentityEvent {
    * @param userId the account
    */
   record SignInLinkConsumed(String userId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     */
+    /** Checks the fields. */
     public SignInLinkConsumed {
       Objects.requireNonNull(userId, "userId");
     }
@@ -741,11 +590,7 @@ public sealed interface IdentityEvent {
    * @param reason why
    */
   record SignInLinkFailed(TokenFailureReason reason) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param reason why
-     */
+    /** Checks the fields. */
     public SignInLinkFailed {
       Objects.requireNonNull(reason, "reason");
     }
@@ -765,13 +610,7 @@ public sealed interface IdentityEvent {
    */
   record SignInLinkRateLimited(String email, Duration retryAfter, boolean enforced)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param email the address as requested
-     * @param retryAfter how long until a retry
-     * @param enforced whether the request was refused ({@code false} in log-only mode)
-     */
+    /** Checks the fields. */
     public SignInLinkRateLimited {
       Objects.requireNonNull(email, "email");
       Objects.requireNonNull(retryAfter, "retryAfter");
@@ -790,12 +629,7 @@ public sealed interface IdentityEvent {
    * @param userId the account, when one was found
    */
   record SignInCodeRequested(String email, @Nullable String userId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param email the address as requested
-     * @param userId the account, when one was found
-     */
+    /** Checks the fields. */
     public SignInCodeRequested {
       Objects.requireNonNull(email, "email");
     }
@@ -812,11 +646,7 @@ public sealed interface IdentityEvent {
    * @param userId the account
    */
   record SignInCodeVerified(String userId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     */
+    /** Checks the fields. */
     public SignInCodeVerified {
       Objects.requireNonNull(userId, "userId");
     }
@@ -834,12 +664,7 @@ public sealed interface IdentityEvent {
    * @param reason why
    */
   record SignInCodeFailed(String email, SignInCodeFailureReason reason) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param email the address as requested
-     * @param reason why
-     */
+    /** Checks the fields. */
     public SignInCodeFailed {
       Objects.requireNonNull(email, "email");
       Objects.requireNonNull(reason, "reason");
@@ -860,13 +685,7 @@ public sealed interface IdentityEvent {
    */
   record SignInCodeRateLimited(String email, Duration retryAfter, boolean enforced)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param email the address as requested
-     * @param retryAfter how long until a retry
-     * @param enforced whether the request was refused ({@code false} in log-only mode)
-     */
+    /** Checks the fields. */
     public SignInCodeRateLimited {
       Objects.requireNonNull(email, "email");
       Objects.requireNonNull(retryAfter, "retryAfter");
@@ -888,14 +707,7 @@ public sealed interface IdentityEvent {
    */
   record DeliveryFailed(DeliveryHookName hook, boolean invalidated, String error)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param hook the hook that threw
-     * @param invalidated whether the credential was invalidated; {@code false} means it stays live
-     *     until it expires
-     * @param error what went wrong
-     */
+    /** Checks the fields. */
     public DeliveryFailed {
       Objects.requireNonNull(hook, "hook");
       Objects.requireNonNull(error, "error");
@@ -916,13 +728,7 @@ public sealed interface IdentityEvent {
    */
   record PasskeyRegistered(String userId, String credentialId, boolean multiDevice)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param credentialId the new passkey's credential id
-     * @param multiDevice whether the passkey may sync between devices
-     */
+    /** Checks the fields. */
     public PasskeyRegistered {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(credentialId, "credentialId");
@@ -942,12 +748,7 @@ public sealed interface IdentityEvent {
    */
   record PasskeyRegistrationFailed(String userId, PasskeyRegistrationFailureReason reason)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param reason why
-     */
+    /** Checks the fields. */
     public PasskeyRegistrationFailed {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(reason, "reason");
@@ -968,13 +769,7 @@ public sealed interface IdentityEvent {
    */
   record PasskeyVerifySucceeded(String userId, String credentialId, boolean userVerified)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param credentialId the passkey's credential id
-     * @param userVerified whether the authenticator verified the person (PIN or biometric)
-     */
+    /** Checks the fields. */
     public PasskeyVerifySucceeded {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(credentialId, "credentialId");
@@ -997,13 +792,7 @@ public sealed interface IdentityEvent {
   record PasskeyVerifyFailed(
       PasskeyVerifyFailureReason reason, @Nullable String userId, @Nullable String credentialId)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param reason why
-     * @param userId the account, when the passkey resolved to one
-     * @param credentialId the credential id, when the response carried a well-formed one
-     */
+    /** Checks the fields. */
     public PasskeyVerifyFailed {
       Objects.requireNonNull(reason, "reason");
     }
@@ -1025,14 +814,7 @@ public sealed interface IdentityEvent {
   record PasskeyVerifyRateLimited(
       @Nullable String userId, @Nullable String credentialId, Duration retryAfter, boolean enforced)
       implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account, when one is known
-     * @param credentialId the credential id, when the response carried a well-formed one
-     * @param retryAfter how long until a retry
-     * @param enforced whether the attempt was refused ({@code false} in log-only mode)
-     */
+    /** Checks the fields. */
     public PasskeyVerifyRateLimited {
       Objects.requireNonNull(retryAfter, "retryAfter");
     }
@@ -1050,12 +832,7 @@ public sealed interface IdentityEvent {
    * @param credentialId the passkey's credential id
    */
   record PasskeyRenamed(String userId, String credentialId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param credentialId the passkey's credential id
-     */
+    /** Checks the fields. */
     public PasskeyRenamed {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(credentialId, "credentialId");
@@ -1074,12 +851,7 @@ public sealed interface IdentityEvent {
    * @param credentialId the passkey's credential id
    */
   record PasskeyRemoved(String userId, String credentialId) implements IdentityEvent {
-    /**
-     * Checks the fields.
-     *
-     * @param userId the account
-     * @param credentialId the passkey's credential id
-     */
+    /** Checks the fields. */
     public PasskeyRemoved {
       Objects.requireNonNull(userId, "userId");
       Objects.requireNonNull(credentialId, "credentialId");

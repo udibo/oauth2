@@ -17,11 +17,7 @@ public sealed interface MfaVerification {
    * @param reason why
    */
   record Refused(MfaVerifyFailureReason reason) implements MfaVerification {
-    /**
-     * Checks the field.
-     *
-     * @param reason why
-     */
+    /** Checks the field. */
     public Refused {
       Objects.requireNonNull(reason, "reason");
     }

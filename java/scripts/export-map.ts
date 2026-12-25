@@ -676,10 +676,6 @@ function issue(n: number): string {
   return `[#${n}](https://github.com/udibo/oauth2/issues/${n})`;
 }
 
-// Implemented, but conformance/identity-ops.yaml still marks the ops that
-// call them pending for Java until the identity harness serves them.
-const harnessPending: Record<string, number> = {};
-
 function codeSpans(text: string): string {
   let out = "";
   let i = 0;
@@ -700,9 +696,6 @@ function codeSpans(text: string): string {
 
 function disposition({ name, file, specifier }: PublicSymbol): [string, string] {
   if (specifier.includes("/react")) return ["Browser UI", "TypeScript"];
-  if (Object.hasOwn(harnessPending, name)) {
-    return [`${implemented[name]!}; identity harness ops pending`, `Pending ${issue(harnessPending[name]!)}`];
-  }
   if (Object.hasOwn(implemented, name)) return [implemented[name]!, "Available"];
   if (Object.hasOwn(languageSpecific, name)) return [languageSpecific[name]!, "Language-specific"];
   if (file === "errors.ts" && name.endsWith("Error")) {

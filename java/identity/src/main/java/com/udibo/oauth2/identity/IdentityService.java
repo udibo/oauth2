@@ -859,8 +859,6 @@ public final class IdentityService<U extends IdentityUser> {
     return new VerifySignInCodeResult.Success(userId);
   }
 
-  // ---- throttling and timing ----
-
   private void throttle(Flow flow, String value, String message, RateLimits.RateLimitedEvent event)
       throws IdentityException, InterruptedException {
     RateLimits.enforce(
@@ -918,8 +916,6 @@ public final class IdentityService<U extends IdentityUser> {
       sleeper.sleep(remaining);
     }
   }
-
-  // ---- lockout ----
 
   private boolean reportLock(String userId, String identifier) throws Exception {
     AccountLockout locks = lockout;
@@ -1019,8 +1015,6 @@ public final class IdentityService<U extends IdentityUser> {
       }
     }
   }
-
-  // ---- password checks ----
 
   private Authenticated authenticate(String userId, Secret password, SignInAttempt attempt)
       throws Exception {
@@ -1134,8 +1128,6 @@ public final class IdentityService<U extends IdentityUser> {
     LOG.log(
         System.Logger.Level.ERROR, "{0} persist failed: {1}", operation, e.getClass().getName());
   }
-
-  // ---- tokens, codes and delivery ----
 
   private void voidPasswordlessCredentials(
       TokenFlowService flow, String subject, @Nullable String email) throws InterruptedException {
@@ -1252,7 +1244,6 @@ public final class IdentityService<U extends IdentityUser> {
       throws InterruptedException {
     try {
       send.run();
-      return;
     } catch (InterruptedException e) {
       throw e;
     } catch (Exception e) {

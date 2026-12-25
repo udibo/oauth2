@@ -29,10 +29,6 @@ final class IdentityHarnessStores {
   /**
    * Wraps a lockout store. {@code set} has no fault point; a refused {@code lock} answers "not
    * locked".
-   *
-   * @param inner the memory store
-   * @param hit the fault points
-   * @return the wrapped store
    */
   static LockoutStore lockout(LockoutStore inner, IdentityHarnessUsers.Hit hit) {
     return new LockoutStore() {
@@ -75,13 +71,6 @@ final class IdentityHarnessStores {
     };
   }
 
-  /**
-   * Wraps a rate-limit store.
-   *
-   * @param inner the memory store
-   * @param hit the fault points
-   * @return the wrapped store
-   */
   static RateLimitStore rate(RateLimitStore inner, IdentityHarnessUsers.Hit hit) {
     return new RateLimitStore() {
       @Override
@@ -98,13 +87,6 @@ final class IdentityHarnessStores {
     };
   }
 
-  /**
-   * Wraps a token-flow store.
-   *
-   * @param inner the memory store
-   * @param hit the fault points
-   * @return the wrapped store
-   */
   static TokenFlowStore tokens(TokenFlowStore inner, IdentityHarnessUsers.Hit hit) {
     return new TokenFlowStore() {
       @Override
@@ -139,13 +121,6 @@ final class IdentityHarnessStores {
     };
   }
 
-  /**
-   * Wraps an OTP store.
-   *
-   * @param inner the memory store
-   * @param hit the fault points
-   * @return the wrapped store
-   */
   static OtpStore otp(OtpStore inner, IdentityHarnessUsers.Hit hit) {
     return new OtpStore() {
       @Override
@@ -191,10 +166,6 @@ final class IdentityHarnessStores {
    * activation), {@code rotate_recovery} (new recovery hashes outside a confirm), {@code advance},
    * {@code spend_recovery}, {@code disable} (the empty recovery list that starts removing MFA) and
    * {@code get}.
-   *
-   * @param inner the memory store
-   * @param hit the fault points
-   * @return the wrapped store
    */
   static MfaStore mfa(MfaStore inner, IdentityHarnessUsers.Hit hit) {
     Set<String> confirming = ConcurrentHashMap.newKeySet();

@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.ExceptionHandlingConfigurer;
+import org.springframework.security.config.annotation.web.configurers.SessionManagementConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 
@@ -70,12 +71,8 @@ public final class UdiboResourceServerConfigurer
           .authenticationEntryPoint(new OAuth2AuthenticationEntryPoint(chosen, errorFormat))
           .accessDeniedHandler(new OAuth2AccessDeniedHandler(errorFormat));
     }
-    org.springframework.security.config.annotation.web.configurers.SessionManagementConfigurer<
-            HttpSecurity>
-        sessions =
-            http.getConfigurer(
-                org.springframework.security.config.annotation.web.configurers
-                    .SessionManagementConfigurer.class);
+    SessionManagementConfigurer<HttpSecurity> sessions =
+        http.getConfigurer(SessionManagementConfigurer.class);
     if (sessions != null) {
       sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS);
     }

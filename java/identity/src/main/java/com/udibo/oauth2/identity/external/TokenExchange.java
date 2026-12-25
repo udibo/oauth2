@@ -240,8 +240,7 @@ final class TokenExchange {
 
   private static ExternalAuthException fail(
       String provider, String message, @Nullable Throwable cause) {
-    return cause == null
-        ? new ExternalAuthException(provider, ExternalAuthErrorCode.PROVIDER_ERROR, message)
-        : new ExternalAuthException(provider, ExternalAuthErrorCode.PROVIDER_ERROR, message, cause);
+    return new ExternalAuthException(
+        provider, ExternalAuthErrorCode.PROVIDER_ERROR, message, cause);
   }
 }

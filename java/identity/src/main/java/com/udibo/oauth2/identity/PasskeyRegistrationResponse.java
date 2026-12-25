@@ -27,17 +27,7 @@ public record PasskeyRegistrationResponse(
     String attestationObject,
     List<String> transports,
     @Nullable String authenticatorAttachment) {
-  /**
-   * Checks the fields.
-   *
-   * @param id the credential id
-   * @param rawId the raw id
-   * @param type the credential type
-   * @param clientDataJson the client data
-   * @param attestationObject the attestation object
-   * @param transports the transport hints
-   * @param authenticatorAttachment the attachment, or {@code null}
-   */
+  /** Checks the fields. */
   public PasskeyRegistrationResponse {
     Objects.requireNonNull(id, "id");
     Objects.requireNonNull(rawId, "rawId");

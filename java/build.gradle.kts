@@ -96,8 +96,6 @@ allprojects {
     dependencyLocking { lockAllConfigurations() }
 }
 
-dependencyLocking { lockAllConfigurations() }
-
 spotless {
     kotlinGradle { target("*.gradle.kts", "*/*.gradle.kts") }
     java {
@@ -109,7 +107,6 @@ spotless {
 project(":bom") {
     apply(plugin = "java-platform")
     udiboPublishing(bom.second, "javaPlatform")
-    dependencyLocking { lockAllConfigurations() }
 }
 
 subprojects {

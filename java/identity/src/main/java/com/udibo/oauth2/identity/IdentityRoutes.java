@@ -326,10 +326,7 @@ public final class IdentityRoutes<U extends IdentityUser> {
   }
 
   /** A JSON value as JavaScript's {@code String()} writes it. */
-  static String jsString(@Nullable Object value) {
-    if (value == null) {
-      return "null";
-    }
+  static String jsString(Object value) {
     if (value instanceof String text) {
       return text;
     }

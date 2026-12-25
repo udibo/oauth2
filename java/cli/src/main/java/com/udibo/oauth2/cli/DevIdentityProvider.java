@@ -156,10 +156,6 @@ final class DevIdentityProvider {
     this.state = createState();
   }
 
-  String issuer() {
-    return issuer;
-  }
-
   private static Map<String, String> claimScopes() {
     Map<String, String> scopes = new LinkedHashMap<>();
     for (String claim :

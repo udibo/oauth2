@@ -89,11 +89,6 @@ final class IdentityHarnessUsers implements IdentityUserStore<IdentityHarnessUse
   private int nextSession;
   private @Nullable ResetStep failReset;
 
-  /**
-   * A store whose methods pass through {@code hit} first.
-   *
-   * @param hit the fault points
-   */
   IdentityHarnessUsers(Hit hit) {
     this.hit = Objects.requireNonNull(hit, "hit");
   }
@@ -225,31 +220,14 @@ final class IdentityHarnessUsers implements IdentityUserStore<IdentityHarnessUse
     }
   }
 
-  /**
-   * Removes a user's credential, for the contract.
-   *
-   * @param userId the user id
-   */
   void removeCredential(String userId) {
     edit(userId, record -> record.credential = null);
   }
 
-  /**
-   * Changes a user's email, for the contract.
-   *
-   * @param userId the user id
-   * @param email the new email
-   */
   void setEmail(String userId, String email) {
     edit(userId, record -> record.user = new User(record.user.id(), record.user.login(), email));
   }
 
-  /**
-   * Stores an imported legacy hash, for the contract.
-   *
-   * @param userId the user id
-   * @param hash the hash
-   */
   void setLegacyCredential(String userId, Secret hash) {
     edit(userId, record -> record.legacy = hash.expose());
   }

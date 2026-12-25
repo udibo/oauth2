@@ -27,15 +27,7 @@ public record PasskeyAuthenticationOptions(
     @Nullable List<PasskeyCredentialDescriptor> allowCredentials,
     Duration timeout,
     PasskeyUserVerification userVerification) {
-  /**
-   * Checks the fields.
-   *
-   * @param rpId the RP ID
-   * @param challenge the base64url challenge
-   * @param allowCredentials the allowed credentials, or {@code null}
-   * @param timeout the ceremony timeout
-   * @param userVerification the user-verification requirement
-   */
+  /** Checks the fields. */
   public PasskeyAuthenticationOptions {
     Objects.requireNonNull(rpId, "rpId");
     Objects.requireNonNull(challenge, "challenge");

@@ -3,7 +3,6 @@
 [versions]
 jackson = "3.3.0"
 jspecify = "1.0.0"
-slf4j = "2.0.17"
 servlet = "6.0.0"
 junit = "6.1.3"
 errorprone = "2.53.0"
@@ -23,7 +22,6 @@ jazzer = "0.30.0"
 udibo-http-error = { module = "com.udibo:udibo-http-error", version = "0.1.0" }
 jackson-core = { module = "tools.jackson.core:jackson-core", version.ref = "jackson" }
 jspecify = { module = "org.jspecify:jspecify", version.ref = "jspecify" }
-slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 spring-boot-dependencies = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
 spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
 spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
