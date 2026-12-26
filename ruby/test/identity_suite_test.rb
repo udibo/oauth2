@@ -27,6 +27,7 @@ class IdentitySuiteTest < Minitest::Test
     assert passed
   ensure
     $stdout, $stderr = output if output
+    $stderr.write(File.read(log.path)) if log && !passed
     app&.stop
     log&.close!
   end

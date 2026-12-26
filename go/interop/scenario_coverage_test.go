@@ -5,6 +5,7 @@ package interop_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/exec"
@@ -50,7 +51,7 @@ func TestSharedScenarios(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer harnessLog.Close()
-			log.SetOutput(harnessLog)
+			log.SetOutput(io.MultiWriter(os.Stderr, harnessLog))
 			defer log.SetOutput(os.Stderr)
 			cmd.Env = append(cmd.Env, "CONFORMANCE_HARNESS_LOG="+harnessLog.Name())
 		}

@@ -476,7 +476,7 @@ describe("logProblems", () => {
     writeFileSync(path, "Listening on http://127.0.0.1:1\n");
     expect(logProblems(["upstream-refresh-token-1", "short"], path)).toEqual([]);
     appendFileSync(path, "a short line\ntoken answer: upstream-refresh-token-1\n");
-    expect(logProblems([], path)).toEqual(["the harness log carries a secret"]);
+    expect(logProblems([], path)).toEqual(["line 3 of the harness log carries a secret"]);
     expect(logProblems(["upstream-refresh-token-1"], path)).toEqual([]);
   });
 });

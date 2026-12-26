@@ -497,9 +497,12 @@ in an outbox either. Scenarios capture a token from the outbox
 (`capture: { token: outbox.0.token }`).
 
 The harness's own output is held to the same rule. When
-`CONFORMANCE_HARNESS_LOG` names the file that receives its stdout and stderr,
-the runner reads it after every scenario and fails if it holds a secret of
-eight characters or more. Every language's CI run sets it.
+`CONFORMANCE_HARNESS_LOG` names its log file, the runner reads it after every
+scenario that passes and fails if it holds a secret of eight characters or
+more. Every language's CI run sets it. The harness MUST send the library's
+logger there. A harness in its own process also sends its stdout and stderr;
+one inside a test process (Go, PHP, Ruby) sends what it can redirect: Go's
+`log` package, PHP's error log, and Ruby's `$stdout` and `$stderr`.
 
 **`same_answer` steps** pin that a request op answers every class of account
 the same way:

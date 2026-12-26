@@ -47,10 +47,11 @@ trait FiberRace
 
 /**
  * @param Closure(array):array $answer
+ * @param array<string, string> $env
  */
-function runConformanceWorker(string $script, Closure $answer): void
+function runConformanceWorker(string $script, Closure $answer, array $env = []): void
 {
-    $worker = proc_open(['node', $script], [['pipe', 'r'], ['pipe', 'w'], STDERR], $pipes, __DIR__ . '/..');
+    $worker = proc_open(['node', $script], [['pipe', 'r'], ['pipe', 'w'], STDERR], $pipes, __DIR__ . '/..', $env + getenv());
     PHPUnit\Framework\Assert::assertIsResource($worker);
     try {
         while (($line = fgets($pipes[1])) !== false) {

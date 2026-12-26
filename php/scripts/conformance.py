@@ -65,7 +65,8 @@ finally:
         process.wait()
         raise
     finally:
-        with open(log.name, encoding="utf-8", errors="replace") as written:
-            sys.stderr.write(written.read())
+        if sys.exc_info()[0]:
+            with open(log.name, encoding="utf-8", errors="replace") as written:
+                sys.stderr.write(written.read())
     if process.returncode:
         raise RuntimeError(f"Harness exited with {process.returncode}")

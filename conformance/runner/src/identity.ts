@@ -778,7 +778,7 @@ export function logProblems(secrets: Iterable<string>, path = process.env.CONFOR
     unlogged.delete(secret);
     reported.add(secret);
   }
-  return found.length ? ["the harness log carries a secret"] : [];
+  return found.map((secret) => `line ${log.slice(0, log.indexOf(secret)).split("\n").length} of the harness log carries a secret`);
 }
 
 /** The fields two `same_answer` answers are compared on. */
