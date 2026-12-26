@@ -13,6 +13,13 @@ against the version on crates.io to choose the bump, so a breaking change
 cannot ship as a compatible one by mistake. Nobody picks version numbers by
 hand.
 
+### Upgrading encrypted session cookies
+
+If your BFF uses encrypted session cookies and you are
+upgrading from before 0.6.0, drain the old workers before sending traffic
+to the new pool. Keep the cookie name, key context and encryption keys
+the same across the switch. Test a session renewal before resuming traffic.
+
 ### While 0.x
 
 Cargo treats `0.X.0` to `0.(X+1).0` as breaking and `0.x.Y` to `0.x.(Y+1)` as

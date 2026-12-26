@@ -26,6 +26,13 @@ If you issue tokens, run the [client credentials check](guides/host-an-authoriza
 with your chosen BOM. The worker should get the read scope and fail to get
 the write scope.
 
+### Upgrading encrypted session cookies
+
+If your BFF uses encrypted session cookies and you are
+upgrading from before 0.2.0, drain the old workers before sending traffic
+to the new pool. Keep the cookie name, key context and encryption keys
+the same across the switch. Test a session renewal before resuming traffic.
+
 ### While 0.x
 
 - A **minor** (`0.X.0`) may break the API. Every breaking change is marked

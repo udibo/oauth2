@@ -13,6 +13,13 @@ publishing and attestations. Commits follow Conventional Commits, and every
 breaking change is marked `feat!:` or `fix!:` and called out in the release
 notes with what to change.
 
+### Upgrading encrypted session cookies
+
+If your BFF uses encrypted session cookies and you are
+upgrading from before 0.3.0, drain the old workers before sending traffic
+to the new pool. Keep the cookie name, key context and encryption keys
+the same across the switch. Test a session renewal before resuming traffic.
+
 ### While 0.x
 
 Pin with a compatible-release specifier, such as `udibo-oauth2~=0.5.0`, which

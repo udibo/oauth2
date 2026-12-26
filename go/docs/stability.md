@@ -6,6 +6,13 @@ How the Go module is versioned, which Go versions it supports, and what counts a
 
 Releases are tagged `go/vX.Y.Z` from `main` automatically. Each merged change that alters the module gets one, with the version picked from its Conventional Commit. Changes that touch only tests, CI or docs outside the module produce no release. Each tag's GitHub release lists what changed.
 
+### Upgrading encrypted session cookies
+
+If your BFF uses encrypted session cookies and you are
+upgrading from before v0.19.0, drain the old workers before sending traffic
+to the new pool. Keep the cookie name, key context and encryption keys
+the same across the switch. Test a session renewal before resuming traffic.
+
 ### While 0.x
 
 - A **minor** release (`v0.X.0`) may break the API. A breaking change is marked `feat!:` or `fix!:` in its commit and appears under "Breaking changes" in the release notes.
