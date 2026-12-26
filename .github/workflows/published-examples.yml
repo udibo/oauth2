@@ -1,0 +1,142 @@
+name: Published package examples
+on:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: published-examples-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  examples:
+    name: Published examples (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [typescript, python, go, java, csharp, php, ruby, rust]
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - if: matrix.language == 'typescript'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - if: matrix.language == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version: '1.26.x'
+          cache: false
+      - if: matrix.language == 'java'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: matrix.language == 'java'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: '9.9.3'
+          cache-disabled: true
+      - if: matrix.language == 'csharp'
+        uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: '10.0.x'
+      - if: matrix.language == 'php'
+        uses: shivammathur/setup-php@d52fc211a0436f8839a587b3b5b8efddab4744ea
+        with:
+          php-version: '8.4'
+          extensions: curl, mbstring, pdo_sqlite, sodium, dom, xml, xmlwriter, zip
+          tools: composer:v2
+          coverage: none
+      - if: matrix.language == 'ruby'
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
+        with:
+          ruby-version: '3.4'
+          bundler: latest
+      - if: matrix.language == 'rust'
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Test the latest registry release in a temporary project
+        run: python3 scripts/published.py "${{ matrix.language }}" --failure-report "$RUNNER_TEMP/${{ matrix.language }}.json"
+      - name: Record the outcome even if setup failed
+        if: always() && github.event_name == 'schedule'
+        run: |
+          file="$RUNNER_TEMP/${{ matrix.language }}.json"
+          if [ "${{ job.status }}" = success ]; then
+            echo '{"passed":true}' > "$file"
+          elif [ ! -s "$file" ]; then
+            echo '{"sample":"runner setup or interrupted check","version":"latest (unresolved)"}' > "$file"
+          fi
+      - name: Share the result without logs
+        if: always() && github.event_name == 'schedule'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: result-${{ matrix.language }}
+          path: ${{ runner.temp }}/${{ matrix.language }}.json
+          retention-days: 3
+
+  report:
+    name: Track scheduled failures
+    needs: examples
+    if: always() && github.event_name == 'schedule' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - if: needs.examples.result == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: result-*
+          path: reports
+          merge-multiple: true
+      - name: Open, update or close the tracking issue
+        if: always() && !cancelled()
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          RESULT: ${{ needs.examples.result }}
+        with:
+          script: |
+            const fs = require("node:fs");
+            const { owner, repo } = context.repo;
+            const title = "Published package examples failed";
+            const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const issues = github.rest.issues;
+            const open = await github.paginate(issues.listForRepo, {
+              owner, repo, state: "open", per_page: 100,
+            });
+            const existing = open.find(i => !i.pull_request && i.title === title &&
+              i.user.login === "github-actions[bot]");
+            if (process.env.RESULT === "success") {
+              if (existing) {
+                await issues.createComment({owner, repo, issue_number: existing.number,
+                  body: `All published examples passed in [this run](${run}).`});
+                await issues.update({owner, repo, issue_number: existing.number, state: "closed"});
+              }
+              return;
+            }
+            if (process.env.RESULT !== "failure") return;
+            // Treat data from jobs running registry code as untrusted text.
+            const plain = value => String(value).replace(/[^a-zA-Z0-9._/ ()+:-]/g, " ").slice(0, 180);
+            const lines = [`[Scheduled run](${run}) failed.`, ""];
+            for (const language of ["typescript", "python", "go", "java", "csharp", "php", "ruby", "rust"]) {
+              try {
+                const {sample, version, passed} = JSON.parse(fs.readFileSync("reports/" + language + ".json", "utf8"));
+                if (passed === true) continue;
+                lines.push(`- ${language} \`${plain(version)}\` — \`${plain(sample)}\``);
+              } catch {
+                lines.push(`- ${language} — sample and version unavailable`);
+              }
+            }
+            const body = lines.join("\n");
+            if (existing) {
+              await issues.createComment({owner, repo, issue_number: existing.number, body});
+            } else {
+              await issues.create({owner, repo, title, body});
+            }
