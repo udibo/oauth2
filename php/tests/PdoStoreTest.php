@@ -49,6 +49,52 @@ final class PdoStoreTest extends TestCase
     {
         return $this->clock;
     }
+    public function testMaintenanceRollsBackAndRetriesIncompleteBatches(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec('CREATE TABLE udibo_codes (code_hash CHAR(64) PRIMARY KEY, payload TEXT NOT NULL)');
+        $db->exec('CREATE TABLE udibo_tokens (access_hash CHAR(64) PRIMARY KEY, payload TEXT NOT NULL)');
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance($db, $this->clock);
+        try {
+            $maintenance->backfill(1);
+            self::fail('Migration required');
+        } catch (LogicException $error) {
+            self::assertStringContainsString('migrate', $error->getMessage());
+        }
+        $maintenance->migrate();
+        self::assertContains('parent_hash', Udibo\OAuth2\Store\Database::columns($db, 'udibo_tokens'));
+        $insert = $db->prepare('INSERT INTO udibo_codes (code_hash, payload) VALUES (?, ?)');
+        $valid = trim(file_get_contents(__DIR__ . '/fixtures/authorization-code-0.2.3.json'));
+        $insert->execute(['a', $valid]);
+        foreach (['{}', '{"expiry":42}'] as $bad) {
+            $insert->execute(['b', $bad]);
+            try {
+                $maintenance->backfill(2);
+                self::fail('Malformed deadline accepted');
+            } catch (UnexpectedValueException) {
+                self::assertFalse($db->inTransaction());
+                self::assertSame(0, (int) $db->query('SELECT COUNT(expires_ms) FROM udibo_codes')->fetchColumn());
+            }
+            $db->exec("DELETE FROM udibo_codes WHERE code_hash = 'b'");
+        }
+        $insert->execute(['b', $valid]);
+        self::assertSame(2, $maintenance->backfill(2));
+        self::assertSame(2, (int) $db->query('SELECT COUNT(expires_ms) FROM udibo_codes')->fetchColumn());
+    }
+
+    public function testMaintenanceRejectsInvalidBatchSizes(): void
+    {
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance(new PDO('sqlite::memory:'), $this->clock);
+        foreach ([0, -1, 10001] as $limit) {
+            try {
+                $maintenance->pruneExpired($limit);
+                self::fail('Invalid limit accepted');
+            } catch (InvalidArgumentException $error) {
+                self::assertStringContainsString('Batch size', $error->getMessage());
+            }
+        }
+    }
+
     public function testMaintenanceUpgradesLegacySchema(): void
     {
         $db = new PDO('sqlite::memory:');
