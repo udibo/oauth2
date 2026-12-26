@@ -24,7 +24,6 @@ from ._external import (
     now_seconds,
     sign_test_id_token,
     test_jwks,
-    text_response,
 )
 
 CLIENT_ID = "google-client-id"
@@ -56,10 +55,9 @@ class GoogleStub:
             document["userinfo_endpoint"] = USERINFO_URL
         self.transport = RouteTransport(
             routes={
-                f"{GOOGLE}/.well-known/oauth-authorization-server": lambda _r: text_response(
-                    "Not Found", 404
+                f"{GOOGLE}/.well-known/oauth-authorization-server": lambda _r: json_response(
+                    document
                 ),
-                f"{GOOGLE}/.well-known/openid-configuration": lambda _r: json_response(document),
                 TOKEN_URL: self._token,
                 "https://www.googleapis.com/oauth2/v3/certs": lambda _r: json_response(test_jwks()),
                 USERINFO_URL: lambda _r: json_response(self.userinfo),

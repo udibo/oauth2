@@ -53,18 +53,51 @@ scenarios:
 
   - id: identity.external_google.signs-in
     title: A Google sign-in returns the ID token's identity under provider google, with hd kept in raw
-    configure: *google
+    configure:
+      external:
+        <<: *google-provider
+        upstream_hosts: [accounts.google.com, oauth2.googleapis.com, www.googleapis.com, openidconnect.googleapis.com]
     steps:
-      - upstream_metadata: { accounts.google.com: { userinfo_endpoint: null } }
-      - *start
       - upstream:
-          "POST https://accounts.google.com/token":
-            json: { access_token: upstream-access-token-1, token_type: Bearer, expires_in: 3599, id_token: { $signed: { claims: *claims } } }
+          "GET https://accounts.google.com/.well-known/oauth-authorization-server":
+            json:
+              issuer: https://accounts.google.com
+              authorization_endpoint: https://accounts.google.com/o/oauth2/v2/auth
+              token_endpoint: https://oauth2.googleapis.com/token
+              jwks_uri: https://www.googleapis.com/oauth2/v3/certs
+              userinfo_endpoint: https://openidconnect.googleapis.com/v1/userinfo
+              authorization_response_iss_parameter_supported: true
+              token_endpoint_auth_methods_supported: [client_secret_post, client_secret_basic]
+              code_challenge_methods_supported: [plain, S256]
+              id_token_signing_alg_values_supported: [RS256]
+              response_types_supported: [code, id_token]
+      - <<: *start
+        expect:
+          ok:
+            url:
+              origin: https://accounts.google.com
+              path: /o/oauth2/v2/auth
+              query:
+                client_id: harness-client
+                scope: { $space_set: openid email profile }
+                nonce: { $type: string }
+                code_challenge_method: S256
+          events: []
+          upstream: [{ method: GET, url: https://accounts.google.com/.well-known/oauth-authorization-server }]
+      - upstream:
+          "POST https://oauth2.googleapis.com/token":
+            json: { access_token: upstream-access-token-1, token_type: Bearer, expires_in: 3599, id_token: { $signed: { claims: *claims, key: rsa } } }
+          "GET https://www.googleapis.com/oauth2/v3/certs": { json: { $jwks: [rsa] } }
+          "GET https://openidconnect.googleapis.com/v1/userinfo":
+            json: { sub: "110169484474386276334", name: Alice, email: alice@example.com, email_verified: true }
       - <<: *finish
         expect:
-          ok: { provider: google, subject: "110169484474386276334", email: alice@example.com, email_verified: true, raw: { hd: example.com } }
+          ok: { provider: google, subject: "110169484474386276334", name: Alice, email: alice@example.com, email_verified: true, raw: { hd: example.com } }
           events: []
-          upstream: [*token-request, *jwks-request]
+          upstream:
+            - { <<: *token-request, url: https://oauth2.googleapis.com/token }
+            - { method: GET, url: https://www.googleapis.com/oauth2/v3/certs }
+            - { method: GET, url: https://openidconnect.googleapis.com/v1/userinfo, headers: { authorization: Bearer upstream-access-token-1 } }
 
   - id: identity.external_google.another-client-refused-by-default
     title: By default an ID token whose azp names another client is refused
