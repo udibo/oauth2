@@ -7,8 +7,8 @@ description: Protect an ASP.NET Core API, connect a .NET app to an issuer, or im
 
 Package version: 0.2.3
 
-Use matching package versions on .NET 10 or later. Until publication use
-the repository build and [local test instructions](../../AGENTS.md).
+[Install matching package versions](../../README.md) from NuGet on .NET 10
+or later. For ML-DSA, check `MLDsa.IsSupported` on the deployment host.
 Check the [support policy](../../docs/stability.md) before upgrading.
 
 1. Identify the API audience, issuer, callback, application type and required
