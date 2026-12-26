@@ -131,6 +131,7 @@ class SqliteAuthorizationCodeService(MemoryAuthorizationCodeService[Client, User
             authentication_context=authorization_code.authentication_context,
             resource=authorization_code.resource,
             actor=authorization_code.actor,
+            dpop_jkt=authorization_code.dpop_jkt,
         )
         blob = _dump(record)
         await self.handle.run(
@@ -169,6 +170,7 @@ class SqliteAuthorizationCodeService(MemoryAuthorizationCodeService[Client, User
             authentication_context=stored.authentication_context,
             resource=stored.resource,
             actor=stored.actor,
+            dpop_jkt=stored.dpop_jkt,
         )
 
     async def revoke(self, code: str, /) -> bool:

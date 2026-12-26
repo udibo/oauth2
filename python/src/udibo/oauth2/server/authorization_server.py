@@ -13,7 +13,7 @@ import re
 from collections.abc import Awaitable, Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import Any, Final, Generic, Protocol, cast
+from typing import Any, Final, Generic, Protocol, TypedDict, cast
 
 from ada_url import URLSearchParams
 from typing_extensions import TypeVar
@@ -512,6 +512,10 @@ class _EndSessionParameters:
 class _IdTokenHint:
     subject: str | None
     audiences: tuple[str, ...]
+
+
+class _CodeBinding(TypedDict, total=False):
+    dpop_jkt: str
 
 
 @dataclass(slots=True)
@@ -1430,6 +1434,12 @@ class AuthorizationServer(Generic[ClientT, UserT]):
         requested_scope = parse_scope(params.scope)
         self._assert_scope_supported(requested_scope, context.scopes_supported)
         self._validate_challenge(grant, params)
+        dpop_jkt = query.get("dpop_jkt") if self._dpop is not None else None
+        if dpop_jkt is not None and (
+            len(query.get_all("dpop_jkt")) != 1
+            or not re.fullmatch(r"[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]", dpop_jkt)
+        ):
+            raise InvalidRequestError("invalid dpop_jkt")
         resource_policy = grant.resource_policy
         resource = (
             resource_indicator_of(query.get_all("resource"))
@@ -1493,6 +1503,7 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             )
             if accepted is not True:
                 raise InvalidTargetError("invalid resource")
+        binding: _CodeBinding = {} if dpop_jkt is None else {"dpop_jkt": dpop_jkt}
         authorization_code = await grant.generate_authorization_code(
             services,
             client=client,
@@ -1505,7 +1516,10 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             resource=resource,
             authentication_context=result.authentication_context,
             actor=actor,
+            **binding,
         )
+        if dpop_jkt is not None and authorization_code.dpop_jkt != dpop_jkt:
+            raise ServerError("authorization code did not keep its DPoP key")
         if resource_policy is not None and authorization_code.resource != resource:
             raise ServerError("authorization code did not keep its resource")
         _set_query(redirect_url, "code", authorization_code.code.expose())

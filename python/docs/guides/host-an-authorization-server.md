@@ -295,6 +295,15 @@ service, a per-user scope cap in its token policy, ID tokens, end-session, a
 BFF for its own page that reaches the token endpoint in process, and a
 resource server over the same token store.
 
+## Bind authorization codes to a DPoP key
+
+When the server enables DPoP, a client can include one `dpop_jkt` on the
+authorization request (RFC 9449 §10). Use the unpadded base64url SHA-256
+JWK thumbprint. Repeated or malformed values yield `invalid_request`.
+Persist `AuthorizationCode.dpop_jkt` unchanged through save and lookup.
+Exchange requires a proof from the same key. A missing or different key
+yields `invalid_grant`. With DPoP disabled the server ignores the parameter.
+
 ## Before you deploy
 
 - Replace every in-memory service with one over a shared database, and run

@@ -26,8 +26,10 @@ from udibo.oauth2.server import (
     AuthorizationServerGrants,
     AuthorizeAuthenticationRequest,
     ConsentDecision,
+    DpopOptions,
     JwksTokenReader,
     JwtAccessTokenClaims,
+    MemoryDpopReplayStore,
     RefreshTokenGrant,
     SigningKey,
     StaticSigningKeyProvider,
@@ -350,6 +352,7 @@ class Fixture:
 
 async def fixture(
     *,
+    dpop: bool = False,
     code: bool = True,
     refresh: bool | None = None,
     accept: Accept | None = None,
@@ -395,6 +398,7 @@ async def fixture(
 
     server: AuthorizationServer[Client, User] = AuthorizationServer(
         resolve=resolve,
+        dpop=DpopOptions(replay_store=MemoryDpopReplayStore(clock=test.clock)) if dpop else None,
         grants=AuthorizationServerGrants(
             authorization_code=code_grant, refresh_token=refresh_grant
         ),
@@ -612,6 +616,31 @@ class TestAuthorizationRequest:
         response = await f.authorize([f"{RESOURCE}#tools"], {"client_id": "unknown-client"})
         assert header(response, "location") is None
         assert body_of(response)["error"] == "invalid_client"
+
+    async def test_refuses_a_code_store_whose_save_result_drops_the_dpop_key(self) -> None:
+        f = await fixture(dpop=True)
+
+        async def save(code: Any) -> Any:
+            await f.codes.target.save(code)
+            return replace(code, dpop_jkt=None)
+
+        f.codes.hooks["save"] = save
+        expect_redirect_error(await f.authorize([], {"dpop_jkt": "A" * 43}), "server_error")
+        assert len(f.codes.revoked) == 1
+        stored = f.codes.saved[0]
+        assert await f.codes.target.get(stored.code.expose()) is None
+
+    async def test_refuses_a_code_store_that_loses_the_dpop_key_on_get(self) -> None:
+        f = await fixture(dpop=True)
+        real_get = f.codes.target.get
+
+        async def get(code: str) -> Any:
+            return replace(await real_get(code), dpop_jkt=None)
+
+        f.codes.hooks["get"] = get
+        expect_redirect_error(await f.authorize([], {"dpop_jkt": "A" * 43}), "server_error")
+        stored = f.codes.saved[0]
+        assert await real_get(stored.code.expose()) is None
 
     async def test_refuses_a_code_store_whose_save_result_drops_the_resource(self) -> None:
         f = await fixture()
@@ -1012,6 +1041,19 @@ class TestPolicyContextAndConsent:
         response = await f.authorize([RESOURCE], {"prompt": "none"}, consent)
         assert param(query_of(response), "code")
         assert consent.calls == []
+
+    async def test_refuses_a_code_an_override_returned_without_the_dpop_key(
+        self,
+    ) -> None:
+        class WithoutKey(AuthorizationCodeGrant[Client, User]):
+            async def generate_authorization_code(  # type: ignore[override]  # pyright: ignore[reportIncompatibleMethodOverride]
+                self, services: Any, /, **options: Any
+            ) -> Any:
+                options.pop("dpop_jkt", None)
+                return await super().generate_authorization_code(services, **options)
+
+        f = await fixture(dpop=True, code_grant_type=WithoutKey)
+        expect_redirect_error(await f.authorize([RESOURCE], {"dpop_jkt": "A" * 43}), "server_error")
 
     async def test_refuses_a_code_an_override_returned_without_the_accepted_resource(
         self,

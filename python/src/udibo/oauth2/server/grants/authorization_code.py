@@ -282,12 +282,13 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
         resource: str | None = None,
         authentication_context: AuthenticationContext | None = None,
         actor: ActorClaim | None = None,
+        dpop_jkt: str | None = None,
     ) -> AuthorizationCode[ClientT, UserT]:
         """Issue and save a code.
 
         Raises:
             ServerError: For a resource without resource indicators, a
-                malformed actor, or a store that drops the resource or actor.
+                malformed actor, or a store that drops the resource, actor or DPoP key.
 
         """
         code_service = require_service(
@@ -313,13 +314,19 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
             authentication_context=authentication_context,
             resource=resource,
             actor=copied,
+            dpop_jkt=dpop_jkt,
         )
         saved = await code_service.save(authorization_code)
         read_back = (
             await code_service.get(authorization_code.code.expose())
-            if resource is not None or copied is not None
+            if resource is not None or copied is not None or dpop_jkt is not None
             else None
         )
+        if dpop_jkt is not None and (
+            saved.dpop_jkt != dpop_jkt or read_back is None or read_back.dpop_jkt != dpop_jkt
+        ):
+            await _revoke_quietly(code_service, authorization_code.code, "dpop_jkt")
+            raise ServerError("authorization code storage did not preserve dpop_jkt")
         if copied is not None and (
             saved.actor != copied or read_back is None or read_back.actor != copied
         ):
@@ -359,7 +366,7 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
             raise InvalidGrantError("invalid code")
         resource = authorization_code.resource
         try:
-            await self._check_exchange(authorization_code, client.client, body)
+            await self._check_exchange(authorization_code, client.client, body, binding)
             token = await generate_token(
                 allow_refresh_token=self.allow_refresh_token,
                 clock=self.clock,
@@ -410,8 +417,13 @@ class AuthorizationCodeGrant(Generic[ClientT, UserT]):
         return saved
 
     async def _check_exchange(
-        self, authorization_code: AuthorizationCode[ClientT, UserT], client: ClientT, body: Form
+        self,
+        authorization_code: AuthorizationCode[ClientT, UserT],
+        client: ClientT,
+        body: Form,
+        binding: TokenRequestBinding | None,
     ) -> None:
+        _check_dpop_jkt(authorization_code.dpop_jkt, binding)
         code_verifier = body.get("code_verifier")
         if code_verifier is not None:
             if not validate_code_verifier(code_verifier):
@@ -516,3 +528,10 @@ async def _assert_stored_actor(
     except Exception:
         _LOGGER.exception("could not revoke a token whose store dropped its actor")
     raise ServerError("token storage did not preserve actor")
+
+
+def _check_dpop_jkt(expected: str | None, binding: TokenRequestBinding | None) -> None:
+    if expected is not None and (
+        binding is None or binding.confirmation is None or binding.confirmation.jkt != expected
+    ):
+        raise InvalidGrantError("authorization code requires a matching DPoP proof")

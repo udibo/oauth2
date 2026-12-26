@@ -48,6 +48,8 @@ class AuthorizationCodeServiceContract(RegistrationModelFactory[ClientT, UserT])
 
     supported_resource: ClassVar[str | None] = None
     """A resource the store keeps; ``None`` skips the resource cases."""
+    supports_dpop_jkt: ClassVar[bool] = False
+    """Whether the store preserves a DPoP key thumbprint."""
     supports_actor: ClassVar[bool] = False
     """Whether the store keeps the actor claim; ``False`` skips the actor cases."""
     clock: ClassVar[Clock] = SYSTEM_CLOCK
@@ -142,6 +144,30 @@ class AuthorizationCodeServiceContract(RegistrationModelFactory[ClientT, UserT])
         assert fetched is not None
         assert fetched.resource == resource, (
             "a store must retain the accepted resource, not just return its input from save"
+        )
+
+    async def test_preserves_dpop_jkt(self) -> None:
+        """Preserves the key thumbprint [contract:authorization-code-service/preserves-dpop-jkt-through-save]."""
+        if not self.supports_dpop_jkt:
+            pytest.skip("set supports_dpop_jkt to check DPoP binding")
+        jkt = "A" * 43
+        fixture = await self._fixture()
+        codes, client, user = fixture.codes, fixture.client, fixture.user
+        code = Secret.of(await codes.generate_code(client, user, None))
+        saved = await codes.save(
+            AuthorizationCode(
+                code=code,
+                expires_at=await codes.expires_at(client, user, None),
+                client=client,
+                user=user,
+                dpop_jkt=jkt,
+            )
+        )
+        assert saved.dpop_jkt == jkt
+        fetched = await codes.get(code.expose())
+        assert fetched is not None
+        assert fetched.dpop_jkt == jkt, (
+            "a store must retain the key thumbprint, not just return its input from save"
         )
 
     async def test_preserves_actor(self) -> None:
