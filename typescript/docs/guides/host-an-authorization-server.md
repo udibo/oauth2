@@ -1181,6 +1181,11 @@ absolute ceiling on the family. That gives you the sliding-window-with-maximum
 shape: each exchange renews the refresh token, but the whole chain still dies at
 a fixed point measured from when the family started.
 
+In the first Hono server example, import `type TokenPolicy` from
+`@udibo/oauth2/server/authorization` and add `refreshTokenMaxLifetime?: number`
+to `AppClient`. Put this policy before the server setup and pass it as
+`tokenPolicy` in place of the default.
+
 ```ts ignore
 const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }> = {
   ...defaultTokenPolicy<{ client: AppClient; user: AppUser }>(),

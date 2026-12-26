@@ -2869,6 +2869,11 @@ absolute ceiling on the family. That gives you the sliding-window-with-maximum
 shape: each exchange renews the refresh token, but the whole chain still dies at
 a fixed point measured from when the family started.
 
+In the first Hono server example, import `type TokenPolicy` from
+`@udibo/oauth2/server/authorization` and add `refreshTokenMaxLifetime?: number`
+to `AppClient`. Put this policy before the server setup and pass it as
+`tokenPolicy` in place of the default.
+
 ```ts ignore
 const tokenPolicy: TokenPolicy<{ client: AppClient; user: AppUser }> = {
   ...defaultTokenPolicy<{ client: AppClient; user: AppUser }>(),
@@ -4106,6 +4111,10 @@ Each method's contract, including what it must do for enumeration safety:
 
 Over Drizzle/Postgres:
 
+Install `drizzle-orm` and your PostgreSQL driver. Save this adapter as
+`user-store.ts` next to your app's `db.ts` (connected database) and
+`schema.ts` (the users table and its `AppUser` row type).
+
 ```ts ignore
 import { and, eq, isNull } from "drizzle-orm";
 import { IdentityError, type IdentityUserStore } from "@udibo/oauth2/identity";
@@ -4238,6 +4247,10 @@ factor consistent with your security and latency requirements.
 
 **Bring your own hasher.** `passwords` is typed as `PasswordHasher`, not as
 the concrete class, so argon2id or scrypt from your own dependency drops in:
+
+Add this adapter to your password module where you define `argon2id`
+and `isBelowPolicy`. The wrapper must produce and verify a
+`PasswordCredential` using your application's hashing policy.
 
 ```ts ignore
 import type {
@@ -4750,6 +4763,8 @@ every threshold crossing still emits its event (with `enforced: false`), so you
 can watch a week of real traffic, confirm the defaults don't catch legitimate
 users, then flip to `"enforce"` (the default) with numbers in hand.
 
+Add this property to the options object in the `new IdentityService<AppUser>` setup below.
+
 ```ts ignore
 protectionMode: "log-only",
 ```
@@ -5114,6 +5129,9 @@ organization or second factor, still authenticates at this API. Leave it at 0
 where that matters, or keep it to seconds. The `fetch` option remains
 the seam for mTLS, retries, or a different bound; note that an injected `fetch`
 which ignores `AbortSignal` also ignores `fetchTimeoutMs`:
+
+In the first introspection example, keep the reader's existing options
+and add this `fetch` property alongside them.
 
 ```ts ignore
 const tokenReader = new IntrospectionTokenReader<{ client: Client; user: User }>({
@@ -11092,6 +11110,8 @@ put a similar limit around a verifier that can use this much CPU or memory.
 The app adds a bcrypt dependency — e.g. `npm:bcryptjs` (pure JS, no native
 build) — the package never does:
 
+Run `npm install bcryptjs` and save this verifier as `bcrypt.ts`.
+
 ```ts ignore
 import { compare } from "bcryptjs";
 import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
@@ -11147,6 +11167,9 @@ function strictPhc(phc: string, id: RegExp, names: string[]) {
 
 ### argon2
 
+Run `npm install @node-rs/argon2`. Copy the strict PHC reader above
+into `argon2.ts` and append this verifier to that file.
+
 ```ts ignore
 import { verify as argon2Verify } from "@node-rs/argon2";
 import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
@@ -11179,6 +11202,9 @@ Feed the strictly read parameters and salt/hash bytes to your scrypt dependency
 and compare. passlib writes its scrypt salt and hash in a base64 variant with
 `.` in place of `+`, so translate that first. scrypt needs about `128 × N × r` bytes, and `r × p` multiplies
 its CPU time:
+
+For Node.js, copy the strict PHC reader above into `scrypt.ts` and
+append this verifier to that file.
 
 ```ts ignore
 import { scrypt, timingSafeEqual } from "node:crypto";
@@ -13620,12 +13646,21 @@ loopback issuer needs no opt-in.
 
 Start the server once for the run, and reset between tests:
 
+Run `npm install -D @playwright/test @types/node` and run
+`npx playwright install chromium`. Set `IDP_ADMIN_TOKEN` as above. Start
+your app at `http://localhost:3000` with the matching callback in `idp.json`.
+Use `http://localhost:9000` as the issuer in your app and in Playwright
+so the browser sends the session cookie to the same host.
+Save this as `playwright.config.ts` alongside `idp.json`.
+
 ```ts ignore
-// playwright.config.ts
+import { defineConfig } from "@playwright/test";
+
 export default defineConfig({
+  use: { baseURL: "http://localhost:3000" },
   webServer: {
     command:
-      "npx udibo-oauth2 idp dev --config idp.json",
+      "npx udibo-oauth2 idp dev --config idp.json --issuer http://localhost:9000",
     env: { IDP_ADMIN_TOKEN: process.env.IDP_ADMIN_TOKEN! },
     url: "http://localhost:9000/.well-known/openid-configuration",
     reuseExistingServer: !process.env.CI,
@@ -13633,7 +13668,12 @@ export default defineConfig({
 });
 ```
 
+Save these tests as `sign-in.spec.ts` next to the config. Adjust the
+selectors and dashboard text to match your app, then run `npx playwright test`.
+
 ```ts ignore
+import { expect, test } from "@playwright/test";
+
 const IDP = "http://localhost:9000";
 const admin = { "x-admin-token": process.env.IDP_ADMIN_TOKEN! };
 
