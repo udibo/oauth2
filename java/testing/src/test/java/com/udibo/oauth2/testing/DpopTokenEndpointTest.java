@@ -24,6 +24,7 @@ import com.udibo.oauth2.MemoryDpopReplayStore;
 import com.udibo.oauth2.RefreshToken;
 import com.udibo.oauth2.RefreshTokenGrant;
 import com.udibo.oauth2.RefreshTokenGrantServices;
+import com.udibo.oauth2.RefreshTokenStore;
 import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.Token;
@@ -52,7 +53,7 @@ class DpopTokenEndpointTest {
 
   record Services(
       MemoryClientService<App, Person> clientService,
-      MemoryTokenStore<App, Person> tokenService,
+      RefreshTokenStore<App, Person> tokenService,
       TokenPolicy<App, Person> tokenPolicy,
       TokenGenerator<App, Person> tokenGenerator)
       implements RefreshTokenGrantServices<App, Person> {}
@@ -253,6 +254,62 @@ class DpopTokenEndpointTest {
     HttpResponse response =
         server.handleTokenRequest(post("svc", "grant_type=client_credentials", proof(key)));
     assertEquals(500, response.status());
+  }
+
+  @Test
+  void replayDuringRotationReadbackIsAnInvalidGrant() throws Exception {
+    Token<App, Person> token =
+        Token.<App, Person>builder(Secret.of("at"), SPA)
+            .user(USER)
+            .scope(Scope.of("read"))
+            .accessTokenExpiresAt(clock.instant().plus(Duration.ofMinutes(5)))
+            .confirmation(new TokenConfirmation(key.thumbprint()))
+            .build();
+    store.saveRefreshToken(
+        RefreshToken.of(token, Secret.of("rt")).withFamily("family", clock.instant()));
+    String body = "grant_type=refresh_token&client_id=spa&refresh_token=rt";
+    // Force replay between atomic rotation and reading the successor back.
+    class ReplayingStore extends ForwardingTokenStore<App, Person>
+        implements RefreshTokenStore<App, Person> {
+      ReplayingStore() {
+        super(store);
+      }
+
+      @Override
+      public @Nullable RefreshToken<App, Person> rotate(
+          RefreshToken<App, Person> current, RefreshToken<App, Person> next) throws Exception {
+        RefreshToken<App, Person> rotated = store.rotate(current, next);
+        assertNotNull(rotated);
+        HttpResponse replay = server().handleTokenRequest(post("spa", body, proof(key)));
+        assertEquals("invalid_grant", json(replay).get("error"));
+        assertNull(store.getToken(next.token().accessToken().expose()));
+        assertNull(store.getRefreshToken(next.refreshToken().expose()));
+        return rotated;
+      }
+
+      @Override
+      public boolean hasLiveRefreshToken(String familyId) throws Exception {
+        return store.hasLiveRefreshToken(familyId);
+      }
+
+      @Override
+      public boolean isWithinReplayGrace(RefreshToken<App, Person> tombstone, Duration grace)
+          throws Exception {
+        return store.isWithinReplayGrace(tombstone, grace);
+      }
+    }
+    Services racing =
+        new Services(
+            clients, new ReplayingStore(), services.tokenPolicy(), services.tokenGenerator());
+    var endpoint =
+        builder(AuthorizationServerContext.builder(racing).issuer(ISSUER).build())
+            .dpop(verifier)
+            .build();
+    HttpResponse response = endpoint.handleTokenRequest(post("spa", body, proof(key)));
+    assertEquals(400, response.status(), response.bodyText());
+    assertEquals("invalid_grant", json(response).get("error"));
+    assertFalse(json(response).containsKey("access_token"));
+    assertFalse(json(response).containsKey("refresh_token"));
   }
 
   @Test

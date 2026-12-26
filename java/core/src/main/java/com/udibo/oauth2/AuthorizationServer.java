@@ -512,7 +512,7 @@ public final class AuthorizationServer<
       assertScopeSupported(Grants.parseScope(body.first("scope")), context);
       TokenRequestBinding binding = tokenRequestBinding(request, client.client(), context);
       IssuedToken<C, U> issued = grant.token(tokenRequest, services, client, binding);
-      assertBound(issued, client.client(), binding, services);
+      assertBound(issued, client.client(), binding, services, grant.grantType());
       String idToken = null;
       if (grant.issuesIdToken()) {
         PreparedIdToken ready = prepared.get();
@@ -1287,7 +1287,7 @@ public final class AuthorizationServer<
   }
 
   private void assertBound(
-      IssuedToken<C, U> issued, C client, TokenRequestBinding binding, S services)
+      IssuedToken<C, U> issued, C client, TokenRequestBinding binding, S services, String grantType)
       throws Exception {
     Token<C, U> token = issued.token();
     TokenConfirmation requested = binding.confirmation();
@@ -1302,21 +1302,33 @@ public final class AuthorizationServer<
           ErrorCode.Standard.SERVER_ERROR, "grant did not bind the token to the DPoP key");
     }
     Token<C, U> stored = services.tokenService().getToken(token.accessToken().expose());
-    boolean refreshUnbound = false;
+    boolean missing = stored == null;
+    boolean refreshChanged = false;
     if (issued instanceof IssuedToken.WithRefresh<C, U> withRefresh
         && !withRefresh.refresh().refreshToken().isEmpty()) {
       RefreshToken<C, U> storedRefresh =
           services.tokenService().getRefreshToken(withRefresh.refresh().refreshToken().expose());
       TokenConfirmation refreshConfirmation =
           storedRefresh == null ? null : storedRefresh.token().confirmation();
-      refreshUnbound = refreshConfirmation == null || !refreshConfirmation.jkt().equals(jkt);
+      missing |= storedRefresh == null;
+      refreshChanged =
+          storedRefresh != null
+              && (refreshConfirmation == null || !refreshConfirmation.jkt().equals(jkt));
     }
     TokenConfirmation storedConfirmation = stored == null ? null : stored.confirmation();
-    if (!confirmation.jkt().equals(jkt)
-        || storedConfirmation == null
-        || !storedConfirmation.jkt().equals(jkt)
-        || refreshUnbound) {
+    boolean changed =
+        !confirmation.jkt().equals(jkt)
+            || (stored != null
+                && (storedConfirmation == null || !storedConfirmation.jkt().equals(jkt)))
+            || refreshChanged;
+    if (missing || changed) {
       revokeUnbound(token, services);
+      // Replay can revoke the committed pair while we are checking its DPoP binding.
+      if (!changed
+          && (grantType.equals(GrantType.Standard.AUTHORIZATION_CODE.value())
+              || grantType.equals(GrantType.Standard.REFRESH_TOKEN.value()))) {
+        throw OAuth2Exception.of(ErrorCode.Standard.INVALID_GRANT, "grant was revoked");
+      }
       throw OAuth2Exception.of(
           ErrorCode.Standard.SERVER_ERROR, "token storage did not preserve the DPoP binding");
     }
