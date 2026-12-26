@@ -1,5 +1,10 @@
 # Add login over your database
 
+The SQLite examples use cgo and the shared [account store](../accounts_test.go).
+With a C compiler installed and cgo enabled, follow the [quick start](../quickstart.md)
+and run `go test -mod=mod -run Example -v github.com/udibo/oauth2/go/docs`
+to include the store and its helpers.
+
 When you host your own authorization server, its `/authorize` endpoint needs somewhere for users to sign in. The `identity` package supplies that flow over a user table you already have: sign-up, password sign-in, password reset, email verification and account unlock. You keep your users, your pages and your sessions.
 
 This guide builds the password flows. MFA, passkeys, email codes and sign-in links, external providers and imported password hashes add to the same service. Each has its own guide, listed at the end.
@@ -28,12 +33,16 @@ The store is the one piece with real obligations. The three that matter most are
 
 Normalize emails and usernames the same way when you write and when you look up. Validate the sign-up form's own fields in your handler before calling the service. This store keeps users in SQL:
 
+Use `accounts` with the imports and helpers in [`docs/accounts_test.go`](../../docs/accounts_test.go).
+
 <!-- example: docs/accounts_test.go/accounts -->
 ```go
 // accounts keeps users in SQL. It implements identity.UserStore for the
 // password flows and identity.ImportedCredentials for migrated hashes.
 type accounts struct{ db *sql.DB }
 ```
+
+Use `ReplaceCredential` with the imports and helpers in [`docs/accounts_test.go`](../../docs/accounts_test.go).
 
 <!-- example: docs/accounts_test.go/ReplaceCredential -->
 ```go
@@ -62,6 +71,8 @@ func (s accounts) ReplaceCredential(ctx context.Context, id string, expected *id
 	return n == 1, err
 }
 ```
+
+Use `ResetCredential` with the imports and helpers in [`docs/accounts_test.go`](../../docs/accounts_test.go).
 
 <!-- example: docs/accounts_test.go/ResetCredential -->
 ```go
@@ -92,6 +103,8 @@ func (s accounts) ResetCredential(ctx context.Context, id string, c identity.Pas
 }
 ```
 
+Use `MarkEmailVerified` with the imports and helpers in [`docs/accounts_test.go`](../../docs/accounts_test.go).
+
 <!-- example: docs/accounts_test.go/MarkEmailVerified -->
 ```go
 // MarkEmailVerified updates only while the address still matches, so a link
@@ -111,6 +124,8 @@ The full store, with the lookups and the imported-hash methods, is in [`docs/acc
 Prove your store with `contracttest.IdentityUsers` before you rely on it. It runs the races above against your database, including a failure injected at each write of the reset transaction. `TestAccountsPassTheUserStoreContract` in the same file runs it against this store.
 
 ## Build the service and run the flows
+
+Use `newIdentityService` with the imports and helpers in [`docs/login_example_test.go`](../../docs/login_example_test.go).
 
 <!-- example: docs/login_example_test.go/newIdentityService -->
 ```go
@@ -132,6 +147,8 @@ func newIdentityService(users accounts, outbox *identity.DeliveryMessage) (*iden
 	})
 }
 ```
+
+Use `ExampleService` with the imports and helpers in [`docs/login_example_test.go`](../../docs/login_example_test.go).
 
 <!-- example: docs/login_example_test.go/ExampleService -->
 ```go

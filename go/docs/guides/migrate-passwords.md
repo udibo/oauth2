@@ -1,5 +1,10 @@
 # Migrate existing passwords
 
+The SQLite examples use cgo and the shared [account store](../accounts_test.go).
+With a C compiler installed and cgo enabled, follow the [quick start](../quickstart.md)
+and run `go test -mod=mod -run Example -v github.com/udibo/oauth2/go/docs`
+to include the store and its helpers.
+
 Moving to this module from another system doesn't mean asking every user to reset their password. Import the old hashes as they are, and the service upgrades each one the first time its owner signs in.
 
 This builds on [Add login over your database](add-login.md).
@@ -27,6 +32,8 @@ The built-in verifiers refuse hashes whose cost is beyond a ceiling, so a plante
 ## Wire it up
 
 Give the service the store's `identity.ImportedCredentials` side and the verifiers, in the order to try them:
+
+Use `ExampleService_importedPasswords` with the imports and helpers in [`docs/migrate_example_test.go`](../../docs/migrate_example_test.go).
 
 <!-- example: docs/migrate_example_test.go/ExampleService_importedPasswords -->
 ```go

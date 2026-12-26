@@ -89,6 +89,8 @@ Run `go test ./docs -run '^Example_openIDDiscovery$' -v` in the
 repository's `go/` directory. The [test file](../issuer_example_test.go)
 includes the imports.
 
+Use `Example_openIDDiscovery` with the imports and helpers in [`docs/issuer_example_test.go`](../../docs/issuer_example_test.go).
+
 <!-- example: docs/issuer_example_test.go/Example_openIDDiscovery -->
 ```go
 func Example_openIDDiscovery() {
@@ -151,6 +153,8 @@ Run `go test ./docs -run '^Example_chiIssuer$' -v` in the repository's
 and an empty client registry. It checks routing without issuing tokens.
 The issuer uses the client credentials grant and serves OAuth metadata.
 The OpenID discovery example above uses a separate issuer with signing keys.
+
+Use `Example_chiIssuer` with the imports and helpers in [`docs/chi_example_test.go`](../../docs/chi_example_test.go).
 
 <!-- example: docs/chi_example_test.go/Example_chiIssuer -->
 ```go

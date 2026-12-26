@@ -110,6 +110,8 @@ Here is the reader from the test. The API's `DirectClient` authenticates
 to the issuer for introspection. The worker has its own registration.
 The model lookup resolves the verified client ID.
 
+Use `mixedTokenReader` with the imports and helpers in [`docs/combined_example_test.go`](../../docs/combined_example_test.go).
+
 <!-- example: docs/combined_example_test.go/mixedTokenReader -->
 ```go
 func mixedTokenReader(issuer, audience string, httpClient *http.Client, api *oauth2.DirectClient, lookup oauth2.ModelLookup) (oauth2.TokenReader, error) {

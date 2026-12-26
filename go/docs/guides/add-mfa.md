@@ -25,6 +25,8 @@ TOTP secrets are symmetric keys, so encrypt them at rest. Run `contracttest.MFAE
 
 ## Build the service
 
+Use `newMFAService` with the imports and helpers in [`docs/mfa_example_test.go`](../../docs/mfa_example_test.go).
+
 <!-- example: docs/mfa_example_test.go/newMFAService -->
 ```go
 // newMFAService throttles guesses to five per user per five minutes. Use a
@@ -48,6 +50,8 @@ A six-digit code has a million values, so the service always throttles guesses p
 ## Enroll: start, then confirm
 
 Enrollment takes two requests. `StartEnrollment` stores a pending secret. It answers what the enrollment screen shows: a provisioning URI to render as a QR code, and the secret as text for manual entry. The pending secret does nothing until `ConfirmEnrollment` sees a correct code from it, which proves the user's app has it. Confirmation activates the secret and answers the recovery codes. Show them exactly once; only their hashes are stored.
+
+Use `ExampleMFAService` with the imports and helpers in [`docs/mfa_example_test.go`](../../docs/mfa_example_test.go).
 
 <!-- example: docs/mfa_example_test.go/ExampleMFAService -->
 ```go
@@ -113,6 +117,8 @@ func ExampleMFAService() {
 
 **Put the gate before the session, not after it.** After the password (or a sign-in link, a code, or an external provider) the user has passed the first factor but is not signed in. Hold that state in a short-lived, single-use pending sign-in, such as a sealed `HttpOnly` cookie scoped to the challenge path with a server-side expiry. Start the session only after `Verify` succeeds. A session that exists before the code is a session an attacker can use.
 
+Use `pendingSignIn` with the imports and helpers in [`docs/mfa_example_test.go`](../../docs/mfa_example_test.go).
+
 <!-- example: docs/mfa_example_test.go/pendingSignIn -->
 ```go
 // pendingSignIn is "passed the first factor, owes a code", sealed into a
@@ -123,6 +129,8 @@ type pendingSignIn struct {
 }
 ```
 
+Use `beginChallenge` with the imports and helpers in [`docs/mfa_example_test.go`](../../docs/mfa_example_test.go).
+
 <!-- example: docs/mfa_example_test.go/beginChallenge -->
 ```go
 // beginChallenge runs after the first factor and answers the cookie value.
@@ -130,6 +138,8 @@ func beginChallenge(key *oauthcrypto.SealKey, userID string) (string, error) {
 	return key.SealJSON(pendingSignIn{UserID: userID, ExpiresAt: time.Now().Add(5 * time.Minute).Unix()})
 }
 ```
+
+Use `finishChallenge` with the imports and helpers in [`docs/mfa_example_test.go`](../../docs/mfa_example_test.go).
 
 <!-- example: docs/mfa_example_test.go/finishChallenge -->
 ```go

@@ -1,5 +1,10 @@
 # Sign in with email links and codes
 
+The SQLite examples use cgo and the shared [account store](../accounts_test.go).
+With a C compiler installed and cgo enabled, follow the [quick start](../quickstart.md)
+and run `go test -mod=mod -run Example -v github.com/udibo/oauth2/go/docs`
+to include the store and its helpers.
+
 Let users sign in with their email address alone: you mail them a link to click, or a short code to type. Both are methods on the same `identity.Service` as password sign-in, so the store and delivery setup from [Add login over your database](add-login.md) carry over.
 
 ## Which one, and when
@@ -21,6 +26,8 @@ Go example below. Its delivery hooks capture messages in memory.
 ## Wire it up
 
 Links need the token flow and the `Deliver` hook, with `BaseURL` pointing at the page that redeems them. Codes need an `identity.EmailOTP` over an `identity.OTPStore` and a `DeliverCode` hook:
+
+Use `newPasswordlessService` with the imports and helpers in [`docs/passwordless_example_test.go`](../../docs/passwordless_example_test.go).
 
 <!-- example: docs/passwordless_example_test.go/newPasswordlessService -->
 ```go
@@ -62,6 +69,8 @@ func newPasswordlessService(users accounts, links *identity.DeliveryMessage, cod
 ## The verify half
 
 A sign-in link opens your page with its token; a code is typed into your form. Either way the result names the user, and starting the session is your job:
+
+Use `ExampleService_RequestSignInLink` with the imports and helpers in [`docs/passwordless_example_test.go`](../../docs/passwordless_example_test.go).
 
 <!-- example: docs/passwordless_example_test.go/ExampleService_RequestSignInLink -->
 ```go

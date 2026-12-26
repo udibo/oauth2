@@ -8,6 +8,8 @@ If you are choosing between Go servers, see [Ory Fosite alternatives](https://ww
 
 The server looks clients up through `oauth2.ServerClients`. Keep a hash of each confidential client's secret, never the secret, and compare in constant time. This registry keeps SHA-256 digests in memory. Your application loads the same data from its database.
 
+Use `clientRegistry` with the imports and helpers in [`docs/examples_test.go`](../../docs/examples_test.go).
+
 <!-- example: docs/examples_test.go/clientRegistry -->
 ```go
 // clientRegistry keeps registrations and SHA-256 digests of client secrets.
@@ -18,12 +20,16 @@ type clientRegistry struct {
 }
 ```
 
+Use `LookupClient` with the imports and helpers in [`docs/examples_test.go`](../../docs/examples_test.go).
+
 <!-- example: docs/examples_test.go/LookupClient -->
 ```go
 func (r clientRegistry) LookupClient(_ context.Context, id string) (*oauth2.RegisteredClient, error) {
 	return r.clients[id], nil
 }
 ```
+
+Use `VerifyClientSecret` with the imports and helpers in [`docs/examples_test.go`](../../docs/examples_test.go).
 
 <!-- example: docs/examples_test.go/VerifyClientSecret -->
 ```go
@@ -39,6 +45,8 @@ A random 32-byte secret gives SHA-256 enough to work with. A secret a person cho
 ## Mount the server
 
 Pick the grants you need. Each grant is off until you set its options. Token storage here is `oauth2.MemoryTokenStore`, which suits one process and tests. Production needs stores that share state across instances and implement the atomic operations the [extension reference](../extension-points.md) lists. Run the shared contract suites in `contracttest` against them.
+
+Use `startIssuer` with the imports and helpers in [`docs/examples_test.go`](../../docs/examples_test.go).
 
 <!-- example: docs/examples_test.go/startIssuer -->
 ```go
@@ -89,6 +97,8 @@ From the repository's `go/` directory, run
 `go test ./docs -run '^Example_issuerRoutes$' -v`.
 The [test file](../issuer_example_test.go) includes the imports.
 
+Use `Example_issuerRoutes` with the imports and helpers in [`docs/issuer_example_test.go`](../../docs/issuer_example_test.go).
+
 <!-- example: docs/issuer_example_test.go/Example_issuerRoutes -->
 ```go
 func Example_issuerRoutes() {
@@ -127,6 +137,8 @@ of the endpoints your issuer advertises before using it with clients.
 Use persistent services for those endpoints in production.
 
 ## Get a token
+
+Use `ExampleNewAuthorizationServer` with the imports and helpers in [`docs/examples_test.go`](../../docs/examples_test.go).
 
 <!-- example: docs/examples_test.go/ExampleNewAuthorizationServer -->
 ```go
@@ -170,6 +182,8 @@ either case. Never let a token request choose the format.
 Use the [client registry](#register-clients) above. The model lookup
 recognizes just the registered worker. The example doesn't sign in a user.
 
+Use `workerModels` with the imports and helpers in [`docs/worker_example_test.go`](../../docs/worker_example_test.go).
+
 <!-- example: docs/worker_example_test.go/workerModels -->
 ```go
 func workerModels() oauth2.ModelLookup {
@@ -189,6 +203,8 @@ The server and generator share signing keys so the server can publish
 the public key through its JWKS. Set the audience to the API's identifier.
 This example creates a fresh key for each test server. For deployment,
 [plan for rotation](../../../docs/production-deployment.md#signing-keys-and-rotation) before issuing tokens.
+
+Use `workerIssuer` with the imports and helpers in [`docs/worker_example_test.go`](../../docs/worker_example_test.go).
 
 <!-- example: docs/worker_example_test.go/workerIssuer -->
 ```go
@@ -255,9 +271,11 @@ issuer's in-process HTTP transport, then presents the token to Gin on
 
 With Go 1.26, copy the [complete test](../testdata/gin/gin_router_test.go)
 into an empty module, then run
-`go get github.com/udibo/oauth2/go/oauthtest/tenant@v0.21.0 github.com/gin-gonic/gin@v1.12.0`
+`go get github.com/udibo/oauth2/go/oauthtest/tenant@latest github.com/gin-gonic/gin@v1.12.0`
 and `go test -v -run '^Example_ginAuthorization$' .`.
 The file includes the `appID` type that supplies the registered client ID.
+
+Use `Example_ginAuthorization` with the imports and helpers in [`docs/testdata/gin/gin_router_test.go`](../../docs/testdata/gin/gin_router_test.go).
 
 <!-- example: docs/testdata/gin/gin_router_test.go/Example_ginAuthorization -->
 ```go
