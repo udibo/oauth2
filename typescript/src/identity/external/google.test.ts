@@ -26,10 +26,10 @@ function createGoogleStub(options: {
         : new Request(String(input), init);
     switch (request.url) {
       case "https://accounts.google.com/.well-known/oauth-authorization-server":
-        return new Response("Not Found", { status: 404 });
       case "https://accounts.google.com/.well-known/openid-configuration":
         return Response.json({
           issuer: "https://accounts.google.com",
+          authorization_response_iss_parameter_supported: true,
           authorization_endpoint:
             "https://accounts.google.com/o/oauth2/v2/auth",
           token_endpoint: "https://oauth2.googleapis.com/token",
@@ -88,6 +88,7 @@ async function signIn(
   return await flow.finish({
     params: new URLSearchParams({
       code: "google-code",
+      iss: "https://accounts.google.com",
       state: transient.state,
     }),
     transient,

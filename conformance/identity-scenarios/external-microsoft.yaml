@@ -120,6 +120,36 @@ fragments:
         upstream: [{ method: GET, url: https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/.well-known/openid-configuration }]
 scenarios:
 
+  - id: identity.external_microsoft.common-discovery-paths
+    title: Shared discovery advertises v2 endpoints and a tenant-qualified RSA signing key
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration":
+            json:
+              <<: *document
+              authorization_endpoint: https://login.microsoftonline.com/common/oauth2/v2.0/authorize
+              token_endpoint: https://login.microsoftonline.com/common/oauth2/v2.0/token
+              jwks_uri: https://login.microsoftonline.com/common/discovery/v2.0/keys
+              token_endpoint_auth_methods_supported: [client_secret_post, private_key_jwt, client_secret_basic, self_signed_tls_client_auth]
+      - <<: *request
+        capture: { transient: ok.transient, state: ok.url.query.state, nonce: ok.url.query.nonce }
+        expect:
+          ok: { url: { origin: https://login.microsoftonline.com, path: /common/oauth2/v2.0/authorize, query: { code_challenge_method: S256, prompt: select_account } } }
+          events: []
+          upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }]
+      - upstream:
+          "POST https://login.microsoftonline.com/common/oauth2/v2.0/token":
+            json: { <<: *response, expires_in: 3600, id_token: { $signed: { claims: { <<: *claims, ver: "2.0", email: alice@example.com, xms_edov: true }, key: rsa } } }
+          "GET https://login.microsoftonline.com/common/discovery/v2.0/keys": { json: { $jwks: [{ key: rsa, issuer: *template }] } }
+      - <<: *finish
+        expect:
+          ok: { <<: *profile, email: alice@example.com }
+          events: []
+          upstream:
+            - { <<: *token, url: https://login.microsoftonline.com/common/oauth2/v2.0/token }
+            - { method: GET, url: https://login.microsoftonline.com/common/discovery/v2.0/keys }
+
   - id: identity.external_microsoft.audience-empty
     title: "Reject the empty audience before discovery"
     configure: { external: { <<: *provider, audience: "" } }

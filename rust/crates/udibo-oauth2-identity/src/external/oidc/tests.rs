@@ -481,9 +481,6 @@ mod google {
         let seen = Arc::clone(&nonce);
         let http = FakeHttp::new(move |sent| match sent.url.as_str() {
             "https://accounts.google.com/.well-known/oauth-authorization-server" => {
-                respond(404, None, "Not Found")
-            }
-            "https://accounts.google.com/.well-known/openid-configuration" => {
                 let mut metadata = json!({
                     "issuer": "https://accounts.google.com",
                     "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",

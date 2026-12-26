@@ -70,7 +70,10 @@ scenarios:
     configure: *github
     steps:
       - *start
-      - upstream: { <<: [*token, *user, *emails] }
+      - upstream:
+          <<: [*user, *emails]
+          "POST https://github.com/login/oauth/access_token":
+            json: { access_token: upstream-access-token-1, token_type: bearer, scope: "read:user,user:email", expires_in: 28800, refresh_token: fake-refresh-token, refresh_token_expires_in: 15897600 }
       - <<: *finish
         expect:
           ok:
@@ -91,8 +94,8 @@ scenarios:
     configure: *github
     steps:
       - call: external.start
-        args: { redirect_uri: https://app.test/callback, scopes: [read:user], prompt: consent }
-        expect: { ok: { url: { query: { scope: "read:user", prompt: consent } } }, events: [], upstream: [] }
+        args: { redirect_uri: https://app.test/callback, scopes: [read:user], prompt: select_account }
+        expect: { ok: { url: { query: { scope: "read:user", prompt: select_account } } }, events: [], upstream: [] }
 
   - id: identity.external_github.unverified-primary-email
     title: An unverified primary email is used, unverified

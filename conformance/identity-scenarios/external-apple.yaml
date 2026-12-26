@@ -122,9 +122,9 @@ scenarios:
       - upstream:
           <<: *keys
           "POST https://appleid.apple.com/auth/token":
-            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, email_verified: "true" }, key: rsa } } }
+            json: { access_token: upstream-access-token-1, token_type: Bearer, id_token: { $signed: { claims: { <<: *claims, email: alice@private.icloud.com, email_verified: "true" }, key: rsa } } }
       - <<: *finish
-        expect: { ok: { email: alice@privaterelay.appleid.com, email_verified: true }, events: [], upstream: [*token-request, *keys-request] }
+        expect: { ok: { email: alice@private.icloud.com, email_verified: true }, events: [], upstream: [*token-request, *keys-request] }
 
   - id: identity.external_apple.email-unverified-string
     title: Apple's email_verified as the string "false" counts as unverified
