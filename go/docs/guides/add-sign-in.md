@@ -25,7 +25,7 @@ client. The provider and HTTP transport stay inside the test process.
 
 With Go 1.26, run `go test -v ./docs -run '^Example_serverPKCE$'` from
 the repository's `go/` directory. For a separate module, run
-`go get github.com/udibo/oauth2/go/oauthtest/tenant@v0.21.0`, copy the
+`go get github.com/udibo/oauth2/go/oauthtest/tenant@latest`, copy the
 [complete test file](../pkce_example_test.go) and run `go test -v .`.
 
 <!-- example: docs/pkce_example_test.go/Example_serverPKCE -->
@@ -212,7 +212,7 @@ session.
 
 With Go 1.26, copy the [complete test](../testdata/echo/echo_oidc_test.go)
 into an empty module, then run
-`go get github.com/udibo/oauth2/go/oauthtest/tenant@v0.21.0 github.com/labstack/echo/v5@v5.5.0`
+`go get github.com/udibo/oauth2/go/oauthtest/tenant@latest github.com/labstack/echo/v5@v5.5.0`
 and `go test -v -run '^Example_echoLogin$' .`. The fixture has one
 signed-in user and a public client. The test needs no network listener.
 

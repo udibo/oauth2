@@ -2,6 +2,24 @@
 
 You need Go 1.26 or later.
 
+## Run the published examples
+
+In an empty directory, initialize a module and install the latest release.
+Run the examples by package path so Go uses the version in your module.
+
+```sh
+go mod init example.com/quickstart
+go get github.com/udibo/oauth2/go@latest
+go test -mod=mod -run 'Example' -v github.com/udibo/oauth2/go/docs github.com/udibo/oauth2/go/bff
+```
+
+The first run downloads test dependencies and updates `go.mod` and `go.sum`.
+Look for `PASS` for both packages.
+
+## Run the examples from a checkout
+
+To edit the examples and run them again, start in a separate directory.
+
 ```sh
 git clone https://github.com/udibo/oauth2
 cd oauth2/go
@@ -22,11 +40,5 @@ example that matches your integration.
 - `Example_serverPKCE` checks an S256 challenge and a sign-in callback. See [Sign users in](guides/add-sign-in.md).
 - `ExampleHandler_Protect` signs a browser in through a backend-for-frontend, keeps its tokens on the server and calls two routes with different scopes. See [Sign users in](guides/add-sign-in.md).
 - `ExampleNewServer_signIn` drives the authorization code flow against the in-memory test issuer and moves a manual clock past token expiry. See [Test your integration](guides/testing.md).
-
-To use the module in your own project:
-
-```sh
-go get github.com/udibo/oauth2/go@latest
-```
 
 Tokens, codes and secrets are `oauth2.Secret` values. Printing or logging one writes `[REDACTED]`; call `Expose` only where the value must leave the process. See [Secrets](../PORTING.md#secrets).
