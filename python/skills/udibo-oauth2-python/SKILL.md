@@ -78,7 +78,7 @@ uv add "udibo-oauth2[fastapi]==0.7.0"
   and a proxy to a separate API.
 - `udibo.oauth2.identity`: sign-up, sign-in, MFA, email links and codes, rate
   limits and lockout over your database, with passkeys and Google, Apple,
-  GitHub and other OpenID providers.
+  Microsoft, GitHub and other OpenID providers.
 - `udibo.oauth2.fastapi`, `.django`, `.flask`: framework adapters.
 - `udibo.oauth2.testing`: memory services and stores, an in-memory issuer,
   `ManualClock` and fixtures;

@@ -1,12 +1,13 @@
 """Offline checks for the published example runner."""
 
+import json
 import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import Mock
 
-from published import Consumer, check_rust_version
+from published import Consumer, check_nuget, check_rust_version
 
 
 class RunnerTest(unittest.TestCase):
@@ -33,6 +34,23 @@ class RunnerTest(unittest.TestCase):
             "import sys; print('warning', file=sys.stderr); print('0.1.2')",
         )
         self.assertEqual(version.strip(), "0.1.2")
+
+    def test_nuget_requires_current_core_even_with_current_testing_package(self):
+        (self.root / "obj").mkdir()
+        assets = self.root / "obj/project.assets.json"
+        assets.write_text(
+            json.dumps(
+                {
+                    "libraries": {
+                        "Udibo.OAuth2/0.2.3": {},
+                        "Udibo.OAuth2.Testing/0.3.0": {},
+                    }
+                }
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "0.2.3"):
+            check_nuget(self.root, "0.3.0")
+        check_nuget(self.root, "0.2.3")
 
     def test_rust_version_is_not_a_prefix_match(self):
         consumer = Mock()

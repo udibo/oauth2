@@ -1,3 +1,9 @@
+## [0.133.0](https://github.com/udibo/oauth2/compare/0.132.0...0.133.0) (2026-12-26)
+
+### Features
+
+* accept Ed25519 ID tokens when DirectClient opts in to EdDSA ([#1673](https://github.com/udibo/oauth2/issues/1673)) ([1fd29dc](https://github.com/udibo/oauth2/commit/1fd29dc7cb4c7c8ebda87b6861e499f0f826e9c4)), closes [#1620](https://github.com/udibo/oauth2/issues/1620)
+
 ## [0.132.0](https://github.com/udibo/oauth2/compare/0.131.0...0.132.0) (2026-12-26)
 
 ### Features

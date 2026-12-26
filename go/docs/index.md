@@ -14,7 +14,7 @@ New here? The [quick start](quickstart.md) runs an authorization server, a clien
 | Add a second factor | [Add MFA](guides/add-mfa.md) |
 | Sign in with passkeys | [Add passkeys](guides/add-passkeys.md) |
 | Sign in with an emailed link or code | [Sign in with email links and codes](guides/passwordless.md) |
-| Sign in with Google, Apple, GitHub or any OpenID provider | [External sign-in](guides/social-sign-in.md) |
+| Sign in with Google, Apple, Microsoft, GitHub or any OpenID provider | [External sign-in](guides/social-sign-in.md) |
 | Bring users over with their old password hashes | [Migrate passwords](guides/migrate-passwords.md) |
 | Test any of the above | [Test your integration](guides/testing.md) |
 | Develop against a provider on your machine | [Run a local identity provider](guides/run-a-local-identity-provider.md) |
