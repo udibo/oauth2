@@ -426,6 +426,19 @@ export async function generateToken<App extends OAuth2Types>(
   },
   request: GenerateTokenRequest<App>,
 ): Promise<Token<App>> {
+  return generateForGrant(settings, services, request, request.scope);
+}
+
+/** Internal issuance path. The refresh grant supplies the stored family scope. */
+export async function generateForGrant<App extends OAuth2Types>(
+  settings: Pick<GrantSettings, "allowRefreshToken" | "clock">,
+  services: {
+    tokenPolicy: TokenPolicy<App>;
+    tokenGenerator: TokenGenerator<App>;
+  },
+  request: GenerateTokenRequest<App>,
+  refreshScope: Scope | undefined,
+): Promise<Token<App>> {
   const { tokenPolicy, tokenGenerator } = services;
   const { client, user, scope, resource, extensions } = request;
   const event =
@@ -462,7 +475,11 @@ export async function generateToken<App extends OAuth2Types>(
     const withRefresh: RefreshToken<App> = {
       ...token,
       refreshToken: Secret.from(
-        await tokenGenerator.generateRefreshToken({ client, user, scope }),
+        await tokenGenerator.generateRefreshToken({
+          client,
+          user,
+          scope: refreshScope,
+        }),
       ),
       familyId: crypto.randomUUID(),
       familyCreatedAt,
@@ -470,7 +487,7 @@ export async function generateToken<App extends OAuth2Types>(
     const refreshTokenExpiresAt = await tokenPolicy.refreshTokenExpiresAt(
       client,
       user,
-      scope,
+      refreshScope,
     );
     if (refreshTokenExpiresAt) {
       withRefresh.refreshTokenExpiresAt = refreshTokenExpiresAt;
@@ -479,7 +496,7 @@ export async function generateToken<App extends OAuth2Types>(
       client,
       user,
       familyCreatedAt,
-      scope,
+      refreshScope,
     );
     if (newFamilyExpiresAt) {
       ceiling =
