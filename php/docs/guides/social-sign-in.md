@@ -13,7 +13,7 @@ and configure deadlines.
 2. Atomically take the transient state on return. Pass the original query
    string to finish. Form decoding that replaces duplicate values loses
    information the verifier needs.
-3. [Resolve the profile to an account](#resolve-the-profile-to-an-account).
+3. [Resolve the profile to an account](social-sign-in.md#resolve-the-profile-to-an-account).
 4. Complete local MFA and rotate the session. On refusal, discard the
    pending flow and let the user start again.
 
