@@ -617,12 +617,21 @@ loopback issuer needs no opt-in.
 
 Start the server once for the run, and reset between tests:
 
+Run `npm install -D @playwright/test @types/node` and run
+`npx playwright install chromium`. Set `IDP_ADMIN_TOKEN` as above. Start
+your app at `http://localhost:3000` with the matching callback in `idp.json`.
+Use `http://localhost:9000` as the issuer in your app and in Playwright
+so the browser sends the session cookie to the same host.
+Save this as `playwright.config.ts` alongside `idp.json`.
+
 ```ts ignore
-// playwright.config.ts
+import { defineConfig } from "@playwright/test";
+
 export default defineConfig({
+  use: { baseURL: "http://localhost:3000" },
   webServer: {
     command:
-      "npx udibo-oauth2 idp dev --config idp.json",
+      "npx udibo-oauth2 idp dev --config idp.json --issuer http://localhost:9000",
     env: { IDP_ADMIN_TOKEN: process.env.IDP_ADMIN_TOKEN! },
     url: "http://localhost:9000/.well-known/openid-configuration",
     reuseExistingServer: !process.env.CI,
@@ -630,7 +639,12 @@ export default defineConfig({
 });
 ```
 
+Save these tests as `sign-in.spec.ts` next to the config. Adjust the
+selectors and dashboard text to match your app, then run `npx playwright test`.
+
 ```ts ignore
+import { expect, test } from "@playwright/test";
+
 const IDP = "http://localhost:9000";
 const admin = { "x-admin-token": process.env.IDP_ADMIN_TOKEN! };
 
