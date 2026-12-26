@@ -676,8 +676,8 @@ mod delegation {
                 ("actor_token", value(&laundered)),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
-            Some("actor_token was issued by token exchange"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -695,8 +695,8 @@ mod delegation {
                 ("actor_token", &actor_token),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
-            Some("actor_token was issued by token exchange"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -720,7 +720,7 @@ mod delegation {
                 ("actor_token", value(&impersonated)),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
+            ErrorCode::InvalidRequest,
             None,
         );
     }
@@ -734,8 +734,8 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &machine)]),
-            ErrorCode::InvalidGrant,
-            Some("subject_token has no user"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -786,8 +786,8 @@ mod delegation {
                 ("actor_token", &actor_token),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
-            Some("actor_token was not issued to this client"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -825,8 +825,8 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("delegation chain too deep"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -840,8 +840,8 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("actor may not act for the subject"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -874,7 +874,7 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
+            ErrorCode::InvalidRequest,
             None,
         );
     }
@@ -888,8 +888,8 @@ mod delegation {
 
             refused(
                 fixture.exchange(&[("subject_token", &subject_token)]),
-                ErrorCode::InvalidGrant,
-                Some("actor may not act for the subject"),
+                ErrorCode::InvalidRequest,
+                Some("invalid token exchange"),
             );
         }
     }
@@ -905,8 +905,8 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("actor may not act for the subject"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
         assert_eq!(*hooks.seen.lock().unwrap(), [actor("agent")]);
     }
@@ -1098,8 +1098,8 @@ mod token_types {
         for subject_token in ["unknown", &expired, &revoked] {
             refused(
                 fixture.exchange(&[("subject_token", subject_token)]),
-                ErrorCode::InvalidGrant,
-                Some("subject_token is not active"),
+                ErrorCode::InvalidRequest,
+                Some("invalid token exchange"),
             );
         }
     }
@@ -1118,8 +1118,8 @@ mod token_types {
                 ("actor_token", &actor_token),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
-            Some("actor_token is not active"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 }
@@ -1474,8 +1474,8 @@ mod signed_subject_tokens {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("actor may not act for the subject"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -1496,8 +1496,8 @@ mod signed_subject_tokens {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("subject_token is not active"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 }
@@ -1574,7 +1574,7 @@ mod audit {
 
         refused(
             fixture.exchange(&[("subject_token", "unknown")]),
-            ErrorCode::InvalidGrant,
+            ErrorCode::InvalidRequest,
             None,
         );
 
@@ -1704,8 +1704,8 @@ mod dpop {
         for binding in [None, Some(bound("other-key"))] {
             refused(
                 fixture.exchange_bound(&pairs(&subject_token, None), "agent", binding.as_ref()),
-                ErrorCode::InvalidGrant,
-                Some("subject_token is bound to another DPoP key"),
+                ErrorCode::InvalidRequest,
+                Some("invalid token exchange"),
             );
             refused(
                 fixture.exchange_bound(
@@ -1713,8 +1713,8 @@ mod dpop {
                     "agent",
                     binding.as_ref(),
                 ),
-                ErrorCode::InvalidGrant,
-                Some("actor_token is bound to another DPoP key"),
+                ErrorCode::InvalidRequest,
+                Some("invalid token exchange"),
             );
         }
     }
