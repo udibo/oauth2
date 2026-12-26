@@ -452,7 +452,16 @@ final readonly class DirectClient
         } finally {
             if ($tokens?->refreshToken !== null) {
                 try {
-                    $this->revoke($tokens->refreshToken, TokenTypeHint::RefreshToken);
+                    if (isset($this->metadata()->revocation_endpoint)) {
+                        $this->revoke($tokens->refreshToken, TokenTypeHint::RefreshToken);
+                    } else {
+                        $message = 'Skipped refresh token revocation during sign-out: no revocation endpoint';
+                        if ($this->logger === null) {
+                            error_log($message);
+                        } else {
+                            $this->logFailure($message);
+                        }
+                    }
                 } catch (\Throwable) {
                     $this->logFailure('Refresh token revocation failed during sign-out');
                 }

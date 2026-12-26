@@ -332,7 +332,7 @@ func (s *ClientSession) end(ctx context.Context) (*ClientToken, error) {
 	}
 	s.finish(ClientEvent{Kind: ClientLoggedOut, Reason: "user"})
 	if old != nil && !old.RefreshToken.IsEmpty() {
-		return old, s.client.Revoke(ctx, old.RefreshToken.Expose(), "refresh_token")
+		return old, s.client.revoke(ctx, old.RefreshToken.Expose(), "refresh_token", true)
 	}
 	return old, nil
 }

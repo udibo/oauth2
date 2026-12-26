@@ -147,6 +147,7 @@ describe("the client harness", () => {
     ).toBe(200);
     expect(new URLSearchParams(tokenRequests.at(-1)).get("token")).toBe("rt-1");
     expect((await command("revoke")).status).toBe(200);
+    expect((await command("logout")).status).toBe(200);
   });
 
   it("moves the clock, reports it in epoch seconds and starts it over on reset", async () => {
