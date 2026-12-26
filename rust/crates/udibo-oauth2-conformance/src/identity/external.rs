@@ -17,8 +17,9 @@ use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits, ReqwestHttpClie
 use udibo_oauth2_identity::external::{
     AppleClientSecretOptions, AppleProvider, AzpPolicy, ExternalAuthError, ExternalAuthErrorCode,
     ExternalAuthFlow, ExternalAuthStart, ExternalAuthTransient, ExternalProvider, GithubProvider,
-    OAuth2Endpoints, OAuth2ProfileMapper, OAuth2ProfileMapping, OAuth2Provider, OidcProvider,
-    OidcProviderOptions, discord_provider, google_provider,
+    MicrosoftProvider, MicrosoftProviderOptions, OAuth2Endpoints, OAuth2ProfileMapper,
+    OAuth2ProfileMapping, OAuth2Provider, OidcProvider, OidcProviderOptions, discord_provider,
+    google_provider,
 };
 
 /// The `external` setting.
@@ -38,6 +39,7 @@ pub(super) struct ExternalConfig {
     uses_pkce: Option<bool>,
     scope_separator: Option<String>,
     authorization_params: Option<HashMap<String, String>>,
+    audience: Option<String>,
     azp: Option<String>,
     team_id: Option<String>,
     key_id: Option<String>,
@@ -179,6 +181,22 @@ pub(super) fn build(
                     provider = provider.with_authorization_param(name, value);
                 }
                 Ok(Arc::new(provider) as Arc<dyn ExternalProvider>)
+            }
+            "microsoft" => {
+                let mut options = MicrosoftProviderOptions::new().with_clock(Arc::clone(&clock));
+                if let Some(scopes) = config.scopes {
+                    options = options.with_scopes(scopes);
+                }
+                MicrosoftProvider::new(
+                    config
+                        .audience
+                        .ok_or("provider: microsoft needs audience")?,
+                    config.client_id,
+                    config.client_secret.unwrap_or_default(),
+                    http,
+                    options,
+                )
+                .map(|provider| Arc::new(provider) as Arc<dyn ExternalProvider>)
             }
             "google" => {
                 let mut options = OidcProviderOptions::new().with_clock(Arc::clone(&clock));

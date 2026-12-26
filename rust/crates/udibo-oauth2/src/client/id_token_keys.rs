@@ -507,6 +507,34 @@ impl IdTokenKeySet {
         id_token: &str,
         types: &[&str],
     ) -> Result<(Map<String, Value>, String), IdTokenRejected> {
+        self.verify_signed(jwks_uri, id_token, types)
+            .await
+            .map(|(claims, alg, _)| (claims, alg))
+    }
+
+    /// Verify an ID token and return its claims and the JWK that verified it.
+    /// A provider may bind an issuer to that key. Matching only by `kid` is
+    /// insufficient when multiple keys have the same ID.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same rejections as [`Self::verify`].
+    pub async fn verify_with_key(
+        &self,
+        jwks_uri: Option<&str>,
+        id_token: &str,
+    ) -> Result<(Map<String, Value>, Map<String, Value>), IdTokenRejected> {
+        self.verify_signed(jwks_uri, id_token, ID_TOKEN_TYPES)
+            .await
+            .map(|(claims, _, key)| (claims, key))
+    }
+
+    async fn verify_signed(
+        &self,
+        jwks_uri: Option<&str>,
+        id_token: &str,
+        types: &[&str],
+    ) -> Result<(Map<String, Value>, String, Map<String, Value>), IdTokenRejected> {
         let label = &self.label;
         let parts: Vec<&str> = id_token.split('.').collect();
         let [header_part, payload_part, signature_part] = parts.as_slice() else {
@@ -608,16 +636,16 @@ impl IdTokenKeySet {
             )));
         }
         let signing_input = format!("{header_part}.{payload_part}");
-        let verified = set.iter().any(|jwk| {
+        let verified = set.into_iter().find(|jwk| {
             VerifyingKey::from_jwk(key_algorithm, jwk)
                 .is_ok_and(|key| key.verify(signing_input.as_bytes(), &signature))
         });
-        if !verified {
+        let Some(key) = verified else {
             return Err(IdTokenRejected::new(format!(
                 "{label}'s id_token signature did not verify against its JWKS."
             )));
-        }
-        Ok((claims, alg_name.to_owned()))
+        };
+        Ok((claims, alg_name.to_owned(), key))
     }
 }
 
