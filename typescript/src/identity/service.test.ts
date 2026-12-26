@@ -1731,7 +1731,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
         userId: user.id,
         identifier: "a@b.co",
         failures: MAX_ATTEMPTS,
-        lockedUntil: signInAt + LOCK_DURATION_MS,
+        lockedUntilMs: signInAt + LOCK_DURATION_MS,
         enforced: true,
       },
     ]);
@@ -1741,7 +1741,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
     expect(eventsOfType(events, "sign_in.failed").length).toStrictEqual(
       MAX_ATTEMPTS,
     );
-    expect((await lockout.status(user.id)).lockedUntil).toStrictEqual(
+    expect((await lockout.status(user.id)).lockedUntilMs).toStrictEqual(
       signInAt + LOCK_DURATION_MS,
     );
   });
@@ -1944,7 +1944,7 @@ describe("IdentityService lockout under concurrent sign-ins", () => {
           failures: 4,
           locked: true,
           justLocked: false,
-          lockedUntil: Date.now() + 60_000,
+          lockedUntilMs: Date.now() + 60_000,
         });
       },
       releaseAttempt: () => {
@@ -2686,7 +2686,7 @@ function lockoutHolding(locked: {
     status: (userId) =>
       Promise.resolve(
         userId === locked.userId
-          ? { locked: true, failures: 3, lockedUntil: Date.now() + 60_000 }
+          ? { locked: true, failures: 3, lockedUntilMs: Date.now() + 60_000 }
           : { locked: false, failures: 0 },
       ),
     reserveAttempt: (userId) =>
@@ -2696,7 +2696,7 @@ function lockoutHolding(locked: {
               failures: 4,
               locked: true,
               justLocked: false,
-              lockedUntil: Date.now() + 60_000,
+              lockedUntilMs: Date.now() + 60_000,
             }
           : { failures: 1, locked: false, justLocked: false },
       ),
@@ -3548,10 +3548,10 @@ describe("IdentityService passwordless", () => {
     await signUp();
 
     await service.requestSignInLink("a@b.co");
-    expect(links[0].expiresAt).toStrictEqual(time.now + 60_000);
+    expect(links[0].expiresAtMs).toStrictEqual(time.now + 60_000);
 
     await service.requestSignInLink("a@b.co", { ttlMs: 5_000 });
-    expect(links[1].expiresAt).toStrictEqual(time.now + 5_000);
+    expect(links[1].expiresAtMs).toStrictEqual(time.now + 5_000);
 
     time.tick(5_001);
     expect(
@@ -3982,7 +3982,7 @@ describe("IdentityService per-flow rate limiters", () => {
         return Promise.resolve({
           allowed,
           remaining: 0,
-          resetAt: 0,
+          resetAtMs: 0,
           retryAfterMs: allowed ? 0 : 60_000,
         });
       },

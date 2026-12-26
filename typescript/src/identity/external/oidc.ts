@@ -228,7 +228,7 @@ export function oidcProvider(options: OidcProviderOptions): ExternalProvider {
     const exchangeKey = crypto.randomUUID();
     await authRequestStorage.set(exchangeKey, {
       codeVerifier: new Secret(input.codeVerifier ?? ""),
-      createdAt: clock.now(),
+      createdAtMs: clock.now(),
     });
     try {
       const { raw } = await client.exchangeAuthorizationCode(

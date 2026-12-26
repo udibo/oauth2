@@ -294,7 +294,7 @@ export function runPasskeyChallengeStoreContractTests(
       ceremony: "authentication" as const,
       rpId: "login.example.com",
       userId: "user-1",
-      expiresAt: clock.now() + 60_000,
+      expiresAtMs: clock.now() + 60_000,
     };
 
     beforeEach(async () => {

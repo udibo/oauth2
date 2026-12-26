@@ -61,7 +61,7 @@ const DEFAULT_STATE: OAuth2State = {
   isLoading: true,
   user: null,
   error: null,
-  sessionExpiresIn: null,
+  sessionExpiresInSeconds: null,
   logoutUrl: null,
 };
 
@@ -107,10 +107,10 @@ function renewDelayMs(expiresIn: number, staleRenewals: number): number {
 }
 
 function expiresInFrom(tokens: TokenBundle): number | null {
-  if (!tokens.accessTokenExpiresAt) return null;
+  if (!tokens.accessTokenExpiresAtMs) return null;
   return Math.max(
     0,
-    Math.round((tokens.accessTokenExpiresAt - Date.now()) / 1000),
+    Math.round((tokens.accessTokenExpiresAtMs - Date.now()) / 1000),
   );
 }
 
@@ -249,7 +249,7 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
       reportedExpiry.current = null;
       if (!state.isAuthenticated) return;
     }
-    const expiresIn = state.sessionExpiresIn;
+    const expiresIn = state.sessionExpiresInSeconds;
     if (expiresIn == null || !Number.isFinite(expiresIn) || expiresIn < 0) {
       return;
     }
@@ -266,7 +266,7 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
       client.renewSession().then(
         (session) => {
           if (cancelled) return;
-          const reported = reportExpiry(session.sessionExpiresIn);
+          const reported = reportExpiry(session.sessionExpiresInSeconds);
           staleRenewals.current = isLaterExpiry(
             reported,
             reportedExpiry.current,
@@ -288,9 +288,14 @@ export function OAuth2Provider(props: OAuth2ProviderProps): ReactNode {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [client, state.isAuthenticated, state.sessionExpiresIn, renewCount]);
+  }, [
+    client,
+    state.isAuthenticated,
+    state.sessionExpiresInSeconds,
+    renewCount,
+  ]);
 
-  const hasUsableToken = state.sessionExpiresIn !== 0;
+  const hasUsableToken = state.sessionExpiresInSeconds !== 0;
   useEffect(() => {
     if (!(client instanceof DirectClient) || !state.isAuthenticated) {
       setUserInfo(null);
@@ -372,7 +377,7 @@ function reduce(prev: OAuth2State, event: OAuth2ClientEvent): OAuth2State {
         isLoading: false,
         user: null,
         error: null,
-        sessionExpiresIn: expiresInFrom(event.tokens),
+        sessionExpiresInSeconds: expiresInFrom(event.tokens),
       };
     case "logged_out":
       return {
@@ -380,7 +385,7 @@ function reduce(prev: OAuth2State, event: OAuth2ClientEvent): OAuth2State {
         isLoading: false,
         user: null,
         error: null,
-        sessionExpiresIn: null,
+        sessionExpiresInSeconds: null,
         logoutUrl: null,
       };
     case "token_refreshed":
@@ -388,7 +393,7 @@ function reduce(prev: OAuth2State, event: OAuth2ClientEvent): OAuth2State {
         ...prev,
         isLoading: false,
         error: null,
-        sessionExpiresIn: expiresInFrom(event.tokens),
+        sessionExpiresInSeconds: expiresInFrom(event.tokens),
       };
     case "error":
       return { ...prev, error: toOAuth2Error(event.error) };

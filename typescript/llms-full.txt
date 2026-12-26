@@ -5161,7 +5161,7 @@ interface TokenFlowStore {
 ```
 
 One table backs it — `tokenHash` (primary key), `purpose`, `subject`, `data`
-(jsonb), `expiresAt`, `consumedAt`, `createdAt` — mapping one-to-one onto
+(jsonb), `expiresAtMs`, `consumedAtMs`, `createdAtMs` — mapping one-to-one onto
 `TokenFlowRecord`. Because only hashes are stored, a leaked table or log line
 can't be replayed as a working link. `get` returns a record whatever its state,
 expired and consumed included. `markConsumed` must be a conditional write
@@ -5425,7 +5425,7 @@ const delivery: DeliveryHooks = {
       to: message.to,
       template: "password-reset",
       url: message.url,
-      expiresAt: message.expiresAt,
+      expiresAt: message.expiresAtMs,
     });
   },
   sendEmailVerification(message) {
@@ -5433,7 +5433,7 @@ const delivery: DeliveryHooks = {
       to: message.to,
       template: "verify-email",
       url: message.url,
-      expiresAt: message.expiresAt,
+      expiresAt: message.expiresAtMs,
     });
   },
   sendAccountUnlock(message) {
@@ -5441,7 +5441,7 @@ const delivery: DeliveryHooks = {
       to: message.to,
       template: "unlock-account",
       url: message.url,
-      expiresAt: message.expiresAt,
+      expiresAt: message.expiresAtMs,
     });
   },
 };
@@ -5547,7 +5547,7 @@ while the stored count still stands, so a lock computed by an over-budget
 attempt cannot land after a concurrent successful sign-in cleared the count. It
 leaves a lock that is still active alone and returns the end in force, so
 concurrent attempts past the threshold cannot move the lock past the
-`lockedUntil` the `lockout` event reported; it returns `undefined` when it
+`lockedUntilMs` the `lockout` event reported; it returns `undefined` when it
 wrote nothing because the count no longer stands.
 Implement `LockoutStore.release` as one atomic write too: it takes
 back an attempt whose password was never checked
@@ -8559,8 +8559,8 @@ session store. It sets no caching policy, so send a page rendered from its
 answer with a private or `no-store` `Cache-Control`.
 
 While signed in, the provider re-checks the session shortly before
-`sessionExpiresIn` elapses. A BFF session whose access token has expired reports
-`sessionExpiresIn: 0` until a proxied call refreshes the token, so the provider
+`sessionExpiresInSeconds` elapses. A BFF session whose access token has expired reports
+`sessionExpiresInSeconds: 0` until a proxied call refreshes the token, so the provider
 backs off rather than polling: it checks after 5 seconds, then doubles the wait
 after each check that fails or reports no later expiry, up to one check every 5
 minutes per tab. A check that reports a later expiry returns it to the
@@ -8611,7 +8611,7 @@ function render(session: SessionState) {
 const signedOut: SessionState = {
   isAuthenticated: false,
   user: null,
-  sessionExpiresIn: null,
+  sessionExpiresInSeconds: null,
   logoutUrl: null,
 };
 const signedIn: SessionState = {
@@ -10574,14 +10574,14 @@ export function createIdentityService(
           to: message.to,
           template: "sign-in-link",
           url: message.url,
-          expiresAt: message.expiresAt,
+          expiresAt: message.expiresAtMs,
         }),
       sendSignInCode: (message) =>
         mail.enqueue({
           to: message.to,
           template: "sign-in-code",
           code: message.code.expose(),
-          expiresAt: message.expiresAt,
+          expiresAt: message.expiresAtMs,
         }),
     },
   });
@@ -17062,6 +17062,15 @@ application observes, the release that made it, and what to do about it.
 Read it when you upgrade from 0.104 or later; the
 [cross-language standard upgrade](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md) covers 0.103
 and earlier.
+
+Before the final 0.x upgrade, copy `codemods/time-properties.mjs` from the
+new distribution into a directory with TypeScript 6 installed. Keep your
+app on its old dependencies so the compiler can identify the old names.
+Run `node time-properties.mjs path/to/tsconfig.json`, inspect the proposed
+edits, then repeat with `--write`. Numeric instants use `Ms` and durations
+in seconds use `Seconds`. Keep values and serialized keys unchanged. Check
+untyped fixtures, spreads and custom storage manually. For example, map
+the BFF response's `sessionExpiresIn` to `sessionExpiresInSeconds` in memory.
 
 After upgrading, run the codemod on your source. It applies the renames below
 and leaves everything else to the type checker:

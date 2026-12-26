@@ -284,7 +284,10 @@ describe("SessionStorageAuthRequestStorage", () => {
 
   it("set / delete / clear are no-ops without sessionStorage", () => {
     const storage = new SessionStorageAuthRequestStorage();
-    storage.set("s", { codeVerifier: new Secret("v"), createdAt: Date.now() });
+    storage.set("s", {
+      codeVerifier: new Secret("v"),
+      createdAtMs: Date.now(),
+    });
     storage.delete("s");
     storage.clear();
   });
@@ -299,7 +302,7 @@ describe("SessionStorageAuthRequestStorage", () => {
       const record = {
         codeVerifier: new Secret("v"),
         returnTo: "/dashboard",
-        createdAt: Date.now(),
+        createdAtMs: Date.now(),
       };
       sStore.set("state-1", record);
       const fetched = sStore.get("state-1");
@@ -327,7 +330,7 @@ describe("SessionStorageAuthRequestStorage", () => {
       const sStore = new SessionStorageAuthRequestStorage({ ttlMs: 50 });
       sStore.set("stale", {
         codeVerifier: new Secret("v"),
-        createdAt: Date.now() - 10_000,
+        createdAtMs: Date.now() - 10_000,
       });
       expect(sStore.get("stale")).toBe(null);
       expect(backing.has("oauth2:auth-req:stale")).toBe(false);

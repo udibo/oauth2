@@ -330,7 +330,7 @@ export async function buildFromSeed(
     userService,
     clock,
     ...(typeof options.device_code_lifetime === "number"
-      ? { lifetime: options.device_code_lifetime }
+      ? { lifetimeSeconds: options.device_code_lifetime }
       : {}),
   });
   const tokenService = new MemoryTokenStore<{

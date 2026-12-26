@@ -135,7 +135,7 @@ function decidingPolicy(
 ): TokenPolicy<{ client: Client; user: User }> {
   return {
     ...defaultTokenPolicy<{ client: Client; user: User }>({
-      refreshTokenLifetime: 86400,
+      refreshTokenLifetimeSeconds: 86400,
     }),
     acceptedScope: () => Promise.resolve(decision),
   };

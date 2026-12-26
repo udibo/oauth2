@@ -416,8 +416,8 @@ session store. It sets no caching policy, so send a page rendered from its
 answer with a private or `no-store` `Cache-Control`.
 
 While signed in, the provider re-checks the session shortly before
-`sessionExpiresIn` elapses. A BFF session whose access token has expired reports
-`sessionExpiresIn: 0` until a proxied call refreshes the token, so the provider
+`sessionExpiresInSeconds` elapses. A BFF session whose access token has expired reports
+`sessionExpiresInSeconds: 0` until a proxied call refreshes the token, so the provider
 backs off rather than polling: it checks after 5 seconds, then doubles the wait
 after each check that fails or reports no later expiry, up to one check every 5
 minutes per tab. A check that reports a later expiry returns it to the
@@ -468,7 +468,7 @@ function render(session: SessionState) {
 const signedOut: SessionState = {
   isAuthenticated: false,
   user: null,
-  sessionExpiresIn: null,
+  sessionExpiresInSeconds: null,
   logoutUrl: null,
 };
 const signedIn: SessionState = {

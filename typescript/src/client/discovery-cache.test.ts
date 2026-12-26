@@ -254,14 +254,14 @@ describe("MemoryDiscoveryCache", () => {
     const { load } = countingLoader();
 
     const loaded = await cache.resolve(ISSUER, load);
-    expect(loaded.expiresAt).toBe(Date.now() + 60_000);
+    expect(loaded.expiresAtMs).toBe(Date.now() + 60_000);
 
     time.tick(30_000);
     const hit = await cache.resolve(ISSUER, load);
     expect(
-      hit.expiresAt,
+      hit.expiresAtMs,
       "a hit reports the stored entry's expiry, not a renewed one",
-    ).toBe(loaded.expiresAt);
+    ).toBe(loaded.expiresAtMs);
   });
 
   it("defaults to a one hour lifetime", async () => {

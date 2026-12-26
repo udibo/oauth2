@@ -97,16 +97,16 @@ export async function createTestSession(
       accessToken: Secret.from(
         options.tokens?.accessToken ?? crypto.randomUUID(),
       ),
-      accessTokenExpiresAt:
-        options.tokens?.accessTokenExpiresAt ?? now + 60 * 60 * 1000,
+      accessTokenExpiresAtMs:
+        options.tokens?.accessTokenExpiresAtMs ?? now + 60 * 60 * 1000,
       tokenType: options.tokens?.tokenType ?? "Bearer",
       scope: options.tokens?.scope,
       idToken: Secret.optional(options.tokens?.idToken),
     },
     refreshToken: Secret.optional(options.refreshToken),
     user: options.user ?? null,
-    createdAt: options.createdAt ?? now,
-    updatedAt: options.updatedAt ?? now,
+    createdAtMs: options.createdAt ?? now,
+    updatedAtMs: options.updatedAt ?? now,
   };
   const cookieValue = await bff.sessionStore.create(data);
   return `${bff.cookieName}=${cookieValue}`;
@@ -179,7 +179,7 @@ export async function createAuthenticatedTestSession<App extends OAuth2Types>(
   return createTestSession(bff, {
     tokens: {
       accessToken: new Secret(accessToken),
-      accessTokenExpiresAt: accessTokenExpiresAt.getTime(),
+      accessTokenExpiresAtMs: accessTokenExpiresAt.getTime(),
     },
     user: options.claims ?? null,
   });
@@ -216,9 +216,9 @@ export async function forceTokenExpiry(
     ...data,
     tokens: {
       ...data.tokens,
-      accessTokenExpiresAt: expiredAt ?? bff.clock.now() - 1000,
+      accessTokenExpiresAtMs: expiredAt ?? bff.clock.now() - 1000,
     },
-    updatedAt: bff.clock.now(),
+    updatedAtMs: bff.clock.now(),
   };
   const newValue = await bff.sessionStore.update(value, aged);
   return `${bff.cookieName}=${newValue}`;
@@ -374,13 +374,13 @@ export function runSessionStoreContractTests(
       return {
         tokens: {
           accessToken: new Secret("access-1"),
-          accessTokenExpiresAt: now + 60_000,
+          accessTokenExpiresAtMs: now + 60_000,
           tokenType: "Bearer",
         },
         refreshToken: new Secret("refresh-1"),
         user: { sub: "u1" },
-        createdAt: now,
-        updatedAt: now,
+        createdAtMs: now,
+        updatedAtMs: now,
       };
     }
 
@@ -412,10 +412,10 @@ export function runSessionStoreContractTests(
       const fetched = await store.read(value);
       assert(fetched !== null, "read should return data for a created session");
       expect(
-        fetched.createdAt,
+        fetched.createdAtMs,
         "a store that drops createdAt silently opts its sessions out of " +
           "HonoBffOptions.sessionMaxAgeMs, so they never age out",
-      ).toStrictEqual(original.createdAt);
+      ).toStrictEqual(original.createdAtMs);
     });
 
     it("update reflects changes on subsequent read [contract:session-store/update-reflects-changes-subsequent-read]", async () => {
@@ -423,7 +423,7 @@ export function runSessionStoreContractTests(
       const updated: SessionData = {
         ...sampleSession(),
         user: { sub: "u1", role: "admin" },
-        updatedAt: systemClock.now(),
+        updatedAtMs: systemClock.now(),
       };
       const newValue = await store.update(value, updated);
       const fetched = await store.read(newValue);

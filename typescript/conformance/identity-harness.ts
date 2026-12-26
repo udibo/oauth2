@@ -308,7 +308,7 @@ function eventJson(event: IdentityEvent): Record<string, unknown> {
     Object.entries(event)
       .filter(([, value]) => value !== undefined)
       .map(([key, value]) => [
-        key === "lockedUntil" ? "locked_until_ms" : snake(key),
+        key === "lockedUntilMs" ? "locked_until_ms" : snake(key),
         value,
       ]),
   );
@@ -849,7 +849,7 @@ class State {
           to: message.to,
           user_id: message.subject,
           token: message.token.expose(),
-          expires_at_ms: message.expiresAt,
+          expires_at_ms: message.expiresAtMs,
           ...(kind === "sign_in_link"
             ? { binding: message.binding ?? null }
             : {}),
@@ -867,7 +867,7 @@ class State {
           to: message.to,
           user_id: message.subject,
           code: message.code.expose(),
-          expires_at_ms: message.expiresAt,
+          expires_at_ms: message.expiresAtMs,
         });
       },
     };
@@ -1084,16 +1084,16 @@ function sameCredential(
 const lockout = (status: {
   failures: number;
   locked: boolean;
-  lockedUntil?: number;
+  lockedUntilMs?: number;
 }) => ({
   failures: status.failures,
   locked: status.locked,
-  locked_until_ms: status.lockedUntil ?? null,
+  locked_until_ms: status.lockedUntilMs ?? null,
 });
 
 const record = (value: LockoutRecord) => ({
   failures: value.failures,
-  locked_until_ms: value.lockedUntil ?? null,
+  locked_until_ms: value.lockedUntilMs ?? null,
 });
 
 type Op = (state: State, args: Record<string, unknown>) => Promise<unknown>;
@@ -1536,7 +1536,7 @@ const OPS: Record<string, Op> = {
     return {
       allowed: result.allowed,
       remaining: result.remaining,
-      reset_at_ms: result.resetAt,
+      reset_at_ms: result.resetAtMs,
       retry_after_ms: result.retryAfterMs,
     };
   },
@@ -1546,7 +1546,7 @@ const OPS: Record<string, Op> = {
   ),
   "rate_store.increment": async (state, { key, window_ms, at_ms }) => {
     const bucket = await state.rates.increment(s(key), n(window_ms), n(at_ms));
-    return { count: bucket.count, reset_at_ms: bucket.resetAt };
+    return { count: bucket.count, reset_at_ms: bucket.resetAtMs };
   },
   "rate_store.size": async (state) => ({ size: state.rates.size }),
   "mfa_store.activate": async (state, { user, secret, step }) => {
