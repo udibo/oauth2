@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.2
+
+- fix: redirect to provider logout even after the local session expires in Go, PHP and Ruby (#1719)
+- perf: reuse Ruby verification keys within each fetched JWKS (#1758)
+- fix: return invalid_grant when a replay revokes a token before its read-back (#1721)
+- fix: validate the Discord callback issuer and use S256 PKCE in all eight languages (#1718)
+
 ## 0.5.1
 
 - fix(ruby): identify an unregistered redirect URI during sign-in (#1744)
