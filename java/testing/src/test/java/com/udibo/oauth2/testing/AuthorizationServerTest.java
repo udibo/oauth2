@@ -574,8 +574,8 @@ class AuthorizationServerTest {
     assertEquals("https://tokens.test/t", metadata.get("token_endpoint"));
     assertEquals("https://as.test/device", metadata.get("device_authorization_endpoint"));
     assertEquals(List.of(), metadata.get("response_types_supported"));
-    assertEquals(List.of(), metadata.get("scopes_supported"));
-    assertEquals(List.of(), metadata.get("claims_supported"));
+    assertFalse(metadata.containsKey("scopes_supported"));
+    assertFalse(metadata.containsKey("claims_supported"));
     assertFalse(metadata.containsKey("code_challenge_methods_supported"));
     assertFalse(metadata.containsKey("prompt_values_supported"));
     assertFalse(metadata.containsKey("jwks_uri"));

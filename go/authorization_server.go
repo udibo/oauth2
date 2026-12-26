@@ -437,7 +437,7 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			w.WriteHeader(405)
 			return
 		}
-		doc := map[string]any{"issuer": s.options.Issuer, "authorization_endpoint": s.EndpointURL(EndpointAuthorization), "token_endpoint": s.EndpointURL(EndpointToken), "introspection_endpoint": s.EndpointURL(EndpointIntrospection), "revocation_endpoint": s.EndpointURL(EndpointRevocation), "grant_types_supported": append([]GrantType{}, s.order...), "token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"}, "response_types_supported": []string{}}
+		doc := map[string]any{"issuer": s.options.Issuer, "authorization_endpoint": s.EndpointURL(EndpointAuthorization), "token_endpoint": s.EndpointURL(EndpointToken), "introspection_endpoint": s.EndpointURL(EndpointIntrospection), "revocation_endpoint": s.EndpointURL(EndpointRevocation), "token_endpoint_auth_methods_supported": []string{"client_secret_basic", "client_secret_post", "none"}, "response_types_supported": []string{}}
 		if s.options.DeviceCode != nil {
 			doc["device_authorization_endpoint"] = s.EndpointURL(EndpointDeviceAuthorization)
 		}
@@ -448,7 +448,9 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 			}
 			doc["jwks_uri"] = s.EndpointURL(EndpointJWKS)
 			doc["subject_types_supported"] = []string{"public"}
-			doc["id_token_signing_alg_values_supported"] = keys.algorithms
+			if len(keys.algorithms) > 0 {
+				doc["id_token_signing_alg_values_supported"] = keys.algorithms
+			}
 		}
 		if s.options.AuthorizationCode != nil {
 			doc["request_parameter_supported"] = false
@@ -461,14 +463,17 @@ func (s *AuthorizationServer) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		if s.options.Replay != nil {
 			doc["dpop_signing_alg_values_supported"] = DPoPSigningAlgorithms()
 		}
-		if s.options.ClaimsSupported != nil {
+		if len(s.order) > 0 {
+			doc["grant_types_supported"] = slices.Clone(s.order)
+		}
+		if len(s.options.ClaimsSupported) > 0 {
 			doc["claims_supported"] = s.options.ClaimsSupported
 		}
 		if s.options.SigningKeys != nil && s.options.AuthorizationCode != nil && len(s.options.ACRValues) != 0 {
 			doc["acr_values_supported"] = s.options.ACRValues
 		}
-		if s.scopes.Present() {
-			doc["scopes_supported"] = s.scopes.Tokens()
+		if scopes := s.scopes.Tokens(); len(scopes) > 0 {
+			doc["scopes_supported"] = scopes
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", s.options.DiscoveryCacheControl)

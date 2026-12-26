@@ -659,6 +659,17 @@ describe("discovery", () => {
     ]);
   });
 
+  it("omits explicitly empty prompt and acr lists with the code grant enabled", async () => {
+    const { server } = await createServer({
+      promptValuesSupported: [],
+      acrValuesSupported: [],
+    });
+    const document = await metadata(server);
+    expect(document).not.toHaveProperty("prompt_values_supported");
+    expect(document).not.toHaveProperty("acr_values_supported");
+    expect(document.response_types_supported).toContain("code");
+  });
+
   it("advertises no prompt values without an authorization endpoint", async () => {
     const { server } = await createServer({
       grants: {},

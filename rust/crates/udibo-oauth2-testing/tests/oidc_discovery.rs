@@ -234,7 +234,10 @@ mod spec_fields {
                 .collect();
             let document = metadata(&configured(&on));
             for field in &fields {
-                let expected = field.when.iter().all(|condition| holds(condition, &on));
+                // This fixture only registers the authorization code grant.
+                let expected = field.when.iter().all(|condition| holds(condition, &on))
+                    && (field.name != "grant_types_supported"
+                        || on.contains(&"authorization_code_grant"));
                 assert_eq!(
                     document.get(&field.name).is_some(),
                     expected,

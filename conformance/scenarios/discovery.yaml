@@ -48,3 +48,16 @@ scenarios:
             keys:
               - { kid: conformance-es256, kty: EC, crv: P-256, alg: ES256, d: { $absent: true } }
               - { kid: conformance-rs256, kty: RSA, alg: RS256, d: { $absent: true }, p: { $absent: true } }
+
+  - id: discovery.empty-scopes
+    title: Both discovery documents omit an explicitly empty scope list (RFC 8414 §3.2)
+    seed: { scopes: [] }
+    steps:
+      - request: { path: /.well-known/oauth-authorization-server }
+        expect:
+          status: 200
+          json: { scopes_supported: { $absent: true }, response_types_supported: { $includes: code } }
+      - request: { path: /.well-known/openid-configuration }
+        expect:
+          status: 200
+          json: { scopes_supported: { $absent: true }, response_types_supported: { $includes: code } }

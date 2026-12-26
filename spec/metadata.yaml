@@ -2,8 +2,11 @@
 # The OpenID configuration document is the same document, served only when
 # signing keys are configured; without them it answers 404 not_found.
 #
-# A field appears when every condition in its `when` holds; an empty list means
-# always. A field with `value` always carries exactly that value.
+# A field is eligible when every condition in its `when` holds. An empty
+# condition list means always eligible. Omit empty arrays after resolving
+# deployment defaults and request overrides (RFC 8414 §3.2), except as
+# noted for response_types_supported. An explicit empty override suppresses
+# the default. A field with `value` always carries exactly that value.
 # grant_types_supported lists the built-in grant types an implementation
 # serves in grant_type_order, then any others in the order they were
 # registered. A grant registered outside the built-in slots may not use one
@@ -64,6 +67,9 @@ fields:
   - name: code_challenge_methods_supported
     when: [challenge_methods]
     source: The authorization_code grant's challenge methods; S256 by default.
+  # RFC 8414 §2 requires this field. Keep [] without a code grant because
+  # clients including the MCP TypeScript SDK (src/shared/auth.ts) reject
+  # metadata missing the field. An empty list advertises no response types.
   - name: response_types_supported
     when: []
     source: "[code] with the authorization_code grant, otherwise an empty list."

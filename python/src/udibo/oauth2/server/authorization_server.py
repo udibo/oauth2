@@ -1856,6 +1856,11 @@ class AuthorizationServer(Generic[ClientT, UserT]):
             metadata["dpop_signing_alg_values_supported"] = list(DPOP_SIGNING_ALGORITHMS)
         if self.signing_keys is not None:
             self._add_oidc_metadata(metadata, self.signing_keys, endpoints, has_code_grant)
+        metadata = {
+            key: value
+            for key, value in metadata.items()
+            if key == "response_types_supported" or value != []
+        }
         return cast("AuthorizationServerMetadata", metadata)
 
     def _add_oidc_metadata(

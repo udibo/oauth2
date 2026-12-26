@@ -107,6 +107,10 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             doc["subject_types_supported"] = Values(["public"]);
             if (code && !options.AcrValuesSupported.IsDefaultOrEmpty) doc["acr_values_supported"] = Values(options.AcrValuesSupported.Distinct(StringComparer.Ordinal));
         }
+        foreach (var field in doc.ToArray())
+        {
+            if (field.Key != "response_types_supported" && field.Value is JsonArray { Count: 0 }) doc.Remove(field.Key);
+        }
         return doc;
     }
 
