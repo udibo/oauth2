@@ -19,6 +19,11 @@ module Udibo::OAuth2::Identity
     def stored_transient: (secret) -> data
     def restore_transient: (data) -> secret
     RESERVED: Array[String]
+    GUID: Regexp
+    MICROSOFT: String
+    TEMPLATE: String
+    PERSONAL: String
+    @audience: String?
     SCOPES: Hash[String, Array[String]]
     PROTECTED: Array[String]
     type data = Hash[String, untyped]
@@ -41,7 +46,8 @@ module Udibo::OAuth2::Identity
     @issuer: untyped
     @fixed: data?
     @apple: _AppleFactory?
-    def initialize: (provider: String | _ExternalProvider, client_id: String, ?client_secret: secret?, ?issuer: String?,
+    def initialize: (provider: String | _ExternalProvider, client_id: String, ?client_secret: secret?, ?issuer: String?, ?audience: String?,
+                     ?discovery_cache: Udibo::OAuth2::MemoryDiscoveryCache?,
                      ?authorization_endpoint: String?, ?token_endpoint: String?, ?userinfo_endpoint: String?,
                      ?require_iss: bool, ?uses_pkce: bool, ?authorization_params: Hash[String, String],
                      ?scopes: Array[String]?, ?scope_separator: String, ?max_transient_age_ms: Integer,
@@ -59,6 +65,12 @@ module Udibo::OAuth2::Identity
     def fixed: (untyped, untyped, String?, ?required: bool, ?jwks: String?) -> void
     def validate_query: (String) -> void
     def restore: (secret) -> data
+    def guid?: (untyped) -> bool
+    def allowed_directory?: (String) -> bool
+    def callback_issuer?: (String) -> bool
+    def validate_document: (data) -> data
+    def validate_access_hash: (data, String?) -> void
+    def microsoft_profile: (data, data, String?, String?) -> result
     def metadata: () -> data
     def request: (String, ?form: data?, ?authorization: String?, ?limit: Integer) -> Udibo::OAuth2::Response
     def parse: (String) -> untyped
@@ -68,7 +80,7 @@ module Udibo::OAuth2::Identity
     def oauth_profile: (data, data) -> result
     def github: (data, String) -> result
     def discord: (data) -> result
-    def openid_profile: (data, data, data) -> result
+    def openid_profile: (data, data, data, String?) -> result
     def signing_keys: (String, String?) -> Array[data]
     def candidates: (Array[data], String?) -> Array[data]
     def validate_claims: (data, String, String?, Integer) -> void

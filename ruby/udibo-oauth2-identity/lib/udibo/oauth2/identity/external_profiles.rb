@@ -74,7 +74,7 @@ module Udibo
           profile(identifier, fields, user)
         end
 
-        def openid_profile(config, record, tokens)
+        def openid_profile(config, record, tokens, issuer)
           token = tokens["id_token"]
           raise ExternalError, "provider_error" unless text?(token) && token.bytesize <= 16_384
 
@@ -87,6 +87,8 @@ module Udibo
           else
             raise ExternalError, "provider_error" unless %w[ES256 RS256].include?(algorithm)
           end
+          raise ExternalError, "provider_error" if @provider == "microsoft" && !text?(header["kid"])
+
           type = header.fetch("typ", "JWT")
           raise ExternalError, "provider_error" unless text?(type) && %w[jwt application/jwt].include?(type.downcase(:ascii))
           raise ExternalError, "provider_error" if header.key?("kid") && !text?(header["kid"])
@@ -95,17 +97,35 @@ module Udibo
           keys = signing_keys(config.fetch("jwks_uri"), header["kid"])
           # @type var claims: Hash[String, untyped]?
           claims = nil
-          keys.each do |key|
+          signer = keys.find do |key|
             claims = Jwt.verify(token, key: key, algorithm: algorithm, clock: @clock, skew_seconds: leeway)
-            break if claims
+            !claims.nil?
           end
-          raise ExternalError, "provider_error" unless claims
+          raise ExternalError, "provider_error" unless claims && signer
 
           validate_claims(claims, record["nonce"], tokens["access_token"], leeway)
+          if @provider == "microsoft"
+            return microsoft_profile(claims, signer, issuer, tokens["access_token"])
+          end
+
           merged = merge_userinfo(claims, config["userinfo_endpoint"], tokens["access_token"])
           fields = merged
           fields = merged.merge("email_verified" => true) if @provider == "apple" && merged["email_verified"] == "true"
           profile(merged["sub"], fields, merged)
+        end
+
+        def microsoft_profile(claims, signer, issuer, access)
+          tid = claims["tid"]
+          raise ExternalError, "provider_error" unless [TEMPLATE, claims["iss"]].include?(signer["issuer"])
+          raise ExternalError, "provider_error" unless allowed_directory?(tid)
+          raise ExternalError, "invalid_callback" if issuer && issuer != claims["iss"]
+
+          validate_access_hash(claims, access)
+          raise ExternalError, "provider_error" unless guid?(claims["oid"])
+
+          # Email is informational only, even if the domain owner was verified.
+          fields = claims.slice("email", "name", "given_name", "family_name").select { |_, value| text?(value) }
+          profile("#{tid}:#{claims.fetch('oid')}".downcase, fields, claims)
         end
 
         def signing_keys(url, kid)
@@ -138,7 +158,13 @@ module Udibo
 
         def validate_claims(claims, nonce, access, leeway)
           latest = @clock.now.to_i + leeway
-          valid = claims["iss"] == @issuer && text?(claims["sub"]) && claims["exp"].is_a?(Numeric)
+          expected = @issuer
+          if @provider == "microsoft"
+            raise ExternalError, "provider_error" unless guid?(claims["tid"])
+
+            expected = "#{MICROSOFT}/#{claims.fetch('tid')}/v2.0"
+          end
+          valid = claims["iss"] == expected && text?(claims["sub"]) && claims["exp"].is_a?(Numeric)
           %w[iat nbf].each do |field|
             next if field == "nbf" && !claims.key?(field)
 
@@ -154,6 +180,10 @@ module Udibo
             raise ExternalError, "provider_error"
           end
           raise ExternalError, "nonce_mismatch" unless text?(claims["nonce"]) && Secret.new(nonce).matches?(claims["nonce"])
+          validate_access_hash(claims, access) unless @provider == "microsoft"
+        end
+
+        def validate_access_hash(claims, access)
           return unless claims.key?("at_hash")
 
           raise ExternalError, "provider_error" unless access && text?(access) && text?(claims["at_hash"])

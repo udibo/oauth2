@@ -208,7 +208,7 @@ class IdentityHarness < ServerHarness
 
       uri.origin
     end
-    names = %w[provider issuer client_id client_secret scopes max_transient_age_ms authorization_endpoint token_endpoint
+    names = %w[provider issuer audience client_id client_secret scopes max_transient_age_ms authorization_endpoint token_endpoint
                userinfo_endpoint require_iss uses_pkce scope_separator authorization_params azp team_id key_id private_key]
     settings = options(config.except("upstream"), names)
     %i[private_key client_secret].each do |key|

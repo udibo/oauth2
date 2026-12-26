@@ -16,6 +16,7 @@ const api = new Map([
   ["oidcProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
   ["githubProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
   ["googleProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
+  ["microsoftProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
   ["appleProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
   ["discordProvider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
   ["oauth2Provider", "Udibo::OAuth2::Identity::ExternalAuthFlow.new"],
@@ -378,7 +379,7 @@ identity("ExternalProfileInput", "ExternalAuthFlow#finish", "Provider callback k
 identity("OAuth2ProfileMapping OAuth2TokenResult", "ExternalAuthFlow.new", "Profile mapper input and return fields");
 identity("ExternalAuthErrorCode", "ExternalError#code", "Error code");
 identity("isExternalAuthError", "ExternalError", "Use is_a?");
-identity("ExternalAuthFlowOptions OidcProviderOptions GoogleProviderOptions GithubProviderOptions AppleProviderOptions DiscordProviderOptions OAuth2ProviderOptions OAuth2ProfileMapper AzpPolicy", "ExternalAuthFlow.new", "Provider configuration");
+identity("ExternalAuthFlowOptions OidcProviderOptions GoogleProviderOptions MicrosoftProviderOptions GithubProviderOptions AppleProviderOptions DiscordProviderOptions OAuth2ProviderOptions OAuth2ProfileMapper AzpPolicy", "ExternalAuthFlow.new", "Provider configuration");
 identity("storedExternalAuthTransient StoredExternalAuthTransient", "ExternalAuthFlow#stored_transient", "Plain JSON for encrypted storage");
 identity("restoreExternalAuthTransient", "ExternalAuthFlow#restore_transient", "Validate and wrap the stored attempt");
 identity("DEFAULT_MAX_TRANSIENT_AGE_MS", "ExternalAuthFlow::DEFAULT_MAX_TRANSIENT_AGE_MS", "Pending attempt lifetime");
@@ -474,7 +475,6 @@ function platformOnly(names: string, reason: string) {
 }
 platformOnly("IndexedDBRefreshTokenStorage IndexedDBRefreshTokenStorageOptions SessionStorageAuthRequestStorage SessionStorageAuthRequestStorageOptions", "Browser JavaScript");
 platformOnly("toArrayBuffer", "Ruby uses binary strings");
-platformOnly("microsoftProvider MicrosoftProviderOptions", "Planned in [#1630](https://github.com/udibo/oauth2/issues/1630)");
 platformOnly("OAuth2Types UncheckedServices ServedBy", "TypeScript generics");
 platformOnly("ExpressMiddleware ExpressNextFunction ExpressRequestLike ExpressResponseLike HonoResourceServerVariables OAUTH2_CONTEXT_KEY", "Framework-specific JS request plumbing");
 const symbols = publicSymbols(fileURLToPath(new URL("../../typescript/", import.meta.url)));

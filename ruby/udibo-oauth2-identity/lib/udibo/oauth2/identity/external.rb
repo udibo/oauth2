@@ -34,7 +34,14 @@ module Udibo
       # provider and subject pair, never by an unverified email.
       class ExternalAuthFlow
         RESERVED = %w[client_secret code_verifier access_token code_challenge code_challenge_method nonce].freeze
+        GUID = /\A[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\z/
+        MICROSOFT = "https://login.microsoftonline.com"
+        TEMPLATE = "#{MICROSOFT}/{tenantid}/v2.0"
+        PERSONAL = "9188040d-6c67-4c5b-b112-36a304b66dad"
+        private_constant :GUID, :MICROSOFT, :TEMPLATE, :PERSONAL
+
         SCOPES = {
+          "microsoft" => %w[openid email profile],
           "oidc" => %w[openid email profile], "google" => %w[openid email profile], "apple" => %w[name email],
           "oauth2" => %w[profile email], "discord" => %w[identify email], "github" => %w[read:user user:email]
         }.freeze
@@ -86,7 +93,7 @@ module Udibo
                        max_transient_age_ms: DEFAULT_MAX_TRANSIENT_AGE_MS,
                        apple_client_secret: nil, apple_expires_in: AppleClientSecret::DEFAULT_TTL,
                        team_id: nil, key_id: nil, private_key: nil, azp: "conditional", profile_mapper: nil,
-                       clock: Clock.new, transport: NetHttpTransport.new)
+                       audience: nil, discovery_cache: nil, clock: Clock.new, transport: NetHttpTransport.new)
           case provider
           when String
             @adapter = nil
@@ -132,12 +139,18 @@ module Udibo
           end
 
           @scopes = scope_list(scopes || SCOPES.fetch(provider))
-          @pkce = %w[oidc github google].include?(provider) || (provider == "oauth2" && uses_pkce)
-          @oidc = %w[oidc google apple].include?(provider)
-          @cache = MemoryDiscoveryCache.new(clock: clock)
+          @pkce = %w[oidc github google microsoft].include?(provider) || (provider == "oauth2" && uses_pkce)
+          @oidc = %w[oidc google apple microsoft].include?(provider)
+          @cache = discovery_cache || MemoryDiscoveryCache.new(clock: clock)
           @key_lock = Mutex.new
           @keysets = {}
           case provider
+          when "microsoft"
+            raise ExternalError, "configuration" unless @secret && @azp == "conditional"
+            raise ExternalError, "configuration" unless %w[common organizations].include?(audience) || guid?(audience)
+
+            @audience = audience.to_s.downcase.freeze
+            @issuer = "#{MICROSOFT}/#{@audience}/v2.0"
           when "oidc", "google"
             @issuer = endpoint(provider == "google" ? "https://accounts.google.com" : issuer, secure: true)
             raise ExternalError, "configuration" if @issuer.include?("?")
@@ -222,7 +235,7 @@ module Udibo
           raise ExternalError, "invalid_callback" unless text?(values["code"]) && !Secret.placeholder?(values["code"])
 
           config = metadata
-          if values.key?("iss") ? values["iss"] != @issuer : config["authorization_response_iss_parameter_supported"] == true
+          if values.key?("iss") ? !callback_issuer?(values["iss"]) : config["authorization_response_iss_parameter_supported"] == true
             raise ExternalError, "invalid_callback"
           end
 
@@ -236,7 +249,7 @@ module Udibo
           end
 
           tokens = exchange(config, record, values["code"])
-          return openid_profile(config, record, tokens) if @oidc
+          return openid_profile(config, record, tokens, values["iss"]) if @oidc
 
           oauth_profile(config, tokens)
         rescue ExternalError
@@ -315,23 +328,50 @@ module Udibo
           row
         end
 
+        def guid?(value)
+          value.is_a?(String) && GUID.match?(value)
+        end
+
+        def allowed_directory?(tid)
+          directory = tid.downcase
+          @audience == "common" || @audience == directory || (@audience == "organizations" && directory != PERSONAL)
+        end
+
+        def callback_issuer?(issuer)
+          return issuer == @issuer unless @provider == "microsoft"
+
+          tid = issuer.delete_prefix("#{MICROSOFT}/").delete_suffix("/v2.0")
+          guid?(tid) && allowed_directory?(tid) && issuer == "#{MICROSOFT}/#{tid}/v2.0"
+        end
+
+        def validate_document(data)
+          expected = @provider == "microsoft" && !guid?(@audience) ? TEMPLATE : @issuer
+          raise ExternalError, "configuration" unless data["issuer"] == expected
+
+          %w[authorization_endpoint token_endpoint jwks_uri].each { |key| endpoint(data[key], secure: true) }
+          endpoint(data["userinfo_endpoint"], secure: true) if data["userinfo_endpoint"] && @provider != "microsoft"
+          validate_query(data.fetch("authorization_endpoint"))
+          data
+        end
+
         def metadata
           fixed = @fixed
           return fixed if fixed
 
-          @cache.resolve(@issuer) do
-            uri = URI.parse(@issuer)
-            uri.path = "/.well-known/oauth-authorization-server#{uri.path.to_s.delete_suffix('/')}"
-            reply = request(uri.to_s)
-            reply = request("#{@issuer.delete_suffix('/')}/.well-known/openid-configuration") if reply.status == 404
-            data = object(reply)
-            raise ExternalError, "configuration" unless data["issuer"] == @issuer
-
-            %w[authorization_endpoint token_endpoint jwks_uri].each { |key| endpoint(data[key], secure: true) }
-            endpoint(data["userinfo_endpoint"], secure: true) if data["userinfo_endpoint"]
-            validate_query(data.fetch("authorization_endpoint"))
-            data
-          end.metadata
+          # Keep template documents out of generic discovery. Recheck cache hits too.
+          microsoft = @provider == "microsoft"
+          entry = @cache.resolve(microsoft ? "#{@issuer}#microsoft" : @issuer) do
+            unless microsoft
+              uri = URI.parse(@issuer)
+              uri.path = "/.well-known/oauth-authorization-server#{uri.path.to_s.delete_suffix('/')}"
+              reply = request(uri.to_s)
+            end
+            if !reply || reply.status == 404
+              reply = request("#{@issuer.delete_suffix('/')}/.well-known/openid-configuration")
+            end
+            validate_document(object(reply))
+          end
+          validate_document(entry.metadata)
         rescue StandardError
           raise ExternalError.new("configuration"), cause: nil
         end
@@ -384,7 +424,7 @@ module Udibo
           data = object(request(config.fetch("token_endpoint"), form: form, authorization: authorization))
           raise ExternalError, "provider_error" if Secret.placeholder?(data["access_token"])
 
-          if data.key?("error") || (@provider != "apple" && !text?(data["access_token"]))
+          if data.key?("error") || (!%w[apple microsoft].include?(@provider) && !text?(data["access_token"]))
             raise ExternalError, "provider_error"
           end
 
