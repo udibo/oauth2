@@ -109,7 +109,7 @@ const implemented: Record<string, string> = {
   HonoAuthorizeHandlerOptions:"AuthorizationCodeGrant", ExpressAuthorizeHandlerOptions:"AuthorizationCodeGrant",
   HonoAuthorizationServerConstructor:"NewAuthorizationServer", ExpressAuthorizationServerConstructor:"NewAuthorizationServer",
   HonoIdentityPaths:"identity.HandlerPaths", HonoIdentityCsrfOptions:"identity.HandlerOptions.Origin and AllowedOrigins",
-  ExpressRequestLike:"*http.Request", ExpressResponseLike:"http.ResponseWriter",
+  ExpressRequest:"*http.Request", ExpressResponse:"http.ResponseWriter",
   ExpressMiddleware:"func(http.Handler) http.Handler", ExpressNextFunction:"next.ServeHTTP",
   redactedRequestTarget:"RedactedRequestTarget", requestLogger:"RequestLogger with log/slog",
   ResourceServer: "ResourceServer.Authenticate and ResourceServer.Protect",
