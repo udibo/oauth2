@@ -124,11 +124,13 @@ Associate a Services ID (web client ID) with a primary App ID enabled for
 Sign in with Apple. Register the domain and HTTPS return URL. Apple excludes
 localhost, IP addresses and fragments. Keep the Team ID, Key ID and
 [one-time download](https://developer.apple.com/help/account/keys/create-a-private-key/)
-of the `.p8` key on the server. The [ES256 client secret](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret)
+of the P-256 `.p8` key (PKCS#8 PEM) on the server. Use a separate signing
+configuration per Services ID. The [ES256 client secret](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret)
 goes in the token request body and lasts at most six months.
 With `name` or `email`, accept a size-limited form POST. Read code and state
 from the body, preserve duplicates and use a `Secure; HttpOnly; SameSite=None`
-transaction cookie. Keep nonce checks enabled. Apple uses no PKCE in this preset.
+transaction cookie. Keep state and nonce checks enabled. Apple uses no PKCE
+in this preset. Check a supplied callback `iss` against `https://appleid.apple.com`.
 Validate and save the [first authorization’s name](https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple)
 from `user` after the callback succeeds. Later ID tokens cannot recover it.
 Use the profile’s verification flag for relay addresses too. Users can stop
@@ -144,8 +146,12 @@ and its `verified` flag. Display names can change.
 **Compatibility warning.** Discord [advertises](https://discord.com/.well-known/oauth-authorization-server)
 `iss=https://discord.com` on callbacks. The preset lacks an expected issuer
 and rejects that parameter. Never strip it. Use a configurable OAuth 2.0
-connector with Discord’s authorization, token and current-user endpoints.
-Require that exact issuer before exchange and enable S256 PKCE. The preset
+connector with `https://discord.com/api/oauth2/authorize`,
+`https://discord.com/api/oauth2/token` and `https://discord.com/api/users/@me`.
+Map the string ID to the subject and accept only Boolean true for verification.
+Require that exact issuer before exchange and enable S256 PKCE.
+On `external.OAuth2Options` set `Issuer: "https://discord.com"`,
+`RequireIssuer: true` and `UsesPKCE: true`. The preset
 sends no PKCE challenge or OIDC nonce. State alone cannot
 bind a stolen code to an attempt. Keep codes out of logs and referrers.
 
@@ -156,8 +162,10 @@ as needed. Pin the exact [discovery issuer](https://openid.net/specs/openid-conn
 and share the discovery cache when rebuilding connectors. Never take endpoints
 from request data. Reject insecure endpoints and redirects. Check callback
 [`iss`](https://www.rfc-editor.org/rfc/rfc9207.html) before exchange and require it
-when advertised. Keep signature, audience, authorized party, nonce, time and
-access-token hash checks enabled. Require the same `sub` in UserInfo and the
+when advertised. Require a signed ID token (RS256 or ES256) and verify it
+against the issuer’s keys. Keep issuer, audience, authorized party, nonce and
+time checks enabled. The default clock tolerance is 120 seconds. Keep the
+`at_hash` check when the claim is present. Require the same `sub` in UserInfo and the
 ID token. Never transfer verification to an address from another source.
 
 ## The two routes
