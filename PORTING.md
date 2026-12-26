@@ -176,7 +176,7 @@ withdrawn rule keeps its number and says so.
    | --- | --- | --- |
    | TypeScript | `throw error` (anything) | `toOAuth2Error` at the boundary; an upstream error (one the library's client raised) is answered as `server_error` |
    | Rust | `?` on any `std::error::Error`. Store, hook and policy traits return `ServiceError`: a boxed error with a blanket `From<E: Error>` that does not itself implement `Error`, as `anyhow::Error` does, so `OAuth2Error` converts in like any other error. | downcasts the outermost box to `OAuth2Error`; an `OAuth2Error` the library's client raised carries an upstream mark (`is_upstream`) and is answered as `server_error` |
-   | Go | `return err` | checks the returned value's own type, not `errors.As`. `spec/exchange.yaml` currently lets Go look through wrapping when classifying a store's exchange error; #490 settles that exception. |
+   | Go | `return err` | checks the returned value's own type, not `errors.As`. Exchange stores follow the same rule under `spec/exchange.yaml`. |
    | Python, PHP, Java, Ruby | raise or throw | catch at the handler and inspect the caught exception, not its cause |
    | C# | throw any exception | inspect only the caught exception. Never unwrap `InnerException` or search an `AggregateException`. Propagate `OperationCanceledException` for the request's own cancelled token. Answer the client's sealed `UpstreamOAuth2Exception` as `server_error`. |
 

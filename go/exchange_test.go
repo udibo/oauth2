@@ -2,7 +2,6 @@ package oauth2_test
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/udibo/oauth2/go"
@@ -44,9 +43,9 @@ func TestExchangeSpec(t *testing.T) {
 			case "refused_server_error":
 				result = oauth2.CodeExchange{Kind: oauth2.Refused, Refusal: outage}
 			case "failed_client_error":
-				failure = fmt.Errorf("store: %w", invalid)
+				failure = invalid
 			case "failed_server_error":
-				failure = fmt.Errorf("store: %w", outage)
+				failure = outage
 			case "failed_other":
 				failure = storage
 			default:
