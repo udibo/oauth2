@@ -16,6 +16,9 @@ see Microsoft's [OpenID Connect setup for Blazor](https://learn.microsoft.com/en
 If your app verifies passwords itself, start with
 [sign-up and password login](add-login.md).
 
+For this example, run `dotnet add package Udibo.OAuth2` in a .NET 10 web
+project and put `using Udibo.OAuth2;` at the top of `Program.cs`.
+
 ```csharp
 var backend = new Bff(new()
 {
@@ -27,6 +30,9 @@ var next = backend.LoginContinuation("/posts");
 if (!next.StartsWith("/auth/login", StringComparison.Ordinal)) throw new InvalidOperationException();
 ```
 
+To connect the backend to ASP.NET Core, run
+`dotnet add package Udibo.OAuth2.AspNetCore` and add
+`using Udibo.OAuth2.AspNetCore;` at the top of `Program.cs`.
 Register the singleton with `AddUdiboOAuth2Bff` and call `MapUdiboOAuth2Bff`.
 Redirect the browser to the continuation. Keep the callback query out of
 HTTP logs. Send `x-csrf: 1` for session requests with cookies, logout and
