@@ -77,5 +77,5 @@ public interface OAuth2Client {
    * @param listener receives events in commit order
    * @return stops delivery to this listener
    */
-  Runnable subscribe(Consumer<ClientEvent> listener);
+  Subscription subscribe(Consumer<ClientEvent> listener);
 }

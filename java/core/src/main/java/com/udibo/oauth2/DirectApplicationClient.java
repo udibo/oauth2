@@ -176,7 +176,7 @@ public final class DirectApplicationClient implements OAuth2Client {
   }
 
   @Override
-  public Runnable subscribe(Consumer<ClientEvent> listener) {
+  public Subscription subscribe(Consumer<ClientEvent> listener) {
     return session.subscribe(listener);
   }
 

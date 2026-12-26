@@ -39,7 +39,7 @@ public final class ClientEvents {
    * @param listener receives each event published after this call
    * @return stops delivery to this listener; calling it again does nothing
    */
-  public Runnable subscribe(Consumer<ClientEvent> listener) {
+  public Subscription subscribe(Consumer<ClientEvent> listener) {
     Entry entry = new Entry(listener);
     lock.lock();
     try {

@@ -71,7 +71,7 @@ public final class ClientSession {
    * @return stops delivery to this listener
    * @see ClientEvents#subscribe
    */
-  public Runnable subscribe(Consumer<ClientEvent> listener) {
+  public Subscription subscribe(Consumer<ClientEvent> listener) {
     return events.subscribe(listener);
   }
 
