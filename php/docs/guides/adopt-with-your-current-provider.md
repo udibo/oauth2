@@ -25,8 +25,12 @@ First run this against an in-process issuer. For the staging check, use
 your application's PSR-18 transport and configured issuer. Compare the
 returned endpoints with the provider's published metadata.
 
+In an empty folder, run `composer require udibo/oauth2 nyholm/psr7`. Save the following
+as `issuer.php` and run `php -d zend.assertions=1 issuer.php`.
+
 ```php
 <?php
+require_once 'vendor/autoload.php';
 use Udibo\OAuth2\Client\{ClientHttp, DirectClient};
 use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
 use Nyholm\Psr7\Factory\Psr17Factory;

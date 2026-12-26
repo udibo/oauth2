@@ -33,8 +33,12 @@ Generate a disposable bcrypt record to exercise the import path. A real
 migration imports the existing hash and receives the password only when
 the user signs in.
 
+In an empty folder, run `composer require udibo/oauth2`. Save the following
+as `upgrade.php` and run `php -d zend.assertions=1 upgrade.php`.
+
 ```php
 <?php
+require_once 'vendor/autoload.php';
 use Udibo\OAuth2\Identity\BcryptVerifier;
 use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore};
