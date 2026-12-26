@@ -31,7 +31,7 @@ foreach ([...glob('src/Testing/Contract/*.php'), 'tests/MemoryContractConditions
             'DurableTokenStore', 'DurableCodeExchange', 'DurableDeviceCodeExchange' => ['PdoStoreTest'],
             'SessionStore', 'PasskeyChallengeStore', 'DpopReplayStore', 'RateLimitStore' => ['MemoryStoreTest', 'PdoStoreTest'],
             'ClientService', 'UserService', 'TokenReader', 'DeviceCodeExchange', 'DeviceAuthorizationService',
-            'CodeExchange', 'AuthorizationCodeService', 'TokenStore', 'AuthRequestStorage', 'LockoutStore',
+            'CodeExchange', 'DpopAuthorizationCode', 'AuthorizationCodeService', 'TokenStore', 'AuthRequestStorage', 'LockoutStore',
             'OtpStore', 'MfaStore', 'PasskeyStore', 'ListableSessionService', 'RevocableSessionService',
             'TokenFlowStore', 'IdentityUserStore' => ['MemoryDirectoryTest', 'PdoStoreTest'],
             default => throw new LogicException("Declare the required fixtures for $file"),

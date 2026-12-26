@@ -42,5 +42,7 @@ final readonly class AuthorizationCode
         public ?string $resource = null,
         /** Delegation chain to preserve during exchange. */
         public ?ActorClaim $actor = null,
+        /** Optional SHA-256 JWK thumbprint (RFC 9449 section 10). */
+        public ?string $dpopJkt = null,
     ) {}
 }
