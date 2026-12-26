@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // node --expose-gc benchmarks/oauth.ts [case ...]
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
