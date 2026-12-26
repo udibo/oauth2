@@ -13,8 +13,19 @@ round trip.
 
 ## Install and start it
 
-The command line is the `cli` project of the Java build, published as
-`com.udibo:udibo-oauth2-cli`. To run it from a checkout of the repository:
+In an empty directory with Java 21 or later and Gradle 9, create an empty
+`settings.gradle.kts` and save this as `build.gradle.kts`:
+
+```kotlin
+plugins { application }
+repositories { mavenCentral() }
+dependencies { implementation("com.udibo:udibo-oauth2-cli:0.4.1") }
+application { mainClass.set("com.udibo.oauth2.cli.Cli") }
+```
+
+Run `gradle run --args="idp dev"` and leave the terminal open.
+
+If you already have a checkout of this repository, you can instead run:
 
 ```sh
 cd java
@@ -80,7 +91,8 @@ documents every field, the admin endpoints (`reset`, `session`, `tokens`,
 
 The signing key comes from `IDP_SIGNING_KEY`, then the config's
 `signingKey`; otherwise one is generated per process. Generate a stable one
-with `udibo-oauth2 oidc keygen`.
+with `gradle run --args="oidc keygen"` in the Gradle project above, or
+`udibo-oauth2 oidc keygen` if the command is on your path.
 
 ## What it enforces
 
