@@ -198,6 +198,28 @@ def skill_with_version(skill: str, version: Version) -> str:
     )
 
 
+def update_docs(root: Path, version: Version) -> None:
+    """Stage only changed install examples alongside the workflow's fixed file list."""
+    paths = _git("-C", str(root), "ls-files", "-z", "--", "README.md", "docs/*.md")
+    changes: dict[Path, str] = {}
+    for name in paths.split("\0"):
+        path = root / name
+        if not path.is_file():
+            continue
+        before = path.read_text(encoding="utf-8")
+        after = re.sub(
+            r"(?<![\w-])(udibo-oauth2(?:\[[\w,.-]+\])?==)\d+\.\d+\.\d+(?![\w.+-])",
+            rf"\g<1>{text(version)}",
+            before,
+        )
+        if before != after:
+            _git("diff", "--quiet", "HEAD", "--", str(path))
+            changes[path] = after
+    for path, content in changes.items():
+        path.write_text(content, encoding="utf-8")
+        _git("add", "--", str(path))
+
+
 def _git(*args: str) -> str:
     # Runs git on this repository with fixed arguments.
     result = subprocess.run(  # noqa: S603
@@ -268,6 +290,8 @@ def main(argv: list[str] | None = None) -> int:
     release = plan(last, current, commits, changelog)
     if release is None:
         return 0
+    if not arguments.dry_run:
+        update_docs(root, release.version)
     if not arguments.dry_run and not release.prepared:
         files = {
             root / "pyproject.toml": with_version(pyproject, release.version),

@@ -29,6 +29,8 @@ with no token, or an unknown or expired one, with `401` and a
 `403 insufficient_scope`. `install_error_handler` sends those answers as the
 resource server built them.
 
+Save the following as `app.py`.
+
 ```python no_run
 from typing import Annotated
 
@@ -81,7 +83,7 @@ async def me(auth: Profile) -> dict[str, str | None]:
     }
 ```
 
-Serve it with any ASGI server, such as `uvicorn app:app`.
+Install Uvicorn with `pip install uvicorn` and run `uvicorn app:app`.
 
 ## Check opaque tokens by introspection
 
@@ -90,6 +92,8 @@ take effect at once, ask the issuer about each token (RFC 7662) with
 `IntrospectionTokenReader`. Your API authenticates to the introspection
 endpoint as a client of its own. Swap it in for the JWKS reader above; the
 rest stays the same.
+
+In `app.py`, set `INTROSPECTION_SECRET` in the environment and use this in place of the token reader setup.
 
 <!-- prelude
 from os import environ as _environ
@@ -139,6 +143,8 @@ reader refuses is refused, not introspected.
 `protect` checks a scope. `require` checks a `RequireConditions`: a scope, and
 roles, permissions or an organization from the token's authorization claims.
 Every condition given must hold.
+
+Append this to the end of `app.py`, then add `app.include_router(router)` to register both routes.
 
 <!-- prelude
 from typing import cast

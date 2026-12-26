@@ -24,6 +24,8 @@ Links need the token flow and a `send_sign_in_link` hook. Codes need an
 `OtpStore` passed as `otp=IdentityOtpOptions(store=...)` and a
 `send_sign_in_code` hook.
 
+In `accounts.py` from [Add login](add-login.md), keep `users = Users()` and replace the service setup with this block.
+
 <!-- prelude
 from typing import Any, cast
 from udibo.oauth2.identity import IdentityUserStore
@@ -83,6 +85,8 @@ Each new request voids the previous link or code for that account.
 A sign-in link opens your page at `/signin-link?token=...`; a code is typed
 into your form. Either way the result names the user, and starting the
 session is your job:
+
+Append these functions to the passwordless version of `accounts.py`.
 
 <!-- prelude
 from typing import Any, cast
