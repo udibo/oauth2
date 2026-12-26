@@ -58,7 +58,8 @@ module Udibo
           providers << Provider.new(issuer, config, keys, clock)
           thread = server.run
           algorithms = providers.fetch(0).algorithms
-          output.puts "ID token algorithms: #{algorithms.join(', ')} (default #{algorithms.first}, client option idTokenSignedResponseAlg)"
+          output.puts "ID token algorithms: #{algorithms.join(', ')} " \
+                      "(default #{algorithms.first}, client option idTokenSignedResponseAlg)"
           output.puts "Development only. Listening on #{issuer}"
           output.flush
           block_given? ? yield(issuer) : thread.join

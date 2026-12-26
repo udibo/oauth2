@@ -590,7 +590,8 @@ boundary.
   `idTokenSignedResponseAlg` to `"RS256"` when it needs RS256. There is no dynamic client
   registration, so the client store sets it. Discovery lists RS256 only while a
   current RS256 key is configured, so a deployment with ES256 alone does not
-  satisfy that requirement. JWT access tokens always use the default key.
+  satisfy that requirement. JWT access tokens use the default key unless
+  the client has its own `accessTokenSignedResponseAlg` setting.
 - `id_token` claims are released per scope through the app-provided `userClaims`
   hook; there is no `claims` request-parameter support. `claims_supported`
   (RECOMMENDED by OIDC Discovery §3) is advertised only when the
