@@ -89,7 +89,7 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	if !loopback(c.Hostname) && !*remote {
 		return errors.New("non-loopback listeners require --unsafe-remote-access")
 	}
-	keys, err := c.keys(os.Getenv("IDP_SIGNING_KEY"))
+	keys, algorithms, err := c.keys(os.Getenv("IDP_SIGNING_KEY"))
 	if err != nil {
 		return err
 	}
@@ -132,6 +132,7 @@ func Run(ctx context.Context, args []string, out, info io.Writer, clock oauth2.C
 	}
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute, MaxHeaderBytes: 64 << 10}
 	fmt.Fprintf(out, "Listening on %s\nIssuer: %s\n", local, c.Issuer)
+	fmt.Fprintf(out, "ID token algorithms: %s (default %s, client option idTokenSignedResponseAlg)\n", strings.Join(algorithms, ", "), algorithms[0])
 	return serve(ctx, server, ln, 5*time.Second)
 }
 

@@ -146,7 +146,10 @@ fn resolve_signing_keys(
     let algorithms = config
         .signing_algorithms
         .clone()
-        .unwrap_or_else(|| vec![udibo_oauth2::models::SigningAlgorithm::Es256]);
+        .unwrap_or_else(|| {
+            use udibo_oauth2::models::SigningAlgorithm;
+            vec![SigningAlgorithm::Es256, SigningAlgorithm::Rs256]
+        });
     let keys = algorithms
         .into_iter()
         .map(|alg| SigningKey::generate(alg).map_err(|error| CommandError::new(error.to_string())))
@@ -254,6 +257,14 @@ fn banner(
             listening.url
         ),
         format!("JWKS: {}/jwks", listening.url),
+        format!(
+            "ID token algorithms: {} (default {}, client option idTokenSignedResponseAlg)",
+            keys.iter()
+                .map(|key| key.alg().to_string())
+                .collect::<Vec<_>>()
+                .join(", "),
+            keys[0].alg()
+        ),
         format!(
             "Signing {}: {} ({key_list})",
             if keys.len() == 1 { "key" } else { "keys" },

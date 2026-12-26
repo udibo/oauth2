@@ -159,7 +159,7 @@ class TestIdpDev:
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
         async with started(capsys, []) as idp:
-            assert re.search(r"Signing key: generated \(kid \S+\)", idp.banner)
+            assert "ID token algorithms: ES256, RS256 (default ES256, client option idTokenSignedResponseAlg)" in idp.banner
             assert "No IDP_SIGNING_KEY" in idp.stderr()
             assert "udibo-oauth2 oidc keygen" in idp.stderr()
 

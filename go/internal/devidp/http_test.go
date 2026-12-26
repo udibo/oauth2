@@ -21,7 +21,7 @@ func TestDevelopmentProvider(t *testing.T) {
 	c.Issuer = "https://issuer.example"
 	c.Clients[0].Format = "jwt"
 	c.Clients[0].Audience = "api"
-	keys, err := c.keys("")
+	keys, _, err := c.keys("")
 	if err != nil {
 		t.Fatal(err)
 	}

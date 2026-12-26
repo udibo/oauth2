@@ -57,6 +57,8 @@ module Udibo
 
           providers << Provider.new(issuer, config, keys, clock)
           thread = server.run
+          algorithms = providers.fetch(0).algorithms
+          output.puts "ID token algorithms: #{algorithms.join(', ')} (default #{algorithms.first}, client option idTokenSignedResponseAlg)"
           output.puts "Development only. Listening on #{issuer}"
           output.flush
           block_given? ? yield(issuer) : thread.join
@@ -153,13 +155,17 @@ module Udibo
             OAuth2::Rack.response(Response.new(status: 400))
           end
 
+          def algorithms
+            @keys.signing_algorithms
+          end
+
           private
 
           def signing_keys(keys, config)
             if keys
               RotatingSigningKeyProvider.load(Secret.new(JSON.generate(keys)))
             else
-              algorithms = config.fetch("signingAlgorithms", ["ES256"])
+              algorithms = config.fetch("signingAlgorithms", %w[ES256 RS256])
               raise ArgumentError if algorithms.empty?
 
               StaticSigningKeyProvider.new(algorithms.map { |alg| SigningKey.generate(algorithm: alg) })

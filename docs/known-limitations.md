@@ -584,9 +584,10 @@ boundary.
 - **Signing is ES256, RS256 or ML-DSA** (Web Crypto, zero dependencies). ES256
   is the default. ML-DSA (RFC 9964) is opt-in, needs a runtime whose Web Crypto
   implements it, such as Node.js 24.7 or later, and few client libraries verify
-  it yet. RS256, which OpenID Connect Core §15.1 makes mandatory to implement
-  for an OP, is opt-in: add an RS256 key to the signing key provider and set a
-  client's `idTokenSignedResponseAlg` to `"RS256"`. There is no dynamic client
+  it yet. OpenID Connect Core §15.1 requires providers to support RS256.
+  `idp dev` generates ES256 and RS256 keys unless you supply keys or algorithms.
+  In production, configure both keys with ES256 first. Set a client's
+  `idTokenSignedResponseAlg` to `"RS256"` when it needs RS256. There is no dynamic client
   registration, so the client store sets it. Discovery lists RS256 only while a
   current RS256 key is configured, so a deployment with ES256 alone does not
   satisfy that requirement. JWT access tokens always use the default key.

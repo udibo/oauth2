@@ -148,7 +148,7 @@ async function resolveSigningKeys(
       source: "the config file",
     };
   }
-  const algorithms = config.signingAlgorithms ?? ["ES256"];
+  const algorithms = config.signingAlgorithms ?? ["ES256", "RS256"];
   return {
     keys: await Promise.all(
       algorithms.map((alg) => generateSigningKey({ alg })),
@@ -253,6 +253,7 @@ export async function idpDev(
       }`,
       `Discovery: ${idp.url}/.well-known/openid-configuration`,
       `JWKS: ${idp.url}/jwks`,
+      `ID token algorithms: ${keys.map((key) => key.alg).join(", ")} (default ${keys[0].alg}, client option idTokenSignedResponseAlg)`,
       `Signing ${keys.length === 1 ? "key" : "keys"}: ${
         source ? `loaded from ${source}` : "generated"
       } (${
