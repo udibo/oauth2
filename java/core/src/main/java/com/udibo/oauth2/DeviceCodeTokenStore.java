@@ -5,10 +5,11 @@ package com.udibo.oauth2;
  * approved device authorization for its token atomically. {@code DeviceCodeExchangeContract} in the
  * testing artifact checks an implementation.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface DeviceCodeTokenStore<C extends Client, U extends User> extends TokenStore<C, U> {
+public interface DeviceCodeTokenStore<TClient extends Client, TUser extends User>
+    extends TokenStore<TClient, TUser> {
   /**
    * Redeems the approved device authorization for the presented {@code deviceCode} in one atomic
    * step: claims it as {@link DeviceAuthorizationService#revoke} would, removing it by both of its
@@ -31,7 +32,9 @@ public interface DeviceCodeTokenStore<C extends Client, U extends User> extends 
    * @return the outcome
    * @throws Exception when the store fails
    */
-  CodeExchangeOutcome<C, U> exchangeDeviceCode(
-      String deviceCode, DeviceAuthorization<C, U> authorization, IssuedToken<C, U> token)
+  CodeExchangeOutcome<TClient, TUser> exchangeDeviceCode(
+      String deviceCode,
+      DeviceAuthorization<TClient, TUser> authorization,
+      IssuedToken<TClient, TUser> token)
       throws Exception;
 }

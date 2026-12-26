@@ -5,10 +5,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * Finds a user by one kind of sign-in identifier, for {@link IdentifierResolver}.
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
 @FunctionalInterface
-public interface UserLookup<U> {
+public interface UserLookup<TUser> {
   /**
    * Finds the user with this identifier.
    *
@@ -16,5 +16,5 @@ public interface UserLookup<U> {
    * @return the user, or {@code null} when there is none
    * @throws Exception when the lookup fails
    */
-  @Nullable U find(String identifier) throws Exception;
+  @Nullable TUser find(String identifier) throws Exception;
 }

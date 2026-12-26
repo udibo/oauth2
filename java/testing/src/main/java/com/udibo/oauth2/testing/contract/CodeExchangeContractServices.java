@@ -12,13 +12,15 @@ import java.util.Objects;
  *
  * @param authorizationCodeService the code service
  * @param tokenService the token store under test
- * @param <C> the application's client type
- * @param <U> the application's user type
- * @param <S> the store type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
+ * @param <TStore> the store type
  */
 public record CodeExchangeContractServices<
-    C extends Client, U extends User, S extends AuthorizationCodeTokenStore<C, U>>(
-    AuthorizationCodeService<C, U> authorizationCodeService, S tokenService) {
+    TClient extends Client,
+    TUser extends User,
+    TStore extends AuthorizationCodeTokenStore<TClient, TUser>>(
+    AuthorizationCodeService<TClient, TUser> authorizationCodeService, TStore tokenService) {
   /** Checks the fields. */
   public CodeExchangeContractServices {
     Objects.requireNonNull(authorizationCodeService, "authorizationCodeService");

@@ -20,22 +20,22 @@ import org.jspecify.annotations.Nullable;
  * authorization. A record read by device code carries an empty user code, and one read by user code
  * an empty device code, as from a store that keeps only code digests. For tests and examples only.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class MemoryDeviceAuthorizationService<C extends Client, U extends User>
-    implements DeviceAuthorizationService<C, U> {
+public final class MemoryDeviceAuthorizationService<TClient extends Client, TUser extends User>
+    implements DeviceAuthorizationService<TClient, TUser> {
   private final ReentrantLock lock = new ReentrantLock();
-  private final Map<String, Entry<C, U>> byDeviceCode = new HashMap<>();
-  private final Map<String, Entry<C, U>> byUserCode = new HashMap<>();
+  private final Map<String, Entry<TClient, TUser>> byDeviceCode = new HashMap<>();
+  private final Map<String, Entry<TClient, TUser>> byUserCode = new HashMap<>();
   private final Clock clock;
   private final Duration lifetime;
   private final Duration interval;
 
-  private static final class Entry<C extends Client, U extends User> {
-    private DeviceAuthorization<C, U> authorization;
+  private static final class Entry<TClient extends Client, TUser extends User> {
+    private DeviceAuthorization<TClient, TUser> authorization;
 
-    private Entry(DeviceAuthorization<C, U> authorization) {
+    private Entry(DeviceAuthorization<TClient, TUser> authorization) {
       this.authorization = authorization;
     }
   }
@@ -49,11 +49,12 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
   /**
    * Creates an empty service on the system clock with the default lifetime and interval.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the service
    */
-  public static <C extends Client, U extends User> MemoryDeviceAuthorizationService<C, U> create() {
+  public static <TClient extends Client, TUser extends User>
+      MemoryDeviceAuthorizationService<TClient, TUser> create() {
     return create(Clock.systemUTC(), DEFAULT_LIFETIME, DEFAULT_INTERVAL);
   }
 
@@ -63,12 +64,13 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
    * @param clock the clock expiry and poll times read
    * @param lifetime how long new codes stay valid; positive
    * @param interval the least time between polls; not negative
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the service
    */
-  public static <C extends Client, U extends User> MemoryDeviceAuthorizationService<C, U> create(
-      Clock clock, Duration lifetime, Duration interval) {
+  public static <TClient extends Client, TUser extends User>
+      MemoryDeviceAuthorizationService<TClient, TUser> create(
+          Clock clock, Duration lifetime, Duration interval) {
     if (lifetime.isNegative() || lifetime.isZero()) {
       throw new IllegalArgumentException("lifetime must be positive");
     }
@@ -94,8 +96,9 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
   }
 
   @Override
-  public DeviceAuthorization<C, U> save(DeviceAuthorization<C, U> authorization) {
-    Entry<C, U> entry = new Entry<>(authorization);
+  public DeviceAuthorization<TClient, TUser> save(
+      DeviceAuthorization<TClient, TUser> authorization) {
+    Entry<TClient, TUser> entry = new Entry<>(authorization);
     lock.lock();
     try {
       byDeviceCode.put(authorization.deviceCode().expose(), entry);
@@ -107,7 +110,7 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
   }
 
   @Override
-  public @Nullable DeviceAuthorization<C, U> getByDeviceCode(String deviceCode) {
+  public @Nullable DeviceAuthorization<TClient, TUser> getByDeviceCode(String deviceCode) {
     if (Secret.isPlaceholder(deviceCode)) {
       return null;
     }
@@ -115,7 +118,7 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
   }
 
   @Override
-  public @Nullable DeviceAuthorization<C, U> getByUserCode(String userCode) {
+  public @Nullable DeviceAuthorization<TClient, TUser> getByUserCode(String userCode) {
     if (Secret.isPlaceholder(userCode)) {
       return null;
     }
@@ -123,13 +126,13 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
   }
 
   @Override
-  public DeviceAuthorization<C, U> approve(
-      DeviceAuthorizationKey key, U user, @Nullable Scope scope) {
+  public DeviceAuthorization<TClient, TUser> approve(
+      DeviceAuthorizationKey key, TUser user, @Nullable Scope scope) {
     return decide(
         key,
         "approve",
         a -> {
-          DeviceAuthorization.Builder<C, U> b = a.toBuilder().authorized(true).user(user);
+          DeviceAuthorization.Builder<TClient, TUser> b = a.toBuilder().authorized(true).user(user);
           if (scope != null) {
             b.scope(scope);
           }
@@ -138,15 +141,16 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
   }
 
   @Override
-  public DeviceAuthorization<C, U> deny(DeviceAuthorizationKey key) {
+  public DeviceAuthorization<TClient, TUser> deny(DeviceAuthorizationKey key) {
     return decide(key, "deny", a -> a.toBuilder().denied(true).build());
   }
 
   @Override
-  public DeviceAuthorization<C, U> updateLastPolled(DeviceAuthorizationKey key, Duration interval) {
+  public DeviceAuthorization<TClient, TUser> updateLastPolled(
+      DeviceAuthorizationKey key, Duration interval) {
     lock.lock();
     try {
-      Entry<C, U> entry = find(key);
+      Entry<TClient, TUser> entry = find(key);
       if (entry == null) {
         throw new IllegalStateException("updateLastPolled: device authorization not found");
       }
@@ -162,7 +166,7 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
   public boolean revoke(DeviceAuthorizationKey key) {
     lock.lock();
     try {
-      Entry<C, U> entry = find(key);
+      Entry<TClient, TUser> entry = find(key);
       if (entry == null) {
         return false;
       }
@@ -174,19 +178,19 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
     }
   }
 
-  private interface Decision<C extends Client, U extends User> {
-    DeviceAuthorization<C, U> apply(DeviceAuthorization<C, U> pending);
+  private interface Decision<TClient extends Client, TUser extends User> {
+    DeviceAuthorization<TClient, TUser> apply(DeviceAuthorization<TClient, TUser> pending);
   }
 
-  private DeviceAuthorization<C, U> decide(
-      DeviceAuthorizationKey key, String method, Decision<C, U> decision) {
+  private DeviceAuthorization<TClient, TUser> decide(
+      DeviceAuthorizationKey key, String method, Decision<TClient, TUser> decision) {
     lock.lock();
     try {
-      Entry<C, U> entry = find(key);
+      Entry<TClient, TUser> entry = find(key);
       if (entry == null) {
         throw new IllegalStateException(method + ": device authorization not found");
       }
-      DeviceAuthorization<C, U> current = entry.authorization;
+      DeviceAuthorization<TClient, TUser> current = entry.authorization;
       if (current.authorized() || current.denied()) {
         throw new IllegalStateException(method + ": device authorization already decided");
       }
@@ -200,17 +204,17 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
     }
   }
 
-  private @Nullable DeviceAuthorization<C, U> read(DeviceAuthorizationKey key) {
+  private @Nullable DeviceAuthorization<TClient, TUser> read(DeviceAuthorizationKey key) {
     lock.lock();
     try {
-      Entry<C, U> entry = find(key);
+      Entry<TClient, TUser> entry = find(key);
       return entry == null ? null : view(entry.authorization, key);
     } finally {
       lock.unlock();
     }
   }
 
-  private @Nullable Entry<C, U> find(DeviceAuthorizationKey key) {
+  private @Nullable Entry<TClient, TUser> find(DeviceAuthorizationKey key) {
     return switch (key) {
       case DeviceAuthorizationKey.DeviceCode d -> byDeviceCode.get(d.deviceCode().expose());
       case DeviceAuthorizationKey.UserCode u -> byUserCode.get(u.userCode().expose());
@@ -218,8 +222,8 @@ public final class MemoryDeviceAuthorizationService<C extends Client, U extends 
   }
 
   // A record read by one code carries only that code, as from a digest-keyed store.
-  private DeviceAuthorization<C, U> view(
-      DeviceAuthorization<C, U> stored, DeviceAuthorizationKey key) {
+  private DeviceAuthorization<TClient, TUser> view(
+      DeviceAuthorization<TClient, TUser> stored, DeviceAuthorizationKey key) {
     return switch (key) {
       case DeviceAuthorizationKey.DeviceCode d ->
           stored.toBuilder().deviceCode(d.deviceCode()).userCode(Secret.of("")).build();

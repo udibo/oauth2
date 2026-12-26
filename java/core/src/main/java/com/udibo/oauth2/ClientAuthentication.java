@@ -79,22 +79,22 @@ public final class ClientAuthentication {
    *
    * @param credentials the presented credentials
    * @param clientService the client service
-   * @param <C> the application's client type
+   * @param <TClient> the application's client type
    * @return the client and the method that authenticated it
    * @throws OAuth2Exception {@code invalid_client} when no client matches or the service refuses
    *     with an OAuth2 error below 500, so the answer never reveals whether the client exists;
    *     {@code server_error} when the service fails any other way
    * @throws InterruptedException when the thread is interrupted
    */
-  public static <C extends Client> AuthenticatedClient<C> authenticate(
-      PresentedClientCredentials credentials, ClientService<C, ?> clientService)
+  public static <TClient extends Client> AuthenticatedClient<TClient> authenticate(
+      PresentedClientCredentials credentials, ClientService<TClient, ?> clientService)
       throws InterruptedException {
     Secret secret = credentials.clientSecret();
-    FixedAnswer.Answer<C> found =
+    FixedAnswer.Answer<TClient> found =
         FixedAnswer.run(() ->
             clientService.getAuthenticated(
                 credentials.clientId(), secret == null ? null : secret.expose()));
-    C client = found == null ? null : found.value();
+    TClient client = found == null ? null : found.value();
     if (client == null) {
       throw OAuth2Exception.of(ErrorCode.Standard.INVALID_CLIENT, "client authentication failed");
     }
@@ -109,13 +109,13 @@ public final class ClientAuthentication {
    * @param request the request
    * @param body the request's form body
    * @param clientService the client service
-   * @param <C> the application's client type
+   * @param <TClient> the application's client type
    * @return the client and the method that authenticated it
    * @throws OAuth2Exception as {@link #extract} and {@link #authenticate} do
    * @throws InterruptedException when the thread is interrupted
    */
-  public static <C extends Client> AuthenticatedClient<C> authenticateRequest(
-      HttpRequest request, Form body, ClientService<C, ?> clientService)
+  public static <TClient extends Client> AuthenticatedClient<TClient> authenticateRequest(
+      HttpRequest request, Form body, ClientService<TClient, ?> clientService)
       throws InterruptedException {
     return authenticate(extract(request, body), clientService);
   }

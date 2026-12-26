@@ -13,13 +13,13 @@ import org.jspecify.annotations.Nullable;
  * @param actor the {@code act} claim a delegated token would carry
  * @param scope the scope the issued token would carry, or {@code null}
  * @param resource the resource the issued token would be bound to, or {@code null}
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record TokenExchangeContext<C extends Client, U extends User>(
-    C client,
-    Token<C, U> subject,
-    @Nullable Token<C, U> actorToken,
+public record TokenExchangeContext<TClient extends Client, TUser extends User>(
+    TClient client,
+    Token<TClient, TUser> subject,
+    @Nullable Token<TClient, TUser> actorToken,
     ActorClaim actor,
     @Nullable Scope scope,
     @Nullable String resource) {

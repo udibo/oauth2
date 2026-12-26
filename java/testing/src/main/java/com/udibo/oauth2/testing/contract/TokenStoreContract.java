@@ -35,14 +35,15 @@ import org.junit.jupiter.api.Test;
  * {@link #newStore()} returns a fresh, empty store and whose {@link #client(int)} and {@link
  * #user(int)} build distinct records. The code exchange has a suite of its own.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
- * @param <S> the store type, both an authorization code and a refresh token store
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
+ * @param <TStore> the store type, both an authorization code and a refresh token store
  */
 public interface TokenStoreContract<
-    C extends Client,
-    U extends User,
-    S extends AuthorizationCodeTokenStore<C, U> & RefreshTokenStore<C, U>> {
+    TClient extends Client,
+    TUser extends User,
+    TStore extends
+        AuthorizationCodeTokenStore<TClient, TUser> & RefreshTokenStore<TClient, TUser>> {
   /** Concurrent callers in the race case. */
   int CONCURRENT_CALLERS = 16;
 
@@ -52,7 +53,7 @@ public interface TokenStoreContract<
    * @return the store under test
    * @throws Exception when it cannot be built
    */
-  S newStore() throws Exception;
+  TStore newStore() throws Exception;
 
   /**
    * A distinct client for {@code seq}.
@@ -60,7 +61,7 @@ public interface TokenStoreContract<
    * @param seq the sequence number
    * @return the client
    */
-  C client(int seq);
+  TClient client(int seq);
 
   /**
    * A distinct user for {@code seq}.
@@ -68,7 +69,7 @@ public interface TokenStoreContract<
    * @param seq the sequence number
    * @return the user
    */
-  U user(int seq);
+  TUser user(int seq);
 
   /**
    * The clock the store reads; the suite builds its fixture times from it. The system clock by
@@ -157,14 +158,15 @@ public interface TokenStoreContract<
     return HexFormat.of().formatHex(bytes);
   }
 
-  private Token<C, U> access(String value) {
-    return Token.<C, U>builder(Secret.of(value), client(1)).user(user(1)).build();
+  private Token<TClient, TUser> access(String value) {
+    return Token.<TClient, TUser>builder(Secret.of(value), client(1)).user(user(1)).build();
   }
 
-  private RefreshToken<C, U> member(String familyId, @Nullable Instant refreshTokenExpiresAt) {
+  private RefreshToken<TClient, TUser> member(
+      String familyId, @Nullable Instant refreshTokenExpiresAt) {
     Instant now = clock().instant();
     return RefreshToken.of(
-            Token.<C, U>builder(Secret.of(uuid()), client(1))
+            Token.<TClient, TUser>builder(Secret.of(uuid()), client(1))
                 .user(user(1))
                 .accessTokenExpiresAt(now.plusSeconds(60))
                 .build(),
@@ -174,35 +176,35 @@ public interface TokenStoreContract<
         .withFamily(familyId, now.minusSeconds(60));
   }
 
-  private RefreshToken<C, U> boundMember(String familyId, String resource) {
-    RefreshToken<C, U> token = member(familyId, null);
+  private RefreshToken<TClient, TUser> boundMember(String familyId, String resource) {
+    RefreshToken<TClient, TUser> token = member(familyId, null);
     return token.withToken(
         token.token().toBuilder().scope(Scope.parse(supportedScope())).resource(resource).build());
   }
 
-  private RefreshToken<C, U> withCode(
-      RefreshToken<C, U> token, String code, @Nullable String codeVerifierHash) {
+  private RefreshToken<TClient, TUser> withCode(
+      RefreshToken<TClient, TUser> token, String code, @Nullable String codeVerifierHash) {
     return token.withToken(
         token.token().toBuilder().code(Secret.of(code)).codeVerifierHash(codeVerifierHash).build());
   }
 
-  private RefreshToken<C, U> saveMember(
-      S store, String familyId, @Nullable Instant refreshTokenExpiresAt) throws Exception {
-    RefreshToken<C, U> token = member(familyId, refreshTokenExpiresAt);
+  private RefreshToken<TClient, TUser> saveMember(
+      TStore store, String familyId, @Nullable Instant refreshTokenExpiresAt) throws Exception {
+    RefreshToken<TClient, TUser> token = member(familyId, refreshTokenExpiresAt);
     store.saveRefreshToken(token);
     return token;
   }
 
-  private boolean isLive(S store, RefreshToken<C, U> token) throws Exception {
+  private boolean isLive(TStore store, RefreshToken<TClient, TUser> token) throws Exception {
     return store.getRefreshToken(token.refreshToken().expose()) != null
         || store.getToken(token.token().accessToken().expose()) != null;
   }
 
-  private String issueFromCode(S store, String code, @Nullable String codeVerifierHash)
+  private String issueFromCode(TStore store, String code, @Nullable String codeVerifierHash)
       throws Exception {
     String value = uuid();
     store.save(
-        Token.<C, U>builder(Secret.of(value), client(1))
+        Token.<TClient, TUser>builder(Secret.of(value), client(1))
             .user(user(1))
             .code(Secret.of(code))
             .codeVerifierHash(codeVerifierHash)
@@ -210,11 +212,12 @@ public interface TokenStoreContract<
     return value;
   }
 
-  private RefreshToken<C, U> rotateOut(S store, String familyId, RefreshToken<C, U> successor)
-      throws Exception {
-    RefreshToken<C, U> parent = saveMember(store, familyId, null);
+  private RefreshToken<TClient, TUser> rotateOut(
+      TStore store, String familyId, RefreshToken<TClient, TUser> successor) throws Exception {
+    RefreshToken<TClient, TUser> parent = saveMember(store, familyId, null);
     assertNotNull(store.rotate(parent, successor));
-    RefreshToken<C, U> tombstone = store.getRevokedRefreshToken(parent.refreshToken().expose());
+    RefreshToken<TClient, TUser> tombstone =
+        store.getRevokedRefreshToken(parent.refreshToken().expose());
     assertNotNull(
         tombstone,
         "a store that judges the replay grace must still return every rotated-out tombstone");
@@ -234,18 +237,18 @@ public interface TokenStoreContract<
   default void preservesTheExactResourceThroughSave() throws Exception {
     String resource = supportedResource();
     assumeTrue(resource != null, "the store declares no supported resource");
-    S store = newStore();
+    TStore store = newStore();
     for (boolean withUser : new boolean[] {false, true}) {
-      Token.Builder<C, U> builder =
-          Token.<C, U>builder(Secret.of(uuid()), client(1))
+      Token.Builder<TClient, TUser> builder =
+          Token.<TClient, TUser>builder(Secret.of(uuid()), client(1))
               .scope(Scope.parse(supportedScope()))
               .resource(resource);
       if (withUser) {
         builder.user(user(1));
       }
-      Token<C, U> token = builder.build();
+      Token<TClient, TUser> token = builder.build();
       assertEquals(resource, store.save(token).resource());
-      Token<C, U> read = store.getToken(token.accessToken().expose());
+      Token<TClient, TUser> read = store.getToken(token.accessToken().expose());
       assertNotNull(read);
       assertEquals(
           resource,
@@ -266,16 +269,16 @@ public interface TokenStoreContract<
   default void preservesTheRefreshResourceThroughSave() throws Exception {
     String resource = supportedRefreshResource();
     assumeTrue(resource != null, "the store declares no supported refresh resource");
-    S store = newStore();
-    RefreshToken<C, U> token = boundMember(familyId(), resource);
+    TStore store = newStore();
+    RefreshToken<TClient, TUser> token = boundMember(familyId(), resource);
     assertEquals(resource, store.saveRefreshToken(token).token().resource());
-    RefreshToken<C, U> read = store.getRefreshToken(token.refreshToken().expose());
+    RefreshToken<TClient, TUser> read = store.getRefreshToken(token.refreshToken().expose());
     assertNotNull(read);
     assertEquals(
         resource,
         read.token().resource(),
         "getRefreshToken must restore the binding, or refresh mints unbound tokens");
-    Token<C, U> access = store.getToken(token.token().accessToken().expose());
+    Token<TClient, TUser> access = store.getToken(token.token().accessToken().expose());
     assertNotNull(access);
     assertEquals(resource, access.resource());
   }
@@ -292,21 +295,22 @@ public interface TokenStoreContract<
   default void preservesTheRefreshResourceThroughRotation() throws Exception {
     String resource = supportedRefreshResource();
     assumeTrue(resource != null, "the store declares no supported refresh resource");
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> current = boundMember(family, resource);
+    RefreshToken<TClient, TUser> current = boundMember(family, resource);
     store.saveRefreshToken(current);
-    RefreshToken<C, U> next = boundMember(family, resource);
-    RefreshToken<C, U> rotated = store.rotate(current, next);
+    RefreshToken<TClient, TUser> next = boundMember(family, resource);
+    RefreshToken<TClient, TUser> rotated = store.rotate(current, next);
     assertNotNull(rotated);
     assertEquals(resource, rotated.token().resource());
-    RefreshToken<C, U> successor = store.getRefreshToken(next.refreshToken().expose());
+    RefreshToken<TClient, TUser> successor = store.getRefreshToken(next.refreshToken().expose());
     assertNotNull(successor);
     assertEquals(resource, successor.token().resource());
-    Token<C, U> access = store.getToken(next.token().accessToken().expose());
+    Token<TClient, TUser> access = store.getToken(next.token().accessToken().expose());
     assertNotNull(access);
     assertEquals(resource, access.resource());
-    RefreshToken<C, U> tombstone = store.getRevokedRefreshToken(current.refreshToken().expose());
+    RefreshToken<TClient, TUser> tombstone =
+        store.getRevokedRefreshToken(current.refreshToken().expose());
     assertNotNull(tombstone);
     assertEquals(resource, tombstone.token().resource());
   }
@@ -320,19 +324,19 @@ public interface TokenStoreContract<
   @DisplayName(
       "save + getToken: round-trips an access-only token [contract:token-store/save-gettoken/round-trips-access-only-token]")
   default void roundTripsAnAccessOnlyToken() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String value = uuid();
     Instant expiresAt = clock().instant().plusSeconds(60);
     store.save(
-        Token.<C, U>builder(Secret.of(value), client(1))
+        Token.<TClient, TUser>builder(Secret.of(value), client(1))
             .user(user(1))
             .accessTokenExpiresAt(expiresAt)
             .build());
-    Token<C, U> fetched = store.getToken(value);
+    Token<TClient, TUser> fetched = store.getToken(value);
     assertNotNull(fetched);
     assertEquals(value, fetched.accessToken().expose());
     assertEquals(client(1).id(), fetched.client().id());
-    U owner = fetched.user();
+    TUser owner = fetched.user();
     assertNotNull(owner);
     assertEquals(user(1).id(), owner.id());
     assertEquals(expiresAt, fetched.accessTokenExpiresAt());
@@ -359,7 +363,7 @@ public interface TokenStoreContract<
   @DisplayName(
       "save + getToken: finds nothing for the placeholder a secret prints, with a token saved [contract:token-store/save-gettoken/finds-nothing-by-placeholder-access-token]")
   default void findsNoAccessTokenByThePlaceholder() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     store.save(access(uuid()));
     assertNull(
         store.getToken(Secret.PLACEHOLDER),
@@ -375,10 +379,10 @@ public interface TokenStoreContract<
   @DisplayName(
       "tokens with no user: round-trips a token with no user [contract:token-store/tokens-no-user/round-trips-token-no-user]")
   default void roundTripsATokenWithNoUser() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String value = uuid();
-    store.save(Token.<C, U>builder(Secret.of(value), client(1)).build());
-    Token<C, U> fetched = store.getToken(value);
+    store.save(Token.<TClient, TUser>builder(Secret.of(value), client(1)).build());
+    Token<TClient, TUser> fetched = store.getToken(value);
     assertNotNull(fetched);
     assertEquals(client(1).id(), fetched.client().id());
     assertNull(fetched.user());
@@ -393,9 +397,9 @@ public interface TokenStoreContract<
   @DisplayName(
       "tokens with no user: revokes a token with no user [contract:token-store/tokens-no-user/revokes-token-no-user]")
   default void revokesATokenWithNoUser() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String value = uuid();
-    store.save(Token.<C, U>builder(Secret.of(value), client(1)).build());
+    store.save(Token.<TClient, TUser>builder(Secret.of(value), client(1)).build());
     assertTrue(store.revoke(value, TokenTypeHint.ACCESS_TOKEN));
     assertNull(store.getToken(value));
   }
@@ -409,17 +413,17 @@ public interface TokenStoreContract<
   @DisplayName(
       "save + getRefreshToken: round-trips a refresh token [contract:token-store/save-getrefreshtoken/round-trips-refresh-token]")
   default void roundTripsARefreshToken() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String refresh = uuid();
     store.saveRefreshToken(
         RefreshToken.of(
-                Token.<C, U>builder(Secret.of(uuid()), client(1))
+                Token.<TClient, TUser>builder(Secret.of(uuid()), client(1))
                     .user(user(1))
                     .accessTokenExpiresAt(clock().instant().plusSeconds(60))
                     .build(),
                 Secret.of(refresh))
             .withRefreshTokenExpiresAt(clock().instant().plusSeconds(600)));
-    RefreshToken<C, U> fetched = store.getRefreshToken(refresh);
+    RefreshToken<TClient, TUser> fetched = store.getRefreshToken(refresh);
     assertNotNull(fetched);
     assertEquals(refresh, fetched.refreshToken().expose());
     assertEquals(client(1).id(), fetched.token().client().id());
@@ -447,7 +451,7 @@ public interface TokenStoreContract<
   @DisplayName(
       "save + getRefreshToken: finds nothing for the placeholder a secret prints, with a refresh token saved [contract:token-store/save-getrefreshtoken/finds-nothing-by-placeholder-refresh-token]")
   default void findsNoRefreshTokenByThePlaceholder() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     store.saveRefreshToken(member(familyId(), null));
     assertNull(
         store.getRefreshToken(Secret.PLACEHOLDER),
@@ -463,7 +467,7 @@ public interface TokenStoreContract<
   @DisplayName(
       "revoke: revokes by access token value [contract:token-store/revoke/revokes-access-token-string]")
   default void revokesByAccessTokenValue() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String value = uuid();
     store.save(access(value));
     assertTrue(store.revoke(value, TokenTypeHint.ACCESS_TOKEN));
@@ -479,8 +483,8 @@ public interface TokenStoreContract<
   @DisplayName(
       "revoke: revokes by refresh token value when tokenType is 'refresh_token' [contract:token-store/revoke/revokes-refresh-token-string-hint]")
   default void revokesByRefreshTokenValue() throws Exception {
-    S store = newStore();
-    RefreshToken<C, U> token = RefreshToken.of(access(uuid()), Secret.of(uuid()));
+    TStore store = newStore();
+    RefreshToken<TClient, TUser> token = RefreshToken.of(access(uuid()), Secret.of(uuid()));
     store.saveRefreshToken(token);
     assertTrue(store.revoke(token.refreshToken().expose(), TokenTypeHint.REFRESH_TOKEN));
     assertNull(store.getRefreshToken(token.refreshToken().expose()));
@@ -508,8 +512,8 @@ public interface TokenStoreContract<
   @DisplayName(
       "revoke: answers true only for the call that removed a live token [contract:token-store/revoke/answers-true-only-call-removed]")
   default void revokeAnswersTrueOnlyForTheRemovingCall() throws Exception {
-    S store = newStore();
-    Token<C, U> token = access(uuid());
+    TStore store = newStore();
+    Token<TClient, TUser> token = access(uuid());
     String value = token.accessToken().expose();
     assertFalse(
         store.revoke(value, TokenTypeHint.ACCESS_TOKEN),
@@ -528,8 +532,8 @@ public interface TokenStoreContract<
   @DisplayName(
       "revoke: claims a saved refresh token for exactly one of several concurrent callers [contract:token-store/revoke/claims-saved-refresh-token-exactly]")
   default void revokeClaimsARefreshTokenForExactlyOneCaller() throws Exception {
-    S store = newStore();
-    RefreshToken<C, U> token = saveMember(store, familyId(), null);
+    TStore store = newStore();
+    RefreshToken<TClient, TUser> token = saveMember(store, familyId(), null);
     String value = token.refreshToken().expose();
     List<Boolean> claims =
         AuthRequestFixtures.race(
@@ -550,19 +554,19 @@ public interface TokenStoreContract<
   @DisplayName(
       "revokeByUser: revokes every access and refresh token issued to the user and no one else's [contract:token-store/revokebyuser/revokes-every-access-refresh-token]")
   default void revokeByUserEndsEveryTokenOfTheUser() throws Exception {
-    S store = newStore();
-    RefreshToken<C, U> first = saveMember(store, familyId(), null);
-    RefreshToken<C, U> second = saveMember(store, familyId(), null);
-    Token<C, U> accessOnly = access(uuid());
+    TStore store = newStore();
+    RefreshToken<TClient, TUser> first = saveMember(store, familyId(), null);
+    RefreshToken<TClient, TUser> second = saveMember(store, familyId(), null);
+    Token<TClient, TUser> accessOnly = access(uuid());
     store.save(accessOnly);
-    RefreshToken<C, U> familyless = member(familyId(), null).withFamily(null, null);
+    RefreshToken<TClient, TUser> familyless = member(familyId(), null).withFamily(null, null);
     store.saveRefreshToken(familyless);
-    RefreshToken<C, U> others = member(familyId(), null);
+    RefreshToken<TClient, TUser> others = member(familyId(), null);
     others = others.withToken(others.token().toBuilder().user(user(2)).build());
     store.saveRefreshToken(others);
 
     assertTrue(store.revokeByUser(user(1).id()));
-    for (RefreshToken<C, U> token : List.of(first, second, familyless)) {
+    for (RefreshToken<TClient, TUser> token : List.of(first, second, familyless)) {
       assertFalse(
           isLive(store, token),
           "revokeByUser must end every refresh token and access token issued to the user");
@@ -585,10 +589,10 @@ public interface TokenStoreContract<
   @DisplayName(
       "revokeByUser: keeps the user's families revoked after revokeByUser [contract:token-store/revokebyuser/keeps-users-families-revoked-after]")
   default void revokeByUserKeepsTheFamiliesRevoked() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> parent = saveMember(store, family, null);
-    RefreshToken<C, U> successor = member(family, null);
+    RefreshToken<TClient, TUser> parent = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> successor = member(family, null);
     store.revokeByUser(user(1).id());
     assertNull(store.rotate(parent, successor), "a rotation after revokeByUser must not succeed");
     assertFalse(
@@ -617,7 +621,7 @@ public interface TokenStoreContract<
   @DisplayName(
       "revokeCode: revokes every token issued under a given authorization code [contract:token-store/revokecode/revokes-every-token-issued-under]")
   default void revokeCodeEndsEveryTokenOfTheCode() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String first = issueFromCode(store, "shared-code", null);
     String second = issueFromCode(store, "shared-code", null);
     assertTrue(store.revokeCode("shared-code", null, null));
@@ -647,7 +651,7 @@ public interface TokenStoreContract<
       "revokeCode: revokes nothing for a client other than the one the code's tokens were issued to [contract:token-store/revokecode/revokes-nothing-client-other-than]")
   default void revokeCodeRefusesAnotherClient() throws Exception {
     assumeTrue(revokeCodeChecksClient(), "revokeCode ignores the client");
-    S store = newStore();
+    TStore store = newStore();
     String token = issueFromCode(store, "replayed-code", null);
     assertFalse(
         store.revokeCode("replayed-code", client(2), null),
@@ -666,7 +670,7 @@ public interface TokenStoreContract<
       "revokeCode: revokes for the client the code's tokens were issued to, after another client was refused [contract:token-store/revokecode/revokes-client-codes-tokens-were]")
   default void revokeCodeRevokesForTheIssuedClient() throws Exception {
     assumeTrue(revokeCodeChecksClient(), "revokeCode ignores the client");
-    S store = newStore();
+    TStore store = newStore();
     String token = issueFromCode(store, "replayed-code", null);
     store.revokeCode("replayed-code", client(2), null);
     assertTrue(store.revokeCode("replayed-code", client(1), null));
@@ -684,11 +688,12 @@ public interface TokenStoreContract<
       "revokeCode: revokes nothing in a rotated family for a client other than the one the code's tokens were issued to [contract:token-store/revokecode/revokes-nothing-rotated-family-client]")
   default void revokeCodeKeepsARotatedFamilyFromAnotherClient() throws Exception {
     assumeTrue(revokeCodeChecksClient(), "revokeCode ignores the client");
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> issued = withCode(member(family, null), "rotated-replayed-code", null);
+    RefreshToken<TClient, TUser> issued =
+        withCode(member(family, null), "rotated-replayed-code", null);
     store.saveRefreshToken(issued);
-    RefreshToken<C, U> rotated = member(family, null);
+    RefreshToken<TClient, TUser> rotated = member(family, null);
     assertNotNull(store.rotate(issued, rotated));
     assertFalse(store.revokeCode("rotated-replayed-code", client(2), null));
     assertTrue(isLive(store, rotated), "the client check comes before any family is revoked");
@@ -721,7 +726,7 @@ public interface TokenStoreContract<
       "revokeCode: revokes nothing for a codeVerifierHash other than the one the code's tokens were saved with [contract:token-store/revokecode/revokes-nothing-codeverifierhash-other-than]")
   default void revokeCodeRefusesAnotherVerifier() throws Exception {
     assumeTrue(revokeCodeChecksVerifier(), "revokeCode ignores the verifier");
-    S store = newStore();
+    TStore store = newStore();
     String token = issueFromCode(store, "bound-code", verifierHash());
     assertFalse(
         store.revokeCode("bound-code", client(1), verifierHash()),
@@ -740,7 +745,7 @@ public interface TokenStoreContract<
       "revokeCode: revokes for the codeVerifierHash the code's tokens were saved with, after another was refused [contract:token-store/revokecode/revokes-codeverifierhash-codes-tokens-were]")
   default void revokeCodeRevokesForTheSavedVerifier() throws Exception {
     assumeTrue(revokeCodeChecksVerifier(), "revokeCode ignores the verifier");
-    S store = newStore();
+    TStore store = newStore();
     String hash = verifierHash();
     String token = issueFromCode(store, "bound-code", hash);
     store.revokeCode("bound-code", client(1), verifierHash());
@@ -760,7 +765,7 @@ public interface TokenStoreContract<
   default void revokeCodeRefusesAnotherClientWithTheVerifier() throws Exception {
     assumeTrue(revokeCodeChecksVerifier(), "revokeCode ignores the verifier");
     assumeTrue(revokeCodeChecksClient(), "revokeCode ignores the client");
-    S store = newStore();
+    TStore store = newStore();
     String hash = verifierHash();
     String token = issueFromCode(store, "bound-code", hash);
     assertFalse(
@@ -780,7 +785,7 @@ public interface TokenStoreContract<
       "revokeCode: revokes nothing for a codeVerifierHash when the code's tokens were saved without one [contract:token-store/revokecode/revokes-nothing-codeverifierhash-codes-tokens]")
   default void revokeCodeRefusesAVerifierForAnUnboundCode() throws Exception {
     assumeTrue(revokeCodeChecksVerifier(), "revokeCode ignores the verifier");
-    S store = newStore();
+    TStore store = newStore();
     String token = issueFromCode(store, "unbound-code", null);
     assertFalse(
         store.revokeCode("unbound-code", client(1), verifierHash()),
@@ -799,7 +804,7 @@ public interface TokenStoreContract<
       "revokeCode: revokes a code saved with a codeVerifierHash when none is passed, for a client that authenticated [contract:token-store/revokecode/revokes-code-saved-codeverifierhash-none]")
   default void revokeCodeRevokesWithoutAVerifier() throws Exception {
     assumeTrue(revokeCodeChecksVerifier(), "revokeCode ignores the verifier");
-    S store = newStore();
+    TStore store = newStore();
     String token = issueFromCode(store, "bound-code", verifierHash());
     assertTrue(
         store.revokeCode("bound-code", client(1), null),
@@ -818,12 +823,12 @@ public interface TokenStoreContract<
       "revokeCode: revokes nothing in a rotated family for a codeVerifierHash other than the one the code's tokens were saved with [contract:token-store/revokecode/revokes-nothing-rotated-family-codeverifierhash]")
   default void revokeCodeKeepsARotatedFamilyFromAnotherVerifier() throws Exception {
     assumeTrue(revokeCodeChecksVerifier(), "revokeCode ignores the verifier");
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> issued =
+    RefreshToken<TClient, TUser> issued =
         withCode(member(family, null), "rotated-bound-code", verifierHash());
     store.saveRefreshToken(issued);
-    RefreshToken<C, U> rotated = member(family, null);
+    RefreshToken<TClient, TUser> rotated = member(family, null);
     assertNotNull(store.rotate(issued, rotated));
     assertFalse(store.revokeCode("rotated-bound-code", client(1), verifierHash()));
     assertTrue(isLive(store, rotated), "the verifier check comes before any family is revoked");
@@ -854,13 +859,13 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: keeps a rotated-out refresh token findable, with its family [contract:token-store/refresh-token-rotation/keeps-rotated-out-refresh-token]")
   default void keepsARevokedRefreshTokenFindable() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> token = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> token = saveMember(store, family, null);
     String value = token.refreshToken().expose();
     store.revoke(value, TokenTypeHint.REFRESH_TOKEN);
     assertNull(store.getRefreshToken(value), "a rotated-out token must no longer refresh");
-    RefreshToken<C, U> revoked = store.getRevokedRefreshToken(value);
+    RefreshToken<TClient, TUser> revoked = store.getRevokedRefreshToken(value);
     assertNotNull(
         revoked,
         "a revoked refresh token must stay findable; deleting the row turns a replay into an"
@@ -877,8 +882,8 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: does not report a live refresh token as revoked [contract:token-store/refresh-token-rotation/does-not-report-live-refresh]")
   default void doesNotReportALiveTokenAsRevoked() throws Exception {
-    S store = newStore();
-    RefreshToken<C, U> token = saveMember(store, familyId(), null);
+    TStore store = newStore();
+    RefreshToken<TClient, TUser> token = saveMember(store, familyId(), null);
     assertNull(
         store.getRevokedRefreshToken(token.refreshToken().expose()),
         "reporting a live token as revoked turns every refresh into a detected replay");
@@ -905,10 +910,10 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: revokes every live member of a replayed token's family [contract:token-store/refresh-token-rotation/revokes-every-live-member-replayed]")
   default void revokeFamilyEndsEveryLiveMember() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> first = saveMember(store, family, null);
-    RefreshToken<C, U> second = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> first = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> second = saveMember(store, family, null);
     assertTrue(store.revokeFamily(family));
     assertNull(store.getRefreshToken(first.refreshToken().expose()));
     assertNull(store.getRefreshToken(second.refreshToken().expose()));
@@ -926,10 +931,10 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: leaves other families untouched [contract:token-store/refresh-token-rotation/leaves-other-families-untouched]")
   default void revokeFamilyLeavesOtherFamilies() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> mine = saveMember(store, family, null);
-    RefreshToken<C, U> theirs = saveMember(store, familyId(), null);
+    RefreshToken<TClient, TUser> mine = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> theirs = saveMember(store, familyId(), null);
     store.revokeFamily(family);
     assertNull(store.getRefreshToken(mine.refreshToken().expose()));
     assertNotNull(
@@ -959,15 +964,15 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: rotates in one call: the parent is spent and stamped, the successor live [contract:token-store/refresh-token-rotation/rotates-call-parent-spent-stamped]")
   default void rotatesInOneCall() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> parent = saveMember(store, family, null);
-    RefreshToken<C, U> next = member(family, null);
+    RefreshToken<TClient, TUser> parent = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> next = member(family, null);
     Instant before = clock().instant();
-    RefreshToken<C, U> rotated = store.rotate(parent, next);
+    RefreshToken<TClient, TUser> rotated = store.rotate(parent, next);
     assertNotNull(rotated);
     assertEquals(next.refreshToken().expose(), rotated.refreshToken().expose());
-    RefreshToken<C, U> successor = store.getRefreshToken(next.refreshToken().expose());
+    RefreshToken<TClient, TUser> successor = store.getRefreshToken(next.refreshToken().expose());
     assertNotNull(successor);
     assertEquals(family, successor.familyId());
     assertNotNull(store.getToken(next.token().accessToken().expose()));
@@ -975,7 +980,8 @@ public interface TokenStoreContract<
     assertNull(
         store.getToken(parent.token().accessToken().expose()),
         "rotation ends the parent's access token");
-    RefreshToken<C, U> tombstone = store.getRevokedRefreshToken(parent.refreshToken().expose());
+    RefreshToken<TClient, TUser> tombstone =
+        store.getRevokedRefreshToken(parent.refreshToken().expose());
     assertNotNull(tombstone);
     assertEquals(family, tombstone.familyId());
     Instant rotatedAt = tombstone.rotatedAt();
@@ -996,18 +1002,18 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: refuses to rotate a refresh token that is no longer live, persisting nothing [contract:token-store/refresh-token-rotation/refuses-rotate-refresh-token-no]")
   default void refusesToRotateATokenNoLongerLive() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> parent = saveMember(store, family, null);
-    RefreshToken<C, U> first = member(family, null);
-    RefreshToken<C, U> second = member(family, null);
-    RefreshToken<C, U> revokedParent = saveMember(store, family, null);
-    RefreshToken<C, U> third = member(family, null);
+    RefreshToken<TClient, TUser> parent = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> first = member(family, null);
+    RefreshToken<TClient, TUser> second = member(family, null);
+    RefreshToken<TClient, TUser> revokedParent = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> third = member(family, null);
     store.revoke(revokedParent.refreshToken().expose(), TokenTypeHint.REFRESH_TOKEN);
     assertNotNull(store.rotate(parent, first));
     assertNull(store.rotate(parent, second), "a refresh token is claimed once");
     assertNull(store.rotate(revokedParent, third));
-    for (RefreshToken<C, U> refused : List.of(second, third)) {
+    for (RefreshToken<TClient, TUser> refused : List.of(second, third)) {
       assertNull(store.getRefreshToken(refused.refreshToken().expose()));
       assertNull(store.getToken(refused.token().accessToken().expose()));
       assertNull(store.getRevokedRefreshToken(refused.refreshToken().expose()));
@@ -1024,13 +1030,14 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: finds a rotated-out token's family, so revoking it ends the live successor [contract:token-store/refresh-token-rotation/finds-rotated-out-tokens-family]")
   default void findsARotatedOutTokensFamily() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> rotatedOut = saveMember(store, family, null);
-    RefreshToken<C, U> successor = member(family, null);
+    RefreshToken<TClient, TUser> rotatedOut = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> successor = member(family, null);
     assertNotNull(store.rotate(rotatedOut, successor));
-    RefreshToken<C, U> unrelated = saveMember(store, familyId(), null);
-    RefreshToken<C, U> tombstone = store.getRevokedRefreshToken(rotatedOut.refreshToken().expose());
+    RefreshToken<TClient, TUser> unrelated = saveMember(store, familyId(), null);
+    RefreshToken<TClient, TUser> tombstone =
+        store.getRevokedRefreshToken(rotatedOut.refreshToken().expose());
     assertNotNull(tombstone);
     assertEquals(family, tombstone.familyId(), "the tombstone must keep its family");
     assertNotNull(tombstone.rotatedAt(), "the tombstone must keep its rotation time");
@@ -1054,15 +1061,15 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: revokes the rotated successors of a replayed code's tokens, leaving other families live [contract:token-store/refresh-token-rotation/revokes-rotated-successors-replayed-codes]")
   default void revokeCodeEndsRotatedSuccessors() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> issued = withCode(member(family, null), "rotated-code", null);
+    RefreshToken<TClient, TUser> issued = withCode(member(family, null), "rotated-code", null);
     store.saveRefreshToken(issued);
-    RefreshToken<C, U> rotated = member(family, null);
+    RefreshToken<TClient, TUser> rotated = member(family, null);
     assertNotNull(store.rotate(issued, rotated));
-    RefreshToken<C, U> latest = member(family, null);
+    RefreshToken<TClient, TUser> latest = member(family, null);
     assertNotNull(store.rotate(rotated, latest));
-    RefreshToken<C, U> unrelated = saveMember(store, familyId(), null);
+    RefreshToken<TClient, TUser> unrelated = saveMember(store, familyId(), null);
     assertTrue(isLive(store, latest));
     assertTrue(
         store.revokeCode("rotated-code", client(1), null),
@@ -1089,10 +1096,11 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: leaves rotatedAt unset on a token revoked other than by rotation [contract:token-store/refresh-token-rotation/leaves-rotatedat-unset-token-revoked]")
   default void leavesRotatedAtUnsetOnARevokedToken() throws Exception {
-    S store = newStore();
-    RefreshToken<C, U> token = saveMember(store, familyId(), null);
+    TStore store = newStore();
+    RefreshToken<TClient, TUser> token = saveMember(store, familyId(), null);
     store.revoke(token.refreshToken().expose(), TokenTypeHint.REFRESH_TOKEN);
-    RefreshToken<C, U> revoked = store.getRevokedRefreshToken(token.refreshToken().expose());
+    RefreshToken<TClient, TUser> revoked =
+        store.getRevokedRefreshToken(token.refreshToken().expose());
     assertNotNull(revoked);
     assertNull(
         revoked.rotatedAt(),
@@ -1109,10 +1117,10 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: reports whether a family still has a live refresh token [contract:token-store/refresh-token-rotation/reports-whether-family-still-has]")
   default void reportsWhetherAFamilyIsLive() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
     String otherFamily = familyId();
-    RefreshToken<C, U> token = saveMember(store, family, null);
+    RefreshToken<TClient, TUser> token = saveMember(store, family, null);
     saveMember(store, otherFamily, null);
     assertTrue(store.hasLiveRefreshToken(family));
     store.revoke(token.refreshToken().expose(), TokenTypeHint.REFRESH_TOKEN);
@@ -1132,7 +1140,7 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: does not count an expired refresh token as live [contract:token-store/refresh-token-rotation/does-not-count-expired-refresh]")
   default void doesNotCountAnExpiredTokenAsLive() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
     saveMember(store, family, clock().instant().minusSeconds(1));
     assertFalse(
@@ -1150,10 +1158,10 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: returns the tombstone of a token inside its replay grace, so revoking it ends the successor [contract:token-store/refresh-token-rotation/returns-tombstone-token-inside-replay]")
   default void returnsTheTombstoneInsideTheGrace() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> successor = member(family, null);
-    RefreshToken<C, U> tombstone = rotateOut(store, family, successor);
+    RefreshToken<TClient, TUser> successor = member(family, null);
+    RefreshToken<TClient, TUser> tombstone = rotateOut(store, family, successor);
     assertTrue(
         store.isWithinReplayGrace(tombstone, Duration.ofSeconds(60)),
         "a token rotated out a moment ago is inside a 60-second grace");
@@ -1171,9 +1179,9 @@ public interface TokenStoreContract<
   @DisplayName(
       "refresh-token rotation family: judges a rotated-out token inside a one-second grace, then outside it once the second has passed [contract:token-store/refresh-token-rotation/judges-rotated-out-token-inside]")
   default void judgesTheGraceByElapsedTime() throws Exception {
-    S store = newStore();
+    TStore store = newStore();
     String family = familyId();
-    RefreshToken<C, U> tombstone = rotateOut(store, family, member(family, null));
+    RefreshToken<TClient, TUser> tombstone = rotateOut(store, family, member(family, null));
     assertTrue(
         store.isWithinReplayGrace(tombstone, Duration.ofSeconds(1)),
         "a token rotated out a moment ago is inside a one-second grace");

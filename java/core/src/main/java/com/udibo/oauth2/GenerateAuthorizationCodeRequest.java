@@ -18,12 +18,12 @@ import org.jspecify.annotations.Nullable;
  * @param resource the RFC 8707 resource the policy accepted, or {@code null}
  * @param actor the RFC 8693 actor the code carries, or {@code null}
  * @param dpopJkt the RFC 9449 section 10 thumbprint, or {@code null} for an unbound code
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>(
-    C client,
-    U user,
+public record GenerateAuthorizationCodeRequest<TClient extends Client, TUser extends User>(
+    TClient client,
+    TUser user,
     @Nullable Scope scope,
     @Nullable String redirectUri,
     @Nullable String challenge,
@@ -48,8 +48,8 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
    * @param actor the RFC 8693 actor the code carries, or {@code null}
    */
   public GenerateAuthorizationCodeRequest(
-      C client,
-      U user,
+      TClient client,
+      TUser user,
       @Nullable Scope scope,
       @Nullable String redirectUri,
       @Nullable String challenge,
@@ -83,23 +83,24 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
    *
    * @param client the client
    * @param user the user
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(C client, U user) {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
+      TClient client, TUser user) {
     return new Builder<>(client, user);
   }
 
   /**
    * Builds a {@link GenerateAuthorizationCodeRequest}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
-    private final C client;
-    private final U user;
+  public static final class Builder<TClient extends Client, TUser extends User> {
+    private final TClient client;
+    private final TUser user;
     private @Nullable Scope scope;
     private @Nullable String redirectUri;
     private @Nullable String challenge;
@@ -110,7 +111,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
     private @Nullable String dpopJkt;
     private @Nullable ActorClaim actor;
 
-    private Builder(C client, U user) {
+    private Builder(TClient client, TUser user) {
       this.client = Objects.requireNonNull(client, "client");
       this.user = Objects.requireNonNull(user, "user");
     }
@@ -121,7 +122,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
      * @param value the SHA-256 JWK thumbprint, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> dpopJkt(@Nullable String value) {
+    public Builder<TClient, TUser> dpopJkt(@Nullable String value) {
       this.dpopJkt = value;
       return this;
     }
@@ -132,7 +133,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
      * @param value the scope, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> scope(@Nullable Scope value) {
+    public Builder<TClient, TUser> scope(@Nullable Scope value) {
       this.scope = value;
       return this;
     }
@@ -143,7 +144,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
      * @param value the URI, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> redirectUri(@Nullable String value) {
+    public Builder<TClient, TUser> redirectUri(@Nullable String value) {
       this.redirectUri = value;
       return this;
     }
@@ -155,7 +156,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
      * @param method the method, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> challenge(@Nullable String value, @Nullable String method) {
+    public Builder<TClient, TUser> challenge(@Nullable String value, @Nullable String method) {
       this.challenge = value;
       this.challengeMethod = method;
       return this;
@@ -167,7 +168,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
      * @param value the nonce, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> nonce(@Nullable String value) {
+    public Builder<TClient, TUser> nonce(@Nullable String value) {
       this.nonce = value;
       return this;
     }
@@ -178,7 +179,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
      * @param value the event, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> authenticationContext(@Nullable AuthenticationContext value) {
+    public Builder<TClient, TUser> authenticationContext(@Nullable AuthenticationContext value) {
       this.authenticationContext = value;
       return this;
     }
@@ -189,7 +190,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
      * @param value the resource, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> resource(@Nullable String value) {
+    public Builder<TClient, TUser> resource(@Nullable String value) {
       this.resource = value;
       return this;
     }
@@ -200,7 +201,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
      * @param value the actor, or {@code null}
      * @return this builder
      */
-    public Builder<C, U> actor(@Nullable ActorClaim value) {
+    public Builder<TClient, TUser> actor(@Nullable ActorClaim value) {
       this.actor = value;
       return this;
     }
@@ -210,7 +211,7 @@ public record GenerateAuthorizationCodeRequest<C extends Client, U extends User>
      *
      * @return the request
      */
-    public GenerateAuthorizationCodeRequest<C, U> build() {
+    public GenerateAuthorizationCodeRequest<TClient, TUser> build() {
       return new GenerateAuthorizationCodeRequest<>(
           client,
           user,

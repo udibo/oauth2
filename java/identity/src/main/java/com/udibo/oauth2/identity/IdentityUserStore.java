@@ -9,9 +9,9 @@ import org.jspecify.annotations.Nullable;
  * App-owned user storage the identity flows orchestrate. Implement it over your own database; the
  * flows only address users by opaque id, so the tables stay yours.
  *
- * @param <U> the application's user type
+ * @param <TUser> the application's user type
  */
-public interface IdentityUserStore<U extends IdentityUser> {
+public interface IdentityUserStore<TUser extends IdentityUser> {
   /**
    * Creates a user from a sign-up profile (the application's own fields; validate them) and the
    * hashed password credential.
@@ -22,7 +22,7 @@ public interface IdentityUserStore<U extends IdentityUser> {
    * @throws Exception when the profile is refused (for example {@link
    *     IdentityErrorCode#IDENTIFIER_TAKEN}) or the store fails
    */
-  U create(Map<String, Object> profile, PasswordCredential credential) throws Exception;
+  TUser create(Map<String, Object> profile, PasswordCredential credential) throws Exception;
 
   /**
    * Finds a user by a sign-in identifier (email, username or phone). An identifier must reach at
@@ -33,7 +33,7 @@ public interface IdentityUserStore<U extends IdentityUser> {
    * @return the user, or empty
    * @throws Exception when the store fails
    */
-  Optional<U> findByIdentifier(String identifier) throws Exception;
+  Optional<TUser> findByIdentifier(String identifier) throws Exception;
 
   /**
    * Finds a user by email, for password-reset and sign-in link requests. Also called when a mailed
@@ -44,7 +44,7 @@ public interface IdentityUserStore<U extends IdentityUser> {
    * @return the user, or empty
    * @throws Exception when the store fails
    */
-  Optional<U> findByEmail(String email) throws Exception;
+  Optional<TUser> findByEmail(String email) throws Exception;
 
   /**
    * The email address stored for a user, the one {@link #findByEmail} matched. Requests mail and
@@ -55,7 +55,7 @@ public interface IdentityUserStore<U extends IdentityUser> {
    * @return the stored address, or empty
    * @throws Exception when the store fails; treated like a failed mint
    */
-  Optional<String> emailOf(U user) throws Exception;
+  Optional<String> emailOf(TUser user) throws Exception;
 
   /**
    * The user's stored password credential. Must reflect every write committed before a {@link

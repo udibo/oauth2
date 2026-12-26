@@ -1826,14 +1826,14 @@ public final class Bff {
    * @param resource the resource server that verifies the token
    * @param request the request
    * @param requiredScope the scope this route needs, or {@code null} for the server's own
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the verified token with the cookies to set, or the response to answer with
    * @throws OAuth2Exception when the session store fails
    * @throws InterruptedException when the thread is interrupted
    */
-  public <C extends Client, U extends User> Protected<C, U> protect(
-      ResourceServer<C, U> resource, HttpRequest request, @Nullable Scope requiredScope)
+  public <TClient extends Client, TUser extends User> Protected<TClient, TUser> protect(
+      ResourceServer<TClient, TUser> resource, HttpRequest request, @Nullable Scope requiredScope)
       throws InterruptedException {
     CookieJar jar = CookieJar.fromHeaders(request.headers());
     HttpHeaders headers;
@@ -1872,7 +1872,7 @@ public final class Bff {
     HttpRequest bodyless =
         HttpRequest.builder(request.method(), request.uri()).headers(headers).build();
     try {
-      Token<C, U> token =
+      Token<TClient, TUser> token =
           requiredScope == null
               ? resource.authenticate(bodyless)
               : resource.authenticate(bodyless, requiredScope);

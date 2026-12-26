@@ -7,10 +7,10 @@ import org.jspecify.annotations.Nullable;
  * own client store; {@code MemoryClientService} in the testing artifact is an in-memory one, and
  * {@code ClientServiceContract} checks an implementation.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public interface ClientService<C extends Client, U extends User> {
+public interface ClientService<TClient extends Client, TUser extends User> {
   /**
    * The client with {@code id}.
    *
@@ -18,7 +18,7 @@ public interface ClientService<C extends Client, U extends User> {
    * @return the client, or {@code null} when none is registered
    * @throws Exception when the lookup fails; the failure reaches the caller
    */
-  @Nullable C get(String id) throws Exception;
+  @Nullable TClient get(String id) throws Exception;
 
   /**
    * Authenticates a client from the credentials a request presented. A client registered with a
@@ -38,7 +38,7 @@ public interface ClientService<C extends Client, U extends User> {
    * @return the client, or {@code null}, which the server answers with {@code invalid_client}
    * @throws Exception when the lookup fails; the failure reaches the caller
    */
-  @Nullable C getAuthenticated(String id, @Nullable String secret) throws Exception;
+  @Nullable TClient getAuthenticated(String id, @Nullable String secret) throws Exception;
 
   /**
    * The user a client-credentials token acts for. {@code null} is the conformant case and yields a
@@ -49,5 +49,5 @@ public interface ClientService<C extends Client, U extends User> {
    * @return the user, or {@code null}
    * @throws Exception when the lookup fails; the failure reaches the caller
    */
-  @Nullable U getUser(C client) throws Exception;
+  @Nullable TUser getUser(TClient client) throws Exception;
 }

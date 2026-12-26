@@ -17,11 +17,11 @@ import org.jspecify.annotations.Nullable;
  * @param familyCreatedAt when the family was first issued, anchoring its absolute expiry; stores
  *     must persist and restore it; or {@code null}
  * @param rotatedAt when the refresh grant rotated this token out, or {@code null}
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public record RefreshToken<C extends Client, U extends User>(
-    Token<C, U> token,
+public record RefreshToken<TClient extends Client, TUser extends User>(
+    Token<TClient, TUser> token,
     Secret refreshToken,
     @Nullable Instant refreshTokenExpiresAt,
     @Nullable String familyId,
@@ -38,12 +38,12 @@ public record RefreshToken<C extends Client, U extends User>(
    *
    * @param token the access token
    * @param refreshToken the refresh token
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the record
    */
-  public static <C extends Client, U extends User> RefreshToken<C, U> of(
-      Token<C, U> token, Secret refreshToken) {
+  public static <TClient extends Client, TUser extends User> RefreshToken<TClient, TUser> of(
+      Token<TClient, TUser> token, Secret refreshToken) {
     return new RefreshToken<>(token, refreshToken, null, null, null, null);
   }
 
@@ -53,7 +53,7 @@ public record RefreshToken<C extends Client, U extends User>(
    * @param value the access token
    * @return the copy
    */
-  public RefreshToken<C, U> withToken(Token<C, U> value) {
+  public RefreshToken<TClient, TUser> withToken(Token<TClient, TUser> value) {
     return new RefreshToken<>(
         value, refreshToken, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt);
   }
@@ -64,7 +64,7 @@ public record RefreshToken<C extends Client, U extends User>(
    * @param value the expiry, or {@code null}
    * @return the copy
    */
-  public RefreshToken<C, U> withRefreshTokenExpiresAt(@Nullable Instant value) {
+  public RefreshToken<TClient, TUser> withRefreshTokenExpiresAt(@Nullable Instant value) {
     return new RefreshToken<>(token, refreshToken, value, familyId, familyCreatedAt, rotatedAt);
   }
 
@@ -75,7 +75,7 @@ public record RefreshToken<C extends Client, U extends User>(
    * @param createdAt when the family was first issued, or {@code null}
    * @return the copy
    */
-  public RefreshToken<C, U> withFamily(@Nullable String id, @Nullable Instant createdAt) {
+  public RefreshToken<TClient, TUser> withFamily(@Nullable String id, @Nullable Instant createdAt) {
     return new RefreshToken<>(token, refreshToken, refreshTokenExpiresAt, id, createdAt, rotatedAt);
   }
 
@@ -85,7 +85,7 @@ public record RefreshToken<C extends Client, U extends User>(
    * @param value when it was rotated out, or {@code null}
    * @return the copy
    */
-  public RefreshToken<C, U> withRotatedAt(@Nullable Instant value) {
+  public RefreshToken<TClient, TUser> withRotatedAt(@Nullable Instant value) {
     return new RefreshToken<>(
         token, refreshToken, refreshTokenExpiresAt, familyId, familyCreatedAt, value);
   }

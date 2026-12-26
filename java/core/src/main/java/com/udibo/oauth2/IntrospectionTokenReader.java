@@ -19,11 +19,11 @@ import org.jspecify.annotations.Nullable;
  * Anything else comes back {@code null}. A failed introspection request throws {@code
  * temporarily_unavailable}; projection failures propagate.
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class IntrospectionTokenReader<C extends Client, U extends User>
-    implements TokenReader<C, U> {
+public final class IntrospectionTokenReader<TClient extends Client, TUser extends User>
+    implements TokenReader<TClient, TUser> {
   /** The longest an active answer may be reused, five minutes. */
   public static final Duration MAX_CACHE_TTL = Duration.ofMinutes(5);
 
@@ -31,13 +31,13 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
   public static final int DEFAULT_CACHE_MAX_ENTRIES = 10_000;
 
   private final DirectClient client;
-  private final ClaimProjection<C> clients;
-  private final @Nullable ClaimProjection<U> users;
+  private final ClaimProjection<TClient> clients;
+  private final @Nullable ClaimProjection<TUser> users;
   private final @Nullable String issuer;
   private final List<String> audiences;
   private final @Nullable IntrospectionCache cache;
 
-  private IntrospectionTokenReader(Builder<C, U> b, ClaimProjection<C> clients) {
+  private IntrospectionTokenReader(Builder<TClient, TUser> b, ClaimProjection<TClient> clients) {
     this.client = b.client;
     this.clients = clients;
     this.users = b.users;
@@ -54,16 +54,17 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
    * issuer.
    *
    * @param client the confidential client
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder(DirectClient client) {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder(
+      DirectClient client) {
     return new Builder<>(client);
   }
 
   @Override
-  public @Nullable Token<C, U> getToken(String accessToken) throws Exception {
+  public @Nullable Token<TClient, TUser> getToken(String accessToken) throws Exception {
     if (Secret.isPlaceholder(accessToken) || accessToken.isEmpty()) {
       return null;
     }
@@ -132,13 +133,13 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
   /**
    * Builds an {@link IntrospectionTokenReader}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private final DirectClient client;
-    private @Nullable ClaimProjection<C> clients;
-    private @Nullable ClaimProjection<U> users;
+    private @Nullable ClaimProjection<TClient> clients;
+    private @Nullable ClaimProjection<TUser> users;
     private @Nullable String issuer;
     private final java.util.ArrayList<String> audiences = new java.util.ArrayList<>();
     private Duration cacheTtl = Duration.ZERO;
@@ -155,7 +156,7 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
      * @param projection the projection
      * @return this builder
      */
-    public Builder<C, U> client(ClaimProjection<C> projection) {
+    public Builder<TClient, TUser> client(ClaimProjection<TClient> projection) {
       this.clients = projection;
       return this;
     }
@@ -167,7 +168,7 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
      * @param projection the projection
      * @return this builder
      */
-    public Builder<C, U> user(ClaimProjection<U> projection) {
+    public Builder<TClient, TUser> user(ClaimProjection<TUser> projection) {
       this.users = projection;
       return this;
     }
@@ -178,7 +179,7 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
      * @param issuer the issuer
      * @return this builder
      */
-    public Builder<C, U> issuer(String issuer) {
+    public Builder<TClient, TUser> issuer(String issuer) {
       this.issuer = issuer;
       return this;
     }
@@ -189,7 +190,7 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
      * @param audience the audience
      * @return this builder
      */
-    public Builder<C, U> audience(String audience) {
+    public Builder<TClient, TUser> audience(String audience) {
       if (audience.isEmpty()) {
         throw new IllegalArgumentException("an audience cannot be empty");
       }
@@ -211,7 +212,7 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
      * @return this builder
      * @throws IllegalArgumentException when {@code ttl} is negative or too long
      */
-    public Builder<C, U> cacheTtl(Duration ttl) {
+    public Builder<TClient, TUser> cacheTtl(Duration ttl) {
       if (ttl.isNegative() || ttl.compareTo(MAX_CACHE_TTL) > 0) {
         throw new IllegalArgumentException("a cache lifetime must be from zero to five minutes");
       }
@@ -227,7 +228,7 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
      * @return this builder
      * @throws IllegalArgumentException when {@code entries} is not positive
      */
-    public Builder<C, U> cacheMaxEntries(int entries) {
+    public Builder<TClient, TUser> cacheMaxEntries(int entries) {
       if (entries < 1) {
         throw new IllegalArgumentException("a cache must hold at least one entry");
       }
@@ -235,7 +236,7 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
       return this;
     }
 
-    Builder<C, U> nanoTime(LongSupplier source) {
+    Builder<TClient, TUser> nanoTime(LongSupplier source) {
       this.nanoTime = source;
       return this;
     }
@@ -246,8 +247,8 @@ public final class IntrospectionTokenReader<C extends Client, U extends User>
      * @return the reader
      * @throws IllegalArgumentException when no client projection is set or the issuer is empty
      */
-    public IntrospectionTokenReader<C, U> build() {
-      ClaimProjection<C> projection = clients;
+    public IntrospectionTokenReader<TClient, TUser> build() {
+      ClaimProjection<TClient> projection = clients;
       if (projection == null) {
         throw new IllegalArgumentException("a client projection is required");
       }

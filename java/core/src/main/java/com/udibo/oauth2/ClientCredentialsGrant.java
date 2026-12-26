@@ -12,18 +12,18 @@ import org.jspecify.annotations.Nullable;
  *
  * {@snippet class="com.udibo.oauth2.snippets.GrantSnippets" region="client-credentials"}
  *
- * @param <C> the application's client type
- * @param <U> the application's user type
+ * @param <TClient> the application's client type
+ * @param <TUser> the application's user type
  */
-public final class ClientCredentialsGrant<C extends Client, U extends User>
-    implements Grant<C, U, GrantServices<C, U>> {
+public final class ClientCredentialsGrant<TClient extends Client, TUser extends User>
+    implements Grant<TClient, TUser, GrantServices<TClient, TUser>> {
   /** The grant type. */
   public static final String GRANT_TYPE = "client_credentials";
 
   private final GrantSettings settings;
-  private final @Nullable ResourcePolicy<C, U> resourcePolicy;
+  private final @Nullable ResourcePolicy<TClient, TUser> resourcePolicy;
 
-  private ClientCredentialsGrant(Builder<C, U> b) {
+  private ClientCredentialsGrant(Builder<TClient, TUser> b) {
     this.settings = new GrantSettings(false, b.clock);
     this.resourcePolicy = b.resourceIndicators;
   }
@@ -31,11 +31,11 @@ public final class ClientCredentialsGrant<C extends Client, U extends User>
   /**
    * A builder with the defaults: the system clock and no resource indicators.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    * @return the builder
    */
-  public static <C extends Client, U extends User> Builder<C, U> builder() {
+  public static <TClient extends Client, TUser extends User> Builder<TClient, TUser> builder() {
     return new Builder<>();
   }
 
@@ -68,8 +68,8 @@ public final class ClientCredentialsGrant<C extends Client, U extends User>
    * {@code invalid_client} before the client service is asked.
    */
   @Override
-  public AuthenticatedClient<C> authenticateClient(
-      TokenRequest request, GrantServices<C, U> services) throws InterruptedException {
+  public AuthenticatedClient<TClient> authenticateClient(
+      TokenRequest request, GrantServices<TClient, TUser> services) throws InterruptedException {
     PresentedClientCredentials credentials =
         ClientAuthentication.extract(request.request(), request.body());
     Secret secret = credentials.clientSecret();
@@ -80,18 +80,18 @@ public final class ClientCredentialsGrant<C extends Client, U extends User>
   }
 
   @Override
-  public IssuedToken<C, U> token(
+  public IssuedToken<TClient, TUser> token(
       TokenRequest request,
-      GrantServices<C, U> services,
-      AuthenticatedClient<C> authenticated,
+      GrantServices<TClient, TUser> services,
+      AuthenticatedClient<TClient> authenticated,
       TokenRequestBinding binding)
       throws Exception {
-    C client = authenticated.client();
+    TClient client = authenticated.client();
     Scope requested = Grants.parseScope(request.body().first("scope"));
-    U user = services.clientService().getUser(client);
+    TUser user = services.clientService().getUser(client);
     Scope scope = Grants.acceptScope(client, user, requested, services.tokenPolicy());
     String resource = null;
-    ResourcePolicy<C, U> policy = resourcePolicy;
+    ResourcePolicy<TClient, TUser> policy = resourcePolicy;
     if (policy != null) {
       resource = Grants.resourceIndicatorOf(request.body());
       if (!policy.acceptedResource(
@@ -99,19 +99,19 @@ public final class ClientCredentialsGrant<C extends Client, U extends User>
         throw OAuth2Exception.of(ErrorCode.Standard.INVALID_TARGET, "invalid resource");
       }
     }
-    IssuedToken<C, U> token =
+    IssuedToken<TClient, TUser> token =
         Grants.generateToken(
             settings,
             services.tokenPolicy(),
             services.tokenGenerator(),
-            GenerateTokenRequest.<C, U>builder(client)
+            GenerateTokenRequest.<TClient, TUser>builder(client)
                 .user(user)
                 .scope(scope)
                 .resource(resource)
                 .extensions(binding.extensions())
                 .build());
     request.prepare(token.token());
-    IssuedToken<C, U> saved = Grants.saveIssuedToken(services.tokenService(), token);
+    IssuedToken<TClient, TUser> saved = Grants.saveIssuedToken(services.tokenService(), token);
     if (policy != null && !Objects.equals(saved.token().resource(), resource)) {
       throw OAuth2Exception.of(
           ErrorCode.Standard.SERVER_ERROR, "token storage did not preserve resource");
@@ -122,12 +122,12 @@ public final class ClientCredentialsGrant<C extends Client, U extends User>
   /**
    * Builds a {@link ClientCredentialsGrant}.
    *
-   * @param <C> the application's client type
-   * @param <U> the application's user type
+   * @param <TClient> the application's client type
+   * @param <TUser> the application's user type
    */
-  public static final class Builder<C extends Client, U extends User> {
+  public static final class Builder<TClient extends Client, TUser extends User> {
     private Clock clock = Clock.systemUTC();
-    private @Nullable ResourcePolicy<C, U> resourceIndicators;
+    private @Nullable ResourcePolicy<TClient, TUser> resourceIndicators;
 
     private Builder() {}
 
@@ -137,7 +137,7 @@ public final class ClientCredentialsGrant<C extends Client, U extends User>
      * @param value the clock
      * @return this builder
      */
-    public Builder<C, U> clock(Clock value) {
+    public Builder<TClient, TUser> clock(Clock value) {
       this.clock = Objects.requireNonNull(value, "clock");
       return this;
     }
@@ -148,7 +148,8 @@ public final class ClientCredentialsGrant<C extends Client, U extends User>
      * @param value the policy, or {@code null} to leave them off
      * @return this builder
      */
-    public Builder<C, U> resourceIndicators(@Nullable ResourcePolicy<C, U> value) {
+    public Builder<TClient, TUser> resourceIndicators(
+        @Nullable ResourcePolicy<TClient, TUser> value) {
       this.resourceIndicators = value;
       return this;
     }
@@ -158,7 +159,7 @@ public final class ClientCredentialsGrant<C extends Client, U extends User>
      *
      * @return the grant
      */
-    public ClientCredentialsGrant<C, U> build() {
+    public ClientCredentialsGrant<TClient, TUser> build() {
       return new ClientCredentialsGrant<>(this);
     }
   }
