@@ -412,6 +412,26 @@ final class ServerAdapterTest extends TestCase
         Udibo\OAuth2\Server\AuthenticatedClient::fromRequest($request, $this->clients, 0);
     }
 
+    public function testCodeStoreLosesThumbprint(): void
+    {
+        $codes = $this->createMock(AuthorizationCodeServiceInterface::class);
+        $expires = $this->clock->now()->modify('+1 minute');
+        $codes->method('generateCode')->willReturn(new Secret('grant'));
+        $codes->method('expiresAt')->willReturn($expires);
+        $codes->method('save')->willReturnArgument(0);
+        $codes->method('get')->willReturn(new AuthorizationCode(new Secret('grant'), $expires, $this->client, $this->user));
+        $codes->expects(self::once())->method('revoke')->with('grant')->willReturn(true);
+        $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, false);
+        $dpop = new Udibo\OAuth2\Resource\DpopVerifier($this->clock, new Udibo\OAuth2\Store\MemoryDpopReplayStore($this->clock));
+        $server = $this->services(authorizationCode: $grant, dpop: $dpop);
+        try {
+            $server->generateAuthorizationCode($this->client, $this->user, dpopJkt: str_repeat('A', 43));
+            self::fail();
+        } catch (OAuth2Error $error) {
+            self::assertSame(ErrorCode::ServerError, $error->error);
+        }
+    }
+
     public function testCustomAuthorizationPage(): void
     {
         $codes = $this->tokens->authorizationCodes();
