@@ -91,7 +91,7 @@ end
 module Udibo::OAuth2::Rack
   class Protection
     TOKEN: String
-    type server = Udibo::OAuth2::ResourceServer | Udibo::OAuth2::AuthorizationServer | Udibo::OAuth2::AuthorizationServer::RequestResolver
+    type server = Udibo::OAuth2::ResourceServer | Udibo::OAuth2::ResourceServer::RequestResolver | Udibo::OAuth2::AuthorizationServer | Udibo::OAuth2::AuthorizationServer::RequestResolver
     @server: server
     @app: _App
     @origin: String

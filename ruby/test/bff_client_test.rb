@@ -17,7 +17,11 @@ class BffClientTest < Minitest::Test
     assert_equal "A", client.user.fetch("displayName")
     assert_equal "B", client.renew_session.fetch(:user).fetch("display_name")
     assert_equal "#{ORIGIN}/auth/login?return_to=%2Fa", client.login(return_to: "/a")
-    assert_instance_of OAuth::Secret, client.logout
+    scoped = []
+    result = client.with_subscription(->(event) { scoped << event.fetch(:type) }) { client.logout }
+
+    assert_instance_of OAuth::Secret, result
+    assert_equal [:logged_out], scoped
     stop.call
 
     assert_nil client.user

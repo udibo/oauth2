@@ -55,6 +55,24 @@ class ClientSessionTest < Minitest::Test
     assert_nil application.user
   end
 
+  def test_scoped_listener_does_not_remove_a_previous_subscription
+    application = client { |*, **| OAuth::Response.new(status: 204) }
+    events = []
+    listener = ->(event) { events << event.fetch(:type) }
+    stop = application.subscribe(&listener)
+    assert_raises(IOError) do
+      application.with_subscription(listener) do
+        application.logout
+        raise IOError
+      end
+    end
+    application.logout
+    stop.call
+    application.logout
+
+    assert_equal %i[logged_out logged_out logged_out], events
+  end
+
   def test_listeners_can_query_unsubscribe_and_raise_outside_the_session_lock
     application = client { |*, **| OAuth::Response.new(status: 204) }
     seen = []
