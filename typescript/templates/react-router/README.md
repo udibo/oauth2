@@ -55,7 +55,8 @@ pin `msw` to a 2.x release.
 
 ## First run
 
-Requires Node 24.2 or later.
+Use Node.js 24.19.0 or later in the 24.x line, or Node.js 26 or later.
+The server adapter requires at least 24.19.0, and the test tools skip Node 25.
 
 ```bash
 pnpm install

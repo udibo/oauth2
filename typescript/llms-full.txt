@@ -252,7 +252,7 @@ For app-owned login, `verifyCaptcha` checks a bot-challenge token from a
 ## Examples
 
 From the `typescript/` directory of a checkout of this repository, with Node.js
-24.2 or later and pnpm:
+26 and pnpm, install the workspace and start the example:
 
 ```sh
 pnpm install
@@ -1032,7 +1032,7 @@ together per environment, and the
 
 ## Run the full example from a clone
 
-Install Node.js 24.2 or later, [pnpm](https://pnpm.io/installation), and Git,
+Install Node.js 26, [pnpm](https://pnpm.io/installation), and Git,
 then check out the public package repository. The TypeScript package lives in
 its `typescript/` directory, and the example is a workspace member
 that uses the package's built output, so build once before starting it:
@@ -5232,8 +5232,8 @@ verifying as long as their key stays in the issuer's JWKS. Pinning it, as
 [Strategy 2](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#strategy-2-local-jwt-validation-against-the-jwks-endpoint)
 recommends when you know what your issuer signs with, means adding a new
 algorithm, such as `["ES256", "ML-DSA-44"]`, before the issuer starts signing
-with it. Verifying ML-DSA needs Node.js 24.7 or later; on an older runtime
-those tokens are refused.
+with it. Verification requires Web Crypto support for ML-DSA, available in
+Node.js 24.7 or later. A runtime without that support refuses those tokens.
 
 Opaque tokens carry no audience of their own, and the introspection reader
 does not check one (see the audience caveat under

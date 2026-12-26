@@ -216,3 +216,20 @@ it.each([
   expect(result.status, result.stderr).toBe(0);
   expect(result.stdout.trim()).toBe(output);
 });
+
+it("keeps the React Router template's Node minimum in step with its server", () => {
+  const template = resolve(import.meta.dirname, "../templates/react-router");
+  const engine = (directory: string): string => {
+    const manifest = JSON.parse(
+      readFileSync(resolve(directory, "package.json"), "utf8"),
+    ) as { engines: { node: string } };
+    return manifest.engines.node;
+  };
+  const minimum = engine(
+    resolve(template, "node_modules/react-router-hono-server"),
+  ).replace(/^>=/, "");
+  expect(engine(template)).toContain(`^${minimum}`);
+  expect(readFileSync(resolve(template, "README.md"), "utf8")).toContain(
+    `Node.js ${minimum}`,
+  );
+});
