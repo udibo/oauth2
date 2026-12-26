@@ -1,0 +1,24 @@
+name: Sign-in provider discovery
+on:
+  schedule:
+    - cron: "40 6 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: provider-discovery
+  cancel-in-progress: false
+jobs:
+  freshness:
+    name: Compare public discovery documents with the reviewed snapshot
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - name: Check sign-in provider metadata
+        run: |
+          python3 scripts/test_provider_metadata.py
+          python3 scripts/provider_metadata.py
