@@ -85,7 +85,7 @@ Run `udibo-oauth2 idp dev --config idp.json`. Keep both terminals open while
 you test. In a second terminal, use the same directory.
 
 Use 64-bit PHP 8.4 and Composer. Run
-`composer require udibo/oauth2-laravel:^0.3 nyholm/psr7:^1.8 illuminate/events:^13.0 guzzlehttp/guzzle`.
+`composer require udibo/oauth2-laravel:^0.4 nyholm/psr7:^1.8 illuminate/events:^13.0 guzzlehttp/guzzle`.
 Save the following as `browser.php`. The standalone Laravel router needs
 a callable dispatcher. Keep the encryption key stable across requests
 and separate the two cookie contexts. Only the provider's protected
