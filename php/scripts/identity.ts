@@ -1,7 +1,7 @@
 import {createServer} from "node:http";
 import {createInterface} from "node:readline";
 import {once} from "node:events";
-import {loadIdentityScenarioFiles, loadOps, runIdentityScenario} from "../../conformance/runner/src/identity.ts";
+import {checkExcludedFailure, loadExclusions, loadIdentityScenarioFiles, loadOps, runIdentityScenario} from "../../conformance/runner/src/identity.ts";
 
 // PHPUnit drives the real PSR-7 handler in its coverage process. With a URL
 // argument run the same scenarios against a live worker or SQLite harness.
@@ -29,17 +29,24 @@ if (!target) {
 try {
   const ops = loadOps();
   const files = loadIdentityScenarioFiles();
+  const exclusions = loadExclusions("php");
   let count = 0;
   for (const suite of files) {
     for (const scenario of suite.scenarios) {
+      const exclusion = exclusions.get(scenario.id);
       try {
         await runIdentityScenario(url, scenario, ops);
-        count++;
       } catch (cause) {
-        throw Error(scenario.id, {cause});
+        if (!exclusion) throw Error(scenario.id, {cause});
+        checkExcludedFailure(exclusion, cause);
+        exclusions.delete(scenario.id);
+        continue;
       }
+      if (exclusion) throw Error(scenario.id + " passes, so its exclusion is stale");
+      count++;
     }
   }
+  if (exclusions.size) throw Error("Unknown identity exclusions: " + [...exclusions.keys()].join(", "));
   if (count < 370) throw Error("Identity scenario coverage decreased");
   console.error(count + " identity scenarios passed");
 } finally {

@@ -1,0 +1,252 @@
+- id: identity.external_microsoft.audience-empty
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.audience-consumers
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.audience-domain
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.audience-placeholder
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.audience-path
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.audience-newline
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-down
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-html
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-null
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-concrete
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-common
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-cloud
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-slash
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-organizations
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-template
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-another
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-missing-authorization-endpoint
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-insecure-authorization-endpoint
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-missing-token-endpoint
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-insecure-token-endpoint
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-missing-jwks-uri
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.discovery-insecure-jwks-uri
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.work
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.personal
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.org-work
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.org-personal
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.org-personal-uppercase
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.directory
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.directory-other
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.tid-placeholder
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.tid-domain
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.tid-prefix
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.tid-path
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.tid-newline
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-mismatch
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-template
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-missing-tid
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-host
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-legacy
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-aud
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-azp
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-expired
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-future
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.token-hash
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.nonce
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.hash
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.signature
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.kid
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.key-other
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.key-missing
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.key-type
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.key-cloud
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.decoy-same
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.valid-same
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.decoy-different
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.valid-different
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.callback-template
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.callback-shared
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.callback-host
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.callback-lookalike
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.callback-slash
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.callback-empty
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.callback-personal
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.callback-other
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.callback-missing
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.advertised
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.different
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.uppercase
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.oid-missing
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.oid-empty
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.oid-malformed
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.oid-number
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.oid-newline
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.edov-false
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.edov-true
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.edov-number
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.edov-string
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.email-missing
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.email-empty
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.email-number
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.untrusted
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.exchange-invalid-client
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.exchange-invalid-grant
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported
+- id: identity.external_microsoft.exchange-missing
+  reason: Microsoft sign-in is pending (https://github.com/udibo/oauth2/issues/1630).
+  fails_with: unsupported

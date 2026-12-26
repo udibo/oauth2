@@ -432,6 +432,98 @@ rules:
       - identity.external_google.signs-in
       - identity.external_google.another-client-refused-by-default
       - identity.external_google.cross-client-identity
+  - id: external-microsoft-sign-in
+    rule: >-
+      Microsoft sign-in accepts common, organizations or one directory GUID.
+      Validate discovery, the callback issuer, the signed tenant and issuer,
+      and the issuer of the very key that verifies the signature. Require a
+      kid. Use lowercase tid:oid as the subject and never call UserInfo.
+      Keep xms_edov on raw and leave email unverified pending #1619.
+    scenarios:
+      - identity.external_microsoft.audience-empty
+      - identity.external_microsoft.audience-consumers
+      - identity.external_microsoft.audience-domain
+      - identity.external_microsoft.audience-placeholder
+      - identity.external_microsoft.audience-path
+      - identity.external_microsoft.audience-newline
+      - identity.external_microsoft.discovery-down
+      - identity.external_microsoft.discovery-html
+      - identity.external_microsoft.discovery-null
+      - identity.external_microsoft.discovery-concrete
+      - identity.external_microsoft.discovery-common
+      - identity.external_microsoft.discovery-cloud
+      - identity.external_microsoft.discovery-slash
+      - identity.external_microsoft.discovery-organizations
+      - identity.external_microsoft.discovery-template
+      - identity.external_microsoft.discovery-another
+      - identity.external_microsoft.discovery-missing-authorization-endpoint
+      - identity.external_microsoft.discovery-insecure-authorization-endpoint
+      - identity.external_microsoft.discovery-missing-token-endpoint
+      - identity.external_microsoft.discovery-insecure-token-endpoint
+      - identity.external_microsoft.discovery-missing-jwks-uri
+      - identity.external_microsoft.discovery-insecure-jwks-uri
+      - identity.external_microsoft.work
+      - identity.external_microsoft.personal
+      - identity.external_microsoft.org-work
+      - identity.external_microsoft.org-personal
+      - identity.external_microsoft.org-personal-uppercase
+      - identity.external_microsoft.directory
+      - identity.external_microsoft.directory-other
+      - identity.external_microsoft.tid-placeholder
+      - identity.external_microsoft.tid-domain
+      - identity.external_microsoft.tid-prefix
+      - identity.external_microsoft.tid-path
+      - identity.external_microsoft.tid-newline
+      - identity.external_microsoft.token-mismatch
+      - identity.external_microsoft.token-template
+      - identity.external_microsoft.token-missing-tid
+      - identity.external_microsoft.token-host
+      - identity.external_microsoft.token-legacy
+      - identity.external_microsoft.token-aud
+      - identity.external_microsoft.token-azp
+      - identity.external_microsoft.token-expired
+      - identity.external_microsoft.token-future
+      - identity.external_microsoft.token-hash
+      - identity.external_microsoft.nonce
+      - identity.external_microsoft.hash
+      - identity.external_microsoft.signature
+      - identity.external_microsoft.kid
+      - identity.external_microsoft.key-other
+      - identity.external_microsoft.key-missing
+      - identity.external_microsoft.key-type
+      - identity.external_microsoft.key-cloud
+      - identity.external_microsoft.decoy-same
+      - identity.external_microsoft.valid-same
+      - identity.external_microsoft.decoy-different
+      - identity.external_microsoft.valid-different
+      - identity.external_microsoft.callback-template
+      - identity.external_microsoft.callback-shared
+      - identity.external_microsoft.callback-host
+      - identity.external_microsoft.callback-lookalike
+      - identity.external_microsoft.callback-slash
+      - identity.external_microsoft.callback-empty
+      - identity.external_microsoft.callback-personal
+      - identity.external_microsoft.callback-other
+      - identity.external_microsoft.callback-missing
+      - identity.external_microsoft.advertised
+      - identity.external_microsoft.different
+      - identity.external_microsoft.uppercase
+      - identity.external_microsoft.oid-missing
+      - identity.external_microsoft.oid-empty
+      - identity.external_microsoft.oid-malformed
+      - identity.external_microsoft.oid-number
+      - identity.external_microsoft.oid-newline
+      - identity.external_microsoft.edov-false
+      - identity.external_microsoft.edov-true
+      - identity.external_microsoft.edov-number
+      - identity.external_microsoft.edov-string
+      - identity.external_microsoft.email-missing
+      - identity.external_microsoft.email-empty
+      - identity.external_microsoft.email-number
+      - identity.external_microsoft.untrusted
+      - identity.external_microsoft.exchange-invalid-client
+      - identity.external_microsoft.exchange-invalid-grant
+      - identity.external_microsoft.exchange-missing
   - id: external-apple-sign-in
     rule: >-
       The Apple connector (id apple) sends the browser to

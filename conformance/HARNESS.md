@@ -545,6 +545,12 @@ ID), `team_id`, `key_id`, `private_key` (a PKCS#8 PEM P-256 key that signs
 the client-secret JWT; the runner treats it as a secret) and `scopes`?, with
 the harness clock; its upstream host is `appleid.apple.com`.
 
+`provider: microsoft` takes `client_id`, `client_secret`, `audience` and
+optional `scopes`, with the harness clock and host `login.microsoftonline.com`.
+A scripted `$jwks` list accepts a key name or `{ key, issuer?, kid? }` to
+publish issuer metadata or two keys with the same ID. A `$signed` token
+with `omitKid: true` leaves the key ID out of the protected header.
+
 The runner starts a
 fake upstream for the issuer's host (or each host in `upstream_hosts`, which
 it removes) and replaces that list with `upstream: { "<host>": "<fake URL>" }`

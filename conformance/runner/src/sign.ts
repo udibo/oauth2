@@ -61,6 +61,7 @@ export async function fakeJwks(): Promise<{ keys: JWK[] }> {
 export interface SignSpec {
   claims: Record<string, unknown>;
   header?: Record<string, unknown>;
+  omitKid?: boolean;
   key?: KeyName | "none" | "hs256-rsa";
 }
 
@@ -80,11 +81,11 @@ export async function signToken(spec: SignSpec): Promise<string> {
   }
   const key = all[spec.key ?? "fake"];
   if (key.alg === "RS256") {
-    const input = `${encode({ alg: "RS256", typ: "JWT", kid: key.kid, ...spec.header })}.${encode(spec.claims)}`;
+    const input = `${encode({ alg: "RS256", typ: "JWT", kid: spec.omitKid ? undefined : key.kid, ...spec.header })}.${encode(spec.claims)}`;
     const signature = nodeSign("sha256", Buffer.from(input), key.privateKey as ReturnType<typeof createPrivateKey>);
     return `${input}.${signature.toString("base64url")}`;
   }
-  const input = `${encode({ alg: "ES256", typ: "JWT", kid: key.kid, ...spec.header })}.${encode(spec.claims)}`;
+  const input = `${encode({ alg: "ES256", typ: "JWT", kid: spec.omitKid ? undefined : key.kid, ...spec.header })}.${encode(spec.claims)}`;
   const signature = nodeSign("sha256", Buffer.from(input), {
     key: KeyObject.from(key.privateKey as CryptoKey),
     dsaEncoding: "ieee-p1363",
@@ -110,7 +111,13 @@ export async function signAll(value: unknown): Promise<unknown> {
   if (keysOf.length === 1 && keysOf[0] === "$signed") return await signToken((await signAll(value.$signed)) as SignSpec);
   if (keysOf.includes("$jwks") && keysOf.every((key) => key === "$jwks" || key === "$pad")) {
     const all = await load();
-    const keys = (value.$jwks as KeyName[]).map((name) => all[name].publicJwk);
+    // Publish per-key issuer metadata and duplicate kids without changing the shared test keys.
+    type PublishedKey = KeyName | { key: KeyName; issuer?: unknown; kid?: string };
+    const keys = (value.$jwks as PublishedKey[]).map((entry) => {
+      if (typeof entry === "string") return all[entry].publicJwk;
+      const { key, ...metadata } = entry;
+      return { ...all[key].publicJwk, ...metadata };
+    });
     return value.$pad === undefined ? { keys } : { keys, pad: "x".repeat(Number(value.$pad)) };
   }
   if (keysOf.length === 1 && keysOf[0] === "$repeat") {
