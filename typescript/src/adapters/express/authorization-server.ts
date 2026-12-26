@@ -70,8 +70,8 @@ import {
   createRequireMiddleware,
   createRequireScopeMiddleware,
   type ExpressMiddleware,
-  type ExpressRequestLike,
-  type ExpressResponseLike,
+  type ExpressRequest,
+  type ExpressResponse,
   fetchHandler,
   readContext,
 } from "./_common.ts";
@@ -79,8 +79,8 @@ import {
 export type {
   ExpressMiddleware,
   ExpressNextFunction,
-  ExpressRequestLike,
-  ExpressResponseLike,
+  ExpressRequest,
+  ExpressResponse,
 } from "./_common.ts";
 
 /**
@@ -115,8 +115,8 @@ export type {
  */
 export type ExpressAuthenticateUserFn<
   App extends OAuth2Types = OAuth2Types,
-  Req extends ExpressRequestLike = ExpressRequestLike,
-  Res extends ExpressResponseLike = ExpressResponseLike,
+  Req extends ExpressRequest = ExpressRequest,
+  Res extends ExpressResponse = ExpressResponse,
 > = (
   req: Req,
   res: Res,
@@ -141,8 +141,8 @@ export type ExpressAuthenticateUserFn<
  */
 export type ExpressHandleConsentFn<
   C extends Client,
-  Req extends ExpressRequestLike = ExpressRequestLike,
-  Res extends ExpressResponseLike = ExpressResponseLike,
+  Req extends ExpressRequest = ExpressRequest,
+  Res extends ExpressResponse = ExpressResponse,
 > = (
   req: Req,
   res: Res,
@@ -155,8 +155,8 @@ export type ExpressHandleConsentFn<
 /** Options for {@link ExpressAuthorizationServer.routes}. */
 export interface ExpressRoutesOptions<
   App extends OAuth2Types,
-  Req extends ExpressRequestLike = ExpressRequestLike,
-  Res extends ExpressResponseLike = ExpressResponseLike,
+  Req extends ExpressRequest = ExpressRequest,
+  Res extends ExpressResponse = ExpressResponse,
 > {
   /** Authenticates the resource owner at the authorize endpoint. */
   authenticateUser: ExpressAuthenticateUserFn<App, Req, Res>;
@@ -167,8 +167,8 @@ export interface ExpressRoutesOptions<
 /** Options for {@link ExpressAuthorizationServer.authorizeHandler}. */
 export type ExpressAuthorizeHandlerOptions<
   App extends OAuth2Types,
-  Req extends ExpressRequestLike = ExpressRequestLike,
-  Res extends ExpressResponseLike = ExpressResponseLike,
+  Req extends ExpressRequest = ExpressRequest,
+  Res extends ExpressResponse = ExpressResponse,
 > = ExpressRoutesOptions<App, Req, Res>;
 
 /** The implementation behind {@linkcode ExpressAuthorizationServer}. */
@@ -225,7 +225,7 @@ class ExpressAuthorizationServerClass<
    * convert to a response.
    */
   authenticate(
-    req: ExpressRequestLike | Request,
+    req: ExpressRequest | Request,
     requiredScope?: Scope,
   ): Promise<AuthenticatedContext<App>> {
     return authenticateExpressRequest(this.resourceServer, req, requiredScope);
@@ -246,7 +246,7 @@ class ExpressAuthorizationServerClass<
    *
    * @throws {Error} If `protect` did not run first for this request.
    */
-  getContext(res: ExpressResponseLike): AuthenticatedContext<App> {
+  getContext(res: ExpressResponse): AuthenticatedContext<App> {
     return readContext<App>(res, "ExpressAuthorizationServer");
   }
 
@@ -265,8 +265,8 @@ class ExpressAuthorizationServerClass<
    * request.
    */
   authorizeHandler<
-    Req extends ExpressRequestLike = ExpressRequestLike,
-    Res extends ExpressResponseLike = ExpressResponseLike,
+    Req extends ExpressRequest = ExpressRequest,
+    Res extends ExpressResponse = ExpressResponse,
   >(
     options: ExpressAuthorizeHandlerOptions<App, Req, Res>,
   ): ExpressMiddleware<Req, Res> {
@@ -391,8 +391,8 @@ class ExpressAuthorizationServerClass<
    * `*Endpoint` in the resolved context) points at where you mounted it.
    */
   routes<
-    Req extends ExpressRequestLike = ExpressRequestLike,
-    Res extends ExpressResponseLike = ExpressResponseLike,
+    Req extends ExpressRequest = ExpressRequest,
+    Res extends ExpressResponse = ExpressResponse,
   >(options: ExpressRoutesOptions<App, Req, Res>): ExpressMiddleware<Req, Res> {
     const handlers: Record<
       keyof typeof ENDPOINT_PATHS,

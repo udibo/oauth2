@@ -696,8 +696,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `ExpressBffResourceServer` | `udibo.oauth2.server.ResourceServer` (the `resource_server` keyword of `udibo.oauth2.bff.Bff`; an own issuer passes `AuthorizationServer.resource_server`) | Available |
 | `ExpressBffOptions` | keyword arguments of `udibo.oauth2.bff.Bff` | Available |
 | `ExpressBff` | `udibo.oauth2.bff.Bff` (serve with `Bff.handle`, `Bff.asgi`, `udibo.oauth2.django.bff_urls` or `udibo.oauth2.flask.bff_blueprint`) | Available |
-| `ExpressRequestLike` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
-| `ExpressResponseLike` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
+| `ExpressRequest` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
+| `ExpressResponse` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
 | `ExpressMiddleware` | `udibo.oauth2.flask.ViewDecorator` (Flask guards are view decorators) | Available |
 | `ExpressBffCookieOptions` | `udibo.oauth2.bff.BffCookieOptions` | Available |
 | `ExpressBffPaths` | `udibo.oauth2.bff.BffPaths` | Available |
@@ -736,8 +736,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `ExpressResourceServer` | `udibo.oauth2.flask.protect` and `udibo.oauth2.flask.require` (WSGI); `udibo.oauth2.django.protect` under Django | Available |
 | `ExpressMiddleware` | `udibo.oauth2.flask.ViewDecorator` (Flask guards are view decorators) | Available |
 | `ExpressNextFunction` | not needed: a Flask guard calls the view it decorates | Available |
-| `ExpressRequestLike` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
-| `ExpressResponseLike` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
+| `ExpressRequest` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
+| `ExpressResponse` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
 | `OAUTH2_CONTEXT_KEY` | `udibo.oauth2.server.ASGI_CONTEXT_KEY` | Available |
 
 ## `@udibo/oauth2/express/authorization-server`
@@ -752,8 +752,8 @@ Regenerate from the repository with `node python/scripts/export-map.ts`. CI chec
 | `ExpressAuthorizationServer` | `udibo.oauth2.server.AuthorizationServer` (serve with `udibo.oauth2.flask.authorization_server_blueprint` or `udibo.oauth2.flask.endpoint_view`) | Available |
 | `ExpressMiddleware` | `udibo.oauth2.flask.ViewDecorator` (Flask guards are view decorators) | Available |
 | `ExpressNextFunction` | not needed: a Flask guard calls the view it decorates | Available |
-| `ExpressRequestLike` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
-| `ExpressResponseLike` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
+| `ExpressRequest` | `flask.Request`, converted by `udibo.oauth2.flask.from_flask_request` | Available |
+| `ExpressResponse` | `flask.Response`, built by `udibo.oauth2.flask.to_flask_response` | Available |
 
 ## `@udibo/oauth2/react`
 

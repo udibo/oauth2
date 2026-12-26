@@ -708,8 +708,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExpressBffResourceServer` | bff.Handler.Protect with ResourceServerOptions | Available |
 | `ExpressBffOptions` | bff.Options and host-specific net/http routing | Available |
 | `ExpressBff` | bff.Handler | Available |
-| `ExpressRequestLike` | *http.Request | Available |
-| `ExpressResponseLike` | http.ResponseWriter | Available |
+| `ExpressRequest` | *http.Request | Available |
+| `ExpressResponse` | http.ResponseWriter | Available |
 | `ExpressMiddleware` | func(http.Handler) http.Handler | Available |
 | `ExpressBffCookieOptions` | bff.BrowserCookieOptions and bff.Options | Available |
 | `ExpressBffPaths` | bff.Paths | Available |
@@ -748,8 +748,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExpressResourceServer` | ResourceServer.Protect (net/http) | Available |
 | `ExpressMiddleware` | func(http.Handler) http.Handler | Available |
 | `ExpressNextFunction` | next.ServeHTTP | Available |
-| `ExpressRequestLike` | *http.Request | Available |
-| `ExpressResponseLike` | http.ResponseWriter | Available |
+| `ExpressRequest` | *http.Request | Available |
+| `ExpressResponse` | http.ResponseWriter | Available |
 | `OAUTH2_CONTEXT_KEY` | RequestToken (private Go context key) | Available |
 
 ## `@udibo/oauth2/express/authorization-server`
@@ -764,8 +764,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `ExpressAuthorizationServer` | AuthorizationServer.ServeHTTP | Available |
 | `ExpressMiddleware` | func(http.Handler) http.Handler | Available |
 | `ExpressNextFunction` | next.ServeHTTP | Available |
-| `ExpressRequestLike` | *http.Request | Available |
-| `ExpressResponseLike` | http.ResponseWriter | Available |
+| `ExpressRequest` | *http.Request | Available |
+| `ExpressResponse` | http.ResponseWriter | Available |
 
 ## `@udibo/oauth2/react`
 

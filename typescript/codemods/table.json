@@ -1080,11 +1080,11 @@
       },
       {
         "name": "Req",
-        "default": "ExpressRequestLike"
+        "default": "ExpressRequest"
       },
       {
         "name": "Res",
-        "default": "ExpressResponseLike"
+        "default": "ExpressResponse"
       },
       {
         "name": "Client",
@@ -1102,11 +1102,11 @@
       },
       {
         "name": "Req",
-        "default": "ExpressRequestLike"
+        "default": "ExpressRequest"
       },
       {
         "name": "Res",
-        "default": "ExpressResponseLike"
+        "default": "ExpressResponse"
       }
     ]
   },
@@ -1150,11 +1150,11 @@
       },
       {
         "name": "Req",
-        "default": "ExpressRequestLike"
+        "default": "ExpressRequest"
       },
       {
         "name": "Res",
-        "default": "ExpressResponseLike"
+        "default": "ExpressResponse"
       }
     ],
     "now": [
@@ -1163,11 +1163,11 @@
       },
       {
         "name": "Req",
-        "default": "ExpressRequestLike"
+        "default": "ExpressRequest"
       },
       {
         "name": "Res",
-        "default": "ExpressResponseLike"
+        "default": "ExpressResponse"
       }
     ]
   },
@@ -1181,11 +1181,11 @@
       },
       {
         "name": "Req",
-        "default": "ExpressRequestLike"
+        "default": "ExpressRequest"
       },
       {
         "name": "Res",
-        "default": "ExpressResponseLike"
+        "default": "ExpressResponse"
       }
     ],
     "now": [
@@ -1194,11 +1194,11 @@
       },
       {
         "name": "Req",
-        "default": "ExpressRequestLike"
+        "default": "ExpressRequest"
       },
       {
         "name": "Res",
-        "default": "ExpressResponseLike"
+        "default": "ExpressResponse"
       }
     ]
   },
@@ -1234,11 +1234,11 @@
       },
       {
         "name": "Req",
-        "default": "ExpressRequestLike"
+        "default": "ExpressRequest"
       },
       {
         "name": "Res",
-        "default": "ExpressResponseLike"
+        "default": "ExpressResponse"
       }
     ],
     "now": [
@@ -1247,11 +1247,11 @@
       },
       {
         "name": "Req",
-        "default": "ExpressRequestLike"
+        "default": "ExpressRequest"
       },
       {
         "name": "Res",
-        "default": "ExpressResponseLike"
+        "default": "ExpressResponse"
       }
     ]
   },

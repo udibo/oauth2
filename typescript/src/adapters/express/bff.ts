@@ -14,8 +14,8 @@ import type { User } from "../../models/user.ts";
 import type { ExpressAuthorizationServer } from "./authorization-server.ts";
 import type { ExpressResourceServer } from "./resource-server.ts";
 import {
-  type ExpressRequestLike,
-  type ExpressResponseLike,
+  type ExpressRequest,
+  type ExpressResponse,
   type ExpressMiddleware,
   OAUTH2_CONTEXT_KEY,
 } from "./_common.ts";
@@ -33,8 +33,8 @@ import {
 import type { BffProxyOptions } from "../_shared/bff/proxy.ts";
 
 export type {
-  ExpressRequestLike,
-  ExpressResponseLike,
+  ExpressRequest,
+  ExpressResponse,
   ExpressMiddleware,
 } from "./_common.ts";
 export {
@@ -77,10 +77,7 @@ export {
 /** Binds pending sign-in storage to one Express request and response. */
 export interface AuthRequestStorageFactory {
   /** Return storage for this browser. A shared store may ignore both arguments. */
-  forRequest(
-    req: ExpressRequestLike,
-    res: ExpressResponseLike,
-  ): AuthRequestStorage;
+  forRequest(req: ExpressRequest, res: ExpressResponse): AuthRequestStorage;
 }
 
 /** Keeps pending sign-ins in the same encrypted browser cookie as the Hono adapter. */
@@ -94,8 +91,8 @@ export class EncryptedCookieAuthRequestStorage implements AuthRequestStorageFact
   }
   /** Read from the request and append changes to the response. */
   forRequest(
-    request: ExpressRequestLike,
-    response: ExpressResponseLike,
+    request: ExpressRequest,
+    response: ExpressResponse,
   ): AuthRequestStorage {
     return this.#pending.forRequest({ request, response });
   }
@@ -116,10 +113,7 @@ export class MemoryAuthRequestStorageFactory implements AuthRequestStorageFactor
     this.#storage = new MemoryAuthRequestStorage(options);
   }
   /** Return this instance's shared storage. */
-  forRequest(
-    _req: ExpressRequestLike,
-    _res: ExpressResponseLike,
-  ): AuthRequestStorage {
+  forRequest(_req: ExpressRequest, _res: ExpressResponse): AuthRequestStorage {
     return this.#storage;
   }
 }
@@ -138,10 +132,10 @@ export interface ExpressBffOptions extends Omit<
   /** Pending sign-ins, scoped to the browser or stored server-side. */
   authRequestStorage: AuthRequestStorageFactory;
   /** Return a trusted, allowlisted browser origin. Never echo an unchecked Host. */
-  resolveOrigin?: (req: ExpressRequestLike) => string;
+  resolveOrigin?: (req: ExpressRequest) => string;
   /** Return a web Response for a refused callback. The adapter sends it. */
   onCallbackError?: (
-    req: ExpressRequestLike,
+    req: ExpressRequest,
     error: BffCallbackError,
   ) => Response | Promise<Response>;
   /** Authenticates bearer tokens for protect and requireScope. */
@@ -151,7 +145,7 @@ export interface ExpressBffOptions extends Omit<
 /** Mount routes under the configured base path and session middleware on pages. */
 export class ExpressBff {
   readonly #core: BffCore<ExpressContext>;
-  readonly #pages = new WeakMap<ExpressResponseLike, SessionState>();
+  readonly #pages = new WeakMap<ExpressResponse, SessionState>();
   readonly #options: ExpressBffOptions;
   /** Construct once per application. Both stores are required. */
   constructor(options: ExpressBffOptions) {
@@ -259,7 +253,7 @@ export class ExpressBff {
   }
 
   /** Read the token-free page state after readSession or requireSession. */
-  getSession(res: ExpressResponseLike): SessionState {
+  getSession(res: ExpressResponse): SessionState {
     const session = this.#pages.get(res);
     if (!session)
       throw new Error("Mount readSession() or requireSession() first.");
