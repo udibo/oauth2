@@ -715,6 +715,11 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (/^(IndexedDB|SessionStorage|LocalStorage|Browser)/.test(name) && file.startsWith("client/")) {
     return ["Browser API", "TypeScript"];
   }
+  if (specifier === "@udibo/oauth2/express/bff") {
+    if (name === "ExpressRequestLike") return ["jakarta.servlet.http.HttpServletRequest", "Language-specific"];
+    if (name === "ExpressResponseLike") return ["jakarta.servlet.http.HttpServletResponse", "Language-specific"];
+    if (name === "ExpressMiddleware") return ["jakarta.servlet.Filter (servlet.BffProtectFilter)", "Language-specific"];
+  }
   if (specifier.includes("/hono/bff")) return ["Pending", issue(748)];
   if (specifier.includes("/hono/identity")) return ["Pending", issue(745)];
   if (specifier.includes("/resource-server")) {
