@@ -86,6 +86,14 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.7.2](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.7.2) (2026-12-26)
+
+### Bug fixes
+
+- retain permission check refusal metadata in Python (#1753) (8e099216)
+- return invalid_grant when a replay revokes a token before its read-back (#1721) (6d48ef91)
+- validate the Discord callback issuer and use S256 PKCE in all eight languages (#1718) (2e0e69fa)
+
 ## [0.7.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.7.1) (2026-12-26)
 
 ### Performance
