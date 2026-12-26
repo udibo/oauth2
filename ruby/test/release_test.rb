@@ -4,6 +4,16 @@ require_relative "test_helper"
 require_relative "../scripts/release"
 
 class ReleaseTest < Minitest::Test
+  def test_install_examples
+    other = "gem install other-udibo-oauth2 -v 0.2.0"
+    sample = 'gem "udibo-oauth2-testing", "0.1.0"; gem "other", "0.1.0"'
+
+    assert_equal other, Release.docs_at_version(other, "0.4.1")
+    assert_equal sample.sub("0.1.0", "0.4.1"), Release.docs_at_version(sample, "0.4.1")
+    assert_equal "gem install udibo-oauth2 -v 0.4.1",
+                 Release.docs_at_version("gem install udibo-oauth2 -v 0.2.0", "0.4.1")
+  end
+
   def test_release_rules
     assert_nil Release.next_version("0.2.1", "0.2.1", ["docs: samples"])
     %w[fix perf revert chore(deps)].each do |kind|

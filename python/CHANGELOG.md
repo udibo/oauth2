@@ -80,6 +80,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.7.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.7.0) (2026-12-26)
+
+### Features
+
+- bind authorization codes to dpop_jkt (#1670) (1ecf5365)
+
 ## [0.6.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.6.1) (2026-12-26)
 
 ### Bug fixes

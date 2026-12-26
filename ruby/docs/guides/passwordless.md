@@ -49,6 +49,8 @@ Use the same service and delivery callback from the code example above.
 Store the nonce server-side and send the wrapped URL only through the mail
 adapter. The URL contains the credential.
 
+Append this block to `mail.rb` and run `bundle exec ruby mail.rb` again.
+
 ```ruby
 pair = identity.create_sign_in_link_binding
 mail.request_sign_in_link("alex@example.org", binding: pair.fetch(:binding))

@@ -5,6 +5,9 @@ callback URL and permitted scopes in deployment configuration. Check that
 the provider supports authorization code with S256 PKCE. Use the issuer
 exactly as advertised, including any path.
 
+In an empty folder run `bundle init` and `bundle add udibo-oauth2`.
+Save this as `client.rb` and run `bundle exec ruby client.rb`.
+
 ```ruby
 require "udibo/oauth2"
 

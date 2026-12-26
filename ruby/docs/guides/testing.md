@@ -24,6 +24,9 @@ Only the repository handles raw digest bytes. Disable SQL bind logging
 for credentials. In a real application use your existing connection pool,
 migrations, identifier normalization and rate limits.
 
+In an empty folder run `bundle init` and `bundle add activerecord sqlite3 udibo-oauth2-identity udibo-oauth2-testing`.
+Save this as `store.rb` and run `bundle exec ruby store.rb`.
+
 ```ruby
 require "active_record"
 require "sqlite3"

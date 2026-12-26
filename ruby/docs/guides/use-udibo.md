@@ -12,6 +12,8 @@ Give each browser session a separate server-side client. Keep that client
 through the callback so it can consume the original state and PKCE verifier.
 Configure the tenant origin from your deployment, never a query parameter.
 
+Run `bundle init` and `bundle add udibo-oauth2-testing` in an empty folder. Save this as `permissions.rb`.
+
 <!-- sample: sign-in -->
 ```ruby
 require "udibo/oauth2"
@@ -38,6 +40,8 @@ The server should derive the organization from the record being changed.
 Ask the tenant each time you need a fresh decision. If the request fails,
 leave the record unchanged.
 
+Append this block to `permissions.rb` and run `bundle exec ruby permissions.rb` again.
+
 <!-- sample: check-permissions -->
 ```ruby
 require "udibo/oauth2"
@@ -62,6 +66,8 @@ the application boundary without exposing provider details.
 This example uses the hosted service test double. It exercises discovery,
 a real code exchange, ID token verification and a permission decision.
 The two methods above are in scope.
+
+Append this block to `permissions.rb` and run `bundle exec ruby permissions.rb` again.
 
 ```ruby
 require "udibo/oauth2/testing"
