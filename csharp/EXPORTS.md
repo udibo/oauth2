@@ -930,7 +930,7 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | --- | --- |
 | `verifyIdToken` | `DirectClient.VerifyIdTokenAsync` |
 | `verifyLogoutToken` | `DirectClient.VerifyLogoutTokenAsync` |
-| `subscribe` | `DirectClient.SessionChanged` |
+| `subscribe` | `DirectClient.Subscribe` |
 | `isConfidential` | `DirectClient.IsConfidential` |
 | `usesDpop` | `DirectClient.UsesDpop` |
 | `discover` | `DirectClient.DiscoverAsync` |
