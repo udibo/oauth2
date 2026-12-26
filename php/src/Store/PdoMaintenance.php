@@ -153,7 +153,7 @@ final class PdoMaintenance
                     continue;
                 }
                 $where .= ' AND udibo_tokens.refresh_hash IS NULL AND udibo_tokens.family_key IS NULL AND udibo_tokens.rotated_at IS NULL';
-                $leaf = ' AND NOT EXISTS (SELECT 1 FROM udibo_tokens child WHERE child.parent_hash = udibo_tokens.access_hash)';
+                $leaf = ' AND NOT EXISTS (SELECT 1 FROM udibo_tokens child WHERE child.parent_hash = udibo_tokens.access_hash) AND NOT EXISTS (SELECT 1 FROM udibo_tokens legacy WHERE legacy.parent_hash IS NULL)';
             }
             $remaining = $limit - $removed;
             $select = $this->db->prepare("SELECT $key FROM $table WHERE $where$leaf ORDER BY $expiry, $key LIMIT $remaining");
@@ -165,7 +165,7 @@ final class PdoMaintenance
             $placeholders = implode(',', array_fill(0, count($ids), '?'));
             $sql = "DELETE FROM $table WHERE $key IN ($placeholders) AND $where$leaf";
             if ($leaf !== '' && $this->driver === 'mysql') {
-                $sql = "DELETE udibo_tokens FROM udibo_tokens LEFT JOIN udibo_tokens child ON child.parent_hash = udibo_tokens.access_hash WHERE udibo_tokens.access_hash IN ($placeholders) AND $where AND child.access_hash IS NULL";
+                $sql = "DELETE udibo_tokens FROM udibo_tokens LEFT JOIN udibo_tokens child ON child.parent_hash = udibo_tokens.access_hash LEFT JOIN udibo_tokens legacy ON legacy.parent_hash IS NULL WHERE legacy.access_hash IS NULL AND udibo_tokens.access_hash IN ($placeholders) AND $where AND child.access_hash IS NULL";
             }
             $delete = $this->db->prepare($sql);
             $delete->execute([...$ids, $now]);

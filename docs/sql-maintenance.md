@@ -16,7 +16,7 @@ work before migration and while the backfill is incomplete.
    `SQLiteClientCredentialStore` if you use both. Check every returned error.
 3. Restart writers on the upgraded library. Existing rows with a null deadline
    remain readable from the original payload. Finish rolling out all writers
-   before relying on cleanup.
+   before starting cleanup.
 4. Call `$maintenance->backfill(1000)` or `BackfillExpiry(ctx, 1000)` repeatedly
    until the count is zero. In Go run each store for each namespace, using
    the original credential key and the base request store to cover all owners.
