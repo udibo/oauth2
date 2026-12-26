@@ -1,0 +1,86 @@
+name: Monthly provider interoperability
+on:
+  schedule:
+    - cron: "37 5 3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: provider-interop-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      languages: ${{ steps.rotate.outputs.languages }}
+    steps:
+      - id: rotate
+        shell: bash
+        run: |
+          ports=(python go java csharp php ruby rust)
+          month=$(( (10#$(date -u +%Y) - 2027) * 12 + 10#$(date -u +%m) - 1 ))
+          start=$(( (month * 2 % 7 + 7) % 7 ))
+          printf 'languages=["typescript","%s","%s"]\n' "${ports[start]}" "${ports[(start+1)%7]}" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: select
+    name: Local providers (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        language: ${{ fromJSON(needs.select.outputs.languages) }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - if: matrix.language == 'java'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash interop/run.sh "${{ matrix.language }}"
+
+  report:
+    needs: [select, check]
+    if: always() && github.event_name == 'schedule' && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      issues: write
+    steps:
+      - name: Track scheduled failures
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd
+        env:
+          RESULT: ${{ needs.check.result }}
+          LANGUAGES: ${{ needs.select.outputs.languages }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const title = "Monthly provider interoperability failed";
+            const issues = github.rest.issues;
+            const open = await github.paginate(issues.listForRepo, {
+              owner, repo, state: "open", per_page: 100,
+            });
+            const existing = open.find(i => !i.pull_request && i.title === title &&
+              i.user.login === "github-actions[bot]");
+            const run = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const languages = JSON.parse(process.env.LANGUAGES || "[]").join(", ");
+            const passed = process.env.RESULT === "success";
+            if (!existing && passed) return;
+            const body = `[Monthly run](${run}) ${passed ? "passed" : "failed"} for the matrix of ${languages || "unavailable languages"}. See the job logs for individual results.`;
+            if (existing) {
+              await issues.createComment({owner, repo, issue_number: existing.number, body});
+              // Each month checks a different set. A green subset cannot close another port's failure.
+            } else {
+              await issues.create({owner, repo, title, body});
+            }
