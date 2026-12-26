@@ -122,7 +122,7 @@ class ServerSpecTest < Minitest::Test
     request = OAuth::Request.new(method: "POST", url: "#{ISSUER}/token")
 
     assert_raises(OAuth::Error) { server.send(:issue, request, client, "none", params) }
-    assert_raises(OAuth::Error) { @server.send(:verify_code, @client, { "code" => placeholder }) }
+    assert_raises(OAuth::Error) { @server.send(:verify_code, @client, { "code" => placeholder }, nil) }
     assert_raises(OAuth::Error) { @server.send(:poll_device, @client, { "device_code" => placeholder }) }
     assert_raises(OAuth::Error) { @server.send(:lookup_refresh, @client, { "refresh_token" => placeholder }) }
     assert_raises(OAuth::Error) { @server.send(:read_subject, placeholder, nil) }
@@ -273,6 +273,30 @@ class ServerSpecTest < Minitest::Test
     assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, max_token_body_bytes: 0) }
     assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, error_format: :unknown) }
     assert_raises(ArgumentError) { OAuth::DpopVerifier.new(replay: nil) }
+  end
+
+  def test_refuses_and_revokes_a_code_when_storage_loses_the_thumbprint
+    @clients.add(@client.with(id: "web", redirect_uris: ["https://app.example/cb"]))
+    proof = OAuth::DpopVerifier.new(replay: OAuth::MemoryDpopReplayStore.new(clock: @clock), clock: @clock)
+    server = OAuth::AuthorizationServer.new(**@base, authorization_code: true, codes: @codes, dpop: proof,
+                                                     login: ->(*) { { "user" => "user", "approve" => :approve } })
+    read = @codes.method(:get)
+    issued = nil
+    @codes.define_singleton_method(:get) do |value|
+      issued = value
+      read.call(value).dup.tap { |code| code.instance_variable_set(:@dpop_jkt, nil) }
+    end
+    body = URI.encode_www_form(client_id: "web", redirect_uri: "https://app.example/cb", state: "state",
+                               response_type: "code", code_challenge: "A" * 43, code_challenge_method: "S256",
+                               dpop_jkt: "A" * 43)
+    request = OAuth::Request.new(method: "POST", url: "#{ISSUER}/authorize", body: body,
+                                 headers: [["content-type", "application/x-www-form-urlencoded"]])
+    fields = URI.decode_www_form(URI.parse(server.call(request).header("location")).query).to_h
+
+    assert_equal "server_error", fields["error"]
+    refute fields.key?("code")
+    refute_nil issued
+    assert_nil read.call(issued)
   end
 
   def test_interaction_blocks_receive_policy_filtered_scope

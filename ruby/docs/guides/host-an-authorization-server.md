@@ -294,9 +294,14 @@ the limit, initial issuance fails before the store commit. A refresh
 omits the oversized ID token and logs the omission. Pass a standard
 Ruby logger with `logger:` to collect these messages.
 
-## DPoP code storage
+## Bind a code to a DPoP key
 
-The Ruby memory store preserves the optional `AuthorizationCode#dpop_jkt`
-field. To test a custom store, pass `supports_dpop_jkt: true` to
-`Contracts.authorization_code_service`. This is storage only.
-The endpoints do not yet enforce `dpop_jkt`.
+With `dpop:` enabled, send one `dpop_jkt` alongside PKCE at `/authorize`.
+Use the unpadded base64url SHA-256 JWK thumbprint of the public key.
+Malformed or repeated values give `invalid_request`. Sign the token request's
+DPoP proof with that key. A missing proof or a different key gives
+`invalid_grant`. A token form field cannot supply the binding.
+
+Persist `AuthorizationCode#dpop_jkt` exactly through both `save` and `get`.
+The server checks both before returning the code. Pass `supports_dpop_jkt: true`
+to `Contracts.authorization_code_service` to test a custom store.

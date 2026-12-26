@@ -42,16 +42,16 @@ module Udibo
         Response.new(status: status_override || status, headers: pairs, body: body.join)
       end
 
-      def form(request, limit)
+      def form(request, limit, bind_code: false)
         type = request.header("content-type").to_s.partition(";").first.strip
         unless type.casecmp?("application/x-www-form-urlencoded") && request.body.bytesize <= limit
           raise Error.new(code: "invalid_request")
         end
 
-        parameters(request.body)
+        parameters(request.body, bind_code: bind_code)
       end
 
-      def parameters(bytes)
+      def parameters(bytes, bind_code: false)
         text = bytes.dup.force_encoding("UTF-8")
         raise Error.new(code: "invalid_request") unless text.valid_encoding?
 
@@ -61,6 +61,11 @@ module Udibo
         # Escape only literal non-ASCII octets, keeping existing escapes and separators intact.
         wire = text.ascii_only? ? text : text.b.gsub(/[\x80-\xff]/n) { |byte| format("%%%02X", byte.ord) }
         URI.decode_www_form(wire).each_with_object(values) do |(key, value), result|
+          # Delay a duplicate thumbprint error until we have validated the redirect URI.
+          if bind_code && key == "dpop_jkt" && result.key?(key)
+            result[key] = nil
+            next
+          end
           raise Error.new(code: "invalid_request") if result.key?(key) && key != "resource"
 
           if key == "resource"

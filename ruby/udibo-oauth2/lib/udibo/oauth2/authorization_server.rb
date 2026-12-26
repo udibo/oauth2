@@ -244,10 +244,11 @@ module Udibo
             HttpBoundary.json(user_claims(token))
           end
         else
+          bind_code = name == "authorization" && !@dpop.nil?
           params = if request.method == "GET"
-                     HttpBoundary.parameters(uri.query.to_s)
+                     HttpBoundary.parameters(uri.query.to_s, bind_code: bind_code)
                    else
-                     HttpBoundary.form(request, @body_limit)
+                     HttpBoundary.form(request, @body_limit, bind_code: bind_code)
                    end
           return end_session(request, params) if name == "endSession"
           return authorize(params) if name == "authorization"
@@ -418,7 +419,7 @@ module Udibo
           reject!("invalid_grant") unless user
           scope = requested_scope
         when "authorization_code"
-          code = verify_code(client, params)
+          code = verify_code(client, params, jkt)
           user = code.user
           scope = code.scope
         when "refresh_token"
