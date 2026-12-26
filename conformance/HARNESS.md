@@ -207,6 +207,7 @@ command is a `POST` with a JSON body and answers `200` with a JSON result or
 | `/__conformance/client/authorize` | `scope`, optional `extra` parameters | `{ "url": "<authorization URL>" }` with the client's `state`, PKCE challenge and nonce held by the harness |
 | `/__conformance/client/callback` | `url` (the redirect the runner built) | the token response the client returns, with secrets included |
 | `/__conformance/client/refresh` | optional `scope` | the new token response |
+| `/__conformance/client/logout` | none | `{ cleared: boolean }` reporting whether the refresh credential is gone after clearing the session, with best-effort revocation when advertised |
 | `/__conformance/client/revoke` | `token_type_hint` (`access_token` or `refresh_token`) | `{}` |
 | `/__conformance/client/request` | `method`, `url`, optional `body` | `{ "status": ..., "headers": {...}, "body": ... }` of an authenticated call to a resource |
 | `/__conformance/client/device_authorize` | optional `scope` | the device authorization response (RFC 8628 §3.2) |

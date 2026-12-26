@@ -279,7 +279,7 @@ public final class ClientSession {
     finish(List.of(new ClientEvent.LoggedOut(ClientEvent.Reason.USER)));
     Secret refreshToken = old == null ? null : old.refreshToken();
     if (refreshToken != null) {
-      client.revoke(refreshToken, TokenTypeHint.REFRESH_TOKEN);
+      client.revokeOnLogout(refreshToken);
     }
     return old;
   }

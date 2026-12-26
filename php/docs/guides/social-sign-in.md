@@ -29,7 +29,7 @@ provider defaults without contacting Google. Supply a real client ID,
 secret and a network transport when you wire the provider into your app.
 
 With 64-bit PHP 8.4, install the library and a PSR-7 implementation in
-an empty directory with `composer require udibo/oauth2:^0.3 nyholm/psr7:^1.8`.
+an empty directory with `composer require udibo/oauth2:^0.4 nyholm/psr7:^1.8`.
 Save the code as `provider.php` and run `php -d zend.assertions=1 provider.php`.
 The test exits silently if the Google preset uses PKCE and a nonce and
 includes `openid` in its default scopes.

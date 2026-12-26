@@ -72,6 +72,7 @@ const COMMANDS = new Set([
   "authorize",
   "callback",
   "refresh",
+  "logout",
   "revoke",
   "request",
   "device_authorize",

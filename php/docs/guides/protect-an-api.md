@@ -119,7 +119,7 @@ server. Set the expected audience to the full resource URL, including
 at `/.well-known/oauth-protected-resource/mcp` and adds that URL to the
 Bearer challenge.
 
-Use PHP 8.4 with `composer require udibo/oauth2:^0.3 nyholm/psr7`.
+Use PHP 8.4 with `composer require udibo/oauth2:^0.4 nyholm/psr7`.
 Save this separate program as `mcp.php` beside `composer.json` and run
 `php -d zend.assertions=1 mcp.php`. The issuer and requests stay in
 memory. The test accepts only `POST` with `application/json` at `/mcp`

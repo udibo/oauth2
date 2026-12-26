@@ -1,5 +1,26 @@
 # Changes
 
+## [0.4.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.4.0) (2026-12-26)
+
+### Features
+
+- add application-driven SQL cleanup in PHP and Go (#1769) (33c6e83a)
+- offer ES256 and RS256 in development identity providers (#1762) (59ec085d)
+
+### Bug fixes
+
+- explain ID token issuer mismatches and future timestamps after verification (#1779) (1afdace3)
+- identify GitHub REST requests in Rust and PHP without transport defaults (#1761) (1885150e)
+- read a DPoP-bound token back before issuing it in Go, Ruby and PHP (#1775) (ffd1a1c9)
+- redirect to provider logout even after the local session expires in Go, PHP and Ruby (#1719) (19168cd6)
+- return invalid_grant when a replay revokes a token before its read-back (#1721) (6d48ef91)
+- return invalid_request instead of invalid_grant for refused exchange tokens (#1777) (023b5698)
+- validate the Discord callback issuer and use S256 PKCE in all eight languages (#1718) (2e0e69fa)
+
+### Performance
+
+- index PHP in-memory refresh tokens by digest (#1770) (99461ea1)
+
 ## [Unreleased]
 
 - Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.

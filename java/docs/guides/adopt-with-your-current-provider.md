@@ -77,8 +77,9 @@ Check these against the old code:
   `revocation_endpoint`. Use `DirectClient.endSessionUrl` with the ID token
   hint and the registered return URL for provider sign-out. When a session
   holds a refresh token, `ClientSession.logout()` clears the local credential
-  and then reports the unavailable revocation endpoint with
-  `UpstreamOAuth2Exception`. Treat the refresh token as potentially live.
+  and logs a warning if the provider omits the revocation endpoint. Treat
+  the refresh token as potentially live. A failed request to a configured
+  endpoint still raises `UpstreamOAuth2Exception`.
 - **An expired access token with no refresh token needs a new sign-in.**
 
 ## Keep the existing login while testing the API

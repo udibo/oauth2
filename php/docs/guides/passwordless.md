@@ -35,7 +35,7 @@ deliver the message to the address in the message and read the submitted
 code from the confirmation form.
 
 Use 64-bit PHP 8.4. In an empty directory, run
-`composer require udibo/oauth2:^0.3`. Save the code as `mail.php`
+`composer require udibo/oauth2:^0.4`. Save the code as `mail.php`
 and run `php -d zend.assertions=1 mail.php`. It exits silently when the
 captured code signs in the user who requested it.
 
