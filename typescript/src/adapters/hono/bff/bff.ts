@@ -53,8 +53,8 @@ import { type Clock, systemClock } from "../../../utils/clock.ts";
 import type { OAuth2Types } from "../../../models/types.ts";
 import { Hono } from "hono";
 import type { Context, Handler, MiddlewareHandler } from "hono";
-import { deleteCookie, setCookie } from "hono/cookie";
-import { readCookie } from "./_cookie.ts";
+import { setCookie } from "hono/cookie";
+import { deleteCookie, readCookie } from "./_cookie.ts";
 import type { ContentfulStatusCode, StatusCode } from "hono/utils/http-status";
 import {
   assertMaxBodyBytes,

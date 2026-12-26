@@ -30,8 +30,8 @@
 
 import { type Clock, systemClock } from "../../../utils/clock.ts";
 import type { Context } from "hono";
-import { deleteCookie, setCookie } from "hono/cookie";
-import { readCookie } from "./_cookie.ts";
+import { setCookie } from "hono/cookie";
+import { deleteCookie, readCookie } from "./_cookie.ts";
 
 import {
   type AuthRequestRecord,

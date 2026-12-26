@@ -11,7 +11,7 @@
  */
 
 import type { Context } from "hono";
-import { getCookie } from "hono/cookie";
+import { getCookie, setCookie } from "hono/cookie";
 
 function trimCookieWhitespace(value: string): string {
   return value.replace(/^[ \t]+|[ \t]+$/g, "");
@@ -30,13 +30,35 @@ export function readCookie(c: Context, name: string): string | undefined {
       );
     })
     .join(";");
-  try {
-    if (kept === header) return getCookie(c, name);
-    const headers = new Headers({ cookie: kept });
+  function parse(cookie: string): string | undefined {
+    if (cookie === header) return getCookie(c, name);
+    const headers = new Headers({ cookie });
     return getCookie({ req: { raw: { headers } } } as unknown as Context, name);
-  } catch (error) {
-    // Hono 4.7 throws on malformed percent escapes in the cookie value.
-    if (error instanceof URIError) return undefined;
-    throw error;
   }
+  try {
+    return parse(kept);
+  } catch (error) {
+    if (!(error instanceof URIError)) throw error;
+    // Hono 4.7 throws on malformed escapes. Let it select the same pair
+    // without decoding its value, then decode only valid runs as newer Hono does.
+    const escaped = kept.replace(/=[^;]*/g, (value) =>
+      value.replaceAll("%", "%25"),
+    );
+    return parse(escaped)?.replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+      try {
+        return decodeURIComponent(run);
+      } catch {
+        return run;
+      }
+    });
+  }
+}
+
+/** Expire the cookie without Hono's deleteCookie reading its value again. */
+export function deleteCookie(
+  c: Context,
+  name: string,
+  options: Parameters<typeof setCookie>[3],
+): void {
+  setCookie(c, name, "", { ...options, maxAge: 0 });
 }
