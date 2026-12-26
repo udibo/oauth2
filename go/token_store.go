@@ -22,6 +22,9 @@ type Token struct {
 
 // RefreshCredential is the refresh token half of a stored token.
 type RefreshCredential struct {
+	// Scope retains the permissions approved for refresh. Absent on legacy
+	// records, where the access scope is also the refresh scope.
+	Scope                                 Scope
 	Value                                 Secret
 	FamilyID                              string
 	ExpiresAt, FamilyCreatedAt, RotatedAt *time.Time
