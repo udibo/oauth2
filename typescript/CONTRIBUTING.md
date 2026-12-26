@@ -226,3 +226,25 @@ is `0.x`, `.releaserc.json` deliberately maps a breaking change to a **minor**.
 
 See [docs/triage.md](docs/triage.md) for how issues are triaged, labeled, and
 prioritized.
+
+## Runtime probes and local sign-in guides
+
+From `typescript/` on Linux x64 run `pnpm build`, then
+`node scripts/runtimes/smoke.mjs deno`, `bun` or `wrangler` (replace the
+last argument). Install the runner first with
+`(cd ../conformance/runner && pnpm install --frozen-lockfile)` for Deno
+and Bun. The scripts install the packed consumer and exact runtime in
+a temporary directory. Keep the Wrangler version in the Workers guide
+in sync with the smoke script.
+
+To check the published package, install Playwright Chromium with
+`pnpm exec playwright install chromium`. Run these commands one at a time
+on a trusted checkout. They execute the guide shell blocks, install from
+npm and use ports 3100, 3200 and 9000. Put Deno or Bun on PATH for its
+guide. The Workers guide installs Wrangler and runs entirely locally.
+
+```sh
+node scripts/runtimes/guide.mjs deno
+node scripts/runtimes/guide.mjs bun
+node scripts/runtimes/guide.mjs cloudflare-workers
+```

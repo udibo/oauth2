@@ -226,6 +226,34 @@ end
 class BrowserRequestsTest < Minitest::Test
   OAuth = Udibo::OAuth2
 
+  def test_expired_input_cannot_displace_a_live_record
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
+    store = OAuth::MemoryBrowserRequests.new(browsers: 1, limit: 1, clock: clock)
+    state = OAuth::Secret.new("state")
+    row = { created_at: clock.now, code_verifier: OAuth::Secret.new("verifier") }
+    first = store.save(nil, state, row)
+    store.save(first, OAuth::Secret.new("expired"), row.merge(created_at: Time.at(0)))
+    store.save(nil, state, row.merge(created_at: Time.at(0)))
+
+    assert store.take(first, state)
+  end
+
+  def test_expired_entries_go_before_older_writes
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
+    store = OAuth::MemoryBrowserRequests.new(browsers: 2, limit: 2, clock: clock)
+    state = OAuth::Secret.new("state")
+    row = { created_at: clock.now, code_verifier: OAuth::Secret.new("verifier") }
+    expired = row.merge(created_at: Time.at(0))
+    first = store.save(nil, state, row)
+    store.save(nil, state, expired)
+    store.save(nil, state, row)
+    store.save(first, OAuth::Secret.new("old"), expired)
+    store.save(first, OAuth::Secret.new("new"), row)
+
+    assert store.take(first, state)
+    assert_nil store.take(first, OAuth::Secret.new("old"))
+  end
+
   def test_concurrent_callbacks
     store = OAuth::MemoryBrowserRequests.new(limit: 2, browsers: 2)
     state = OAuth::Secret.new("state")
