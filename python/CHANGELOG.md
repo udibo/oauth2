@@ -73,6 +73,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.6.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.6.0) (2026-12-26)
+
+### Features
+
+- add Microsoft sign-in (#1643) (e3bc7413)
+
 ## [0.5.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.5.0) (2026-12-24)
 
 ### Features
