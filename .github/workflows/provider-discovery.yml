@@ -1,0 +1,89 @@
+name: Sign-in provider discovery
+on:
+  schedule:
+    - cron: "40 6 * * 1"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: provider-discovery
+  cancel-in-progress: false
+jobs:
+  freshness:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      report: ${{ steps.compare.outputs.report }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+      - name: Read last week's scheduled result
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous=$(gh run list -w provider-discovery.yml --event schedule --limit 10 \
+            --json databaseId,createdAt,headBranch,number --jq \
+            'map(select(.headBranch == "main" and .number < ('"$GITHUB_RUN_NUMBER"'))) | max_by(.number) |
+             select(. != null and (now - (.createdAt | fromdateiso8601) | . > 432000 and . < 777600)) | .databaseId')
+          if [[ -n "$previous" ]]; then
+            if gh run download "$previous" --name discovery --dir "$RUNNER_TEMP/prior" &&
+              jq -e '.failures | type == "array" and all(.[]; type == "string")' "$RUNNER_TEMP/prior/report.json" >/dev/null; then
+              cp "$RUNNER_TEMP/prior/report.json" "$RUNNER_TEMP/history.json"
+            else
+              echo "::warning::No usable history from last week. Starting a new outage count."
+            fi
+          fi
+      - name: Compare provider declarations
+        id: compare
+        run: |
+          python3 scripts/test_provider_metadata.py
+          python3 scripts/provider_metadata.py --previous "$RUNNER_TEMP/history.json" --report "$RUNNER_TEMP/report.json"
+          echo "report=$(cat "$RUNNER_TEMP/report.json")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'schedule'
+        with:
+          name: discovery
+          path: ${{ runner.temp }}/report.json
+          retention-days: 14
+          overwrite: true
+  report:
+    if: github.ref == 'refs/heads/main'
+    needs: freshness
+    permissions:
+      issues: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          REPORT: ${{ needs.freshness.outputs.report }}
+        with:
+          script: |
+            const {owner, repo} = context.repo;
+            const title = "Sign-in provider discovery changed";
+            const {alerts, failures} = JSON.parse(process.env.REPORT);
+            const issues = github.rest.issues;
+            const open = await github.paginate(issues.listForRepo, {owner, repo, state: "open", per_page: 100});
+            const existing = open.find(i => !i.pull_request && i.title === title && i.user.login === "github-actions[bot]");
+            const run = context.serverUrl + "/" + owner + "/" + repo + "/actions/runs/" + context.runId;
+            const plain = value => String(value).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80);
+            const lines = Object.entries(alerts).map(([name, fields]) =>
+              "- " + plain(name) + " — " + fields.map(plain).join(", "));
+            if (!lines.length) {
+              if (existing && failures.length === 0) {
+                const target = {owner, repo, issue_number: existing.number};
+                await issues.createComment({...target, body: "Every document matched in " + run});
+                await issues.update({...target, state: "closed"});
+              }
+              return;
+            }
+            const body = ["Review the presets against the public documents before updating the snapshot.", run, "", ...lines].join("\n");
+            if (existing) {
+              await issues.createComment({owner, repo, issue_number: existing.number, body});
+            } else {
+              await issues.create({owner, repo, title, body});
+            }

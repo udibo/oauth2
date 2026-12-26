@@ -600,10 +600,12 @@ In the public example
 [`udibo/migrate-from-auth0-react`](https://github.com/udibo/migrate-from-auth0-react),
 the
 [step 1 to step 2 comparison](https://github.com/udibo/migrate-from-auth0-react/compare/step-1-udibo-package...step-2-udibo-idp)
-changes the issuer, client ID and audience in settings. The React app
-reads all three from configuration, and its API reads the issuer and
-audience. Other applications may need code changes. The later steps
-move the users.
+changes `.env.example` and the browser test setup. The app, API and
+package lock stay the same. Set `OAUTH_ISSUER`, `OAUTH_CLIENT_ID` and
+`OAUTH_AUDIENCE` for the destination in your environment. The React app
+reads all three values and its API reads the issuer and audience. Other
+applications may need code changes. The later steps prepare user records
+for import.
 
 ### Switch clients over
 

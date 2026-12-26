@@ -311,8 +311,113 @@ def ruby(c):
             c.run("bundle", "exec", "ruby", "sample.rb")
 
 
+GO_MODULE = "github.com/udibo/oauth2/go"
+
+
+def go_introduction(source, declaration):
+    """Best effort only. A shallow checkout can misattribute every declaration."""
+    try:
+
+        def git(*args):
+            return subprocess.check_output(
+                ["git", *args], cwd=source.parent, stderr=subprocess.DEVNULL, text=True
+            ).strip()
+
+        if git("rev-parse", "--is-shallow-repository") == "false":
+            subject = git(
+                "log", "-1", "--format=%s", "-G", declaration, "--", source.name
+            )
+            if pr := re.search(r"\(#(\d+)\)$", subject):
+                return f" (PR {pr[1]})"
+    except (OSError, subprocess.CalledProcessError):
+        pass
+    return ""
+
+
+def go_diagnostic(c, sources, logs):
+    """Only call a missing symbol unreleased if the imported package declares it."""
+    failure = re.search(r"--- FAIL: (\w+)", logs)
+    for source, page in sources.items():
+        code = source.read_text()
+        error = re.search(rf"(?m)^(?:\./)?{re.escape(source.name)}:\d+:\d+: (.*)", logs)
+        if not error and not (failure and f"func {failure[1]}(" in code):
+            continue
+        c.sample = f"{page} ({source.relative_to(c.docs)})"
+        if not error:
+            c.sample += f" {failure[1]}"
+            return
+        missing = re.match(r"undefined: (\w+)\.([A-Z]\w*)", error[1])
+        if not missing:
+            return
+        alias, symbol = missing.groups()
+        for local, path in re.findall(
+            rf'(?m)(?:^|[;(])\s*(?:import\s+)?(?:(\w+)\s+)?"{re.escape(GO_MODULE)}((?:/[\w.-]+)*)"',
+            code,
+        ):
+            directory = c.docs / path.lstrip("/")
+            if (
+                ".." in directory.parts
+                or (local or (directory.name if path else "oauth2")) != alias
+            ):
+                continue
+            declaration = rf"^(func|type|const|var) {symbol}([^a-zA-Z0-9_]|$)"
+            for file in directory.glob("*.go"):
+                if not file.name.endswith("_test.go") and re.search(
+                    declaration, file.read_text(), re.MULTILINE
+                ):
+                    c.sample += f" - guide is ahead of the package: {alias}.{symbol}"
+                    c.sample += go_introduction(file, declaration)
+                    return
+        return
+
+
+def go_guides(c):
+    # Declarations in one package share helpers (for example the account store).
+    # Copy only guide sources. Go's docs tests check the fences against these files.
+    groups = {}
+    for page in sorted((c.docs / "docs/guides").glob("*.md")):
+        for name in re.findall(r"<!-- example: ([^\n]+?\.go)/", page.read_text()):
+            source = c.docs / name
+            if not source.resolve().is_relative_to(c.docs.resolve()):
+                raise ValueError(f"invalid example path: {name}")
+            groups.setdefault(source.parent, {}).setdefault(source, page.name)
+    if not groups:
+        raise ValueError("no Go guide examples found")
+
+    base = c.cwd
+    dependencies = {
+        "gin": "github.com/gin-gonic/gin@v1.12.0",
+        "echo": "github.com/labstack/echo/v5@v5.5.0",
+    }
+    for i, (directory, sources) in enumerate(groups.items()):
+        c.cwd = base / f"examples-{i}"
+        c.cwd.mkdir()
+        c.sample = str(directory.relative_to(c.docs))
+        c.run("go", "mod", "init", "example.com/guides")
+        c.run("go", "mod", "edit", f"-require={GO_MODULE}@{c.version}")
+        if directory.name in dependencies:
+            c.run("go", "get", dependencies[directory.name])
+        for source, page in sources.items():
+            c.sample = f"{page} ({source.relative_to(c.docs)})"
+            (c.cwd / source.name).write_bytes(source.read_bytes())
+        c.sample = str(directory.relative_to(c.docs))
+        try:
+            output = c.run(
+                "go", "test", "-mod=mod", "-count=1", "-v", ".", expect="PASS:"
+            )
+        except RuntimeError as error:
+            go_diagnostic(c, sources, str(error))
+            raise
+        for line in output.splitlines():
+            if line.startswith("--- PASS:"):
+                print(line)
+        selected = c.run("go", "list", "-m", "-f", "{{.Version}}", GO_MODULE).strip()
+        if selected != c.version:
+            raise ValueError(f"expected {GO_MODULE} {c.version}, got {selected}")
+
+
 def go(c):
-    module = "github.com/udibo/oauth2/go"
+    module = GO_MODULE
     c.run("go", "mod", "init", "example.com/issuer")
     c.run("go", "get", module + "/oauthtest@latest")
     c.version = c.run("go", "list", "-m", "-f", "{{.Version}}", module).strip()
@@ -348,48 +453,7 @@ def go(c):
     for step in steps[:2]:
         c.run(*step)
     c.run(*steps[2], expect="PASS: Example_verifyJWTAccessTokens")
-    location = Path(c.run("go", "list", "-m", "-f", "{{.Dir}}", module).strip())
-    for page in sorted((c.docs / "docs/guides").glob("*.md")):
-        for file, code in re.findall(
-            r"<!-- example: (.+?\.go)/[^\n]+ -->\n```go\n(.*?)^```",
-            page.read_text(),
-            re.MULTILINE | re.DOTALL,
-        ):
-            c.sample = f"{page.name} ({file})"
-            if (
-                not (location / file).resolve().is_relative_to(location)
-                or code.strip() not in (location / file).read_text()
-            ):
-                raise ValueError("example differs from the published module")
-    c.sample = "published docs and bff examples"
-    c.run(
-        "go",
-        "test",
-        "-mod=mod",
-        "-count=1",
-        "-run",
-        "Example",
-        "-v",
-        module + "/docs",
-        module + "/bff",
-        expect="PASS",
-    )
-
-    for adapter, dependency in [
-        ("gin", "github.com/gin-gonic/gin@v1.12.0"),
-        ("echo", "github.com/labstack/echo/v5@v5.5.0"),
-    ]:
-        c.sample = f"published {adapter} example"
-        c.run("go", "get", dependency)
-        c.run(
-            "go",
-            "test",
-            "-mod=mod",
-            "-count=1",
-            "-v",
-            module + "/docs/testdata/" + adapter,
-            expect="PASS",
-        )
+    go_guides(c)
 
 
 def java(c):

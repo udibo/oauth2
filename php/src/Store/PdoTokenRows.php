@@ -8,11 +8,18 @@ namespace Udibo\OAuth2\Store;
 final readonly class PdoTokenRows implements TokenRowsInterface
 {
     private string $driver;
+    /** @var array<string,bool> */
+    private array $deadlines;
 
     public function __construct(private \PDO $db)
     {
         $this->driver = Database::driver($db, 'udibo_tokens');
         Database::driver($db, 'udibo_families');
+        $this->deadlines = [
+            'tokens' => in_array('parent_hash', Database::columns($db, 'udibo_tokens'), true),
+            'codes' => in_array('expires_ms', Database::columns($db, 'udibo_codes'), true),
+            'devices' => in_array('expires_ms', Database::columns($db, 'udibo_devices'), true),
+        ];
     }
 
     public function atomic(#[\SensitiveParameter] \Closure $operation): mixed
@@ -77,9 +84,16 @@ final readonly class PdoTokenRows implements TokenRowsInterface
 
     public function insert(StoredToken $token, bool $live): void
     {
-        $insert = $this->db->prepare('INSERT INTO udibo_tokens (access_hash,refresh_hash,family_key,user_key,code_hash,live,payload) VALUES (?,?,?,?,?,?,?)');
-        $insert->execute([$token->accessHash, $token->refreshHash, TokenIndex::Family->key($token),
-            TokenIndex::User->key($token), $token->codeHash, (int) $live, $token->encode()]);
+        $insert = $this->db->prepare($this->deadlines['tokens']
+            ? 'INSERT INTO udibo_tokens (access_hash,refresh_hash,family_key,user_key,code_hash,live,payload,access_expires_ms,parent_hash) VALUES (?,?,?,?,?,?,?,?,?)'
+            : 'INSERT INTO udibo_tokens (access_hash,refresh_hash,family_key,user_key,code_hash,live,payload) VALUES (?,?,?,?,?,?,?)');
+        $values = [$token->accessHash, $token->refreshHash, TokenIndex::Family->key($token),
+            TokenIndex::User->key($token), $token->codeHash, (int) $live, $token->encode()];
+        if ($this->deadlines['tokens']) {
+            $values[] = $token->accessExpiry === null ? null : Database::deadline($token->accessExpiry);
+            $values[] = $token->exchangedFrom ?? '';
+        }
+        $insert->execute($values);
         if ($insert->rowCount() !== 1) {
             throw new \RuntimeException('Token was not persisted');
         }
@@ -145,8 +159,14 @@ final readonly class PdoTokenRows implements TokenRowsInterface
     public function saveCode(StoredAuthorizationCode $code): void
     {
         Database::driver($this->db, 'udibo_codes');
-        $write = $this->db->prepare('INSERT INTO udibo_codes (code_hash,payload) VALUES (?,?)');
-        $write->execute([$code->hash, $code->payload]);
+        $write = $this->db->prepare($this->deadlines['codes']
+            ? 'INSERT INTO udibo_codes (code_hash,payload,expires_ms) VALUES (?,?,?)'
+            : 'INSERT INTO udibo_codes (code_hash,payload) VALUES (?,?)');
+        $values = [$code->hash, $code->payload];
+        if ($this->deadlines['codes']) {
+            $values[] = Database::deadline($code->expiresAt);
+        }
+        $write->execute($values);
         if ($write->rowCount() !== 1) {
             throw new \RuntimeException('Authorization code was not saved');
         }
@@ -186,11 +206,18 @@ final readonly class PdoTokenRows implements TokenRowsInterface
     public function saveDevice(StoredDevice $device, bool $update = false): void
     {
         Database::driver($this->db, 'udibo_devices');
-        $statement = $this->db->prepare($update
-            ? 'UPDATE udibo_devices SET payload = ? WHERE device_hash = ? AND user_hash = ?'
-            : 'INSERT INTO udibo_devices (payload, device_hash, user_hash) VALUES (?,?,?)');
-        $payload = $device->encode();
-        $statement->execute([$payload, $device->deviceHash, $device->userHash]);
+        $values = [$payload = $device->encode(), $device->deviceHash, $device->userHash];
+        if ($this->deadlines['devices']) {
+            $statement = $this->db->prepare($update
+                ? 'UPDATE udibo_devices SET expires_ms = ?, payload = ? WHERE device_hash = ? AND user_hash = ?'
+                : 'INSERT INTO udibo_devices (expires_ms, payload, device_hash, user_hash) VALUES (?,?,?,?)');
+            array_unshift($values, Database::deadline($device->expiresAt));
+        } else {
+            $statement = $this->db->prepare($update
+                ? 'UPDATE udibo_devices SET payload = ? WHERE device_hash = ? AND user_hash = ?'
+                : 'INSERT INTO udibo_devices (payload, device_hash, user_hash) VALUES (?,?,?)');
+        }
+        $statement->execute($values);
         if ($statement->rowCount() !== 1 && (!$update || $this->device($device->deviceHash, false)?->encode() !== $payload)) {
             throw new \RuntimeException('Device authorization was not persisted');
         }

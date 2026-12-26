@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { assert, describe, expect, it } from "vitest";
+import { generateCodeChallenge } from "../../utils/pkce.ts";
 import { rejection } from "../../_test_assert.ts";
 import { ExternalAuthError } from "./errors.ts";
 import { ExternalAuthFlow } from "./flow.ts";
@@ -52,7 +53,7 @@ async function signIn(stub: ReturnType<typeof createDiscordStub>) {
   const { url, transient } = await flow.start({ redirectUri });
   const authorizeUrl = new URL(url);
   expect(authorizeUrl.origin + authorizeUrl.pathname).toStrictEqual(
-    "https://discord.com/oauth2/authorize",
+    "https://discord.com/api/oauth2/authorize",
   );
   expect(authorizeUrl.searchParams.get("response_type")).toStrictEqual("code");
   expect(authorizeUrl.searchParams.get("client_id")).toStrictEqual(clientId);
@@ -63,12 +64,15 @@ async function signIn(stub: ReturnType<typeof createDiscordStub>) {
     "identify email",
   );
   expect(authorizeUrl.searchParams.get("state")).toStrictEqual(transient.state);
-  expect(authorizeUrl.searchParams.has("code_challenge")).toBeFalsy();
-  expect(transient.codeVerifier).toStrictEqual(undefined);
+  assert(transient.codeVerifier);
+  expect(authorizeUrl.searchParams.get("code_challenge")).toStrictEqual(
+    await generateCodeChallenge(transient.codeVerifier.expose()),
+  );
   expect(transient.nonce).toStrictEqual(undefined);
   const profile = await flow.finish({
     params: new URLSearchParams({
       code: "discord-code",
+      iss: "https://discord.com",
       state: transient.state,
     }),
     transient,

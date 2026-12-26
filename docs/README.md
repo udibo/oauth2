@@ -77,6 +77,7 @@ integration and use the examples for your language where available.
 | Task                                                 | Guide                                                             |
 | ---------------------------------------------------- | ----------------------------------------------------------------- |
 | Deploy an OAuth client or issuer across instances    | [OAuth deployment guide](production-deployment.md)                |
+| Clean up expired PHP and Go SQL records             | [SQL maintenance](sql-maintenance.md)                             |
 | Verify API access, sign-in and token storage         | [OAuth security checklist](hardening-checklist.md)                |
 | Configure local, preview and production environments | [Environments](deploy-across-environments.md)                     |
 | Rotate keys, move to ML-DSA, switch token formats    | [Change signing algorithms](change-signing-algorithms.md)         |

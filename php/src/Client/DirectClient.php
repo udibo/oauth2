@@ -31,7 +31,7 @@ final readonly class DirectClient
      * Use discovery or supply fixed endpoints for one expected issuer.
      * For a machine client pass null for both requests and redirectUri.
      * Supply only the endpoints you use. A signed ID token always requires JWKS.
-     * Use a trusted JWKS cache isolated to this transport policy. Verified keys live for five minutes.
+     * Use a trusted JWKS cache isolated to this transport policy. Issuer key sets stay fresh for up to one hour.
      * @param \Psr\SimpleCache\CacheInterface|null $jwksCache Issuer key cache. Without it the key set is kept only
      *     in this process, which under PHP-FPM means one fetch per request that verifies a token.
      * @param list<string> $idTokenAlgorithms Local allowlist for ID and logout tokens, intersected with discovery metadata.

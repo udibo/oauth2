@@ -397,7 +397,15 @@ async def exchange_via(connector: ConnectorCase, handler: SocketHandler) -> Exte
 
     async with rewrite_to(route) as transport:
         with pytest.raises(ExternalAuthError) as caught:
-            await connector.provider(transport).fetch_profile(CALLBACK)
+            await connector.provider(transport).fetch_profile(
+                ExternalProfileInput(
+                    code="the-code",
+                    redirect_uri=REDIRECT_URI,
+                    nonce="the-nonce",
+                    code_verifier="verifier",
+                    iss="https://discord.com" if connector.name == "discord" else None,
+                )
+            )
     assert caught.value.code is ExternalAuthErrorCode.PROVIDER_ERROR
     return caught.value
 
@@ -486,7 +494,14 @@ class TestConnectorTokenExchangeOverARealSocket:
             profile: ExternalProfile = (
                 await CONNECTOR_CASES[1]
                 .provider(transport)
-                .fetch_profile(ExternalProfileInput(code="discord-code", redirect_uri=REDIRECT_URI))
+                .fetch_profile(
+                    ExternalProfileInput(
+                        code="discord-code",
+                        redirect_uri=REDIRECT_URI,
+                        iss="https://discord.com",
+                        code_verifier="verifier",
+                    )
+                )
             )
         assert profile.provider == "discord"
         assert profile.subject == "80351110224678912"

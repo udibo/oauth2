@@ -1,3 +1,11 @@
+## [0.133.1](https://github.com/udibo/oauth2/compare/0.133.0...0.133.1) (2026-12-26)
+
+### Bug Fixes
+
+* load password verifiers on Workers ([#1738](https://github.com/udibo/oauth2/issues/1738)) ([4365083](https://github.com/udibo/oauth2/commit/4365083e8813ccf432f3efa486a0b5c9c432c09f)), closes [#1728](https://github.com/udibo/oauth2/issues/1728)
+* return invalid_grant when a replay revokes a token before its read-back ([#1721](https://github.com/udibo/oauth2/issues/1721)) ([6d48ef9](https://github.com/udibo/oauth2/commit/6d48ef9137d6519d6e56d45894987cc68e13557a)), closes [#1716](https://github.com/udibo/oauth2/issues/1716) [#1717](https://github.com/udibo/oauth2/issues/1717) [#785](https://github.com/udibo/oauth2/issues/785) [#1687](https://github.com/udibo/oauth2/issues/1687)
+* validate the Discord callback issuer and use S256 PKCE in all eight languages ([#1718](https://github.com/udibo/oauth2/issues/1718)) ([2e0e69f](https://github.com/udibo/oauth2/commit/2e0e69fac3a6cbf0a86f893eb5cd78c85f77f066))
+
 ## [0.133.0](https://github.com/udibo/oauth2/compare/0.132.0...0.133.0) (2026-12-26)
 
 ### Features

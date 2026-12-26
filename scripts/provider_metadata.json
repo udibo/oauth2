@@ -1,0 +1,81 @@
+{
+  "apple": {
+    "authorization_endpoint": "https://appleid.apple.com/auth/authorize",
+    "issuer": "https://appleid.apple.com",
+    "jwks_uri": "https://appleid.apple.com/auth/keys",
+    "token_endpoint": "https://appleid.apple.com/auth/token",
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_post"
+    ]
+  },
+  "discord": {
+    "authorization_endpoint": "https://discord.com/api/oauth2/authorize",
+    "authorization_response_iss_parameter_supported": true,
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "issuer": "https://discord.com",
+    "token_endpoint": "https://discord.com/api/oauth2/token",
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post",
+      "none"
+    ]
+  },
+  "google": {
+    "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+    "authorization_response_iss_parameter_supported": true,
+    "code_challenge_methods_supported": [
+      "S256",
+      "plain"
+    ],
+    "issuer": "https://accounts.google.com",
+    "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
+    "token_endpoint": "https://oauth2.googleapis.com/token",
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post"
+    ],
+    "userinfo_endpoint": "https://openidconnect.googleapis.com/v1/userinfo"
+  },
+  "google-oauth": {
+    "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+    "authorization_response_iss_parameter_supported": true,
+    "code_challenge_methods_supported": [
+      "S256",
+      "plain"
+    ],
+    "issuer": "https://accounts.google.com",
+    "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
+    "token_endpoint": "https://oauth2.googleapis.com/token",
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post"
+    ],
+    "userinfo_endpoint": "https://openidconnect.googleapis.com/v1/userinfo"
+  },
+  "microsoft-common": {
+    "authorization_endpoint": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+    "issuer": "https://login.microsoftonline.com/{tenantid}/v2.0",
+    "jwks_uri": "https://login.microsoftonline.com/common/discovery/v2.0/keys",
+    "token_endpoint": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post",
+      "private_key_jwt",
+      "self_signed_tls_client_auth"
+    ]
+  },
+  "microsoft-organizations": {
+    "authorization_endpoint": "https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize",
+    "issuer": "https://login.microsoftonline.com/{tenantid}/v2.0",
+    "jwks_uri": "https://login.microsoftonline.com/organizations/discovery/v2.0/keys",
+    "token_endpoint": "https://login.microsoftonline.com/organizations/oauth2/v2.0/token",
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post",
+      "private_key_jwt",
+      "self_signed_tls_client_auth"
+    ]
+  }
+}

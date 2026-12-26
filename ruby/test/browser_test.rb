@@ -22,6 +22,22 @@ class BrowserTest < Minitest::Test
     assert_equal "/start?state=x", OAuth.login_continuation("/start?state=x", authorize_endpoint: "/start")
   end
 
+  def test_sessionless_cross_site_post_stays_local
+    metadata = { issuer: "https://issuer.example", end_session_endpoint: "https://issuer.example/end" }
+    transport = ->(_request, **) { OAuth::Response.new(status: 200, body: JSON.generate(metadata)) }
+    app = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
+                         rp_initiated_logout: true, transport: transport)
+    request = OAuth::Request.new(method: "POST", url: "https://app.example/auth/logout",
+                                 headers: [%w[Origin https://other.example]])
+    response = app.call(request)
+
+    assert_equal 303, response.status
+    assert_equal "https://app.example/", response.header("location")
+    same = OAuth::Request.new(method: "POST", url: request.url, headers: [%w[Origin https://app.example]])
+
+    assert app.call(same).header("location").start_with?("https://issuer.example/end?")
+  end
+
   def test_routing_configuration
     options = { origin: "https://app.example", issuer: "https://issuer.example", client_id: "web" }
 

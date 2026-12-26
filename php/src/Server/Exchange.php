@@ -701,10 +701,19 @@ final readonly class Exchange
         if (($authorization !== null || $prior !== null || $grant === GrantType::ClientCredentials) && ($resource !== null || $s->resourceIndicatorsEnabled())) {
             $this->assertStoredResource($saved, $resource, $grant !== GrantType::ClientCredentials);
         }
+        if ($binding !== null) {
+            $this->assertStoredBinding($saved, $binding, $authorization !== null || $prior !== null);
+        }
         if ($actor !== null) {
             $persisted = $saved instanceof RefreshToken ? $saved->token : $saved;
-            if (!self::sameActor($actor, $persisted->actor) || !self::sameActor($actor, $s->tokens->getToken($persisted->accessToken->expose())?->actor)) {
+            $kept = self::sameActor($actor, $persisted->actor);
+            $stored = $kept ? $s->tokens->getToken($persisted->accessToken->expose()) : null;
+            if (!$kept || !self::sameActor($actor, $stored?->actor)) {
                 $s->tokens->revoke($persisted->accessToken->expose(), TokenTypeHint::AccessToken);
+                if ($kept && $stored === null) {
+                    $this->observe(fn() => $this->logger?->warning('A new token was gone when read back: it was revoked, as a replay does, or the token store lost it'));
+                    throw new OAuth2Error(ErrorCode::InvalidGrant);
+                }
                 throw new OAuth2Error(ErrorCode::ServerError);
             }
         }
@@ -714,6 +723,28 @@ final readonly class Exchange
             return $body + $additional;
         }
         return $additional + $this->response($saved, $eligible && !$reuse, $reuse && is_string($body['id_token'] ?? null) ? $body['id_token'] : null, $prior !== null);
+    }
+
+    /** @param Token<TClient,TUser>|RefreshToken<TClient,TUser> $issued */
+    private function assertStoredBinding(#[\SensitiveParameter] Token|RefreshToken $issued, TokenConfirmation $binding, bool $replayable): void
+    {
+        $token = $issued instanceof RefreshToken ? $issued->token : $issued;
+        $store = $this->s->tokens;
+        $access = $token->accessToken->expose();
+        $halves = [$token, $store->getToken($access)];
+        if ($issued instanceof RefreshToken) {
+            $halves[] = $store->getRefreshToken($issued->refreshToken->expose())?->token;
+        }
+        $changed = array_filter($halves, static fn(?Token $half): bool => $half !== null && $half->confirmation?->jkt !== $binding->jkt) !== [];
+        if (!$changed && !in_array(null, $halves, true)) {
+            return;
+        }
+        $this->observe(static fn() => $store->revoke($access, TokenTypeHint::AccessToken));
+        if ($changed || !$replayable) {
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        $this->observe(fn() => $this->logger?->warning('A new token was gone when read back: it was revoked, as a replay does, or the token store lost it'));
+        throw new OAuth2Error(ErrorCode::InvalidGrant);
     }
 
     /** @param Token<TClient,TUser>|RefreshToken<TClient,TUser> $issued */

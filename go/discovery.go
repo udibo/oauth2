@@ -41,6 +41,8 @@ type DiscoveryCache interface {
 type cacheEntry struct {
 	DiscoveryEntry
 	fetchedAt, loadedAt time.Time
+	// Immutable and shared only with copies of the same JWKS document.
+	verificationKeys []verificationKey
 }
 
 type cachedIssuer struct {

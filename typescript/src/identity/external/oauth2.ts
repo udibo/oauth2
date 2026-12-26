@@ -155,7 +155,10 @@ export interface OAuth2ProviderOptions {
  * const provider = oauth2Provider({
  *   id: "discord",
  *   displayName: "Discord",
- *   authorizationEndpoint: "https://discord.com/oauth2/authorize",
+ *   issuer: "https://discord.com",
+ *   authorizationResponseIssParameterSupported: true,
+ *   usesPkce: true,
+ *   authorizationEndpoint: "https://discord.com/api/oauth2/authorize",
  *   tokenEndpoint: "https://discord.com/api/oauth2/token",
  *   userInfoEndpoint: "https://discord.com/api/users/@me",
  *   clientId,

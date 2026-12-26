@@ -239,7 +239,7 @@ of the runtime used in CI. A milestone closes only after its checks run.
 - Rules 8 and 15. DirectClient accepts a PSR-20 clock, an atomic pending
   request store scoped to the initiating session and an optional discovery
   cache. A separate trusted PSR-16 cache may retain verified public signing
-  keys for five minutes. Isolate both caches by transport policy. ID tokens
+  keys for up to one hour. Isolate both caches by transport policy. ID tokens
   use the issuer's RS256 or ES256 keys and the shared 120-second tolerance.
   Device polling accepts an absolute deadline and a cancellable wait callback.
 - Rule 14. Pass TokenBundle explicitly and persist the replacement returned

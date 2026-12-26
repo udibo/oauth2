@@ -537,9 +537,9 @@ final readonly class Bff implements RequestHandlerInterface
                     $this->warn('Refresh token revocation failed during sign-out');
                 }
             }
-            if ($this->rpInitiatedLogout) {
-                $url = $client->endSession($session->tokens->idToken, $url, true)->url?->expose() ?? $url;
-            }
+        }
+        if ($this->rpInitiatedLogout && ($session !== null || !$this->csrf || $this->sameOrigin($request))) {
+            $url = $client->endSession($session?->tokens->idToken, $url, true)->url?->expose() ?? $url;
         }
         return $this->set($this->set($this->redirect($url, $request->getMethod() === 'POST' ? 303 : 302), $this->sessionName, null), $this->loginName, null);
     }
