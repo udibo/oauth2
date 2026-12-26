@@ -1,5 +1,13 @@
 # Changes
 
+## 0.4.0
+
+- fix: finish sign-out when the provider omits its revocation endpoint (#1784)
+- fix: return invalid_request instead of invalid_grant for refused exchange tokens (#1777)
+- feat: offer ES256 and RS256 in development identity providers (#1762)
+- fix: explain ID token issuer mismatches and future timestamps after verification (#1779)
+- perf: skip C# token store revocation scans when no children exist (#1774)
+
 ## [Unreleased]
 
 - Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
