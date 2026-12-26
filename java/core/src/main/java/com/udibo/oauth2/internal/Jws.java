@@ -24,7 +24,7 @@ public final class Jws {
   private Jws() {}
 
   /**
-   * Whether this JDK can verify {@code alg}: ML-DSA needs JDK 24 or later.
+   * Whether this JDK can verify {@code alg}: ML-DSA requires provider support.
    *
    * @param alg one of {@link #ALGORITHMS}
    * @return whether the platform has it

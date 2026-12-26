@@ -12,8 +12,8 @@ import java.util.Map;
 
 /**
  * ML-DSA (FIPS 204) keys as RFC 9964 {@code AKP} JWKs hold them: the raw public key in {@code pub}
- * and the 32-byte seed in {@code priv}. The JDK provides ML-DSA from JDK 24; below that every
- * operation is refused.
+ * and the 32-byte seed in {@code priv}. For ML-DSA, use JDK 24 or later or a JDK 21 build with
+ * ML-DSA support.
  */
 final class MlDsa {
   /** The parameter sets: OID last byte, public key size and signature size. */

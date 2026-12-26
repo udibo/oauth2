@@ -5,9 +5,9 @@ import java.util.Optional;
 /**
  * A JWS algorithm a {@link SigningKey} signs with: {@link #ES256} (ECDSA P-256, the default),
  * {@link #RS256} (RSASSA-PKCS1-v1_5 with SHA-256, at least 2048-bit), or ML-DSA-44, ML-DSA-65 and
- * ML-DSA-87 (FIPS 204, registered for JOSE by RFC 9964, as {@code AKP} keys). ML-DSA needs JDK 24
- * or later. ML-DSA-44 makes the smallest post-quantum tokens; its 2,420-byte signature still makes
- * an ID token about 3.8 KB.
+ * ML-DSA-87 (FIPS 204, registered for JOSE by RFC 9964, as {@code AKP} keys). For ML-DSA, use JDK
+ * 24 or later or a JDK 21 build with ML-DSA support. ML-DSA-44 makes the smallest post-quantum
+ * tokens. Its 2,420-byte signature still makes an ID token about 3.8 KB.
  */
 public enum SigningAlgorithm {
   /** ECDSA over P-256 with SHA-256. */

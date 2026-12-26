@@ -2,7 +2,7 @@
 name: udibo-oauth2-java
 description: Build an OAuth2 authorization server for a Java application with the udibo-oauth2 artifacts, sign users in through a backend-for-frontend, or protect a Spring Boot or Jakarta Servlet API with a resource server. Use when wiring the artifacts' grants, stores, BFF, identity or API layers into a Java application.
 license: MIT
-compatibility: Java 21 or later (ML-DSA keys need Java 24 or later). Jakarta Servlet 6 containers through udibo-oauth2-servlet, and Spring Boot 4 through udibo-oauth2-spring-boot-starter.
+compatibility: Java 21 or later (for ML-DSA keys, use Java 24 or later or a Java 21 build with ML-DSA support). Jakarta Servlet 6 containers through udibo-oauth2-servlet, and Spring Boot 4 through udibo-oauth2-spring-boot-starter.
 metadata:
   version: "0.4.1"
   targets: "com.udibo:udibo-oauth2-bom:0.4.1"
