@@ -36,8 +36,11 @@ final class ExternalIdTokens
         $this->snapshot = json_encode(['fetched' => $fetched,'attempt' => $attempt,'keys' => $keys], JSON_THROW_ON_ERROR);
         $this->cache?->set($slot, $this->snapshot, intdiv(self::TTL_MS, 1000));
     }
-    /** @param list<\stdClass> $keys */
-    private function check(array $keys, ?string $kid, string $alg, #[\SensitiveParameter] Secret $jwt, \DateTimeImmutable $now): ?\stdClass
+    /**
+     * @param list<\stdClass> $keys
+     * @return array{\stdClass,\stdClass}|null Claims and the key that verified them.
+     */
+    private function check(array $keys, ?string $kid, string $alg, #[\SensitiveParameter] Secret $jwt, \DateTimeImmutable $now): ?array
     {
         $clock = new class ($now->modify('-' . $this->tolerance . ' seconds')) implements ClockInterface {
             public function __construct(private readonly \DateTimeImmutable $time) {}
@@ -57,7 +60,7 @@ final class ExternalIdTokens
             }
             $result = $key->verify($jwt, $clock);
             if ($result !== null) {
-                return $result;
+                return [$result,$jwk];
             }
         }
         return null;
@@ -73,11 +76,12 @@ final class ExternalIdTokens
             if (!$key instanceof \stdClass || array_intersect(['k','d','priv','p','q','dp','dq','qi','oth'], array_keys((array) $key)) !== []) {
                 continue;
             }
-            $public[] = (object) array_intersect_key((array) $key, array_flip(['kid','alg','kty','crv','use','key_ops','x','y','n','e']));
+            $public[] = (object) array_intersect_key((array) $key, array_flip(['kid','alg','kty','crv','use','key_ops','x','y','n','e','issuer']));
         }
         return $public;
     }
-    private function verified(#[\SensitiveParameter] Secret $jwt, string $issuer, string $url, bool $apple): \stdClass
+    /** @return array{\stdClass,\stdClass} */
+    private function verified(#[\SensitiveParameter] Secret $jwt, string $issuer, string $url, bool $apple, bool $microsoft): array
     {
         $parts = explode('.', $jwt->expose(), 4);
         if (count($parts) !== 3 || $parts[2] === '') {
@@ -87,7 +91,7 @@ final class ExternalIdTokens
         if (!$header instanceof \stdClass || !is_string($header->alg ?? null) || !in_array($header->alg, $apple ? ['RS256'] : ['RS256','ES256'], true)
             || property_exists($header, 'crit') || property_exists($header, 'b64')
             || (property_exists($header, 'typ') && (!is_string($header->typ) || !in_array(strtolower($header->typ), ['jwt','application/jwt'], true)))
-            || (property_exists($header, 'kid') && !is_string($header->kid)) || ($apple && ($header->kid ?? '') === '')) {
+            || (property_exists($header, 'kid') && !is_string($header->kid)) || (($apple || $microsoft) && ($header->kid ?? '') === '')) {
             $this->fail();
         }
         $kid = is_string($header->kid ?? null) ? $header->kid : null;
@@ -124,12 +128,15 @@ final class ExternalIdTokens
         $this->save($slot, Database::ms($completed), Database::ms($completed), $keys);
         return $this->check($keys, $kid, $header->alg, $jwt, $completed) ?? $this->fail();
     }
-    public function claims(#[\SensitiveParameter] Secret $token, string $issuer, string $jwksUri, #[\SensitiveParameter] ?Secret $nonce, bool $apple = false): \stdClass
+    public function claims(#[\SensitiveParameter] Secret $token, string $issuer, string $jwksUri, #[\SensitiveParameter] ?Secret $nonce, bool $apple = false, bool $microsoft = false): \stdClass
     {
         try {
-            $claims = $this->verified($token, $issuer, $jwksUri, $apple);
+            [$claims,$key] = $this->verified($token, $issuer, $jwksUri, $apple, $microsoft);
         } catch (\Throwable) {
             $this->fail();
+        }
+        if ($microsoft) {
+            $issuer = MicrosoftProvider::issuerFor($claims->tid ?? null);
         }
         $aud = is_array($claims->aud ?? null) ? $claims->aud : [$claims->aud ?? null];
         $now = $this->clock->now()->getTimestamp();
@@ -142,6 +149,9 @@ final class ExternalIdTokens
         }
         if ($nonce !== null && (!is_string($claims->nonce ?? null) || !$nonce->matches($claims->nonce))) {
             throw new ExternalAuthError($this->provider, ExternalAuthErrorCode::NonceMismatch, true);
+        }
+        if ($microsoft && !in_array($key->issuer ?? null, [MicrosoftProvider::TEMPLATE,$issuer], true)) {
+            $this->fail();
         }
         return $claims;
     }
