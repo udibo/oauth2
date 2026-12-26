@@ -10,24 +10,20 @@ This skill targets `udibo/oauth2:0.3.1` on Packagist. Follow the
 OpenSSL, Sodium, Filter and mbstring. For ML-DSA, use PHP 8.4 or later with
 OpenSSL 3.5 or later and a provider that supports the chosen algorithm.
 
-Preserve repeated fields with Text::form(), check scopes
-by containment and keep credentials in Secret until a trusted wire boundary.
+Use Text::form() for repeated fields and Secret for credentials.
 
-## Choose the entry point
-
-- [Protect an API](../../docs/guides/protect-an-api.md) using ResourceServer
-  as PSR-15 middleware. Use the verified context to check permissions.
+- [Protect an API](../../docs/guides/protect-an-api.md) with ResourceServer
+  PSR-15 middleware. Check scope containment and record permissions.
 - [Sign in](../../docs/guides/add-sign-in.md) with DirectClient or Bff.
-  Keep the callback target intact and bind pending state to the browser.
-- [Issue tokens](../../docs/guides/host-an-authorization-server.md) with
-  explicit grants. Persist one-time state and throttles across workers.
-- [Use Udibo](../../docs/guides/use-udibo.md) for hosted identity. Verify
-  permission responses before acting on protected resources.
+  Preserve the callback and bind one-time state to the browser.
+- [Issue tokens](../../docs/guides/host-an-authorization-server.md) with explicit
+  grants. Persist state and throttles across workers. Give a confidential
+  worker only `GrantType::ClientCredentials`. Call its DirectClient's
+  `getClientCredentialsToken(new Scope('read'))`.
+- [Hosted access](../../docs/guides/use-udibo.md) requires verified permissions.
 
-## Verify the integration
-
-Run the [application fixtures](../../docs/guides/testing.md) and the
-contract kit for custom stores. Test denial paths and token expiry with
-ManualClock. Use independent connections for persistence tests.
-In a source checkout run the Composer install step and execute
-`php -d zend.assertions=1 scripts/docs.php` from the PHP directory.
+Test locally with [MemoryAuthorizationServer](../../docs/guides/testing.md),
+its transport and a PSR-17 factory. Use ManualClock for expiry.
+Check 401, 403, bad secrets and callback replay. Run store contracts
+with independent connections. In a checkout run
+`php -d zend.assertions=1 scripts/docs.php` after Composer install.
