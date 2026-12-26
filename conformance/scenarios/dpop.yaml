@@ -235,6 +235,26 @@ scenarios:
           headers: { dpop: "${dpop}" }
           form: { grant_type: client_credentials }
         expect: { status: 200, json: { token_type: { $regex: "^(?i:dpop)$" } } }
+      # A fresh proof can use the same current nonce (RFC 9449 §8).
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token", nonce: "${nonce}" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect: { status: 200, json: { token_type: { $regex: "^(?i:dpop)$" } } }
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect:
+          status: 400
+          headers: { dpop-nonce: { $type: string } }
+          json: { error: use_dpop_nonce }
 
   - id: dpop.nonce.wrong-nonce
     title: A proof with a nonce the server did not issue gets use_dpop_nonce
