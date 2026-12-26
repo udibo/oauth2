@@ -40,7 +40,7 @@ const (
 )
 
 // validateIssuedIDToken verifies the signature of an ID token from a token
-// response against the issuer's keys, then its iss, aud and exp. A client
+// response against the issuer's keys, then its iss, aud, iat, nbf and exp. A client
 // without an issuer has nothing to verify it against and refuses it.
 // VerifyIDToken applies the remaining claim rules before a session uses it.
 func (c *DirectClient) validateIssuedIDToken(ctx context.Context, raw string, original Secret) error {
@@ -52,9 +52,20 @@ func (c *DirectClient) validateIssuedIDToken(ctx context.Context, raw string, or
 		return fmt.Errorf("%w: %w", ErrInvalidIDToken, err)
 	}
 	claims, err := readMembers(payload)
+	now := time.Unix(c.options.Clock().Unix(), 0)
 	if err != nil || memberString(claims, "iss") != c.options.Issuer ||
-		!hasAudience(claims["aud"], c.options.ClientID) || JWTExpired(c.options.Clock(), claims["exp"], c.options.IDTokenClockTolerance, true) {
+		!hasAudience(claims["aud"], c.options.ClientID) || JWTExpired(now, claims["exp"], c.options.IDTokenClockTolerance, true) {
 		return ErrInvalidIDToken
+	}
+	latest := now.Add(c.options.IDTokenClockTolerance)
+	issued, ok := numericDate(claims["iat"])
+	if !ok || issued.After(latest) {
+		return ErrInvalidIDToken
+	}
+	if raw := claims["nbf"]; raw != nil {
+		if nbf, ok := numericDate(raw); !ok || nbf.After(latest) {
+			return ErrInvalidIDToken
+		}
 	}
 	if !original.IsEmpty() {
 		held, err := unverifiedClaims(original.Expose())

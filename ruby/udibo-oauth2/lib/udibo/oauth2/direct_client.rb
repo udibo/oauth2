@@ -842,7 +842,8 @@ module Udibo
         keys.each do |key|
           next unless key.is_a?(Hash) && (!header.key?("kid") || key["kid"] == header["kid"])
 
-          claims = Jwt.verify(token, key: key, algorithm: algorithm, clock: @clock, skew_seconds: 120)
+          claims = Jwt.verify(token, key: key, algorithm: algorithm, clock: @clock,
+                                     skew_seconds: DEFAULTS.fetch("id_token_clock_tolerance"))
           break if claims
         end
         raise TransportError, "ID token issuer does not match the configured issuer" if claims && claims["iss"] != @issuer
@@ -851,9 +852,12 @@ module Udibo
           raise TransportError, "invalid ID token"
         end
 
+        latest = @clock.now.to_i + DEFAULTS.fetch("id_token_clock_tolerance")
+        raise TransportError, "ID token is not valid yet. Check the client and provider clocks." if claims["iat"] > latest
+
         if claims.key?("nbf")
           raise TransportError, "invalid not-before time" unless claims["nbf"].is_a?(Numeric)
-          unless claims["nbf"] <= @clock.now.to_i + 120
+          unless claims["nbf"] <= latest
             raise TransportError,
                   "ID token is not valid yet. Check the client and provider clocks."
           end

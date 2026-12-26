@@ -4,8 +4,8 @@ description: Build an OAuth2 authorization server for a Go application with the 
 license: MIT
 compatibility: Go 1.26 or later. Everything is net/http; any router that mounts an http.Handler works.
 metadata:
-  version: "0.25.0"
-  targets: "github.com/udibo/oauth2/go@v0.25.0"
+  version: "0.25.2"
+  targets: "github.com/udibo/oauth2/go@v0.25.2"
 ---
 
 # Build authorization with github.com/udibo/oauth2/go
@@ -42,7 +42,7 @@ local secret storage and out of the conversation.
 Pin the module to the version this skill targets:
 
 ```sh
-go get github.com/udibo/oauth2/go@v0.25.0
+go get github.com/udibo/oauth2/go@v0.25.2
 ```
 
 Use `oauth2` for token readers, grants and `DirectClient`, `bff` for browser
@@ -57,7 +57,7 @@ For local sign-in use synthetic users and disposable credentials. Follow the
 [quick start](https://github.com/udibo/oauth2/blob/main/go/docs/quickstart.md):
 
 ```sh
-go run github.com/udibo/oauth2/go/cmd/udibo-oauth2@v0.25.0 idp dev --config idp.json
+go run github.com/udibo/oauth2/go/cmd/udibo-oauth2@v0.25.2 idp dev --config idp.json
 ```
 
 In `idp.json`, set `users`, `scopesSupported` and `clients`. Match the web

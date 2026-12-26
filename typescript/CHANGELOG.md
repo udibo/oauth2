@@ -1,3 +1,9 @@
+## [0.134.1](https://github.com/udibo/oauth2/compare/0.134.0...0.134.1) (2026-12-26)
+
+### Bug Fixes
+
+* omit previously empty metadata arrays except response_types_supported ([#1786](https://github.com/udibo/oauth2/issues/1786)) ([a75fa51](https://github.com/udibo/oauth2/commit/a75fa514e390f2056b0d8aaf1271e1a0245c6a96)), closes [#1725](https://github.com/udibo/oauth2/issues/1725)
+
 ## [0.134.0](https://github.com/udibo/oauth2/compare/0.133.1...0.134.0) (2026-12-26)
 
 ### Features

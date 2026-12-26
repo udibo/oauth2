@@ -1,0 +1,6 @@
+[
+  { "name": "matching party", "aud": ["app", "api"], "azp": "app", "accept": true },
+  { "name": "missing party", "aud": ["app", "api"], "accept": false },
+  { "name": "other party", "aud": ["app", "api"], "azp": "api", "accept": false },
+  { "name": "client absent", "aud": ["other", "api"], "azp": "app", "accept": false }
+]

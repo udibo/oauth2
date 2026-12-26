@@ -518,6 +518,38 @@ class IdTokenTest {
   }
 
   @Test
+  void userInfoAudiencePolicy() throws Exception {
+    server.documents.put(ISSUER + "/userinfo", "{\"sub\":\"user-1\"}");
+    DirectClient client = client();
+    IdTokenAudiencePolicy policy = IdTokenAudiencePolicy.CONDITIONAL_AUTHORIZED_PARTY;
+    IllegalArgumentException error =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> client.userInfo(live(null), null, IdTokenAudiencePolicy.AUDIENCE_ONLY));
+    assertTrue(error.getMessage().contains("azp"));
+    String cases =
+        java.nio.file.Files.readString(
+            Fixtures.repository().resolve("conformance/fixtures/userinfo-audience.json"));
+    for (Object item : (List<?>) Fixtures.json(cases)) {
+      Map<?, ?> row = (Map<?, ?>) item;
+      String name = (String) row.get("name");
+      Map<String, Object> claims = claims();
+      claims.put("aud", row.get("aud"));
+      if (row.containsKey("azp")) {
+        claims.put("azp", row.get("azp"));
+      }
+      ClientToken token = live(sign(claims));
+      assertThrows(InvalidIdTokenException.class, () -> client.userInfo(token, null), name);
+      if (Boolean.TRUE.equals(row.get("accept"))) {
+        assertEquals("user-1", client.userInfo(token, null, policy).get("sub"), name);
+      } else {
+        assertThrows(
+            InvalidIdTokenException.class, () -> client.userInfo(token, null, policy), name);
+      }
+    }
+  }
+
+  @Test
   void userInfoMatchesTheVerifiedSubject() throws Exception {
     server.documents.put(ISSUER + "/userinfo", "{\"sub\":\"user-1\",\"email\":\"a@b.example\"}");
     DirectClient client = client();

@@ -1,5 +1,9 @@
 # Changes
 
+## 0.4.1
+
+- fix: omit previously empty metadata arrays except response_types_supported (#1786)
+
 ## 0.4.0
 
 - fix: finish sign-out when the provider omits its revocation endpoint (#1784)

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.11.0...udibo-oauth2-v0.11.1) - 2026-12-26
+
+### Fixed
+
+- omit previously empty metadata arrays except response_types_supported ([#1786](https://github.com/udibo/oauth2/pull/1786))
+
 - Discovery documents previously returned empty arrays for some configured lists. They now omit empty arrays (RFC 8414 §3.2). The required `response_types_supported` list stays present even when empty for client compatibility (RFC 8414 §2).
 
 ## [0.11.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.10.1...udibo-oauth2-v0.11.0) - 2026-12-26

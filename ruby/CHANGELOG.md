@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.2
+
+- fix: align client token time handling with shared defaults (#1797)
+
 ## 0.6.1
 
 - fix: omit previously empty metadata arrays except response_types_supported (#1786)
