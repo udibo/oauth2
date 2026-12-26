@@ -346,6 +346,9 @@ class BffTest {
     HttpResponse refused = bff.handleSession(browser.request("GET", "/auth/session"));
     assertEquals(403, refused.status());
     assertEquals("csrf_validation_failed", body(refused).get("error"));
+    assertEquals(
+        "Send the x-csrf header. See https://www.udibo.com/docs/oauth2/java/guides/add-sign-in",
+        body(refused).get("error_description"));
 
     HttpResponse probe = bff.handleSession(browser.request("GET", "/auth/session", "x-csrf", "1"));
     assertEquals(200, probe.status());

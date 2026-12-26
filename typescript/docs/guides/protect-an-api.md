@@ -1130,6 +1130,11 @@ an `issuer` and no `discoveryCache`, it re-discovers after
 endpoint lookup. A remote `DiscoveryCache` implementation therefore needs no
 memo of its own — it just reports the entry's own expiry, never later.
 
+From the same origin, send the CSRF header even on GET when the browser uses
+a session cookie. For example, call the route below with
+`await fetch("/api/items", { headers: { "x-csrf": "1" } })`.
+The same header is required when the backend proxies the request.
+
 **Browser frontends** should not hold tokens at all — put a `HonoBff` (from
 `@udibo/oauth2/hono/bff`) in front. The BFF keeps tokens server-side against a
 session cookie, and `bff.protect(scope?)` guards an API route by accepting
@@ -1175,7 +1180,7 @@ request, so middleware ordering doesn't matter.
 **Both let an inbound bearer win.** A request that carries `Authorization:
 Bearer …` is authenticated by _that_ token: `protect()` validates it directly,
 and `attachToken()` passes it on untouched for the guard behind it. So one guard
-serves both the BFF's own frontend (session cookie, no header) and
+serves both the BFF's own frontend (session cookie and CSRF header) and
 machine-to-machine callers. For a user-only route, first check that the issuer and
 your `getUser` mapper distinguish a person from a service account.
 Require that user in `resourceServer.getContext(c)` and check the action

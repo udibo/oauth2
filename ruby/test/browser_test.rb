@@ -300,7 +300,11 @@ class LocalProtectionTest < Minitest::Test
       assert_nil request.header("authorization")
       unsafe = OAuth::Request.new(method: "GET", url: request.url, headers: headers.take(1))
 
-      assert_equal 403, app.protect(unsafe, resource_server: fixture.server) { flunk }.status
+      refused = app.protect(unsafe, resource_server: fixture.server) { flunk }
+
+      assert_equal 403, refused.status
+      assert_equal "Send the x-check header. See https://www.udibo.com/docs/oauth2/ruby/guides/add-sign-in",
+                   JSON.parse(refused.body).fetch("error_description")
       explicit = OAuth::Request.new(method: "GET", url: request.url,
                                     headers: headers + [["authorization", "Bearer unknown"]])
 

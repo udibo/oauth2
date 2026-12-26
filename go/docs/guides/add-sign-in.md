@@ -8,7 +8,7 @@ For an Echo server, see the [Echo login test](#test-openid-connect-oidc-login-in
 
 1. The browser opens `/auth/login`. The handler starts the authorization code flow with PKCE and redirects to the issuer.
 2. The issuer signs the user in and redirects to `/auth/callback`. The handler exchanges the code, checks the ID token and starts a session.
-3. Browser code calls your API on the same origin with the cookie and an `X-CSRF` header. `Handler.Protect` loads the session, refreshes the access token when needed and verifies it like any API would.
+3. Browser code calls your API on the same origin with the cookie and an `X-CSRF` header, for example `await fetch("/api/reports", { headers: { "X-CSRF": "1" } })`. Use the same header for proxied calls. `Handler.Protect` loads the session, refreshes the access token when needed and verifies it like any API would.
 4. `/auth/logout` ends the session and, when the issuer supports it, signs the user out there.
 
 ## Try sign-in with Chi on loopback

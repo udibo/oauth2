@@ -108,6 +108,9 @@ func TestLocalResourceProtection(t *testing.T) {
 				}
 				w := httptest.NewRecorder()
 				route.ServeHTTP(w, req)
+				if tc.want == 403 && tc.csrf == "" && !strings.Contains(w.Body.String(), "Send the X-Check header. See https://www.udibo.com/docs/oauth2/go/guides/add-sign-in") {
+					t.Fatal("missing CSRF header guidance")
+				}
 				if w.Code != tc.want {
 					t.Fatal(tc, w.Code, w.Body.String())
 				}

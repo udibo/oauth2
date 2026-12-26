@@ -65,7 +65,10 @@ async def test_rejects_a_credentialed_session_probe_without_the_header(fixture: 
     assert response.status == 403
     assert body_json(response) == {
         "error": "csrf_validation_failed",
-        "error_description": "Missing or invalid CSRF header on a credentialed request.",
+        "error_description": (
+            "Send the x-csrf header. See "
+            "https://www.udibo.com/docs/oauth2/python/guides/add-sign-in"
+        ),
     }
 
 

@@ -73,7 +73,9 @@ final class BffAdapterTest extends TestCase
         self::assertFalse($request->hasHeader('Authorization'));
         self::assertSame(403, $app->protect($server, new Udibo\OAuth2\Scope('write'))->process($request, $next)->getStatusCode());
         $plain = $request->withoutHeader('x-csrf');
-        self::assertSame(403, $protect->process($plain, $next)->getStatusCode());
+        $refused = $protect->process($plain, $next);
+        self::assertSame(403, $refused->getStatusCode());
+        self::assertSame('Send the x-csrf header. See https://www.udibo.com/docs/oauth2/php/guides/add-sign-in', json_decode((string) $refused->getBody(), true)['error_description']);
         self::assertSame('[true,"machine"]', (string) $protect->process($plain->withHeader('Authorization', 'Bearer incoming'), $next)->getBody());
         self::assertSame(401, $protect->process($plain->withHeader('Authorization', 'Bearer unknown'), $next)->getStatusCode());
         self::assertSame(401, $protect->process($plain->withoutHeader('Cookie'), $next)->getStatusCode());

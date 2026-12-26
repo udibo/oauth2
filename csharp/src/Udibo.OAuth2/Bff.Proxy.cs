@@ -131,7 +131,7 @@ public sealed partial class Bff
     private async Task<HttpResponseMessage> ProxyAsync(HttpRequestMessage request, Uri url, BffProxyOptions proxy, CancellationToken ct)
     {
         var cookie = Cookie(request);
-        if (MissingCsrf(request, cookie)) return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
+        if (MissingCsrf(request, cookie)) return CsrfHeaderError();
         if (cookie is null || await ReadAsync(cookie, ct).ConfigureAwait(false) is not { } data) return SignedOut();
         var target = BffProxyUrl.Resolve(proxy.Upstream, url.OriginalString, proxy.Prefix);
         if (target == null || request.Method == HttpMethod.Trace || request.Method == HttpMethod.Connect) return Error();

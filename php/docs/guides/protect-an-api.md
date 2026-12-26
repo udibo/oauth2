@@ -283,7 +283,10 @@ performs a literal scope check.
 
 Use `Bff::protect($resources, $scope)` as PSR-15 middleware when the API
 runs in the same application. An explicit bearer token takes precedence.
-For cookie requests send the configured CSRF header even on GET. The
+For cookie requests send the configured CSRF header even on GET.
+For example, on the same origin use
+`await fetch("/api/reports", { headers: { "x-csrf": "1" } })`.
+Use the same header for proxied requests. The
 handler reads the verified identity from the request attribute named by
 `AuthenticatedContext::class`. The browser session token stays out of
 the handler's headers. See the [reports route](../../examples/app-with-own-auth/serve.php).

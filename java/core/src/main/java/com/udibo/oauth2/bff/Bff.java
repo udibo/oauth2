@@ -1210,7 +1210,7 @@ public final class Bff {
     if (cookieValue != null && csrf != null) {
       boolean ok = get ? sameOriginOk(request) : csrfHeaderOk(request);
       if (!ok) {
-        return finish(jar, noStore(csrfReject()));
+        return finish(jar, noStore(get ? originReject() : csrfReject()));
       }
     }
     Secret idToken = null;
@@ -2258,7 +2258,16 @@ public final class Bff {
     return HttpResponse.of(response.status(), headers.build(), response.body());
   }
 
-  static HttpResponse csrfReject() {
+  HttpResponse csrfReject() {
+    return errorJson(
+        403,
+        "csrf_validation_failed",
+        "Send the "
+            + csrfHeaderName().orElseThrow()
+            + " header. See https://www.udibo.com/docs/oauth2/java/guides/add-sign-in");
+  }
+
+  private static HttpResponse originReject() {
     return errorJson(
         403, "csrf_validation_failed", "Missing or invalid CSRF header on a credentialed request.");
   }

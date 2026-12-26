@@ -1424,7 +1424,7 @@ class Bff:
             return request
         if websocket:
             if self._handshake_refused(request, jar):
-                return self._csrf_reject()
+                return self._csrf_reject(needs_header=False)
         elif self._csrf_refused(request, jar):
             return self._csrf_reject()
         resolution = await self._resolve_session_entry(request, jar)
@@ -1713,13 +1713,17 @@ class Bff:
                 return _origin_of(value) in targets
         return False
 
-    @staticmethod
-    def _csrf_reject() -> Response:
+    def _csrf_reject(self, *, needs_header: bool = True) -> Response:
         return _json_response(
             403,
             {
                 "error": "csrf_validation_failed",
-                "error_description": "Missing or invalid CSRF header on a credentialed request.",
+                "error_description": (
+                    f"Send the {self.csrf_header_name} header. See "
+                    "https://www.udibo.com/docs/oauth2/python/guides/add-sign-in"
+                    if needs_header
+                    else "Missing or invalid CSRF header on a credentialed request."
+                ),
             },
         )
 
@@ -2033,7 +2037,7 @@ class Bff:
                 else self._csrf_header_ok(request)
             )
             if not ok:
-                return self._csrf_reject()
+                return self._csrf_reject(needs_header=request.method != "GET")
         id_token: Secret | None = None
         if cookie_value:
             data = await self._store.read(cookie_value)

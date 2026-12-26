@@ -38,7 +38,7 @@ public sealed partial class Bff
             if (!request.Headers.Contains("Authorization"))
             {
                 cookie = Cookie(request);
-                if (MissingCsrf(request, cookie)) return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
+                if (MissingCsrf(request, cookie)) return CsrfHeaderError();
                 if (cookie is not null && await ReadAsync(cookie, cancellationToken).ConfigureAwait(false) is { } data)
                 {
                     entry = new(cookie, data);

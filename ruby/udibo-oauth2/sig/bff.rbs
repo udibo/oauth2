@@ -110,6 +110,7 @@ module Udibo::OAuth2
     def call: (Request) -> Response
     private
     def resolve_paths: (Hash[Symbol, String]) -> Hash[Symbol, String]
+    def csrf_header_error: () -> Response
     def valid_csrf?: (Request) -> bool
     def new_client: () -> BrowserClient
     def invalid: () -> Response

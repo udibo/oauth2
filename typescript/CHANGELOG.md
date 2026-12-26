@@ -1,3 +1,9 @@
+## [0.134.2](https://github.com/udibo/oauth2/compare/0.134.1...0.134.2) (2026-12-26)
+
+### Bug Fixes
+
+* align logout timing and replay retention with shared defaults ([#1799](https://github.com/udibo/oauth2/issues/1799)) ([b0520ea](https://github.com/udibo/oauth2/commit/b0520ea835820d336f7eee8b48bf3904b6656cf2)), closes [#1725](https://github.com/udibo/oauth2/issues/1725)
+
 ## [0.134.1](https://github.com/udibo/oauth2/compare/0.134.0...0.134.1) (2026-12-26)
 
 ### Bug Fixes

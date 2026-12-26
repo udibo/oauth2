@@ -82,7 +82,7 @@ In an empty Java 21 project with Gradle 9, create an empty
 plugins { java }
 repositories { mavenCentral() }
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.7.1"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.8.0"))
   implementation("com.udibo:udibo-oauth2")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }
@@ -312,6 +312,10 @@ when you call a route protected by the BFF and when the user chooses to
 protected operation.
 
 ## When the API is a separate service
+
+For a proxy mounted at `/remote-api`, send the CSRF header from the same
+origin even on GET. For example, use
+`await fetch("/remote-api/orders", { headers: { "x-csrf": "1" } })`.
 
 When the API runs elsewhere, forward to it instead of checking tokens
 in-process. `Bff.proxy` builds a `BffProxy` that reads the session, attaches
