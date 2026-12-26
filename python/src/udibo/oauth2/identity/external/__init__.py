@@ -10,6 +10,7 @@ by ``(provider, subject)`` in your own storage.
 
 - :class:`ExternalAuthFlow`: the two-step redirect with state, PKCE, nonce
   and transient expiry built in.
+- :func:`microsoft_provider`: work, school and personal Microsoft accounts.
 - :func:`oidc_provider`: any OpenID Connect provider, through discovery.
 - :func:`oauth2_provider`: a plain OAuth 2.0 provider with fixed endpoints.
 - :func:`google_provider`, :func:`github_provider`, :func:`discord_provider`
@@ -69,6 +70,7 @@ from udibo.oauth2.identity.external.flow import (
 )
 from udibo.oauth2.identity.external.github import github_provider
 from udibo.oauth2.identity.external.google import google_provider
+from udibo.oauth2.identity.external.microsoft import microsoft_provider
 from udibo.oauth2.identity.external.oauth2 import (
     OAuth2ProfileMapper,
     OAuth2ProfileMapping,
@@ -115,6 +117,7 @@ __all__ = [
     "generate_apple_client_secret",
     "github_provider",
     "google_provider",
+    "microsoft_provider",
     "oauth2_provider",
     "oidc_provider",
     "restore_external_auth_transient",

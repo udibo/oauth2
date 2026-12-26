@@ -279,7 +279,9 @@ const implemented: Record<string, string> = {
   getChallengeMethod: "`udibo.oauth2.pkce.get_challenge_method`",
   githubProvider: "`udibo.oauth2.identity.external.github_provider`",
   GithubProviderOptions: "keyword arguments of `udibo.oauth2.identity.external.github_provider`",
+  microsoftProvider: "`udibo.oauth2.identity.external.microsoft_provider`",
   googleProvider: "`udibo.oauth2.identity.external.google_provider`",
+  MicrosoftProviderOptions: "keyword arguments of `udibo.oauth2.identity.external.microsoft_provider`",
   GoogleProviderOptions: "keyword arguments of `udibo.oauth2.identity.external.google_provider`",
   Grant: "`udibo.oauth2.server.Grant`",
   GrantOptions: "keyword arguments of each grant class (`allow_refresh_token`, `clock`)",
@@ -746,7 +748,6 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Planned: ASGI, FastAPI, Django and Flask adapters", issue(706)];
   if (specifier.includes("/testing/contract")) return ["Planned", issue(696)];
   if (specifier.includes("/identity/passkeys")) return ["Planned", issue(704)];
-  if (file === "identity/external/microsoft.ts") return ["Planned", issue(1630)];
   if (/identity\/(external|providers)/.test(file)) return ["Planned", issue(704)];
   if (specifier.includes("/identity")) return ["Planned", issue(703)];
   if (/^Bff/.test(name) && file.startsWith("client/")) return ["Planned", issue(705)];

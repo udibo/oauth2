@@ -4,6 +4,9 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+Microsoft sign-in now supports personal accounts, organizations and individual
+Entra directories through `microsoft_provider`. Email stays unverified.
+
 On 2026-12-19 the testing guide added an example of two APIs checking
 JWT audiences, a shared scope and the calling application.
 
