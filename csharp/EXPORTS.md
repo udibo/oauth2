@@ -612,8 +612,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/express/bff` | `ExpressBffResourceServer` | Bff.ProtectAsync |
 | `@udibo/oauth2/express/bff` | `ExpressBffOptions` | BffOptions |
 | `@udibo/oauth2/express/bff` | `ExpressBff` | Bff |
-| `@udibo/oauth2/express/bff` | `ExpressRequestLike` | Microsoft.AspNetCore.Http.HttpRequest |
-| `@udibo/oauth2/express/bff` | `ExpressResponseLike` | Microsoft.AspNetCore.Http.HttpResponse |
+| `@udibo/oauth2/express/bff` | `ExpressRequest` | Microsoft.AspNetCore.Http.HttpRequest |
+| `@udibo/oauth2/express/bff` | `ExpressResponse` | Microsoft.AspNetCore.Http.HttpResponse |
 | `@udibo/oauth2/express/bff` | `ExpressMiddleware` | Microsoft.AspNetCore.Http.RequestDelegate |
 | `@udibo/oauth2/express/bff` | `ExpressBffCookieOptions` | BffCookieOptions |
 | `@udibo/oauth2/express/bff` | `ExpressBffPaths` | BffPaths |
@@ -647,8 +647,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | AspNetCore.ResourceAuthentication |
 | `@udibo/oauth2/express/resource-server` | `ExpressMiddleware` | Microsoft.AspNetCore.Http.RequestDelegate |
 | `@udibo/oauth2/express/resource-server` | `ExpressNextFunction` | ASP.NET Core supplies the next RequestDelegate. |
-| `@udibo/oauth2/express/resource-server` | `ExpressRequestLike` | Microsoft.AspNetCore.Http.HttpRequest |
-| `@udibo/oauth2/express/resource-server` | `ExpressResponseLike` | Microsoft.AspNetCore.Http.HttpResponse |
+| `@udibo/oauth2/express/resource-server` | `ExpressRequest` | Microsoft.AspNetCore.Http.HttpRequest |
+| `@udibo/oauth2/express/resource-server` | `ExpressResponse` | Microsoft.AspNetCore.Http.HttpResponse |
 | `@udibo/oauth2/express/resource-server` | `OAUTH2_CONTEXT_KEY` | ASP.NET Core uses HttpContext.User without a string key. |
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthenticateUserFn` | `AuthorizationServices<TClient, TUser>.AuthenticateUserAsync` |
 | `@udibo/oauth2/express/authorization-server` | `ExpressHandleConsentFn` | `AuthorizationServices<TClient, TUser>.HandleConsentAsync` |
@@ -658,8 +658,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServer` | AspNetCore.AuthorizationRouting |
 | `@udibo/oauth2/express/authorization-server` | `ExpressMiddleware` | Microsoft.AspNetCore.Http.RequestDelegate |
 | `@udibo/oauth2/express/authorization-server` | `ExpressNextFunction` | ASP.NET Core supplies the next RequestDelegate. |
-| `@udibo/oauth2/express/authorization-server` | `ExpressRequestLike` | Microsoft.AspNetCore.Http.HttpRequest |
-| `@udibo/oauth2/express/authorization-server` | `ExpressResponseLike` | Microsoft.AspNetCore.Http.HttpResponse |
+| `@udibo/oauth2/express/authorization-server` | `ExpressRequest` | Microsoft.AspNetCore.Http.HttpRequest |
+| `@udibo/oauth2/express/authorization-server` | `ExpressResponse` | Microsoft.AspNetCore.Http.HttpResponse |
 | `@udibo/oauth2/react` | `OAuth2Context` | React UI stays in TypeScript |
 | `@udibo/oauth2/react` | `OAuth2ContextValue` | React UI stays in TypeScript |
 | `@udibo/oauth2/react` | `OAuth2State` | React UI stays in TypeScript |

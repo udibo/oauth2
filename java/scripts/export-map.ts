@@ -716,8 +716,8 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
     return ["Browser API", "TypeScript"];
   }
   if (specifier === "@udibo/oauth2/express/bff") {
-    if (name === "ExpressRequestLike") return ["jakarta.servlet.http.HttpServletRequest", "Language-specific"];
-    if (name === "ExpressResponseLike") return ["jakarta.servlet.http.HttpServletResponse", "Language-specific"];
+    if (name === "ExpressRequest") return ["jakarta.servlet.http.HttpServletRequest", "Language-specific"];
+    if (name === "ExpressResponse") return ["jakarta.servlet.http.HttpServletResponse", "Language-specific"];
     if (name === "ExpressMiddleware") return ["jakarta.servlet.Filter (servlet.BffProtectFilter)", "Language-specific"];
   }
   if (specifier.includes("/hono/bff")) return ["Pending", issue(748)];

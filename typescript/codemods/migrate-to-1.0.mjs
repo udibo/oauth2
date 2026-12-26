@@ -21,6 +21,8 @@ import { pathToFileURL } from "node:url";
 import { migrate } from "./migrate-to-standard.mjs";
 
 export const RENAMES_1_0 = {
+  ExpressRequestLike: "ExpressRequest",
+  ExpressResponseLike: "ExpressResponse",
   RateLimiterLike: "RateLimiter",
   RateLimiter: "DefaultRateLimiter",
   AccountLockoutLike: "AccountLockout",

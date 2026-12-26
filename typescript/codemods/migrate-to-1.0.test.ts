@@ -115,3 +115,13 @@ describe("migrate-to-1.0", () => {
     ]);
   });
 });
+
+it("keeps aliases for the Express BFF types", () => {
+  expect(
+    run(
+      'import type { ExpressRequestLike as Req, ExpressResponseLike } from "@udibo/oauth2/express/bff";\nlet pair: [Req, ExpressResponseLike];',
+    ),
+  ).toBe(
+    'import type { ExpressRequest as Req, ExpressResponse } from "@udibo/oauth2/express/bff";\nlet pair: [Req, ExpressResponse];',
+  );
+});

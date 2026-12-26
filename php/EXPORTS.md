@@ -612,8 +612,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/express/bff` | `ExpressBffResourceServer` | `Resource\ResourceServer` |
 | `@udibo/oauth2/express/bff` | `ExpressBffOptions` | `Bff\Bff::__construct` |
 | `@udibo/oauth2/express/bff` | `ExpressBff` | `Bff\Bff` |
-| `@udibo/oauth2/express/bff` | `ExpressRequestLike` | Use PSR-7 ServerRequestInterface. |
-| `@udibo/oauth2/express/bff` | `ExpressResponseLike` | Use PSR-7 ResponseInterface. |
+| `@udibo/oauth2/express/bff` | `ExpressRequest` | Use PSR-7 ServerRequestInterface. |
+| `@udibo/oauth2/express/bff` | `ExpressResponse` | Use PSR-7 ResponseInterface. |
 | `@udibo/oauth2/express/bff` | `ExpressMiddleware` | Implement PSR-15 MiddlewareInterface. |
 | `@udibo/oauth2/express/bff` | `ExpressBffCookieOptions` | `Bff\Bff::__construct` |
 | `@udibo/oauth2/express/bff` | `ExpressBffPaths` | `Bff\BffPaths` |
@@ -647,8 +647,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/express/resource-server` | `ExpressResourceServer` | `Resource\ResourceServer` |
 | `@udibo/oauth2/express/resource-server` | `ExpressMiddleware` | Implement PSR-15 MiddlewareInterface. |
 | `@udibo/oauth2/express/resource-server` | `ExpressNextFunction` | Use PSR-15 RequestHandlerInterface. |
-| `@udibo/oauth2/express/resource-server` | `ExpressRequestLike` | Use PSR-7 ServerRequestInterface. |
-| `@udibo/oauth2/express/resource-server` | `ExpressResponseLike` | Use PSR-7 ResponseInterface. |
+| `@udibo/oauth2/express/resource-server` | `ExpressRequest` | Use PSR-7 ServerRequestInterface. |
+| `@udibo/oauth2/express/resource-server` | `ExpressResponse` | Use PSR-7 ResponseInterface. |
 | `@udibo/oauth2/express/resource-server` | `OAUTH2_CONTEXT_KEY` | `Resource\AuthenticatedContext` |
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthenticateUserFn` | `Server\AuthorizationCodeGrant::user` |
 | `@udibo/oauth2/express/authorization-server` | `ExpressHandleConsentFn` | `Server\AuthorizationCodeGrant::approve` |
@@ -658,8 +658,8 @@ Regenerate from php/ with `node scripts/export-map.ts`. Names are relative to Ud
 | `@udibo/oauth2/express/authorization-server` | `ExpressAuthorizationServer` | `Server\AuthorizationServer` |
 | `@udibo/oauth2/express/authorization-server` | `ExpressMiddleware` | Implement PSR-15 MiddlewareInterface. |
 | `@udibo/oauth2/express/authorization-server` | `ExpressNextFunction` | Use PSR-15 RequestHandlerInterface. |
-| `@udibo/oauth2/express/authorization-server` | `ExpressRequestLike` | Use PSR-7 ServerRequestInterface. |
-| `@udibo/oauth2/express/authorization-server` | `ExpressResponseLike` | Use PSR-7 ResponseInterface. |
+| `@udibo/oauth2/express/authorization-server` | `ExpressRequest` | Use PSR-7 ServerRequestInterface. |
+| `@udibo/oauth2/express/authorization-server` | `ExpressResponse` | Use PSR-7 ResponseInterface. |
 | `@udibo/oauth2/react` | `OAuth2Context` | TypeScript browser UI |
 | `@udibo/oauth2/react` | `OAuth2ContextValue` | TypeScript browser UI |
 | `@udibo/oauth2/react` | `OAuth2State` | TypeScript browser UI |

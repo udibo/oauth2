@@ -696,8 +696,8 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `ExpressBffResourceServer` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressBffOptions` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressBff` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
-| `ExpressRequestLike` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
-| `ExpressResponseLike` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressRequest` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressResponse` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressMiddleware` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressBffCookieOptions` | `udibo_oauth2::bff::BffCookieOptions` | bff | `max_age` is a `CookieMaxAge`: `Session` or a `Duration`. |
 | `ExpressBffPaths` | `udibo_oauth2::bff::BffPaths` | bff |  |
@@ -736,8 +736,8 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `ExpressResourceServer` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressMiddleware` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressNextFunction` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
-| `ExpressRequestLike` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
-| `ExpressResponseLike` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressRequest` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressResponse` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `OAUTH2_CONTEXT_KEY` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 
 ## `@udibo/oauth2/express/authorization-server`
@@ -752,8 +752,8 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `ExpressAuthorizationServer` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressMiddleware` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 | `ExpressNextFunction` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
-| `ExpressRequestLike` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
-| `ExpressResponseLike` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressRequest` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressResponse` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
 
 ## `@udibo/oauth2/react`
 

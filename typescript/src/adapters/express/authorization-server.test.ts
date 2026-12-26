@@ -33,7 +33,7 @@ import {
 import {
   type ExpressAuthenticateUserFn,
   ExpressAuthorizationServer,
-  type ExpressRequestLike,
+  type ExpressRequest,
 } from "./authorization-server.ts";
 import {
   defaultTokenPolicy,
@@ -339,7 +339,7 @@ describe.each(EXPRESS_VERSIONS)(
       const parsedClientIds: unknown[] = [];
       app.use(
         "/oauth2",
-        server.routes<ExpressRequestLike & { query: Record<string, unknown> }>({
+        server.routes<ExpressRequest & { query: Record<string, unknown> }>({
           authenticateUser: (req, _res, authentication) => {
             parsedClientIds.push(req.query.client_id);
             shown.push({
