@@ -156,6 +156,7 @@ class BrowserTest < Minitest::Test
     data.fetch("sealed_upgrade").each_value do |value|
       cookie = OAuth::Secret.new(value)
       renewed = store.update(cookie, store.read(cookie))
+
       assert_equal data.fetch("upgrade"), OAuth::SessionRecord.stored(store.read(renewed))
     end
   end
