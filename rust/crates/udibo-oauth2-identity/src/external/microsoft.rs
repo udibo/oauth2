@@ -182,7 +182,7 @@ impl MicrosoftProvider {
         let load = async {
             let failure = || {
                 OAuth2Error::new(
-                    ErrorCode::ServerError,
+                    ErrorCode::Server,
                     "Could not read Microsoft's discovery document.",
                 )
             };
@@ -200,7 +200,7 @@ impl MicrosoftProvider {
             let object: serde_json::Map<String, Value> =
                 serde_json::from_slice(response.body()).map_err(|_| failure())?;
             let doc = serde_json::from_value(Value::Object(object)).map_err(|_| failure())?;
-            validate(&doc).map_err(|message| OAuth2Error::new(ErrorCode::ServerError, message))?;
+            validate(&doc).map_err(|message| OAuth2Error::new(ErrorCode::Server, message))?;
             Ok(doc)
         };
         // A fragment cannot be part of an ordinary OIDC issuer.
