@@ -18,6 +18,23 @@ You need a Udibo account to register your application;
 one, use [the local identity provider](run-a-local-identity-provider.md) or
 the [Java examples](../../examples/README.md).
 
+## Spring Boot applications
+
+Spring Security's default OAuth2 Login currently fails with Udibo. With
+Spring Security 6.5.6, issuer discovery can fail at startup with
+`Unknown prompt type: select_organization`. The default ID token decoder
+also expects RS256. Udibo currently signs with ES256. Keep signature and
+issuer verification enabled.
+
+For browser sign-in on Spring Boot 4, use
+`com.udibo:udibo-oauth2-spring-boot-starter`
+with the [servlet example below](#sign-users-in). The starter brings in
+the servlet module. Register the example's `UdiboSignIn::register` as a
+Spring Boot `ServletContextInitializer` bean. The servlet handles login
+and the callback and maintains its own session. Keep those paths out of
+any competing login flow. Adding the starter alone does not configure
+Spring Security's OAuth2 Login.
+
 ## What you need
 
 Register a confidential application in your tenant's dashboard, as described
