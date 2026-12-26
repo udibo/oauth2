@@ -70,10 +70,7 @@ scenarios:
     configure: *github
     steps:
       - *start
-      - upstream:
-          <<: [*user, *emails]
-          "POST https://github.com/login/oauth/access_token":
-            json: { access_token: upstream-access-token-1, token_type: bearer, scope: "read:user,user:email", expires_in: 28800, refresh_token: fake-refresh-token, refresh_token_expires_in: 15897600 }
+      - upstream: { <<: [*token, *user, *emails] }
       - <<: *finish
         expect:
           ok:
