@@ -34,7 +34,7 @@
 //! | Email codes and sign-in links | [`IdentityService`](service::IdentityService) with [`otp`] and [`token_flow`], delivered through [`delivery`] |
 //! | TOTP and recovery codes | [`mfa::MfaService`] |
 //! | Passkeys (WebAuthn) as a first or second factor | [`passkeys`] |
-//! | Sign in with Google, Apple, GitHub or any OpenID provider | [`external`] |
+//! | Sign in with Google, Apple, Microsoft, GitHub or any OpenID provider | [`external`] |
 //! | Move users from another system without a password reset | [`migration`] |
 //! | Lockout, rate limits, CAPTCHA and breached-password checks | [`lockout`], [`rate_limit`], [`captcha`], [`hibp`] and [`password_policy`] |
 //! | End sessions on a credential change, or ask for a recent sign-in | [`session`] |

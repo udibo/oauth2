@@ -2,6 +2,10 @@
 
 ## [0.3.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.3.0) (2026-12-26)
 
+When upgrading to 0.3.0, update all token endpoint workers before
+enabling new authorization request features. If the same workers handle
+both endpoints, drain the older pool before routing traffic to the new one.
+
 ### Features
 
 - add Microsoft sign-in (#1652) (b098dfc5)

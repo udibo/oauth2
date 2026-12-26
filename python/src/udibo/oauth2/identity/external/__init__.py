@@ -1,4 +1,4 @@
-"""External-provider (social) sign-in: "Sign in with Google, GitHub or any OIDC provider".
+"""Social sign-in with Google, Microsoft, GitHub or any OIDC provider.
 
 A storage-free flow turns a provider sign-in into a verified, normalized
 :class:`ExternalProfile`. The package stores nothing: the only state is the

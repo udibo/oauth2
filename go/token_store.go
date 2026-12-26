@@ -59,6 +59,9 @@ type TokenStore interface {
 type AuthorizationCode struct {
 	GrantSubject
 	Actor *Actor
+	// DPoPJKT is the RFC 9449 section 10 thumbprint, empty for an unbound code.
+	// Stores must preserve it exactly through save and lookup.
+	DPoPJKT string
 	// RedirectURIOmitted records that the server selected the sole registered
 	// literal RedirectURI. Exchange must preserve the original omission.
 	RedirectURIOmitted                                       bool

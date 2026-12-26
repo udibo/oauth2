@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
  *     {@code null}
  * @param actor the RFC 8693 actor acting for the user; stores must restore it unchanged, since the
  *     grant refuses a code that lost it, or {@code null}
+ * @param dpopJkt the RFC 9449 section 10 thumbprint, or {@code null} for an unbound code
  * @param <C> the application's client type
  * @param <U> the application's user type
  */
@@ -39,7 +40,58 @@ public record AuthorizationCode<C extends Client, U extends User>(
     @Nullable String nonce,
     @Nullable AuthenticationContext authenticationContext,
     @Nullable String resource,
-    @Nullable ActorClaim actor) {
+    @Nullable ActorClaim actor,
+    @Nullable String dpopJkt) {
+  /**
+   * Creates an unbound code or request.
+   *
+   * @param code the code
+   * @param expiresAt when the code expires
+   * @param client the client that requested authorization
+   * @param user the user who authorized the request
+   * @param scope the scope that was authorized, or {@code null}
+   * @param redirectUri the redirect URI of the authorization request, or {@code null}
+   * @param challenge the PKCE code challenge, or {@code null}
+   * @param challengeMethod the PKCE challenge method, {@code S256} or {@code plain}, or {@code
+   *     null}
+   * @param nonce the OpenID Connect nonce, echoed into the ID token, or {@code null}
+   * @param authenticationContext the authentication event captured at issuance; stores must persist
+   *     and restore it, or {@code null}
+   * @param resource the exact resource URI (RFC 8707) the request named and the resource policy
+   *     accepted; stores must restore it unchanged, since the grant refuses a code that lost it, or
+   *     {@code null}
+   * @param actor the RFC 8693 actor acting for the user; stores must restore it unchanged, since
+   *     the grant refuses a code that lost it, or {@code null}
+   */
+  public AuthorizationCode(
+      Secret code,
+      Instant expiresAt,
+      C client,
+      U user,
+      @Nullable Scope scope,
+      @Nullable String redirectUri,
+      @Nullable String challenge,
+      @Nullable String challengeMethod,
+      @Nullable String nonce,
+      @Nullable AuthenticationContext authenticationContext,
+      @Nullable String resource,
+      @Nullable ActorClaim actor) {
+    this(
+        code,
+        expiresAt,
+        client,
+        user,
+        scope,
+        redirectUri,
+        challenge,
+        challengeMethod,
+        nonce,
+        authenticationContext,
+        resource,
+        actor,
+        null);
+  }
+
   /** Checks the required fields. */
   public AuthorizationCode {
     Objects.requireNonNull(code, "code");
@@ -79,6 +131,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
     b.nonce = nonce;
     b.authenticationContext = authenticationContext;
     b.resource = resource;
+    b.dpopJkt = dpopJkt;
     b.actor = actor;
     return b;
   }
@@ -101,6 +154,7 @@ public record AuthorizationCode<C extends Client, U extends User>(
     private @Nullable String nonce;
     private @Nullable AuthenticationContext authenticationContext;
     private @Nullable String resource;
+    private @Nullable String dpopJkt;
     private @Nullable ActorClaim actor;
 
     private Builder(Secret code, Instant expiresAt, C client, U user) {
@@ -108,6 +162,17 @@ public record AuthorizationCode<C extends Client, U extends User>(
       this.expiresAt = expiresAt;
       this.client = client;
       this.user = user;
+    }
+
+    /**
+     * Sets the key required to exchange this code.
+     *
+     * @param value the SHA-256 JWK thumbprint, or {@code null}
+     * @return this builder
+     */
+    public Builder<C, U> dpopJkt(@Nullable String value) {
+      this.dpopJkt = value;
+      return this;
     }
 
     /**
@@ -216,7 +281,8 @@ public record AuthorizationCode<C extends Client, U extends User>(
           nonce,
           authenticationContext,
           resource,
-          actor);
+          actor,
+          dpopJkt);
     }
   }
 }

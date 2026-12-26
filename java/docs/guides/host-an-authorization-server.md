@@ -360,6 +360,16 @@ side effects, because the token endpoint calls it before the token is saved.
 To issue JWT access tokens (RFC 9068) instead of opaque ones, use
 `JwtTokenGenerator` as the services' token generator.
 
+## Bind authorization codes to a DPoP key
+
+With DPoP enabled, send one optional `dpop_jkt` on the authorization
+request (RFC 9449 §10). Use the unpadded base64url SHA-256 JWK thumbprint.
+Malformed or repeated values yield `invalid_request`. The code store must
+retain `AuthorizationCode.dpopJkt()` through save and lookup. A bound code
+requires a proof from that key at exchange. A missing or different key yields
+`invalid_grant`. With DPoP disabled the server ignores the parameter.
+
+
 ## Before you deploy
 
 - Replace every in-memory store with one over a shared database, and run its

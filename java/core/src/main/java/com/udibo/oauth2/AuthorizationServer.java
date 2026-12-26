@@ -774,6 +774,12 @@ public final class AuthorizationServer<
     String challenge = emptyToNull(params.first("code_challenge"));
     String challengeMethod = emptyToNull(params.first("code_challenge_method"));
     validateChallenge(grant, challenge, challengeMethod);
+    String dpopJkt = dpop == null ? null : params.first("dpop_jkt");
+    if (dpopJkt != null
+        && (params.all("dpop_jkt").size() != 1
+            || !dpopJkt.matches("[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]"))) {
+      throw invalidRequest("invalid dpop_jkt");
+    }
     ResourcePolicy<C, U> resourcePolicy = grant.resourcePolicy();
     String resource = resourcePolicy == null ? null : Grants.resourceIndicatorOf(params);
     AuthenticationRequest requested =
@@ -850,6 +856,7 @@ public final class AuthorizationServer<
                 .scope(scope)
                 .redirectUri(requestedRedirectUri)
                 .challenge(challenge, challengeMethod)
+                .dpopJkt(dpopJkt)
                 .nonce(emptyToNull(params.first("nonce")))
                 .resource(resource)
                 .authenticationContext(signedIn.authenticationContext())

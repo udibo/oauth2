@@ -53,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.5.0...udibo-oauth2-v0.6.0) - 2026-12-12
 
+If your BFF uses encrypted session cookies and you are
+upgrading from before 0.6.0, drain the old workers before sending traffic
+to the new pool. Keep the cookie name, key context and encryption keys
+the same across the switch. Test a session renewal before resuming traffic.
+
 ### Added
 
 - post-quantum ID tokens in cookie-session BFFs ([#1098](https://github.com/udibo/oauth2/pull/1098))

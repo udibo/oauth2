@@ -1,4 +1,4 @@
-# External sign-in: Google, Apple, GitHub and any OpenID provider
+# External sign-in: Google, Apple, Microsoft, GitHub and any OpenID provider
 
 Let users sign in to your app with an account they already have elsewhere. `external.Flow` runs the redirect to the provider and back, checks the answer, and hands you a verified `external.Profile`. It stores nothing: you keep one small value between the two requests, and you decide what the profile means for your accounts.
 
@@ -8,7 +8,7 @@ This builds on [Add login over your database](add-login.md). External sign-in is
 
 | Piece | Who writes it | What it does |
 | --- | --- | --- |
-| An `external.Provider` | The module | A connector: OpenID Connect, Google, Apple, GitHub, Discord, or plain OAuth 2.0 |
+| An `external.Provider` | The module | A connector: OpenID Connect, Google, Apple, Microsoft, GitHub, Discord, or plain OAuth 2.0 |
 | `external.Flow` | The module | Builds the redirect, checks the callback, redeems the code |
 | `external.Transient` | You keep it | The attempt's `state`, PKCE verifier and nonce, between the two requests |
 | An identities table | You | Maps `(provider, subject)` to your users |
@@ -22,12 +22,68 @@ Register your app and its callback URL with the provider. For example, a Google 
 | --- | --- |
 | Any OpenID Connect provider, by its issuer | `external.NewOIDCProvider(external.OIDCOptions{...})` |
 | Google | `external.NewGoogleProvider(external.GoogleOptions{...})` |
+| Microsoft | `external.NewMicrosoftProvider(external.MicrosoftOptions{...})` |
 | Sign in with Apple | `external.NewAppleProvider(external.AppleOptions{...})` |
 | GitHub | `external.NewGitHubProvider(external.GitHubOptions{...})` |
 | Discord | `external.NewDiscordProvider(external.DiscordOptions{...})` |
 | Another plain OAuth 2.0 provider | `external.NewOAuth2Provider(external.OAuth2Options{...})` with its endpoints and a profile mapper |
 
 The OpenID Connect provider reads the issuer's discovery document, verifies the ID token's signature, issuer, audience, expiry and nonce, and uses PKCE. Give each provider a distinct `ID`; the ID is how you key identities. Client secrets are `oauth2.Secret` values.
+
+### Sign in with Microsoft
+
+Choose who can sign in to your application in Microsoft’s global cloud.
+National clouds are unsupported.
+
+- `common` accepts work, school and personal accounts.
+- `organizations` accepts work and school accounts only.
+- A directory GUID such as `72f988bf-86f1-41af-91ab-2d7cd011db47` restricts
+  sign-in to that Microsoft Entra directory.
+
+In Microsoft Entra, open **App registrations** and choose supported account
+types that match `Audience`. Register the exact callback URL (for example,
+`https://example.com/auth/microsoft/callback`) as a **Web** redirect URI. Use
+the application (client) ID and the client secret’s **value**. The secret ID
+will not work. Store the value on the server and replace it before it expires.
+
+With Go 1.26, run `go mod init example.org/signin` in an empty directory, then
+`go get github.com/udibo/oauth2/go/identity/external@latest`. Copy the
+[complete test file](../microsoft_example_test.go) and run `go test -v .`. The
+example checks the provider ID, PKCE and nonce settings. It uses
+disposable credentials and makes no network requests.
+
+<!-- example: docs/microsoft_example_test.go/Example_microsoft -->
+```go
+func Example_microsoft() {
+	secret, err := oauthcrypto.RandomToken(32)
+	if err != nil {
+		panic(err)
+	}
+	provider, err := external.NewMicrosoftProvider(external.MicrosoftOptions{
+		Audience: "common", ClientID: "demo-web",
+		ClientSecret: oauth2.MustSecret(secret), Clock: time.Now,
+	})
+	if err != nil {
+		panic(err)
+	}
+	info := provider.Info()
+	fmt.Println(info.ID, info.UsesPKCE, info.UsesNonce)
+	// Output: microsoft true true
+}
+```
+
+Keep both `openid` and `profile` if you customize scopes. Without `profile`,
+Microsoft omits the object ID (`oid`) and sign-in fails. Use the Microsoft
+connector for shared audiences because generic OpenID Connect rejects their
+issuer template.
+
+The subject is the lowercase directory and object ID pair `<tid>:<oid>`. It
+remains stable when you replace an app registration, while Microsoft’s `sub`
+changes.
+
+**Microsoft email is always unverified.** `EmailVerified` stays false even when
+`xms_edov` is true. A directory administrator can supply someone else’s
+address. Domain verification does not prove control of that mailbox.
 
 ### Sign in with Apple
 
