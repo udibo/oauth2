@@ -25,6 +25,11 @@ public static class AuthorizationCodeContracts
     /// <summary>Creates cases that check code generation, storage and concurrent claims with eight callers.</summary>
     public static IReadOnlyList<ContractCase> Cases<TClient, TUser>(Func<CancellationToken, Task<AuthorizationCodeFixture<TClient, TUser>>> create)
         where TClient : class, IClient where TUser : class, IUser
+        => Cases(create, includeDpop: false);
+
+    /// <summary>Includes the thumbprint round trip for stores used with DPoP.</summary>
+    public static IReadOnlyList<ContractCase> Cases<TClient, TUser>(Func<CancellationToken, Task<AuthorizationCodeFixture<TClient, TUser>>> create, bool includeDpop)
+        where TClient : class, IClient where TUser : class, IUser
     {
         ArgumentNullException.ThrowIfNull(create);
         ContractCase Case(string tag, string rule, Func<AuthorizationCodeFixture<TClient, TUser>, CancellationToken, Task<bool>> check) =>
@@ -46,6 +51,9 @@ public static class AuthorizationCodeContracts
             Case("[contract:authorization-code-service/preserves-exact-resource-through-save]",
                 "Preserves the exact resource through save and get",
                 (f,ct)=>RoundTripAsync(f,ct,"https://api.example/path%2Fitem?version=1")),
+            .. includeDpop ? new[] { Case("[contract:authorization-code-service/preserves-dpop-jkt-through-save]",
+                "A code store used with DPoP preserves the exact dpop_jkt through save and get",
+                (f,ct)=>RoundTripAsync(f,ct,dpopJkt:new string('A',43))) } : Array.Empty<ContractCase>(),
             Case("[contract:authorization-code-service/preserves-actor-through-save]",
                 "Preserves the RFC 8693 actor through save and get",
                 (f,ct)=>RoundTripAsync(f,ct,actor:new ActorClaim("support-7","support-console",new("agent","agent-client")))),
@@ -82,7 +90,7 @@ return await f.Service.RevokeAsync(key,ct).ConfigureAwait(false) && !await f.Ser
     }
 
     private static async Task<AuthorizationCode<TClient, TUser>> SaveAsync<TClient, TUser>(AuthorizationCodeFixture<TClient, TUser> f,
-        CancellationToken ct, string? resource = null, ActorClaim? actor = null) where TClient : class, IClient where TUser : class, IUser
+        CancellationToken ct, string? resource = null, ActorClaim? actor = null, string? dpopJkt = null) where TClient : class, IClient where TUser : class, IUser
     {
         var key = await f.Service.GenerateCodeAsync(f.Client, f.User, cancellationToken: ct).ConfigureAwait(false);
         var expires = await f.Service.ExpiresAtAsync(f.Client, f.User, cancellationToken: ct).ConfigureAwait(false);
@@ -93,24 +101,25 @@ return await f.Service.RevokeAsync(key,ct).ConfigureAwait(false) && !await f.Ser
             ChallengeMethod = "S256",
             Nonce = "nonce-1",
             Resource = resource,
+            DpopJkt = dpopJkt,
             Actor = actor
         };
         var saved = await f.Service.SaveAsync(record, ct).ConfigureAwait(false);
-        if (!key.Matches(saved.Code) || saved.Resource != resource || saved.Actor != actor)
+        if (!key.Matches(saved.Code) || saved.DpopJkt != dpopJkt || saved.Resource != resource || saved.Actor != actor)
             throw new InvalidOperationException("Save changed the code or its bindings.");
         return record;
     }
 
     private static async Task<bool> RoundTripAsync<TClient, TUser>(AuthorizationCodeFixture<TClient, TUser> f,
-        CancellationToken ct, string? resource = null, ActorClaim? actor = null) where TClient : class, IClient where TUser : class, IUser
+        CancellationToken ct, string? resource = null, ActorClaim? actor = null, string? dpopJkt = null) where TClient : class, IClient where TUser : class, IUser
     {
-        var original = await SaveAsync(f, ct, resource, actor).ConfigureAwait(false);
+        var original = await SaveAsync(f, ct, resource, actor, dpopJkt).ConfigureAwait(false);
         var stored = await f.Service.GetAsync(original.Code.Expose(), ct).ConfigureAwait(false);
         return stored != null && original.Code.Matches(stored.Code) && stored.Client.Id == f.Client.Id && stored.User.Id == f.User.Id &&
             stored.ExpiresAt.ToUnixTimeMilliseconds() == original.ExpiresAt.ToUnixTimeMilliseconds() &&
             stored.RedirectUri == original.RedirectUri && stored.Challenge == original.Challenge &&
             stored.ChallengeMethod == original.ChallengeMethod && stored.Nonce == original.Nonce &&
-            stored.Resource == resource && stored.Actor == actor;
+            stored.DpopJkt == dpopJkt && stored.Resource == resource && stored.Actor == actor;
     }
 
     private static async Task<bool> ClaimAsync<TClient, TUser>(AuthorizationCodeFixture<TClient, TUser> f, int count, CancellationToken ct)

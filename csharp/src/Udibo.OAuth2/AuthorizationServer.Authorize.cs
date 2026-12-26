@@ -260,6 +260,18 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             if (method != null && string.IsNullOrEmpty(challenge)) throw Invalid("code_challenge required when code_challenge_method is set");
             if (challenge != null && !grant.ChallengeMethods.ContainsKey(method ?? "S256")) throw Invalid("unsupported code_challenge_method");
             if (challenge != null && !Pkce.IsValidChallenge(challenge, method)) throw Invalid("code_challenge must be 43-128 characters using [A-Z] / [a-z] / [0-9] / - / . / _ / ~");
+            string? dpopJkt = null;
+            if (options.ProofVerifier != null)
+            {
+                var keys = fields.Where(x => x.Key == "dpop_jkt").ToArray();
+                if (keys.Length > 1) throw Invalid("repeated dpop_jkt");
+                if (keys.Length == 1)
+                {
+                    dpopJkt = keys[0].Value;
+                    if (dpopJkt.Length != 43 || !CryptoProvider.TryDecode(dpopJkt, out var digest) || digest.Length != 32)
+                        throw Invalid("invalid dpop_jkt");
+                }
+            }
             string? resource = null;
             if (services.AcceptResourceAsync != null)
             {
@@ -328,10 +340,11 @@ public sealed partial class AuthorizationServer<TClient, TUser>
                 Nonce = parameters.Nonce,
                 Actor = login.Actor,
                 AuthenticationContext = login.AuthenticationContext,
+                DpopJkt = dpopJkt,
                 Resource = resource
             };
             bool Matches(AuthorizationCode<TClient, TUser>? saved) => saved != null && value.Matches(saved.Code) && saved.Actor == record.Actor && saved.Resource == record.Resource &&
-                saved.Challenge == challenge && saved.ChallengeMethod == method && saved.RedirectUri == redirect && saved.Nonce == record.Nonce && saved.ExpiresAt == expiry &&
+                saved.DpopJkt == dpopJkt && saved.Challenge == challenge && saved.ChallengeMethod == method && saved.RedirectUri == redirect && saved.Nonce == record.Nonce && saved.ExpiresAt == expiry &&
                 saved.Client.Id == id && saved.User.Id == user.Id && saved.Scope == scope && saved.AuthenticationContext == record.AuthenticationContext;
             cancellationToken.ThrowIfCancellationRequested();
             var persisted = await codes.SaveAsync(record, cancellationToken).ConfigureAwait(false);

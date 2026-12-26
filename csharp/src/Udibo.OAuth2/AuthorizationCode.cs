@@ -104,6 +104,8 @@ public sealed class AuthorizationCode<TClient, TUser> where TClient : class, ICl
     public AuthenticationContext? AuthenticationContext { get; init; }
     /// <summary>Exact accepted resource indicator, when enabled.</summary>
     public string? Resource { get; init; }
+    /// <summary>RFC 9449 section 10 key thumbprint. Stores must retain it unchanged for bound codes.</summary>
+    public string? DpopJkt { get; init; }
     /// <summary>Acting principal, when delegated.</summary>
     public ActorClaim? Actor { get; init; }
 }
