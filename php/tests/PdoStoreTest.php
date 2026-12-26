@@ -49,6 +49,143 @@ final class PdoStoreTest extends TestCase
     {
         return $this->clock;
     }
+    public function testMaintenanceRollsBackAndRetriesIncompleteBatches(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec('CREATE TABLE udibo_codes (code_hash CHAR(64) PRIMARY KEY, payload TEXT NOT NULL)');
+        $db->exec('CREATE TABLE udibo_tokens (access_hash CHAR(64) PRIMARY KEY, payload TEXT NOT NULL)');
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance($db, $this->clock);
+        try {
+            $maintenance->backfill(1);
+            self::fail('Migration required');
+        } catch (LogicException $error) {
+            self::assertStringContainsString('migrate', $error->getMessage());
+        }
+        $maintenance->migrate();
+        self::assertContains('parent_hash', Udibo\OAuth2\Store\Database::columns($db, 'udibo_tokens'));
+        $insert = $db->prepare('INSERT INTO udibo_codes (code_hash, payload) VALUES (?, ?)');
+        $valid = trim(file_get_contents(__DIR__ . '/fixtures/authorization-code-0.2.3.json'));
+        $insert->execute(['a', $valid]);
+        foreach (['{}', '{"expiry":42}'] as $bad) {
+            $insert->execute(['b', $bad]);
+            try {
+                $maintenance->backfill(2);
+                self::fail('Malformed deadline accepted');
+            } catch (UnexpectedValueException) {
+                self::assertFalse($db->inTransaction());
+                self::assertSame(0, (int) $db->query('SELECT COUNT(expires_ms) FROM udibo_codes')->fetchColumn());
+            }
+            $db->exec("DELETE FROM udibo_codes WHERE code_hash = 'b'");
+        }
+        $insert->execute(['b', $valid]);
+        self::assertSame(2, $maintenance->backfill(2));
+        self::assertSame(2, (int) $db->query('SELECT COUNT(expires_ms) FROM udibo_codes')->fetchColumn());
+    }
+
+    public function testMaintenanceRejectsInvalidBatchSizes(): void
+    {
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance(new PDO('sqlite::memory:'), $this->clock);
+        foreach ([0, -1, 10001] as $limit) {
+            try {
+                $maintenance->pruneExpired($limit);
+                self::fail('Invalid limit accepted');
+            } catch (InvalidArgumentException $error) {
+                self::assertStringContainsString('Batch size', $error->getMessage());
+            }
+        }
+    }
+
+    public function testMaintenanceUpgradesLegacySchema(): void
+    {
+        $db = new PDO('sqlite::memory:');
+        $db->exec('CREATE TABLE udibo_codes (code_hash CHAR(64) PRIMARY KEY, payload TEXT NOT NULL)');
+        $db->prepare('INSERT INTO udibo_codes VALUES (?, ?)')->execute([
+            hash('sha256', 'code'), trim(file_get_contents(__DIR__ . '/fixtures/authorization-code-0.2.3.json')),
+        ]);
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance($db, $this->clock);
+        $maintenance->migrate();
+        self::assertSame(1, $maintenance->backfill(1));
+        self::assertSame(0, $maintenance->pruneExpired(1));
+        $this->clock->set(new DateTimeImmutable('@2000000000'));
+        self::assertSame(1, $maintenance->pruneExpired(1));
+    }
+
+    public function testMaintenanceRacesSingleUseGrants(): void
+    {
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance($this->connection(), $this->clock);
+        $maintenance->migrate();
+        $this->codes()->save($this->makeCode());
+        // Two workers read the live grant before the barrier. The third
+        // prunes at a later clock tick, just after the grant expires.
+        foreach (['code', 'device'] as $kind) {
+            if ($kind === 'device') {
+                $this->approvedDevice();
+            }
+            $outcomes = $this->race(3, [$this->dsn, 'grant', 'maintenance', $kind, null]);
+            self::assertCount(1, array_filter($outcomes));
+            foreach ([1, 2] as $i) {
+                $name = $kind === 'code' ? "access-$i" : "device-access-$i";
+                self::assertSame($outcomes[$i], $this->tokens()->getToken($name) !== null);
+            }
+            self::assertNull($this->codes()->get('grant'));
+        }
+        $this->deviceGone();
+    }
+
+    public function testMaintenancePreservesExchangeParents(): void
+    {
+        $db = $this->connection();
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance($db, $this->clock);
+        $maintenance->migrate();
+        $this->tokens()->save(new Udibo\OAuth2\Token(new Secret('parent'), $this->tokenClient(), null, new DateTimeImmutable('@124')));
+        $this->tokens()->save(new Udibo\OAuth2\Token(new Secret('child'), $this->tokenClient(), exchangedFrom: hash('sha256', 'parent')));
+        $db->exec("UPDATE udibo_tokens SET parent_hash = NULL WHERE parent_hash <> ''");
+        $this->clock->set(new DateTimeImmutable('@800'));
+        self::assertSame(0, $maintenance->pruneExpired(10));
+        self::assertSame(1, $maintenance->backfill(10));
+        self::assertSame(0, $maintenance->pruneExpired(10));
+        self::assertNotNull($this->tokens()->getToken('child'));
+    }
+
+    public function testMaintenanceBackfillsAndPreservesRefreshHistory(): void
+    {
+        $db = $this->connection();
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance($db, $this->clock);
+        $maintenance->migrate();
+        $maintenance->migrate();
+        $this->codes()->save($this->makeCode());
+        $this->beginDevice();
+        $this->tokens()->save(new Udibo\OAuth2\Token(new Secret('short'), $this->tokenClient(), null, new DateTimeImmutable('@124')));
+        $this->tokens()->save(new Udibo\OAuth2\Token(new Secret('permanent'), $this->tokenClient()));
+        $this->tokens()->saveRefreshToken(new Udibo\OAuth2\RefreshToken(
+            new Udibo\OAuth2\Token(new Secret('paired'), $this->tokenClient(), null, new DateTimeImmutable('@124')),
+            new Secret('refresh'),
+            new DateTimeImmutable('@125'),
+        ));
+        self::assertTrue($this->tokens()->revoke('refresh', Udibo\OAuth2\TokenTypeHint::RefreshToken));
+        self::assertSame(0, $maintenance->pruneExpired(10));
+        $db->exec('UPDATE udibo_codes SET expires_ms = NULL');
+        $db->exec('UPDATE udibo_devices SET expires_ms = NULL');
+        $db->exec('UPDATE udibo_tokens SET access_expires_ms = NULL, parent_hash = NULL');
+        self::assertNotNull($this->codes()->get('grant'));
+        self::assertNotNull($this->devices()->getByDeviceCode('device'));
+        self::assertNotNull($this->tokens()->getToken('short'));
+        self::assertSame(1, $maintenance->backfill(1));
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance($db, $this->clock);
+        for ($i = 0; $i < 4; ++$i) {
+            $maintenance = new Udibo\OAuth2\Store\PdoMaintenance($db, $this->clock);
+            self::assertSame(1, $maintenance->backfill(1));
+        }
+        $maintenance = new Udibo\OAuth2\Store\PdoMaintenance($db, $this->clock);
+        self::assertSame(0, $maintenance->backfill(10));
+        $this->clock->set(new DateTimeImmutable('@800'));
+        self::assertSame(2, $maintenance->pruneExpired(2));
+        self::assertSame(1, $maintenance->pruneExpired(2));
+        self::assertSame(0, $maintenance->pruneExpired(2));
+        self::assertNotNull($this->tokens()->getRevokedRefreshToken('refresh'));
+        self::assertNotNull($this->tokens()->getToken('permanent'));
+    }
+
     public function testBrowserLookupBoundary(): void
     {
         $store = $this->browserSessions();

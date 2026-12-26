@@ -313,19 +313,28 @@ complete suite on Node 22, 24, and 26 on Linux, and on Node 26 on Windows and
 macOS. It also packs the npm tarball, installs it into an empty project, type
 checks a consumer of every entrypoint, and imports each one on Node.
 
-| Surface                                                                | Node 22+              | Browser                                     | Deno, Bun     |
-| ---------------------------------------------------------------------- | --------------------- | ------------------------------------------- | ------------- |
-| `/client`, `/react`, `/react/components`                               | Tested, including SSR | Intended for client code; no secrets        | Not verified  |
-| `/server/*`, `/identity/*`, `/hono/*`, `/express/*`, `/crypto`, `/url` | Tested                | Server functionality belongs on the backend | Not verified  |
-| `/testing`, `/react/testing`                                            | Tested                | Not supported                               | Not verified  |
-| `/testing/contract`, `/hono/bff/testing`                                 | Tested with Vitest    | Not supported                               | Not verified  |
-| `udibo-oauth2` command (`bin`)                                         | Tested                | Not supported                               | Not supported |
+Only Node.js has a server support commitment. These are spot checks of
+0.133.0 on 2026-12-26 with Deno 2.9.9 (npm and JSR), Bun 1.5.0 and local
+Cloudflare Workers (Wrangler 4.177.0, compatibility date 2026-12-17).
+See [stability](https://www.udibo.com/docs/oauth2/typescript/stability#runtime-support)
+for the exact checks and the change since 0.133.0.
+
+| Surface | Node 22+ | Browser | Deno and Bun | Workers |
+| --- | --- | --- | --- | --- |
+| `/client`, `/react`, `/react/components` | Tested, including SSR | Client code only | DPoP and SSR | DPoP and SSR |
+| `/server`, `/server/*`, Hono authorization and resource servers | Tested | Backend only | Token issuance and validation | Validation in both modes. In-memory issuer needs Node compatibility in 0.133.0 |
+| `/hono/bff` | Tested | Backend only | Browser flow | Set `fetch_redirect_error` |
+| `/identity`, `/identity/migration`, `/hono/log` | Tested | Backend only | Passwords, migration and redaction | Enable Node compatibility in 0.133.0 |
+| `/identity/external`, `/identity/mfa`, `/identity/passkeys`, `/hono/identity` | Tested | Backend only | Cache, TOTP, passkeys and sign-in route | Same checks in both modes |
+| `/express/*` | Tested | Backend only | Token, API and login redirect | Use Node compatibility and an HTTP bridge |
+| `/crypto`, `/url`, `/clock` | Tested | See individual APIs | Hash, return URL and time | Same checks in both modes |
+| `/testing`, `/react/testing` | Tested | Not supported | Memory stores and mock provider | Memory stores need Node compatibility in 0.133.0. Mock provider rendered in both modes |
+| `/testing/contract`, `/hono/bff/testing` | Tested with Vitest | Not supported | Use npm with Vitest | Run outside the Worker |
+| `udibo-oauth2` command | Tested | Not supported | Not supported | Not supported |
 
 The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`),
 rotates them (`oidc rotate`) and runs a [local identity provider](https://www.udibo.com/docs/oauth2/typescript/guides/run-a-local-identity-provider)
 (`idp dev`). Nothing on the library path imports it.
-
-See [stability](https://www.udibo.com/docs/oauth2/typescript/stability#runtime-support) for the support boundary.
 
 ## Before deploying
 
@@ -10881,29 +10890,17 @@ What each part of the provider's React SDK became:
 | Provider-specific settings                    | An issuer URL, a client ID and, where the provider needs one, an audience value |
 
 ```tsx
-import {
-  type AuthorizationRedirect,
-  DirectClient,
-  type LoginOptions,
-} from "@udibo/oauth2/client";
+import { DirectClient } from "@udibo/oauth2/client";
 import { OAuth2Callback, OAuth2Provider, RequireAuth, useOAuth2 } from "@udibo/oauth2/react";
 
 declare const settings: { issuer: string; clientId: string; audience?: string };
 
-class AppClient extends DirectClient {
-  override login(options: LoginOptions = {}): Promise<AuthorizationRedirect> {
-    const extraParams = settings.audience
-      ? { audience: settings.audience, ...options.extraParams }
-      : options.extraParams;
-    return super.login({ ...options, extraParams });
-  }
-}
-
-const client = new AppClient({
+const client = new DirectClient({
   issuer: settings.issuer,
   clientId: settings.clientId,
   redirectUri: window.location.origin,
   scope: "openid profile email",
+  ...(settings.audience ? { authorizationParams: { audience: settings.audience } } : {}),
 });
 
 function isAuthorizationResponse(search: string): boolean {
@@ -10936,11 +10933,12 @@ export function App() {
 }
 ```
 
-`DirectClient` has no option for a default authorization parameter, and
-`RequireAuth` and `useOAuth2().login()` pass only `returnTo`. A provider that
-needs an extra parameter on every sign-in, as Auth0 needs `audience` to issue
-a JWT access token for an API, gets it from a subclass that adds
-`extraParams`, as above. Leave the subclass out when your provider needs none.
+Set `authorizationParams` on `DirectClient` for parameters the provider
+needs on every sign-in. The example's
+[`src/auth.js`](https://github.com/udibo/migrate-from-auth0-react/blob/step-1-udibo-package/src/auth.js)
+sets `audience` so Auth0 issues a JWT access token for the API even when
+`RequireAuth` starts the redirect. A call to `client.login()` can override a
+default by passing the same key in `extraParams`.
 
 Omitting `clientSecret` makes this a public client, which is what a browser
 needs. With an app router, pass `OAuth2Callback` an `onNavigate` that calls the
@@ -11159,10 +11157,14 @@ there:
 
 Run the same checks in CI without the provider's credentials by pointing the
 app at the [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md), and
-against a test tenant of the provider on a schedule. The tagged example uses
-a proxy to add CORS headers for the local provider in version 0.51.0. From
-version 0.57.0, the local token endpoint accepts cross-origin requests from
-the HTTP or HTTPS origin of a registered redirect URI.
+against a test tenant of the provider on a schedule. In the Auth0 React
+example, step 0 needs Auth0 for its browser tests. From
+[`step-1-udibo-package`](https://github.com/udibo/migrate-from-auth0-react/blob/step-1-udibo-package/playwright.config.mjs)
+onward, Playwright starts the local provider from `e2e/idp.json`. It adds
+the app's exact origin, including the port, to `corsOrigins` and the client's
+`postLogoutRedirectUris`. The provider answers
+[browser requests](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md#browser-apps-and-cors)
+directly, including requests for signing keys.
 
 Then plan phase B as a separate change:
 [Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server).
@@ -11773,10 +11775,12 @@ In the public example
 [`udibo/migrate-from-auth0-react`](https://github.com/udibo/migrate-from-auth0-react),
 the
 [step 1 to step 2 comparison](https://github.com/udibo/migrate-from-auth0-react/compare/step-1-udibo-package...step-2-udibo-idp)
-changes the issuer, client ID and audience in settings. The React app
-reads all three from configuration, and its API reads the issuer and
-audience. Other applications may need code changes. The later steps
-move the users.
+changes `.env.example` and the browser test setup. The app, API and
+package lock stay the same. Set `OAUTH_ISSUER`, `OAUTH_CLIENT_ID` and
+`OAUTH_AUDIENCE` for the destination in your environment. The React app
+reads all three values and its API reads the issuer and audience. Other
+applications may need code changes. The later steps prepare user records
+for import.
 
 ### Switch clients over
 
@@ -15061,8 +15065,12 @@ this behaviour for every language (`spec/identity.yaml`,
   resource server opts in to accepting it. `DirectClient`
   with the `dpop` option keeps a generated key in memory only, so a public
   client that persists its refresh token must persist the key too, and
-  `HonoBff` does not use DPoP. Check the authorization server guide for
-  your language and version before relying on `dpop_jkt` (RFC 9449 §10).
+  `HonoBff` does not use DPoP.
+  Every language binds an authorization code to a key with `dpop_jkt`
+  (RFC 9449 §10), starting with TypeScript 0.131.0, Rust 0.10.0, Go 0.24.0,
+  Python 0.7.0, Java 0.6.0, Ruby 0.5.0, C# 0.3.0 and PHP 0.3.0. Earlier
+  releases ignore the parameter and issue an unbound code, so upgrade the
+  authorization server before relying on it.
   `dpop_signing_alg_values_supported` advertises proof algorithms. RFC 9449
   defines no separate metadata field for authorization code binding.
   A server that supports this parameter binds the code only when DPoP is
@@ -15070,9 +15078,27 @@ this behaviour for every language (`spec/identity.yaml`,
   The code store must preserve it, and the token request must prove possession
   of the same key. Sending `dpop_jkt` to the token endpoint has no effect.
   Keep using PKCE. `MemoryDpopReplayStore` is per process, so a deployment
-  with several instances needs a shared `DpopReplayStore`. See
-  [bind tokens to a client key](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
-  and [accept DPoP-bound tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md)).
+  with several instances needs a shared `DpopReplayStore`.
+
+  Bind codes and tokens to a client key:
+  [TypeScript](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop),
+  [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md#bind-a-code-to-a-dpop-key),
+  [Go](https://github.com/udibo/oauth2/blob/main/go/docs/guides/host-an-authorization-server.md#bind-a-code-to-a-dpop-key),
+  [Python](https://github.com/udibo/oauth2/blob/main/python/docs/guides/host-an-authorization-server.md#bind-authorization-codes-to-a-dpop-key),
+  [Java](https://github.com/udibo/oauth2/blob/main/java/docs/guides/host-an-authorization-server.md#bind-authorization-codes-to-a-dpop-key),
+  [Ruby](https://github.com/udibo/oauth2/blob/main/ruby/docs/guides/host-an-authorization-server.md#bind-a-code-to-a-dpop-key),
+  [C#](https://github.com/udibo/oauth2/blob/main/csharp/docs/guides/host-an-authorization-server.md#bind-authorization-codes-to-a-dpop-key),
+  [PHP](https://github.com/udibo/oauth2/blob/main/php/docs/guides/host-an-authorization-server.md#bind-a-code-to-a-dpop-key).
+
+  Accept DPoP-bound tokens at an API:
+  [TypeScript](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens),
+  [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md),
+  [Go](https://github.com/udibo/oauth2/blob/main/go/docs/guides/protect-an-api.md),
+  [Python](https://github.com/udibo/oauth2/blob/main/python/docs/guides/protect-an-api.md),
+  [Java](https://github.com/udibo/oauth2/blob/main/java/docs/guides/protect-an-api.md),
+  [Ruby](https://github.com/udibo/oauth2/blob/main/ruby/docs/guides/protect-an-api.md),
+  [C#](https://github.com/udibo/oauth2/blob/main/csharp/docs/guides/protect-an-api.md),
+  [PHP](https://github.com/udibo/oauth2/blob/main/php/docs/guides/protect-an-api.md).
 
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
   `TokenExchangeGrant` takes
@@ -15834,13 +15860,78 @@ an optional peer dependency. The fixtures in `/testing` and `/react/testing`
 work without Vitest. The `udibo-oauth2` command is Node-only.
 
 Client and React exports are intended for browser use. Server exports belong on
-the backend, where client secrets and token storage can remain private. Deno and
-Bun have not been verified. See the [runtime table](https://github.com/udibo/oauth2/blob/main/typescript/README.md#runtime-support)
-for the entrypoint groups.
+the backend, where client secrets and token storage can remain private.
 
 The legacy-password symbols live in `/identity/migration`; `/identity` does not
 re-export them. Narrowing a documented runtime target or removing an exported
 subpath is a compatibility change.
+
+### Deno, Bun and Cloudflare Workers
+
+The [runtime table](https://github.com/udibo/oauth2/blob/main/typescript/README.md#runtime-support) records a one-time check on
+2026-12-26. CI does not cover these runtimes. Use Node for a supported server
+or to run the local identity provider.
+
+We installed 0.133.0 in clean consumers on Deno 2.9.9 (npm and JSR), Bun
+1.5.0 (npm) and local Workers (npm, Wrangler 4.177.0, workerd 1.20261217.1,
+compatibility date 2026-12-17). Check the version in your lockfile. Deno's
+default 24-hour age filter selected 0.129.0 and blocked even an explicit
+0.133.0 pin until we adjusted the filter for this test. All 27 code
+entry points loaded on Deno and Bun. The additional `/package.json` export is
+npm metadata and is absent on JSR. The TypeScript server harness at
+`22ed2985` passed all 189 shared server checks on each runtime.
+
+The following checks passed on Deno, Bun and local Workers with Node
+compatibility enabled.
+
+- A Hono authorization server issued a client credentials token using
+  in-memory stores. A separate Hono API verified an ES256 access token
+  against a fixture JWKS, checked its DPoP proof and refused a replay.
+- In Chromium, the Hono BFF signed in against the local Node provider,
+  refreshed the token, proxied UserInfo and signed out. The test used
+  in-memory sessions in one process. Use shared storage in production.
+- Password hashing and verification accepted the correct password and
+  rejected a wrong one. We also checked legacy PBKDF2 verification,
+  passkey registration and authentication with a software authenticator,
+  TOTP, discovery caching, a sign-in handler with a stub service and log
+  redaction. The cache check did not exercise an external provider.
+- Express issued a token, protected a route and redirected to login. On
+  Workers we used `httpServerHandler` from `cloudflare:node`. Prefer Hono
+  for a Fetch handler. The full browser flow used Hono.
+- React rendered a sign-in form with the mock provider and OAuth hook.
+  Utility checks covered SHA-256, a return URL, the clock and a public suffix.
+
+#### Workers configuration
+
+Set `fetch_redirect_error` for the BFF in either mode. Without it the
+runtime rejected `redirect: "error"` when fetching the issuer's public
+keys, and the callback returned 400. Keep redirect refusal enabled.
+
+At this compatibility date Node compatibility is on by default. With both
+`no_nodejs_compat` and `no_nodejs_compat_v2`, the API, browser flow, passkey
+checks, TOTP, discovery cache, sign-in route, React and utility checks still
+passed. These limits apply when opting out.
+
+- In 0.133.0, `/testing` and `/identity/migration` imported `node:crypto`
+  on load. The updated npm build passed in-memory issuance and both
+  memory-store and legacy password checks using Workers' native
+  `crypto.subtle.timingSafeEqual`.
+- Enable Node compatibility for `/identity` (synchronous sign-in link
+  hashing), `/hono/log` (async context) and Express (Node HTTP and streams).
+  The Express authorization and resource adapters imported without it.
+  Imports alone do not provide an HTTP server.
+
+These were local runs only. They do not measure deployed CPU limits,
+storage durability or behavior across isolates.
+
+#### Test runners
+
+Vitest 5.1.2 ran the lockout store contract and a BFF test session round
+trip on Deno and Bun with npm. With JSR, Deno imported both test modules
+but Vitest could not resolve the Deno import map. Use the npm package for
+those tests. Keep Vitest outside the Worker. Importing the suites there
+hit a global timer during startup or a missing `node:timers/promises`
+module with Node compatibility disabled.
 
 ## What is public API
 
@@ -16148,8 +16239,8 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.120.0 | [GitHub and Discord sign-in check the profile more strictly](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#github-and-discord-sign-in-check-the-profile-more-strictly) |
 | 0.120.0 | [External sign-in refuses an unsafe callback URI](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#external-sign-in-refuses-an-unsafe-callback-uri) |
 | 0.121.0 | [Passkey origins must be on the RP ID](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#passkey-origins-must-be-on-the-rp-id) |
-| the next release | [An `expires_in` of 0 means the token has expired](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#an-expires_in-of-0-means-the-token-has-expired) |
-| the next release | [A loopback redirect URI matches only as written](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#a-loopback-redirect-uri-matches-only-as-written) |
+| 0.121.4 | [An `expires_in` of 0 means the token has expired](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#an-expires_in-of-0-means-the-token-has-expired) |
+| 0.124.0 | [A loopback redirect URI matches only as written](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md#a-loopback-redirect-uri-matches-only-as-written) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -16772,7 +16863,7 @@ Released in 0.120.0.
 `ExternalAuthFlow.start` refuses a `redirectUri` that is not an absolute
 https URL with `configuration`, before it builds the authorization URL. Plain
 http is allowed only on a host written exactly `localhost`, `127.0.0.1` or
-`[::1]`, or (since the next release) on a `*.localhost` host such as
+`[::1]`, or (since 0.126.0) on a `*.localhost` host such as
 `http://tenant.app.localhost:3000`, for development. A callback URI with user information, a fragment or
 a backslash is refused too. The Rust and Go ports apply the same rule.
 
@@ -16786,11 +16877,11 @@ Released in 0.121.0.
 `PasskeyService` throws a `TypeError` from every start and finish call when
 an entry of `relyingParty.origins` is not a serialised https origin whose host
 is the RP ID or a subdomain of it, such as `https://login.example.com` for the
-RP ID `example.com`. Plain http is allowed only on `localhost` (and, since the
-next release, on a `*.localhost` host). A path, a trailing slash, a default
+RP ID `example.com`. Plain http is allowed only on `localhost` (and, since
+0.126.0, on a `*.localhost` host). A path, a trailing slash, a default
 port or upper-case letters are refused too. A browser accepts a passkey from
 an origin outside the RP ID only as a related origin, which goes in the
-`relatedOrigins` option added in the next release. The Rust port refuses it in
+`relatedOrigins` option added in 0.126.0. The Rust port refuses it in
 `PasskeyRelyingParty::new` with `PasskeyConfigError::Origin`, and the Go port
 already refused it in `passkey.New`.
 
@@ -16801,7 +16892,7 @@ origin on another domain, such as a customer's own domain, to
 
 ## An `expires_in` of 0 means the token has expired
 
-Released in the next release.
+Released in 0.121.4.
 
 `DirectClient` used to treat a token response with `expires_in: 0` as having
 no known expiry, so the access token was used until a resource refused it. It
@@ -16817,7 +16908,7 @@ instead.
 
 ## A loopback redirect URI matches only as written
 
-Released in the next release.
+Released in 0.124.0.
 
 `matchRedirectUri` lets a request to a registered loopback IP literal such as
 `http://127.0.0.1/callback` use any port, as RFC 8252 section 7.3 asks. It used

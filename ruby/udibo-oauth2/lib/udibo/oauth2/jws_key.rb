@@ -5,6 +5,26 @@ module Udibo
     # Internal OpenSSL adapter. Algorithms come from trusted configuration.
     # @api private
     class JwsKey
+      # One immutable key in a single fetched JWKS. A new document gets
+      # new instances, including when it reuses a previous key id.
+      class Published < Hash
+        def initialize(fields)
+          super()
+          replace(fields)
+          @lock = Mutex.new
+          @verifiers = {}
+          freeze
+        end
+
+        def verifier(algorithm)
+          existing = @lock.synchronize { @verifiers[algorithm] }
+          return existing if existing
+
+          parsed = JwsKey.new(self, algorithm)
+          @lock.synchronize { @verifiers[algorithm] ||= parsed }
+        end
+      end
+
       # Signature only. The caller enforces the token profile and expiry.
       def self.verified_parts(token, key, algorithm)
         return unless token.ascii_only?
@@ -16,7 +36,9 @@ module Udibo
         header = UniqueMembers.object(decoded.fetch(0))
         return unless header["alg"] == algorithm && !header.key?("crit") && !header.key?("b64")
         return if key.key?("kid") && header.key?("kid") && key["kid"] != header["kid"]
-        return unless JwsKey.new(key, algorithm).verify(parts.take(2).join("."), decoded.fetch(2))
+
+        verifier = key.is_a?(Published) ? key.verifier(algorithm) : JwsKey.new(key, algorithm)
+        return unless verifier.verify(parts.take(2).join("."), decoded.fetch(2))
 
         claims = UniqueMembers.object(decoded.fetch(1))
         [header, claims]

@@ -84,6 +84,7 @@ function trueOutputs(
         EVENT: event,
         BASE: base ?? parent,
         GITHUB_OUTPUT: output,
+        RUNNER_TEMP: repository,
       },
     });
     return readFileSync(output, "utf8")
@@ -104,6 +105,43 @@ const LANGUAGE_GATES = [
   ["ruby.yml", "Ruby CI"],
   ["rust.yml", "Rust CI"],
 ] as const;
+
+describe("required checks track inputs outside their language", () => {
+  it.each([
+    ["ci-cd", "go/README.md", "guides"],
+    [
+      "ci-cd",
+      "rust/crates/udibo-oauth2/src/public_suffix/rules.rs",
+      "typescript",
+    ],
+    ["java", "docs/production-deployment.md", "java"],
+    ["go", "docs/hardening-checklist.md", "go"],
+    ["go", "typescript/docs/guides/migrate-passwords.md", "go"],
+    ["python", "typescript/docs/guides/react.md", "python"],
+    ["ruby", "rust/deny.toml", "ruby"],
+    ["ruby", "typescript/jsr.json", "ruby"],
+    ["ruby", "typescript/conformance/harness.ts", "ruby"],
+    ["rust", "typescript/src/server/_test_ml-dsa-44.jose.json", "rust"],
+    ...["python", "rust"].map((lang) => [
+      lang,
+      "typescript/scripts/_main.ts",
+      lang,
+    ]),
+    ...["python", "ruby", "rust", "go"].flatMap((lang) =>
+      [
+        "typescript/package.json",
+        "typescript/pnpm-lock.yaml",
+        "typescript/pnpm-workspace.yaml",
+        "typescript/templates/react-router/package.json",
+        "codecov.yml",
+      ].map((path) => [lang, path, lang]),
+    ),
+    ["ci-cd", "codecov.yml", "typescript"],
+  ])("%s detects %s on its own", (language, path, output) => {
+    const changes = readWorkflow(`${language}.yml`).jobs.changes;
+    expect(trueOutputs(changes, "pull_request", [path])).toContain(output);
+  });
+});
 
 describe("language workflows", () => {
   it.each(LANGUAGE_GATES)(
