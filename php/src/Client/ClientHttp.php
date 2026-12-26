@@ -88,9 +88,31 @@ final readonly class ClientHttp
             throw new \RuntimeException('OAuth HTTP request failed');
         }
         $this->checkTime($start, $timeoutMs);
-        if ($limit === null || ($successOnly && ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300))) {
+        if ($limit === null) {
             return $response;
         }
+        if ($successOnly && ($response->getStatusCode() < 200 || $response->getStatusCode() >= 300)) {
+            try {
+                if ($response->getStatusCode() >= 400 && ($response->getBody()->getSize() !== null
+                    || str_contains($response->getHeaderLine('Content-Type'), 'json'))) {
+                    return $this->buffer($response, $limit, $start, $timeoutMs);
+                }
+            } catch (\Throwable) {
+                // An unreadable refusal still carries its HTTP status and headers.
+            } finally {
+                try {
+                    $response->getBody()->close();
+                } catch (\Throwable) {
+                    // Closing an optional body cannot override its status.
+                }
+            }
+            return $response->withBody($this->streams->createStream(''));
+        }
+        return $this->buffer($response, $limit, $start, $timeoutMs);
+    }
+
+    private function buffer(ResponseInterface $response, int $limit, int $start, int $timeoutMs): ResponseInterface
+    {
         $stream = $response->getBody();
         $body = '';
         while (true) {

@@ -96,7 +96,11 @@ module Udibo::OAuth2
     attr_reader headers: Array[[String, String]]
     def initialize: (code: String, ?message: String?, ?uri: String?, ?headers: ::Udibo::HttpError::fields,
                      ?extensions: Hash[String, ::Udibo::HttpError::value], ?cause: Exception?) -> void
-    def self.upstream: (code: String, ?message: String?, ?cause: Exception?) -> Error
+    attr_reader upstream_status: Integer?
+    attr_reader upstream_code: String?
+    attr_reader retry_after_seconds: Integer?
+    def record_refusal: (Response) -> void
+    def self.upstream: (code: String, ?message: String?, ?cause: Exception?, ?refusal: Response?) -> Error
     def self.at_boundary: (StandardError) -> Error
     def cause: () -> Exception?
     def upstream?: () -> bool

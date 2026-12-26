@@ -135,7 +135,7 @@ public sealed class PermissionChecker
             Headers = { Authorization = authorization, Accept = { new("application/json") } },
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json")
         };
-        var answer = await transport.JsonAsync(Create, endpoint, false, 65536, cancellationToken, EndpointHttp.CheckResourceStatus).ConfigureAwait(false);
+        var answer = await transport.JsonAsync(Create, endpoint, false, 65536, cancellationToken, permissionCheck: true).ConfigureAwait(false);
         static UpstreamOAuth2Exception Invalid() => EndpointHttp.Invalid("Invalid permission check answer.");
         static string? Field(JsonElement o, string key) => o.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
         if (Field(answer, "subject") is not { Length: > 0 } subject) throw Invalid();

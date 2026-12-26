@@ -62,6 +62,9 @@ Udibo.OAuth2.TokenTypeHint.TokenTypeHint() -> void
 Udibo.OAuth2.UpstreamOAuth2Exception
 Udibo.OAuth2.UpstreamOAuth2Exception.Code.get -> Udibo.OAuth2.ErrorCode
 Udibo.OAuth2.UpstreamOAuth2Exception.ErrorUri.get -> string?
+Udibo.OAuth2.UpstreamOAuth2Exception.RetryAfterSeconds.get -> int?
+Udibo.OAuth2.UpstreamOAuth2Exception.UpstreamCode.get -> string?
+Udibo.OAuth2.UpstreamOAuth2Exception.UpstreamStatus.get -> int?
 override Udibo.OAuth2.ErrorCode.GetHashCode() -> int
 override Udibo.OAuth2.ErrorCode.ToString() -> string!
 override Udibo.OAuth2.GrantType.GetHashCode() -> int

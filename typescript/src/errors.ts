@@ -57,7 +57,7 @@ export type OAuth2ErrorClass<
   new <E extends Extensions = Extensions>(
     message?: string,
     options?: OAuth2ErrorOptions<E>,
-  ): HttpError<E>;
+  ): HttpError<E> & CheckRefusal;
   prototype: HttpError<Extensions>;
 };
 
@@ -90,7 +90,17 @@ function oauth2ErrorClass<Extensions extends OAuth2ProblemDetailsExtensions>(
  * OAuth2 error fields described by {@linkcode OAuth2ProblemDetailsExtensions}.
  * This is the common type for every error class in this module.
  */
-export type OAuth2Error = HttpError<OAuth2ProblemDetailsExtensions>;
+export type OAuth2Error = HttpError<OAuth2ProblemDetailsExtensions> &
+  CheckRefusal;
+
+interface CheckRefusal {
+  /** HTTP status of the refused permission check. */
+  readonly upstreamStatus?: number;
+  /** Short error identifier supplied by the endpoint. */
+  readonly upstreamCode?: string;
+  /** Unambiguous Retry-After delay in seconds. */
+  readonly retryAfterSeconds?: number;
+}
 /**
  * The base OAuth2 error class, an {@linkcode HttpError} subclass that defaults
  * to the `server_error` code. Used as a catch-all and as the value-side

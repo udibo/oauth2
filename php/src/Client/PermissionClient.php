@@ -55,12 +55,20 @@ final readonly class PermissionClient
         }
         $status = $response->getStatusCode();
         if ($status < 200 || $status >= 300) {
-            try {
-                $response->getBody()->close();
-            } catch (\Throwable) {
-                // The response status determines the error even if cleanup fails.
+            if ($status < 400) {
+                throw OAuth2Error::upstream(ErrorCode::ServerError);
             }
-            throw OAuth2Error::upstream($status >= 500 ? ErrorCode::TemporarilyUnavailable : ErrorCode::ServerError);
+            $values = $response->getHeader('Retry-After');
+            $seconds = count($values) === 1 && preg_match('/^[0-9]{1,9}$/D', $values[0]) === 1 ? (int) $values[0] : null;
+            $data = json_decode((string) $response->getBody(), depth: 64);
+            $code = is_object($data) && is_string($data->error ?? null) && preg_match('/^[A-Za-z0-9_.-]{1,128}$/D', $data->error) === 1
+                ? $data->error : null;
+            throw OAuth2Error::upstream(
+                $status >= 500 ? ErrorCode::TemporarilyUnavailable : ErrorCode::ServerError,
+                upstreamStatus: $status,
+                upstreamCode: $code,
+                retryAfterSeconds: $seconds,
+            );
         }
         $body = (string) $response->getBody();
         $answer = json_decode(str_starts_with($body, "\xef\xbb\xbf") ? substr($body, 3) : $body, depth: 64);

@@ -337,6 +337,13 @@ pub struct OAuth2Error {
     headers: Option<Box<HeaderMap>>,
     source: Option<Arc<dyn StdError + Send + Sync>>,
     upstream: bool,
+    pub(crate) refusal: Option<Box<CheckRefusal>>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(crate) struct CheckRefusal {
+    pub(crate) upstream_code: Option<Box<str>>,
+    pub(crate) retry_after_seconds: Option<u32>,
 }
 
 fn non_empty(text: Cow<'static, str>) -> Option<Cow<'static, str>> {
@@ -344,6 +351,16 @@ fn non_empty(text: Cow<'static, str>) -> Option<Cow<'static, str>> {
 }
 
 impl OAuth2Error {
+    /// Short error identifier returned by a refused permission check.
+    pub fn upstream_code(&self) -> Option<&str> {
+        self.refusal.as_ref()?.upstream_code.as_deref()
+    }
+
+    /// A single numeric Retry-After delay supplied with a refusal.
+    pub fn retry_after_seconds(&self) -> Option<u32> {
+        self.refusal.as_ref()?.retry_after_seconds
+    }
+
     /// Creates an error with `code`, its default status and `description`. An
     /// empty description counts as none.
     pub fn new(code: ErrorCode, description: impl Into<Cow<'static, str>>) -> Self {
@@ -583,6 +600,7 @@ impl From<ErrorCode> for OAuth2Error {
             headers: None,
             source: None,
             upstream: false,
+            refusal: None,
         }
     }
 }

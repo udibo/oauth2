@@ -33,6 +33,26 @@ class PermissionsTest < Minitest::Test
     end
   end
 
+  def test_check_refusal
+    transport = lambda do |*|
+      OAuth::Response.new(status: 429, headers: [%w[Retry-After 12]], body: '{"error":"rate_limited"}')
+    end
+    error = assert_raises(OAuth::Error) { OAuth.check_permissions(**OPTIONS, transport: transport) }
+    assert_equal 429, error.upstream_status
+    assert_equal "rate_limited", error.upstream_code
+    assert_equal 12, error.retry_after_seconds
+  end
+
+  def test_check_refusal_with_ambiguous_delay
+    transport = lambda do |*|
+      OAuth::Response.new(status: 503, headers: [%w[Retry-After 2], %w[Retry-After 3]], body: "bad")
+    end
+    error = assert_raises(OAuth::Error) { OAuth.check_permissions(**OPTIONS, transport: transport) }
+    assert_equal 503, error.upstream_status
+    assert_nil error.upstream_code
+    assert_nil error.retry_after_seconds
+  end
+
   def test_configuration
     [{ endpoint: "http://example.org" }, { endpoint: "bad endpoint" }, { resource: { id: "1" } },
      { permissions: [:write] }, { access_token: OAuth::Secret.new("") }].each do |invalid|

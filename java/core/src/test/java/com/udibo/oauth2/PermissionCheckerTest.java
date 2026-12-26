@@ -146,6 +146,16 @@ class PermissionCheckerTest {
   }
 
   @Test
+  void preservesCheckRefusal() {
+    answer.set(
+        HttpResponse.of(429, HttpHeaders.of("Retry-After", "12"), "{\"error\":\"rate_limited\"}"));
+    UpstreamOAuth2Exception error = failure();
+    assertEquals(429, error.upstreamStatus().orElseThrow());
+    assertEquals("rate_limited", error.upstreamCode().orElseThrow());
+    assertEquals(12, error.retryAfterSeconds().orElseThrow());
+  }
+
+  @Test
   void mapsFailures() {
     answer.set(HttpResponse.of(503, HttpHeaders.EMPTY, ""));
     assertEquals(ErrorCode.Standard.TEMPORARILY_UNAVAILABLE, failure().code());

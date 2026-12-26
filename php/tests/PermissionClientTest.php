@@ -19,6 +19,42 @@ final class PermissionClientTest extends TestCase
         return new PermissionClient(new ClientHttp($transport, $factory, $factory), 'https://issuer.test/check');
     }
 
+    public function testCheckRefusal(): void
+    {
+        $client = $this->client(static fn() => new Response(429, ['Retry-After' => '12'], '{"error":"rate_limited"}'));
+        try {
+            $client->checkPermissions(new Secret('fixture'), ['read']);
+            self::fail('Expected refusal');
+        } catch (OAuth2Error $error) {
+            self::assertTrue($error->upstream);
+            self::assertSame(500, $error->status);
+            self::assertStringNotContainsString('rate_limited', json_encode($error, JSON_THROW_ON_ERROR));
+            self::assertSame(429, $error->upstreamStatus);
+            self::assertSame('rate_limited', $error->upstreamCode);
+            self::assertSame(12, $error->retryAfterSeconds);
+        }
+    }
+
+    public function testRefusalBodyDeadlineAndDuplicateDelay(): void
+    {
+        $factory = new Psr17Factory();
+        $transport = $this->createStub(ClientInterface::class);
+        $transport->method('sendRequest')->willReturn(new Response(503, ['Retry-After' => ['1','2']], '{"error":"late"}'));
+        $ticks = [0,1,1000000];
+        $clock = static function () use (&$ticks): int {
+            return array_shift($ticks) ?? 1000000;
+        };
+        $client = new PermissionClient(new ClientHttp($transport, $factory, $factory, 1, true, $clock), 'https://issuer.test/check');
+        try {
+            $client->checkPermissions(new Secret('fixture'), ['read']);
+            self::fail('Expected refusal');
+        } catch (OAuth2Error $error) {
+            self::assertSame(503, $error->upstreamStatus);
+            self::assertNull($error->upstreamCode);
+            self::assertNull($error->retryAfterSeconds);
+        }
+    }
+
     public function testReferencedListAndNumericName(): void
     {
         $name = '0';
