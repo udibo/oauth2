@@ -30,7 +30,7 @@ If you use encrypted BFF cookies and upgrade from before 0.34.0, deploy
 all instances together or drain the old ones before switching traffic.
 The two versions cannot read each other's session or pending sign-in
 cookies, even with the same secret. Users must sign in again and restart
-any sign-in already in progress. See the [0.34.0 release notes](../CHANGELOG.md#0340-2026-10-17).
+any sign-in already in progress. See the [0.34.0 release notes](../CHANGELOG.md).
 
 ### From 1.0
 
