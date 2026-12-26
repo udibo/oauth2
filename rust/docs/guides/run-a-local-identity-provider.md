@@ -1,5 +1,8 @@
 # Run a local identity provider
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 `udibo-oauth2 idp dev` runs a real OAuth 2.0 and OpenID Connect provider on a
 port of your machine, seeded from a JSON file: the crate's own authorization
 server over in-memory stores, with a sign-in page, an optional consent screen,

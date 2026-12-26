@@ -1,5 +1,8 @@
 # Add login over your database
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 When you host your own authorization server, its `/authorize` endpoint needs
 somewhere for users to sign in. `udibo-oauth2-identity` supplies that flow:
 sign-up, password sign-in, password reset, email verification and account
@@ -12,15 +15,15 @@ service; each has its own guide, listed at the end.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.8", features = ["authorization", "reqwest"] }
-udibo-oauth2-axum = { version = "0.8", features = ["authorization", "identity"] }
-udibo-oauth2-identity = "0.8"
+udibo-oauth2 = { version = "0.9", features = ["authorization", "reqwest"] }
+udibo-oauth2-axum = { version = "0.9", features = ["authorization", "identity"] }
+udibo-oauth2-identity = "0.9"
 axum = "0.8"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [dev-dependencies]
-udibo-oauth2-testing = { version = "0.8", features = ["identity"] }
+udibo-oauth2-testing = { version = "0.9", features = ["identity"] }
 ```
 
 ## How the pieces fit

@@ -1,5 +1,8 @@
 # Passwordless sign-in: sign-in links and email codes
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 Let users sign in with their email address alone: you mail them a link to
 click, or a short code to type. Both are methods on the same
 `IdentityService` as password sign-in, so the store and delivery setup from

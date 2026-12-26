@@ -1,5 +1,8 @@
 # External sign-in: Google, Apple, GitHub and any OpenID provider
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 Let users sign in to your app with an account they already have elsewhere.
 `ExternalAuthFlow` runs the redirect to the provider and back, checks the
 answer, and hands you a verified `ExternalProfile`. It stores nothing: you
@@ -29,8 +32,8 @@ registering an app. Run `cargo new connector-check`, enter the project
 and add these dependencies under `[dependencies]` in `Cargo.toml`.
 
 ```toml
-udibo-oauth2 = { version = "0.8", features = ["reqwest"] }
-udibo-oauth2-identity = "0.8"
+udibo-oauth2 = { version = "0.9", features = ["reqwest"] }
+udibo-oauth2-identity = "0.9"
 ```
 
 Save this as `src/main.rs` and run `cargo run`. To check just one
