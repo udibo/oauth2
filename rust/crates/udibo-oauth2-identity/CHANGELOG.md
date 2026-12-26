@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.10.0...udibo-oauth2-identity-v0.10.1) - 2026-12-26
+
+### Fixed
+
+- identify GitHub REST requests in Rust and PHP without transport defaults ([#1761](https://github.com/udibo/oauth2/pull/1761))
+- validate the Discord callback issuer and use S256 PKCE in all eight languages ([#1718](https://github.com/udibo/oauth2/pull/1718))
+
+### Other
+
+- document Microsoft sign-in across ports and check account linking ([#1683](https://github.com/udibo/oauth2/pull/1683))
+- check Cargo guide pins and document a three-step route test ([#1678](https://github.com/udibo/oauth2/pull/1678))
+
 ## [0.10.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-identity-v0.9.0...udibo-oauth2-identity-v0.10.0) - 2026-12-26
 
 ### Other

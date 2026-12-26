@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.10.0...udibo-oauth2-testing-v0.10.1) - 2026-12-26
+
+### Fixed
+
+- return invalid_grant when a replay revokes a token before its read-back ([#1721](https://github.com/udibo/oauth2/pull/1721))
+
+### Other
+
+- check Cargo guide pins and document a three-step route test ([#1678](https://github.com/udibo/oauth2/pull/1678))
+
 ## [0.10.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-testing-v0.9.0...udibo-oauth2-testing-v0.10.0) - 2026-12-26
 
 ### Added
