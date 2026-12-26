@@ -62,6 +62,12 @@ const ALGORITHMS: Record<string, AlgorithmSpec> = {
     importParams: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     verifyParams: { name: "RSASSA-PKCS1-v1_5" },
   },
+  EdDSA: {
+    kty: "OKP",
+    crv: "Ed25519",
+    importParams: { name: "Ed25519" },
+    verifyParams: { name: "Ed25519" },
+  },
   "ML-DSA-44": mlDsa("ML-DSA-44"),
   "ML-DSA-65": mlDsa("ML-DSA-65"),
   "ML-DSA-87": mlDsa("ML-DSA-87"),
@@ -287,7 +293,9 @@ export function idTokenKeySet(options: IdTokenKeySetOptions): IdTokenKeySet {
         ? { kty: "EC", crv: jwk.crv, x: jwk.x, y: jwk.y, ext: true }
         : spec.kty === "RSA"
           ? { kty: "RSA", n: jwk.n, e: jwk.e, ext: true }
-          : ({ kty: "AKP", alg, pub: jwk.pub, ext: true } as JsonWebKey);
+          : spec.kty === "OKP"
+            ? { kty: "OKP", crv: jwk.crv, x: jwk.x, ext: true }
+            : ({ kty: "AKP", alg, pub: jwk.pub, ext: true } as JsonWebKey);
     try {
       const key = await crypto.subtle.importKey(
         "jwk",

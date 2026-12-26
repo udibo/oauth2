@@ -10,6 +10,11 @@ and `AUTH_CLIENT_SECRET` in the server environment. Install the package alongsid
 Express with `npm install express @udibo/oauth2`. TypeScript apps can use their
 usual Express types.
 
+If your issuer signs ID tokens with Ed25519, as Better Auth does by default,
+set `idTokenAlgorithms: ["EdDSA"]` in the `DirectClient` options below.
+This replaces the default list (`ES256` and `RS256`) and requires Ed25519
+support in Web Crypto. The issuer must publish its Ed25519 public key.
+
 ## Mount the routes and protect a page
 
 ```ts
