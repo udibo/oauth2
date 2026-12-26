@@ -365,10 +365,10 @@ export async function buildFromSeed(
   }>({
     clock,
     ...(typeof options.access_token_lifetime === "number"
-      ? { accessTokenLifetime: options.access_token_lifetime }
+      ? { accessTokenLifetimeSeconds: options.access_token_lifetime }
       : {}),
     ...(typeof options.refresh_token_lifetime === "number"
-      ? { refreshTokenLifetime: options.refresh_token_lifetime }
+      ? { refreshTokenLifetimeSeconds: options.refresh_token_lifetime }
       : {}),
   });
   const keys = await Promise.all(
