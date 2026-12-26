@@ -403,12 +403,27 @@ def java(c):
     c.run("gradle", "testClasses")
 
 
+def check_nuget(project, latest):
+    assets = json.loads((project / "obj/project.assets.json").read_text())
+    resolved = [key for key in assets["libraries"] if key.startswith("Udibo.OAuth2/")]
+    if resolved != [f"Udibo.OAuth2/{latest}"]:
+        raise ValueError(f"expected Udibo.OAuth2/{latest}, got {resolved}")
+
+
 def csharp(c):
     base = c.cwd
+    # NuGet can reuse a cached version list even in an empty project.
+    c.env["NUGET_HTTP_CACHE_PATH"] = str(base / "http-cache")
+    url = "https://api.nuget.org/v3-flatcontainer/udibo.oauth2/index.json"
+    with urlopen(url, timeout=30) as response:
+        versions = json.load(response)["versions"]
+    latest = next(v for v in reversed(versions) if re.fullmatch(r"\d+\.\d+\.\d+", v))
+    print("Udibo.OAuth2", latest)
     c.cwd = base / "Quick"
     c.save("Check.csproj", c.block(QUICK, "xml"))
     c.save("Program.cs", c.block(QUICK, "csharp", "var provider ="))
     c.run("dotnet", "run", expect="200 401")
+    check_nuget(c.cwd, latest)
     for page, name in [
         (README, "IssuerCheck"),
         (API, "ApiCheck"),
@@ -439,6 +454,7 @@ def csharp(c):
                 source = "using Udibo.OAuth2;\nusing Udibo.OAuth2.Testing;\n" + source
         c.save("Program.cs", source)
         c.run("dotnet", "run", "--no-launch-profile", expect=expected)
+        check_nuget(c.cwd, latest)
 
     # Each project uses the packages above. Combine independent statements in
     # separate functions so one restore and build covers the other guide blocks.
