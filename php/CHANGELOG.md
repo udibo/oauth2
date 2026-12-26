@@ -1,5 +1,12 @@
 # Changes
 
+## [0.4.3](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.4.3) (2026-12-26)
+
+### Bug fixes
+
+- name the required CSRF header and sign-in guide on session requests (#1802) (c3ee76c7)
+- retain permission check refusal metadata across seven clients (#1767) (0f4e717c)
+
 ## [0.4.2](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.4.2) (2026-12-26)
 
 ### Bug fixes
