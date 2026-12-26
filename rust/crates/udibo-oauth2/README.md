@@ -13,8 +13,8 @@ dependencies section of `Cargo.toml`.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.8", features = ["authorization"] }
-udibo-oauth2-testing = { version = "0.8", features = ["tenant"] }
+udibo-oauth2 = { version = "0.9", features = ["authorization"] }
+udibo-oauth2-testing = { version = "0.9", features = ["tenant"] }
 ```
 
 Save this as `src/main.rs` and run `cargo run`.
