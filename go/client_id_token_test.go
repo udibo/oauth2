@@ -159,7 +159,7 @@ func TestIDTokenClaimsAtTokenEndpoint(t *testing.T) {
 		{name: "unsigned", iss: upstream.URL, aud: "web", exp: 1001, unsigned: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			claims := map[string]any{"iss": tc.iss, "aud": tc.aud}
+			claims := map[string]any{"iss": tc.iss, "aud": tc.aud, "iat": 800}
 			if tc.exp != nil {
 				claims["exp"] = tc.exp
 			}
@@ -241,7 +241,7 @@ func TestRefreshedIDTokenKeepsTheOriginalSubject(t *testing.T) {
 		t.Fatal(err)
 	}
 	sign := func(sub string) string {
-		return signIDToken(t, key, "JWT", map[string]any{"iss": upstream.URL, "aud": "web", "sub": sub, "exp": 1200})
+		return signIDToken(t, key, "JWT", map[string]any{"iss": upstream.URL, "aud": "web", "sub": sub, "iat": 800, "exp": 1200})
 	}
 	original := oauth2.MustSecret(sign("user-1"))
 	response := func(idToken string) map[string]string {
