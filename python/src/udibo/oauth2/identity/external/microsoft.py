@@ -74,6 +74,13 @@ def _guid(claims: dict[str, object], name: str) -> str:
     return value
 
 
+def _endpoint(doc: AuthorizationServerMetadata, name: str) -> str:
+    value = doc.get(name)
+    if not isinstance(value, str) or not is_provider_url(value):
+        raise _configuration(f"Invalid Microsoft discovery {name}.")
+    return value
+
+
 class _MicrosoftProvider(ClosingConnector):
     id = "microsoft"
     display_name = "Microsoft"
@@ -124,9 +131,7 @@ class _MicrosoftProvider(ClosingConnector):
         if doc.get("issuer") != expected:
             raise _configuration("Unexpected Microsoft discovery issuer.")
         for name in ("authorization_endpoint", "token_endpoint", "jwks_uri"):
-            value = doc.get(name)
-            if not isinstance(value, str) or not is_provider_url(value):
-                raise _configuration(f"Invalid Microsoft discovery {name}.")
+            _endpoint(doc, name)
 
     async def _load(self) -> AuthorizationServerMetadata:
         request = Request(
@@ -160,13 +165,13 @@ class _MicrosoftProvider(ClosingConnector):
         return entry.metadata
 
     async def _jwks_uri(self) -> str:
-        return (await self._discover())["jwks_uri"]
+        return _endpoint(await self._discover(), "jwks_uri")
 
     async def build_authorization_url(self, request: ExternalAuthorizationUrlInput, /) -> str:
         """Send the browser to the configured audience with PKCE and a nonce."""
         doc = await self._discover()
         return with_query(
-            doc["authorization_endpoint"],
+            _endpoint(doc, "authorization_endpoint"),
             authorization_params(
                 request, client_id=self._client_id, scope=" ".join(request.scopes)
             ),
@@ -203,7 +208,7 @@ class _MicrosoftProvider(ClosingConnector):
             transport=self._transport.get(),
             provider=self.id,
             display_name=self.display_name,
-            endpoint=doc["token_endpoint"],
+            endpoint=_endpoint(doc, "token_endpoint"),
             body=body,
             required_field="id_token",
             http_error_hint="Check client credentials and redirect URI.",
