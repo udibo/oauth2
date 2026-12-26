@@ -68,7 +68,7 @@ async def check_permissions(
     ``permissions`` (and ``resource`` when given). A redirect is refused, so
     the token never reaches another host.
 
-    HTTP refusals retain the upstream_status, upstream_code and retry_after_seconds
+    4xx and 5xx refusals retain the upstream_status, upstream_code and retry_after_seconds
     on the exception. The local OAuth error and its wire response stay unchanged.
 
     Example:

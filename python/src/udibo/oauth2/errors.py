@@ -307,7 +307,7 @@ class OAuth2Error(HttpError):
 
     @property
     def upstream_status(self) -> int | None:
-        """HTTP status of a permission check refusal, if a response arrived."""
+        """HTTP status of a 4xx or 5xx permission check refusal, when available."""
         return self._upstream_status
 
     @property
