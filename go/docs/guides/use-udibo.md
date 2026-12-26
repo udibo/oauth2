@@ -31,9 +31,9 @@ paths, register that origin followed by `/auth/callback` as the redirect
 URI. For example, an app at `https://app.example` registers
 `https://app.example/auth/callback`.
 
-<!-- sample: sign-in -->
 Use `newSignInApp` with the imports and helpers in [`docs/udibo_example_test.go`](../../docs/udibo_example_test.go).
 
+<!-- sample: sign-in -->
 <!-- example: docs/udibo_example_test.go/newSignInApp -->
 ```go
 // newSignInApp mounts the backend-for-frontend for a Udibo tenant at /auth.
@@ -86,9 +86,9 @@ must fail on a report owned by North.
 
 A token's claims answer for the organization it was issued in, as of when it was issued. For anything else, such as another organization, one of your own resources, or a decision that must be current, ask the tenant's permission check endpoint with the caller's access token:
 
-<!-- sample: check-permissions -->
 Use `ExampleCheckPermissions` with the imports and helpers in [`docs/udibo_example_test.go`](../../docs/udibo_example_test.go).
 
+<!-- sample: check-permissions -->
 <!-- example: docs/udibo_example_test.go/ExampleCheckPermissions -->
 ```go
 // ExampleCheckPermissions asks a tenant whether the caller may write posts in
