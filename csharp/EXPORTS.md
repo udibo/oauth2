@@ -465,8 +465,8 @@ Regenerate with `node scripts/export-map.ts` in csharp/. CI validates the mapped
 | `@udibo/oauth2/identity/external` | `OAuth2TokenResult` | Identity.OAuth2TokenResult |
 | `@udibo/oauth2/identity/external` | `discordProvider` | Identity.ExternalProviders.Discord |
 | `@udibo/oauth2/identity/external` | `DiscordProviderOptions` | Identity.SocialProviderOptions |
-| `@udibo/oauth2/identity/external` | `microsoftProvider` | Planned in [#1630](https://github.com/udibo/oauth2/issues/1630) |
-| `@udibo/oauth2/identity/external` | `MicrosoftProviderOptions` | Planned in [#1630](https://github.com/udibo/oauth2/issues/1630) |
+| `@udibo/oauth2/identity/external` | `microsoftProvider` | Identity.ExternalProviders.Microsoft |
+| `@udibo/oauth2/identity/external` | `MicrosoftProviderOptions` | Identity.SocialProviderOptions |
 | `@udibo/oauth2/identity/external` | `appleProvider` | Identity.ExternalProviders.Apple |
 | `@udibo/oauth2/identity/external` | `AppleProviderOptions` | Identity.AppleProviderOptions |
 | `@udibo/oauth2/identity/external` | `APPLE_AUDIENCE` | Identity.AppleClientSecretOptions.Audience |

@@ -83,6 +83,14 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
 
     internal JsonElement Verify(Secret token, JsonElement keys, IReadOnlySet<string> allowed, Secret? nonce = null, JsonElement? original = null, bool logout = false)
     {
+        var (claims, _) = VerifySignature(token, keys, allowed, logout);
+        CheckClaims(claims, nonce, original, logout);
+        return claims;
+    }
+
+    // Directory-scoped providers must bind the issuer to the key that actually verified.
+    internal (JsonElement Claims, JsonElement Signer) VerifySignature(Secret token, JsonElement keys, IReadOnlySet<string> allowed, bool logout = false)
+    {
         var header = Header(token, allowed, logout: logout);
         if (keys.ValueKind != JsonValueKind.Array || keys.GetArrayLength() is 0 or > 128) throw Refused();
         foreach (var jwk in keys.EnumerateArray())
@@ -92,14 +100,13 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
             if (key == null) continue;
             if (key.Verify(token, Clock, TimeSpan.FromSeconds(ToleranceSeconds)) is { } claims)
             {
-                CheckClaims(claims, nonce, original, logout);
-                return claims;
+                return (claims, jwk);
             }
         }
         throw Refused();
     }
 
-    private void CheckClaims(JsonElement claims, Secret? nonce, JsonElement? original, bool logout)
+    internal void CheckClaims(JsonElement claims, Secret? nonce, JsonElement? original, bool logout)
     {
         var now = Clock.GetUtcNow().ToUnixTimeSeconds();
         var skew = ToleranceSeconds;

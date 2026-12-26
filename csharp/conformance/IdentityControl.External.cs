@@ -41,6 +41,7 @@ internal sealed partial class IdentityControl
                 {
                     "apple" => Apple(config, upstreamClient),
                     "oidc" => OpenId(config, upstreamClient),
+                    "microsoft" => ExternalProviders.Microsoft(Social(config, upstreamClient), (string?)config["audience"] ?? ""),
                     "google" => ExternalProviders.Google(Social(config, upstreamClient), Party(config)),
                     "github" => ExternalProviders.GitHub(Social(config, upstreamClient)),
                     "discord" => ExternalProviders.Discord(Social(config, upstreamClient)),
@@ -78,6 +79,7 @@ internal sealed partial class IdentityControl
         private SocialProviderOptions Social(JsonObject config, HttpClient http)
         {
             if (Text(config["provider"]) == "google") Check(config, "provider", "upstream", "client_id", "client_secret", "scopes", "azp", "max_transient_age_ms");
+            else if (Text(config["provider"]) == "microsoft") Check(config, "provider", "upstream", "client_id", "client_secret", "audience", "scopes", "max_transient_age_ms");
             else Check(config, "provider", "upstream", "client_id", "client_secret", "scopes", "max_transient_age_ms");
             return new() { ClientId = Text(config["client_id"]), ClientSecret = new(Text(config["client_secret"])), Scopes = ReadScopes(config["scopes"]), HttpClient = http, Clock = clock };
         }
