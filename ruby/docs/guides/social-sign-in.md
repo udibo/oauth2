@@ -169,7 +169,8 @@ and secret. The preset uses fixed endpoints and [GET /users/@me](https://docs.di
 with `identify` for the stable user ID and `email` for an optional address
 and its `verified` flag. Display names can change.
 
-Use `ExternalAuthFlow.new(provider: "discord", ...)` from version 0.5.2 or later. Pass the complete callback
+From version 0.5.2, pass `provider: "discord"` to `ExternalAuthFlow.new`.
+Pass the complete callback
 to the flow, including `iss`. The preset requires [Discord’s exact issuer](https://docs.discord.com/developers/topics/oauth2#issuer-identification)
 `https://discord.com` before it exchanges the code. It binds the code to the
 attempt with S256 PKCE. Keep codes out of logs and referrers.
