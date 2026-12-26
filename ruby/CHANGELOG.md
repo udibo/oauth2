@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3
+
+- fix: align logout timing and replay retention with shared defaults (#1799)
+
 ## 0.6.2
 
 - fix: align client token time handling with shared defaults (#1797)
