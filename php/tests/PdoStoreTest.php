@@ -627,6 +627,38 @@ final class PdoStoreTest extends TestCase
         return $this->race(8, [$this->dsn, $id, 'otp', $operation, null]);
     }
 
+    public function testEmailVerificationLayoutFrom010(): void
+    {
+        $store = $this->otps();
+        $store->create(new Udibo\OAuth2\Store\OtpRecord(
+            'test-id',
+            'a@example.org',
+            'verify',
+            new Secret('digest'),
+            new DateTimeImmutable('@1800'),
+            0,
+            5,
+            new DateTimeImmutable('@120'),
+        ));
+        $payload = file_get_contents(__DIR__ . '/fixtures/email-verification-0.1.0.json');
+        self::assertIsString($payload);
+        self::assertSame(rtrim($payload, "\r\n"), $this->connection()->query('SELECT payload FROM udibo_otp')->fetchColumn());
+        self::assertSame('test-id', $store->findActive('a@example.org', 'verify')->id);
+
+        $store->create(new Udibo\OAuth2\Store\OtpRecord(
+            'other-id',
+            'a@example.org',
+            'signin',
+            new Secret('digest'),
+            new DateTimeImmutable('@1800'),
+            0,
+            5,
+            new DateTimeImmutable('@120'),
+            'alice',
+        ));
+        self::assertSame('alice', $store->findActive('a@example.org', 'signin')->subject);
+    }
+
     public function testOtpWriteFaults(): void
     {
         $db = new PDO('sqlite::memory:');

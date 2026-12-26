@@ -20,7 +20,7 @@ as the container for the local test.
 plugins { application }
 repositories { mavenCentral() }
 dependencies {
-    implementation(platform("com.udibo:udibo-oauth2-bom:0.5.0"))
+    implementation(platform("com.udibo:udibo-oauth2-bom:0.6.0"))
     implementation("com.udibo:udibo-oauth2-servlet")
     implementation("com.udibo:udibo-oauth2-testing")
     implementation("org.apache.tomcat.embed:tomcat-embed-core:11.0.27")
