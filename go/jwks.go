@@ -190,33 +190,40 @@ func (r *JWKSTokenReader) GetToken(ctx context.Context, compact string) (*Token,
 }
 
 func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types ...string) ([]byte, error) {
+	payload, _, err := r.verifyJWTWithKey(ctx, compact, types...)
+	return payload, err
+}
+
+// Return metadata only from the key that actually verified the signature.
+// A key ID need not be unique within the set.
+func (r *JWKSTokenReader) verifyJWTWithKey(ctx context.Context, compact string, types ...string) ([]byte, map[string]json.RawMessage, error) {
 	header, _, ok := strings.Cut(compact, ".")
 	if !ok || len(compact) > 65536 || strings.Count(compact, ".") != 2 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(header)
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	fields, err := readMembers(raw)
 	if err != nil || fields["crit"] != nil || fields["b64"] != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	typ := strings.ToLower(memberString(fields, "typ"))
 	if fields["typ"] != nil && typ == "" || !slices.Contains(types, typ) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	alg := memberString(fields, "alg")
 	if !slices.Contains(r.options.Algorithms, alg) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	kid := memberString(fields, "kid")
 	if (r.requireKeyID || fields["kid"] != nil) && kid == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	jws, err := jose.ParseSignedCompact(compact, []jose.SignatureAlgorithm{jose.SignatureAlgorithm(alg)})
 	if err != nil || !canonicalCompactJWS(compact) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	load := func(ctx context.Context) (cacheEntry, error) {
 		doc, err := r.load(ctx)
@@ -229,7 +236,7 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 		if r.failedAt != nil {
 			if at := r.failedAt.Load(); at != 0 && r.keys.now().Sub(time.Unix(0, at)) < unknownKeyRefetchInterval {
 				e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: errors.New("the key set fetch failed moments ago")})
-				return nil, e
+				return nil, nil, e
 			}
 		}
 		entry, err := r.keys.resolveEntry(ctx, r.options.Issuer, load)
@@ -238,18 +245,18 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 				r.failedAt.Store(r.keys.now().UnixNano())
 			}
 			e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
-			return nil, e
+			return nil, nil, e
 		}
 		var keys []json.RawMessage
 		if err := json.Unmarshal(entry.Metadata, &keys); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		payload, found := verifyWithKeys(keys, jws, kid, alg)
+		payload, key, found := verifyWithKeys(keys, jws, kid, alg)
 		if found || !r.refreshUnknownKey || kid == "" || attempt == 1 {
-			return payload, nil
+			return payload, key, nil
 		}
 		if r.keys.loadedWithin(r.options.Issuer, entry, unknownKeyRefetchInterval) {
-			return nil, nil
+			return nil, nil, nil
 		}
 		r.keys.forget(r.options.Issuer, entry)
 		// A failed refetch keeps the known keys cached for another TTL, so
@@ -277,10 +284,10 @@ func (r *JWKSTokenReader) verifyJWT(ctx context.Context, compact string, types .
 			return kept, nil
 		}
 	}
-	return nil, nil
+	return nil, nil, nil
 }
 
-func verifyWithKeys(keys []json.RawMessage, jws *jose.JSONWebSignature, kid, alg string) ([]byte, bool) {
+func verifyWithKeys(keys []json.RawMessage, jws *jose.JSONWebSignature, kid, alg string) ([]byte, map[string]json.RawMessage, bool) {
 	found := false
 	for _, rawKey := range keys {
 		members, err := readMembers(rawKey)
@@ -305,9 +312,9 @@ func verifyWithKeys(keys []json.RawMessage, jws *jose.JSONWebSignature, kid, alg
 		if err != nil {
 			continue
 		}
-		return payload, true
+		return payload, members, true
 	}
-	return nil, found
+	return nil, nil, found
 }
 
 func (r *JWKSTokenReader) token(ctx context.Context, compact string, payload []byte) (*Token, error) {
