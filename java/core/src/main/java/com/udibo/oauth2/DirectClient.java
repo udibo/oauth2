@@ -751,13 +751,39 @@ public final class DirectClient {
    */
   public Map<String, @Nullable Object> userInfo(ClientToken token, @Nullable String nonce)
       throws InterruptedException {
+    return userInfo(token, nonce, IdTokenAudiencePolicy.SOLE_AUDIENCE);
+  }
+
+  /**
+   * Fetches UserInfo as {@link #userInfo(ClientToken, String)} does, with an explicit ID token
+   * audience policy. Only trust additional audiences you recognize. For multiple audiences, {@link
+   * IdTokenAudiencePolicy#CONDITIONAL_AUTHORIZED_PARTY} requires this client's ID in both {@code
+   * aud} and {@code azp}.
+   *
+   * @param token the token response
+   * @param nonce the original authorization nonce, or {@code null} if none was sent
+   * @param policy the policy for verifying the ID token before sending the access token
+   * @return the claims, unmodifiable
+   * @throws IllegalArgumentException for a policy that ignores {@code azp}, or as {@link
+   *     #userInfo(ClientToken, String)} does
+   * @throws InvalidIdTokenException when the ID token is refused
+   * @throws UpstreamOAuth2Exception when discovery or the UserInfo exchange fails
+   * @throws InterruptedException when the thread is interrupted
+   */
+  public Map<String, @Nullable Object> userInfo(
+      ClientToken token, @Nullable String nonce, IdTokenAudiencePolicy policy)
+      throws InterruptedException {
+    if (policy != IdTokenAudiencePolicy.SOLE_AUDIENCE
+        && policy != IdTokenAudiencePolicy.CONDITIONAL_AUTHORIZED_PARTY) {
+      throw new IllegalArgumentException("UserInfo cannot ignore azp");
+    }
     if (token.accessToken().isEmpty()) {
       throw new IllegalArgumentException("UserInfo needs an access token");
     }
     String subject = null;
     Secret idToken = token.idToken();
     if ((idToken != null && !idToken.isEmpty()) || (nonce != null && !nonce.isEmpty())) {
-      subject = (String) verifyIdToken(token, nonce).get("sub");
+      subject = (String) verifyIdToken(token, nonce, policy).get("sub");
     }
     String target = endpoint("userinfo_endpoint");
     URI uri = URI.create(target);
