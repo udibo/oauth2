@@ -172,7 +172,9 @@ Three traps the quickstart's app avoids:
 
 - **`bff.protect()` needs a `resourceServer`.** Without that option it throws
   when called. It guards `/api/*` routes with a session cookie or a bearer
-  token. For a page behind the session cookie, call `bff.readSession(c)` in the
+  token. For cookie requests, send the CSRF header even on GET, for example
+  `await fetch("/api/me", { headers: { "x-csrf": "1" } })`.
+  For a page behind the session cookie, call `bff.readSession(c)` in the
   handler instead.
 - **The session field is `isAuthenticated`.** `readSession` returns
   `{ isAuthenticated, user, sessionExpiresIn, logoutUrl }`; names such as

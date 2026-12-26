@@ -1209,6 +1209,10 @@ fn rejects_a_credentialed_request_without_the_csrf_header() {
 
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(json(&response)["error"], "csrf_validation_failed");
+    assert_eq!(
+        json(&response)["error_description"],
+        "Send the x-csrf header. See https://www.udibo.com/docs/oauth2/rust/guides/add-sign-in"
+    );
     assert!(upstream.calls().is_empty());
 }
 

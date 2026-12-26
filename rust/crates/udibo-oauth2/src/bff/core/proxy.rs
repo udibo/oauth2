@@ -722,7 +722,10 @@ impl BffProxy {
             && jar.get(&inner.cookie_name).is_some()
             && !inner.csrf_header_ok(request)
         {
-            return Ok(ProxyStep::Respond(finish(&jar, csrf_reject())));
+            return Ok(ProxyStep::Respond(finish(
+                &jar,
+                csrf_reject(bff.csrf_header_name()),
+            )));
         }
         let Ok(url) = resolve_proxy_url(
             &self.base,

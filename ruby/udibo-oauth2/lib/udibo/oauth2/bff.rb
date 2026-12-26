@@ -180,9 +180,7 @@ module Udibo
         end
 
         id = Browser.cookie(request.values("cookie").join("; "), session_cookie_name)
-        if @csrf && !id.to_s.empty? && !valid_csrf?(request)
-          return HttpBoundary.json({ "error" => "csrf_validation_failed" }, status: 403)
-        end
+        return csrf_header_error if @csrf && !id.to_s.empty? && !valid_csrf?(request)
 
         session = lookup(id)
         # @type var headers: headers
@@ -229,6 +227,8 @@ module Udibo
 
         missing = !id.to_s.empty? && !valid_csrf?(request)
         if @csrf && (logout && request.method == "GET" ? !same_origin?(request) : missing)
+          return csrf_header_error unless logout && request.method == "GET"
+
           return HttpBoundary.json({ "error" => "csrf_validation_failed" }, status: 403)
         end
 
@@ -263,6 +263,15 @@ module Udibo
         result.freeze
       rescue URI::InvalidURIError
         raise ArgumentError, "invalid BFF route"
+      end
+
+      def csrf_header_error
+        guide = "https://www.udibo.com/docs/oauth2/ruby/guides/add-sign-in"
+        body = {
+          "error" => "csrf_validation_failed",
+          "error_description" => "Send the #{@csrf_header} header. See #{guide}"
+        }
+        HttpBoundary.json(body, status: 403)
       end
 
       def valid_csrf?(request)

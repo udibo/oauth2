@@ -96,6 +96,9 @@ public sealed class BffFixtureTests
         request.Headers.Add("Cookie", header.Expose());
         using var csrf = await backend.ProtectAsync(request, resource, Handle, cancellationToken: ct);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, csrf.StatusCode);
+        using var refusal = System.Text.Json.JsonDocument.Parse(await csrf.Content.ReadAsStringAsync(ct));
+        Assert.Equal("Send the x-csrf header. See https://www.udibo.com/docs/oauth2/csharp/guides/add-sign-in",
+            refusal.RootElement.GetProperty("error_description").GetString());
         request.Headers.Add("x-csrf", "1");
         using var refused = await backend.ProtectAsync(request, resource, Handle, new() { Scope = Scope.Parse("write") }, ct);
         Assert.Equal(System.Net.HttpStatusCode.Forbidden, refused.StatusCode);

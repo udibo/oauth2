@@ -144,7 +144,7 @@ public final class BffProxy {
     CookieJar jar = CookieJar.fromHeaders(request.headers());
     String origin = bff.originOverride(request);
     if (bff.csrfRefuses(jar, request)) {
-      return Bff.finish(jar, Bff.csrfReject());
+      return Bff.finish(jar, bff.csrfReject());
     }
     String url;
     try {

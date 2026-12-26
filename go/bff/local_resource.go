@@ -113,7 +113,7 @@ func (h *Handler) attachToken(next http.Handler, protect bool) http.Handler {
 			return
 		}
 		if !h.csrfOK(r) {
-			writeJSON(w, 403, map[string]string{"error": "csrf_validation_failed"})
+			h.rejectCSRFHeader(w)
 			return
 		}
 		ctx := r.Context()

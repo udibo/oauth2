@@ -1133,7 +1133,12 @@ impl Bff {
                 inner.csrf_header_ok(&parts)
             };
             if !ok {
-                return Ok(finish(&jar, no_store(csrf_reject())));
+                let header = if parts.method == Method::GET {
+                    None
+                } else {
+                    self.csrf_header_name()
+                };
+                return Ok(finish(&jar, no_store(csrf_reject(header))));
             }
         }
         let mut id_token = None;
@@ -1199,7 +1204,7 @@ impl Bff {
             ));
         };
         if inner.csrf.is_some() && !inner.csrf_header_ok(&parts) {
-            return Ok(finish(&jar, no_store(csrf_reject())));
+            return Ok(finish(&jar, no_store(csrf_reject(self.csrf_header_name()))));
         }
         let body = match inner.read_live_session(&jar, &cookie_value).await? {
             None => signed_out,
@@ -1358,7 +1363,10 @@ impl Bff {
             && jar.get(&inner.cookie_name).is_some()
             && !inner.csrf_header_ok(request)
         {
-            return Ok(AttachToken::Respond(finish(&jar, csrf_reject())));
+            return Ok(AttachToken::Respond(finish(
+                &jar,
+                csrf_reject(self.csrf_header_name()),
+            )));
         }
         let origin = self.inner.origin_override(request);
         match self.resolve_session_entry(&jar, origin).await? {
@@ -2293,12 +2301,18 @@ fn finish(jar: &CookieJar, mut response: Response) -> Response {
     response
 }
 
-fn csrf_reject() -> Response {
+fn csrf_reject(header: Option<&str>) -> Response {
+    let description = match header {
+        Some(name) => format!(
+            "Send the {name} header. See https://www.udibo.com/docs/oauth2/rust/guides/add-sign-in"
+        ),
+        None => "Missing or invalid CSRF header on a credentialed request.".to_owned(),
+    };
     json_response(
         StatusCode::FORBIDDEN,
         &json!({
             "error": "csrf_validation_failed",
-            "error_description": "Missing or invalid CSRF header on a credentialed request.",
+            "error_description": description,
         }),
     )
 }

@@ -405,6 +405,11 @@ public sealed partial class Bff
         result.Headers.CacheControl = new() { NoStore = true };
         return result;
     }
+    private HttpResponseMessage CsrfHeaderError() => Json(new()
+    {
+        ["error"] = "csrf_validation_failed",
+        ["error_description"] = $"Send the {CsrfHeaderName} header. See https://www.udibo.com/docs/oauth2/csharp/guides/add-sign-in"
+    }, HttpStatusCode.Forbidden);
     private static HttpResponseMessage Error(string code = "invalid_request", HttpStatusCode status = HttpStatusCode.BadRequest) => Json(new() { ["error"] = code }, status);
     private static HttpResponseMessage Redirect(HttpResponseMessage response, Uri location)
     {
@@ -459,7 +464,7 @@ public sealed partial class Bff
             if (request.Method == HttpMethod.Get && url.AbsolutePath == Paths.Session)
             {
                 var cookie = Cookie(request);
-                if (MissingCsrf(request, cookie)) return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
+                if (MissingCsrf(request, cookie)) return CsrfHeaderError();
                 var data = await ReadAsync(cookie, cancellationToken).ConfigureAwait(false);
                 var state = new BffSessionState(data, Paths.Logout, options.Clock);
                 var result = Json(JsonSerializer.SerializeToNode(state, BffJsonContext.Default.BffSessionState)!.AsObject());

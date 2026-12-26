@@ -1164,7 +1164,11 @@ describe("HonoBff.proxy", () => {
       });
 
       expect(res.status).toBe(403);
-      expect((await res.json()).error).toBe("csrf_validation_failed");
+      expect(await res.json()).toEqual({
+        error: "csrf_validation_failed",
+        error_description:
+          "Send the x-csrf header. See https://www.udibo.com/docs/oauth2/typescript/guides/add-sign-in",
+      });
       expect(upstream.calls.length).toBe(0);
     });
 
@@ -1176,7 +1180,9 @@ describe("HonoBff.proxy", () => {
 
       const rejected = await app.request("/api/things", { headers: cookie });
       expect(rejected.status).toBe(403);
-      await rejected.body?.cancel();
+      expect((await rejected.json()).error_description).toBe(
+        "Send the x-handler header. See https://www.udibo.com/docs/oauth2/typescript/guides/add-sign-in",
+      );
 
       const accepted = await app.request("/api/things", {
         headers: { ...cookie, "x-handler": "1" },

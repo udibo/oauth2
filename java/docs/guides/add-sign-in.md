@@ -313,6 +313,10 @@ protected operation.
 
 ## When the API is a separate service
 
+For a proxy mounted at `/remote-api`, send the CSRF header from the same
+origin even on GET. For example, use
+`await fetch("/remote-api/orders", { headers: { "x-csrf": "1" } })`.
+
 When the API runs elsewhere, forward to it instead of checking tokens
 in-process. `Bff.proxy` builds a `BffProxy` that reads the session, attaches
 the access token server-side, and sends the call; `BffProxyServlet` serves it.
