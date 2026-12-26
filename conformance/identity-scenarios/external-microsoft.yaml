@@ -1,0 +1,934 @@
+area: identity.external_microsoft
+# The fake advertises UserInfo. Exact request lists forbid using it.
+fragments:
+  provider: &provider
+    provider: microsoft
+    client_id: harness-client
+    client_secret: harness-client-secret
+    upstream_hosts: [login.microsoftonline.com]
+    audience: common
+  common: &common { external: *provider }
+  org: &org { external: { <<: *provider, audience: organizations } }
+  directory: &directory { external: { <<: *provider, audience: 72F988BF-86F1-41AF-91AB-2D7CD011DB47 } }
+  template: &template "https://login.microsoftonline.com/{tenantid}/v2.0"
+  document: &document
+    issuer: *template
+    authorization_endpoint: https://login.microsoftonline.com/authorize
+    token_endpoint: https://login.microsoftonline.com/token
+    jwks_uri: https://login.microsoftonline.com/jwks
+    userinfo_endpoint: https://graph.microsoft.com/oidc/userinfo
+  keys: &keys { json: { $jwks: [{ key: fake, issuer: *template }] } }
+  request: &request
+    call: external.start
+    args: { redirect_uri: https://app.test/callback, scopes: null, prompt: select_account }
+  token: &token
+    method: POST
+    url: https://login.microsoftonline.com/token
+    form:
+      client_id: harness-client
+      client_secret: harness-client-secret
+      grant_type: authorization_code
+      code: code-1
+      code_verifier: { $type: string }
+      redirect_uri: https://app.test/callback
+  jwks: &jwks { method: GET, url: https://login.microsoftonline.com/jwks }
+  base: &base
+    iss: https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0
+    sub: pairwise-sub
+    aud: harness-client
+    exp: "${now_s+300}"
+    iat: "${now_s}"
+    nonce: "${nonce}"
+  claims: &claims { <<: *base, tid: 72f988bf-86f1-41af-91ab-2d7cd011db47, oid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee }
+  response: &response
+    access_token: microsoft-access-token
+    token_type: Bearer
+    id_token: { $signed: { claims: *claims } }
+  params: &params { code: code-1, state: "${state}" }
+  finish: &finish
+    call: external.finish
+    args: { params: *params, transient: "${transient}" }
+  refused: &refused { error: { code: provider_error }, events: [], upstream: [*token, *jwks] }
+  profile: &profile
+    provider: microsoft
+    subject: "72f988bf-86f1-41af-91ab-2d7cd011db47:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+    email_verified: false
+    raw: { sub: pairwise-sub }
+  start-common: &start-common
+    - upstream:
+        "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: *document }
+        "GET https://login.microsoftonline.com/jwks": *keys
+    - &advertised-start
+      <<: *request
+      capture: { transient: ok.transient, state: ok.url.query.state, nonce: ok.url.query.nonce }
+      expect:
+        ok:
+          url:
+            origin: https://login.microsoftonline.com
+            path: /authorize
+            query:
+              client_id: harness-client
+              scope: { $space_set: openid email profile }
+              prompt: select_account
+              nonce: { $type: string }
+              state: { $type: string }
+              code_challenge_method: S256
+              code_challenge: { $type: string }
+        events: []
+        upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }]
+  start-org: &start-org
+    - upstream:
+        "GET https://login.microsoftonline.com/organizations/v2.0/.well-known/openid-configuration": { json: *document }
+        "GET https://login.microsoftonline.com/jwks": *keys
+    - <<: *request
+      capture: { transient: ok.transient, state: ok.url.query.state, nonce: ok.url.query.nonce }
+      expect:
+        ok:
+          url:
+            origin: https://login.microsoftonline.com
+            path: /authorize
+            query:
+              client_id: harness-client
+              scope: { $space_set: openid email profile }
+              prompt: select_account
+              nonce: { $type: string }
+              state: { $type: string }
+              code_challenge_method: S256
+              code_challenge: { $type: string }
+        events: []
+        upstream: [{ method: GET, url: https://login.microsoftonline.com/organizations/v2.0/.well-known/openid-configuration }]
+  start-directory: &start-directory
+    - upstream:
+        "GET https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/.well-known/openid-configuration": { json: { <<: *document, issuer: https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0 } }
+        "GET https://login.microsoftonline.com/jwks": *keys
+    - <<: *request
+      capture: { transient: ok.transient, state: ok.url.query.state, nonce: ok.url.query.nonce }
+      expect:
+        ok:
+          url:
+            origin: https://login.microsoftonline.com
+            path: /authorize
+            query:
+              client_id: harness-client
+              scope: { $space_set: openid email profile }
+              prompt: select_account
+              nonce: { $type: string }
+              state: { $type: string }
+              code_challenge_method: S256
+              code_challenge: { $type: string }
+        events: []
+        upstream: [{ method: GET, url: https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/.well-known/openid-configuration }]
+scenarios:
+
+  - id: identity.external_microsoft.audience-empty
+    title: "Reject the empty audience before discovery"
+    configure: { external: { <<: *provider, audience: "" } }
+    steps:
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.audience-consumers
+    title: "Reject the consumers audience before discovery"
+    configure: { external: { <<: *provider, audience: "consumers" } }
+    steps:
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.audience-domain
+    title: "Reject the domain audience before discovery"
+    configure: { external: { <<: *provider, audience: "contoso.com" } }
+    steps:
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.audience-placeholder
+    title: "Reject the placeholder audience before discovery"
+    configure: { external: { <<: *provider, audience: "{tenantid}" } }
+    steps:
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.audience-path
+    title: "Reject the path audience before discovery"
+    configure: { external: { <<: *provider, audience: "72f988bf-86f1-41af-91ab-2d7cd011db47/x" } }
+    steps:
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.audience-newline
+    title: "Reject the newline audience before discovery"
+    configure: { external: { <<: *provider, audience: "72f988bf-86f1-41af-91ab-2d7cd011db47\n" } }
+    steps:
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.discovery-down
+    title: "Reject invalid Microsoft discovery (down)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { status: 503 }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-html
+    title: "Reject invalid Microsoft discovery (html)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { text: "<html>" }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-null
+    title: "Reject invalid Microsoft discovery (null)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { text: "null" }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-concrete
+    title: "Reject invalid Microsoft discovery (concrete)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { <<: *document, issuer: "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0" } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-common
+    title: "Reject invalid Microsoft discovery (common)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { <<: *document, issuer: "https://login.microsoftonline.com/common/v2.0" } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-cloud
+    title: "Reject invalid Microsoft discovery (cloud)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { <<: *document, issuer: "https://login.microsoftonline.us/{tenantid}/v2.0" } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-slash
+    title: "Reject invalid Microsoft discovery (slash)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { <<: *document, issuer: "https://login.microsoftonline.com/{tenantid}/v2.0/" } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-organizations
+    title: "Reject invalid Microsoft discovery (organizations)"
+    configure: *org
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/organizations/v2.0/.well-known/openid-configuration": { json: { <<: *document, issuer: "https://login.microsoftonline.com/organizations/v2.0" } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/organizations/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-template
+    title: "Reject invalid Microsoft discovery (template)"
+    configure: *directory
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/.well-known/openid-configuration": { json: { <<: *document, issuer: "https://login.microsoftonline.com/{tenantid}/v2.0" } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-another
+    title: "Reject invalid Microsoft discovery (another)"
+    configure: *directory
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/.well-known/openid-configuration": { json: { <<: *document, issuer: "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0" } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-missing-authorization-endpoint
+    title: "Reject invalid Microsoft discovery (missing-authorization-endpoint)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { issuer: *template, token_endpoint: https://login.microsoftonline.com/token, jwks_uri: https://login.microsoftonline.com/jwks } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-insecure-authorization-endpoint
+    title: "Reject invalid Microsoft discovery (insecure-authorization-endpoint)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { <<: *document, authorization_endpoint: http://login.microsoftonline.com/x } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-missing-token-endpoint
+    title: "Reject invalid Microsoft discovery (missing-token-endpoint)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { issuer: *template, authorization_endpoint: https://login.microsoftonline.com/authorize, jwks_uri: https://login.microsoftonline.com/jwks } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-insecure-token-endpoint
+    title: "Reject invalid Microsoft discovery (insecure-token-endpoint)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { <<: *document, token_endpoint: http://login.microsoftonline.com/x } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-missing-jwks-uri
+    title: "Reject invalid Microsoft discovery (missing-jwks-uri)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { issuer: *template, authorization_endpoint: https://login.microsoftonline.com/authorize, token_endpoint: https://login.microsoftonline.com/token } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.discovery-insecure-jwks-uri
+    title: "Reject invalid Microsoft discovery (insecure-jwks-uri)"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { <<: *document, jwks_uri: http://login.microsoftonline.com/x } }
+      - <<: *request
+        expect: { error: { code: configuration }, events: [], upstream: [{ method: GET, url: https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration }] }
+
+  - id: identity.external_microsoft.work
+    title: "Map profile fields from the ID token without calling UserInfo"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, email: "ada@example.com", name: "Ada Lovelace", given_name: "Ada", family_name: "Lovelace" } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, email: ada@example.com, name: Ada Lovelace, given_name: Ada, family_name: Lovelace }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.personal
+    title: "Common accepts personal accounts"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "9188040d-6c67-4c5b-b112-36a304b66dad", iss: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, subject: "9188040d-6c67-4c5b-b112-36a304b66dad:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.org-work
+    title: "Organizations accepts work accounts"
+    configure: *org
+    steps:
+      - *start-org
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+      - <<: *finish
+        expect: { ok: *profile, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.org-personal
+    title: "Organizations refuses personal accounts regardless of GUID case"
+    configure: *org
+    steps:
+      - *start-org
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "9188040d-6c67-4c5b-b112-36a304b66dad", iss: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.org-personal-uppercase
+    title: "Organizations refuses personal accounts regardless of GUID case"
+    configure: *org
+    steps:
+      - *start-org
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "9188040D-6C67-4C5B-B112-36A304B66DAD", iss: "https://login.microsoftonline.com/9188040D-6C67-4C5B-B112-36A304B66DAD/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.directory
+    title: "Normalize a directory audience and accept its own signing key"
+    configure: *directory
+    steps:
+      - *start-directory
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+          "GET https://login.microsoftonline.com/jwks": { json: { $jwks: [{ key: fake, issuer: "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0" }] } }
+      - <<: *finish
+        expect: { ok: *profile, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.directory-other
+    title: "A fixed directory refuses accounts from another directory"
+    configure: *directory
+    steps:
+      - *start-directory
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "11111111-2222-3333-4444-555555555555", iss: "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.tid-placeholder
+    title: "Refuse a non-GUID tenant even when the issuer matches (placeholder)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "{tenantid}", iss: "https://login.microsoftonline.com/{tenantid}/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.tid-domain
+    title: "Refuse a non-GUID tenant even when the issuer matches (domain)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "contoso.com", iss: "https://login.microsoftonline.com/contoso.com/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.tid-prefix
+    title: "Refuse a non-GUID tenant even when the issuer matches (prefix)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "x/72f988bf-86f1-41af-91ab-2d7cd011db47", iss: "https://login.microsoftonline.com/x/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.tid-path
+    title: "Refuse a non-GUID tenant even when the issuer matches (path)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/x", iss: "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/x/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.tid-newline
+    title: "Refuse a non-GUID tenant even when the issuer matches (newline)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "72f988bf-86f1-41af-91ab-2d7cd011db47\n", iss: "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47\n/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-mismatch
+    title: "Reject an invalid ID token (mismatch)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "11111111-2222-3333-4444-555555555555" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-template
+    title: "Reject an invalid ID token (template)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, iss: "https://login.microsoftonline.com/{tenantid}/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-missing-tid
+    title: "Reject an invalid ID token (missing-tid)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *base, oid: aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-host
+    title: "Reject an invalid ID token (host)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, iss: "https://evil.example/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-legacy
+    title: "Reject an invalid ID token (legacy)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, iss: "https://sts.windows.net/72f988bf-86f1-41af-91ab-2d7cd011db47/" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-aud
+    title: "Reject an invalid ID token (aud)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, aud: "another" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-azp
+    title: "Reject an invalid ID token (azp)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, azp: "another" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-expired
+    title: "Reject an invalid ID token (expired)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, exp: 1 } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-future
+    title: "Reject an invalid ID token (future)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, iat: "${now_s+3600}" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.token-hash
+    title: "Reject an invalid ID token (hash)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, at_hash: "wrong" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.nonce
+    title: "Refuse another sign-in nonce"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, nonce: "other" } } } } }
+      - <<: *finish
+        expect: { error: { code: nonce_mismatch }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.hash
+    title: "Accept a matching access token hash"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, at_hash: "s4j6SqU_bZ-XtjnpSPR6Ag" } } } } }
+      - <<: *finish
+        expect: { ok: *profile, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.signature
+    title: "Reject a signature from an unpublished key with the advertised kid"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims, key: other, header: { kid: fake-1 } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.kid
+    title: "Require a kid even with only one signing key"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims, omitKid: true } } } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token] }
+
+  - id: identity.external_microsoft.key-other
+    title: "Refuse a signing key without an applicable issuer (other)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+          "GET https://login.microsoftonline.com/jwks": { json: { $jwks: [{ key: fake, issuer: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" }] } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.key-missing
+    title: "Refuse a signing key without an applicable issuer (missing)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+          "GET https://login.microsoftonline.com/jwks": { json: { $jwks: [fake] } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.key-type
+    title: "Refuse a signing key without an applicable issuer (type)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+          "GET https://login.microsoftonline.com/jwks": { json: { $jwks: [{ key: fake, issuer: 1 }] } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.key-cloud
+    title: "Refuse a signing key without an applicable issuer (cloud)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+          "GET https://login.microsoftonline.com/jwks": { json: { $jwks: [{ key: fake, issuer: "https://login.microsoftonline.us/{tenantid}/v2.0" }] } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.decoy-same
+    title: "A decoy with a same kid cannot authorize the signing key"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+          "GET https://login.microsoftonline.com/jwks": { json: { $jwks: [{ key: other, kid: fake-1, issuer: *template }, { key: fake, issuer: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" }] } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.valid-same
+    title: "Find the valid key after a decoy with a same kid"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "9188040d-6c67-4c5b-b112-36a304b66dad", iss: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" } } } } }
+          "GET https://login.microsoftonline.com/jwks": { json: { $jwks: [{ key: other, kid: fake-1, issuer: *template }, { key: fake, issuer: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" }] } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, subject: "9188040d-6c67-4c5b-b112-36a304b66dad:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.decoy-different
+    title: "A decoy with a different kid cannot authorize the signing key"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+          "GET https://login.microsoftonline.com/jwks": { json: { $jwks: [{ key: other, kid: other-1, issuer: *template }, { key: fake, issuer: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" }] } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.valid-different
+    title: "Find the valid key after a decoy with a different kid"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "9188040d-6c67-4c5b-b112-36a304b66dad", iss: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" } } } } }
+          "GET https://login.microsoftonline.com/jwks": { json: { $jwks: [{ key: other, kid: other-1, issuer: *template }, { key: fake, issuer: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" }] } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, subject: "9188040d-6c67-4c5b-b112-36a304b66dad:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.callback-template
+    title: "Reject the template callback issuer before redemption"
+    configure: *common
+    steps:
+      - *start-common
+      - <<: *finish
+        args: { params: { <<: *params, iss: "https://login.microsoftonline.com/{tenantid}/v2.0" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.callback-shared
+    title: "Reject the shared callback issuer before redemption"
+    configure: *common
+    steps:
+      - *start-common
+      - <<: *finish
+        args: { params: { <<: *params, iss: "https://login.microsoftonline.com/common/v2.0" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.callback-host
+    title: "Reject the host callback issuer before redemption"
+    configure: *common
+    steps:
+      - *start-common
+      - <<: *finish
+        args: { params: { <<: *params, iss: "https://evil.example" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.callback-lookalike
+    title: "Reject the lookalike callback issuer before redemption"
+    configure: *common
+    steps:
+      - *start-common
+      - <<: *finish
+        args: { params: { <<: *params, iss: "https://evil.example.example.c/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.callback-slash
+    title: "Reject the slash callback issuer before redemption"
+    configure: *common
+    steps:
+      - *start-common
+      - <<: *finish
+        args: { params: { <<: *params, iss: "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0/" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.callback-empty
+    title: "Reject the empty callback issuer before redemption"
+    configure: *common
+    steps:
+      - *start-common
+      - <<: *finish
+        args: { params: { <<: *params, iss: "" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.callback-personal
+    title: "Reject the personal callback issuer before redemption"
+    configure: *org
+    steps:
+      - *start-org
+      - <<: *finish
+        args: { params: { <<: *params, iss: "https://login.microsoftonline.com/9188040d-6c67-4c5b-b112-36a304b66dad/v2.0" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.callback-other
+    title: "Reject the other callback issuer before redemption"
+    configure: *directory
+    steps:
+      - *start-directory
+      - <<: *finish
+        args: { params: { <<: *params, iss: "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.callback-missing
+    title: "Reject the missing callback issuer before redemption"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { <<: *document, authorization_response_iss_parameter_supported: true } }
+          "GET https://login.microsoftonline.com/jwks": *keys
+      - *advertised-start
+      - <<: *finish
+        expect: { error: { code: invalid_callback }, events: [], upstream: [] }
+
+  - id: identity.external_microsoft.advertised
+    title: "Accept the advertised callback issuer for the token directory"
+    configure: *common
+    steps:
+      - upstream:
+          "GET https://login.microsoftonline.com/common/v2.0/.well-known/openid-configuration": { json: { <<: *document, authorization_response_iss_parameter_supported: true } }
+          "GET https://login.microsoftonline.com/jwks": *keys
+      - *advertised-start
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+      - <<: *finish
+        args: { params: { <<: *params, iss: "https://login.microsoftonline.com/72f988bf-86f1-41af-91ab-2d7cd011db47/v2.0" }, transient: "${transient}" }
+        expect: { ok: *profile, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.different
+    title: "Compare the callback issuer with the signed issuer after redemption"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: *claims } } } }
+      - <<: *finish
+        args: { params: { <<: *params, iss: "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0" }, transient: "${transient}" }
+        expect: { error: { code: invalid_callback }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.uppercase
+    title: "Lowercase both subject GUIDs while comparing the issuer exactly"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "72F988BF-86F1-41AF-91AB-2D7CD011DB47", iss: "https://login.microsoftonline.com/72F988BF-86F1-41AF-91AB-2D7CD011DB47/v2.0", oid: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE" } } } } }
+      - <<: *finish
+        expect: { ok: *profile, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.oid-missing
+    title: "Reject an invalid object ID (missing)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *base, tid: 72f988bf-86f1-41af-91ab-2d7cd011db47 } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.oid-empty
+    title: "Reject an invalid object ID (empty)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, oid: "" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.oid-malformed
+    title: "Reject an invalid object ID (malformed)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, oid: "not-a-guid" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.oid-number
+    title: "Reject an invalid object ID (number)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, oid: 7 } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.oid-newline
+    title: "Reject an invalid object ID (newline)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, oid: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n" } } } } }
+      - <<: *finish
+        expect: *refused
+
+  - id: identity.external_microsoft.edov-false
+    title: "Keep xms_edov on raw without trusting it (false)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, email: "victim@example.com", xms_edov: false } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, email: victim@example.com, raw: { xms_edov: false } }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.edov-true
+    title: "Keep xms_edov on raw without trusting it (true)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, email: "victim@example.com", xms_edov: true } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, email: victim@example.com, raw: { xms_edov: true } }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.edov-number
+    title: "Keep xms_edov on raw without trusting it (number)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, email: "victim@example.com", xms_edov: 1 } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, email: victim@example.com, raw: { xms_edov: 1 } }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.edov-string
+    title: "Keep xms_edov on raw without trusting it (string)"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, email: "victim@example.com", xms_edov: "true" } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, email: victim@example.com, raw: { xms_edov: "true" } }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.email-missing
+    title: "Never substitute preferred_username for a missing email"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, preferred_username: "victim@example.com" } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, email: null }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.email-empty
+    title: "Never substitute preferred_username for a empty email"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, email: "", preferred_username: "victim@example.com" } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, email: null }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.email-number
+    title: "Never substitute preferred_username for a number email"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, email: 7, preferred_username: "victim@example.com" } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, email: null }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.untrusted
+    title: "A directory cannot verify a victim address with email_verified"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { <<: *response, id_token: { $signed: { claims: { <<: *claims, tid: "11111111-2222-3333-4444-555555555555", iss: "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/v2.0", email: "victim@example.com", email_verified: true } } } } }
+      - <<: *finish
+        expect: { ok: { <<: *profile, subject: "11111111-2222-3333-4444-555555555555:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", email: victim@example.com }, events: [], upstream: [*token, *jwks] }
+
+  - id: identity.external_microsoft.exchange-invalid-client
+    title: "Reject a token response with invalid client"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { status: 400, json: { error: invalid_client } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token] }
+
+  - id: identity.external_microsoft.exchange-invalid-grant
+    title: "Reject a token response with invalid grant"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { status: 400, json: { error: invalid_grant } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token] }
+
+  - id: identity.external_microsoft.exchange-missing
+    title: "Refuse a token response without an ID token"
+    configure: *common
+    steps:
+      - *start-common
+      - upstream:
+          "POST https://login.microsoftonline.com/token": { json: { access_token: no-id-token } }
+      - <<: *finish
+        expect: { error: { code: provider_error }, events: [], upstream: [*token] }

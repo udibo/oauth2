@@ -64,6 +64,7 @@ import {
   githubProvider,
   appleProvider,
   googleProvider,
+  microsoftProvider,
 } from "../src/identity/external/mod.ts";
 import {
   MemoryPasskeyChallengeStore,
@@ -177,6 +178,7 @@ interface External {
   uses_pkce?: boolean;
   scope_separator?: string;
   authorization_params?: Record<string, string>;
+  audience?: string;
   azp?: "conditional" | "ignore";
   team_id?: string;
   key_id?: string;
@@ -229,6 +231,7 @@ const CONFIG_KEYS: Record<string, readonly string[]> = {
     "uses_pkce",
     "scope_separator",
     "authorization_params",
+    "audience",
     "azp",
     "team_id",
     "key_id",
@@ -569,6 +572,15 @@ class State {
           ...(config.authorization_params === undefined
             ? {}
             : { authorizationParams: config.authorization_params }),
+        });
+        break;
+      case "microsoft":
+        if (typeof config.audience !== "string")
+          throw new Error("provider: microsoft needs audience");
+        provider = microsoftProvider({
+          ...common,
+          audience: config.audience,
+          clientSecret: config.client_secret ?? "",
         });
         break;
       case "google":
