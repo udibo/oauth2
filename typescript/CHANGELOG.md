@@ -1,3 +1,9 @@
+## [0.131.0](https://github.com/udibo/oauth2/compare/0.130.1...0.131.0) (2026-12-26)
+
+### Features
+
+* enforce dpop_jkt in TypeScript, storage only in Ruby and PHP ([#1638](https://github.com/udibo/oauth2/issues/1638)) ([b143c03](https://github.com/udibo/oauth2/commit/b143c034d9f7aad5449ad914a39729ee4476686f)), closes [#785](https://github.com/udibo/oauth2/issues/785)
+
 ## [0.130.1](https://github.com/udibo/oauth2/compare/0.130.0...0.130.1) (2026-12-26)
 
 ### Bug Fixes
