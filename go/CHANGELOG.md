@@ -61,6 +61,11 @@
 
 ## [v0.19.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.0) (2026-12-12)
 
+If your BFF uses encrypted session cookies and you are
+upgrading from before v0.19.0, drain the old workers before sending traffic
+to the new pool. Keep the cookie name, key context and encryption keys
+the same across the switch. Test a session renewal before resuming traffic.
+
 ### Features
 
 - post-quantum ID tokens in cookie-session BFFs (#1098) (b473605f)
