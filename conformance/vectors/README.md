@@ -19,7 +19,6 @@ no loader.
 | `recovery-codes.json` | Recovery code format, normalization and stored hash. |
 | `bff-auth-request-cookie.json` | BFF pending sign-in cookies sealed by TypeScript and by Rust, which each language must open to exactly the same records. |
 | `bff-cookie-header.json` | Which value a BFF reads for a cookie name from a `Cookie` header with duplicates, quotes, escapes and malformed pairs. |
-| `private-address.json` | The `cases` array checks private network classification. The separate `localDevelopment` array checks the raw URL before normalization, including the one-sentence correction for localhost. Only literal `127.0.0.1` and `[::1]` qualify. |
 | `bff-proxy-url.json` | Which upstream URL a BFF proxy forwards an inbound path and query to, and which paths it refuses: dot segments plain, encoded and behind backslashes, leading `//`, absolute-form targets, encoded separators, malformed escapes and pinned base query parameters. |
 | `bff-session-cookie.json` | BFF session cookies from TypeScript and Rust, plus a session from the Python 0.6.1 wheel that each port must read, renew and reopen without losing fields. |
 | `seal.json` | Values sealed with AES-256-GCM under an HKDF-derived key, plus values that must fail to open. |
