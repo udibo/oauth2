@@ -29,6 +29,7 @@ import com.udibo.oauth2.http.HttpResponse;
 import com.udibo.oauth2.internal.Base64Url;
 import com.udibo.oauth2.internal.ClientAccess;
 import com.udibo.oauth2.internal.Json;
+import com.udibo.oauth2.internal.Jws;
 import com.udibo.oauth2.internal.UriComponent;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -1413,12 +1414,11 @@ public final class Bff {
         && claims.get("jti") instanceof String jti
         && !jti.isEmpty()
         && claims.get("exp") instanceof Number exp) {
-      double seconds = exp.doubleValue();
+      double seconds = Math.ceil(exp.doubleValue()) + Jws.ID_TOKEN_CLOCK_TOLERANCE.toSeconds();
       if (Double.isFinite(seconds)
           && seconds > Instant.MIN.getEpochSecond()
           && seconds < Instant.MAX.getEpochSecond()) {
-        long whole = (long) Math.floor(seconds);
-        Instant expiresAt = Instant.ofEpochSecond(whole, (long) ((seconds - whole) * 1e9));
+        Instant expiresAt = Instant.ofEpochSecond((long) seconds);
         try {
           return replayStore.spend("logout-token:" + jti, expiresAt)
               ? null

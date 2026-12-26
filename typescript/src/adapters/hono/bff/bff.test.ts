@@ -2239,7 +2239,7 @@ describe("HonoBff", () => {
       expect(await store.read(first)).toBe(null);
       expect(spend).toHaveBeenCalledWith(
         "logout-token:j-1",
-        new Date(exp * 1000),
+        new Date((exp + 120) * 1000),
       );
 
       const second = await seed(store, { sub: "op-1" });

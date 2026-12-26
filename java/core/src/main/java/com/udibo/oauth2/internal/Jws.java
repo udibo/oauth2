@@ -17,6 +17,9 @@ import org.jspecify.annotations.Nullable;
 
 /** Compact JWS (RFC 7515) signing and verification for the library's allow-listed algorithms. */
 public final class Jws {
+  /** Shared id_token_clock_tolerance in spec/defaults.yaml. */
+  public static final Duration ID_TOKEN_CLOCK_TOLERANCE = Duration.ofMinutes(2);
+
   /** The algorithms this layer signs and verifies. */
   public static final Set<String> ALGORITHMS =
       Set.of("ES256", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87");

@@ -1432,7 +1432,7 @@ public final class DirectClient {
   /**
    * {@code id_token_clock_tolerance} in spec/defaults.yaml: leeway on a token response's ID token.
    */
-  static final Duration ID_TOKEN_CLOCK_TOLERANCE = Duration.ofMinutes(2);
+  static final Duration ID_TOKEN_CLOCK_TOLERANCE = Jws.ID_TOKEN_CLOCK_TOLERANCE;
 
   /**
    * Verifies an ID token from the token endpoint as TypeScript's client does (OpenID Connect Core

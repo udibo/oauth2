@@ -27,7 +27,10 @@ import {
   toOAuth2Error,
 } from "../../../errors.ts";
 import { withTake } from "../../../client/_auth-request-storage.ts";
-import { CLIENTS_WITH_ID_TOKEN_KEYS } from "../../../client/_id-token.ts";
+import {
+  CLIENTS_WITH_ID_TOKEN_KEYS,
+  ID_TOKEN_CLOCK_TOLERANCE_SECONDS,
+} from "../../../client/_id-token.ts";
 import { defaultFetch } from "../../../utils/_default-fetch.ts";
 import { inboundRequestWithHeaders } from "../../../utils/_inbound-request.ts";
 import { timingSafeMatchIndex } from "../../../utils/_timing-safe.ts";
@@ -294,7 +297,7 @@ export interface BffBackchannelOptions {
   /**
    * Refuses a `logout_token` whose `jti` was already used (OpenID Connect
    * Back-Channel Logout 1.0 §2.6). After the token verifies, the receiver
-   * spends `logout-token:<jti>` until the token's `exp`; a key already spent
+   * spends `logout-token:<jti>` until the token's `exp` plus clock tolerance; a key already spent
    * is refused with `400 invalid_request`, and so is a verified token without
    * a string `jti` or a numeric `exp`. `MemoryDpopReplayStore` from
    * `@udibo/oauth2/server` works for one instance; share a store across instances. Without it a
@@ -2218,7 +2221,7 @@ export class BffCore<C extends BffContext> {
   }
 
   /**
-   * Spends a verified logout_token's `jti` until its `exp`: why it is
+   * Spends a verified logout_token's `jti` until its `exp` plus clock tolerance: why it is
    * refused, or `undefined` when it was not spent before.
    */
   async #spendLogoutToken(
@@ -2232,7 +2235,10 @@ export class BffCore<C extends BffContext> {
       return "invalid logout_token";
     }
     const { jti, exp } = claims;
-    const expiresAt = typeof exp === "number" ? new Date(exp * 1000) : null;
+    const expiresAt =
+      typeof exp === "number"
+        ? new Date((Math.ceil(exp) + ID_TOKEN_CLOCK_TOLERANCE_SECONDS) * 1000)
+        : null;
     if (
       typeof jti !== "string" ||
       jti === "" ||
