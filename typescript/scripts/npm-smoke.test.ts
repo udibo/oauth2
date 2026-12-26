@@ -109,6 +109,11 @@ describe("the required TypeScript matrix checks", () => {
       const guides =
         "matrix.coverage && needs.changes.outputs.guides == 'true'";
       const setup = ["Clone repository", "Setup pnpm", "Setup Node.js"];
+      if (name === "test") {
+        expect(job.steps.map((step) => step.name)).toEqual(
+          expect.arrayContaining([...setup, "Check shared guide samples"]),
+        );
+      }
       for (const step of job.steps) {
         if (name === "test" && setup.includes(step.name ?? "")) {
           expect(step.if, step.name).toBe(`${CHANGED} || (${guides})`);
