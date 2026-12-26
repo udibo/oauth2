@@ -1,5 +1,8 @@
 # Migrate existing passwords
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 Moving users from another system usually means moving password hashes you
 cannot reverse. Forcing everyone to reset their password loses users, so the
 identity service signs them in with their old hash instead and quietly
@@ -32,9 +35,9 @@ send the remaining ones a password-reset link and drop the column.
 
 ```toml
 [dependencies]
-udibo-oauth2-identity = { version = "0.8", features = ["bcrypt"] }
-udibo-oauth2 = { version = "0.8", features = ["authorization"] }
-udibo-oauth2-axum = { version = "0.8", features = ["identity"] }
+udibo-oauth2-identity = { version = "0.10", features = ["bcrypt"] }
+udibo-oauth2 = { version = "0.10", features = ["authorization"] }
+udibo-oauth2-axum = { version = "0.10", features = ["identity"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

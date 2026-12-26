@@ -5,7 +5,33 @@ an account.
 
 ## Use the published crates
 
-Start with the [offline API test](guides/protect-an-api.md#test-a-jwt-issuer-and-audience-offline)
+In an empty folder, exercise the HTTP routes without opening a socket.
+
+1. Save this as `Cargo.toml`.
+
+```toml
+[package]
+name = "issuer-check"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+axum = "0.8"
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt"] }
+tower = { version = "0.5", features = ["util"] }
+udibo-oauth2 = { version = "0.10", features = ["authorization"] }
+udibo-oauth2-axum = { version = "0.10", features = ["authorization"] }
+udibo-oauth2-testing = { version = "0.10", features = ["tenant"] }
+```
+
+2. Copy the [Axum routing example](guides/axum.md#keep-discovery-at-the-issuer-root)
+   into `src/main.rs`. Use just the Rust block. The manifest above already includes its dependencies.
+3. Run `cargo run`. The example checks that discovery returns 200 and prints
+   `https://issuer.example/oauth/token returned 405 Method Not Allowed`.
+   The token endpoint refuses GET because it requires POST. The old path returns 404.
+
+For an issuer and audience check, use the [offline API test](guides/protect-an-api.md#test-a-jwt-issuer-and-audience-offline)
 to check which tokens your API accepts. Then [test sign-in with PKCE](guides/add-sign-in.md#test-server-side-pkce-in-rust)
 in a separate project. A successful code exchange prints `S256 exchange complete`.
 Both examples use an in-process issuer.
@@ -92,3 +118,38 @@ token format may change how the API verifies the token and its audience.
 If users already have accounts, [plan account mapping and session handling](guides/adopt-with-your-current-provider.md)
 before switching traffic. Review the [deployment guide](../../docs/production-deployment.md)
 before going live.
+
+## Run guide snippets as Rust documentation tests
+
+For a Rust block without its own project, save this as `Cargo.toml` in
+an empty folder. It includes the features used across the guides.
+For an application, enable only the features you use.
+
+```toml
+[package]
+name = "guide-check"
+version = "0.1.0"
+edition = "2024"
+
+[dev-dependencies]
+actix-web = { version = "4", default-features = false }
+axum = "0.8"
+bytes = "1"
+http = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }
+udibo-oauth2 = { version = "0.10", features = ["authorization", "bff", "client", "resource", "reqwest"] }
+udibo-oauth2-axum = { version = "0.10", features = ["authorization", "bff", "identity", "resource", "reqwest"] }
+udibo-oauth2-identity = { version = "0.10", features = ["argon2", "bcrypt", "scrypt"] }
+udibo-oauth2-testing = { version = "0.10", features = ["bff", "client", "identity", "tenant"] }
+url = "2"
+```
+
+Save `#![doc = include_str!("../example.md")]` as `src/lib.rs`.
+Copy the example from the guide's Markdown source to `example.md`,
+including the opening and closing fences and any lines starting with
+`# `. Rustdoc uses those lines for setup. Run `cargo test --doc`.
+A `no_run` block compiles only. An `ignore` block illustrates where
+to plug in your own implementation.

@@ -1,5 +1,8 @@
 # Use Udibo's identity service
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 Udibo handles sign-in and issues tokens. Your Rust backend completes
 the callback, maintains a session and checks access to your data.
 

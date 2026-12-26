@@ -1,5 +1,8 @@
 # Add MFA
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 Add a second factor to an app that hosts its own sign-in: authenticator-app
 codes (TOTP, RFC 6238) and single-use recovery codes. `MfaService` runs
 enrollment and verification over a store you own; your sign-in flow decides
