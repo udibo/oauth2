@@ -47,8 +47,11 @@ CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:
 - Every version is pinned in `gradle/libs.versions.toml`, with dependency
   locking and verification on. After changing a version, run
   `./gradlew resolveAndLockAll --write-locks --write-verification-metadata sha256 build spotlessCheck`
-  and commit the lockfiles and `gradle/verification-metadata.xml`. Never take a
-  release younger than three days.
+  and commit the lockfiles and `gradle/verification-metadata.xml`. After an
+  Error Prone plugin change, refresh `harness-buildscript.lockfile` with
+  `./gradlew :conformance:installDist --write-locks`. Check the harness alone
+  with `./gradlew -I scripts/harness-classpath.init.gradle.kts :conformance:installDist --no-configuration-cache`.
+  Never take a release younger than three days.
 - Secrets are `Secret` (root `PORTING.md` rule 14): never a raw `String` in a
   record, a log line, an exception message or `toString()`.
 - Store, hook and policy interfaces declare `throws Exception`; the library
