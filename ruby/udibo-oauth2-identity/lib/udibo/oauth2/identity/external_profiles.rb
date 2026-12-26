@@ -104,9 +104,7 @@ module Udibo
           raise ExternalError, "provider_error" unless claims && signer
 
           validate_claims(claims, record["nonce"], tokens["access_token"], leeway)
-          if @provider == "microsoft"
-            return microsoft_profile(claims, signer, issuer, tokens["access_token"])
-          end
+          return microsoft_profile(claims, signer, issuer, tokens["access_token"]) if @provider == "microsoft"
 
           merged = merge_userinfo(claims, config["userinfo_endpoint"], tokens["access_token"])
           fields = merged
@@ -180,6 +178,7 @@ module Udibo
             raise ExternalError, "provider_error"
           end
           raise ExternalError, "nonce_mismatch" unless text?(claims["nonce"]) && Secret.new(nonce).matches?(claims["nonce"])
+
           validate_access_hash(claims, access) unless @provider == "microsoft"
         end
 

@@ -14,15 +14,23 @@ class MicrosoftTest < Minitest::Test
                   "authorization_endpoint" => "https://example.org/auth",
                   "token_endpoint" => "https://example.org/token", "jwks_uri" => "https://example.org/keys" }
     @flow = Identity::ExternalAuthFlow.new(provider: "microsoft", audience: "common", client_id: "app",
-                                          client_secret: OAuth::Secret.new("test"), discovery_cache: @cache)
+                                           client_secret: OAuth::Secret.new("test"), discovery_cache: @cache,
+                                           transport: method(:unexpected_request))
   end
 
   def test_template_is_scoped_to_microsoft
     @cache.resolve("#{AUTHORITY}#microsoft") { @document }
-    @cache.resolve(AUTHORITY) { @document }
-    generic = Identity::ExternalAuthFlow.new(provider: "oidc", client_id: "app", issuer: AUTHORITY, discovery_cache: @cache)
+    generic = Identity::ExternalAuthFlow.new(provider: "oidc", client_id: "app", issuer: AUTHORITY,
+                                             discovery_cache: @cache, transport: method(:unexpected_request))
 
     assert @flow.start(redirect_uri: CALLBACK).key?(:transient)
+    loaded = false
+    @cache.resolve(AUTHORITY) do
+      loaded = true
+      @document
+    end
+
+    assert loaded
     assert_raises(Identity::ExternalError) { generic.start(redirect_uri: CALLBACK) }
   end
 
@@ -30,5 +38,11 @@ class MicrosoftTest < Minitest::Test
     @cache.resolve("#{AUTHORITY}#microsoft") { @document.merge("issuer" => AUTHORITY) }
 
     assert_raises(Identity::ExternalError) { @flow.start(redirect_uri: CALLBACK) }
+  end
+
+  private
+
+  def unexpected_request(*)
+    flunk "Unexpected network request"
   end
 end

@@ -36,7 +36,7 @@ module Udibo
         RESERVED = %w[client_secret code_verifier access_token code_challenge code_challenge_method nonce].freeze
         GUID = /\A[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\z/
         MICROSOFT = "https://login.microsoftonline.com"
-        TEMPLATE = "#{MICROSOFT}/{tenantid}/v2.0"
+        TEMPLATE = "#{MICROSOFT}/{tenantid}/v2.0".freeze
         PERSONAL = "9188040d-6c67-4c5b-b112-36a304b66dad"
         private_constant :GUID, :MICROSOFT, :TEMPLATE, :PERSONAL
 
@@ -235,9 +235,8 @@ module Udibo
           raise ExternalError, "invalid_callback" unless text?(values["code"]) && !Secret.placeholder?(values["code"])
 
           config = metadata
-          if values.key?("iss") ? !callback_issuer?(values["iss"]) : config["authorization_response_iss_parameter_supported"] == true
-            raise ExternalError, "invalid_callback"
-          end
+          required = config["authorization_response_iss_parameter_supported"] == true
+          raise ExternalError, "invalid_callback" if values.key?("iss") ? !callback_issuer?(values["iss"]) : required
 
           adapter = @adapter
           if adapter
