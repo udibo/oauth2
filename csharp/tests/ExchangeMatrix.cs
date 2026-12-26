@@ -171,6 +171,21 @@ public sealed class ExchangeMatrix
         var stored = await inner.GetRefreshTokenAsync(next, ct).ConfigureAwait(true);
         Assert.Equal(token.Scope, stored!.RefreshScope);
         Assert.Equal("read", stored.Token.Scope!.ToString());
+        async Task<string?> InspectScopeAsync(string value, string hint)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "/introspect"))
+            {
+                Content = new StringContent($"token={Uri.EscapeDataString(value)}&token_type_hint={hint}", Encoding.UTF8, "application/x-www-form-urlencoded")
+            };
+            request.Headers.Add("Authorization", new BasicAuth("client", new("secret")).Encode().Expose());
+            using var response = await server.HandleIntrospectionRequestAsync(request, ct).ConfigureAwait(true);
+            response.EnsureSuccessStatusCode();
+            var fields = JsonElement.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(true));
+            Assert.True(fields.GetProperty("active").GetBoolean());
+            return fields.GetProperty("scope").GetString();
+        }
+        Assert.Equal("read write", await InspectScopeAsync(next, "refresh_token").ConfigureAwait(true));
+        Assert.Equal("read", await InspectScopeAsync(narrow.GetProperty("access_token").GetString()!, "access_token").ConfigureAwait(true));
         var excess = await RotateAsync(next, "&scope=admin").ConfigureAwait(true);
         Assert.Equal("invalid_scope", excess.GetProperty("error").GetString());
         var full = await RotateAsync(next, "").ConfigureAwait(true);
