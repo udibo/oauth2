@@ -173,3 +173,46 @@ async def test_default_transport_refuses_a_private_address() -> None:
     async with TestServer(app, host="127.0.0.1") as server:
         with pytest.raises(ServerError, match="was refused"):
             await check_permissions(str(server.make_url("/check")), "t", "posts:write")
+
+
+@pytest.mark.parametrize(
+    ("status", "code", "retry", "expected"),
+    [
+        (429, "rate_limited", "10", 10),
+        (401, "invalid_token", None, None),
+        (503, "temporarily_unavailable", "0", 0),
+        (403, "invalid code", "-1", None),
+        (429, None, "1234567890", None),
+    ],
+)
+async def test_refusal_keeps_only_structured_metadata(
+    status: int, code: str | None, retry: str | None, expected: int | None
+) -> None:
+    headers = [("content-type", "application/json")]
+    if retry is not None:
+        headers.append(("Retry-After", retry))
+    reply = Response(
+        status=status,
+        headers=tuple(headers),
+        body=json.dumps({"error": code, "error_description": "private detail"}).encode(),
+    )
+    kind = TemporarilyUnavailableError if status >= 500 else ServerError
+    with pytest.raises(kind) as caught:
+        await check_permissions(ENDPOINT, "token", "read", transport=Scripted(lambda _: reply))
+    error = caught.value
+    assert error.is_upstream
+    assert error.upstream_status == status
+    assert error.upstream_code == (None if code == "invalid code" else code)
+    assert error.retry_after_seconds == expected
+    assert "private detail" not in str(error)
+    assert "upstream_status" not in error.to_dict()
+
+
+@pytest.mark.parametrize("body", [b"not json", b"[]", b"x" * (MAX_RESPONSE_BYTES + 1)])
+async def test_ambiguous_delay_and_invalid_body_keep_only_the_status(body: bytes) -> None:
+    response = Response(status=429, headers=(("retry-after", "1"), ("Retry-After", "2")), body=body)
+    with pytest.raises(ServerError) as caught:
+        await check_permissions(ENDPOINT, "token", "read", transport=Scripted(lambda _: response))
+    assert caught.value.upstream_status == 429
+    assert caught.value.upstream_code is None
+    assert caught.value.retry_after_seconds is None
