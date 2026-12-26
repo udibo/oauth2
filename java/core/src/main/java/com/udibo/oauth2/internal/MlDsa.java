@@ -42,7 +42,7 @@ final class MlDsa {
     try {
       return KeyFactory.getInstance("ML-DSA");
     } catch (NoSuchAlgorithmException e) {
-      throw new IllegalArgumentException("ML-DSA needs JDK 24 or later", e);
+      throw new IllegalArgumentException("ML-DSA is unavailable. " + Jws.ML_DSA_GUIDANCE, e);
     }
   }
 

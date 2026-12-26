@@ -21,6 +21,10 @@ public final class Jws {
   public static final Set<String> ALGORITHMS =
       Set.of("ES256", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87");
 
+  /** Guidance for operations that need an ML-DSA provider. */
+  public static final String ML_DSA_GUIDANCE =
+      "Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.";
+
   private Jws() {}
 
   /**

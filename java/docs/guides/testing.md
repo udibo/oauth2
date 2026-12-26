@@ -3,7 +3,7 @@
 `udibo-oauth2-testing` holds what your tests need: in-memory stores, a real
 authorization server reachable in-process, a clock you move by hand, BFF
 session fixtures, a stand-in Udibo tenant, and the contract suites your own
-stores must pass, as JUnit 5 test interfaces. Add
+stores must pass, as JUnit 6 test interfaces. Add
 `com.udibo:udibo-oauth2-testing` as a test dependency.
 
 | Type                         | What it is                                                                   |

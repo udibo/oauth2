@@ -342,7 +342,7 @@ public final class DirectClient {
       for (String algorithm : idTokenAlgorithms) {
         if (!Jws.isAvailable(algorithm)) {
           throw new IllegalArgumentException(
-              "verifying " + algorithm + " ID tokens needs JDK 24 or later");
+              algorithm + " ID token verification is unavailable. " + Jws.ML_DSA_GUIDANCE);
         }
       }
       if (clientId.isEmpty()) {

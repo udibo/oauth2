@@ -294,7 +294,9 @@ class IdTokenTest {
   @ParameterizedTest
   @ValueSource(strings = {"ML-DSA-44", "ML-DSA-65", "ML-DSA-87"})
   void verifiesAnMlDsaTokenOnlyWhenItsLevelIsNamed(String alg) throws Exception {
-    assumeTrue(Jws.isAvailable(alg), "ML-DSA needs JDK 24+");
+    assumeTrue(
+        Jws.isAvailable(alg),
+        "ML-DSA is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.");
     SigningKey key = SigningKey.generate(SigningAlgorithm.fromValue(alg).orElseThrow());
     publish(key.publicJwk());
     String idToken = key.signJwt(claims(), Map.of("typ", "JWT"));
@@ -314,7 +316,9 @@ class IdTokenTest {
 
   @Test
   void anAkpKeyMustNameTheTokensMlDsaLevel() throws Exception {
-    assumeTrue(Jws.isAvailable("ML-DSA-44"), "ML-DSA needs JDK 24+");
+    assumeTrue(
+        Jws.isAvailable("ML-DSA-44"),
+        "ML-DSA is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.");
     SigningKey key = SigningKey.generate(SigningAlgorithm.ML_DSA_44);
     String idToken = key.signJwt(claims(), Map.of("typ", "JWT"));
     Map<String, Object> unnamed = new LinkedHashMap<>(key.publicJwk());
@@ -329,11 +333,13 @@ class IdTokenTest {
   }
 
   @Test
-  void refusesMlDsaAtConstructionBelowJdk24() {
+  void refusesMlDsaAtConstructionWithoutProvider() {
     assumeTrue(!Jws.isAvailable("ML-DSA-44"));
     IllegalArgumentException e =
         assertThrows(IllegalArgumentException.class, () -> accepting("ML-DSA-44"));
-    assertEquals("verifying ML-DSA-44 ID tokens needs JDK 24 or later", e.getMessage());
+    assertEquals(
+        "ML-DSA-44 ID token verification is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.",
+        e.getMessage());
   }
 
   private void publish(Map<String, ?> jwk) {

@@ -134,7 +134,9 @@ class CliTest {
     Ran ran = run("oidc", "keygen", "--alg", "ML-DSA-44");
     if (ran.code() != 0) {
       assertEquals(1, ran.code());
-      assertEquals("error: ML-DSA-44 signing needs JDK 24 or later\n", ran.stderr());
+      assertEquals(
+          "error: ML-DSA-44 signing is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.\n",
+          ran.stderr());
     } else {
       assertEquals(0, ran.code(), ran.stderr());
       assertEquals(

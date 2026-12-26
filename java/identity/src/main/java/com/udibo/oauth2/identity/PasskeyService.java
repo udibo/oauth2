@@ -1,6 +1,7 @@
 package com.udibo.oauth2.identity;
 
 import com.udibo.oauth2.crypto.Crypto;
+import com.udibo.oauth2.internal.Jws;
 import java.nio.charset.StandardCharsets;
 import java.security.NoSuchAlgorithmException;
 import java.security.Signature;
@@ -610,9 +611,7 @@ public final class PasskeyService {
         }
         if (isMlDsa(algorithm) && !mlDsaAvailable()) {
           throw new IllegalArgumentException(
-              "passkey algorithm "
-                  + algorithm.value()
-                  + " needs a JDK that implements ML-DSA, such as JDK 24 or later");
+              "passkey algorithm " + algorithm.value() + " is unavailable. " + Jws.ML_DSA_GUIDANCE);
         }
       }
       this.algorithms = copy;

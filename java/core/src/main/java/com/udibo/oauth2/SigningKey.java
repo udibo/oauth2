@@ -66,8 +66,8 @@ public final class SigningKey {
    *
    * @param alg the algorithm
    * @return the key
-   * @throws IllegalArgumentException when the platform cannot generate it, such as ML-DSA below JDK
-   *     24
+   * @throws IllegalArgumentException when the platform cannot generate it, such as ML-DSA without a
+   *     provider
    */
   public static SigningKey generate(SigningAlgorithm alg) {
     Map<String, Object> jwk;
@@ -76,7 +76,7 @@ public final class SigningKey {
     } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException(
           alg.keyType().equals("AKP")
-              ? alg + " signing needs JDK 24 or later"
+              ? alg + " signing is unavailable. " + Jws.ML_DSA_GUIDANCE
               : "could not generate a " + alg + " signing key",
           e);
     }
