@@ -3,18 +3,34 @@ seed: default
 scenarios:
   - id: refresh.rotation.new-token-each-use
     title: Refreshing returns a new access token and a rotated refresh token
+    # OIDC Core §12.2 distinguishes original authentication from reissuance.
+    seed:
+      clock: 1767225600
+      login: { auth_time: 1767225500 }
     steps:
       - call: pkce
       - request:
           path: /authorize
-          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
+          query: { response_type: code, client_id: web-app, redirect_uri: https://rp.example/callback, scope: openid offline_access, state: s, nonce: login-nonce, code_challenge: "${pkce_challenge}", code_challenge_method: S256 }
         capture: { code: location.query.code }
       - request:
           path: /token
           basic: { username: web-app, password: web-app-secret }
           form: { grant_type: authorization_code, code: "${code}", redirect_uri: https://rp.example/callback, code_verifier: "${pkce_verifier}" }
-        expect: { status: 200 }
+        expect:
+          status: 200
+          json:
+            id_token:
+              $jwt:
+                claims:
+                  iss: "${issuer}"
+                  sub: user-alice
+                  aud: web-app
+                  iat: 1767225600
+                  auth_time: 1767225500
+                  nonce: login-nonce
         capture: { access_1: json.access_token, refresh_1: json.refresh_token }
+      - clock: { advance: 60 }
       - request:
           path: /token
           basic: { username: web-app, password: web-app-secret }
@@ -25,6 +41,15 @@ scenarios:
           json:
             access_token: { $type: string, $not: "${access_1}" }
             refresh_token: { $type: string, $not: "${refresh_1}" }
+            id_token:
+              $jwt:
+                claims:
+                  iss: "${issuer}"
+                  sub: user-alice
+                  aud: web-app
+                  iat: 1767225660
+                  auth_time: 1767225500
+                  nonce: { $one_of: [{ $absent: true }, login-nonce] }
         capture: { refresh_2: json.refresh_token }
 
   - id: refresh.rotation.replay-revokes-family
