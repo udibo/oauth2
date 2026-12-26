@@ -34,6 +34,7 @@ URI. For example, an app at `https://app.example` registers
 Use `newSignInApp` with the imports and helpers in [`docs/udibo_example_test.go`](../../docs/udibo_example_test.go).
 
 <!-- sample: sign-in -->
+Temporary line to verify the shared guide check.
 <!-- example: docs/udibo_example_test.go/newSignInApp -->
 ```go
 // newSignInApp mounts the backend-for-frontend for a Udibo tenant at /auth.
