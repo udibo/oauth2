@@ -187,6 +187,13 @@ it preserves the authentication challenge.
       `MemoryRateLimitStore` and `MemoryLockoutStore` appear only in
       single-process, test and local configurations. See
       [rate limit and lockout storage](known-limitations.md#rate-limit-and-lockout-storage-across-instances).
+- [ ] Password reset, sign-in link and sign-in code hooks return promptly
+      after a bounded handoff to a protected queue. A worker sends the mail
+      and handles retries. Drop expired jobs and keep codes and links out
+      of logs. Alert on enqueue failures and delivery failures separately.
+- [ ] In a staging test, pause the mail worker. A reset request for a test
+      account still returns the usual response while the job waits. Resume
+      the worker and confirm the message arrives before its expiry.
 - [ ] Email requests and OTP/MFA attempts are throttled; concurrent resend
       policy is explicit.
 - [ ] OTP consumption and recovery-code consumption permit one successful

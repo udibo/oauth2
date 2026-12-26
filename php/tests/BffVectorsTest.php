@@ -45,7 +45,7 @@ final class BffVectorsTest extends TestCase
 
     public static function sessionCookiesRows(): iterable
     {
-        yield from VectorRows::load('bff-session-cookie', 'sealed', 'sealed_minimal');
+        yield from VectorRows::load('bff-session-cookie', 'sealed', 'sealed_minimal', 'sealed_upgrade');
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('sessionCookiesRows')]
@@ -55,11 +55,17 @@ final class BffVectorsTest extends TestCase
         $clock = new ManualClock(Database::instant($v->now_ms));
         $store = new EncryptedCookieSessionStore($key, $v->key_context, $clock);
         $reader = new SealKey($key, "udibo:oauth2:bff:session-cookie:v1:context:$v->key_context");
-        $expected = $set === 'sealed' ? $v->session : $v->minimal;
+        $expected = match ($set) {
+            'sealed' => $v->session,
+            'sealed_upgrade' => $v->upgrade,
+            default => $v->minimal,
+        };
 
         $session = $store->read($sealed);
         self::assertNotNull($session, $port);
-        $written = $reader->unsealJson($store->create($session)->expose());
+        $renewed = $store->update($sealed, $session)->expose();
+        self::assertNotNull($store->read($renewed), $port);
+        $written = $reader->unsealJson($renewed);
         self::assertSame($v->now_ms, $written->issuedAt);
         self::assertEquals($expected, $written->data, $port);
         $bad = $reader->unsealJson($v->sealed->typescript);

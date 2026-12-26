@@ -644,7 +644,9 @@ boundary.
   Enumeration-sensitive refusals and mail requests wait out the failed-sign-in
   floor, but work that exceeds it remains visible. Set the floor above the
   slowest account-store and synchronous event-hook path, throttle requests, and
-  avoid synchronously waiting for network mail delivery.
+  keep mail provider calls out of the request. A slow queue can also exceed
+  the floor. Bound the time spent enqueueing and monitor it separately from
+  [worker delivery](hardening-checklist.md#if-your-app-hosts-login).
 - The built-in PBKDF2 verifier checks a credential at its stored work factor,
   then performs a second derivation sized so credentials at or below the current
   policy consume its cost plus one iteration across two derivations. Unknown

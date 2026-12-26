@@ -576,12 +576,12 @@ declare const mailQueue: {
     template: string;
     url?: string;
     expiresAt: number;
-  }): void;
+  }): void | Promise<void>;
 };
 
 const delivery: DeliveryHooks = {
   sendPasswordReset(message) {
-    mailQueue.enqueue({
+    return mailQueue.enqueue({
       to: message.to,
       template: "password-reset",
       url: message.url,
@@ -589,7 +589,7 @@ const delivery: DeliveryHooks = {
     });
   },
   sendEmailVerification(message) {
-    mailQueue.enqueue({
+    return mailQueue.enqueue({
       to: message.to,
       template: "verify-email",
       url: message.url,
@@ -597,7 +597,7 @@ const delivery: DeliveryHooks = {
     });
   },
   sendAccountUnlock(message) {
-    mailQueue.enqueue({
+    return mailQueue.enqueue({
       to: message.to,
       template: "unlock-account",
       url: message.url,
@@ -613,7 +613,11 @@ Two rules:
   `requestPasswordReset` response body is enumeration-safe, but if the known-
   account path awaits an SMTP round-trip and the unknown-account path doesn't,
   response _timing_ reveals which emails have accounts. Hand the message to a
-  queue and return. Errors are enumeration-safe already: a token store that
+  queue and return as soon as it accepts the job. Bound that wait too.
+  If enqueueing returns a promise, return it from the hook so the service
+  reports a rejected handoff through `delivery.failed`. Let a worker handle provider retries and
+  [monitor both stages](../../../docs/hardening-checklist.md#if-your-app-hosts-login).
+  Errors are enumeration-safe already: a token store that
   throws while minting is trapped like a throwing hook — the call still resolves
   `void`, nothing is sent, and a `credential_mint.failed` event is the only
   signal — so watch that event, because no error will reach your route.

@@ -13,12 +13,17 @@ public sealed class CookieSessionTests
         var vectors = JsonNode.Parse(Replay.Load("vectors", "bff-session-cookie.json"))!;
         var clock = new ManualClock(DateTimeOffset.FromUnixTimeMilliseconds((long)vectors["now_ms"]!));
         using var store = new EncryptedCookieSessionStore(new((string)vectors["secret"]!), (string)vectors["key_context"]!, clock: clock);
-        foreach (var (key, expected) in new[] { ("sealed", "session"), ("sealed_minimal", "minimal") })
+        foreach (var (key, expected) in new[] { ("sealed", "session"), ("sealed_minimal", "minimal"), ("sealed_upgrade", "upgrade") })
             foreach (var item in vectors[key]!.AsObject())
             {
-                var session = await store.ReadAsync(new((string)item.Value!), ct);
+                var cookie = new Secret((string)item.Value!);
+                var session = await store.ReadAsync(cookie, ct);
                 Assert.NotNull(session);
                 Assert.True(JsonNode.DeepEquals(vectors[expected], session.ToStored().ExposeJson()), item.Key);
+                var renewed = await store.UpdateAsync(cookie, session, ct);
+                var reopened = await store.ReadAsync(renewed, ct);
+                Assert.NotNull(reopened);
+                Assert.True(JsonNode.DeepEquals(vectors[expected], reopened.ToStored().ExposeJson()), item.Key);
             }
     }
 

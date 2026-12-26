@@ -33,6 +33,8 @@ DOWNLOAD = re.compile(
     r"could not (?:GET |download|fetch|resolve all files)|download failed|"
     r"(?:registry|packages?|dependencies) (?:unavailable|could not be downloaded)|"
     r"(?:npm (?:ERR!|error) (?:code )?)(?:E404|ETARGET|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|E5\d\d)|"
+    r"go: [^\n]+@latest: no matching versions for query |"
+    r"go: [^\n]+: invalid version: unknown revision |"
     r"NU1301|no matching distribution found|Gem::RemoteFetcher|"
     r"https?://(?:proxy\.golang\.org|registry\.npmjs\.org|repo\.maven\.apache\.org|"
     r"pypi\.org|files\.pythonhosted\.org|api\.nuget\.org|repo\.packagist\.org|"

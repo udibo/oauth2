@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.24.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.24.0) (2026-12-26)
+
+### Features
+
+- bind dpop_jkt and name AuthorizationCode fields (before `AuthorizationCode{s, nil, false, v, "", "", "", "", "", nil, t}`, after `AuthorizationCode{GrantSubject: s, Code: v, ExpiresAt: t}`) (#1689) (10fc097a)
+
 ## [v0.23.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.23.0) (2026-12-26)
 
 ### Features

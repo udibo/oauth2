@@ -23,7 +23,7 @@ foreach (['../spec/*.yaml', '../conformance/vectors/*.json'] as $pattern) {
             $counts[$file] = 0;
             foreach ($data as $group => $values) {
                 // Cookie fixtures key each sealed example by the port that wrote it.
-                if (!is_array($values) && !in_array($group, ['sealed','sealed_minimal'], true)) {
+                if (!is_array($values) && !in_array($group, ['sealed','sealed_minimal','sealed_upgrade'], true)) {
                     continue;
                 }
                 if (count((array) $values) === 0) {
