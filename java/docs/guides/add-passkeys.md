@@ -1,5 +1,8 @@
 # Add passkeys
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 Passkeys (WebAuthn) let users sign in with a key their device holds,
 unlocked by a fingerprint, face or PIN. They cannot be phished: the browser
 signs only for the site the passkey was made for. `PasskeyService` runs the

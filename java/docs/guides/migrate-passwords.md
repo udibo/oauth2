@@ -1,5 +1,8 @@
 # Migrate existing passwords
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 Moving users from another system usually means moving password hashes you
 cannot reverse. Forcing everyone to reset their password loses users, so the
 identity service signs them in with their old hash instead and quietly

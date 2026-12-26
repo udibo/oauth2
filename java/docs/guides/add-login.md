@@ -1,5 +1,8 @@
 # Add login over your database
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 When you host your own authorization server, its `/authorize` endpoint needs
 somewhere for users to sign in. `udibo-oauth2-identity` supplies that flow:
 sign-up, password sign-in, password reset, email verification and account

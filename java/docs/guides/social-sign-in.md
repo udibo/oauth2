@@ -1,5 +1,8 @@
 # External sign-in
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 Let users sign in to your app with an account they already have elsewhere.
 `ExternalAuthFlow` runs the redirect to the provider and back, checks the
 answer, and hands you a verified `ExternalProfile`. It stores nothing: you
