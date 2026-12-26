@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ['ruby/**', 'spec/**', 'docs/**', 'conformance/**', 'typescript/src/**', 'typescript/scripts/_exports.ts', '.github/workflows/ruby*.yml', 'codecov.yml']
+    paths: ['rust/deny.toml', 'typescript/conformance/**', 'typescript/jsr.json', 'typescript/package.json', 'typescript/pnpm*.yaml', 'typescript/templates/*/package.json', 'typescript/examples/hono/*/package.json', 'ruby/**', 'spec/**', 'docs/**', 'conformance/**', 'typescript/src/**', 'typescript/scripts/_exports.ts', '.github/workflows/ruby*.yml', 'codecov.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,8 +45,8 @@ jobs:
             echo "ruby=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed="$(git diff --name-only "$BASE"...HEAD)"
-          if grep -qE '^(ruby/|spec/|docs/|conformance/|typescript/src/|typescript/scripts/_exports\.ts$|\.github/workflows/ruby[^/]*\.yml$|codecov\.yml$)' <<< "$changed"; then
+          changed="$(git diff --name-only --no-renames "$BASE"...HEAD)"
+          if grep -qE '^(rust/deny\.toml$|typescript/conformance/|typescript/jsr\.json$|typescript/((templates|examples/hono)/[^/]+/)?package\.json$|typescript/pnpm[^/]*\.yaml$|ruby/|spec/|docs/|conformance/|typescript/src/|typescript/scripts/_exports\.ts$|\.github/workflows/ruby[^/]*\.yml$|codecov\.yml$)' <<< "$changed"; then
             echo "ruby=true" >> "$GITHUB_OUTPUT"
           else
             echo "ruby=false" >> "$GITHUB_OUTPUT"
