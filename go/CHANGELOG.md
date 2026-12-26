@@ -1,5 +1,17 @@
 # Changelog
 
+## [v0.26.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.26.0) (2026-12-26)
+
+### Features
+
+- reuse ID token audience policy for Java and Go UserInfo (#1800) (118bf489)
+
+### Bug fixes
+
+- align logout timing and replay retention with shared defaults (#1799) (b0520ea8)
+- name the required CSRF header and sign-in guide on session requests (#1802) (c3ee76c7)
+- retain permission check refusal metadata across seven clients (#1767) (0f4e717c)
+
 ## [v0.25.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.25.2) (2026-12-26)
 
 ### Bug fixes

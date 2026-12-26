@@ -5,7 +5,7 @@ description: Protect an ASP.NET Core API, connect a .NET app to an issuer, or im
 
 # Integrate OAuth with .NET
 
-Package version: 0.4.2
+Package version: 0.4.3
 
 [Install matching package versions](../../README.md) from NuGet on .NET 10
 or later. Check [upgrade support](../../docs/stability.md).

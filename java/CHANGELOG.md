@@ -7,6 +7,13 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.8.1](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.8.1) (2026-12-26)
+
+### Bug fixes
+
+- name the required CSRF header and sign-in guide on session requests (#1802) (c3ee76c7)
+- retain permission check refusal metadata across seven clients (#1767) (0f4e717c)
+
 ## [0.8.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.8.0) (2026-12-26)
 
 ### Features

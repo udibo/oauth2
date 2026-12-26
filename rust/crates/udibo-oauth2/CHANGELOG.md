@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.3](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.11.2...udibo-oauth2-v0.11.3) - 2026-12-26
+
+### Fixed
+
+- retain permission check refusal metadata across seven clients ([#1767](https://github.com/udibo/oauth2/pull/1767))
+- name the required CSRF header and sign-in guide on session requests ([#1802](https://github.com/udibo/oauth2/pull/1802))
+
 ## [0.11.2](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.11.1...udibo-oauth2-v0.11.2) - 2026-12-26
 
 ### Fixed
