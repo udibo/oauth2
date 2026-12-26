@@ -100,10 +100,11 @@ def access_token_hash(access_token: str) -> str:
 
 @dataclass(frozen=True, slots=True)
 class VerifiedIdToken:
-    """A verified token's claims and algorithm."""
+    """A verified token's claims, algorithm and the key that verified its signature."""
 
     claims: dict[str, object]
     alg: str
+    key: Jwk
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -421,7 +422,7 @@ class IdTokenKeySet:
             )
         for jwk in candidates:
             if self._verifies(jwk, alg, signing_input, signature):
-                return VerifiedIdToken(claims, alg)
+                return VerifiedIdToken(claims, alg, jwk)
         raise self._refuse(f"{label}'s id_token signature did not verify against its JWKS.")
 
 

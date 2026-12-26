@@ -13,11 +13,10 @@ from udibo.oauth2.client.direct_client import DirectClient
 from udibo.oauth2.client.discovery_cache import DiscoveryCache
 from udibo.oauth2.client.storage import AuthRequestRecord, MemoryAuthRequestStorage
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
-from udibo.oauth2.crypto import timing_safe_equal_string
 from udibo.oauth2.defaults import DEFAULT_ID_TOKEN_CLOCK_TOLERANCE
 from udibo.oauth2.errors import ErrorCode, OAuth2Error
 from udibo.oauth2.http import Request, Response
-from udibo.oauth2.identity.external._id_token_keys import ProviderKeySet, access_token_hash
+from udibo.oauth2.identity.external._id_token_keys import ProviderKeySet, assert_access_token_hash
 from udibo.oauth2.identity.external._shared import (
     AzpPolicy,
     ClosingConnector,
@@ -362,19 +361,7 @@ class _OidcProvider(ClosingConnector):
             now=self._clock.now(),
             leeway_seconds=self._leeway,
         )
-        at_hash = claims.get("at_hash", ABSENT)
-        access_token = response.get("access_token")
-        if at_hash is not ABSENT and not (
-            isinstance(at_hash, str)
-            and isinstance(access_token, str)
-            and timing_safe_equal_string(at_hash, access_token_hash(access_token))
-        ):
-            raise ExternalAuthError(
-                self.id,
-                ExternalAuthErrorCode.PROVIDER_ERROR,
-                'id_token "at_hash" does not match the access token it came with (OpenID Connect '
-                "Core §3.1.3.8).",
-            )
+        assert_access_token_hash(self.id, claims, response)
         return claims
 
     async def _user_info(
