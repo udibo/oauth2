@@ -177,7 +177,7 @@ pub struct BackchannelLogout {
     /// with `400 invalid_request` before the verifier runs.
     pub max_body_bytes: usize,
     /// Spends each verified token's `jti` (as `logout-token:<jti>`, until its
-    /// `exp`) so a replayed token is refused with `400 invalid_request`. A
+    /// `exp` plus clock tolerance) so a replayed token is refused with `400 invalid_request`. A
     /// token without a `jti` or `exp` is refused while it is set. Share one
     /// store across instances behind a load balancer.
     pub replay_store: Option<Arc<dyn DpopReplayStore>>,

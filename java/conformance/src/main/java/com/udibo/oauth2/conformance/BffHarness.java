@@ -415,7 +415,14 @@ public final class BffHarness {
           issuer.equals(claims.get("iss"))
               && audience
               && event
-              && claims.get("iat") instanceof Number
+              && claims.get("iat") instanceof Number issued
+              && issued.doubleValue()
+                  <= clock.instant().getEpochSecond() + Jws.ID_TOKEN_CLOCK_TOLERANCE.toSeconds()
+              && (!claims.containsKey("nbf")
+                  || (claims.get("nbf") instanceof Number start
+                      && start.doubleValue()
+                          <= clock.instant().getEpochSecond()
+                              + Jws.ID_TOKEN_CLOCK_TOLERANCE.toSeconds()))
               && claims.get("exp") instanceof Number
               && !claims.containsKey("nonce");
       if (!valid) {
@@ -452,7 +459,7 @@ public final class BffHarness {
           continue;
         }
         Optional<Jws.Verified> verified =
-            Jws.verify(token, publicKey, clock.instant(), Duration.ZERO);
+            Jws.verify(token, publicKey, clock.instant(), Jws.ID_TOKEN_CLOCK_TOLERANCE);
         if (verified.isPresent()) {
           return verified.get().payload();
         }

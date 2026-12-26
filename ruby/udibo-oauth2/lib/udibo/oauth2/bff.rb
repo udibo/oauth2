@@ -495,7 +495,8 @@ module Udibo
         return invalid unless jti.is_a?(String) && !jti.empty?
 
         key = OpenSSL::Digest::SHA256.hexdigest(JSON.generate([@issuer, @client_id, jti]))
-        return invalid unless @replay.spend("logout:#{key}", expires_at: Time.at(claims.fetch("exp")))
+        deadline = Time.at(claims.fetch("exp").ceil) + DEFAULTS.fetch("id_token_clock_tolerance")
+        return invalid unless @replay.spend("logout:#{key}", expires_at: deadline)
 
         store = @sessions # : _LogoutStore
         store.logout(sub: sub, sid: sid)

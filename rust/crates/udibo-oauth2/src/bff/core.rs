@@ -2331,7 +2331,7 @@ fn temporarily_unavailable() -> Response {
     )
 }
 
-/// The replay key (`logout-token:<jti>`) and expiry (`exp`) of a verified
+/// The replay key (`logout-token:<jti>`) and replay deadline (expiry plus clock tolerance) of a verified
 /// logout token, or `None` when it has no non-empty `jti` or finite `exp`.
 fn logout_token_replay_key(token: &str) -> Option<(String, std::time::SystemTime)> {
     let payload = token.split('.').nth(1)?;
@@ -2342,7 +2342,9 @@ fn logout_token_replay_key(token: &str) -> Option<(String, std::time::SystemTime
     let expires_at = if exp <= 0.0 {
         std::time::UNIX_EPOCH
     } else {
-        std::time::UNIX_EPOCH.checked_add(std::time::Duration::try_from_secs_f64(exp).ok()?)?
+        std::time::UNIX_EPOCH
+            .checked_add(std::time::Duration::try_from_secs_f64(exp.ceil()).ok()?)?
     };
-    Some((format!("logout-token:{jti}"), expires_at))
+    let deadline = expires_at.checked_add(crate::client::ID_TOKEN_CLOCK_TOLERANCE)?;
+    Some((format!("logout-token:{jti}"), deadline))
 }

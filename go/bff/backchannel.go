@@ -55,7 +55,7 @@ type BackchannelLogoutOptions struct {
 	// MaxBodyBytes defaults to 64 KiB.
 	// Replay, when set, refuses a logout token whose jti was already used
 	// (OpenID Connect Back-Channel Logout 1.0 section 2.6): after the token
-	// verifies, the receiver spends "logout-token:<jti>" until the token's exp
+	// verifies, the receiver spends "logout-token:<jti>" until the token's exp plus clock tolerance
 	// and answers 400 for a key already spent, or for a verified token without
 	// a string jti or a numeric exp. A MemoryDPoPReplayStore works for one
 	// instance; share a store across instances. Without it a replayed token
@@ -103,7 +103,7 @@ func (h *Handler) backchannel(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// spendLogoutToken spends a verified logout token's jti until its exp. It
+// spendLogoutToken spends a verified logout token's jti until its exp plus clock tolerance. It
 // answers false for a jti already spent and for a token without a string jti
 // or a numeric exp within ±2^53 seconds.
 func spendLogoutToken(ctx context.Context, replay oauth2.DPoPReplayStore, token string) (bool, error) {
@@ -122,8 +122,8 @@ func spendLogoutToken(ctx context.Context, replay oauth2.DPoPReplayStore, token 
 	if json.Unmarshal(payload, &claims) != nil || claims.JTI == nil || *claims.JTI == "" || claims.Exp == nil || math.IsNaN(*claims.Exp) || math.Abs(*claims.Exp) > 1<<53 {
 		return false, nil
 	}
-	sec, frac := math.Modf(*claims.Exp)
-	return replay.Spend(ctx, "logout-token:"+*claims.JTI, time.Unix(int64(sec), int64(frac*1e9)))
+	sec := math.Ceil(*claims.Exp)
+	return replay.Spend(ctx, "logout-token:"+*claims.JTI, time.Unix(int64(sec), 0).Add(oauth2.DefaultIDTokenClockTolerance))
 }
 
 // DestroyByLogout deletes every session bound to the issuer, client and subject

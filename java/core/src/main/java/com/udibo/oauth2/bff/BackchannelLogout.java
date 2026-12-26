@@ -11,9 +11,10 @@ import org.jspecify.annotations.Nullable;
  * @param verifier verifies each logout token
  * @param maxBodyBytes the largest request body read; {@link #DEFAULT_MAX_BODY_BYTES} by default
  * @param replayStore spends each verified token's {@code jti} (as {@code logout-token:<jti>}, until
- *     its {@code exp}) so a replayed token is refused with {@code 400 invalid_request}; while it is
- *     set, a token without a {@code jti} or {@code exp} is refused. {@code null} (the default) does
- *     not detect replay. Share one store across instances behind a load balancer.
+ *     its {@code exp} plus the ID token clock tolerance) so a replayed token is refused with {@code
+ *     400 invalid_request}; while it is set, a token without a {@code jti} or {@code exp} is
+ *     refused. {@code null} (the default) does not detect replay. Share one store across instances
+ *     behind a load balancer.
  */
 public record BackchannelLogout(
     LogoutTokenVerifier verifier, int maxBodyBytes, @Nullable DpopReplayStore replayStore) {

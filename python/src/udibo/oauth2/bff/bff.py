@@ -83,7 +83,7 @@ from udibo.oauth2.crypto import (
     sha256_hash,
     timing_safe_equal_string,
 )
-from udibo.oauth2.defaults import DEFAULT_MAX_REQUEST_BODY_BYTES
+from udibo.oauth2.defaults import DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, DEFAULT_MAX_REQUEST_BODY_BYTES
 from udibo.oauth2.errors import (
     ErrorCode,
     InvalidRequestError,
@@ -314,7 +314,7 @@ _TEMPORARILY_UNAVAILABLE: Final = _token_error(
 
 
 def _logout_token_replay_key(token: str) -> tuple[str, datetime] | None:
-    """``logout-token:<jti>`` and ``exp`` of a verified logout token, or ``None``."""
+    """The verified logout replay key and deadline including clock tolerance."""
     parts = token.split(".")
     try:
         claims = (
@@ -336,7 +336,7 @@ def _logout_token_replay_key(token: str) -> tuple[str, datetime] | None:
     ):
         return None
     try:
-        expires_at = _EPOCH + timedelta(seconds=exp)
+        expires_at = _EPOCH + timedelta(seconds=math.ceil(exp)) + DEFAULT_ID_TOKEN_CLOCK_TOLERANCE
     except OverflowError:
         return None
     return f"logout-token:{jti}", expires_at

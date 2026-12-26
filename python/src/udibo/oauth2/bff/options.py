@@ -133,7 +133,7 @@ class BackchannelLogoutOptions:
             itself.
         max_body_bytes: The largest request body read.
         replay_store: Spends each verified token's ``jti`` (as
-            ``logout-token:<jti>``, until its ``exp``), so a replayed token
+            ``logout-token:<jti>``, until its ``exp`` plus clock tolerance), so a replayed token
             is refused with ``400 invalid_request``. While it is set, a token
             without a ``jti`` or ``exp`` is refused. ``None`` (the default)
             does not detect replay. Share one store across instances behind
