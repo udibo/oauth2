@@ -129,6 +129,7 @@ module Udibo::OAuth2
     def session_info: (untyped) -> Response
     def same_origin?: (Request) -> bool
     def sign_out: (Request, parameters, String?, untyped) -> Response
+    def logout_target: (Request, untyped, String) -> String
     def signed_out: () -> Response
     def backchannel: (Request) -> Response
     def filtered: (Request | Response) -> headers
