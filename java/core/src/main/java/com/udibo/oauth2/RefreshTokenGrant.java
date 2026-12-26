@@ -115,7 +115,7 @@ public final class RefreshTokenGrant<TClient extends Client, TUser extends User>
     }
     Token<TClient, TUser> currentToken = current.token();
     TUser user = currentToken.user();
-    Scope scope = currentToken.scope();
+    Scope scope = current.refreshScope() != null ? current.refreshScope() : currentToken.scope();
     if (!client.id().equals(currentToken.client().id())) {
       throw invalidGrant("refresh_token was issued to another client");
     }
@@ -150,30 +150,35 @@ public final class RefreshTokenGrant<TClient extends Client, TUser extends User>
       nextScope = requestedScope;
     }
 
+    Scope accepted = Grants.acceptScope(client, user, nextScope, services.tokenPolicy());
+    if (accepted != null && (nextScope == null || !nextScope.containsAll(accepted))) {
+      throw OAuth2Exception.of(ErrorCode.Standard.INVALID_SCOPE, "policy exceeds requested scope");
+    }
     Instant familyCreatedAt = current.familyCreatedAt();
     Instant familyExpiresAt =
         familyCreatedAt == null
             ? null
             : services
                 .tokenPolicy()
-                .refreshTokenFamilyExpiresAt(client, user, familyCreatedAt, nextScope);
+                .refreshTokenFamilyExpiresAt(client, user, familyCreatedAt, scope);
     if (Expiry.isStoredExpired(familyExpiresAt, now, Duration.ZERO)) {
       throw invalidGrant("refresh_token family expired");
     }
 
     IssuedToken<TClient, TUser> generated =
-        Grants.generateToken(
+        Grants.generateForGrant(
             settings,
             services.tokenPolicy(),
             services.tokenGenerator(),
             GenerateTokenRequest.<TClient, TUser>builder(client)
                 .user(user)
-                .scope(nextScope)
+                .scope(accepted)
                 .authenticationContext(currentToken.authenticationContext())
                 .familyExpiresAt(familyExpiresAt)
                 .resource(resource)
                 .extensions(binding.extensions())
-                .build());
+                .build(),
+            scope);
     RefreshToken<TClient, TUser> next =
         switch (generated) {
           case IssuedToken.WithRefresh<TClient, TUser> w -> w.refresh();
@@ -184,9 +189,10 @@ public final class RefreshTokenGrant<TClient extends Client, TUser extends User>
     // A rotation stays in its ancestor's family, so replaying any rotated-out member revokes the
     // whole chain.
     next =
-        next.withFamily(
-            current.familyId() != null ? current.familyId() : next.familyId(),
-            familyCreatedAt != null ? familyCreatedAt : next.familyCreatedAt());
+        next.withRefreshScope(Objects.equals(scope, accepted) ? null : scope)
+            .withFamily(
+                current.familyId() != null ? current.familyId() : next.familyId(),
+                familyCreatedAt != null ? familyCreatedAt : next.familyCreatedAt());
     IssuedToken<TClient, TUser> capped = new IssuedToken.WithRefresh<>(next);
     if (familyExpiresAt != null) {
       capped = Grants.capAtFamilyExpiry(capped, familyExpiresAt);
@@ -197,6 +203,14 @@ public final class RefreshTokenGrant<TClient extends Client, TUser extends User>
     RefreshToken<TClient, TUser> rotated = tokenService.rotate(current, toRotate);
     if (rotated == null) {
       throw invalidGrant("refresh_token was already consumed");
+    }
+    if (!Objects.equals(rotated.token().scope(), accepted)
+        || (rotated.refreshScope() != null
+            && (scope == null || !scope.containsAll(rotated.refreshScope())))) {
+      if (toRotate.familyId() != null) {
+        tokenService.revokeFamily(toRotate.familyId());
+      }
+      throw OAuth2Exception.of(ErrorCode.Standard.SERVER_ERROR, "rotation changed approved scope");
     }
     IssuedToken<TClient, TUser> issued = new IssuedToken.WithRefresh<>(rotated);
     if (resourceIndicators) {
