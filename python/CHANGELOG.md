@@ -4,6 +4,8 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+The porting guide corrects the installation extras and the keyword-only scope in BFF authentication.
+
 The FastAPI sign-in guide includes a loopback example with a protected API and sign-out.
 
 ML-DSA errors for ID tokens and passkeys now describe the required backend
@@ -81,6 +83,12 @@ UserInfo request after a person signs in.
 
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
+
+## [0.7.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.7.1) (2026-12-26)
+
+### Performance
+
+- speed up Python token checks and encrypted cookies with native Base64url conversion (#1731) (d132b0f3)
 
 ## [0.7.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.7.0) (2026-12-26)
 

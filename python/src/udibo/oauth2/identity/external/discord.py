@@ -17,7 +17,7 @@ from udibo.oauth2.transport import HttpTransport
 
 __all__ = ["discord_provider"]
 
-_AUTHORIZE_URL: Final = "https://discord.com/oauth2/authorize"
+_AUTHORIZE_URL: Final = "https://discord.com/api/oauth2/authorize"
 _TOKEN_URL: Final = "https://discord.com/api/oauth2/token"
 _USER_URL: Final = "https://discord.com/api/users/@me"
 _USER_ID: Final = re.compile(r"[0-9]+")
@@ -81,6 +81,9 @@ def discord_provider(
     return oauth2_provider(
         id="discord",
         display_name="Discord",
+        issuer="https://discord.com",
+        authorization_response_iss_parameter_supported=True,
+        uses_pkce=True,
         authorization_endpoint=_AUTHORIZE_URL,
         token_endpoint=_TOKEN_URL,
         user_info_endpoint=_USER_URL,

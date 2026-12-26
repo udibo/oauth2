@@ -575,6 +575,8 @@ function exchangeVia(
           connector.provider(origin).fetchProfile({
             code: "the-code",
             redirectUri,
+            iss:
+              connector.name === "discord" ? "https://discord.com" : undefined,
             nonce: "the-nonce",
           }),
         ExternalAuthError,
@@ -636,6 +638,8 @@ describe("connector token exchange over a real socket", () => {
       (origin) =>
         discordCase.provider(origin).fetchProfile({
           code: "discord-code",
+          iss: "https://discord.com",
+          codeVerifier: "test-verifier",
           redirectUri,
         }),
     );
@@ -645,6 +649,7 @@ describe("connector token exchange over a real socket", () => {
     expect(profile.emailVerified).toStrictEqual(true);
     expect(form.get("grant_type")).toStrictEqual("authorization_code");
     expect(form.get("client_secret")).toStrictEqual("discord-secret");
+    expect(form.get("code_verifier")).toStrictEqual("test-verifier");
   });
 
   it("apple accepts the exchanged id_token and rejects its malformed header", async () => {
