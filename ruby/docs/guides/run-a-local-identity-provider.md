@@ -1,13 +1,16 @@
 # Run a local identity provider
 
 Use the development provider to connect an application before its real
-issuer is available. Install the matching testing gem and Puma. Start
+issuer is available. In an empty folder, run `bundle init` and
+`bundle add udibo-oauth2-testing puma`. Start
 it with `bundle exec udibo-oauth2 idp dev --port 9000`.
 The listener binds to loopback. Keep it there. The example data is public
 and consent is automatic.
 
 Configure the development client to match the default registration. HTTP
 and private addresses each require an explicit development setting.
+
+Save the client in the same folder as `provider.rb` and run `bundle exec ruby provider.rb` in a second terminal. This script constructs the client and exits. Your app must listen on port 3000 to receive the callback.
 
 ```ruby
 require "udibo/oauth2"

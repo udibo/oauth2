@@ -63,6 +63,8 @@ Give the person a separate recovery form. Wrap their input in
 `Udibo::OAuth2::Secret` at the form boundary. This example uses one of
 the wrapped codes from enrollment above. The second attempt must fail.
 
+Append this block to `mfa.rb` and run `bundle exec ruby mfa.rb` again.
+
 ```ruby
 user_id = "person"
 code = recovery.fetch(0)
@@ -77,6 +79,8 @@ fresh authentication before replacing the codes. Rotation invalidates
 every unused code from the old set. Deliver the new set on a private page
 with `Cache-Control: no-store`. Never put the codes in flash messages,
 analytics events or email.
+
+Append this block to `mfa.rb` and run `bundle exec ruby mfa.rb` again.
 
 ```ruby
 replacement = mfa.regenerate_recovery_codes(user_id)
@@ -95,6 +99,8 @@ recovery code and replacing the recovery set against concurrent writes.
 Return the retry delay in whole seconds rounded up. This adapter returns
 empty Rack responses so the caller can use the same generic failure
 page for invalid and replayed codes.
+
+Append this block to `mfa.rb` and run `bundle exec ruby mfa.rb` again.
 
 ```ruby
 check = lambda do |account, submitted|

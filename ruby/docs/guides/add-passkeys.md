@@ -90,6 +90,8 @@ key from trusted application context and use the same key for both
 steps. The example supplies a test bucket. In production enforce limits
 on public ceremony starts as well as on the final verification.
 
+Append this block to `passkeys.rb` and run `bundle exec ruby passkeys.rb` again.
+
 ```ruby
 bucket = "test-browser"
 attempt = service.start_authentication(rate_limit_key: bucket)
@@ -113,6 +115,8 @@ List the credentials for the signed-in account. Give the user a recognizable
 label and show the last use time if available. Keep public keys, counters
 and credential IDs out of rendered labels. Scope changes to the current
 user ID and require recent authentication for removal.
+
+Append this block to `passkeys.rb` and run `bundle exec ruby passkeys.rb` again.
 
 ```ruby
 identifier = saved.fetch(:passkey).fetch(:credential_id)
