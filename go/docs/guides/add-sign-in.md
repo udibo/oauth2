@@ -11,6 +11,81 @@ For an Echo server, see the [Echo login test](#test-openid-connect-oidc-login-in
 3. Browser code calls your API on the same origin with the cookie and an `X-CSRF` header. `Handler.Protect` loads the session, refreshes the access token when needed and verifies it like any API would.
 4. `/auth/logout` ends the session and, when the issuer supports it, signs the user out there.
 
+## Try sign-in with Chi on loopback
+
+Use Go 1.26 or later. Save this as `idp.json` in an empty directory.
+The built-in clients register `/callback`. The BFF needs `/auth/callback`
+on the same host as the app.
+
+```json
+{
+  "port": 9002,
+  "issuer": "http://127.0.0.1:9002",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ]
+}
+```
+
+Start the [local provider](run-a-local-identity-provider.md) in that directory.
+
+```sh
+go run github.com/udibo/oauth2/go/cmd/udibo-oauth2@latest idp dev --config idp.json
+```
+
+Keep it running. Copy the complete [Chi app](../chi-browser/main.go)
+to `main.go` beside `idp.json`. In a second terminal run these commands
+there. Run `go mod tidy` after saving the file so the module includes
+the BFF dependencies as well as the root package.
+
+```sh
+go mod init example.com/browser
+go get github.com/udibo/oauth2/go@latest github.com/go-chi/chi/v5
+go mod tidy
+go run .
+```
+
+Open <http://127.0.0.1:3100/> and choose **Sign in**. Use
+`alice@example.com` and `password`. **Orders** should show `200 user-alice`.
+Choose **Sign out**, then **Orders** again and expect 401. The local
+provider can still remember the user.
+
+Chi mounts the BFF at `/auth` without stripping that prefix. The browser
+posts the login form and sends `X-CSRF: 1` on the API and logout requests.
+The protected route introspects the token and requires `orders:read`.
+The sample maps the issuer's subject to a Go type with a `UserID()` method.
+
+Only for local HTTP, set `AllowLoopbackHTTP` on both the client and the
+BFF and set `InsecureLoopbackCookies` on the BFF. Use a literal loopback
+address throughout. For deployment use HTTPS, remove those flags and
+replace the demo credentials and single-process stores.
+
 ## Test server-side PKCE in Go
 
 `github.com/udibo/oauth2/go` supports the authorization code flow with
