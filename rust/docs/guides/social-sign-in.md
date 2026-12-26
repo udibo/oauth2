@@ -168,10 +168,78 @@ validate and save it then. Later sign-ins can omit this field.
 
 ### Discord, and other plain OAuth 2.0 providers
 
-`discord_provider` is ready to use. For another provider that has no OpenID
+`discord_provider` uses fixed endpoints.
+Check the Discord issuer warning below before using it. For another provider that has no OpenID
 Connect, build an `OAuth2Provider` from its endpoints (`OAuth2Endpoints`) and
 an `OAuth2ProfileMapper` that turns its user-info answer into an
 `ExternalProfile`.
+
+## Check the provider settings
+
+Register the exact callback URL you pass to the connector, including the path
+and trailing slash. Use separate development credentials. Keep secrets on the
+server. Give each provider its own callback and bind single-use state to the
+browser. Google, GitHub and generic OpenID Connect use S256 PKCE.
+
+**[Google](https://developers.google.com/identity/openid-connect/openid-connect).**
+In Google Cloud create a Web application OAuth client and add the authorized
+redirect URI. Supply the client ID and secret. The preset discovers endpoints
+from `https://accounts.google.com` and requests `openid email profile`. Key on
+`sub`. For Workspace restrictions check the validated `hd` claim against your
+allowlist. The email suffix and a login hint cannot establish membership.
+[Google warns](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+that even a verified third-party address outside Gmail and Workspace may have
+changed hands. Require fresh proof before linking such an address.
+
+**[GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).**
+Open Settings → Developer settings → OAuth Apps → New OAuth App. Register
+up to 10 callback URLs. Use the ID and secret with the
+[authorization code flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps).
+Keep `read:user` and `user:email`. The subject is the user ID, independent of
+login changes. The preset prefers the primary [email](https://docs.github.com/en/rest/users/emails),
+then a verified address, then the first available one. Only the chosen entry’s
+verification counts. A public profile fallback is unverified. Email can be absent.
+
+**[Apple](https://developer.apple.com/help/account/configure-app-capabilities/configure-sign-in-with-apple-for-the-web/).**
+Associate a Services ID (web client ID) with a primary App ID enabled for
+Sign in with Apple. Register the domain and HTTPS return URL. Apple excludes
+localhost, IP addresses and fragments. Keep the Team ID, Key ID and
+[one-time download](https://developer.apple.com/help/account/keys/create-a-private-key/)
+of the `.p8` key on the server. The [ES256 client secret](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret)
+goes in the token request body and lasts at most six months.
+With `name` or `email`, accept a size-limited form POST. Read code and state
+from the body, preserve duplicates and use a `Secure; HttpOnly; SameSite=None`
+transaction cookie. Keep nonce checks enabled. Apple uses no PKCE in this preset.
+Validate and save the [first authorization’s name](https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple)
+from `user` after the callback succeeds. Later ID tokens cannot recover it.
+Use the profile’s verification flag for relay addresses too. Users can stop
+forwarding. [Register sending domains](https://developer.apple.com/help/account/configure-app-capabilities/configure-private-email-relay-service/)
+and authenticate mail with SPF or DKIM.
+
+**[Discord](https://docs.discord.com/developers/topics/oauth2).**
+Register the OAuth2 redirect in the Developer Portal and supply the client ID
+and secret. The preset uses fixed endpoints and [GET /users/@me](https://docs.discord.com/developers/resources/user)
+with `identify` for the stable user ID and `email` for an optional address
+and its `verified` flag. Display names can change.
+
+**Compatibility warning.** Discord [advertises](https://discord.com/.well-known/oauth-authorization-server)
+`iss=https://discord.com` on callbacks. The preset lacks an expected issuer
+and rejects that parameter. Never strip it. Use a configurable OAuth 2.0
+connector with Discord’s authorization, token and current-user endpoints.
+Require that exact issuer before exchange and enable S256 PKCE. The preset
+sends no PKCE challenge or OIDC nonce. State alone cannot
+bind a stolen code to an attempt. Keep codes out of logs and referrers.
+
+**[Generic OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html).**
+Configure a trusted HTTPS issuer, distinct provider ID, client ID and the
+secret for a confidential client. Request `openid` and add `profile email`
+as needed. Pin the exact [discovery issuer](https://openid.net/specs/openid-connect-discovery-1_0.html)
+and share the discovery cache when rebuilding connectors. Never take endpoints
+from request data. Reject insecure endpoints and redirects. Check callback
+[`iss`](https://www.rfc-editor.org/rfc/rfc9207.html) before exchange and require it
+when advertised. Keep signature, audience, authorized party, nonce, time and
+access-token hash checks enabled. Require the same `sub` in UserInfo and the
+ID token. Never transfer verification to an address from another source.
 
 ## The two routes
 
@@ -271,6 +339,104 @@ from a same-origin `POST`, not a `GET`.
 A resolved user has passed the first factor. Put them through your MFA gate
 before the session starts (see
 [Add MFA](add-mfa.md#the-challenge-one-gate-for-every-sign-in-path)).
+
+### Try two callbacks
+
+Pass profiles only from trusted connectors. Allow automatic linking only when
+you trust the issuer to verify ownership of this particular mailbox.
+Assign each issuer a permanent, unique provider ID. Disable automatic linking
+for other sources, even when they report a verified email. Ignore raw flags.
+
+A positive ID selects an account.
+On `None`, stop and ask the owner to sign in the existing way. Never start a
+session or attach a method on that path. Finish required MFA before sign-in.
+
+The example starts with verified account 1 and unverified account 2.
+A Microsoft address matching account 1 cannot select it. Two first sign-ins
+without an email share new account 3. When the same identity later supplies
+account 1’s address, its existing link still wins.
+
+One shared lock protects both the lookup and the write in this single-process example.
+In production, commit account creation and identity insertion in one
+transaction with unique keys for the provider and subject pair and for
+nonempty email addresses. On a conflict roll back and retry the whole lookup.
+Use your account store’s email comparison rules. Never use an unverified
+address for recovery.
+
+Replace the example’s `src/main.rs` and run `cargo run`.
+
+```rust
+use std::{collections::HashMap, sync::Mutex, thread};
+use udibo_oauth2_identity::external::ExternalProfile;
+
+#[derive(Default)]
+struct Store {
+    accounts: HashMap<String, (u64, bool)>,
+    links: HashMap<(String, String), u64>,
+    next_id: u64,
+}
+
+impl Store {
+    fn resolve(&mut self, p: &ExternalProfile) -> Option<u64> {
+        let key = (p.provider.clone(), p.subject.clone());
+        if let Some(id) = self.links.get(&key) {
+            return Some(*id);
+        }
+        let email = p.email.as_ref().filter(|s| !s.is_empty());
+        let id = if let Some(&(id, verified)) = email.and_then(|e| self.accounts.get(e)) {
+            if !p.email_verified || !verified {
+                return None;
+            }
+            id
+        } else {
+            self.next_id += 1;
+            if let Some(e) = email {
+                self.accounts.insert(e.clone(), (self.next_id, p.email_verified));
+            }
+            self.next_id
+        };
+        self.links.insert(key, id);
+        Some(id)
+    }
+}
+
+fn main() {
+    let store = Mutex::new(Store {
+        accounts: HashMap::from([
+            ("owner@example.org".into(), (1, true)),
+            ("pending@example.org".into(), (2, false)),
+        ]),
+        next_id: 2,
+        ..Store::default()
+    });
+    let resolve = |p: &ExternalProfile| store.lock().unwrap().resolve(p);
+    let mut ms = ExternalProfile::default();
+    ms.provider = "microsoft".into();
+    ms.subject = "tenant:object".into();
+    ms.email = Some("owner@example.org".into());
+    ms.raw.insert("xms_edov".into(), true.into());
+    ms.raw.insert("email_verified".into(), true.into());
+    assert_eq!(resolve(&ms), None);
+    let mut trusted = ms.clone();
+    trusted.provider = "google".into();
+    trusted.email_verified = true;
+    trusted.email = Some("pending@example.org".into());
+    assert_eq!(resolve(&trusted), None);
+    trusted.email = ms.email.clone();
+    assert_eq!(resolve(&trusted), Some(1));
+    assert_eq!(resolve(&ms), None);
+    let mut first = ms.clone();
+    first.email = None;
+    thread::scope(|s| {
+        for _ in 0..2 {
+            s.spawn(|| assert_eq!(resolve(&first), Some(3)));
+        }
+    });
+    assert_eq!(resolve(&ms), Some(3));
+    ms.subject = "other".into();
+    assert_eq!(resolve(&ms), None);
+}
+```
 
 ## Trust only configured providers
 
