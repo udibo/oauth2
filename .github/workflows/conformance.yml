@@ -333,6 +333,7 @@ jobs:
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
+          CONFORMANCE_HARNESS_LOG: ${{ runner.temp }}/identity-harness.log
         run: pnpm conformance --identity-target "$TARGET" --lang typescript --junit "$RUNNER_TEMP/conformance-typescript-identity.xml"
       - name: Summarize the results
         if: always() && steps.harness.outputs.url != ''
@@ -835,6 +836,7 @@ jobs:
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
+          CONFORMANCE_HARNESS_LOG: ${{ runner.temp }}/identity-harness.log
         run: pnpm conformance --identity-target "$TARGET" --lang java --junit "$RUNNER_TEMP/conformance-java-identity.xml"
       - name: Summarize the results
         if: always() && steps.harness.outputs.url != ''
@@ -1234,6 +1236,7 @@ jobs:
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
+          CONFORMANCE_HARNESS_LOG: ${{ runner.temp }}/identity-harness.log
         run: pnpm conformance --identity-target "$TARGET" --lang rust --junit "$RUNNER_TEMP/conformance-rust-identity.xml"
       - name: Summarize the results
         if: always() && steps.harness.outputs.url != ''
@@ -1622,6 +1625,7 @@ jobs:
         working-directory: conformance/runner
         env:
           TARGET: ${{ steps.harness.outputs.url }}
+          CONFORMANCE_HARNESS_LOG: ${{ runner.temp }}/identity-harness.log
         run: pnpm conformance --identity-target "$TARGET" --lang python --junit "$RUNNER_TEMP/conformance-python-identity.xml"
       - name: Summarize the results
         if: always() && steps.harness.outputs.url != ''

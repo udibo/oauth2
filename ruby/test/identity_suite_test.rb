@@ -2,6 +2,7 @@
 
 require_relative "test_helper"
 require_relative "../conformance/identity"
+require "tempfile"
 require "yaml"
 
 class IdentitySuiteTest < Minitest::Test
@@ -16,8 +17,18 @@ class IdentitySuiteTest < Minitest::Test
 
     app = IdentityHarness.new
 
-    assert system("node", "../conformance/runner/src/cli.ts", "--identity-target", app.start, "--lang", "ruby")
+    log = Tempfile.new("identity-harness")
+    log.sync = true
+    output = [$stdout, $stderr]
+    $stdout = $stderr = log
+    passed = system({ "CONFORMANCE_HARNESS_LOG" => log.path }, "node", "../conformance/runner/src/cli.ts",
+                    "--identity-target", app.start, "--lang", "ruby")
+
+    assert passed
   ensure
+    $stdout, $stderr = output if output
+    $stderr.write(File.read(log.path)) if log && !passed
     app&.stop
+    log&.close!
   end
 end

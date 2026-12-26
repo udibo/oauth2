@@ -37,7 +37,7 @@ start typescript bash -c 'cd ../typescript && exec node conformance/client-harne
 client=$(address client)
 ts=$(address typescript)
 cd ../conformance/runner
-node src/cli.ts --lang csharp --identity-target "$(address identity)" --junit "$reports/identity.xml"
+CONFORMANCE_HARNESS_LOG="$reports/identity.log" node src/cli.ts --lang csharp --identity-target "$(address identity)" --junit "$reports/identity.xml"
 for mode in core aspnet; do
   node src/cli.ts --lang csharp --bff-target "$(address "bff-$mode")" --junit "$reports/bff-$mode.xml"
   server=$(address "$mode")

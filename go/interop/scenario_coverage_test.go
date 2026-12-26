@@ -5,6 +5,8 @@ package interop_test
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,6 +45,16 @@ func TestSharedScenarios(t *testing.T) {
 		cmd := exec.CommandContext(t.Context(), "node", "node_modules/vitest/vitest.mjs", "run", "--project", project, "--testNamePattern", pattern, "--reporter=json", "--outputFile="+report)
 		cmd.Dir = "../../conformance/runner"
 		cmd.Env = append(os.Environ(), "CONFORMANCE_TARGET="+target, "CONFORMANCE_BFF_TARGET="+target, "CONFORMANCE_IDENTITY_TARGET="+target, "CONFORMANCE_CLIENT_TARGET="+clientTarget, "CONFORMANCE_LANG=go")
+		if project == "identity" {
+			harnessLog, err := os.Create(filepath.Join(t.TempDir(), "harness.log"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer harnessLog.Close()
+			log.SetOutput(io.MultiWriter(os.Stderr, harnessLog))
+			defer log.SetOutput(os.Stderr)
+			cmd.Env = append(cmd.Env, "CONFORMANCE_HARNESS_LOG="+harnessLog.Name())
+		}
 		out, runErr := cmd.CombinedOutput()
 		data, err := os.ReadFile(report)
 		if err != nil {

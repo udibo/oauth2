@@ -18,6 +18,14 @@ use Udibo\OAuth2\Identity\{PasskeyService,PasskeyRelyingParty,PasskeyAlgorithm,P
 use Udibo\OAuth2\Store\{Passkey,PasskeyChallenge,PasskeyUse,MemoryPasskeyStore,MemoryPasskeyChallengeStore,PasskeyStoreInterface,PasskeyChallengeStoreInterface,PasskeyAddResult,PasskeyCeremonyKind};
 
 require_once __DIR__ . '/ExternalFixture.php';
+/** Writes every library log entry to PHP's error log, where the runner reads the harness's log. */
+final class ErrorLog extends Psr\Log\AbstractLogger
+{
+    public function log($level, string|Stringable $message, array $context = []): void
+    {
+        error_log("$level: $message " . print_r($context, true));
+    }
+}
 final class ScenarioPasskeys implements PasskeyStoreInterface, PasskeyChallengeStoreInterface
 {
     private MemoryPasskeyStore $store;
@@ -446,7 +454,7 @@ final class IdentityHarness implements LockoutStoreInterface
         foreach (PasskeyAlgorithm::cases() as $alg) {
             $known[$alg->algorithm()] = $alg;
         }
-        $service = new PasskeyService($this->keys, $this->keys, $this->clock, $c->max_passkeys_per_user ?? 25, $c->challenge_ttl_ms ?? 300000, PasskeyUserVerification::from($c->user_verification ?? 'preferred'), isset($c->algorithms) ? array_map(fn($name) => $known[$name], $c->algorithms) : PasskeyService::DEFAULT_ALGORITHMS, isset($c->rate_limit) ? $this->limiter($c->rate_limit) : null, ($c->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce, $this->event(...));
+        $service = new PasskeyService($this->keys, $this->keys, $this->clock, $c->max_passkeys_per_user ?? 25, $c->challenge_ttl_ms ?? 300000, PasskeyUserVerification::from($c->user_verification ?? 'preferred'), isset($c->algorithms) ? array_map(fn($name) => $known[$name], $c->algorithms) : PasskeyService::DEFAULT_ALGORITHMS, isset($c->rate_limit) ? $this->limiter($c->rate_limit) : null, ($c->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce, $this->event(...), logger: new ErrorLog());
         $user = $args->user_id ?? null;
         switch ($op) {
             case 'passkeys.start_registration':
@@ -475,7 +483,7 @@ final class IdentityHarness implements LockoutStoreInterface
             $totp['periodSeconds'] = intdiv($totp['period_ms'], 1000);
             unset($totp['period_ms']);
         }
-        $mfa = new MfaService($this->factors, $this->clock, totp: new MfaTotpOptions(...$totp), rateLimiter: $this->limiter($config->rate_limit ?? new stdClass()), protectionMode: ($config->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce, onEvent: $this->event(...));
+        $mfa = new MfaService($this->factors, $this->clock, totp: new MfaTotpOptions(...$totp), rateLimiter: $this->limiter($config->rate_limit ?? new stdClass()), protectionMode: ($config->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce, onEvent: $this->event(...), logger: new ErrorLog());
         $id = $args->user;
         $expose = static fn(#[SensitiveParameter] Secret $code) => $code->expose();
         switch ($op) {
@@ -544,6 +552,7 @@ final class IdentityHarness implements LockoutStoreInterface
             ($config->log_only ?? false) ? ProtectionMode::LogOnly : ProtectionMode::Enforce,
             ...$args,
             onEvent: $this->event(...),
+            logger: new ErrorLog(),
             resolveUnknownIdentifier: $resolver === null ? null : function (string $key, #[SensitiveParameter] Secret $password) use ($hasher, $resolver) {
                 return match ($resolver->returns) {
                     'create' => $password->matches($resolver->password) ? $this->users->create(['login' => $key,'email' => str_contains($key, '@') ? $key : null], $hasher->hash($password)) : null,

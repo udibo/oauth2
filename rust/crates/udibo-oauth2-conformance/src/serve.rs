@@ -56,6 +56,8 @@ pub fn run(make: impl FnOnce(String) -> Router) -> ExitCode {
 
 fn serve(make: impl FnOnce(String) -> Router) -> Result<(), String> {
     let options = Options::parse(std::env::args().skip(1))?;
+    tracing::subscriber::set_global_default(crate::log::StderrLog)
+        .map_err(|error| format!("could not install the log: {error}"))?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()

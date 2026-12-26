@@ -1,13 +1,16 @@
 """Run the shared runner and verify the PHP process contract before every run."""
 import json
+import os
 import subprocess
 import sys
+import tempfile
 from urllib.request import Request, build_opener, ProxyHandler
 from urllib.error import HTTPError
 
 opener = build_opener(ProxyHandler({}))
+log = tempfile.NamedTemporaryFile()
 process = subprocess.Popen(["php", "conformance/server.php", "--exit-with-stdin", *sys.argv[1:]],
-                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True)
 try:
     line = process.stdout.readline()
     if not line.startswith("Listening on http://127.0.0.1:"):
@@ -51,7 +54,8 @@ try:
                 raise
         if peer.returncode:
             raise RuntimeError(f"Pairing server exited with {peer.returncode}")
-    subprocess.run(["node", "scripts/identity.ts", url], check=True)
+    subprocess.run(["node", "scripts/identity.ts", url], check=True,
+                   env={**os.environ, "CONFORMANCE_HARNESS_LOG": log.name})
 finally:
     process.stdin.close()
     try:
@@ -60,5 +64,9 @@ finally:
         process.kill()
         process.wait()
         raise
+    finally:
+        if sys.exc_info()[0]:
+            with open(log.name, encoding="utf-8", errors="replace") as written:
+                sys.stderr.write(written.read())
     if process.returncode:
         raise RuntimeError(f"Harness exited with {process.returncode}")

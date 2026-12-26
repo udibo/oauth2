@@ -22,6 +22,7 @@ internal sealed partial class IdentityControl
                 Store = this,
                 Clock = clock,
                 OnEventAsync = CaptureEventAsync,
+                Logger = StderrLogger.Instance,
                 LogOnly = (bool?)settings["log_only"] ?? false,
                 RateLimiter = settings.ContainsKey("rate_limit") ? new DefaultRateLimiter(this, clock, (int?)rate["limit"] ?? 10, Duration(rate, "window_ms")) : null,
                 Algorithm = (string?)totp["algorithm"] switch { null or "SHA-1" => TotpAlgorithm.Sha1, "SHA-256" => TotpAlgorithm.Sha256, "SHA-512" => TotpAlgorithm.Sha512, _ => throw new FormatException() },

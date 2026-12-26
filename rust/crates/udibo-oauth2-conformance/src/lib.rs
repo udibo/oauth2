@@ -16,5 +16,6 @@ pub mod client;
 pub mod clock;
 mod control;
 pub mod identity;
+mod log;
 pub mod serve;
 pub mod server;
