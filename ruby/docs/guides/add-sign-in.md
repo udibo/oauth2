@@ -5,7 +5,11 @@ Register the exact HTTPS callback URL with the issuer. Use a confidential
 client when your server can protect the secret. This configuration uses
 a public client with PKCE and an isolated session store.
 
+In an empty folder run `bundle init` and `bundle add udibo-oauth2`.
+Save this as `browser.rb` and run `bundle exec ruby browser.rb`. The next two client examples can each replace this file.
+
 ```ruby
+require "json"
 require "udibo/oauth2"
 
 app = Udibo::OAuth2::Bff.new(
@@ -40,6 +44,7 @@ user session. The following fixed endpoint keeps this demonstration offline.
 With discovery, omit the endpoints option and supply your issuer.
 
 ```ruby
+require "uri"
 require "udibo/oauth2"
 
 client = Udibo::OAuth2::DirectClient.new(
@@ -94,6 +99,7 @@ the configured application origin. A BFF client sends the CSRF header,
 keeps session cookie changes and refuses requests to other origins.
 
 ```ruby
+require "uri"
 require "udibo/oauth2"
 
 client = Udibo::OAuth2::BffClient.new(origin: "https://app.example")
