@@ -3,10 +3,19 @@
 import json
 import unittest
 
-from provider_metadata import DOCUMENTS, SNAPSHOT, select
+from provider_metadata import DOCUMENTS, SNAPSHOT, alerts, select
 
 
 class DiscoveryTest(unittest.TestCase):
+    def test_two_consecutive_failures_per_document(self):
+        self.assertEqual(alerts({}, {"apple"}, set()), {})
+        self.assertEqual(alerts({}, {"google"}, {"apple"}), {})
+        self.assertEqual(alerts({}, set(), {"apple"}), {})
+        drift = {"google": ["issuer"]}
+        self.assertEqual(alerts(drift, {"apple"}, set()), drift)
+        self.assertEqual(alerts(drift, {"apple"}, {"apple"}),
+                         {**drift, "apple": ["unreachable"]})
+
     def test_baseline_and_drift(self):
         baseline = json.loads(SNAPSHOT.read_text(encoding="utf8"))
         self.assertEqual(set(DOCUMENTS), set(baseline))
