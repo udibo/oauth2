@@ -87,6 +87,21 @@ final class ClientAdapterTest extends TestCase
         self::assertStringContainsString('grant_type=client_credentials', (string) $calls[0]->getBody());
         self::assertStringContainsString('scope=0', (string) $calls[0]->getBody());
         self::assertSame('alice', $client->verifyIdToken($jwt)->sub);
+        foreach ([
+            [['iss' => 'https://other.example'],'configured issuer'],
+            [['iat' => 1300],'clocks'],
+            [['nbf' => 1300],'clocks'],
+        ] as [$change, $hint]) {
+            $invalid = $key->sign((object) ($change + ['iss' => 'https://as.test','aud' => 'rp','sub' => 'alice','iat' => 1000,'exp' => 1800]));
+            try {
+                $client->verifyIdToken($invalid);
+                self::fail('Invalid ID token accepted');
+            } catch (OAuth2Error $error) {
+                self::assertSame('server_error', $error->error->value);
+                self::assertStringContainsString($hint, $error->getMessage());
+                self::assertStringNotContainsString('other.example', $error->getMessage());
+            }
+        }
         self::assertSame('Alice', $client->getUserInfo($bundle)->name);
         self::assertSame('Bearer credential', end($calls)->getHeaderLine('Authorization'));
         $result = $client->exchangeRefreshToken(new Secret('refresh'), $jwt);

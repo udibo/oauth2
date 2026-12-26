@@ -674,9 +674,13 @@ public final class DirectClient {
     } catch (OAuth2Exception e) {
       throw new UpstreamOAuth2Exception(e.code(), e.description(), null, e);
     }
-    if (claims == null
-        || !(claims.get("iss") instanceof String iss && acceptedIssuer(iss, origin))
-        || !(claims.get("sub") instanceof String sub && !sub.isEmpty())
+    if (claims == null) {
+      throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
+    }
+    if (!(claims.get("iss") instanceof String iss && acceptedIssuer(iss, origin))) {
+      throw new InvalidIdTokenException("ID token issuer does not match the configured issuer");
+    }
+    if (!(claims.get("sub") instanceof String sub && !sub.isEmpty())
         || !Claims.hasAudience(claims.get("aud"), List.of(clientId))
         || (claims.get("events") instanceof Map<?, ?> events && events.get(LOGOUT_EVENT) != null)) {
       throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
@@ -703,16 +707,20 @@ public final class DirectClient {
     Instant now = Instant.ofEpochSecond(clock.instant().getEpochSecond());
     Instant issued = Claims.numericDate(claims.get("iat"));
     Instant expires = Claims.numericDate(claims.get("exp"));
-    if (issued == null
-        || expires == null
-        || issued.isAfter(now)
-        || !expires.isAfter(issued)
-        || !now.isBefore(expires)) {
+    if (issued != null && issued.isAfter(now)) {
+      throw new InvalidIdTokenException(
+          "ID token is not valid yet. Check the client and provider clocks.");
+    }
+    if (issued == null || expires == null || !expires.isAfter(issued) || !now.isBefore(expires)) {
       throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
     }
     if (claims.containsKey("nbf")) {
       Instant nbf = Claims.numericDate(claims.get("nbf"));
-      if (nbf == null || nbf.isAfter(now)) {
+      if (nbf != null && nbf.isAfter(now)) {
+        throw new InvalidIdTokenException(
+            "ID token is not valid yet. Check the client and provider clocks.");
+      }
+      if (nbf == null) {
         throw new InvalidIdTokenException(InvalidIdTokenException.Reason.INVALID);
       }
     }
