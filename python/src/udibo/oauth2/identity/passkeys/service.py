@@ -416,7 +416,7 @@ def _algorithms(algorithms: Sequence[PasskeyAlgorithm]) -> tuple[PasskeyAlgorith
             raise ValueError(f"passkey algorithm listed twice: {known}")
         if not _ml_dsa_supported(known):
             raise ValueError(
-                f"passkey algorithm {known} needs an OpenSSL that implements ML-DSA (3.5 or later)"
+                f"passkey algorithm {known} needs a cryptography backend with ML-DSA support"
             )
         checked.append(known)
     return tuple(checked)

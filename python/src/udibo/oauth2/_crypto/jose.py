@@ -246,7 +246,7 @@ def _check_use(jwk: Jwk, operation: str) -> None:
 
 @functools.cache
 def ml_dsa_supported(alg: str) -> bool:
-    """Whether the OpenSSL that ``cryptography`` uses implements this ML-DSA level."""
+    """Whether the backend that ``cryptography`` uses implements this ML-DSA level."""
     try:
         _MLDSA_GENERATE[alg]()
     except UnsupportedAlgorithm:

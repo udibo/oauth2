@@ -424,7 +424,7 @@ class DirectClient:
             id_token_algorithms: The ``alg`` values an ``id_token`` may be
                 signed with; ES256 and RS256 by default. Name ``ML-DSA-44``,
                 ``ML-DSA-65`` or ``ML-DSA-87`` to accept post-quantum ID
-                tokens, which needs OpenSSL 3.5 or later. With ``issuer``,
+                tokens with a backend that supports ML-DSA. With ``issuer``,
                 only those the discovery document also lists in
                 ``id_token_signing_alg_values_supported`` (when it lists any)
                 are accepted. Symmetric algorithms and ``none`` never are.

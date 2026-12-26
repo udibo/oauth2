@@ -61,7 +61,7 @@ _KEY_TYPES: Final = {
 _KEY_MEMBERS: Final = {"EC": ("crv", "x", "y"), "RSA": ("n", "e"), "AKP": ("alg", "pub")}
 
 SUPPORTED_ID_TOKEN_ALGORITHMS: Final = tuple(_KEY_TYPES)
-"""The ID token algorithms this package can verify; ML-DSA needs OpenSSL 3.5."""
+"""The ID token algorithms this package can verify; ML-DSA requires backend support."""
 
 Fail = Callable[[str, BaseException | None], Exception]
 """Builds the error a refusal raises from its message and cause."""
@@ -73,7 +73,7 @@ def id_token_algorithms_problem(algorithms: Sequence[str]) -> str | None:
         if alg not in _KEY_TYPES:
             return f'"{alg}" is not supported; use {" or ".join(SUPPORTED_ID_TOKEN_ALGORITHMS)}'
         if _KEY_TYPES[alg][0] == "AKP" and not ml_dsa_supported(alg):
-            return f'"{alg}" needs an OpenSSL that implements ML-DSA (3.5 or later)'
+            return f'"{alg}" needs a cryptography backend with ML-DSA support'
     return None
 
 

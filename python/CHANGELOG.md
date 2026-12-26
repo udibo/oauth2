@@ -4,6 +4,9 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+ML-DSA errors for ID tokens and passkeys now describe the required backend
+support, including builds that use AWS-LC or BoringSSL.
+
 Microsoft sign-in now supports personal accounts, organizations and individual
 Entra directories through `microsoft_provider`. Email stays unverified.
 
