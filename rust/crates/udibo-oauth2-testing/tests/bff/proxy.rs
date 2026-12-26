@@ -1219,10 +1219,7 @@ fn honors_a_custom_csrf_header_name() {
     let bff = make_bff(
         &idp,
         store.clone(),
-        Some(CsrfOptions {
-            header_name: "x-handler".to_owned(),
-            ..CsrfOptions::default()
-        }),
+        Some(CsrfOptions::default().with_header_name("x-handler".to_owned())),
     );
     let upstream = Upstream::ok();
     let proxied = Proxied::api(&bff, &upstream);

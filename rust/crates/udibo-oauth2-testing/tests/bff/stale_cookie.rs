@@ -247,11 +247,9 @@ fn replays_the_old_refresh_token_once_the_grace_window_has_passed() {
     let world = world();
     let clock = TestClock::new();
     let app = world.app(|bff| {
-        bff.clock(clock.clone())
-            .rotated_cookie_grace(Some(RotatedCookieGrace {
-                ttl: Duration::from_millis(50),
-                ..RotatedCookieGrace::default()
-            }))
+        bff.clock(clock.clone()).rotated_cookie_grace(Some(
+            RotatedCookieGrace::default().with_ttl(Duration::from_millis(50)),
+        ))
     });
     let (stale, _) = world.refreshed_once(&app);
     clock.advance(Duration::from_millis(100));
@@ -274,10 +272,7 @@ fn replays_the_old_refresh_token_when_the_grace_is_turned_off() {
 fn remembers_at_most_max_entries_replaced_cookies_dropping_the_oldest() {
     let world = world();
     let app = world.app(|bff| {
-        bff.rotated_cookie_grace(Some(RotatedCookieGrace {
-            max_entries: 1,
-            ..RotatedCookieGrace::default()
-        }))
+        bff.rotated_cookie_grace(Some(RotatedCookieGrace::default().with_max_entries(1)))
     });
     let (older, _) = world.refreshed_once(&app);
     let (newer, _) = world.refreshed_once(&app);
@@ -423,20 +418,14 @@ fn refuses_a_grace_window_of_zero() {
     let world = world();
     let ttl = world
         .builder(encrypted())
-        .rotated_cookie_grace(Some(RotatedCookieGrace {
-            ttl: Duration::ZERO,
-            ..RotatedCookieGrace::default()
-        }))
+        .rotated_cookie_grace(Some(RotatedCookieGrace::default().with_ttl(Duration::ZERO)))
         .build()
         .err()
         .unwrap();
     assert!(matches!(ttl, BffConfigError::Duration { .. }), "{ttl:?}");
     let entries = world
         .builder(encrypted())
-        .rotated_cookie_grace(Some(RotatedCookieGrace {
-            max_entries: 0,
-            ..RotatedCookieGrace::default()
-        }))
+        .rotated_cookie_grace(Some(RotatedCookieGrace::default().with_max_entries(0)))
         .build()
         .err()
         .unwrap();
