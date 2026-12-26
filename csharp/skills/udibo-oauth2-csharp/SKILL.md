@@ -5,7 +5,7 @@ description: Protect an ASP.NET Core API, connect a .NET app to an issuer, or im
 
 # Integrate OAuth with .NET
 
-Package version: 0.2.3
+Package version: 0.3.0
 
 [Install matching package versions](../../README.md) from NuGet on .NET 10
 or later. For ML-DSA, check `MLDsa.IsSupported` on the deployment host.
