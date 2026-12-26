@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.10.1...udibo-oauth2-v0.11.0) - 2026-12-26
+
+### Fixed
+
+- finish sign-out when the provider omits its revocation endpoint ([#1784](https://github.com/udibo/oauth2/pull/1784))
+- return invalid_request instead of invalid_grant for refused exchange tokens ([#1777](https://github.com/udibo/oauth2/pull/1777))
+
 - Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
 
 ## [0.10.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.10.0...udibo-oauth2-v0.10.1) - 2026-12-26

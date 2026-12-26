@@ -20,9 +20,9 @@ axum = "0.8"
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt"] }
 tower = { version = "0.5", features = ["util"] }
-udibo-oauth2 = { version = "0.10", features = ["authorization"] }
-udibo-oauth2-axum = { version = "0.10", features = ["authorization"] }
-udibo-oauth2-testing = { version = "0.10", features = ["tenant"] }
+udibo-oauth2 = { version = "0.11", features = ["authorization"] }
+udibo-oauth2-axum = { version = "0.11", features = ["authorization"] }
+udibo-oauth2-testing = { version = "0.11", features = ["tenant"] }
 ```
 
 2. Copy the [Axum routing example](guides/axum.md#keep-discovery-at-the-issuer-root)
@@ -140,10 +140,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
 tower = { version = "0.5", features = ["util"] }
-udibo-oauth2 = { version = "0.10", features = ["authorization", "bff", "client", "resource", "reqwest"] }
-udibo-oauth2-axum = { version = "0.10", features = ["authorization", "bff", "identity", "resource", "reqwest"] }
-udibo-oauth2-identity = { version = "0.10", features = ["argon2", "bcrypt", "scrypt"] }
-udibo-oauth2-testing = { version = "0.10", features = ["bff", "client", "identity", "tenant"] }
+udibo-oauth2 = { version = "0.11", features = ["authorization", "bff", "client", "resource", "reqwest"] }
+udibo-oauth2-axum = { version = "0.11", features = ["authorization", "bff", "identity", "resource", "reqwest"] }
+udibo-oauth2-identity = { version = "0.11", features = ["argon2", "bcrypt", "scrypt"] }
+udibo-oauth2-testing = { version = "0.11", features = ["bff", "client", "identity", "tenant"] }
 url = "2"
 ```
 

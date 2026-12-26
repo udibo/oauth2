@@ -79,6 +79,7 @@ it.each([
   },
   {
     source: "docs/guides/nextjs.md",
+    heading: "Check the two routes locally",
     javascript: true,
     outputs: ["404 400 302 302 42"],
   },

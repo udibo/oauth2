@@ -84,9 +84,9 @@ compatibility enabled.
   against a fixture JWKS, checked its DPoP proof and refused a replay.
 - In Chromium, the Hono BFF signed in against the local Node provider,
   refreshed the token, proxied UserInfo and signed out. The [Deno](guides/deno.md),
-  [Bun](guides/bun.md) and Workers guides use encrypted cookies and a
-  separate API. For a single refresh across copies use a shared session
-  store with refresh locking.
+  [Bun](guides/bun.md) and [Next.js](guides/nextjs.md) guides use encrypted
+  session cookies and a separate API. The [Workers guide](guides/cloudflare-workers.md)
+  uses a SQLite-backed Durable Object per session with refresh locking.
 - Password hashing and verification accepted the correct password and
   rejected a wrong one. We also checked legacy PBKDF2 verification,
   passkey registration and authentication with a software authenticator,

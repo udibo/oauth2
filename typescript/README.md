@@ -275,12 +275,13 @@ compatibility_flags = ["nodejs_compat", "fetch_redirect_error"]
 
 | Edge middleware | Local result for `/client`, `/hono/bff`, `/server/resource`, `/hono/resource-server`, `/crypto` and `/url` |
 | --- | --- |
-| Next.js 16.5.3 Edge Middleware | Loaded in the Edge runtime. Hash and return URL checks passed |
+| Next.js 16.5.3 Edge Middleware | Hash and return URL checks passed. Chromium also completed sign-in, protected page and API access, refresh and sign-out with Node handlers and Edge Middleware |
 | Astro 7.5.3 with `@astrojs/cloudflare` 15.0.0 | Loaded in local preview. Hash and return URL checks passed |
 | Nuxt 4.7.1 server middleware on Workers | Same checks passed with Node compatibility. Without it the Nitro bundle needed `node:events` |
 
-These middleware checks do not cover a complete sign-in. To sign in and
-call a separate API locally, follow the
+Astro and Nuxt checks did not include a complete sign-in. To sign in
+and call a separate API locally, follow the
+[Next.js](https://www.udibo.com/docs/oauth2/typescript/guides/nextjs#run-the-full-app-in-a-browser),
 [Workers](https://www.udibo.com/docs/oauth2/typescript/guides/cloudflare-workers),
 [Deno](https://www.udibo.com/docs/oauth2/typescript/guides/deno) or
 [Bun](https://www.udibo.com/docs/oauth2/typescript/guides/bun) guide.
