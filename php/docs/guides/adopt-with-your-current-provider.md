@@ -6,6 +6,10 @@ route using [ResourceServer](protect-an-api.md). Verify refusal of an
 expired token, an unrelated audience and a token without the required
 scope before switching traffic.
 
+For Keycloak, node-oidc-provider, Dex or Ory Hydra, check the
+[provider settings for refresh, introspection and sign-out](../../../docs/deploy-across-environments.md#settings-for-existing-providers)
+before testing the registration.
+
 For interactive login, register the callback and use
 [DirectClient](add-sign-in.md) against the same issuer. Check issuer and
 subject together when mapping users. Keep existing account identifiers

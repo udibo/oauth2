@@ -3,6 +3,10 @@
 For Java blocks without their own build file, use the
 [guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
 
+For Keycloak, node-oidc-provider, Dex or Ory Hydra, check the
+[provider settings for refresh, introspection and sign-out](../../../docs/deploy-across-environments.md#settings-for-existing-providers)
+before testing the registration.
+
 You can move a Java application onto these artifacts without changing where
 its users sign in. Replace the OAuth library it uses today, and leave the
 issuer, the users and the client registrations as they are. Changing the
