@@ -13,13 +13,24 @@ import (
 // an ID token is present, its verified subject must match the UserInfo subject.
 // Supply the original authorization nonce when one was requested.
 func (c *DirectClient) UserInfo(ctx context.Context, token *ClientToken, nonce string) (result map[string]json.RawMessage, failure error) {
+	return c.UserInfoWithAudiencePolicy(ctx, token, nonce, SoleAudience)
+}
+
+// UserInfoWithAudiencePolicy is UserInfo with an explicit ID token audience
+// policy. Use ConditionalAuthorizedParty only for trusted additional audiences.
+// It requires the client in aud and a matching azp for multiple audiences.
+// UserInfo never accepts AudienceOnly.
+func (c *DirectClient) UserInfoWithAudiencePolicy(ctx context.Context, token *ClientToken, nonce string, policy IDTokenAudiencePolicy) (result map[string]json.RawMessage, failure error) {
+	if policy != SoleAudience && policy != ConditionalAuthorizedParty {
+		return nil, errors.New("UserInfo requires SoleAudience or ConditionalAuthorizedParty and cannot ignore azp")
+	}
 	defer finishClientExchange(ctx, &failure)
 	if token == nil || token.AccessToken.IsEmpty() {
 		return nil, errors.New("UserInfo requires an access token")
 	}
 	subject := ""
 	if !token.IDToken.IsEmpty() || nonce != "" {
-		claims, err := c.VerifyIDToken(ctx, token, nonce)
+		claims, err := c.VerifyIDTokenWithAudiencePolicy(ctx, token, nonce, policy)
 		if err != nil {
 			return nil, err
 		}
