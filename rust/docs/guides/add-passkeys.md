@@ -1,5 +1,8 @@
 # Add passkeys
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 Passkeys (WebAuthn) let users sign in with a key their device holds,
 unlocked by a fingerprint, face or PIN. They cannot be phished: the browser
 signs only for the site the passkey was made for. `PasskeyService` runs the

@@ -224,6 +224,8 @@ put a similar limit around a verifier that can use this much CPU or memory.
 The app adds a bcrypt dependency — e.g. `npm:bcryptjs` (pure JS, no native
 build) — the package never does:
 
+Run `npm install bcryptjs` and save this verifier as `bcrypt.ts`.
+
 ```ts ignore
 import { compare } from "bcryptjs";
 import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
@@ -279,6 +281,9 @@ function strictPhc(phc: string, id: RegExp, names: string[]) {
 
 ### argon2
 
+Run `npm install @node-rs/argon2`. Copy the strict PHC reader above
+into `argon2.ts` and append this verifier to that file.
+
 ```ts ignore
 import { verify as argon2Verify } from "@node-rs/argon2";
 import type { LegacyPasswordVerifier } from "@udibo/oauth2/identity/migration";
@@ -311,6 +316,9 @@ Feed the strictly read parameters and salt/hash bytes to your scrypt dependency
 and compare. passlib writes its scrypt salt and hash in a base64 variant with
 `.` in place of `+`, so translate that first. scrypt needs about `128 × N × r` bytes, and `r × p` multiplies
 its CPU time:
+
+For Node.js, copy the strict PHC reader above into `scrypt.ts` and
+append this verifier to that file.
 
 ```ts ignore
 import { scrypt, timingSafeEqual } from "node:crypto";

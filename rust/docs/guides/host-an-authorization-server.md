@@ -1,5 +1,8 @@
 # Host an authorization server
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 Run your own OAuth 2.0 and OpenID Connect authorization server inside your
 axum app, when you want to own sign-in, consent and user data and issue tokens
 to your own pages, your API and other clients.
@@ -10,8 +13,8 @@ two paths share the BFF and resource server, so you can move between them.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.8", features = ["authorization"] }
-udibo-oauth2-axum = { version = "0.8", features = ["authorization"] }
+udibo-oauth2 = { version = "0.10", features = ["authorization"] }
+udibo-oauth2-axum = { version = "0.10", features = ["authorization"] }
 ```
 
 Before mounting the Axum routes, [check the issuer metadata](../../README.md#test-a-rust-oauth2-server-in-20-lines)
