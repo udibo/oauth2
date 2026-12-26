@@ -6,6 +6,7 @@ Ported from ``typescript/src/server/grants/device-authorization.ts``.
 from __future__ import annotations
 
 import logging
+from datetime import timedelta
 from typing import Any, Final, Generic, Literal, cast
 
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, is_past
@@ -52,7 +53,7 @@ from udibo.oauth2.server.services import (
 __all__ = ["DeviceAuthorizationGrant"]
 
 _LOGGER: Final = logging.getLogger("udibo.oauth2.server")
-_SLOW_DOWN_SECONDS: Final = 5
+_SLOW_DOWN: Final = timedelta(seconds=5)
 
 
 class DeviceAuthorizationGrant(Generic[ClientT, UserT]):
@@ -170,9 +171,9 @@ class DeviceAuthorizationGrant(Generic[ClientT, UserT]):
             raise ExpiredTokenError("device_code has expired")
         if (
             authorization.last_polled is not None
-            and (now - authorization.last_polled).total_seconds() < authorization.interval
+            and (now - authorization.last_polled) < authorization.interval
         ):
-            await _record_poll(service, device_code, authorization.interval + _SLOW_DOWN_SECONDS)
+            await _record_poll(service, device_code, authorization.interval + _SLOW_DOWN)
             raise SlowDownError("polling too frequently")
         if authorization.denied:
             await service.revoke(key)
@@ -247,7 +248,7 @@ async def _accepted_scope_or_spend(
 
 
 async def _record_poll(
-    service: DeviceAuthorizationService[Any, Any], device_code: str, interval: int
+    service: DeviceAuthorizationService[Any, Any], device_code: str, interval: timedelta
 ) -> None:
     try:
         await service.update_last_polled(DeviceCodeKey(device_code), interval)
@@ -267,7 +268,7 @@ async def _maybe_still_stored(
 
 
 async def _record_poll_quietly(
-    service: DeviceAuthorizationService[Any, Any], device_code: str, interval: int
+    service: DeviceAuthorizationService[Any, Any], device_code: str, interval: timedelta
 ) -> None:
     try:
         await _record_poll(service, device_code, interval)

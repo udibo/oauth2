@@ -905,7 +905,9 @@ async def per_request_server() -> AuthorizationServer[Client, User]:
             services=AuthorizationServerServices(
                 client_service=clients,
                 token_service=tokens,
-                token_policy=default_token_policy(access_token_lifetime=lifetime, clock=clock),
+                token_policy=default_token_policy(
+                    access_token_lifetime=timedelta(seconds=lifetime), clock=clock
+                ),
                 token_generator=opaque_token_generator(),
             ),
             issuer=f"https://{owner[-1]}.example.com",
@@ -1117,7 +1119,7 @@ class TestHandleDeviceAuthorizationRequest:
                 user_code=Secret("DENY-0001"),
                 expires_at=services.clock.now() + timedelta(minutes=5),
                 client=device_client,
-                interval=5,
+                interval=timedelta(seconds=5),
             )
         )
         await devices.deny(UserCodeKey("DENY-0001"))

@@ -428,7 +428,7 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
             client_service=clients,
             user_service=users,
             clock=clock,
-            **({} if device_lifetime is None else {"lifetime": device_lifetime}),
+            **({} if device_lifetime is None else {"lifetime": timedelta(seconds=device_lifetime)}),
         )
     )
     tokens: MemoryTokenStore[Client, HarnessUser] = MemoryTokenStore(
@@ -444,11 +444,11 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
         code_service = Dropping(codes, "get")
     if options.get("drop_actor") == "token":
         token_reader = Dropping(tokens, "get_token")
-    lifetimes: dict[str, int] = {}
+    lifetimes: dict[str, timedelta] = {}
     for option in ("access_token_lifetime", "refresh_token_lifetime"):
         value = _as_int(options.get(option))
         if value is not None:
-            lifetimes[option] = value
+            lifetimes[option] = timedelta(seconds=value)
     token_policy: Any = default_token_policy(clock=clock, **lifetimes)
     policy_fault = faults.get("token_policy")
     if policy_fault is not None:

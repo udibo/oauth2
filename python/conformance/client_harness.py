@@ -260,7 +260,9 @@ async def _run(session: _Session, name: str, body: dict[str, Any]) -> object:  #
         if not isinstance(device_code, str):
             raise UnsupportedConfigurationError("device_poll needs a device_code")
         interval = _as_int(body.get("interval"))
-        await client.poll_device_token(device_code, interval=interval)
+        await client.poll_device_token(
+            device_code, interval=None if interval is None else timedelta(seconds=interval)
+        )
         return await _token_response(session)
     if name == "logout":
         await client.logout()

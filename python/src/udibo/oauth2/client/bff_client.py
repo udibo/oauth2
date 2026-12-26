@@ -225,7 +225,7 @@ class BffClient:
         if authorize_path is not None and not isinstance(authorize_path, str):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise TypeError("authorize_path must be a str")
         if timeout is None:
-            seconds = DEFAULT_HTTP_TIMEOUT
+            seconds = DEFAULT_HTTP_TIMEOUT.total_seconds()
         elif not isinstance(timeout, timedelta):  # pyright: ignore[reportUnnecessaryIsInstance]
             raise TypeError("timeout must be a timedelta")
         else:
@@ -366,13 +366,13 @@ class BffClient:
         self, request: Request, what: str, limits: HttpLimits | None = None
     ) -> Response:
         limits = limits or HttpLimits(
-            timeout=self._timeout, max_response_bytes=_http.MAX_RESPONSE_BYTES
+            timeout=timedelta(seconds=self._timeout), max_response_bytes=_http.MAX_RESPONSE_BYTES
         )
         response = await _http.send(
             self._transport,
             self._with_cookies(request),
             what,
-            timeout=limits.timeout,
+            timeout=limits.timeout.total_seconds(),
             max_response_bytes=limits.max_response_bytes,
         )
         self._store_cookies(request.url, response)

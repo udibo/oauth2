@@ -210,7 +210,7 @@ async def test_code_service_dates_codes_by_its_clock_and_lifetime() -> None:
     codes = MemoryAuthorizationCodeService[Client, User](
         client_service=MemoryClientService[Client, User](user_service=users),
         user_service=users,
-        lifetime=30,
+        lifetime=timedelta(seconds=30),
         clock=clock,
     )
     assert await codes.expires_at(CLIENT, USER, None) == clock.now() + timedelta(seconds=30)
@@ -246,7 +246,7 @@ async def test_device_service_finds_nothing_once_the_client_or_user_is_gone() ->
     del users.users["u1"]
     assert await devices.get_by_device_code(saved.device_code.expose()) is None
     with pytest.raises(LookupError, match="gone"):
-        await devices.update_last_polled(by_device, 5)
+        await devices.update_last_polled(by_device, timedelta(seconds=5))
     users.users["u1"] = USER
     del clients.clients["c1"]
     assert await devices.get_by_user_code(saved.user_code.expose()) is None
@@ -267,7 +267,7 @@ async def test_device_service_refuses_to_record_a_poll_for_an_unknown_code() -> 
         client_service=_ForgetfulClients(CLIENT), user_service=_ForgetfulUsers(USER)
     )
     with pytest.raises(LookupError, match="not found"):
-        await devices.update_last_polled(DeviceCodeKey("nope"), 5)
+        await devices.update_last_polled(DeviceCodeKey("nope"), timedelta(seconds=5))
 
 
 async def test_device_user_codes_use_the_unambiguous_alphabet() -> None:
@@ -286,14 +286,20 @@ async def test_device_user_codes_use_the_unambiguous_alphabet() -> None:
 
 async def test_default_token_policy_refuses_a_refresh_lifetime_past_the_family_cap() -> None:
     with pytest.raises(ValueError, match="must not exceed"):
-        default_token_policy(refresh_token_lifetime=100, refresh_token_max_lifetime=99)
+        default_token_policy(
+            refresh_token_lifetime=timedelta(seconds=100),
+            refresh_token_max_lifetime=timedelta(seconds=99),
+        )
 
 
 async def test_default_token_policy_leaves_families_uncapped_by_default() -> None:
     policy = default_token_policy(clock=ManualClock())
     anchor = datetime(2026, 1, 1, tzinfo=UTC)
     assert await policy.refresh_token_family_expires_at(CLIENT, USER, anchor, None) is None
-    capped = default_token_policy(refresh_token_lifetime=10, refresh_token_max_lifetime=60)
+    capped = default_token_policy(
+        refresh_token_lifetime=timedelta(seconds=10),
+        refresh_token_max_lifetime=timedelta(seconds=60),
+    )
     assert await capped.refresh_token_family_expires_at(CLIENT, None, anchor, None) == (
         anchor + timedelta(seconds=60)
     )
@@ -301,7 +307,7 @@ async def test_default_token_policy_leaves_families_uncapped_by_default() -> Non
 
 async def test_authorization_code_service_defaults() -> None:
     clock = ManualClock()
-    defaults = authorization_code_service_defaults(lifetime=45, clock=clock)
+    defaults = authorization_code_service_defaults(lifetime=timedelta(seconds=45), clock=clock)
     first = await defaults.generate_code(CLIENT, USER, None)
     assert first != await defaults.generate_code(CLIENT, USER, None)
     assert await defaults.expires_at(CLIENT, USER, None) == clock.now() + timedelta(seconds=45)
