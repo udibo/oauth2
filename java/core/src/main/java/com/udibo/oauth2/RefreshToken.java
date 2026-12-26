@@ -30,7 +30,16 @@ public record RefreshToken<TClient extends Client, TUser extends User>(
     @Nullable Instant rotatedAt,
     @Nullable Scope refreshScope) {
 
-  /** Uses the accompanying access scope as the original grant. */
+  /**
+   * Uses the accompanying access scope as the original grant.
+   *
+   * @param token the access token and its scope
+   * @param refreshToken the refresh credential
+   * @param refreshTokenExpiresAt the refresh expiry, or {@code null}
+   * @param familyId the rotation family identifier, or {@code null}
+   * @param familyCreatedAt the original family creation time, or {@code null}
+   * @param rotatedAt the rotation time, or {@code null} for a live credential
+   */
   public RefreshToken(
       Token<TClient, TUser> token,
       Secret refreshToken,
@@ -41,7 +50,12 @@ public record RefreshToken<TClient extends Client, TUser extends User>(
     this(token, refreshToken, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt, null);
   }
 
-  /** Returns this pair with the original grant stored separately from the access scope. */
+  /**
+   * Returns this pair with the original grant stored separately from the access scope.
+   *
+   * @param value the original grant, or {@code null} to use the access scope
+   * @return a copy with the supplied refresh scope
+   */
   public RefreshToken<TClient, TUser> withRefreshScope(@Nullable Scope value) {
     return new RefreshToken<>(
         token, refreshToken, refreshTokenExpiresAt, familyId, familyCreatedAt, rotatedAt, value);
