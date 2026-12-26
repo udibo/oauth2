@@ -24,7 +24,7 @@ func must(err error) {
 func main() {
 	const origin = "http://127.0.0.1:3100"
 	client, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{
-		Issuer: "http://127.0.0.1:9002", ClientID: "web-app", ClientSecret: oauth2.MustSecret("dev-secret"),
+		Issuer: "http://127.0.0.1:9000", ClientID: "web-app", ClientSecret: oauth2.MustSecret("dev-secret"),
 		Clock: time.Now, AllowLoopbackHTTP: true,
 	})
 	must(err)

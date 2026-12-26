@@ -19,8 +19,8 @@ on the same host as the app.
 
 ```json
 {
-  "port": 9002,
-  "issuer": "http://127.0.0.1:9002",
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
   "consent": "auto",
   "scopesSupported": [
     "openid",
@@ -60,7 +60,8 @@ go run github.com/udibo/oauth2/go/cmd/udibo-oauth2@latest idp dev --config idp.j
 ```
 
 Keep it running. Copy the complete [Chi app](../chi-browser/main.go)
-to `main.go` beside `idp.json`. In a second terminal run these commands
+to `main.go` beside `idp.json`. Keep both terminals open while you test.
+In a second terminal run these commands
 there. Run `go mod tidy` after saving the file so the module includes
 the BFF dependencies as well as the root package.
 
