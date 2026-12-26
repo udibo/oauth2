@@ -19,3 +19,7 @@ and tokens that use them expire. Rehearse rollback with a test database.
 When upgrading to 0.3.0, update all token endpoint workers before
 enabling new authorization request features. If the same workers handle
 both endpoints, drain the older pool before routing traffic to the new one.
+
+When upgrading from 0.1.0, drain the old workers before switching
+to the new version. Ask anyone with a pending email sign-in code
+to request a new code after the switch.
