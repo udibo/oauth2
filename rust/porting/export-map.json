@@ -1400,12 +1400,10 @@
       "skip": "`google_provider(client_id, client_secret, http, OidcProviderOptions)`."
     },
     "identity/external/microsoft.ts#microsoftProvider": {
-      "name": "MicrosoftProvider",
-      "planned": "[#1630](https://github.com/udibo/oauth2/issues/1630)."
+      "name": "MicrosoftProvider"
     },
     "identity/external/microsoft.ts#MicrosoftProviderOptions": {
-      "name": "MicrosoftProviderOptions",
-      "planned": "[#1630](https://github.com/udibo/oauth2/issues/1630)."
+      "name": "MicrosoftProviderOptions"
     },
     "identity/external/github.ts#githubProvider": {
       "name": "GithubProvider::new",

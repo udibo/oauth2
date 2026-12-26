@@ -17,6 +17,7 @@ mod error;
 mod flow;
 mod github;
 mod id_token_keys;
+mod microsoft;
 mod oauth2;
 mod oidc;
 mod provider;
@@ -36,6 +37,7 @@ pub use flow::{
     DEFAULT_MAX_TRANSIENT_AGE, ExternalAuthFlow, ExternalAuthStart, ExternalAuthStartResult,
 };
 pub use github::GithubProvider;
+pub use microsoft::{MicrosoftProvider, MicrosoftProviderOptions};
 pub use oauth2::{
     OAuth2Endpoints, OAuth2ProfileMapper, OAuth2ProfileMapping, OAuth2Provider, OAuth2TokenResult,
     discord_provider,

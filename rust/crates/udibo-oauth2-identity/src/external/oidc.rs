@@ -13,14 +13,14 @@ use udibo_oauth2::client::{
     ExchangeOptions, IdTokenRejected, IdTokenRejectedKind, MemoryAuthRequestStorage,
 };
 use udibo_oauth2::clock::{Clock, SystemClock};
-use udibo_oauth2::crypto::{random_token, timing_safe_equal_string};
+use udibo_oauth2::crypto::random_token;
 use udibo_oauth2::error::{ErrorCode, OAuth2Error};
 use udibo_oauth2::models::AuthorizationServerMetadata;
 use udibo_oauth2::pkce::generate_code_challenge;
 use udibo_oauth2::secret::SecretString;
 use udibo_oauth2::transport::{HttpClient, HttpError, HttpLimits};
 
-use super::id_token_keys::{ProviderKeySet, access_token_hash};
+use super::id_token_keys::{ProviderKeySet, assert_access_token_hash};
 use super::oauth2::string_member;
 use super::shared::{
     AzpPolicy, DEFAULT_ID_TOKEN_CLOCK_TOLERANCE, IdTokenClaims,
@@ -466,24 +466,7 @@ impl OidcProvider {
             leeway: self.clock_tolerance,
             now: self.clock.now(),
         })?;
-        if let Some(at_hash) = claims.get("at_hash") {
-            let matches = at_hash.as_str().is_some_and(|at_hash| {
-                response
-                    .get("access_token")
-                    .and_then(Value::as_str)
-                    .is_some_and(|token| {
-                        timing_safe_equal_string(at_hash, &access_token_hash(token))
-                    })
-            });
-            if !matches {
-                return Err(self.fail(
-                    ExternalAuthErrorCode::ProviderError,
-                    "id_token \"at_hash\" does not match the access token it came with (OpenID \
-                     Connect Core §3.1.3.8)."
-                        .to_owned(),
-                ));
-            }
-        }
+        assert_access_token_hash(&self.id, &claims, response)?;
         Ok(claims)
     }
 
@@ -584,6 +567,48 @@ fn merge_user_info(claims: &mut Map<String, Value>, mut info: Map<String, Value>
     }
 }
 
+pub(super) fn authorization_url(
+    provider: &str,
+    client_id: &str,
+    endpoint: &str,
+    input: ExternalAuthorizationUrlInput<'_>,
+) -> Result<String, ExternalAuthError> {
+    let scope = input.scopes.join(" ");
+    let challenge = input
+        .code_verifier
+        .filter(|v| !v.is_empty())
+        .map(generate_code_challenge);
+    let mut params = vec![
+        ("response_type", "code"),
+        ("client_id", client_id),
+        ("redirect_uri", input.redirect_uri),
+        ("scope", scope.as_str()),
+        ("state", input.state),
+    ];
+    if let Some(nonce) = input.nonce.filter(|nonce| !nonce.is_empty()) {
+        params.push(("nonce", nonce));
+    }
+    if let Some(challenge) = &challenge {
+        params.extend([
+            ("code_challenge", challenge.as_str()),
+            ("code_challenge_method", "S256"),
+        ]);
+    }
+    if let Some(prompt) = input.prompt.filter(|prompt| !prompt.is_empty()) {
+        params.push(("prompt", prompt));
+    }
+    with_query_params(endpoint, &params).map_err(|error| {
+        ExternalAuthError::new(
+            provider,
+            ExternalAuthErrorCode::Configuration,
+            format!(
+                "authorization endpoint \"{endpoint}\" is not a valid URL ({}).",
+                describe(&error)
+            ),
+        )
+    })
+}
+
 #[async_trait::async_trait]
 impl ExternalProvider for OidcProvider {
     fn id(&self) -> &str {
@@ -621,39 +646,7 @@ impl ExternalProvider for OidcProvider {
                 ),
             ));
         };
-        let scope = input.scopes.join(" ");
-        let challenge = input
-            .code_verifier
-            .filter(|v| !v.is_empty())
-            .map(generate_code_challenge);
-        let mut params = vec![
-            ("response_type", "code"),
-            ("client_id", self.client_id.as_str()),
-            ("redirect_uri", input.redirect_uri),
-            ("scope", scope.as_str()),
-            ("state", input.state),
-        ];
-        if let Some(nonce) = input.nonce.filter(|nonce| !nonce.is_empty()) {
-            params.push(("nonce", nonce));
-        }
-        if let Some(challenge) = &challenge {
-            params.extend([
-                ("code_challenge", challenge.as_str()),
-                ("code_challenge_method", "S256"),
-            ]);
-        }
-        if let Some(prompt) = input.prompt.filter(|prompt| !prompt.is_empty()) {
-            params.push(("prompt", prompt));
-        }
-        with_query_params(endpoint, &params).map_err(|error| {
-            self.fail(
-                ExternalAuthErrorCode::Configuration,
-                format!(
-                    "authorization endpoint \"{endpoint}\" is not a valid URL ({}).",
-                    describe(&error)
-                ),
-            )
-        })
+        authorization_url(&self.id, &self.client_id, endpoint, input)
     }
 
     async fn fetch_profile(

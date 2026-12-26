@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use udibo_oauth2::client::IdTokenKeySet;
 use udibo_oauth2::clock::Clock;
-use udibo_oauth2::crypto::{HashAlgorithm, base64url_encode, digest};
+use udibo_oauth2::crypto::{HashAlgorithm, base64url_encode, digest, timing_safe_equal_string};
 use udibo_oauth2::transport::HttpClient;
 
 use super::{ExternalAuthError, ExternalAuthErrorCode};
@@ -105,8 +105,18 @@ impl ProviderKeySet {
         jwks_uri: &str,
         id_token: &str,
     ) -> Result<Map<String, Value>, ExternalAuthError> {
-        match self.keys.verify(Some(jwks_uri), id_token).await {
-            Ok((claims, _)) => Ok(claims),
+        self.verify_with_key(jwks_uri, id_token)
+            .await
+            .map(|(claims, _)| claims)
+    }
+
+    pub(super) async fn verify_with_key(
+        &self,
+        jwks_uri: &str,
+        id_token: &str,
+    ) -> Result<(Map<String, Value>, Map<String, Value>), ExternalAuthError> {
+        match self.keys.verify_with_key(Some(jwks_uri), id_token).await {
+            Ok(result) => Ok(result),
             Err(rejected) => Err(ExternalAuthError::new(
                 &self.provider,
                 ExternalAuthErrorCode::ProviderError,
@@ -123,6 +133,31 @@ pub(crate) fn access_token_hash(access_token: &str) -> String {
     let mut digest = digest(HashAlgorithm::Sha256, access_token.as_bytes());
     digest.truncate(digest.len() / 2);
     base64url_encode(&digest)
+}
+
+pub(super) fn assert_access_token_hash(
+    provider: &str,
+    claims: &Map<String, Value>,
+    response: &Map<String, Value>,
+) -> Result<(), ExternalAuthError> {
+    if let Some(at_hash) = claims.get("at_hash") {
+        let matches = at_hash.as_str().is_some_and(|at_hash| {
+            response
+                .get("access_token")
+                .and_then(Value::as_str)
+                .is_some_and(|token| timing_safe_equal_string(at_hash, &access_token_hash(token)))
+        });
+        if !matches {
+            return Err(ExternalAuthError::new(
+                provider,
+                ExternalAuthErrorCode::ProviderError,
+                "id_token \"at_hash\" does not match the access token it came with (OpenID \
+                     Connect Core §3.1.3.8)."
+                    .to_owned(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

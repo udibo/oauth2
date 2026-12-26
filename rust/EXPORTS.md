@@ -499,8 +499,8 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `OAuth2TokenResult` | `udibo_oauth2_identity::external::OAuth2TokenResult` |  |  |
 | `discordProvider` | `udibo_oauth2_identity::external::discord_provider` |  | Returns an `OAuth2Provider`. |
 | `DiscordProviderOptions` |  |  | Not ported: `discord_provider(client_id, client_secret, http)`; chain `OAuth2Provider::with_scopes` to change the scopes. |
-| `microsoftProvider` | `udibo_oauth2_identity::external::MicrosoftProvider` |  | Planned: [#1630](https://github.com/udibo/oauth2/issues/1630). |
-| `MicrosoftProviderOptions` | `udibo_oauth2_identity::external::MicrosoftProviderOptions` |  | Planned: [#1630](https://github.com/udibo/oauth2/issues/1630). |
+| `microsoftProvider` | `udibo_oauth2_identity::external::MicrosoftProvider` |  |  |
+| `MicrosoftProviderOptions` | `udibo_oauth2_identity::external::MicrosoftProviderOptions` |  |  |
 | `appleProvider` | `udibo_oauth2_identity::external::AppleProvider::new` |  | Takes `AppleClientSecretOptions`; `AppleProvider::with_client_secret` takes any `AppleClientSecretSource` instead. |
 | `AppleProviderOptions` |  |  | Not ported: `AppleProvider::new(AppleClientSecretOptions, http)` with `with_scopes` and `with_clock`. |
 | `APPLE_AUDIENCE` | `udibo_oauth2_identity::external::APPLE_AUDIENCE` |  |  |
