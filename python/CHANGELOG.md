@@ -86,6 +86,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.8.3](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.8.3) (2026-12-26)
+
+### Bug fixes
+
+- name the required CSRF header and sign-in guide on session requests (#1802) (c3ee76c7)
+
 ## [0.8.2](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.8.2) (2026-12-26)
 
 ### Bug fixes
