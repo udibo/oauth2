@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
+import { ExternalAuthError } from "../src/identity/external/errors.ts";
 import { ExternalAuthFlow } from "../src/identity/external/flow.ts";
 import { microsoftProvider } from "../src/identity/external/microsoft.ts";
 import type { ExternalProfile } from "../src/identity/external/provider.ts";
 
+let step = "setup";
 const host = "localhost:43197";
 const origin = "http://" + host;
 const redirectUri = origin + "/callback";
@@ -53,6 +55,7 @@ async function run() {
   const audience = await ask("common, organizations or directory GUID");
   if (!["common", "organizations"].includes(audience) && !guid.test(audience))
     throw new Error();
+
   const flows: ExternalAuthFlow[] = [];
   let firstId = "";
   for (const name of ["A", "B"]) {
@@ -63,7 +66,20 @@ async function run() {
     if (!clientSecret) throw new Error();
     flows.push(
       new ExternalAuthFlow({
-        provider: microsoftProvider({ clientId, clientSecret, audience }),
+        provider: microsoftProvider({
+          clientId,
+          clientSecret,
+          audience,
+          fetch(input, init) {
+            step =
+              init?.method === "POST"
+                ? "token"
+                : step === "authorization"
+                  ? "discovery"
+                  : "signing keys";
+            return fetch(input, init);
+          },
+        }),
       }),
     );
   }
@@ -116,17 +132,21 @@ async function run() {
     try {
       const flow = flows[previous ? 1 : 0]!;
       if (start) {
+        step = "authorization";
         pending = await flow.start({ redirectUri, prompt: "select_account" });
+        step = "waiting for redirect";
         res.writeHead(303, { Location: pending.url }).end();
         return;
       }
       if (!pending) return deny();
       const { transient } = pending;
       pending = undefined;
+      step = "callback";
       const profile = await flow.finish({
         params: new URL(req.url, origin).searchParams,
         transient,
       });
+      step = "comparison";
       console.log(report(profile, audience, previous));
       if (!previous) {
         previous = profile.subject;
@@ -136,22 +156,40 @@ async function run() {
       res.setHeader("Set-Cookie", cookie + "; HttpOnly; Path=/; Max-Age=0");
       res.end("Done. Close this private window.");
       server.close();
-    } catch {
+    } catch (error) {
       res.writeHead(400).end("Sign-in failed. Close this window and restart.");
-      fail();
+      fail(error);
     } finally {
       busy = false;
     }
   });
+  step = "listen";
   server.on("error", fail);
   server.listen(43197, "127.0.0.1", () =>
     console.log("Open " + origin + " in a private window."),
   );
 }
 
-function fail(): never {
-  console.error("Check failed. Restart the test.");
+function fail(error: unknown): never {
+  // Descriptions may include user data. Only retain a numeric Entra diagnostic
+  // at the start of an OAuth error description, never the message or cause.
+  if (error instanceof ExternalAuthError) {
+    const aad = /\((AADSTS[0-9]{4,10}):/.exec(error.message)?.[1];
+    const cancelled =
+      step === "callback" &&
+      error.message.includes('on the callback: "access_denied"');
+    console.error(
+      [step, error.code, cancelled ? "access_denied" : undefined, aad]
+        .filter(Boolean)
+        .join(" "),
+    );
+  } else {
+    console.error(step, "local failure");
+  }
   process.exit(1);
 }
-setTimeout(fail, 900000).unref();
+setTimeout(() => {
+  console.error(step, "timeout");
+  process.exit(1);
+}, 900000).unref();
 run().catch(fail);
