@@ -628,6 +628,65 @@ final class ServerAdapterTest extends TestCase
         self::assertNull($this->tokens->getToken($issued));
     }
 
+    #[DataProvider('storedBindings')]
+    public function testDpopBindingIsReadBackFromStorage(string $grant, string $access, string $refresh, int $status, ?string $code, bool $revokes = true): void
+    {
+        $proof = new Udibo\OAuth2\Client\DpopProof(Udibo\OAuth2\Client\DpopProof::generateKey());
+        $dpop = new Udibo\OAuth2\Resource\DpopVerifier($this->clock, new Udibo\OAuth2\Store\MemoryDpopReplayStore($this->clock));
+        $url = self::ISSUER . '/token';
+        $jkt = $dpop->verify($proof->sign('POST', $url, $this->clock), 'POST', $url);
+        $bound = new Token(new Secret('parent-access'), $this->client, $this->user, confirmation: new Udibo\OAuth2\TokenConfirmation($jkt));
+        $this->tokens->saveRefreshToken(new RefreshToken($bound, new Secret('parent'), familyId: 'family', familyCreatedAt: $this->clock->now()));
+        $codes = $this->tokens->authorizationCodes();
+        $codes->save(new AuthorizationCode(new Secret('code'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user));
+        $fault = fn(string $how, ?Token $token): ?Token => $how === 'gone' || $token === null ? null : ($how === 'kept' ? $token
+            : new Token($token->accessToken, $token->client, $token->user, $token->accessTokenExpiresAt, $token->scope, confirmation: $how === 'rekeyed' ? new Udibo\OAuth2\TokenConfirmation(str_repeat('A', 43)) : null));
+        $issued = null;
+        if ($grant === 'authorization_code') {
+            $store = $this->createMock(AuthorizationCodeTokenStoreInterface::class);
+            $store->method('exchangeCode')->willReturnCallback($this->tokens->exchangeCode(...));
+        } else {
+            $store = $this->createMock(Udibo\OAuth2\Store\RefreshTokenStoreInterface::class);
+            $store->method('rotate')->willReturnCallback($this->tokens->rotate(...));
+        }
+        $store->method('save')->willReturnCallback($this->tokens->save(...));
+        $store->method('revoke')->willReturnCallback(fn(...$args) => $revokes ? $this->tokens->revoke(...$args) : throw new RuntimeException());
+        $store->method('getToken')->willReturnCallback(function ($value) use ($fault, $access, &$issued) {
+            $issued = $value;
+            return $fault($access, $this->tokens->getToken($value));
+        });
+        $store->method('getRefreshToken')->willReturnCallback(function ($value) use ($fault, $refresh) {
+            $found = $this->tokens->getRefreshToken($value);
+            $token = $value === 'parent' ? $found?->token : $fault($refresh, $found?->token);
+            return $token === null ? null : new RefreshToken($token, $found->refreshToken, $found->refreshTokenExpiresAt, $found->familyId, $found->familyCreatedAt);
+        });
+        $grants = $grant === 'authorization_code' ? ['authorizationCode' => new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, false)] : ['refreshToken' => new RefreshTokenGrant()];
+        $services = $this->services(...$grants, tokens: $store, clientCredentials: true, dpop: $dpop);
+        $server = new AuthorizationServer($services, $this->http, $this->http);
+        $response = $server->handle(new ServerRequest('POST', $url, ['Content-Type' => 'application/x-www-form-urlencoded','DPoP' => $proof->sign('POST', $url, $this->clock)->expose()], http_build_query(['grant_type' => $grant,'refresh_token' => 'parent','code' => 'code','client_id' => 'app','client_secret' => 'test-only'])));
+        $body = json_decode((string) $response->getBody());
+        self::assertSame([$status,$code], [$response->getStatusCode(),$body->error ?? null]);
+        self::assertSame($code !== null, !isset($body->access_token));
+        self::assertNotNull($issued);
+        self::assertSame($code !== null && $revokes, $this->tokens->getToken($issued) === null);
+    }
+
+    public static function storedBindings(): iterable
+    {
+        yield 'kept' => ['refresh_token','kept','kept',200,null];
+        yield 'access unbound' => ['refresh_token','unbound','kept',500,'server_error'];
+        yield 'access rekeyed' => ['refresh_token','rekeyed','kept',500,'server_error'];
+        yield 'refresh rekeyed' => ['refresh_token','kept','rekeyed',500,'server_error'];
+        yield 'gone and revocation fails' => ['refresh_token','gone','gone',400,'invalid_grant',false];
+        yield 'code kept' => ['authorization_code','kept','kept',200,null];
+        yield 'code gone' => ['authorization_code','gone','gone',400,'invalid_grant'];
+        yield 'refresh unbound' => ['refresh_token','kept','unbound',500,'server_error'];
+        yield 'pair gone' => ['refresh_token','gone','gone',400,'invalid_grant'];
+        yield 'gone and unbound' => ['refresh_token','gone','unbound',500,'server_error'];
+        yield 'machine unbound' => ['client_credentials','unbound','kept',500,'server_error'];
+        yield 'machine gone' => ['client_credentials','gone','kept',500,'server_error'];
+    }
+
     public function testFreshSignInAndStoreBoundaries(): void
     {
         $codes = $this->tokens->authorizationCodes();

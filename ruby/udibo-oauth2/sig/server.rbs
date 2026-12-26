@@ -144,6 +144,7 @@ module Udibo::OAuth2
     def presented_credentials: (Request, parameters) -> client_credentials
     def parse_scope: (String?) -> Scope?
     def issue: (Request, _RegisteredClient, String, parameters) -> Response
+    def check_stored_binding: (Token | RefreshToken, String, String) -> void
     def check_resource: (_RegisteredClient, _User?, String?, Scope?, String) -> void
     def read_resource: (parameters) -> String?
     def notify: (untyped, **untyped) -> void
