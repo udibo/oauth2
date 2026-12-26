@@ -46,6 +46,11 @@ class MemoryAuthorizationCodeServiceContractTest
   }
 
   @Override
+  public boolean supportsDpopJkt() {
+    return true;
+  }
+
+  @Override
   public boolean supportsActor() {
     return true;
   }
