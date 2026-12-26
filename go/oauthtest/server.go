@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/identity"
@@ -93,7 +94,7 @@ func NewServer(ctx context.Context, o ServerOptions) (*Server, error) {
 		case oauth2.ClientCredentialsGrantType:
 			server.ClientCredentials = &oauth2.ClientCredentialsGrant{}
 		case oauth2.DeviceCodeGrantType:
-			server.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: o.Issuer + "/device"}
+			server.DeviceCode = &oauth2.DeviceCodeGrant{Lifetime: 30 * time.Minute, VerificationURI: o.Issuer + "/device"}
 		case oauth2.PasswordGrantType:
 			server.Password = &oauth2.PasswordGrant{Authenticate: func(ctx context.Context, _ oauth2.Client, name, password string) (oauth2.User, error) {
 				return d.AuthenticateUser(ctx, name, password)

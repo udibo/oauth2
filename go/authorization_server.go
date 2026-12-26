@@ -283,14 +283,11 @@ func NewAuthorizationServer(o AuthorizationServerOptions) (*AuthorizationServer,
 		if s.DeviceCodes == nil || safeEndpoint(v.VerificationURI, o.AllowLoopbackHTTP) != nil {
 			return nil, errors.New("device grant requires an atomic store and a verification URI")
 		}
-		if v.Lifetime == 0 {
-			v.Lifetime = 30 * time.Minute
-		}
 		if v.Interval == 0 {
 			v.Interval = 5 * time.Second
 		}
 		if v.Lifetime < time.Second || v.Interval < time.Second || v.Lifetime%time.Second != 0 || v.Interval%time.Second != 0 {
-			return nil, errors.New("device lifetime and interval require positive whole seconds")
+			return nil, errors.New("set DeviceCodeGrant.Lifetime and Interval to positive whole seconds (use 30*time.Minute for the former lifetime default)")
 		}
 		server.options.DeviceCode = &v
 		server.grants[v.GrantType()] = v
