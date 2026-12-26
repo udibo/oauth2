@@ -121,6 +121,16 @@ public final class Grants {
           TokenGenerator<TClient, TUser> tokenGenerator,
           GenerateTokenRequest<TClient, TUser> request)
           throws Exception {
+    return generateForGrant(settings, tokenPolicy, tokenGenerator, request, request.scope());
+  }
+
+  static <TClient extends Client, TUser extends User> IssuedToken<TClient, TUser> generateForGrant(
+      GrantSettings settings,
+      TokenPolicy<TClient, TUser> tokenPolicy,
+      TokenGenerator<TClient, TUser> tokenGenerator,
+      GenerateTokenRequest<TClient, TUser> request,
+      @Nullable Scope refreshScope)
+      throws Exception {
     TClient client = request.client();
     TUser user = request.user();
     Scope scope = request.scope();
@@ -140,11 +150,12 @@ public final class Grants {
     if (settings.allowRefreshToken() && user != null && extensions.actor() == null) {
       familyCreatedAt = settings.clock().instant();
       refreshValue =
-          tokenGenerator.generateRefreshToken(new RefreshTokenRequest<>(client, user, scope));
+          tokenGenerator.generateRefreshToken(
+              new RefreshTokenRequest<>(client, user, refreshScope));
       familyId = UUID.randomUUID().toString();
-      refreshTokenExpiresAt = tokenPolicy.refreshTokenExpiresAt(client, user, scope);
+      refreshTokenExpiresAt = tokenPolicy.refreshTokenExpiresAt(client, user, refreshScope);
       Instant newFamilyExpiresAt =
-          tokenPolicy.refreshTokenFamilyExpiresAt(client, user, familyCreatedAt, scope);
+          tokenPolicy.refreshTokenFamilyExpiresAt(client, user, familyCreatedAt, refreshScope);
       if (newFamilyExpiresAt != null) {
         ceiling =
             ceiling != null && ceiling.isBefore(newFamilyExpiresAt) ? ceiling : newFamilyExpiresAt;
