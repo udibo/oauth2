@@ -1783,6 +1783,7 @@ Udibo.OAuth2.ClientEventArgs.LoggedOut.Reason.get -> Udibo.OAuth2.LogoutReason
 Udibo.OAuth2.ClientEventArgs.TokenRefreshed
 Udibo.OAuth2.ClientEventArgs.TokenRefreshed.Tokens.get -> Udibo.OAuth2.TokenBundle!
 Udibo.OAuth2.DirectClient.SessionChanged -> System.EventHandler<Udibo.OAuth2.ClientEventArgs!>?
+Udibo.OAuth2.DirectClient.Subscribe(System.EventHandler<Udibo.OAuth2.ClientEventArgs!>! handler) -> System.IDisposable!
 Udibo.OAuth2.LogoutReason
 Udibo.OAuth2.LogoutReason.InvalidGrant = 1 -> Udibo.OAuth2.LogoutReason
 Udibo.OAuth2.LogoutReason.User = 0 -> Udibo.OAuth2.LogoutReason

@@ -679,7 +679,7 @@ function checkClass(file: string, type: string, target: string, aliases: Record<
       name[0].toUpperCase() + name.slice(1) + (property ? "" : "Async");
     const qualified = method.includes(".") ? method : target + "." + method;
     const prefix = "Udibo.OAuth2." + qualified;
-    const endings = property && !method.endsWith("Async") ? [".get -> "] : name === "subscribe" ? [" -> "] : ["(", "<"];
+    const endings = property && !method.endsWith("Async") ? [".get -> "] : ["(", "<"];
     if (!api.some(symbol => endings.some(end => symbol.replace(/^static /, "").startsWith(prefix + end))))
       throw Error("Missing C# equivalent of " + type + "." + name);
     found.set(name, qualified);
@@ -705,7 +705,7 @@ checkClass("server/authorization-server.ts", "AuthorizationServerClass", "Author
   getMetadata: "Metadata",
 });
 checkClass("client/direct-client.ts", "DirectClient", "DirectClient", {
-  subscribe: "SessionChanged", fetch: "SendAsync", decodeIdToken: "DecodeUnverifiedIdToken",
+  subscribe: "Subscribe", fetch: "SendAsync", decodeIdToken: "DecodeUnverifiedIdToken",
 });
 checkClass("identity/service.ts", "IdentityService", "Identity.IdentityService<TUser>");
 checkClass("identity/mfa/service.ts", "MfaService", "Identity.MfaService");
