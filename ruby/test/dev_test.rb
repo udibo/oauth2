@@ -28,12 +28,21 @@ class DevTest < Minitest::Test
     assert_raises(ArgumentError) { Dev.run(%w[--port 0], env: { "IDP_SIGNING_KEY" => "[]" }) }
   end
 
+  def test_default_algorithms
+    output = StringIO.new
+
+    Dev.run(%w[--port=0], output: output, env: {}) do
+      assert_includes output.string, "ID token algorithms: ES256, RS256 (default ES256,"
+    end
+  end
+
   def test_puma_browser_callback
     key = OAuth::SigningKey.generate.private_jwk
     output = StringIO.new
     Dev.run(%w[--port=0 --hostname localhost], output: output, env: { "IDP_SIGNING_KEY" => key.expose }) do |issuer|
       assert_match(%r{\Ahttp://127\.0\.0\.1:\d+\z}, issuer)
-      assert_equal "Development only. Listening on #{issuer}\n", output.string
+      assert_equal "ID token algorithms: ES256 (default ES256, client option idTokenSignedResponseAlg)\n" \
+                   "Development only. Listening on #{issuer}\n", output.string
       sender = OAuth::NetHttpTransport.new(allow_private_network: true)
       client = OAuth::DirectClient.new(auth_request_storage: OAuth::MemoryAuthRequestStorage.new,
                                        refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new,

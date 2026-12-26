@@ -120,6 +120,8 @@ final class Application
                     );
                     $server->listen($socket);
                     fwrite($stdout, "Development only. Do not expose this server to the public internet.\nListening on $local\nIssuer $issuer\n");
+                    $algorithms = $config->keys->algorithms();
+                    fwrite($stdout, 'ID token algorithms: ' . implode(', ', $algorithms) . " (default {$algorithms[0]}, client option idTokenSignedResponseAlg)\n");
                     $loop();
                     $socket->close();
                     return 0;

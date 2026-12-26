@@ -45,6 +45,7 @@ public sealed class DevProviderTests
         {
             await (await Task.WhenAny(server, ready.Task).ConfigureAwait(true)).ConfigureAwait(true);
             using var http = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false }) { BaseAddress = await ready.Task.ConfigureAwait(true) };
+            Assert.Contains("ID token algorithms: ES256, RS256 (default ES256, client option idTokenSignedResponseAlg)", output.ToString(), StringComparison.Ordinal);
             Assert.DoesNotContain(Admin, output.ToString(), StringComparison.Ordinal);
             async Task<string> Send(string path, int expected = 200, HttpContent? content = null, HttpMethod? method = null, string? origin = null, string? host = null)
             {

@@ -18,7 +18,7 @@ func TestRequirePKCEFalseAndAutomaticConsentServePromptConsentWithoutAChallenge(
 		c := defaults()
 		c.Issuer = "https://issuer.example"
 		c.RequirePKCE = requirePKCE
-		keys, err := c.keys("")
+		keys, _, err := c.keys("")
 		if err != nil {
 			t.Fatal(err)
 		}
