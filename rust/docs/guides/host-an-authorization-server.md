@@ -322,3 +322,16 @@ server: sign-in, sign-up, password reset, email verification, consent, the
 device flow, a per-user scope cap in its token policy, a BFF for its own page
 and a resource server over the same token store. Its `server.rs` holds the
 context and stores.
+
+## Bind a code to a DPoP key
+
+With DPoP enabled, send one `dpop_jkt` alongside PKCE at `/authorize`.
+Use the unpadded base64url SHA-256 JWK thumbprint of the public key.
+Malformed or repeated values give `invalid_request`. Sign the token request's
+DPoP proof with the same key. A missing proof or a different key gives
+`invalid_grant`. Sending the parameter to the token endpoint has no effect.
+
+Persist `AuthorizationCode::dpop_jkt` through save and lookup. The grant
+verifies both before returning the code. Implement
+`AuthorizationCodeFixture::supports_dpop_jkt` to return `true` in the store
+contract suite.

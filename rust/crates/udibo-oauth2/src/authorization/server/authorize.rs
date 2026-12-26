@@ -155,6 +155,20 @@ where
         let requested_scope = parse_scope(params.scope.as_deref())?;
         self.assert_scope_supported(requested_scope.as_ref(), &context)?;
         validate_challenge(grant, &params)?;
+        let dpop_jkt = if self.dpop.is_some() {
+            let mut values = query.get_all("dpop_jkt");
+            let first = values.next();
+            if values.next().is_some()
+                || first.is_some_and(|value| {
+                    value.len() != 43 || crate::crypto::base64url_decode_canonical(value).is_err()
+                })
+            {
+                return Err(invalid_request("invalid dpop_jkt"));
+            }
+            first
+        } else {
+            None
+        };
         let resource_policy = grant.resource_policy();
         let resource = match resource_policy {
             Some(_) => resource_indicator_of(&query)?,
@@ -255,6 +269,7 @@ where
         options.challenge_method = params.challenge_method.as_deref();
         options.nonce = params.nonce.as_deref();
         options.resource = resource.as_deref();
+        options.dpop_jkt = dpop_jkt;
         options.authentication_context = authenticated.authentication_context.as_ref();
         options.actor = authenticated.actor.as_ref();
         let code = grant.generate_authorization_code(options, &context).await?;

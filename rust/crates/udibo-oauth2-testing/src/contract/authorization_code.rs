@@ -30,6 +30,7 @@ macro_rules! run_authorization_code_service_contract_tests {
                 save_get_round_trips_authorization,
                 preserves_exact_resource_through_save,
                 preserves_actor_through_save,
+                preserves_dpop_jkt_through_save,
                 get_returns_undefined_unknown_code,
                 get_finds_nothing_by_placeholder_code,
                 revoke_deletes_code_string,
@@ -147,6 +148,24 @@ pub async fn preserves_exact_resource_through_save<F: AuthorizationCodeFixture>(
         Some(resource),
         "a store must retain the accepted resource, not just return its input from save"
     );
+}
+
+/// Preserve the RFC 9449 thumbprint when the fixture enables code binding.
+/// [contract:authorization-code-service/preserves-dpop-jkt-through-save]
+pub async fn preserves_dpop_jkt_through_save<F: AuthorizationCodeFixture>(fixture: &F) {
+    if !fixture.supports_dpop_jkt() {
+        return;
+    }
+    let setup = setup(fixture).await;
+    let mut code = new_code(fixture, &setup).await;
+    let thumbprint = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs";
+    code.dpop_jkt = Some(thumbprint.to_owned());
+    let raw = code.code.expose_secret().to_owned();
+    let codes = fixture.authorization_code_service();
+    let saved = codes.save(code).await.unwrap();
+    assert_eq!(saved.dpop_jkt.as_deref(), Some(thumbprint));
+    let found = codes.get(&raw).await.unwrap().unwrap();
+    assert_eq!(found.dpop_jkt.as_deref(), Some(thumbprint));
 }
 
 /// `save` and `get` keep the RFC 8693 actor. Skipped unless
