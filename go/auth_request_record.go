@@ -3,6 +3,7 @@ package oauth2
 import (
 	"encoding/json"
 	"errors"
+	"time"
 )
 
 // RecordedMaxAge distinguishes a legacy record that omitted maxAge, a request
@@ -70,8 +71,8 @@ type AuthRequestRecord struct {
 	MaxAge          RecordedMaxAge
 	ScopeForwarded  bool
 	ReplacesSession Secret
-	ExpiresAt       *int64
-	CreatedAt       int64
+	ExpiresAt       *time.Time
+	CreatedAt       time.Time
 	// ScopeForwardedSet preserves an explicit false. A true ScopeForwarded
 	// is always encoded, including for records constructed by older callers.
 	ScopeForwardedSet bool
@@ -98,7 +99,7 @@ type StoredAuthRequestRecord struct {
 
 // Stored exposes the record's secrets for a store to write.
 func (p AuthRequestRecord) Stored() StoredAuthRequestRecord {
-	return StoredAuthRequestRecord{Binding: p.Binding, Issuer: p.Issuer, AlternateIssuer: p.AlternateIssuer, RequireIssuer: p.RequireIssuer, CodeVerifier: p.CodeVerifier.Expose(), ReturnTo: p.ReturnTo, Scope: p.Scope, MaxAge: p.MaxAge, ScopeForwarded: p.ScopeForwarded, ReplacesSession: p.ReplacesSession.Expose(), ExpiresAt: p.ExpiresAt, CreatedAt: p.CreatedAt, ScopeForwardedSet: p.ScopeForwardedSet}
+	return StoredAuthRequestRecord{Binding: p.Binding, Issuer: p.Issuer, AlternateIssuer: p.AlternateIssuer, RequireIssuer: p.RequireIssuer, CodeVerifier: p.CodeVerifier.Expose(), ReturnTo: p.ReturnTo, Scope: p.Scope, MaxAge: p.MaxAge, ScopeForwarded: p.ScopeForwarded, ReplacesSession: p.ReplacesSession.Expose(), ExpiresAt: storedMillis(p.ExpiresAt), CreatedAt: p.CreatedAt.UnixMilli(), ScopeForwardedSet: p.ScopeForwardedSet}
 }
 
 // Restore wraps the stored secrets again. It fails when a secret is
@@ -112,7 +113,7 @@ func (p StoredAuthRequestRecord) Restore() (AuthRequestRecord, error) {
 	if err != nil {
 		return AuthRequestRecord{}, err
 	}
-	return AuthRequestRecord{Binding: p.Binding, Issuer: p.Issuer, AlternateIssuer: p.AlternateIssuer, RequireIssuer: p.RequireIssuer, CodeVerifier: verifier, ReturnTo: p.ReturnTo, Scope: p.Scope, MaxAge: p.MaxAge, ScopeForwarded: p.ScopeForwarded, ReplacesSession: replaces, ExpiresAt: p.ExpiresAt, CreatedAt: p.CreatedAt, ScopeForwardedSet: p.ScopeForwardedSet}, nil
+	return AuthRequestRecord{Binding: p.Binding, Issuer: p.Issuer, AlternateIssuer: p.AlternateIssuer, RequireIssuer: p.RequireIssuer, CodeVerifier: verifier, ReturnTo: p.ReturnTo, Scope: p.Scope, MaxAge: p.MaxAge, ScopeForwarded: p.ScopeForwarded, ReplacesSession: replaces, ExpiresAt: restoreMillis(p.ExpiresAt), CreatedAt: time.UnixMilli(p.CreatedAt), ScopeForwardedSet: p.ScopeForwardedSet}, nil
 }
 
 // pendingWire overrides just the fields whose absence changes callback policy.
@@ -152,4 +153,17 @@ func (p *StoredAuthRequestRecord) UnmarshalJSON(data []byte) error {
 	}
 	*p = row
 	return nil
+}
+
+func storedMillis(value *time.Time) *int64 {
+	if value == nil {
+		return nil
+	}
+	return new(value.UnixMilli())
+}
+func restoreMillis(value *int64) *time.Time {
+	if value == nil {
+		return nil
+	}
+	return new(time.UnixMilli(*value))
 }

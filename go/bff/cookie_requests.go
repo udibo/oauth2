@@ -28,7 +28,7 @@ func (s *cookieRequests) Set(ctx context.Context, key string, v oauth2.AuthReque
 	if len(s.order) >= 3 {
 		oldest := s.order[len(s.order)-1]
 		for _, candidate := range slices.Backward(s.order) {
-			if s.rows[candidate].CreatedAt < s.rows[oldest].CreatedAt {
+			if s.rows[candidate].CreatedAt.Before(s.rows[oldest].CreatedAt) {
 				oldest = candidate
 			}
 		}

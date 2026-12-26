@@ -64,7 +64,7 @@ type Transient struct {
 	Nonce        string
 	Provider     string
 	RedirectURI  string
-	CreatedAt    int64
+	CreatedAt    time.Time
 }
 
 // StoredTransient is the JSON form of a [Transient], with its verifier as
@@ -80,7 +80,7 @@ type StoredTransient struct {
 
 // Stored exposes the verifier for a store to write.
 func (t Transient) Stored() StoredTransient {
-	return StoredTransient{State: t.State, CodeVerifier: t.CodeVerifier.Expose(), Nonce: t.Nonce, Provider: t.Provider, RedirectURI: t.RedirectURI, CreatedAt: t.CreatedAt}
+	return StoredTransient{State: t.State, CodeVerifier: t.CodeVerifier.Expose(), Nonce: t.Nonce, Provider: t.Provider, RedirectURI: t.RedirectURI, CreatedAt: t.CreatedAt.UnixMilli()}
 }
 
 // Restore wraps the verifier again, refusing [oauth2.SecretPlaceholder].
@@ -89,7 +89,7 @@ func (t StoredTransient) Restore() (Transient, error) {
 	if err != nil {
 		return Transient{}, err
 	}
-	return Transient{State: t.State, CodeVerifier: verifier, Nonce: t.Nonce, Provider: t.Provider, RedirectURI: t.RedirectURI, CreatedAt: t.CreatedAt}, nil
+	return Transient{State: t.State, CodeVerifier: verifier, Nonce: t.Nonce, Provider: t.Provider, RedirectURI: t.RedirectURI, CreatedAt: time.UnixMilli(t.CreatedAt)}, nil
 }
 
 // ProviderInfo describes a provider and which protections it supports.
@@ -248,7 +248,7 @@ func (f *Flow) Start(ctx context.Context, o StartOptions) (*StartResult, error) 
 	if !providerURL(target) {
 		return nil, &Error{f.info.ID, Configuration, "provider returned an invalid HTTPS authorization URL"}
 	}
-	tr.CreatedAt = f.options.Clock().UnixMilli()
+	tr.CreatedAt = f.options.Clock().Truncate(time.Millisecond)
 	return &StartResult{URL: target, Transient: tr}, nil
 }
 
@@ -262,7 +262,7 @@ func (f *Flow) Finish(ctx context.Context, q url.Values, tr Transient) (*Profile
 		return nil, &Error{id, Configuration, "sign-in attempt belongs to another provider"}
 	}
 	now := f.options.Clock()
-	created := time.UnixMilli(tr.CreatedAt)
+	created := tr.CreatedAt.Truncate(time.Millisecond)
 	if now.Before(created) || !now.Before(created.Add(f.options.MaxTransientAge)) {
 		return nil, &Error{id, TransientExpired, "sign-in attempt is outside its lifetime"}
 	}

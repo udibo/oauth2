@@ -83,8 +83,11 @@ func TestFlowCallback(t *testing.T) {
 		change func(url.Values, *Transient)
 	}{
 		{"wrong provider", Configuration, func(_ url.Values, r *Transient) { r.Provider = "other" }},
-		{"future", TransientExpired, func(_ url.Values, r *Transient) { r.CreatedAt++ }},
-		{"expiry equality", TransientExpired, func(_ url.Values, r *Transient) { r.CreatedAt -= DefaultMaxTransientAge.Milliseconds() }},
+		{"future", TransientExpired, func(_ url.Values, r *Transient) { r.CreatedAt = r.CreatedAt.Add(time.Millisecond) }},
+		{"expiry equality", TransientExpired, func(_ url.Values, r *Transient) { r.CreatedAt = r.CreatedAt.Add(-DefaultMaxTransientAge) }},
+		{"expiry within millisecond", TransientExpired, func(_ url.Values, r *Transient) {
+			r.CreatedAt = r.CreatedAt.Add(-DefaultMaxTransientAge + 900*time.Microsecond)
+		}},
 		{"missing state", InvalidCallback, func(q url.Values, _ *Transient) { q.Del("state") }},
 		{"wrong state takes precedence over provider error", StateMismatch, func(q url.Values, _ *Transient) { q.Set("state", "wrong"); q.Set("error", "denied") }},
 		{"provider decline", ProviderError, func(q url.Values, _ *Transient) { q.Set("error", "denied"); q.Set("error_description", "secret data") }},
