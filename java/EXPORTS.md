@@ -696,9 +696,9 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `ExpressBffResourceServer` | Bff.protect(ResourceServer, HttpRequest, Scope) answering bff.Protected (Authenticated or Respond); servlet.BffProtectFilter applies it in front of routes | Available |
 | `ExpressBffOptions` | bff.Bff.Builder (Bff.builder(client, redirectUri, sessionStore, authRequestStorage); Bff.builder(client, sessionStore, authRequestStorage) derives the redirect URI; resolveOrigin takes a bff.ResolveOrigin) | Available |
 | `ExpressBff` | bff.Bff (framework-neutral handle* methods over oauth2.http; servlet.BffServlet, servlet.BffProxyServlet and servlet.BffProtectFilter serve it) | Available |
-| `ExpressRequestLike` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressResponseLike` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
-| `ExpressMiddleware` | Pending | [#744](https://github.com/udibo/oauth2/issues/744) |
+| `ExpressRequestLike` | jakarta.servlet.http.HttpServletRequest | Language-specific |
+| `ExpressResponseLike` | jakarta.servlet.http.HttpServletResponse | Language-specific |
+| `ExpressMiddleware` | jakarta.servlet.Filter (servlet.BffProtectFilter) | Language-specific |
 | `ExpressBffCookieOptions` | bff.BffCookieOptions (cookie, httpOnly, maxAge as bff.CookieMaxAge) | Available |
 | `ExpressBffPaths` | bff.BffPaths (DEFAULTS and with* methods) | Available |
 | `ExpressBffCsrfOptions` | bff.CsrfOptions (DEFAULTS, DISABLED) | Available |

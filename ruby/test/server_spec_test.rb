@@ -97,6 +97,33 @@ class ServerSpecTest < Minitest::Test
     refute_includes events.first.keys, :subject_token
   end
 
+  def test_replay_during_actor_readback_is_an_invalid_grant
+    verifier = OAuth::Crypto.random_token
+    actor = { "sub" => "support", "client_id" => "console" }
+    @codes.save(OAuth::AuthorizationCode.new(code: OAuth::Secret.new("code"), expires_at: @clock.now + 60,
+                                             client: @client, user: @user, actor: actor,
+                                             challenge: OAuth::Crypto.challenge(verifier), challenge_method: "S256"))
+    params = { "grant_type" => "authorization_code", "code" => "code", "code_verifier" => verifier.expose }
+    request = OAuth::Request.new(method: "POST", url: "#{ISSUER}/token")
+    redeem = -> { assert_raises(OAuth::Error) { @server.send(:issue, request, @client, "none", params) }.code }
+    replayed = nil
+    issued = nil
+    read = @tokens.method(:get_token)
+    @tokens.define_singleton_method(:get_token) do |value|
+      unless issued
+        issued = value
+        replayed = redeem.call
+      end
+      read.call(value)
+    end
+
+    _, logged = capture_io { assert_equal "invalid_grant", redeem.call }
+
+    assert_match(/gone when read back/, logged)
+    assert_equal "invalid_grant", replayed
+    assert_nil read.call(issued)
+  end
+
   def test_login_hook_rejects_ruby_truthiness_and_incomplete_records
     request = OAuth::AuthenticationRequest.new("max_age" => "0")
 

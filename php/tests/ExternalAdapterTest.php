@@ -101,6 +101,23 @@ final class ExternalAdapterTest extends TestCase
         self::assertStringNotContainsString("\n", $error->getMessage());
     }
 
+    public function testGithubIdentifiesBothRestRequestsWithoutTransportDefaults(): void
+    {
+        $factory = new Psr17Factory();
+        $psr = $this->createStub(ClientInterface::class);
+        $agents = [];
+        $psr->method('sendRequest')->willReturnCallback(static function ($request) use (&$agents) {
+            if ($request->getMethod() === 'POST') {
+                return new Response(200, [], '{"access_token":"test","token_type":"bearer","expires_in":28800,"refresh_token":"unused"}');
+            }
+            $path = $request->getUri()->getPath();
+            $agents[$path] = $request->getHeaderLine('User-Agent');
+            return new Response(200, [], $path === '/user' ? '{"id":42,"login":"octocat"}' : '[]');
+        });
+        $github = new GithubProvider('id', new Secret('key'), new ClientHttp($psr, $factory, $factory));
+        $github->fetchProfile(new ExternalProfileInput(new Secret('code'), 'https://app.test/callback', new Secret('verifier')));
+        self::assertSame(['/user' => 'udibo-oauth2','/user/emails' => 'udibo-oauth2'], $agents);
+    }
     public function testSocialProviderConfiguration(): void
     {
         $factory = new Psr17Factory();

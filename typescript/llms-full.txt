@@ -313,19 +313,28 @@ complete suite on Node 22, 24, and 26 on Linux, and on Node 26 on Windows and
 macOS. It also packs the npm tarball, installs it into an empty project, type
 checks a consumer of every entrypoint, and imports each one on Node.
 
-| Surface                                                                | Node 22+              | Browser                                     | Deno, Bun     |
-| ---------------------------------------------------------------------- | --------------------- | ------------------------------------------- | ------------- |
-| `/client`, `/react`, `/react/components`                               | Tested, including SSR | Intended for client code; no secrets        | Not verified  |
-| `/server/*`, `/identity/*`, `/hono/*`, `/express/*`, `/crypto`, `/url` | Tested                | Server functionality belongs on the backend | Not verified  |
-| `/testing`, `/react/testing`                                            | Tested                | Not supported                               | Not verified  |
-| `/testing/contract`, `/hono/bff/testing`                                 | Tested with Vitest    | Not supported                               | Not verified  |
-| `udibo-oauth2` command (`bin`)                                         | Tested                | Not supported                               | Not supported |
+Only Node.js has a server support commitment. These are spot checks of
+0.133.0 on 2026-12-26 with Deno 2.9.9 (npm and JSR), Bun 1.5.0 and local
+Cloudflare Workers (Wrangler 4.177.0, compatibility date 2026-12-17).
+See [stability](https://www.udibo.com/docs/oauth2/typescript/stability#runtime-support)
+for the exact checks and the change since 0.133.0.
+
+| Surface | Node 22+ | Browser | Deno and Bun | Workers |
+| --- | --- | --- | --- | --- |
+| `/client`, `/react`, `/react/components` | Tested, including SSR | Client code only | DPoP and SSR | DPoP and SSR |
+| `/server`, `/server/*`, Hono authorization and resource servers | Tested | Backend only | Token issuance and validation | Validation in both modes. In-memory issuer needs Node compatibility in 0.133.0 |
+| `/hono/bff` | Tested | Backend only | Browser flow | Set `fetch_redirect_error` |
+| `/identity`, `/identity/migration`, `/hono/log` | Tested | Backend only | Passwords, migration and redaction | Enable Node compatibility in 0.133.0 |
+| `/identity/external`, `/identity/mfa`, `/identity/passkeys`, `/hono/identity` | Tested | Backend only | Cache, TOTP, passkeys and sign-in route | Same checks in both modes |
+| `/express/*` | Tested | Backend only | Token, API and login redirect | Use Node compatibility and an HTTP bridge |
+| `/crypto`, `/url`, `/clock` | Tested | See individual APIs | Hash, return URL and time | Same checks in both modes |
+| `/testing`, `/react/testing` | Tested | Not supported | Memory stores and mock provider | Memory stores need Node compatibility in 0.133.0. Mock provider rendered in both modes |
+| `/testing/contract`, `/hono/bff/testing` | Tested with Vitest | Not supported | Use npm with Vitest | Run outside the Worker |
+| `udibo-oauth2` command | Tested | Not supported | Not supported | Not supported |
 
 The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`),
 rotates them (`oidc rotate`) and runs a [local identity provider](https://www.udibo.com/docs/oauth2/typescript/guides/run-a-local-identity-provider)
 (`idp dev`). Nothing on the library path imports it.
-
-See [stability](https://www.udibo.com/docs/oauth2/typescript/stability#runtime-support) for the support boundary.
 
 ## Before deploying
 
@@ -10806,6 +10815,10 @@ sign in. Replace the provider's SDK, or the OAuth library your own server is
 built on, and leave the issuer, the users and the client registrations as they
 are. Changing the authorization server then becomes a second, separate change.
 
+For Keycloak, node-oidc-provider, Dex or Ory Hydra, check the
+[provider settings for refresh, introspection and sign-out](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md#settings-for-existing-providers)
+before testing the registration.
+
 | Phase | Change | Verify before continuing |
 | ----- | ------ | ------------------------ |
 | A | Replace the OAuth library. | Users can still sign in with the current issuer. The API accepts the expected access tokens. |
@@ -10877,29 +10890,17 @@ What each part of the provider's React SDK became:
 | Provider-specific settings                    | An issuer URL, a client ID and, where the provider needs one, an audience value |
 
 ```tsx
-import {
-  type AuthorizationRedirect,
-  DirectClient,
-  type LoginOptions,
-} from "@udibo/oauth2/client";
+import { DirectClient } from "@udibo/oauth2/client";
 import { OAuth2Callback, OAuth2Provider, RequireAuth, useOAuth2 } from "@udibo/oauth2/react";
 
 declare const settings: { issuer: string; clientId: string; audience?: string };
 
-class AppClient extends DirectClient {
-  override login(options: LoginOptions = {}): Promise<AuthorizationRedirect> {
-    const extraParams = settings.audience
-      ? { audience: settings.audience, ...options.extraParams }
-      : options.extraParams;
-    return super.login({ ...options, extraParams });
-  }
-}
-
-const client = new AppClient({
+const client = new DirectClient({
   issuer: settings.issuer,
   clientId: settings.clientId,
   redirectUri: window.location.origin,
   scope: "openid profile email",
+  ...(settings.audience ? { authorizationParams: { audience: settings.audience } } : {}),
 });
 
 function isAuthorizationResponse(search: string): boolean {
@@ -10932,11 +10933,12 @@ export function App() {
 }
 ```
 
-`DirectClient` has no option for a default authorization parameter, and
-`RequireAuth` and `useOAuth2().login()` pass only `returnTo`. A provider that
-needs an extra parameter on every sign-in, as Auth0 needs `audience` to issue
-a JWT access token for an API, gets it from a subclass that adds
-`extraParams`, as above. Leave the subclass out when your provider needs none.
+Set `authorizationParams` on `DirectClient` for parameters the provider
+needs on every sign-in. The example's
+[`src/auth.js`](https://github.com/udibo/migrate-from-auth0-react/blob/step-1-udibo-package/src/auth.js)
+sets `audience` so Auth0 issues a JWT access token for the API even when
+`RequireAuth` starts the redirect. A call to `client.login()` can override a
+default by passing the same key in `extraParams`.
 
 Omitting `clientSecret` makes this a public client, which is what a browser
 needs. With an app router, pass `OAuth2Callback` an `onNavigate` that calls the
@@ -11155,10 +11157,14 @@ there:
 
 Run the same checks in CI without the provider's credentials by pointing the
 app at the [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md), and
-against a test tenant of the provider on a schedule. The tagged example uses
-a proxy to add CORS headers for the local provider in version 0.51.0. From
-version 0.57.0, the local token endpoint accepts cross-origin requests from
-the HTTP or HTTPS origin of a registered redirect URI.
+against a test tenant of the provider on a schedule. In the Auth0 React
+example, step 0 needs Auth0 for its browser tests. From
+[`step-1-udibo-package`](https://github.com/udibo/migrate-from-auth0-react/blob/step-1-udibo-package/playwright.config.mjs)
+onward, Playwright starts the local provider from `e2e/idp.json`. It adds
+the app's exact origin, including the port, to `corsOrigins` and the client's
+`postLogoutRedirectUris`. The provider answers
+[browser requests](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md#browser-apps-and-cors)
+directly, including requests for signing keys.
 
 Then plan phase B as a separate change:
 [Move to another authorization server](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/migrate-passwords.md#move-to-another-authorization-server).
@@ -11769,10 +11775,12 @@ In the public example
 [`udibo/migrate-from-auth0-react`](https://github.com/udibo/migrate-from-auth0-react),
 the
 [step 1 to step 2 comparison](https://github.com/udibo/migrate-from-auth0-react/compare/step-1-udibo-package...step-2-udibo-idp)
-changes the issuer, client ID and audience in settings. The React app
-reads all three from configuration, and its API reads the issuer and
-audience. Other applications may need code changes. The later steps
-move the users.
+changes `.env.example` and the browser test setup. The app, API and
+package lock stay the same. Set `OAUTH_ISSUER`, `OAUTH_CLIENT_ID` and
+`OAUTH_AUDIENCE` for the destination in your environment. The React app
+reads all three values and its API reads the issuer and audience. Other
+applications may need code changes. The later steps prepare user records
+for import.
 
 ### Switch clients over
 
@@ -11904,6 +11912,46 @@ provides, see [Use Udibo's identity service](https://github.com/udibo/oauth2/blo
 Keep production credentials and data separate from development and previews. The
 issuer's actual registration policy determines which callback URLs and scopes it
 accepts; the package does not define a hosted-service management API.
+
+## Settings for existing providers
+
+Start with the issuer from discovery, an exact callback URI and the
+authorization code flow with S256 PKCE. Test with a separate registration.
+For a confidential client, keep the secret on the backend.
+
+- **Keycloak 26.8.4.** For a refresh token that changes on each use, enable
+  **Revoke Refresh Token** in the realm's token settings and set
+  **Refresh Token Max Reuse** to zero. If introspection says `active: false`
+  for a freshly issued access token, check the realm events. When the
+  introspecting client is missing from the audience, add an **Audience**
+  protocol mapper to the requesting client's dedicated scope. Set **Included
+  Client Audience** to the API's client ID and include it in the access token.
+  Check the resulting `aud` before retrying.
+- **node-oidc-provider 9.16.4.** Register `refresh_token` alongside
+  `authorization_code`, request `openid offline_access` with `prompt=consent`
+  and set `rotateRefreshToken: true` for rotation on every exchange. Enable
+  `features.introspection.enabled` if the API checks opaque tokens by
+  introspection. Restrict `features.introspection.allowedPolicy` to authorized
+  callers. Register the application's `post_logout_redirect_uris`.
+- **Dex 2.46.1.** We tested refresh rotation with PostgreSQL. Request
+  `offline_access` for refresh. For server sign-out,
+  enable the experimental `DEX_SESSIONS_ENABLED=true` flag and register
+  `postLogoutRedirectURIs` on the client. Check that discovery now advertises
+  `end_session_endpoint`. Without it, clearing the app's tokens alone cannot
+  end a provider session.
+- **Ory Hydra 26.2.0.** Allow and request `offline_access` for refresh.
+  Copy the issuer including its trailing slash. For opaque tokens, configure
+  the API with the private admin endpoint `/admin/oauth2/introspect`.
+  Keep it on a protected network. Never expose the admin API to browsers
+  or use the admin URL as the issuer.
+
+For a rotation test, sign in, publish the next public key, then switch
+signing keys while the application stays running. Keep the previous key
+available until the tokens it signed expire. Verify that the next ID token
+has a different `kid` and that its subject still matches UserInfo. The
+TypeScript client limits JWKS fetches for unfamiliar key IDs to one every
+30 seconds. Allow that interval after the initial fetch before trying the
+new key. See [Change signing algorithms](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md).
 
 ## Local development
 
@@ -13721,6 +13769,26 @@ To pin both keys, generate the second with `oidc keygen --alg RS256` and pass a
 JSON array of the two JWKs, ES256 first, as `IDP_SIGNING_KEY` or `signingKey`.
 `signingAlgorithms` only applies when no key is pinned. Discovery lists every
 algorithm the server holds a key for, and `/jwks` publishes every key.
+
+## Connect an existing client
+
+Keep PKCE enabled. Register the callback the client actually sends and
+include `openid` in its scopes. The server also requires `state` even when
+the client uses PKCE.
+
+- **openid-client 6**. Generate a fresh value with `randomState()`, store it
+  with the PKCE verifier for that browser session and pass it as `state` to
+  `buildAuthorizationUrl`. Supply the stored value as `expectedState` to
+  `authorizationCodeGrant`.
+- **oidc-client-ts**. Register a public client without a secret and include
+  the browser origin in `corsOrigins`. The origin has no callback path.
+- **Spring Security 6.5**. For a confidential client, apply
+  `OAuth2AuthorizationRequestCustomizers.withPkce()` to the authorization
+  request resolver. For Spring's default ID token decoder, use the
+  [RS256 registration above](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md#rs256-id-tokens).
+- **oauth2-proxy**. Set `--code-challenge-method=S256`, register the
+  proxy's `/oauth2/callback` URL and seed a verified email in a domain the
+  proxy allows.
 
 ## Signing in
 
@@ -15770,13 +15838,78 @@ an optional peer dependency. The fixtures in `/testing` and `/react/testing`
 work without Vitest. The `udibo-oauth2` command is Node-only.
 
 Client and React exports are intended for browser use. Server exports belong on
-the backend, where client secrets and token storage can remain private. Deno and
-Bun have not been verified. See the [runtime table](https://github.com/udibo/oauth2/blob/main/typescript/README.md#runtime-support)
-for the entrypoint groups.
+the backend, where client secrets and token storage can remain private.
 
 The legacy-password symbols live in `/identity/migration`; `/identity` does not
 re-export them. Narrowing a documented runtime target or removing an exported
 subpath is a compatibility change.
+
+### Deno, Bun and Cloudflare Workers
+
+The [runtime table](https://github.com/udibo/oauth2/blob/main/typescript/README.md#runtime-support) records a one-time check on
+2026-12-26. CI does not cover these runtimes. Use Node for a supported server
+or to run the local identity provider.
+
+We installed 0.133.0 in clean consumers on Deno 2.9.9 (npm and JSR), Bun
+1.5.0 (npm) and local Workers (npm, Wrangler 4.177.0, workerd 1.20261217.1,
+compatibility date 2026-12-17). Check the version in your lockfile. Deno's
+default 24-hour age filter selected 0.129.0 and blocked even an explicit
+0.133.0 pin until we adjusted the filter for this test. All 27 code
+entry points loaded on Deno and Bun. The additional `/package.json` export is
+npm metadata and is absent on JSR. The TypeScript server harness at
+`22ed2985` passed all 189 shared server checks on each runtime.
+
+The following checks passed on Deno, Bun and local Workers with Node
+compatibility enabled.
+
+- A Hono authorization server issued a client credentials token using
+  in-memory stores. A separate Hono API verified an ES256 access token
+  against a fixture JWKS, checked its DPoP proof and refused a replay.
+- In Chromium, the Hono BFF signed in against the local Node provider,
+  refreshed the token, proxied UserInfo and signed out. The test used
+  in-memory sessions in one process. Use shared storage in production.
+- Password hashing and verification accepted the correct password and
+  rejected a wrong one. We also checked legacy PBKDF2 verification,
+  passkey registration and authentication with a software authenticator,
+  TOTP, discovery caching, a sign-in handler with a stub service and log
+  redaction. The cache check did not exercise an external provider.
+- Express issued a token, protected a route and redirected to login. On
+  Workers we used `httpServerHandler` from `cloudflare:node`. Prefer Hono
+  for a Fetch handler. The full browser flow used Hono.
+- React rendered a sign-in form with the mock provider and OAuth hook.
+  Utility checks covered SHA-256, a return URL, the clock and a public suffix.
+
+#### Workers configuration
+
+Set `fetch_redirect_error` for the BFF in either mode. Without it the
+runtime rejected `redirect: "error"` when fetching the issuer's public
+keys, and the callback returned 400. Keep redirect refusal enabled.
+
+At this compatibility date Node compatibility is on by default. With both
+`no_nodejs_compat` and `no_nodejs_compat_v2`, the API, browser flow, passkey
+checks, TOTP, discovery cache, sign-in route, React and utility checks still
+passed. These limits apply when opting out.
+
+- In 0.133.0, `/testing` and `/identity/migration` imported `node:crypto`
+  on load. The updated npm build passed in-memory issuance and both
+  memory-store and legacy password checks using Workers' native
+  `crypto.subtle.timingSafeEqual`.
+- Enable Node compatibility for `/identity` (synchronous sign-in link
+  hashing), `/hono/log` (async context) and Express (Node HTTP and streams).
+  The Express authorization and resource adapters imported without it.
+  Imports alone do not provide an HTTP server.
+
+These were local runs only. They do not measure deployed CPU limits,
+storage durability or behavior across isolates.
+
+#### Test runners
+
+Vitest 5.1.2 ran the lockout store contract and a BFF test session round
+trip on Deno and Bun with npm. With JSR, Deno imported both test modules
+but Vitest could not resolve the Deno import map. Use the npm package for
+those tests. Keep Vitest outside the Worker. Importing the suites there
+hit a global timer during startup or a missing `node:timers/promises`
+module with Node compatibility disabled.
 
 ## What is public API
 

@@ -8,7 +8,7 @@ import type { SecretInput } from "../../models/secret.ts";
 import { oauth2Provider } from "./oauth2.ts";
 import type { ExternalProvider } from "./provider.ts";
 
-const DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
+const DISCORD_AUTHORIZE_URL = "https://discord.com/api/oauth2/authorize";
 const DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token";
 const DISCORD_USER_URL = "https://discord.com/api/users/@me";
 
@@ -46,8 +46,8 @@ function avatarUrl(user: Record<string, unknown>): string | undefined {
 /**
  * Creates a Discord connector with id `"discord"`.
  *
- * Discord speaks plain OAuth2 (no discovery, no id_token), so this is a preset
- * over {@link oauth2Provider} pinned to Discord's fixed endpoints. The profile
+ * Discord advertises a mandatory callback issuer and S256 PKCE. This preset
+ * uses {@link oauth2Provider} with Discord’s fixed endpoints. The profile
  * is read from `GET /users/@me`: the subject is the Discord user id,
  * `emailVerified` reflects Discord's `verified` flag for the account email, and
  * the display name prefers the global display name over the legacy username.
@@ -68,6 +68,9 @@ export function discordProvider(
 ): ExternalProvider {
   return oauth2Provider({
     id: "discord",
+    issuer: "https://discord.com",
+    authorizationResponseIssParameterSupported: true,
+    usesPkce: true,
     displayName: "Discord",
     authorizationEndpoint: DISCORD_AUTHORIZE_URL,
     tokenEndpoint: DISCORD_TOKEN_URL,

@@ -15,7 +15,7 @@
  * @module
  */
 
-import { timingSafeEqual } from "node:crypto";
+import { passwordDigestsEqual } from "./_password-equal.ts";
 
 import { encodeHex } from "../utils/_encoding.ts";
 
@@ -165,7 +165,7 @@ export async function verifyPassword(
   const computedBytes = encoder.encode(computedHash);
   const expectedBytes = encoder.encode(hash);
   if (computedBytes.byteLength !== expectedBytes.byteLength) return false;
-  return timingSafeEqual(computedBytes, expectedBytes);
+  return await passwordDigestsEqual(computedBytes, expectedBytes);
 }
 
 /** Options for {@link PasswordIdentityService}. */

@@ -24,7 +24,10 @@ scenarios:
           form: { token: "${token}" }
         expect:
           status: 200
-          json: { active: true, cnf: { jkt: "${dpop_key_jkt}" } }
+          json:
+            active: true
+            token_type: { $one_of: [{ $absent: true }, { $regex: "^(?i:dpop)$" }] }
+            cnf: { jkt: "${dpop_key_jkt}" }
 
   - id: dpop.resource.proof-required
     title: The resource accepts a DPoP token with a proof bound to it and refuses it as a bearer token
