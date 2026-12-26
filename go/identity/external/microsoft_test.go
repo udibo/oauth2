@@ -66,3 +66,34 @@ func TestMicrosoftDiscoveryIsolation(t *testing.T) {
 		t.Fatal("trusted a poisoned discovery cache")
 	}
 }
+
+// Direct calls can bypass the bindings that ExternalAuthFlow normally supplies.
+func TestMicrosoftDirectCallsRequireBrowserBindings(t *testing.T) {
+	var requests atomic.Int32
+	opts := MicrosoftOptions{Audience: "common", ClientID: "client", ClientSecret: oauth2.MustSecret("secret"), Clock: time.Now, Scopes: []string{"openid"}, Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+		requests.Add(1)
+		if r.Method != http.MethodGet {
+			t.Error("redeemed an unbound code")
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(`{"issuer":"https://login.microsoftonline.com/{tenantid}/v2.0","authorization_endpoint":"https://login.microsoftonline.com/a","token_endpoint":"https://login.microsoftonline.com/t","jwks_uri":"https://login.microsoftonline.com/k"}`))}, nil
+	})}
+	p, err := NewMicrosoftProvider(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Scopes[0] = "changed"
+	if p.Info().DefaultScopes[0] != "openid" {
+		t.Fatal("caller could mutate the configured scopes")
+	}
+	if _, err = p.AuthorizationURL(t.Context(), AuthorizationInput{RedirectURI: "https://app.test/callback", State: "state", Nonce: "nonce"}); err == nil || requests.Load() != 0 {
+		t.Fatal("started without a PKCE challenge")
+	}
+	if _, err = p.FetchProfile(t.Context(), ProfileInput{RedirectURI: "https://app.test/callback", Code: "one", Nonce: "nonce"}); err == nil || requests.Load() != 1 {
+		t.Fatal("accepted a missing verifier")
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err = p.FetchProfile(ctx, ProfileInput{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("lost cancellation on a cache hit: %v", err)
+	}
+}
