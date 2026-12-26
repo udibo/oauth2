@@ -7,9 +7,10 @@ development path dependency.
 ## Owner setup
 
 1. Create the read-only udibo/oauth2-php, udibo/oauth2-laravel-php and
-   udibo/oauth2-symfony-php mirrors. Set PHP_MIRROR_TOKEN to a mirror-only
-   contents-write credential in a protected php-release environment restricted
-   to main and php/v* tags. The `version` job commits and tags main from the
+   udibo/oauth2-symfony-php mirrors. Give each mirror its own deploy key with
+   write access, and set the private halves as PHP_MIRROR_KEY (core),
+   PHP_LARAVEL_MIRROR_KEY and PHP_SYMFONY_MIRROR_KEY in a protected php-release
+   environment restricted to main and php/v* tags. The `version` job commits and tags main from the
    `release` environment with its DEPLOY_KEY, the deploy key the main ruleset
    lets bypass.
 2. Claim the udibo vendor on Packagist and connect the mirror for automatic
@@ -38,7 +39,7 @@ a GitHub release. Never publish or push release tags by hand.
 The core and adapter mirrors receive the same plain tag. Each adapter
 requires the core through Composer's self.version constraint so the
 tested pair resolves together. Connect each mirror to Packagist and
-grant the mirror token write access to each before enabling releases.
+give each its deploy key before enabling releases.
 Run `bash php/scripts/split.sh HEAD "" laravel` to verify the adapter split locally.
 Use the same command with symfony in place of laravel to verify the bundle.
 

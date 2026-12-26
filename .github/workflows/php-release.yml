@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   # The release environment holds DEPLOY_KEY, the only actor the main ruleset
-  # lets push the release commit; php-release holds only the mirror token.
+  # lets push the release commit; php-release holds one deploy key per mirror.
   version:
     if: >-
       vars.PHP_RELEASE_ENABLED == 'true' &&
@@ -111,14 +111,25 @@ jobs:
           persist-credentials: false
       - name: Update the read-only Composer mirrors
         env:
-          GH_TOKEN: ${{ secrets.PHP_MIRROR_TOKEN }}
+          KEY_core: ${{ secrets.PHP_MIRROR_KEY }}
+          KEY_laravel: ${{ secrets.PHP_LARAVEL_MIRROR_KEY }}
+          KEY_symfony: ${{ secrets.PHP_SYMFONY_MIRROR_KEY }}
           TAG: ${{ needs.version.outputs.tag }}
         run: |
-          test -n "$GH_TOKEN"
-          gh auth setup-git
+          umask 077
+          ssh="$RUNNER_TEMP/mirror-ssh"
+          mkdir -p "$ssh"
+          trap 'rm -rf "$ssh"' EXIT
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh/known_hosts"
           for package in core laravel symfony; do
-            mirror=https://github.com/udibo/oauth2-php.git
-            if [[ "$package" != core ]]; then mirror="https://github.com/udibo/oauth2-$package-php.git"; fi
+            key="KEY_$package"
+            test -n "${!key}" || { echo "::error::the $package mirror has no deploy key"; exit 1; }
+            printf '%s\n' "${!key}" > "$ssh/$package"
+          done
+          for package in core laravel symfony; do
+            export GIT_SSH_COMMAND="ssh -i $ssh/$package -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$ssh/known_hosts"
+            mirror=git@github.com:udibo/oauth2-php.git
+            if [[ "$package" != core ]]; then mirror="git@github.com:udibo/oauth2-$package-php.git"; fi
             if [[ "$GITHUB_REF_TYPE" != tag ]]; then bash php/scripts/split.sh HEAD "$mirror" "$package"; fi
             if [[ -n "${TAG:-}" ]]; then bash php/scripts/split.sh "$TAG" "$mirror" "$package"; fi
           done
