@@ -247,19 +247,28 @@ complete suite on Node 22, 24, and 26 on Linux, and on Node 26 on Windows and
 macOS. It also packs the npm tarball, installs it into an empty project, type
 checks a consumer of every entrypoint, and imports each one on Node.
 
-| Surface                                                                | Node 22+              | Browser                                     | Deno, Bun     |
-| ---------------------------------------------------------------------- | --------------------- | ------------------------------------------- | ------------- |
-| `/client`, `/react`, `/react/components`                               | Tested, including SSR | Intended for client code; no secrets        | Not verified  |
-| `/server/*`, `/identity/*`, `/hono/*`, `/express/*`, `/crypto`, `/url` | Tested                | Server functionality belongs on the backend | Not verified  |
-| `/testing`, `/react/testing`                                            | Tested                | Not supported                               | Not verified  |
-| `/testing/contract`, `/hono/bff/testing`                                 | Tested with Vitest    | Not supported                               | Not verified  |
-| `udibo-oauth2` command (`bin`)                                         | Tested                | Not supported                               | Not supported |
+Only Node.js has a server support commitment. These are spot checks of
+0.133.0 on 2026-12-26 with Deno 2.9.9 (npm and JSR), Bun 1.5.0 and local
+Cloudflare Workers (Wrangler 4.177.0, compatibility date 2026-12-17).
+See [stability](https://www.udibo.com/docs/oauth2/typescript/stability#runtime-support)
+for the exact checks and the change since 0.133.0.
+
+| Surface | Node 22+ | Browser | Deno and Bun | Workers |
+| --- | --- | --- | --- | --- |
+| `/client`, `/react`, `/react/components` | Tested, including SSR | Client code only | DPoP and SSR | DPoP and SSR |
+| `/server`, `/server/*`, Hono authorization and resource servers | Tested | Backend only | Token issuance and validation | Validation in both modes. In-memory issuer needs Node compatibility in 0.133.0 |
+| `/hono/bff` | Tested | Backend only | Browser flow | Set `fetch_redirect_error` |
+| `/identity`, `/identity/migration`, `/hono/log` | Tested | Backend only | Passwords, migration and redaction | Enable Node compatibility in 0.133.0 |
+| `/identity/external`, `/identity/mfa`, `/identity/passkeys`, `/hono/identity` | Tested | Backend only | Cache, TOTP, passkeys and sign-in route | Same checks in both modes |
+| `/express/*` | Tested | Backend only | Token, API and login redirect | Use Node compatibility and an HTTP bridge |
+| `/crypto`, `/url`, `/clock` | Tested | See individual APIs | Hash, return URL and time | Same checks in both modes |
+| `/testing`, `/react/testing` | Tested | Not supported | Memory stores and mock provider | Memory stores need Node compatibility in 0.133.0. Mock provider rendered in both modes |
+| `/testing/contract`, `/hono/bff/testing` | Tested with Vitest | Not supported | Use npm with Vitest | Run outside the Worker |
+| `udibo-oauth2` command | Tested | Not supported | Not supported | Not supported |
 
 The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`),
 rotates them (`oidc rotate`) and runs a [local identity provider](https://www.udibo.com/docs/oauth2/typescript/guides/run-a-local-identity-provider)
 (`idp dev`). Nothing on the library path imports it.
-
-See [stability](https://www.udibo.com/docs/oauth2/typescript/stability#runtime-support) for the support boundary.
 
 ## Before deploying
 
