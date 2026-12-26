@@ -67,7 +67,7 @@ The seed describes:
 | `users` | `id`, `username`, `password`, and OpenID Connect `claims`. |
 | `clients` | `id`, optional `secret` (absent means public), `redirect_uris`, `post_logout_redirect_uris`, `grant_types`, `token_endpoint_auth_method`, `access_token_format` (`opaque` or `jwt`), `id_token_signed_response_alg`, `audience`, `owner_user_id`. |
 | `login` | Who is signed in when `/authorize` runs, and what they approve; see _Login and consent_. |
-| `options` | Server options that scenarios vary: `require_pkce`, lifetimes, enabled grants, DPoP, resource indicators. Unknown options are an error, never ignored. |
+| `options` | Server options that scenarios vary: `require_pkce`, lifetimes, `refresh_replay_grace` (seconds), enabled grants, DPoP, resource indicators. Unknown options are an error, never ignored. |
 
 Lifetimes and other defaults not given in the seed come from
 `spec/defaults.yaml`, so a scenario that relies on a default checks the same

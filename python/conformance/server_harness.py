@@ -96,6 +96,7 @@ SUPPORTED_OPTIONS = frozenset(
         "require_pkce",
         "access_token_lifetime",
         "refresh_token_lifetime",
+        "refresh_replay_grace",
         "faults",
         "drop_actor",
     }
@@ -503,7 +504,9 @@ async def build_from_seed(  # noqa: PLR0912, PLR0915 - mirrors buildFromSeed
         )
     if "refresh_token" in grant_types:
         grants["refresh_token"] = RefreshTokenGrant(
-            resource_indicators=resources is not None, clock=clock
+            resource_indicators=resources is not None,
+            replay_grace=timedelta(seconds=_as_int(options.get("refresh_replay_grace")) or 0),
+            clock=clock,
         )
     if "client_credentials" in grant_types:
         grants["client_credentials"] = ClientCredentialsGrant(

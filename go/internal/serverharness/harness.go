@@ -66,6 +66,7 @@ type seed struct {
 		RequirePKCE     *bool    `json:"require_pkce"`
 		AccessLifetime  *int64   `json:"access_token_lifetime"`
 		RefreshLifetime *int64   `json:"refresh_token_lifetime"`
+		ReplayGrace     int64    `json:"refresh_replay_grace"`
 	}
 	Clock   *int64
 	Scopes  []string
@@ -302,7 +303,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 		options.AuthorizationCode = &oauth2.AuthorizationCodeGrant{Approve: approve, PKCEOptional: s.Options.RequirePKCE != nil && !*s.Options.RequirePKCE}
 	}
 	if granted[oauth2.RefreshTokenGrantType] {
-		options.RefreshToken = &oauth2.RefreshTokenGrant{}
+		options.RefreshToken = &oauth2.RefreshTokenGrant{ReplayGrace: time.Duration(s.Options.ReplayGrace) * time.Second}
 	}
 	if granted[oauth2.ClientCredentialsGrantType] {
 		options.ClientCredentials = &oauth2.ClientCredentialsGrant{}
@@ -417,7 +418,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 	return mux, clock, nil
 }
 
-var supportedOptions = map[string]bool{"faults": true, "drop_actor": true, "resource_indicators": true, "device_code_lifetime": true, "dpop": true, "dpop_nonce": true, "require_pkce": true, "access_token_lifetime": true, "refresh_token_lifetime": true}
+var supportedOptions = map[string]bool{"faults": true, "drop_actor": true, "resource_indicators": true, "device_code_lifetime": true, "dpop": true, "dpop_nonce": true, "require_pkce": true, "access_token_lifetime": true, "refresh_token_lifetime": true, "refresh_replay_grace": true}
 
 // unsupportedOption names a seed option this harness would otherwise ignore;
 // HARNESS.md makes an unknown option an error.
