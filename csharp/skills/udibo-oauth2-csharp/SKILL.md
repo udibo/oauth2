@@ -20,7 +20,8 @@ issuer, audience, CSRF or callback address checks.
    in the issuer's store. A key alone cannot bind tokens.
 2. Use a singleton [BFF](../../docs/guides/add-sign-in.md) with shared session
    and pending stores. Isolate direct clients per session. Require CSRF
-   on cookie reads and writes. Expect 303 from POST logout and verify session clearing.
+   on cookie reads and writes. Expect 302 on GET login and callback, 303
+   on POST logout. Check `isAuthenticated` on the session response.
    In TestServer set RawTarget and omit empty Cookie headers.
    For renewal, enable issuer refresh and give the web client
    `GrantType.RefreshToken`. Advance TimeProvider to expiry. Session
@@ -28,7 +29,8 @@ issuer, audience, CSRF or callback address checks.
    token replacement. Preserve session limits.
 3. Test with `Udibo.OAuth2.Testing.MemoryAuthorizationServer`. Give a confidential worker
    only `GrantType.ClientCredentials`. On its `DirectClient`, await
-   `GetClientCredentialsTokenAsync(Scope.Parse("read"), ct)`.
+   `GetClientCredentialsTokenAsync(Scope.Parse("read"), ct)`. For a bad secret
+   check `UpstreamOAuth2Exception.Code` for `ErrorCode.InvalidClient`.
 4. [Hosted permissions](../../docs/guides/use-udibo.md) require an explicit
    organization. Users control accounts and registrations.
 5. [Issuers](../../docs/guides/host-an-authorization-server.md) must protect signing
