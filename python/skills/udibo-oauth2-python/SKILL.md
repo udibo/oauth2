@@ -90,23 +90,23 @@ uv add "udibo-oauth2[fastapi]==0.7.0"
 
 ## Your own authorization server
 
-For a local sign-in, run the development provider and follow the
+For local sign-in use synthetic users and disposable credentials. Follow the
 [quick start](https://github.com/udibo/oauth2/blob/main/python/docs/quickstart.md):
 
 ```sh
 uv run udibo-oauth2 idp dev --config idp.json
 ```
 
-Seed it with a synthetic user and use `http://127.0.0.1:<port>` as the
-issuer: the client allows plain HTTP only for a loopback host. Token readers
-and other outbound calls refuse loopback and private addresses unless given
-`transport=AiohttpTransport(allow_private_network=True)`, so pass it only in
-development. Match its port and exact callback to the app's
-configuration. Open the app's protected page in a signed-out browser, sign in
-through the provider, and check that the callback returns to the protected
-page. Sign out and verify the application session was cleared. Stop the
-provider when finished: its in-memory state and printed credentials are for
-development and CI only.
+In `idp.json`, set `users`, `scopesSupported` and `clients` with distinct
+IDs, secrets and grants. Match the web client's `redirectUris` exactly.
+Use `http://127.0.0.1:<port>` and, for token readers, pass
+`transport=AiohttpTransport(allow_private_network=True)` only in development.
+Test login, callback, missing CSRF and rejection of a logged-out cookie.
+Stop the local provider.
+
+Give a separate confidential worker only `client_credentials`. In an
+`async with DirectClient(...) as worker` block, call
+`await worker.get_client_credentials_token(scope="read")`. Test a bad secret.
 [Run a local identity provider](https://github.com/udibo/oauth2/blob/main/python/docs/guides/run-a-local-identity-provider.md)
 
 For a deployed issuer, implement the client and user services, the token
@@ -130,15 +130,11 @@ shows the whole shape in one process.
 
 ## Sign users in and protect an API
 
-For a browser app with a Python backend, build a `Bff` over a `DirectClient`
-that verifies ID tokens and the API's `ResourceServer` (`resource_server=`),
-and mount `bff.asgi(app)` in front of the site. Wrap the app's own API with
-`bff.protect(api, scope=...)`. Keep client secrets on the server; the browser
-holds only the session cookie, sealed when tokens live in it, and sends the
-`X-CSRF` header. The encrypted-cookie session and pending-sign-in stores need
-no shared storage; memory stores serve one process, and other shared stores
-are checked with their contract suites. Verify that a signed-out request cannot
-read the protected page and that existing application sessions still work.
+Build a `Bff` with an ID-token-verifying `DirectClient` and the API's
+`ResourceServer` (`resource_server=`). Mount `bff.asgi(app)` before the site.
+Wrap the API with `bff.protect(api, scope=...)`. Keep secrets server-side.
+Send `X-CSRF` even on protected reads. Use sealed cookies or shared stores
+across processes. Deny signed-out access and test session continuity.
 [Sign users in with a BFF](https://github.com/udibo/oauth2/blob/main/python/docs/guides/add-sign-in.md),
 [example](https://github.com/udibo/oauth2/blob/main/python/examples/app-with-external-auth/README.md)
 
@@ -146,9 +142,8 @@ For an API, build a `ResourceServer` over a `JwksTokenReader` or an
 `IntrospectionTokenReader`. In FastAPI, call `install_error_handler(app)` and
 guard each route with the `protect(resource_server, scope)` dependency, which
 hands the route the verified client, user and scope; Django and Flask have
-matching adapters. Check the verified subject's application permissions
-before returning a private record. Exercise a permitted request, a request
-without a token and a request whose token lacks the route's scope.
+matching adapters. Check record permissions. Test success, 401 for missing, expired or
+wrong-audience JWTs and 403 for insufficient scope.
 [Protect an API](https://github.com/udibo/oauth2/blob/main/python/docs/guides/protect-an-api.md),
 [example](https://github.com/udibo/oauth2/blob/main/python/examples/api-service/README.md)
 
