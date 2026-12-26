@@ -398,3 +398,13 @@ key gives `invalid_grant`. A token form parameter cannot supply this binding.
 
 Persist `AuthorizationCode.DPoPJKT` exactly. The server reads it back before
 returning the code. Run `contracttest.DPoPAuthorizationCodes` to check the store.
+
+### Migrating positional code literals
+
+The optional `DPoPJKT` field changes the number of fields in
+`oauth2.AuthorizationCode`. If you supplied values without field names,
+name each field you set. For example, replace
+`oauth2.AuthorizationCode{subject, nil, false, value, "", "", "", "", "", nil, expiry}`
+with
+`oauth2.AuthorizationCode{GrantSubject: subject, Code: value, ExpiresAt: expiry}`.
+The empty thumbprint keeps the code unbound. Existing keyed literals still work.
