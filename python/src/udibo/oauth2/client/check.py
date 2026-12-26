@@ -5,15 +5,17 @@ Ported from ``typescript/src/client/check.ts``.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
+from typing import cast
 
 from udibo.oauth2 import _json
 from udibo.oauth2.client import _http
 from udibo.oauth2.client._http import upstream
 from udibo.oauth2.errors import OAuth2Error, ServerError, TemporarilyUnavailableError
-from udibo.oauth2.http import Request
+from udibo.oauth2.http import Request, Response
 from udibo.oauth2.secret import Secret
 from udibo.oauth2.transport import AiohttpTransport, HttpTransport
 
@@ -65,6 +67,9 @@ async def check_permissions(
     Sends ``POST`` with the caller's bearer token and a JSON body of
     ``permissions`` (and ``resource`` when given). A redirect is refused, so
     the token never reaches another host.
+
+    HTTP refusals retain the upstream_status, upstream_code and retry_after_seconds
+    on the exception. The local OAuth error and its wire response stay unchanged.
 
     Example:
         >>> import asyncio, json
@@ -141,11 +146,34 @@ async def check_permissions(
     finally:
         if owned is not None:
             await owned.aclose()
-    if response.status >= 500:
-        raise upstream(TemporarilyUnavailableError(f"check endpoint answered {response.status}"))
     if not response.ok:
-        raise upstream(ServerError(f"check request refused: {response.status}"))
+        raise _refusal(response)
     return _read_answer(_http.receive_json(response, _WHAT), asked, resource)
+
+
+def _refusal(response: Response) -> OAuth2Error:
+    status = response.status
+    error = (
+        TemporarilyUnavailableError(f"check endpoint answered {status}")
+        if status >= 500
+        else ServerError(f"check request refused: {status}")
+    )
+    identifier = None
+    seconds = None
+    delay = response.header("retry-after")
+    if delay and re.fullmatch(r"[0-9]{1,9}", delay):
+        seconds = int(delay)
+    if len(response.body) <= _http.MAX_RESPONSE_BYTES:
+        try:
+            body = _json.loads(response.body.decode())
+        except ValueError:
+            body = None
+        if isinstance(body, dict):
+            code = cast("dict[str, object]", body).get("error")
+            if isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", code):
+                identifier = code
+    error._record_refusal(status, identifier, seconds)  # pyright: ignore[reportPrivateUsage]
+    return upstream(error)
 
 
 def _malformed(message: str) -> OAuth2Error:
