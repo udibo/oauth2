@@ -35,10 +35,13 @@ import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.Secret;
 import com.udibo.oauth2.Token;
 import com.udibo.oauth2.TokenConfirmation;
+import com.udibo.oauth2.TokenExchangeGrant;
 import com.udibo.oauth2.TokenGenerator;
 import com.udibo.oauth2.TokenPolicy;
 import com.udibo.oauth2.TokenRequest;
 import com.udibo.oauth2.TokenRequestBinding;
+import com.udibo.oauth2.TokenStore;
+import com.udibo.oauth2.TokenTypeHint;
 import com.udibo.oauth2.User;
 import com.udibo.oauth2.http.HttpRequest;
 import com.udibo.oauth2.http.HttpResponse;
@@ -78,6 +81,8 @@ class DpopTokenEndpointTest {
           "spa",
           Set.of(GrantType.Standard.AUTHORIZATION_CODE, GrantType.Standard.REFRESH_TOKEN),
           false);
+  private static final App AGENT =
+      new App("agent", Set.of(GrantType.Standard.TOKEN_EXCHANGE), false);
   private static final Person USER = new Person("u1");
 
   private final ManualClock clock = ManualClock.at(Instant.parse("2026-01-01T00:00:00Z"));
@@ -104,6 +109,7 @@ class DpopTokenEndpointTest {
     clients.register(SERVICE, Secret.of("s3cret"), null);
     clients.register(BOUND, Secret.of("s3cret"), null);
     clients.register(SPA);
+    clients.register(AGENT, Secret.of("s3cret"), null);
   }
 
   private AuthorizationServer.Builder<App, Person, Services> builder(
@@ -446,6 +452,79 @@ class DpopTokenEndpointTest {
     assertEquals(400, response.status(), response.bodyText());
     assertEquals("invalid_grant", json(response).get("error"));
     assertFalse(json(response).containsKey("access_token"));
+  }
+
+  @Test
+  void aSubjectRevokedBeforeTheExchangeReadbackIsAnInvalidGrant() throws Exception {
+    store.save(
+        Token.<App, Person>builder(Secret.of("subject"), SPA)
+            .user(USER)
+            .accessTokenExpiresAt(clock.instant().plus(Duration.ofMinutes(5)))
+            .build());
+    class RevokingStore extends ForwardingTokenStore<App, Person> {
+      private int exchangedReads;
+
+      RevokingStore() {
+        super(store);
+      }
+
+      @Override
+      public @Nullable Token<App, Person> getToken(String accessToken) throws Exception {
+        Token<App, Person> token = store.getToken(accessToken);
+        // The grant reads the new token first; the DPoP check is the second read.
+        if (token != null && token.exchangedFrom() != null && ++exchangedReads == 2) {
+          store.revoke("subject", TokenTypeHint.ACCESS_TOKEN);
+        }
+        return store.getToken(accessToken);
+      }
+    }
+    RevokingStore revoking = new RevokingStore();
+    HttpResponse response =
+        grantServer(revoking, TokenExchangeGrant.<App, Person>builder().clock(clock).build())
+            .handleTokenRequest(
+                post(
+                    "agent",
+                    "grant_type=urn:ietf:params:oauth:grant-type:token-exchange"
+                        + "&subject_token=subject&subject_token_type="
+                        + TokenExchangeGrant.ACCESS_TOKEN_TYPE,
+                    proof(key)));
+    assertEquals(2, revoking.exchangedReads);
+    assertEquals(400, response.status(), response.bodyText());
+    assertEquals("invalid_grant", json(response).get("error"));
+  }
+
+  @Test
+  void aLostClientCredentialsTokenIsAServerError() throws Exception {
+    class LosingStore extends ForwardingTokenStore<App, Person> {
+      LosingStore() {
+        super(store);
+      }
+
+      @Override
+      public @Nullable Token<App, Person> getToken(String accessToken) {
+        return null;
+      }
+    }
+    HttpResponse response =
+        grantServer(new LosingStore(), ClientCredentialsGrant.<App, Person>builder().build())
+            .handleTokenRequest(post("svc", "grant_type=client_credentials", proof(key)));
+    assertEquals(500, response.status(), response.bodyText());
+    assertEquals("server_error", json(response).get("error"));
+  }
+
+  private AuthorizationServer<App, Person, GrantServices<App, Person>> grantServer(
+      TokenStore<App, Person> tokens, Grant<App, Person, GrantServices<App, Person>> grant) {
+    var context =
+        AuthorizationServerContext.builder(
+                GrantServices.of(
+                    clients, tokens, services.tokenPolicy(), services.tokenGenerator()))
+            .issuer(ISSUER)
+            .build();
+    return AuthorizationServer.<App, Person, GrantServices<App, Person>>builder(context)
+        .clock(clock)
+        .grant(grant)
+        .dpop(verifier)
+        .build();
   }
 
   private AuthorizationServer<App, Person, AuthorizationCodeGrantServices<App, Person>> codeServer(
