@@ -529,6 +529,24 @@ final class ServerAdapterTest extends TestCase
         ClientTokenSizes::check($this->client, $keys, self::ISSUER, $this->clock, scope: '0', maxAccessTokenBytes: $sizes->accessToken->bytes - 1);
     }
 
+    public function testRefreshNarrowingPreservesGrant(): void
+    {
+        $services = $this->services(refreshToken: new RefreshTokenGrant());
+        $token = new Token(new Secret('initial'), $this->client, $this->user, scope: new Scope('read write'));
+        $this->tokens->saveRefreshToken(new RefreshToken($token, new Secret('renew'), familyId: 'family', familyCreatedAt: $this->clock->now()));
+        [$status,$narrow] = $this->post($services, ['grant_type' => 'refresh_token','refresh_token' => 'renew','scope' => 'read']);
+        self::assertSame(200, $status);
+        self::assertSame('read', $narrow->scope);
+        $stored = $this->tokens->getRefreshToken($narrow->refresh_token);
+        self::assertSame('read write', (string) $stored?->refreshScope);
+        self::assertSame('read', (string) $stored?->token->scope);
+        [$status,$full] = $this->post($services, ['grant_type' => 'refresh_token','refresh_token' => $narrow->refresh_token]);
+        self::assertSame(200, $status);
+        self::assertSame('read write', $full->scope);
+        [, $error] = $this->post($services, ['grant_type' => 'refresh_token','refresh_token' => $full->refresh_token,'scope' => 'admin']);
+        self::assertSame('invalid_scope', $error->error);
+    }
+
     public function testRefreshBudgetLogger(): void
     {
         $logger = $this->createMock(Psr\Log\LoggerInterface::class);

@@ -29,6 +29,7 @@ final readonly class StoredToken
         public ?string $codeHash,
         public ?string $verifierHash,
         public ?string $delegation,
+        public ?Scope $refreshScope,
     ) {}
 
     /** @param Token<ClientInterface,UserInterface>|RefreshToken<ClientInterface,UserInterface> $input */
@@ -60,6 +61,7 @@ final readonly class StoredToken
             $token->codeVerifierHash,
             $token->claims !== null && property_exists($token->claims, 'may_act')
                 ? json_encode($token->claims->may_act, JSON_THROW_ON_ERROR) : null,
+            $pair?->refreshScope,
         );
     }
 
@@ -87,6 +89,11 @@ final readonly class StoredToken
     public function encode(): string
     {
         $record = (array) $this;
+        if ($this->refreshScope === null) {
+            unset($record['refreshScope']);
+        } else {
+            $record['refreshScope'] = (string) $this->refreshScope;
+        }
         if ($this->delegation === null) {
             unset($record['delegation']);
         }
@@ -111,6 +118,7 @@ final readonly class StoredToken
             throw new \UnexpectedValueException('Malformed stored token');
         }
         $scope = self::text($data, 'scope');
+        $refreshScope = self::text($data, 'refreshScope');
         $jkt = self::text($data, 'confirmation');
         $token = new self(
             self::required($data, 'accessHash'),
@@ -130,6 +138,7 @@ final readonly class StoredToken
             self::text($data, 'codeHash'),
             self::text($data, 'verifierHash'),
             self::text($data, 'delegation'),
+            $refreshScope === null ? null : new Scope($refreshScope),
         );
         // Only our own lossless encoding is a stored token. A missing binding must never silently become null.
         if ($token->encode() !== $payload) {
