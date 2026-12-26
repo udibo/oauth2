@@ -10,9 +10,10 @@ module Udibo::OAuth2
     attr_reader challenge_method: String?
     attr_reader nonce: String?
     attr_reader authentication_context: Hash[String, untyped]?
+    attr_reader dpop_jkt: String?
     attr_reader resource: String?
     attr_reader actor: Hash[String, untyped]?
-    def initialize: (code: Secret, expires_at: Time, client: _Client, user: _User, ?scope: Scope?, ?redirect_uri: String?, ?challenge: String?, ?challenge_method: String?, ?nonce: String?, ?authentication_context: Hash[String, untyped]?, ?resource: String?, ?actor: Hash[String, untyped]?) -> void
+    def initialize: (code: Secret, expires_at: Time, client: _Client, user: _User, ?scope: Scope?, ?redirect_uri: String?, ?challenge: String?, ?challenge_method: String?, ?nonce: String?, ?authentication_context: Hash[String, untyped]?, ?resource: String?, ?actor: Hash[String, untyped]?, ?dpop_jkt: String?) -> void
   end
   class AuthorizationCodeService
     @clock: Jwt::_Clock

@@ -875,6 +875,7 @@ interface StoredAuthorizationCode {
   challenge?: string;
   challengeMethod?: string;
   nonce?: string;
+  dpopJkt?: string;
   resource?: string;
   actor?: ActorClaim;
 }
@@ -956,13 +957,15 @@ class MemoryAuthorizationCodeServiceClass<
     if (stored.resource !== undefined) {
       authorizationCode.resource = stored.resource;
     }
+    if (stored.dpopJkt !== undefined)
+      authorizationCode.dpopJkt = stored.dpopJkt;
     if (stored.actor) authorizationCode.actor = structuredClone(stored.actor);
     return authorizationCode;
   }
 
   /**
    * Persists an authorization code indexed by its hash, including the PKCE
-   * challenge, redirect URI, resource and actor. Returns the input unchanged.
+   * challenge, redirect URI, resource, DPoP thumbprint and actor. Returns the input unchanged.
    */
   async save(
     authorizationCode: AuthorizationCode<App>,
@@ -982,6 +985,9 @@ class MemoryAuthorizationCodeServiceClass<
       ),
       ...(authorizationCode.resource !== undefined
         ? { resource: authorizationCode.resource }
+        : {}),
+      ...(authorizationCode.dpopJkt !== undefined
+        ? { dpopJkt: authorizationCode.dpopJkt }
         : {}),
       ...(authorizationCode.actor
         ? { actor: structuredClone(authorizationCode.actor) }

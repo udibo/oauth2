@@ -1,6 +1,7 @@
 # Contract cases Python lists but has not tagged yet, by the work that ports them.
 # The Python gate (pytest --contract-coverage) also requires every tagged case to pass.
-ids: []
+ids:
+  - authorization-code-service/preserves-dpop-jkt-through-save #785
 
 # Cases for stores that skip a check. Python's kit runs each as a skip for a
 # store that keeps the check, which is covered while its counterparts pass.

@@ -17,6 +17,7 @@ require_once __DIR__ . '/Support.php';
 
 final class MemoryDirectoryTest extends TestCase
 {
+    use Udibo\OAuth2\Testing\Contract\DpopAuthorizationCodeContract;
     use FiberRace;
     use Refusals;
     use DirectoryFixtures;

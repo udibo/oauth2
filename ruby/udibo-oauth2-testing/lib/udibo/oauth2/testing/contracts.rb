@@ -93,7 +93,7 @@ module Udibo
         #   kit::Contracts.authorization_code_service(client: client, user: user) do
         #     kit::MemoryAuthorizationCodeService.new(clients: clients, users: users)
         #   end
-        def self.authorization_code_service(client:, user:, clock: Clock.new)
+        def self.authorization_code_service(client:, user:, clock: Clock.new, supports_dpop_jkt: false)
           scenarios = {
             "[contract:authorization-code-service/generatecode-returns-unique-strings]" => :unique,
             "[contract:authorization-code-service/expiresat-returns-future-date]" => :lifetime,
@@ -107,6 +107,9 @@ module Udibo
             "[contract:authorization-code-service/revoke-answers-false-code-already]" => :repeated,
             "[contract:authorization-code-service/revoke-claims-saved-code-exactly]" => :race
           }
+          if supports_dpop_jkt
+            scenarios["[contract:authorization-code-service/preserves-dpop-jkt-through-save]"] = :thumbprint
+          end
           scenarios.to_h do |tag, scenario|
             id = tag.delete_prefix("[contract:").delete_suffix("]")
             [id, lambda do
@@ -114,10 +117,12 @@ module Udibo
               code = store.generate_code(client: client, user: user)
               expires_at = store.expires_at(client: client, user: user)
               actor = { "sub" => "support", "act" => { "sub" => "agent" } }
+              thumbprint = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs"
               resource = "https://api.example/A%2Fb/"
               record = AuthorizationCode.new(code: code, expires_at: expires_at, client: client, user: user,
                                              redirect_uri: "https://app.example/cb", challenge: "abc",
                                              challenge_method: "S256", nonce: "nonce-1",
+                                             dpop_jkt: scenario == :thumbprint ? thumbprint : nil,
                                              actor: scenario == :actor ? actor : nil,
                                              resource: scenario == :resource ? resource : nil)
               saved = store.save(record)
@@ -133,6 +138,7 @@ module Udibo
                      found.challenge_method == record.challenge_method && found.nonce == record.nonce &&
                      found.expires_at == expires_at
                    when :resource then saved.resource == resource && store.get(raw)&.resource == resource
+                   when :thumbprint then saved.dpop_jkt == thumbprint && store.get(raw)&.dpop_jkt == thumbprint
                    when :actor then saved.actor == actor && store.get(raw)&.actor == actor
                    when :unknown then store.get("unknown").nil?
                    when :placeholder then store.get("[REDACTED]").nil?

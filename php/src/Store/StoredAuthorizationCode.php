@@ -41,6 +41,8 @@ final readonly class StoredAuthorizationCode
                 'amr' => $context->amr,
             ],
             'actor' => $record->actor,
+            // Omit absent bindings so legacy rows still pass the exact payload check.
+            ...($record->dpopJkt === null ? [] : ['dpopJkt' => $record->dpopJkt]),
         ], JSON_THROW_ON_ERROR));
     }
 }

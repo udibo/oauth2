@@ -1,8 +1,7 @@
 import {createServer} from "node:http";
 import {createInterface} from "node:readline";
 import {once} from "node:events";
-import {loadScenarioFiles} from "../../conformance/runner/src/scenario.ts";
-import {runScenario} from "../../conformance/runner/src/execute.ts";
+import {spawn} from "node:child_process";
 
 const replies = createInterface({input: process.stdin})[Symbol.asyncIterator]();
 const server = createServer(async (request, response) => {
@@ -21,11 +20,13 @@ try {
   const address = server.address();
   if (!address || typeof address === "string") throw Error("No test port");
   const url = "http://127.0.0.1:" + address.port;
-  for (const file of loadScenarioFiles()) {
-    for (const scenario of file.scenarios) {
-      await runScenario(url, file, scenario);
-    }
-  }
+  // Use the same scenario and stale-ledger checks as the live workers.
+  // stdout belongs to the PHPUnit request bridge.
+  const runner = spawn(process.execPath, [
+    "../conformance/runner/src/cli.ts", "--lang", "php", "--target", url,
+  ], {stdio: ["ignore", 2, 2]});
+  const [status] = await once(runner, "exit");
+  if (status !== 0) throw Error("Server conformance failed");
 } finally {
   server.close();
   process.stdin.destroy();

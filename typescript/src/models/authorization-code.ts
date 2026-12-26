@@ -41,6 +41,8 @@ export interface AuthorizationCode<App extends OAuth2Types> {
    * are bound to it. Absent for a code issued without a resource.
    */
   resource?: string;
+  /** RFC 9449 §10 key thumbprint. Code stores must preserve it exactly through save and get. */
+  dpopJkt?: string;
   /**
    * The RFC 8693 actor acting for {@linkcode user}, set when
    * `authenticateUser` returned one, such as a support person signed in as

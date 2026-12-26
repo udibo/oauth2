@@ -1,1 +1,22 @@
-[]
+[
+  {
+    "id": "dpop.code.different-key",
+    "reason": "Authorization ignores dpop_jkt",
+    "issue": "https://github.com/udibo/oauth2/issues/785"
+  },
+  {
+    "id": "dpop.code.no-proof",
+    "reason": "Authorization ignores dpop_jkt",
+    "issue": "https://github.com/udibo/oauth2/issues/785"
+  },
+  {
+    "id": "dpop.code.malformed",
+    "reason": "Authorization ignores dpop_jkt",
+    "issue": "https://github.com/udibo/oauth2/issues/785"
+  },
+  {
+    "id": "dpop.code.repeated",
+    "reason": "Authorization ignores dpop_jkt",
+    "issue": "https://github.com/udibo/oauth2/issues/785"
+  }
+]

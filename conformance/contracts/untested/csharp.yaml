@@ -1,4 +1,5 @@
-ids: []
+ids:
+  - authorization-code-service/preserves-dpop-jkt-through-save #785
 
 inapplicable:
   - id: token-store/revokecode/revokecode-ignores-presenting-client-any
