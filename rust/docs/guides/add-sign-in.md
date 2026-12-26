@@ -487,8 +487,8 @@ dependencies.
 actix-web = { version = "=4.23.1", default-features = false }
 bytes = "1"
 http = "1"
-udibo-oauth2 = { version = "=0.11.1", features = ["bff"] }
-udibo-oauth2-testing = { version = "=0.11.1", features = ["tenant"] }
+udibo-oauth2 = { version = "=0.11.2", features = ["bff"] }
+udibo-oauth2-testing = { version = "=0.11.2", features = ["tenant"] }
 url = "2"
 ```
 
