@@ -80,8 +80,8 @@ func TestUpstreamFailureBoundaries(t *testing.T) {
 		t.Fatal("lost directly returned local refusal")
 	}
 	result, err := oauth2.SettleCodeExchange(oauth2.CodeExchange{}, fmt.Errorf("adapter: %w", local))
-	if err != nil || result.Kind != oauth2.Refused || result.Refusal != local {
-		t.Fatal("lost local wrapped store refusal")
+	if err == nil || !errors.Is(err, local) || oauth2.ProtocolError(err).Code() != "server_error" || result.Kind == oauth2.Refused {
+		t.Fatal("wrapped refusal must preserve the cause without spending the code")
 	}
 }
 
