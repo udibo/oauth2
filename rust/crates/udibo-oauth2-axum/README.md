@@ -24,9 +24,9 @@ its dependencies section.
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt"] }
 tower = { version = "0.5", features = ["util"] }
-udibo-oauth2 = { version = "0.10", features = ["authorization"] }
-udibo-oauth2-axum = { version = "0.10", features = ["authorization"] }
-udibo-oauth2-testing = { version = "0.10", features = ["tenant"] }
+udibo-oauth2 = { version = "0.11", features = ["authorization"] }
+udibo-oauth2-axum = { version = "0.11", features = ["authorization"] }
+udibo-oauth2-testing = { version = "0.11", features = ["tenant"] }
 ```
 
 Save this as `src/main.rs` and run `cargo run`. The test router

@@ -12,7 +12,7 @@ project with `cargo new check-policy` and replace its dependencies section.
 ```toml
 [dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
-udibo-oauth2-identity = "0.10"
+udibo-oauth2-identity = "0.11"
 ```
 
 Save this as `src/main.rs` and run `cargo run`. These generated ASCII
