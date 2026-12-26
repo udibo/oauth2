@@ -228,6 +228,7 @@ class _StoredCode:
     authentication_context: AuthenticationContext | None
     resource: str | None
     actor: ActorClaim | None
+    dpop_jkt: str | None
 
 
 class MemoryAuthorizationCodeService(Generic[ClientT, UserT]):
@@ -283,6 +284,7 @@ class MemoryAuthorizationCodeService(Generic[ClientT, UserT]):
             authentication_context=stored.authentication_context,
             resource=stored.resource,
             actor=stored.actor,
+            dpop_jkt=stored.dpop_jkt,
         )
 
     async def save(
@@ -302,6 +304,7 @@ class MemoryAuthorizationCodeService(Generic[ClientT, UserT]):
             authentication_context=authorization_code.authentication_context,
             resource=authorization_code.resource,
             actor=authorization_code.actor,
+            dpop_jkt=authorization_code.dpop_jkt,
         )
         return authorization_code
 

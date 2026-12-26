@@ -7,6 +7,10 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 ML-DSA errors for ID tokens and passkeys now describe the required backend
 support, including builds that use AWS-LC or BoringSSL.
 
+With DPoP enabled, an authorization request can bind a code to a key with
+`dpop_jkt` (RFC 9449 §10). Code stores must preserve the thumbprint and
+redemption requires a proof from that key.
+
 Microsoft sign-in now supports personal accounts, organizations and individual
 Entra directories through `microsoft_provider`. Email stays unverified.
 

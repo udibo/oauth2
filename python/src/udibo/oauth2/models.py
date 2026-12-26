@@ -330,6 +330,8 @@ class AuthorizationCode(Generic[_ClientT_co, _UserT_co]):
     token issued from the code names the actor in ``act``, and no refresh token is issued, so the
     session cannot outlive the code's access token.
     """
+    dpop_jkt: str | None = None
+    """RFC 9449 section 10 key thumbprint. Code stores must preserve it unchanged."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
