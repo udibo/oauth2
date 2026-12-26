@@ -446,6 +446,7 @@ describe("every workflow", () => {
       KEY_symfony: "${{ secrets.PHP_SYMFONY_MIRROR_KEY }}",
       TAG: "${{ needs.version.outputs.tag }}",
     });
+    expect(push.run).toContain("ssh -i $ssh/$package ");
     expect(push.run).toContain("-o StrictHostKeyChecking=yes");
     expect(push.run).not.toContain("https://github.com");
   });
