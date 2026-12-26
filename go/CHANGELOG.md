@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.25.2](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.25.2) (2026-12-26)
+
+### Bug fixes
+
+- align client token time handling with shared defaults (#1797) (c1502bc1)
+
 ## [v0.25.1](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.25.1) (2026-12-26)
 
 ### Bug fixes
