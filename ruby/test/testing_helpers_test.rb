@@ -47,6 +47,20 @@ class TestingHelpersTest < Minitest::Test
     assert_equal "190100", device.send(:cbor, 256).unpack1("H*")
   end
 
+  def test_unregistered_callback_identifies_the_setting_without_echoing_the_url
+    client = Data.define(:id, :grant_types, :redirect_uris).new("web", ["authorization_code"], ["https://app.example/cb"])
+    issuer = Kit::MemoryAuthorizationServer.new(issuer: ORIGIN, clients: [{ client: client }])
+    query = URI.encode_www_form(client_id: "web", response_type: "code", redirect_uri: "https://app.example/old")
+    response = issuer.call(OAuth::Request.new(method: "GET", url: "#{ORIGIN}/authorize?#{query}"))
+
+    assert_equal 400, response.status
+    assert_nil response.header("location")
+    body = JSON.parse(response.body)
+
+    assert_equal "unauthorized_client", body.fetch("error")
+    assert_equal "redirect_uri must match a callback registered for this client", body.fetch("error_description")
+  end
+
   def test_in_process_transport
     user = Data.define(:id).new("alex")
     client = Data.define(:id).new("web")
