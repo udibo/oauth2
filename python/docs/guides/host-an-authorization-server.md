@@ -303,6 +303,8 @@ JWK thumbprint. Repeated or malformed values yield `invalid_request`.
 Persist `AuthorizationCode.dpop_jkt` unchanged through save and lookup.
 Exchange requires a proof from the same key. A missing or different key
 yields `invalid_grant`. With DPoP disabled the server ignores the parameter.
+To test a custom store, set `supports_dpop_jkt = True` on your
+`AuthorizationCodeServiceContract` subclass.
 
 ## Before you deploy
 

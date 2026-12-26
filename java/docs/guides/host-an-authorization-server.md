@@ -368,7 +368,8 @@ Malformed or repeated values yield `invalid_request`. The code store must
 retain `AuthorizationCode.dpopJkt()` through save and lookup. A bound code
 requires a proof from that key at exchange. A missing or different key yields
 `invalid_grant`. With DPoP disabled the server ignores the parameter.
-
+To test a custom store, override `supportsDpopJkt()` to return `true` in your
+`AuthorizationCodeServiceContract` test.
 
 ## Before you deploy
 
