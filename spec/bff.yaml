@@ -262,13 +262,15 @@ rules:
       With RP-initiated logout on and an end_session_endpoint advertised it
       redirects there with client_id and post_logout_redirect_uri even when
       the local session is gone. It sends id_token_hint only when the
-      session holds an ID token.
+      session holds an ID token. If discovery fails without a local
+      session, logout still clears the session cookie and returns locally.
     checked_by:
       - bff.logout.post-ends-session
       - bff.logout.cleared-cookie-matches
       - bff.logout.end-session-redirect
       - bff.logout.without-session
       - bff.logout.end-session-without-session
+      - bff.logout.provider-unavailable
   - id: cookie-store
     rule: >-
       With the encrypted-cookie session store, a session survives sign-in

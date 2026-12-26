@@ -671,8 +671,10 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) error {
 		if s != nil {
 			hint = s.Tokens.IDToken.Expose()
 		}
-		target, err = h.opts.Client.EndSessionURL(r.Context(), target, hint)
-		if err != nil {
+		// A cold backend may need discovery even after the local session is gone.
+		if provider, err := h.opts.Client.EndSessionURL(r.Context(), target, hint); err == nil {
+			target = provider
+		} else if s != nil {
 			return err
 		}
 	}

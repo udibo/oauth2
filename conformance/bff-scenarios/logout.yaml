@@ -88,6 +88,23 @@ scenarios:
       - received: POST /revoke
         expect: { count: 0 }
 
+  - id: bff.logout.provider-unavailable
+    title: On a fresh backend with no session, failed discovery clears the stale cookie and returns home
+    configure: { rp_initiated_logout: true }
+    steps:
+      - fake:
+          "GET /.well-known/openid-configuration": { drop: true }
+          "GET /.well-known/oauth-authorization-server": { drop: true }
+      - plant: { name: __Host-oauth2_session, value: stale }
+      - browser: POST /auth/logout
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 303
+          sent_cookies: { __Host-oauth2_session: stale }
+          location: { url: "${origin}/" }
+          cookie_absent: [__Host-oauth2_session]
+
   - id: bff.logout.return-to-stays-on-origin
     title: A logout return_to on another site falls back to the origin's default in post_logout_redirect_uri
     configure: { rp_initiated_logout: true }
