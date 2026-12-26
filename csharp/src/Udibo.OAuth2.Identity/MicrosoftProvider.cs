@@ -13,9 +13,8 @@ public static partial class ExternalProviders
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.ClientSecret);
-        if (audience is not ("common" or "organizations") && !OidcProvider.IsDirectoryId(audience))
-            throw new ExternalAuthException("microsoft", ExternalAuthErrorCode.Configuration);
-        var directory = audience.ToLowerInvariant();
+        var directory = audience is "common" or "organizations" ? audience :
+            OidcProvider.CanonicalId(audience) ?? throw new ExternalAuthException("microsoft", ExternalAuthErrorCode.Configuration);
         return new(new()
         {
             Id = "microsoft",
@@ -39,12 +38,12 @@ public sealed partial class OidcProvider
     internal const string MicrosoftTemplate = Prefix + "{tenantid}/v2.0";
     private string MicrosoftDocumentIssuer => directory is "common" or "organizations" ? MicrosoftTemplate : options.Issuer;
     internal static string Authority(string tenant) => Prefix + tenant + "/v2.0";
-    internal static bool IsDirectoryId(string? value) => value is { Length: 36 } && Guid.TryParseExact(value, "D", out var parsed) &&
-        string.Equals(value, parsed.ToString("D"), StringComparison.OrdinalIgnoreCase);
+    internal static string? CanonicalId(string? value) => value is { Length: 36 } && Guid.TryParseExact(value, "D", out var parsed) &&
+        string.Equals(value, parsed.ToString("D"), StringComparison.OrdinalIgnoreCase) ? parsed.ToString("D") : null;
 
     internal static string MicrosoftIssuer(JsonElement claims)
     {
-        if (!claims.TryGetProperty("tid", out var tid) || tid.ValueKind != JsonValueKind.String || !IsDirectoryId(tid.GetString()))
+        if (!claims.TryGetProperty("tid", out var tid) || tid.ValueKind != JsonValueKind.String || CanonicalId(tid.GetString()) == null)
             throw ProviderHttp.Refused("microsoft");
         return Authority(tid.GetString()!);
     }
@@ -61,7 +60,7 @@ public sealed partial class OidcProvider
         if (issuer != null)
         {
             var tenant = issuer.Length == Prefix.Length + 36 + "/v2.0".Length ? issuer.Substring(Prefix.Length, 36) : "";
-            if (!IsDirectoryId(tenant) || !Allows(tenant) || issuer != Authority(tenant))
+            if (CanonicalId(tenant) == null || !Allows(tenant) || issuer != Authority(tenant))
                 throw new ExternalAuthException(Id, ExternalAuthErrorCode.InvalidCallback);
         }
         else if (meta.Required) throw new ExternalAuthException(Id, ExternalAuthErrorCode.InvalidCallback);
@@ -85,13 +84,12 @@ public sealed partial class OidcProvider
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes(access.Expose()));
             if (!new Secret(Base64Url.EncodeToString(hash.AsSpan(0, 16))).MatchesPresented(ProviderHttp.Text(claims["at_hash"]))) throw ProviderHttp.Refused(Id);
         }
-        var oid = ProviderHttp.Text(claims["oid"]);
-        if (!IsDirectoryId(oid)) throw ProviderHttp.Refused(Id);
+        var oid = CanonicalId(ProviderHttp.Text(claims["oid"])) ?? throw ProviderHttp.Refused(Id);
         string? Field(string name) => ProviderHttp.Text(claims[name]) is { Length: > 0 } value ? value : null;
         return new()
         {
             Provider = Id,
-            Subject = $"{tid}:{oid}".ToLowerInvariant(),
+            Subject = $"{CanonicalId(tid)}:{oid}",
             Email = Field("email"),
             EmailVerified = false,
             Name = Field("name"),
