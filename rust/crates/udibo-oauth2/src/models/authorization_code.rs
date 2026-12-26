@@ -35,6 +35,8 @@ pub struct AuthorizationCode<T: OAuth2Types> {
     /// policy accepted. A store used with resource indicators must restore it
     /// unchanged: the grant refuses a code whose stored record lost it.
     pub resource: Option<String>,
+    /// RFC 9449 section 10 thumbprint. Stores must preserve it through save and lookup.
+    pub dpop_jkt: Option<String>,
     /// The RFC 8693 actor acting for [`user`](Self::user), such as a support
     /// person signed in as the user. Code stores must persist it and restore
     /// it unchanged: the grant refuses to issue a code whose stored record
@@ -63,6 +65,7 @@ impl<T: OAuth2Types> AuthorizationCode<T> {
             nonce: None,
             authentication_context: None,
             resource: None,
+            dpop_jkt: None,
             actor: None,
         }
     }

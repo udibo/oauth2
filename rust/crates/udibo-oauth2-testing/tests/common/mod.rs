@@ -253,6 +253,10 @@ impl<S: TokenShape> AuthorizationCodeFixture for Memory<S> {
     fn supported_resource(&self) -> Option<String> {
         Some("https://api.example.com/".to_owned())
     }
+    fn supports_dpop_jkt(&self) -> bool {
+        true
+    }
+
     fn supports_actor(&self) -> bool {
         true
     }
