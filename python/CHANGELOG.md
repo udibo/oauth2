@@ -86,6 +86,17 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.8.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.8.0) (2026-12-26)
+
+### Features
+
+- offer ES256 and RS256 in development identity providers (#1762) (59ec085d)
+
+### Bug fixes
+
+- finish sign-out when the provider omits its revocation endpoint (#1784) (6f1a1fa4)
+- return invalid_request instead of invalid_grant for refused exchange tokens (#1777) (023b5698)
+
 ## [Unreleased]
 
 - Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
