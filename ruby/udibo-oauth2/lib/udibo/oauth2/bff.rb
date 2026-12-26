@@ -111,7 +111,7 @@ module Udibo
           raise ArgumentError, "expected a request factory with server-side storage"
         end
 
-        @pending = auth_request_storage || MemoryBrowserRequests.new
+        @pending = auth_request_storage || MemoryBrowserRequests.new(clock: clock)
         @issuer = issuer.dup.freeze
         @client_id = client_id.dup.freeze
         @settings = { client_secret: client_secret,
@@ -275,7 +275,7 @@ module Udibo
       end
 
       def new_client
-        BrowserClient.new(auth_request_storage: MemoryAuthRequestStorage.new,
+        BrowserClient.new(auth_request_storage: MemoryAuthRequestStorage.new(clock: @clock),
                           refresh_token_storage: MemoryRefreshTokenStorage.new,
                           issuer: @issuer, client_id: @client_id, **@settings)
       end

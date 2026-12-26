@@ -42,6 +42,18 @@ class IdTokenTest < Minitest::Test
     end
   end
 
+  def test_signed_claim_diagnostics
+    key = OAuth::SigningKey.generate
+    client = identity_client([key.public_jwk])
+    [{ "iss" => "https://other.example" }, { "nbf" => 1_800_000_300 }].each do |change|
+      claims = identity_claims.merge("exp" => 1_800_000_600).merge(change)
+      raw = key.sign(claims, type: "JWT").expose
+      error = assert_raises(OAuth::TransportError) { client.send(:verify_id, raw, nil, nil) }
+      assert_includes error.message, change.key?("iss") ? "configured issuer" : "clocks"
+      refute_includes error.message, "other.example"
+    end
+  end
+
   private
 
   def identity_claims

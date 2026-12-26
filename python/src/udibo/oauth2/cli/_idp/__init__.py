@@ -161,7 +161,7 @@ def _resolve_signing_keys(config: DevIdpConfig) -> tuple[list[SigningKey], str]:
         return _import_signing_keys(jwk, SIGNING_KEY_VARIABLE), SIGNING_KEY_VARIABLE
     if config.signing_key is not None:
         return _import_signing_keys(config.signing_key, "signingKey"), "the config file"
-    algorithms = config.signing_algorithms or ("ES256",)
+    algorithms = config.signing_algorithms or ("ES256", "RS256")
     return [generate_signing_key(alg) for alg in algorithms], ""
 
 
@@ -234,6 +234,8 @@ def _banner(
         f"Issuer: {idp.issuer}{pinned}",
         f"Discovery: {idp.url}/.well-known/openid-configuration",
         f"JWKS: {idp.url}/jwks",
+        f"ID token algorithms: {', '.join(key.alg for key in keys)} "
+        f"(default {keys[0].alg}, client option idTokenSignedResponseAlg)",
         f"Signing {'key' if len(keys) == 1 else 'keys'}: {loaded} ({key_list})",
         f"Consent: {'prompted' if config.consent == 'prompt' else 'granted automatically'}",
         f"PKCE: {pkce}",

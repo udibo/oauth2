@@ -6,6 +6,11 @@ namespace Udibo.OAuth2.Tests;
 
 public sealed class LocalIssuer
 {
+    private sealed class Behind : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow.AddMinutes(-5);
+    }
+
     private sealed record Client(string Id) : IClient
     {
         public IReadOnlySet<GrantType> Grants { get; } = new HashSet<GrantType> { GrantType.AuthorizationCode, GrantType.RefreshToken };
@@ -48,16 +53,23 @@ public sealed class LocalIssuer
         Assert.Same(result.Tokens, await tokens.GetAsync(ct));
         var verified = await client.VerifyIdTokenAsync(Assert.IsType<Secret>(result.Tokens.IdToken), ct);
         Assert.Equal(verified.GetProperty("sub").GetString(), (await client.GetUserAsync(ct))?.GetProperty("sub").GetString());
-        DirectClient Pinned(SigningKeys keys)
+        DirectClient Pinned(SigningKeys keys, Uri? expected = null, TimeProvider? clock = null)
         {
             using var document = System.Text.Json.JsonDocument.Parse("{\"keys\":[" + keys.PublicKeys.Single().GetRawText() + "]}");
-            return new(new() { Issuer = issuer.Issuer, ClientId = "app", IdTokenKeys = document.RootElement, TrustedHttpClient = http });
+            return new(new() { Issuer = expected ?? issuer.Issuer, Endpoints = expected == null ? null : new(), Clock = clock ?? TimeProvider.System, ClientId = "app", IdTokenKeys = document.RootElement, TrustedHttpClient = http });
         }
         var trusted = Pinned(signing);
         var otherKeys = Pinned(new([SigningKey.Generate()]));
         var identity = Assert.IsType<Secret>(result.Tokens.IdToken);
         Assert.Equal("u", (await trusted.VerifyIdTokenAsync(identity, ct)).GetProperty("sub").GetString());
         await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => otherKeys.VerifyIdTokenAsync(identity, ct));
+        var wrong = Pinned(signing, new Uri("https://other.example"));
+        var mismatch = await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => wrong.VerifyIdTokenAsync(identity, ct));
+        Assert.Contains("configured issuer", mismatch.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("other.example", mismatch.Message, StringComparison.Ordinal);
+        var behind = Pinned(signing, clock: new Behind());
+        var early = await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() => behind.VerifyIdTokenAsync(identity, ct));
+        Assert.Contains("clocks", early.Message, StringComparison.Ordinal);
         var userInfo = await client.GetUserInfoAsync(ct);
         Assert.Equal(verified.GetProperty("sub").GetString(), userInfo.GetProperty("sub").GetString());
         await client.RefreshAsync(cancellationToken: ct);

@@ -53,6 +53,7 @@ final class ApplicationTest extends TestCase
         try {
             file_put_contents($path, '{}');
             $output = $this->invoke([...$base,'--hostname','localhost','--config',$path]);
+            self::assertStringContainsString('ID token algorithms: ES256, RS256 (default ES256, client option idTokenSignedResponseAlg)', $output);
             self::assertStringContainsString('Listening on http://127.0.0.1:', $output);
             $this->invoke([...$base,'--hostname','[::1]'], 1, static function (): never {
                 throw new RuntimeException('private-marker');

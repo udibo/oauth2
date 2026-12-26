@@ -74,7 +74,7 @@ internal static partial class Program
         var signers = source["signingKey"];
         if (signers != null && source.ContainsKey("signingAlgorithms")) throw BadConfig();
         if (env("IDP_SIGNING_KEY") is { Length: > 0 } secret) signers = Parse(secret) ?? throw BadConfig();
-        var keys = signers == null ? new SigningKeys(Values(source["signingAlgorithms"], "ES256").Select(alg => SigningKey.Generate(Algorithm(alg)))) : new SigningKeys((signers is JsonArray array ? array.AsEnumerable() : [signers]).Select(jwk => SigningKey.Import(new(jwk?.ToJsonString() ?? throw BadConfig()))));
+        var keys = signers == null ? new SigningKeys(Values(source["signingAlgorithms"], "ES256", "RS256").Select(alg => SigningKey.Generate(Algorithm(alg)))) : new SigningKeys((signers is JsonArray array ? array.AsEnumerable() : [signers]).Select(jwk => SigningKey.Import(new(jwk?.ToJsonString() ?? throw BadConfig()))));
         var users = new Dictionary<string, DevUser>(StringComparer.Ordinal);
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in (source["users"] ?? Parse("""[{"id":"user-alice","username":"alice@example.com","password":"password","claims":{"name":"Alice Example","email":"alice@example.com","email_verified":true}}]"""))!.AsArray())

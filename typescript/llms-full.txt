@@ -12909,14 +12909,26 @@ at startup breaks existing sessions or token verification on every restart.
 
 ## Signing keys and rotation
 
-This section applies only when your app issues OIDC or JWT tokens. Generate a
-signing key with `udibo-oauth2 oidc keygen`, then store its output as a
-secret. The command is the same in both packages: `npx udibo-oauth2` runs
-the TypeScript package's, and `cargo install udibo-oauth2-cli` installs the
-Rust one. The package's issuer signs with ES256 by default; verify
-that your consumers accept that algorithm. For a relying party that needs RS256,
-also generate `oidc keygen --alg RS256` and pass both keys to the provider; for
-post-quantum signatures, `--alg ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` (see
+This section applies only when your app issues OIDC or JWT tokens. Generate
+both ES256 and RS256 keys in a private directory. Keep ES256 first so clients
+without a preference get the same algorithm as in development. For a client
+such as Spring Security, set `idTokenSignedResponseAlg` to `"RS256"` on its
+registration. Discovery advertises both algorithms.
+
+With the CLI on your path and `jq` installed, run this Bash command once per
+issuer. Use a new file and store the resulting private JWK array as a secret.
+
+```bash
+(
+  set -eC -o pipefail
+  umask 077
+  { udibo-oauth2 oidc keygen --alg ES256 && udibo-oauth2 oidc keygen --alg RS256; } |
+    jq -es 'select(map(.alg) == ["ES256", "RS256"])' > signing-keys.json
+)
+```
+
+Check the exit status before using the file. For post-quantum signatures,
+choose `--alg ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` (see
 [change signing algorithms](https://github.com/udibo/oauth2/blob/main/docs/change-signing-algorithms.md)). Rotate each
 algorithm's key on its own: the current list holds one key per algorithm and
 `previous` holds the retired ones.
@@ -14235,7 +14247,7 @@ npx udibo-oauth2 idp dev --config idp.json
 | `accessTokenLifetime`    | `3600`                                | Seconds. Drop it to a few seconds to test expiry handling.                                                                                                       |
 | `grants`                 | all but `password`                    | Server-wide switches; each client also lists its own grants.                                                                                                     |
 | `signingKey`             | generated per process                 | A private JWK, or one per algorithm with the default first. See below.                                                                                           |
-| `signingAlgorithms`      | `["ES256"]`                           | Algorithms to generate per-process keys for when no key is pinned. Add `"RS256"` or an ML-DSA level for relying parties that need it. See [RS256 ID tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md#rs256-id-tokens). |
+| `signingAlgorithms`      | `["ES256", "RS256"]`                  | Algorithms to generate when no key is pinned. The first key is the default. See [RS256 ID tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md#rs256-id-tokens). |
 | `users[].id`             | the username                          | Becomes the `sub` claim.                                                                                                                                         |
 | `users[].claims`         | `{}`                                  | Released in the id_token and UserInfo response. Standard claims need their scope (`name` needs `profile`, `email` needs `email`); other claims are always released. |
 | `clients[].secret`       | none                                  | Omit for a public (PKCE-only) client, which cannot use `client_credentials`.                                                                                     |
@@ -14366,13 +14378,12 @@ on stderr — if you see that warning in CI, the key is not reaching the process
 
 ### RS256 ID tokens
 
-ID tokens are signed with ES256 unless a client asks for RS256. To serve a
-relying party that only verifies RS256, give the server an RS256 key as well and
-set `idTokenSignedResponseAlg` on that client:
+The development provider generates ES256 and RS256 keys and advertises both.
+It signs ID tokens with ES256 by default. For a client such as Spring Security
+that expects RS256, set `idTokenSignedResponseAlg` on that client.
 
 ```json
 {
-  "signingAlgorithms": ["ES256", "RS256"],
   "clients": [
     {
       "id": "legacy-rp",
@@ -15975,12 +15986,14 @@ boundary.
 - **Signing is ES256, RS256 or ML-DSA** (Web Crypto, zero dependencies). ES256
   is the default. ML-DSA (RFC 9964) is opt-in, needs a runtime whose Web Crypto
   implements it, such as Node.js 24.7 or later, and few client libraries verify
-  it yet. RS256, which OpenID Connect Core §15.1 makes mandatory to implement
-  for an OP, is opt-in: add an RS256 key to the signing key provider and set a
-  client's `idTokenSignedResponseAlg` to `"RS256"`. There is no dynamic client
+  it yet. OpenID Connect Core §15.1 requires providers to support RS256.
+  `idp dev` generates ES256 and RS256 keys unless you supply keys or algorithms.
+  In production, configure both keys with ES256 first. Set a client's
+  `idTokenSignedResponseAlg` to `"RS256"` when it needs RS256. There is no dynamic client
   registration, so the client store sets it. Discovery lists RS256 only while a
   current RS256 key is configured, so a deployment with ES256 alone does not
-  satisfy that requirement. JWT access tokens always use the default key.
+  satisfy that requirement. JWT access tokens use the default key unless
+  the client has its own `accessTokenSignedResponseAlg` setting.
 - `id_token` claims are released per scope through the app-provided `userClaims`
   hook; there is no `claims` request-parameter support. `claims_supported`
   (RECOMMENDED by OIDC Discovery §3) is advertised only when the

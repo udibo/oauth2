@@ -26,6 +26,9 @@ public sealed class MemoryTokenStore<TClient, TUser> : IRefreshTokenStore<TClien
         internal ImmutableHashSet<string> Families { get; init; } = ImmutableHashSet<string>.Empty;
         internal ImmutableHashSet<string> Used { get; init; } = ImmutableHashSet<string>.Empty;
 
+        // Count only entries in Access. Revoked entries cannot keep descendants live.
+        private int ChildCount { get; init; }
+
         internal bool Live(StoredToken entry)
         {
             while (entry.Parent != null)
@@ -52,13 +55,14 @@ public sealed class MemoryTokenStore<TClient, TUser> : IRefreshTokenStore<TClien
                 if (entry.Family != null && Families.Contains(entry.Family)) return result with { Revoked = Revoked.Add(refresh, entry) };
                 result = result with { Refresh = Refresh.Add(refresh, entry) };
             }
-            return result with { Access = Access.Add(entry.Access, entry) };
+            return result with { Access = Access.Add(entry.Access, entry), ChildCount = ChildCount + (entry.Parent == null ? 0 : 1) };
         }
 
         internal Snapshot Remove(StoredToken entry, DateTimeOffset? rotated = null)
         {
             if (!Access.ContainsKey(entry.Access)) return this;
             var result = RemoveOne(entry, rotated);
+            if (result.ChildCount == 0) return result;
             foreach (var child in result.Access.Values)
                 if (child.Parent != null && !result.Live(child)) result = result.RemoveOne(child, null);
             return result;
@@ -66,7 +70,7 @@ public sealed class MemoryTokenStore<TClient, TUser> : IRefreshTokenStore<TClien
 
         private Snapshot RemoveOne(StoredToken entry, DateTimeOffset? rotated)
         {
-            var result = this with { Access = Access.Remove(entry.Access) };
+            var result = this with { Access = Access.Remove(entry.Access), ChildCount = ChildCount - (entry.Parent == null ? 0 : 1) };
             return entry.Refresh is { } hash ? result with { Refresh = Refresh.Remove(hash), Revoked = Revoked.Add(hash, entry with { Rotated = rotated }) } : result;
         }
 

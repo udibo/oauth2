@@ -248,7 +248,7 @@ final class IdpDev {
     }
     List<SigningAlgorithm> algorithms =
         config.signingAlgorithms == null
-            ? List.of(SigningAlgorithm.ES256)
+            ? List.of(SigningAlgorithm.ES256, SigningAlgorithm.RS256)
             : config.signingAlgorithms;
     List<SigningKey> keys = new ArrayList<>();
     for (SigningAlgorithm alg : algorithms) {
@@ -522,6 +522,12 @@ final class IdpDev {
       }
       described = String.join(", ", parts);
     }
+    lines.add(
+        "ID token algorithms: "
+            + String.join(", ", list.stream().map(key -> key.alg().toString()).toList())
+            + " (default "
+            + list.get(0).alg()
+            + ", client option idTokenSignedResponseAlg)");
     lines.add(
         "Signing "
             + (list.size() == 1 ? "key" : "keys")
