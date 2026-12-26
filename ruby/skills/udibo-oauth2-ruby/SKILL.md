@@ -8,6 +8,9 @@ This source tree targets `udibo-oauth2` version `0.5.2`. Read the
 [Ruby overview](../../README.md), [stability policy](../../docs/stability.md)
 and [export map](../../EXPORTS.md) before using a feature.
 
+Ask for explicit approval before extending a session’s lifetime or disabling
+issuer, audience, CSRF or callback address checks.
+
 1. [Protect routes](../../docs/guides/protect-an-api.md) by scope and record
    ownership. Preserve challenges and repeated fields. Check 401 and 403.
 2. [BFF](../../docs/guides/add-sign-in.md) sessions need a configured origin,

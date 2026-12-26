@@ -56,6 +56,24 @@ class SessionStoreTest < Minitest::Test
     end
   end
 
+  def test_expired_input_cannot_displace_a_live_record
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
+    store = OAuth::MemorySessionStore.new(limit: 1, max_age: 600, clock: clock)
+    key = store.create({ created_at: clock.now, tokens: {} })
+    store.create({ created_at: Time.at(0), tokens: {} })
+
+    assert store.read(key)
+  end
+
+  def test_expired_entries_go_before_older_writes
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
+    store = OAuth::MemorySessionStore.new(limit: 2, max_age: 600, clock: clock)
+    keys = [600, 0, 600].map { |at| store.create({ created_at: Time.at(at), tokens: {} }) }
+
+    assert store.read(keys.first)
+    assert_nil store.read(keys[1])
+  end
+
   def test_snapshots_and_fiber_ownership
     store = OAuth::MemorySessionStore.new(limit: 1)
     names = [+"original"]

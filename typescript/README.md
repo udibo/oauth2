@@ -247,24 +247,43 @@ complete suite on Node 22, 24, and 26 on Linux, and on Node 26 on Windows and
 macOS. It also packs the npm tarball, installs it into an empty project, type
 checks a consumer of every entrypoint, and imports each one on Node.
 
-Only Node.js has a server support commitment. These are spot checks of
-0.133.0 on 2026-12-26 with Deno 2.9.9 (npm and JSR), Bun 1.5.0 and local
+Node.js is the supported server runtime. The checks below cover version
+0.133.1 on 2026-12-26 with Deno 2.9.9 (npm and JSR), Bun 1.5.0 and local
 Cloudflare Workers (Wrangler 4.177.0, compatibility date 2026-12-17).
 See [stability](https://www.udibo.com/docs/oauth2/typescript/stability#runtime-support)
-for the exact checks and the change since 0.133.0.
+for the test scope and CI coverage.
 
 | Surface | Node 22+ | Browser | Deno and Bun | Workers |
 | --- | --- | --- | --- | --- |
-| `/client`, `/react`, `/react/components` | Tested, including SSR | Client code only | DPoP and SSR | DPoP and SSR |
-| `/server`, `/server/*`, Hono authorization and resource servers | Tested | Backend only | Token issuance and validation | Validation in both modes. In-memory issuer needs Node compatibility in 0.133.0 |
-| `/hono/bff` | Tested | Backend only | Browser flow | Set `fetch_redirect_error` |
-| `/identity`, `/identity/migration`, `/hono/log` | Tested | Backend only | Passwords, migration and redaction | Enable Node compatibility in 0.133.0 |
-| `/identity/external`, `/identity/mfa`, `/identity/passkeys`, `/hono/identity` | Tested | Backend only | Cache, TOTP, passkeys and sign-in route | Same checks in both modes |
-| `/express/*` | Tested | Backend only | Token, API and login redirect | Use Node compatibility and an HTTP bridge |
-| `/crypto`, `/url`, `/clock` | Tested | See individual APIs | Hash, return URL and time | Same checks in both modes |
-| `/testing`, `/react/testing` | Tested | Not supported | Memory stores and mock provider | Memory stores need Node compatibility in 0.133.0. Mock provider rendered in both modes |
+| `/client`, `/react`, `/react/components` | Tested, including SSR | Client code only | DPoP and SSR | DPoP and SSR in both modes |
+| `/server`, `/server/*`, `/hono/authorization-server`, `/hono/resource-server` | Tested | Backend only | Token issuance and validation | Same in both modes |
+| `/hono/bff` | Tested | Backend only | Browser flow | Both modes with `fetch_redirect_error` |
+| `/identity`, `/hono/log` | Tested | Backend only | Passwords and log redaction | Require `nodejs_compat` |
+| `/identity/migration`, `/identity/external`, `/identity/mfa`, `/identity/passkeys`, `/hono/identity` | Tested | Backend only | PBKDF2, cache, TOTP, passkeys and sign-in route | Same in both modes |
+| `/express/bff`, `/express/authorization-server`, `/express/resource-server` | Tested | Backend only | Login redirect, token and API | Use `nodejs_compat` and a Node HTTP bridge. Only the last two import without it |
+| `/crypto`, `/url`, `/clock` | Tested | See individual APIs | Hash, return URL and time | Same in both modes |
+| `/testing`, `/react/testing` | Tested | Not supported | Memory stores and mock provider | Both modes, for tests only |
 | `/testing/contract`, `/hono/bff/testing` | Tested with Vitest | Not supported | Use npm with Vitest | Run outside the Worker |
 | `udibo-oauth2` command | Tested | Not supported | Not supported | Not supported |
+
+For Workers, set this line in `wrangler.toml` to enable Node compatibility
+and let the BFF refuse redirects during key retrieval.
+
+```toml
+compatibility_flags = ["nodejs_compat", "fetch_redirect_error"]
+```
+
+| Edge middleware | Local result for `/client`, `/hono/bff`, `/server/resource`, `/hono/resource-server`, `/crypto` and `/url` |
+| --- | --- |
+| Next.js 16.5.3 Edge Middleware | Loaded in the Edge runtime. Hash and return URL checks passed |
+| Astro 7.5.3 with `@astrojs/cloudflare` 15.0.0 | Loaded in local preview. Hash and return URL checks passed |
+| Nuxt 4.7.1 server middleware on Workers | Same checks passed with Node compatibility. Without it the Nitro bundle needed `node:events` |
+
+These middleware checks do not cover a complete sign-in. To sign in and
+call a separate API locally, follow the
+[Workers](https://www.udibo.com/docs/oauth2/typescript/guides/cloudflare-workers),
+[Deno](https://www.udibo.com/docs/oauth2/typescript/guides/deno) or
+[Bun](https://www.udibo.com/docs/oauth2/typescript/guides/bun) guide.
 
 The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`),
 rotates them (`oidc rotate`) and runs a [local identity provider](https://www.udibo.com/docs/oauth2/typescript/guides/run-a-local-identity-provider)

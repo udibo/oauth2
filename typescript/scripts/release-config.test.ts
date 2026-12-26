@@ -1,9 +1,10 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 
 import { parse } from "yaml";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { pinnedConsumerNpmProblem } from "./npm-smoke.ts";
 
@@ -17,6 +18,7 @@ interface Step {
   "continue-on-error"?: boolean;
 }
 interface Job {
+  strategy?: unknown;
   needs?: string[];
   if?: string;
   environment?: string | { name: string; url?: string };
@@ -473,9 +475,65 @@ describe("every workflow", () => {
     expect(unpinned).toEqual([]);
   });
 
-  it("does not use Deno", () => {
+  it("confines Deno to the read-only consumer matrix", () => {
+    const { runtime, ...others } = workflow.jobs;
+    expect(runtime?.permissions).toEqual({ contents: "read" });
+    expect(runtime?.strategy).toMatchObject({
+      matrix: { tool: ["deno", "bun", "wrangler"] },
+    });
     for (const file of files) {
-      expect(readFileSync(join(dir, file), "utf8"), file).not.toMatch(/deno/i);
+      const source =
+        file === "ci-cd.yml"
+          ? JSON.stringify(others)
+          : readFileSync(join(dir, file), "utf8");
+      expect(source, file).not.toMatch(/deno/i);
     }
+  });
+
+  it("tracks one Workers failure until recovery without running checkout code in the reporter", async () => {
+    const nightly = parse(
+      read("../.github/workflows/typescript-workers-nightly.yml"),
+    ) as Workflow;
+    const { browser, report } = nightly.jobs;
+    expect(browser?.permissions).toEqual({ contents: "read" });
+    expect(report?.permissions).toEqual({ issues: "write" });
+    expect(report?.if).toContain("github.event_name == 'schedule'");
+    expect(report?.steps).toHaveLength(1);
+    expect(report?.steps[0]?.uses).toMatch(/^actions\/github-script@/);
+    const script = report?.steps[0]?.with?.script;
+    const issues = { create: vi.fn(), createComment: vi.fn(), update: vi.fn() };
+    const open = [
+      {
+        title: "Workers browser sign-in failed",
+        number: 1,
+        user: { login: "someone" },
+      },
+    ];
+    const run = async (result: string) => {
+      await runInNewContext(`(async () => { ${String(script)} })()`, {
+        process: { env: { RESULT: result } },
+        github: { rest: { issues }, paginate: () => open },
+        context: {
+          repo: { owner: "owner", repo: "repo" },
+          serverUrl: "https://github.com",
+          runId: 123,
+        },
+      });
+    };
+    await run("failure");
+    expect(issues.create).toHaveBeenCalledOnce();
+    open.push({
+      title: issues.create.mock.calls[0]![0].title,
+      number: 2,
+      user: { login: "github-actions[bot]" },
+    });
+    await run("failure");
+    expect(issues.create).toHaveBeenCalledOnce();
+    expect(issues.createComment).not.toHaveBeenCalled();
+    expect(issues.update).not.toHaveBeenCalled();
+    await run("success");
+    expect(issues.update).toHaveBeenCalledWith(
+      expect.objectContaining({ issue_number: 2, state: "closed" }),
+    );
   });
 });

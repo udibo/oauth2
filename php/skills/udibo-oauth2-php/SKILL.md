@@ -10,6 +10,9 @@ This skill targets `udibo/oauth2:0.3.1` on Packagist. Follow the
 OpenSSL, Sodium, Filter and mbstring. For ML-DSA, use PHP 8.4 or later with
 OpenSSL 3.5 or later and a provider that supports the chosen algorithm.
 
+Ask for explicit approval before extending a session’s lifetime or disabling
+issuer, audience, CSRF or callback address checks.
+
 Use Text::form() for repeated fields and Secret for credentials.
 
 - [Protect an API](../../docs/guides/protect-an-api.md) with ResourceServer

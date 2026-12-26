@@ -97,6 +97,7 @@ function trueOutputs(
 }
 
 const LANGUAGE_GATES = [
+  ["ci-cd.yml", "TypeScript CI"],
   ["csharp.yml", "C# CI"],
   ["go.yml", "Go CI"],
   ["java.yml", "Java CI"],
