@@ -1,5 +1,10 @@
 # Changes
 
+## 0.4.3
+
+- fix: retain permission check refusal metadata across seven clients (#1767)
+- fix: name the required CSRF header and sign-in guide on session requests (#1802)
+
 ## 0.4.2
 
 - fix: align logout timing and replay retention with shared defaults (#1799)
