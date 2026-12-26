@@ -80,7 +80,7 @@ jobs:
         working-directory: conformance/runner
       - name: Allow two Carbon advisories in CI until the cooldown ends (#1745)
         run: |
-          if (( $(date -u +%s) < $(date -u -d '2026-12-29 11:48:04 UTC' +%s) )); then
+          if (( $(date -u +%s) < $(date -u -d '2026-12-29 11:58:22 UTC' +%s) )); then
             reason='Carbon in CI only until December 29, 2026 when 3.17.0 clears the three-day cooldown.'
             composer config --global --json policy.advisories.ignore-id "$(jq -cn --arg reason "$reason" '{
               "PKSA-b3p7-s4gx-q5h5": $reason,
