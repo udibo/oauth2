@@ -65,6 +65,46 @@ scenarios:
               client_id: bff
               post_logout_redirect_uri: "${origin}/"
 
+  - id: bff.logout.end-session-without-session
+    title: With RP-initiated logout on, a missing local session still redirects to the provider without an ID token hint
+    configure: { rp_initiated_logout: true }
+    steps:
+      - metadata: { end_session_endpoint: "${issuer}/end-session" }
+      # Discover the advertised endpoint without completing a sign-in.
+      - browser: GET /auth/login
+        expect: { status: 302, cookie_absent: [__Host-oauth2_session] }
+      - fake:
+          "POST /revoke": { status: 200 }
+      - browser: POST /auth/logout
+        initiator: same-origin
+        expect:
+          status: 303
+          location:
+            url: "${issuer}/end-session"
+            query:
+              id_token_hint: { $absent: true }
+              client_id: bff
+              post_logout_redirect_uri: "${origin}/"
+      - received: POST /revoke
+        expect: { count: 0 }
+
+  - id: bff.logout.provider-unavailable
+    title: On a fresh backend with no session, failed discovery clears the stale cookie and returns home
+    configure: { rp_initiated_logout: true }
+    steps:
+      - fake:
+          "GET /.well-known/openid-configuration": { drop: true }
+          "GET /.well-known/oauth-authorization-server": { drop: true }
+      - plant: { name: __Host-oauth2_session, value: stale }
+      - browser: POST /auth/logout
+        kind: fetch
+        headers: { x-csrf: "1" }
+        expect:
+          status: 303
+          sent_cookies: { __Host-oauth2_session: stale }
+          location: { url: "${origin}/" }
+          cookie_absent: [__Host-oauth2_session]
+
   - id: bff.logout.return-to-stays-on-origin
     title: A logout return_to on another site falls back to the origin's default in post_logout_redirect_uri
     configure: { rp_initiated_logout: true }
