@@ -3,7 +3,9 @@
 Use the development command for interactive browser tests. For isolated
 tests, the [in-process issuer](testing.md) needs no listening socket.
 
-1. Install react/http and nyholm/psr7 as development dependencies.
+1. In the project where you installed `udibo/oauth2`, run
+   `composer require --dev react/http nyholm/psr7`. If you already installed
+   `nyholm/psr7` for the quickstart, run `composer require --dev react/http`.
 2. Supply a fresh, high-entropy IDP_ADMIN_TOKEN through your process
    environment. Keep it out of command history. Use only test credentials.
 3. Start the local server with `vendor/bin/udibo-oauth2 idp dev`.
@@ -25,6 +27,8 @@ same loopback issuer without starting another server.
 
 ```php
 <?php
+require_once 'vendor/autoload.php';
+
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Udibo\OAuth2\Testing\{ManualClock, MemoryAuthorizationServer};
 
