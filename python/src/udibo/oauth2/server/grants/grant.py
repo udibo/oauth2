@@ -271,6 +271,25 @@ async def generate_token(
     The token is not saved; pass it to :func:`save_issued_token` or a store's
     exchange method.
     """
+    return await generate_for_grant(
+        allow_refresh_token=allow_refresh_token,
+        clock=clock,
+        token_policy=token_policy,
+        token_generator=token_generator,
+        request=request,
+        refresh_scope=request.scope,
+    )
+
+
+async def generate_for_grant(
+    *,
+    refresh_scope: Scope | None,
+    allow_refresh_token: bool,
+    clock: Clock,
+    token_policy: TokenPolicy[ClientT, UserT],
+    token_generator: TokenGenerator[ClientT, UserT],
+    request: GenerateTokenRequest[ClientT, UserT],
+) -> Token[ClientT, UserT]:
     client, user, scope = request.client, request.user, request.scope
     extensions = request.extensions
     context = None if user is None else request.authentication_context
@@ -297,19 +316,20 @@ async def generate_token(
     if allow_refresh_token and user is not None and (extensions is None or not extensions.actor):
         family_created_at = clock.now()
         refresh_value = await token_generator.generate_refresh_token(
-            RefreshTokenRequest(client=client, user=user, scope=scope)
+            RefreshTokenRequest(client=client, user=user, scope=refresh_scope)
         )
         token = RefreshToken(
             **common,
             refresh_token=Secret.of(refresh_value),
             refresh_token_expires_at=await token_policy.refresh_token_expires_at(
-                client, user, scope
+                client, user, refresh_scope
             ),
             family_id=str(uuid.uuid4()),
             family_created_at=family_created_at,
         )
+        # Keep the issuance-time limit as an additional bound on the inherited family cap.
         family_expires_at = await token_policy.refresh_token_family_expires_at(
-            client, user, family_created_at, scope
+            client, user, family_created_at, refresh_scope
         )
         if family_expires_at is not None:
             ceiling = (
