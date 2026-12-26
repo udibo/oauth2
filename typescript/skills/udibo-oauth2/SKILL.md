@@ -69,8 +69,9 @@ check session clearing and retry from a fresh browser. Stop the test issuer.
 
 For a worker, give a separate confidential client only `client_credentials`.
 Call `await client.getClientCredentialsToken({ scope })` on a `DirectClient`.
-Keep the token server-side. For a bad secret assert that
-`error.extensions.error` is `invalid_client`. Other fields may also be present.
+Keep the token server-side. For a bad secret use a predicate in
+`assert.rejects` checking `error.extensions.error === "invalid_client"`.
+An object matcher deep-compares all nested fields and rejects valid extra fields.
 For a deployed issuer, implement the client, authorization-code and token
 stores for the application's database. Keep code consumption and refresh
 rotation atomic. Wire the authorization-code grant with PKCE and the refresh
