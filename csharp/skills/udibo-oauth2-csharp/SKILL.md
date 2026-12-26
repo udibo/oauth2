@@ -20,7 +20,7 @@ issuer, audience, CSRF or callback address checks.
    in the issuer's store. A key alone cannot bind tokens.
 2. Use a singleton [BFF](../../docs/guides/add-sign-in.md) with shared session
    and pending stores. Isolate direct clients per session. Require CSRF
-   on cookie reads and writes. Test logout redirect and session clearing.
+   on cookie reads and writes. Expect 303 from POST logout and verify session clearing.
    In TestServer set RawTarget and omit empty Cookie headers.
    For renewal, enable issuer refresh and give the web client
    `GrantType.RefreshToken`. Advance TimeProvider to expiry. Session
