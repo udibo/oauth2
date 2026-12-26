@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS udibo_tokens (
     code_hash CHAR(64),
     live INTEGER NOT NULL,
     rotated_at VARCHAR(40),
+    access_expires_ms BIGINT NULL,
+    parent_hash CHAR(64) NULL,
     payload TEXT NOT NULL
 );
 CREATE INDEX udibo_by_family ON udibo_tokens(family_key);

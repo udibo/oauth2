@@ -35,6 +35,20 @@ final class BffAdapterTest extends TestCase
     {
         return new Bff('https://app.test', 'https://issuer.test', 'web', $http ?? $this->transport(), $this->clock, $this->factory, $this->factory, new EncryptedCookieAuthRequestStorage($this->key, 'app', $this->clock), $store, ...$options);
     }
+    public function testSessionlessCrossSitePostStaysLocal(): void
+    {
+        $http = $this->transport(static fn() => new Response(200, ['Content-Type' => 'application/json'], json_encode([
+            'issuer' => 'https://issuer.test',
+            'end_session_endpoint' => 'https://issuer.test/end',
+        ], JSON_THROW_ON_ERROR)));
+        $app = $this->build(new MemorySessionStore($this->clock), $http, rpInitiatedLogout: true);
+        $request = new ServerRequest('POST', '/auth/logout', ['Origin' => 'https://other.test']);
+        $response = $app->handle($request);
+        self::assertSame(303, $response->getStatusCode());
+        self::assertSame('https://app.test/', $response->getHeaderLine('Location'));
+        $same = $app->handle($request->withHeader('Origin', 'https://app.test'));
+        self::assertStringStartsWith('https://issuer.test/end?', $same->getHeaderLine('Location'));
+    }
     public function testLocalPsrMiddleware(): void
     {
         $sessions = new MemorySessionStore($this->clock);

@@ -123,6 +123,7 @@ impl GithubProvider {
             &[
                 ("authorization", &authorization),
                 ("accept", "application/vnd.github+json"),
+                ("user-agent", "udibo-oauth2"),
             ],
         )
         .await

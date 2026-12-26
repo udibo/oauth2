@@ -336,6 +336,8 @@ scenarios:
       - request: { path: /userinfo, bearer: "${access_token}" }
         expect:
           status: 200
+          headers:
+            content-type: { $regex: '^(?i:application/json)[ \t]*(;|$)' }
           json: { sub: user-alice, email: alice@example.com, email_verified: true, name: { $absent: true } }
 
   - id: oidc.userinfo.post
@@ -356,6 +358,8 @@ scenarios:
       - request: { method: POST, path: /userinfo, bearer: "${access_token}" }
         expect:
           status: 200
+          headers:
+            content-type: { $regex: '^(?i:application/json)[ \t]*(;|$)' }
           json: { sub: user-alice, name: Alice Example, email: { $absent: true } }
 
   - id: oidc.userinfo.no-token

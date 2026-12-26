@@ -55,6 +55,9 @@ final readonly class ExternalHttp
     {
         try {
             $request = $this->http->request($form === null ? 'GET' : 'POST', $endpoint, $form === null ? null : http_build_query($form, '', '&'))->withHeader('Accept', $accept);
+            if ($accept === 'application/vnd.github+json' && !$request->hasHeader('User-Agent')) {
+                $request = $request->withHeader('User-Agent', 'udibo-oauth2');
+            }
             if ($basic !== null) {
                 $request = $request->withHeader("Authorization", $basic->expose());
             }

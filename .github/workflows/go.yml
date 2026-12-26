@@ -3,7 +3,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ['go/**', 'typescript/src/**', 'typescript/conformance/**', 'typescript/package.json', 'typescript/jsr.json', 'typescript/scripts/_exports.ts', 'typescript/pnpm*.yaml', 'spec/**', 'conformance/**', '.github/workflows/go.yml']
+    paths: ['docs/**', 'typescript/docs/guides/migrate-passwords.md', 'typescript/docs/guides/run-a-local-identity-provider.md', 'codecov.yml', 'typescript/templates/*/package.json', 'typescript/examples/hono/*/package.json', 'go/**', 'typescript/src/**', 'typescript/conformance/**', 'typescript/package.json', 'typescript/jsr.json', 'typescript/scripts/_exports.ts', 'typescript/pnpm*.yaml', 'spec/**', 'conformance/**', '.github/workflows/go.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,8 +42,8 @@ jobs:
             echo "go=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed="$(git diff --name-only "$BASE"...HEAD)"
-          if grep -qE '^(go/|typescript/(src|conformance)/|typescript/(package|jsr)\.json$|typescript/scripts/_exports\.ts$|typescript/pnpm[^/]*\.yaml$|spec/|conformance/|\.github/workflows/go\.yml$)' <<< "$changed"; then
+          changed="$(git diff --name-only --no-renames "$BASE"...HEAD)"
+          if grep -qE '^(docs/|typescript/docs/guides/(migrate-passwords|run-a-local-identity-provider)\.md$|codecov\.yml$|typescript/(templates|examples/hono)/[^/]+/package\.json$|go/|typescript/(src|conformance)/|typescript/(package|jsr)\.json$|typescript/scripts/_exports\.ts$|typescript/pnpm[^/]*\.yaml$|spec/|conformance/|\.github/workflows/go\.yml$)' <<< "$changed"; then
             echo "go=true" >> "$GITHUB_OUTPUT"
           else
             echo "go=false" >> "$GITHUB_OUTPUT"

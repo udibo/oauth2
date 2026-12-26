@@ -286,7 +286,9 @@ module Udibo
             entries = data["keys"]
             raise Error.upstream(code: "server_error") unless entries.is_a?(Array)
 
-            @keys = entries.select { |key| key.is_a?(Hash) && KEY_TYPES.include?(key["kty"]) }.freeze
+            @keys = entries.filter_map do |key|
+              JwsKey::Published.new(key) if key.is_a?(Hash) && KEY_TYPES.include?(key["kty"])
+            end.freeze
             @loaded = @clock.now
           rescue Error
             raise if @keys.empty? || !loaded || @clock.now > loaded + @stale
