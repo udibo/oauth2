@@ -619,8 +619,8 @@ checks, imported hash upgrades, sign-in throttling, lockout, address-bound
 password reset and session-bound email verification. Its profile type for
 these HTTP routes is `map[string]json.RawMessage`. Other service consumers
 can choose a typed profile. A missing credential and a locked account perform
-dummy hash work. Rejections share a configurable 250 ms minimum measured with
-the injected clock. A resolver for an unknown identifier must provision a
+dummy hash work. Rejections default to a 250 ms minimum. The service measures elapsed time
+with Go’s monotonic clock. A resolver for an unknown identifier must provision a
 native credential that the service verifies on the locally resolved user.
 The store compares both the old native credential and any imported hash on
 upgrade. Losing a concurrent replacement requires verifying the winning
