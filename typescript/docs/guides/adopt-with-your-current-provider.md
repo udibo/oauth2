@@ -76,29 +76,17 @@ What each part of the provider's React SDK became:
 | Provider-specific settings                    | An issuer URL, a client ID and, where the provider needs one, an audience value |
 
 ```tsx
-import {
-  type AuthorizationRedirect,
-  DirectClient,
-  type LoginOptions,
-} from "@udibo/oauth2/client";
+import { DirectClient } from "@udibo/oauth2/client";
 import { OAuth2Callback, OAuth2Provider, RequireAuth, useOAuth2 } from "@udibo/oauth2/react";
 
 declare const settings: { issuer: string; clientId: string; audience?: string };
 
-class AppClient extends DirectClient {
-  override login(options: LoginOptions = {}): Promise<AuthorizationRedirect> {
-    const extraParams = settings.audience
-      ? { audience: settings.audience, ...options.extraParams }
-      : options.extraParams;
-    return super.login({ ...options, extraParams });
-  }
-}
-
-const client = new AppClient({
+const client = new DirectClient({
   issuer: settings.issuer,
   clientId: settings.clientId,
   redirectUri: window.location.origin,
   scope: "openid profile email",
+  ...(settings.audience ? { authorizationParams: { audience: settings.audience } } : {}),
 });
 
 function isAuthorizationResponse(search: string): boolean {
@@ -131,11 +119,12 @@ export function App() {
 }
 ```
 
-`DirectClient` has no option for a default authorization parameter, and
-`RequireAuth` and `useOAuth2().login()` pass only `returnTo`. A provider that
-needs an extra parameter on every sign-in, as Auth0 needs `audience` to issue
-a JWT access token for an API, gets it from a subclass that adds
-`extraParams`, as above. Leave the subclass out when your provider needs none.
+Set `authorizationParams` on `DirectClient` for parameters the provider
+needs on every sign-in. The example's
+[`src/auth.js`](https://github.com/udibo/migrate-from-auth0-react/blob/step-1-udibo-package/src/auth.js)
+sets `audience` so Auth0 issues a JWT access token for the API even when
+`RequireAuth` starts the redirect. A call to `client.login()` can override a
+default by passing the same key in `extraParams`.
 
 Omitting `clientSecret` makes this a public client, which is what a browser
 needs. With an app router, pass `OAuth2Callback` an `onNavigate` that calls the
