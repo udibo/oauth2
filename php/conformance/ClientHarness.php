@@ -201,6 +201,11 @@ final class ClientHarness implements AuthRequestStorageInterface, DiscoveryCache
                 return $this->remember($client->callback($input->url));
             case 'refresh':
                 return $this->remember($client->refresh($this->tokens(), $scope));
+            case 'logout':
+                $client->logout($this->tokens(), function (): void {
+                    unset($this->state->tokens, $this->state->subject);
+                });
+                return (object) ['cleared' => !isset($this->state->tokens)];
             case 'revoke':
                 $hint = TokenTypeHint::from($input->token_type_hint);
                 $client->revoke($hint === TokenTypeHint::AccessToken ? $this->tokens()->accessToken : $this->tokens()->refreshToken, $hint);

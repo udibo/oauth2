@@ -270,6 +270,10 @@ async fn run(harness: &Harness, command: &str, body: &Value) -> Result<Value, Fa
             session.client.poll_device_token(code, &options).await?;
             token_response(&session).await
         }
+        "logout" => {
+            session.client.logout(&Default::default()).await?;
+            Ok(json!({ "cleared": session.refresh_tokens.get().await?.is_none() }))
+        }
         "revoke" => revoke(&session, body).await,
         "request" => resource_request(&session, body).await,
         other => Err(Failure::Local(format!("no client command {other}"))),

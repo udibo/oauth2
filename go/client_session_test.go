@@ -242,3 +242,26 @@ func TestCustomPendingLifetime(t *testing.T) {
 		t.Fatal("expired persisted login accepted", err)
 	}
 }
+
+func TestLogoutWithoutRevocationEndpoint(t *testing.T) {
+	mux := http.NewServeMux()
+	server := httptest.NewServer(mux)
+	t.Cleanup(server.Close)
+	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": server.URL, "authorization_endpoint": server.URL + "/authorize", "token_endpoint": server.URL + "/token"})
+	})
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access", "token_type": "Bearer", "refresh_token": "refresh", "expires_in": 60})
+	})
+	c, err := oauth2.NewDirectClient(oauth2.DirectClientOptions{Issuer: server.URL, ClientID: "app", AllowLoopbackHTTP: true, Clock: time.Now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := c.NewSession()
+	if _, err := s.Callback(t.Context(), sessionCallback(t, s)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Logout(t.Context()); err != nil || s.Token() != nil {
+		t.Fatalf("logout should clear credentials without revocation: %v", err)
+	}
+}

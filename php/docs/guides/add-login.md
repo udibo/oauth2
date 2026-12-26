@@ -5,7 +5,7 @@ service a sign-in budget and a lockout policy. The following test creates
 one account and verifies its password. These stores live for one process.
 
 In an empty directory with 64-bit PHP 8.4, run
-`composer require udibo/oauth2:^0.3`. Save this example as `login.php`
+`composer require udibo/oauth2:^0.4`. Save this example as `login.php`
 and run `php -d zend.assertions=1 login.php`. It exits silently when
 the sign-in returns the same account ID that sign-up created.
 
