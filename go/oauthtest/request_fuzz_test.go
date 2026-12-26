@@ -33,7 +33,7 @@ func FuzzServerRequests(f *testing.F) {
 	paths := []string{"/authorize", "/token", "/introspect", "/revoke", "/device_authorization", "/.well-known/oauth-authorization-server"}
 	clock := func() time.Time { return time.Unix(1767225600, 0) }
 	grants := []oauth2.GrantType{oauth2.AuthorizationCodeGrantType, oauth2.RefreshTokenGrantType, oauth2.ClientCredentialsGrantType, oauth2.DeviceCodeGrantType}
-	s, err := oauthtest.NewServer(f.Context(), oauthtest.ServerOptions{Clock: clock, Hasher: identity.PasswordHasher{Iterations: 1000}, Grants: grants, Scopes: []string{"read", "write", "offline_access"}})
+	s, err := oauthtest.NewServer(f.Context(), oauthtest.ServerOptions{Clock: clock, Hasher: identity.PBKDF2PasswordHasher{Iterations: 1000}, Grants: grants, Scopes: []string{"read", "write", "offline_access"}})
 	if err != nil {
 		f.Fatal(err)
 	}

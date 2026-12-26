@@ -35,16 +35,16 @@ type LockoutStatus struct {
 	Locked, JustLocked bool
 }
 
-// AccountLockout locks an account after MaxAttempts failed sign-ins for
+// DefaultAccountLockout locks an account after MaxAttempts failed sign-ins for
 // Duration. Zero values select 10 attempts and 15 minutes.
-type AccountLockout struct {
+type DefaultAccountLockout struct {
 	Store       LockoutStore
 	Clock       func() time.Time
 	MaxAttempts int
 	Duration    time.Duration
 }
 
-func (l AccountLockout) config() (AccountLockout, error) {
+func (l DefaultAccountLockout) config() (DefaultAccountLockout, error) {
 	if l.Store == nil || l.Clock == nil || l.MaxAttempts < 0 || l.Duration < 0 {
 		return l, errors.New("invalid account lockout configuration")
 	}
@@ -58,7 +58,7 @@ func (l AccountLockout) config() (AccountLockout, error) {
 }
 
 // Status returns the user's current lockout state without counting an attempt.
-func (l AccountLockout) Status(ctx context.Context, user string) (LockoutStatus, error) {
+func (l DefaultAccountLockout) Status(ctx context.Context, user string) (LockoutStatus, error) {
 	l, err := l.config()
 	if err != nil {
 		return LockoutStatus{}, err
@@ -77,7 +77,7 @@ func (l AccountLockout) Status(ctx context.Context, user string) (LockoutStatus,
 
 // ReserveAttempt counts before the password check. The threshold attempt may
 // check its password. Every later reservation during the lock must be refused.
-func (l AccountLockout) ReserveAttempt(ctx context.Context, user string) (LockoutStatus, error) {
+func (l DefaultAccountLockout) ReserveAttempt(ctx context.Context, user string) (LockoutStatus, error) {
 	l, err := l.config()
 	if err != nil {
 		return LockoutStatus{}, err
@@ -120,7 +120,7 @@ func (l AccountLockout) ReserveAttempt(ctx context.Context, user string) (Lockou
 
 // ReleaseAttempt returns a reserved attempt whose password check passed, so it
 // does not count as a failure.
-func (l AccountLockout) ReleaseAttempt(ctx context.Context, user string) error {
+func (l DefaultAccountLockout) ReleaseAttempt(ctx context.Context, user string) error {
 	l, err := l.config()
 	if err != nil {
 		return err
@@ -129,7 +129,7 @@ func (l AccountLockout) ReleaseAttempt(ctx context.Context, user string) error {
 }
 
 // Reset clears the user's failures and lock.
-func (l AccountLockout) Reset(ctx context.Context, user string) error {
+func (l DefaultAccountLockout) Reset(ctx context.Context, user string) error {
 	l, err := l.config()
 	if err != nil {
 		return err
@@ -140,7 +140,7 @@ func (l AccountLockout) Reset(ctx context.Context, user string) error {
 // CheckPassword applies the reservation to a stable, server-resolved user ID.
 // Successful authentication clears the account. ErrPasswordNotChecked releases the reservation. Other verifier errors
 // leave the attempt counted because the password may have been checked.
-func (l AccountLockout) CheckPassword(ctx context.Context, user string, verify func(context.Context) (bool, error)) (bool, error) {
+func (l DefaultAccountLockout) CheckPassword(ctx context.Context, user string, verify func(context.Context) (bool, error)) (bool, error) {
 	if user == "" || verify == nil {
 		return false, errors.New("missing account or credential verifier")
 	}

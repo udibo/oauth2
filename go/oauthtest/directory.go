@@ -45,13 +45,13 @@ type Directory struct {
 	clients   map[string]registeredClient
 	users     map[string]oauth2.User
 	logins    map[string]login
-	hasher    identity.PasswordHasher
+	hasher    identity.PBKDF2PasswordHasher
 	dummy     identity.PasswordCredential
 }
 
 // NewDirectory validates the entire fixture before exposing it. The zero
 // password hasher selects the identity package's default work factor.
-func NewDirectory(ctx context.Context, users []UserFixture, clients []ClientFixture, hasher identity.PasswordHasher) (*Directory, error) {
+func NewDirectory(ctx context.Context, users []UserFixture, clients []ClientFixture, hasher identity.PBKDF2PasswordHasher) (*Directory, error) {
 	dummy, err := hasher.Hash(ctx, oauth2.NewVerifier())
 	if err != nil {
 		return nil, err

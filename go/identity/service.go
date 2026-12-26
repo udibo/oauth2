@@ -12,9 +12,9 @@ import (
 	"golang.org/x/text/language"
 )
 
-// CredentialHasher stores and verifies native credentials. PasswordHasher
+// PasswordHasher stores and verifies native credentials. PBKDF2PasswordHasher
 // supplies the default algorithm and work factors.
-type CredentialHasher interface {
+type PasswordHasher interface {
 	Hash(context.Context, string) (PasswordCredential, error)
 	Verify(context.Context, string, PasswordCredential) (bool, error)
 	NeedsRehash(PasswordCredential) bool
@@ -24,20 +24,20 @@ type CredentialHasher interface {
 type ServiceOptions[P any, U oauth2.User] struct {
 	Users           UserStore[P, U]
 	Clock           oauth2.Clock
-	Passwords       CredentialHasher
+	Passwords       PasswordHasher
 	Policy          PasswordPolicy
 	Imported        ImportedCredentials
 	LegacyVerifiers []LegacyPasswordVerifier
-	Lockout         AccountLockoutPolicy
+	Lockout         AccountLockout
 	OnEvent         IdentityEventHook
 	// RateLimiter supplies the default window for all flows. A flow-specific
 	// limiter overrides it.
-	RateLimiter *RateLimiter
+	RateLimiter *DefaultRateLimiter
 	// LogOnly records configured throttling and lockout decisions while still
 	// requiring successful credential verification and a healthy lockout store.
 	// A failing rate-limit store admits the attempt without an event.
 	LogOnly             bool
-	SignInLimiter       *RateLimiter
+	SignInLimiter       *DefaultRateLimiter
 	NormalizeIdentifier func(string) string
 	// A resolver may provision an unknown user. The service independently
 	// looks up the submitted identifier and verifies its native credential.
@@ -79,7 +79,7 @@ func NewService[P any, U oauth2.User](o ServiceOptions[P, U]) (*Service[P, U], e
 		}
 	}
 	if o.Passwords == nil {
-		o.Passwords = PasswordHasher{}
+		o.Passwords = PBKDF2PasswordHasher{}
 	}
 	floor := 250 * time.Millisecond
 	if o.FailedSignInFloor != nil {
@@ -98,7 +98,7 @@ func NewService[P any, U oauth2.User](o ServiceOptions[P, U]) (*Service[P, U], e
 		// Every mail flow sends to an address the caller names, and a new code
 		// resets its own guess count, so each flow is bounded per address even
 		// when the application configures no limiter.
-		local := cmp.Or(o.RateLimiter, &RateLimiter{Store: NewMemoryRateLimitStore(), Clock: o.Clock})
+		local := cmp.Or(o.RateLimiter, &DefaultRateLimiter{Store: NewMemoryRateLimitStore(), Clock: o.Clock})
 		m.SignInCodeLimiter = cmp.Or(m.SignInCodeLimiter, local)
 		m.SignInLinkLimiter = cmp.Or(m.SignInLinkLimiter, local)
 		m.AccountUnlockLimiter = cmp.Or(m.AccountUnlockLimiter, local)

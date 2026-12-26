@@ -31,8 +31,8 @@ type RateLimitResult struct {
 	RetryAfter time.Duration
 }
 
-// RateLimiter allows Limit attempts per key in each Window.
-type RateLimiter struct {
+// DefaultRateLimiter allows Limit attempts per key in each Window.
+type DefaultRateLimiter struct {
 	Store RateLimitStore
 	Clock func() time.Time
 	// Zero values select ten attempts per fifteen minutes.
@@ -41,7 +41,7 @@ type RateLimiter struct {
 }
 
 // Check counts one attempt for key and reports whether it is allowed.
-func (l RateLimiter) Check(ctx context.Context, key string) (RateLimitResult, error) {
+func (l DefaultRateLimiter) Check(ctx context.Context, key string) (RateLimitResult, error) {
 	if l.Store == nil || l.Clock == nil || l.Limit < 0 || l.Window < 0 {
 		return RateLimitResult{}, errors.New("invalid rate limiter configuration")
 	}
@@ -68,7 +68,7 @@ func (l RateLimiter) Check(ctx context.Context, key string) (RateLimitResult, er
 
 // Require admits one attempt or returns a rate_limited AccountError. A
 // storage failure also denies admission; callers can inspect the wrapped cause.
-func (l RateLimiter) Require(ctx context.Context, key string) error {
+func (l DefaultRateLimiter) Require(ctx context.Context, key string) error {
 	r, err := l.Check(ctx, key)
 	if err != nil {
 		return &AccountError{Code: "rate_limited", Cause: err}
@@ -158,7 +158,7 @@ func (s *MemoryRateLimitStore) Reset(ctx context.Context, key string) error {
 }
 
 // Reset clears a successful user's accumulated attempts.
-func (l RateLimiter) Reset(ctx context.Context, key string) error {
+func (l DefaultRateLimiter) Reset(ctx context.Context, key string) error {
 	if l.Store == nil {
 		return errors.New("missing rate-limit store")
 	}

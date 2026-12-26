@@ -35,7 +35,7 @@ func newMFAService(store identity.EnrollmentStore) (*identity.MFAService, error)
 	return identity.NewMFAService(identity.MFAOptions{
 		Store: store,
 		Clock: time.Now,
-		Limiter: &identity.RateLimiter{
+		Limiter: &identity.DefaultRateLimiter{
 			Store:  identity.NewMemoryRateLimitStore(),
 			Clock:  time.Now,
 			Limit:  5,

@@ -40,7 +40,7 @@ func (r clientRegistry) VerifyClientSecret(_ context.Context, client oauth2.Clie
 }
 ```
 
-A random 32-byte secret gives SHA-256 enough to work with. A secret a person chose needs a slow password hash instead (see `identity.PasswordHasher`).
+A random 32-byte secret gives SHA-256 enough to work with. A secret a person chose needs a slow password hash instead (see `identity.PBKDF2PasswordHasher`).
 
 ## Mount the server
 

@@ -12,6 +12,7 @@ import (
 
 	"github.com/udibo/oauth2/go"
 	"github.com/udibo/oauth2/go/bff"
+	"github.com/udibo/oauth2/go/bff/bfftest"
 )
 
 func TestNativeBFFClient(t *testing.T) {
@@ -49,7 +50,7 @@ func TestNativeBFFClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	app = h
-	f := bff.TestSessions{Handler: h}
+	f := bfftest.TestSessions{Handler: h}
 	cookie, err := f.Create(t.Context(), bff.Session{User: map[string]json.RawMessage{"sub": json.RawMessage(`"user"`)}})
 	if err != nil {
 		t.Fatal(err)

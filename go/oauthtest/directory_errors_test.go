@@ -10,7 +10,7 @@ import (
 	"github.com/udibo/oauth2/go/oauthtest"
 )
 
-var cheapHasher = identity.PasswordHasher{Iterations: 2}
+var cheapHasher = identity.PBKDF2PasswordHasher{Iterations: 2}
 
 func cancelled(t *testing.T) context.Context {
 	ctx, cancel := context.WithCancel(t.Context())
@@ -19,7 +19,7 @@ func cancelled(t *testing.T) context.Context {
 }
 
 func TestNewDirectoryRefusesAnInvalidHasherOrFixture(t *testing.T) {
-	if _, err := oauthtest.NewDirectory(t.Context(), nil, nil, identity.PasswordHasher{Iterations: -1}); err == nil {
+	if _, err := oauthtest.NewDirectory(t.Context(), nil, nil, identity.PBKDF2PasswordHasher{Iterations: -1}); err == nil {
 		t.Fatal("accepted an invalid work factor")
 	}
 	if _, err := oauthtest.NewDirectory(t.Context(), []oauthtest.UserFixture{{User: user{"u", ""}, Password: "pw"}}, nil, cheapHasher); err == nil {

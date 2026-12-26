@@ -160,7 +160,7 @@ Use `Example_chiIssuer` with the imports and helpers in [`docs/chi_example_test.
 ```go
 func Example_chiIssuer() {
 	const origin = "https://issuer.example"
-	clients, err := oauthtest.NewDirectory(context.Background(), nil, nil, identity.PasswordHasher{})
+	clients, err := oauthtest.NewDirectory(context.Background(), nil, nil, identity.PBKDF2PasswordHasher{})
 	if err != nil {
 		panic(err)
 	}
