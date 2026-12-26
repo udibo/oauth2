@@ -33,6 +33,11 @@ public final class InvalidIdTokenException extends UpstreamOAuth2Exception {
     this.reason = reason;
   }
 
+  InvalidIdTokenException(String diagnostic) {
+    super(ErrorCode.Standard.SERVER_ERROR, diagnostic, null, null);
+    this.reason = Reason.INVALID;
+  }
+
   private static String describe(Reason reason) {
     return switch (reason) {
       case INVALID -> "invalid ID token";

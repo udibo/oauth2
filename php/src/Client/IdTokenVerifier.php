@@ -11,6 +11,8 @@ use Udibo\OAuth2\Crypto\{Jwk, VerificationKey};
 /** @internal Validate an ID token using only the configured issuer's public key set. */
 final readonly class IdTokenVerifier
 {
+    public const ISSUER_MISMATCH = 'ID token issuer does not match the configured issuer';
+    public const NOT_YET_VALID = 'ID token is not valid yet. Check the client and provider clocks.';
     private const MAX_SID_UNITS = 512;
     private const CLOCK_TOLERANCE_SECONDS = 120;
     private const KEY_SET_TTL_SECONDS = 3600;
@@ -224,11 +226,18 @@ final readonly class IdTokenVerifier
     private function validate(#[\SensitiveParameter] \stdClass $claims, bool $logout, int $now): void
     {
         $aud = is_array($claims->aud ?? null) ? $claims->aud : [$claims->aud ?? null];
-        if (($claims->iss ?? null) !== $this->issuer
-            || !in_array($this->clientId, $aud, true) || count(array_filter($aud, 'is_string')) !== count($aud)
+        if (($claims->iss ?? null) !== $this->issuer) {
+            throw new \UnexpectedValueException(self::ISSUER_MISMATCH);
+        }
+        $latest = $now + self::CLOCK_TOLERANCE_SECONDS;
+        if ((is_int($claims->iat ?? null) && $claims->iat > $latest)
+            || (is_int($claims->nbf ?? null) && $claims->nbf > $latest)) {
+            throw new \UnexpectedValueException(self::NOT_YET_VALID);
+        }
+        if (!in_array($this->clientId, $aud, true) || count(array_filter($aud, 'is_string')) !== count($aud)
             || (!$logout && (count($aud) > 1 || property_exists($claims, 'azp')) && ($claims->azp ?? null) !== $this->clientId)
-            || !is_int($claims->iat ?? null) || $claims->iat > $now + self::CLOCK_TOLERANCE_SECONDS
-            || (property_exists($claims, 'nbf') && (!is_int($claims->nbf) || $claims->nbf > $now + self::CLOCK_TOLERANCE_SECONDS))
+            || !is_int($claims->iat ?? null)
+            || (property_exists($claims, 'nbf') && !is_int($claims->nbf))
             || Expiry::jwt($claims->exp ?? null, $now, skewSeconds: self::CLOCK_TOLERANCE_SECONDS)) {
             throw new \UnexpectedValueException('ID token claim mismatch');
         }

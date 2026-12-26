@@ -124,6 +124,16 @@ final readonly class DirectClient
         return $this->dpop !== null;
     }
 
+    private static function idTokenError(\Throwable $cause): OAuth2Error
+    {
+        $message = match ($cause->getMessage()) {
+            IdTokenVerifier::ISSUER_MISMATCH => IdTokenVerifier::ISSUER_MISMATCH,
+            IdTokenVerifier::NOT_YET_VALID => IdTokenVerifier::NOT_YET_VALID,
+            default => 'The ID token did not verify.',
+        };
+        return OAuth2Error::upstream(ErrorCode::ServerError, $message, $cause);
+    }
+
     private function metadata(): \stdClass
     {
         if ($this->endpoints !== null) {
@@ -357,7 +367,7 @@ final readonly class DirectClient
             $verifier = new IdTokenVerifier($this->http, $this->clock, $this->issuer, $this->clientId, $this->jwksCache, $this->idTokenAlgorithms, $this->keyMemo);
             return $verifier->claims($idToken, $metadata->jwks_uri, $algorithms)[0];
         } catch (\Throwable $cause) {
-            throw OAuth2Error::upstream(ErrorCode::ServerError, 'The ID token did not verify.', $cause);
+            throw self::idTokenError($cause);
         }
     }
 
@@ -695,7 +705,7 @@ final readonly class DirectClient
                     $sid = $verifiedSid;
                 }
             } catch (\Throwable $cause) {
-                throw OAuth2Error::upstream(ErrorCode::ServerError, 'The ID token did not verify.', $cause);
+                throw self::idTokenError($cause);
             }
         }
         return [new TokenBundle($access, $type, $expires, is_string($data->scope ?? null) ? $data->scope : $prior?->scope, $refresh, $id, $subject, $sid), $raw];

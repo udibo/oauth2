@@ -157,7 +157,13 @@ public sealed partial class DirectClient
         catch (UpstreamOAuth2Exception error)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            throw new UpstreamOAuth2Exception(ErrorCode.ServerError, "The ID token did not verify.", null, error);
+            var diagnostic = error.Message switch
+            {
+                IdTokenValidation.IssuerMismatch => IdTokenValidation.IssuerMismatch,
+                IdTokenValidation.NotYetValid => IdTokenValidation.NotYetValid,
+                _ => "The ID token did not verify."
+            };
+            throw new UpstreamOAuth2Exception(ErrorCode.ServerError, diagnostic, null, error);
         }
     }
 
