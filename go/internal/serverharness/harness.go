@@ -296,7 +296,11 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 		Services: oauth2.ServerServices{Clock: now, ResourcePolicy: resourcePolicy, Tokens: tokens, Clients: harnessClients{clients, faults["client_lookup"]}, AuthorizationCodes: tokens, DeviceCodes: tokens, RefreshTokens: tokens},
 	}
 	if granted[oauth2.DeviceCodeGrantType] {
-		options.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: time.Duration(s.Options.DeviceLifetime) * time.Second}
+		lifetime := 30 * time.Minute
+		if s.Options.DeviceLifetime != 0 {
+			lifetime = time.Duration(s.Options.DeviceLifetime) * time.Second
+		}
+		options.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: strings.TrimRight(issuer, "/") + "/verify", Lifetime: lifetime}
 	}
 	if granted[oauth2.AuthorizationCodeGrantType] {
 		options.AuthorizationCode = &oauth2.AuthorizationCodeGrant{Approve: approve, PKCEOptional: s.Options.RequirePKCE != nil && !*s.Options.RequirePKCE}

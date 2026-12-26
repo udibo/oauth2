@@ -62,13 +62,16 @@ func TestNewAuthorizationServerRefusesInconsistentOptions(t *testing.T) {
 		},
 		"device without a store": func(o *oauth2.AuthorizationServerOptions) {
 			o.Services.DeviceCodes = nil
-			o.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: "https://issuer.example/device"}
+			o.DeviceCode = &oauth2.DeviceCodeGrant{Lifetime: 30 * time.Minute, VerificationURI: "https://issuer.example/device"}
 		},
 		"device over http": func(o *oauth2.AuthorizationServerOptions) {
-			o.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: "http://issuer.example/device"}
+			o.DeviceCode = &oauth2.DeviceCodeGrant{Lifetime: 30 * time.Minute, VerificationURI: "http://issuer.example/device"}
+		},
+		"device without lifetime": func(o *oauth2.AuthorizationServerOptions) {
+			o.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: "https://issuer.example/device"}
 		},
 		"device half-second poll": func(o *oauth2.AuthorizationServerOptions) {
-			o.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: "https://issuer.example/device", Interval: 1500 * time.Millisecond}
+			o.DeviceCode = &oauth2.DeviceCodeGrant{Lifetime: 30 * time.Minute, VerificationURI: "https://issuer.example/device", Interval: 1500 * time.Millisecond}
 		},
 		"negative replay grace": func(o *oauth2.AuthorizationServerOptions) {
 			o.RefreshToken = &oauth2.RefreshTokenGrant{ReplayGrace: -1}
@@ -112,7 +115,7 @@ func TestNewAuthorizationServerRefusesInconsistentOptions(t *testing.T) {
 	o := base()
 	o.Extras = []oauth2.ServerGrant{extension}
 	o.ExtraGrantResponses = map[oauth2.GrantType]oauth2.GrantResponseOptions{"urn:example:grant": {IssuedTokenType: "urn:ietf:params:oauth:token-type:access_token", ValidateServices: func(oauth2.ServerServices) error { return nil }}}
-	o.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: "https://issuer.example/device"}
+	o.DeviceCode = &oauth2.DeviceCodeGrant{Lifetime: 30 * time.Minute, VerificationURI: "https://issuer.example/device"}
 	o.RefreshToken = &oauth2.RefreshTokenGrant{}
 	o.TokenExchange = &oauth2.TokenExchangeGrant{MayAct: mayAct}
 	if _, err := oauth2.NewAuthorizationServer(o); err != nil {

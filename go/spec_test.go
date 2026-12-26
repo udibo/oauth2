@@ -73,7 +73,7 @@ func specServer(t *testing.T, c specConditions) *oauth2.AuthorizationServer {
 		}}
 	}
 	if c.device {
-		o.DeviceCode = &oauth2.DeviceCodeGrant{VerificationURI: specIssuer + "/device"}
+		o.DeviceCode = &oauth2.DeviceCodeGrant{Lifetime: 30 * time.Minute, VerificationURI: specIssuer + "/device"}
 	}
 	if c.keys {
 		key, err := oauth2.GenerateSigningKey("ES256")
