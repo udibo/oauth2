@@ -37,18 +37,17 @@ provider speaks, not by how popular it is:
 
 | Connector           | Provider shape                                   | Needs                                                                          |
 | ------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------ |
-| `googleProvider`    | OIDC, fixed endpoints                            | client id + secret                                                             |
+| `googleProvider`    | OIDC, fixed issuer                               | client id + secret                                                             |
 | `githubProvider`    | plain OAuth2 (no `id_token`)                     | client id + secret                                                             |
-| `discordProvider`   | plain OAuth2 (no discovery, no `id_token`)       | client id + secret                                                             |
+| `discordProvider`   | OAuth2 preset (see issuer warning below)          | client id + secret                                                             |
 | `appleProvider`     | OIDC-shaped, but a signed-JWT client secret      | Services ID, Team ID, Key ID, `.p8` private key ([below](#sign-in-with-apple)) |
 | `microsoftProvider` | OIDC, with one issuer per directory              | client id + secret, and who may sign in ([below](#sign-in-with-microsoft))     |
 | `oidcProvider`      | any issuer with a discovery document             | issuer URL, client id, optional secret                                         |
 | `oauth2Provider`    | any plain-OAuth2 provider, no discovery, no OIDC | both endpoints, a userinfo endpoint, and a `mapProfile`                        |
 
 `googleProvider`, `githubProvider`, `microsoftProvider` and `oidcProvider` bind
-each code to its sign-in attempt with an S256 PKCE challenge. Discord and Apple
-do not document PKCE on their authorization endpoints, so `discordProvider` and
-`appleProvider` send none. `appleProvider` binds each attempt with the OpenID
+each code to its sign-in attempt with an S256 PKCE challenge. The Discord and
+Apple presets send none. `appleProvider` binds each attempt with the OpenID
 Connect `nonce` instead. `discordProvider` has only the `state` check, which
 stops a forged callback but not a stolen Discord code pasted into an attempt the
 attacker started.
@@ -117,16 +116,33 @@ mismatch. A mismatch shows up as a `provider_error` naming
 - **Google** — Google Cloud console → APIs & Services → Credentials → OAuth
   client ID, application type "Web application". Add
   `https://app.example.com/auth/social/google/callback` (plus your localhost
-  variant) as an authorized redirect URI.
-- **GitHub** — Settings → Developer settings → OAuth Apps → New OAuth App. One
-  callback URL per app, so development usually gets its own app.
+  variant) as an authorized redirect URI. The preset uses
+  [discovery](https://developers.google.com/identity/openid-connect/openid-connect)
+  at `https://accounts.google.com` with `openid email profile`. For Workspace
+  restrictions check the validated `hd` against an allowlist. An email suffix
+  or login hint is insufficient. [Google warns](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+  that third-party addresses outside Gmail and Workspace can change hands
+  even when verified. Require fresh proof before linking those addresses.
+- **GitHub** — Settings → Developer settings → OAuth Apps → New OAuth App.
+  [Register up to 10 callback URLs](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).
+  Keep `read:user` and `user:email`. Key on the ID even if the login changes.
+  The preset prefers the primary [email](https://docs.github.com/en/rest/users/emails),
+  then a verified address, then the first listed. Only the chosen entry’s
+  verification counts. The profile fallback is unverified and may be absent.
 - **Generic OIDC** — whatever the provider's console calls a confidential
-  client; you need the issuer URL, a client id, and a secret.
+  client; you need a trusted HTTPS [issuer](https://openid.net/specs/openid-connect-discovery-1_0.html),
+  a distinct provider ID, client ID and secret. Keep `openid` and request
+  `profile email` as needed. Pin endpoints through trusted discovery.
 
 Register the localhost callbacks separately rather than pointing production
 credentials at a development host.
 
 ### Sign in with Apple
+
+[Associate the Services ID](https://developer.apple.com/help/account/configure-app-capabilities/configure-sign-in-with-apple-for-the-web/)
+with the primary App ID. Register the domain and HTTPS return URL. Apple
+[excludes](https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple)
+localhost, IP addresses and fragments.
 
 Apple is OpenID-Connect-shaped but does not fit `oidcProvider`, which is why it
 has its own connector. Three things are different, and all three are handled for
@@ -181,9 +197,10 @@ code:
   connector returns what the `id_token` carries (subject, email), so capturing
   the name is your callback route's job — it is the only code that sees the form
   body. Miss it and it is gone; Apple will not send it again.
-- **Private-relay addresses are ordinary verified emails.**
-  `…@privaterelay.appleid.com` comes back as-is. Treat it as a real, verified
-  address (it forwards), and note that the user can turn forwarding off later.
+- **Check the profile’s verification flag for private relay too.**
+  The suffix `@privaterelay.appleid.com` alone proves nothing.
+  [Register sending domains](https://developer.apple.com/help/account/configure-app-capabilities/configure-private-email-relay-service/)
+  and authenticate with SPF or DKIM. Users can turn forwarding off.
   The raw claims, including `is_private_email`, stay on `profile.raw`.
 
 ### Sign in with Microsoft
@@ -237,22 +254,38 @@ The connector covers Microsoft's global cloud, not its national clouds.
 
 ### Discord, and other plain-OAuth2 providers
 
-Discord speaks plain OAuth2 — no discovery document, no `id_token` — so
-`discordProvider` is a thin preset over the generic `oauth2Provider`, pinned to
-Discord's endpoints. It reads the profile from `GET /users/@me`: the subject is
-the Discord user id, `emailVerified` reflects Discord's `verified` flag, and the
-display name prefers the global display name over the legacy username.
+**Compatibility warning.** [Discord](https://docs.discord.com/developers/topics/oauth2)
+now [advertises](https://discord.com/.well-known/oauth-authorization-server)
+`iss=https://discord.com` and S256 PKCE. The `discordProvider` preset lacks a
+configured issuer and rejects that callback. Never strip `iss`. Register a
+redirect in the Developer Portal and configure the generic connector to
+require that issuer and use PKCE. Keep codes out of logs and referrers.
+
+Request `identify` for the stable ID and `email` for the optional address and
+its `verified` flag from [GET /users/@me](https://docs.discord.com/developers/resources/user).
+The global display name and username can change.
 
 ```ts
-import {
-  discordProvider,
-  ExternalAuthFlow,
-} from "@udibo/oauth2/identity/external";
+import { ExternalAuthFlow, oauth2Provider } from "@udibo/oauth2/identity/external";
 
 export const discord = new ExternalAuthFlow({
-  provider: discordProvider({
+  provider: oauth2Provider({
+    id: "discord",
+    displayName: "Discord",
+    issuer: "https://discord.com",
+    authorizationResponseIssParameterSupported: true,
+    usesPkce: true,
+    authorizationEndpoint: "https://discord.com/api/oauth2/authorize",
+    tokenEndpoint: "https://discord.com/api/oauth2/token",
+    userInfoEndpoint: "https://discord.com/api/users/@me",
     clientId: process.env.DISCORD_CLIENT_ID!,
     clientSecret: process.env.DISCORD_CLIENT_SECRET!,
+    defaultScopes: ["identify", "email"],
+    mapProfile: ({ profile }) => ({
+      subject: typeof profile.id === "string" ? profile.id : "",
+      email: typeof profile.email === "string" ? profile.email : undefined,
+      emailVerified: profile.verified === true,
+    }),
   }),
 });
 ```

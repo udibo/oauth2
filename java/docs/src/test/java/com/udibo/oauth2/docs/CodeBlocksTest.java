@@ -70,6 +70,7 @@ class CodeBlocksTest {
     return Stream.of(
             "java/README.md",
             "java/docs/guides/add-sign-in.md",
+            "java/docs/guides/social-sign-in.md",
             "java/docs/guides/host-an-authorization-server.md",
             "java/docs/guides/protect-an-api.md",
             "java/docs/guides/testing.md",

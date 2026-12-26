@@ -53,7 +53,7 @@ import type { IdentityUserStore } from "@udibo/oauth2/identity";
 
 export function createIdentityService(
   users: IdentityUserStore<{ id: string }>,
-  mail: { enqueue(message: Record<string, unknown>): void },
+  mail: { enqueue(message: Record<string, unknown>): void | Promise<void> },
 ): IdentityService<{ id: string }> {
   return new IdentityService({
     users,
@@ -216,8 +216,10 @@ that throws while minting is trapped like a throwing delivery hook — the call
 still resolves `void`, nothing is sent, and `credential_mint.failed` is the only
 signal.) Two mitigations, both at your route:
 
-- **Enqueue the mail, don't await your provider.** A queue hand-off is
-  microseconds; an SMTP round-trip is hundreds of milliseconds of signal.
+- **Return from the hook as soon as the queue accepts the job.** The default
+  250 ms floor includes time spent in the hook. A slow queue can exceed it.
+  Bound the enqueue time, send and retry in a worker, and
+  [test with the worker paused](../../../docs/hardening-checklist.md#if-your-app-hosts-login).
 - **Throttle by IP as well as by email.** The service has no request context —
   that seam is deliberately yours — and per-email limits alone don't stop a
   sweep across many addresses.

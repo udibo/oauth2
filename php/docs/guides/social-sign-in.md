@@ -112,6 +112,81 @@ changes.
 `xms_edov` is true. A directory administrator can supply someone else’s
 address. Domain verification does not prove control of that mailbox.
 
+## Check the provider settings
+
+Register the exact callback URL you pass to the connector, including the path
+and trailing slash. Use separate development credentials. Keep secrets on the
+server. Give each provider its own callback and bind single-use state to the
+browser. Google, GitHub and generic OpenID Connect use S256 PKCE.
+
+**[Google](https://developers.google.com/identity/openid-connect/openid-connect).**
+In Google Cloud create a Web application OAuth client and add the authorized
+redirect URI. Supply the client ID and secret. The preset discovers endpoints
+from `https://accounts.google.com` and requests `openid email profile`. Key on
+`sub`. For Workspace restrictions check the validated `hd` claim against your
+allowlist. The email suffix and a login hint cannot establish membership.
+[Google warns](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+that even a verified third-party address outside Gmail and Workspace may have
+changed hands. Require fresh proof before linking such an address.
+
+**[GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).**
+Open Settings → Developer settings → OAuth Apps → New OAuth App. Register
+up to 10 callback URLs. Use the ID and secret with the
+[authorization code flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps).
+Keep `read:user` and `user:email`. The subject is the user ID, independent of
+login changes. The preset prefers the primary [email](https://docs.github.com/en/rest/users/emails),
+then a verified address, then the first available one. Only the chosen entry’s
+verification counts. A public profile fallback is unverified. Email can be absent.
+
+**[Apple](https://developer.apple.com/help/account/configure-app-capabilities/configure-sign-in-with-apple-for-the-web/).**
+Associate a Services ID (web client ID) with a primary App ID enabled for
+Sign in with Apple. Register the domain and HTTPS return URL. Apple excludes
+localhost, IP addresses and fragments. Keep the Team ID, Key ID and
+[one-time download](https://developer.apple.com/help/account/keys/create-a-private-key/)
+of the P-256 `.p8` key (PKCS#8 PEM) on the server. Use a separate signing
+configuration per Services ID. The [ES256 client secret](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret)
+goes in the token request body and lasts at most six months.
+With `name` or `email`, accept a size-limited form POST. Read code and state
+from the body, preserve duplicates and use a `Secure; HttpOnly; SameSite=None`
+transaction cookie. Keep state and nonce checks enabled. Apple uses no PKCE
+in this preset. Check a supplied callback `iss` against `https://appleid.apple.com`.
+Validate and save the [first authorization’s name](https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple)
+from `user` after the callback succeeds. Later ID tokens cannot recover it.
+Use the profile’s verification flag for relay addresses too. Users can stop
+forwarding. [Register sending domains](https://developer.apple.com/help/account/configure-app-capabilities/configure-private-email-relay-service/)
+and authenticate mail with SPF or DKIM.
+
+**[Discord](https://docs.discord.com/developers/topics/oauth2).**
+Register the OAuth2 redirect in the Developer Portal and supply the client ID
+and secret. The preset uses fixed endpoints and [GET /users/@me](https://docs.discord.com/developers/resources/user)
+with `identify` for the stable user ID and `email` for an optional address
+and its `verified` flag. Display names can change.
+
+**Compatibility warning.** Discord [advertises](https://discord.com/.well-known/oauth-authorization-server)
+`iss=https://discord.com` on callbacks. The preset lacks an expected issuer
+and rejects that parameter. Never strip it. Use a configurable OAuth 2.0
+connector with `https://discord.com/api/oauth2/authorize`,
+`https://discord.com/api/oauth2/token` and `https://discord.com/api/users/@me`.
+Map the string ID to the subject and accept only Boolean true for verification.
+Require that exact issuer before exchange and enable S256 PKCE.
+On `OAuth2Provider` set `issuer: 'https://discord.com'`,
+`authorizationResponseIssParameterSupported: true` and `usesPkce: true`. The preset
+sends no PKCE challenge or OIDC nonce. State alone cannot
+bind a stolen code to an attempt. Keep codes out of logs and referrers.
+
+**[Generic OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html).**
+Configure a trusted HTTPS issuer, distinct provider ID, client ID and the
+secret for a confidential client. Request `openid` and add `profile email`
+as needed. Pin the exact [discovery issuer](https://openid.net/specs/openid-connect-discovery-1_0.html)
+and share the discovery cache when rebuilding connectors. Never take endpoints
+from request data. Reject insecure endpoints and redirects. Check callback
+[`iss`](https://www.rfc-editor.org/rfc/rfc9207.html) before exchange and require it
+when advertised. Require a signed ID token (RS256 or ES256) and verify it
+against the issuer’s keys. Keep issuer, audience, authorized party, nonce and
+time checks enabled. The default clock tolerance is 120 seconds. Keep the
+`at_hash` check when the claim is present. Require the same `sub` in UserInfo and the
+ID token. Never transfer verification to an address from another source.
+
 ## Resolve the profile to an account
 
 Keep a unique key on `(provider, subject)`. Look up that pair first.
@@ -127,3 +202,86 @@ Keep a unique key on `(provider, subject)`. Look up that pair first.
 Require a fresh authenticated session and a same-origin `POST` for manual
 linking. Notify the owner when a method is added. Complete any required MFA
 before starting the session.
+
+### Try two callbacks
+
+Pass profiles only from trusted connectors. Allow automatic linking only when
+you trust the issuer to verify ownership of this particular mailbox.
+Assign each issuer a permanent, unique provider ID. Disable automatic linking
+for other sources, even when they report a verified email. Ignore raw flags.
+
+A positive ID selects an account.
+On `null`, stop and ask the owner to sign in the existing way. Never start a
+session or attach a method on that path. Finish required MFA before sign-in.
+
+The example starts with verified account 1 and unverified account 2.
+A Microsoft address matching account 1 cannot select it. Two first sign-ins
+without an email share new account 3. When the same identity later supplies
+account 1’s address, its existing link still wins.
+
+SQLite serializes writers with `BEGIN IMMEDIATE`. The test repeats the callback
+in memory. Use a shared database file across workers and retry busy transactions.
+In production, commit account creation and identity insertion in one
+transaction with unique keys for the provider and subject pair and for
+nonempty email addresses. On a conflict roll back and retry the whole lookup.
+Use your account store’s email comparison rules. Never use an unverified
+address for recovery.
+
+Install PDO SQLite and run `php accounts.php` from the Composer project.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+use Udibo\OAuth2\Identity\ExternalProfile;
+
+$db = new PDO('sqlite::memory:');
+$db->exec("CREATE TABLE users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, verified INTEGER);
+    CREATE TABLE links(provider TEXT, subject TEXT, user_id INTEGER, PRIMARY KEY(provider, subject));
+    INSERT INTO users VALUES (1, 'owner@example.org', 1), (2, 'pending@example.org', 0)");
+
+function resolve(PDO $db, ExternalProfile $p): ?int
+{
+    $db->exec('BEGIN IMMEDIATE');
+    try {
+        $key = [$p->provider, $p->subject];
+        $find = $db->prepare('SELECT user_id FROM links WHERE provider=? AND subject=?');
+        $find->execute($key);
+        $id = $find->fetchColumn();
+        if ($id === false) {
+            $email = $p->email === '' ? null : $p->email;
+            $lookup = $db->prepare('SELECT id, verified FROM users WHERE email=?');
+            $lookup->execute([$email]);
+            $user = $lookup->fetch(PDO::FETCH_ASSOC);
+            if ($user) {
+                if (!$p->emailVerified || (int) $user['verified'] !== 1) {
+                    $db->exec('ROLLBACK');
+                    return null;
+                }
+                $id = $user['id'];
+            } else {
+                $db->prepare('INSERT INTO users(email,verified) VALUES (?,?)')
+                    ->execute([$email, (int) $p->emailVerified]);
+                $id = $db->lastInsertId();
+            }
+            $db->prepare('INSERT INTO links VALUES (?,?,?)')->execute([...$key, $id]);
+        }
+        $db->exec('COMMIT');
+        return (int) $id;
+    } catch (Throwable $e) {
+        $db->exec('ROLLBACK');
+        throw $e;
+    }
+}
+
+$ms = new ExternalProfile('microsoft', 'tenant:object', false, 'owner@example.org',
+    raw: (object) ['xms_edov' => true, 'email_verified' => true]);
+$first = new ExternalProfile('microsoft', $ms->subject);
+if (resolve($db, $ms) !== null
+    || resolve($db, new ExternalProfile('google', $ms->subject, true, 'pending@example.org')) !== null
+    || resolve($db, new ExternalProfile('google', $ms->subject, true, $ms->email)) !== 1
+    || resolve($db, $ms) !== null || resolve($db, $first) !== 3 || resolve($db, $first) !== 3
+    || resolve($db, $ms) !== 3
+    || resolve($db, new ExternalProfile('microsoft', 'other', false, $ms->email)) !== null) {
+    throw new LogicException('Unsafe account resolution');
+}
+```
