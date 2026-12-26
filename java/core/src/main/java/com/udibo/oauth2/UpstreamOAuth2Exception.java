@@ -2,6 +2,7 @@ package com.udibo.oauth2;
 
 import java.io.Serial;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -43,7 +44,52 @@ public class UpstreamOAuth2Exception extends RuntimeException {
       @Nullable String description,
       @Nullable String uri,
       @Nullable Throwable cause) {
+    this(code, description, uri, cause, 0, null, -1);
+  }
+
+  private final int upstreamStatus;
+  private final @Nullable String upstreamCode;
+  private final int retryAfterSeconds;
+
+  /**
+   * Returns the refused permission check's HTTP status when known.
+   *
+   * @return the refused permission check's HTTP status when known
+   */
+  public OptionalInt upstreamStatus() {
+    return upstreamStatus == 0 ? OptionalInt.empty() : OptionalInt.of(upstreamStatus);
+  }
+
+  /**
+   * Returns the check endpoint's short error identifier when available.
+   *
+   * @return the check endpoint's short error identifier when available
+   */
+  public Optional<String> upstreamCode() {
+    return Optional.ofNullable(upstreamCode);
+  }
+
+  /**
+   * Returns a single numeric Retry-After delay if supplied.
+   *
+   * @return a single numeric Retry-After delay if supplied
+   */
+  public OptionalInt retryAfterSeconds() {
+    return retryAfterSeconds < 0 ? OptionalInt.empty() : OptionalInt.of(retryAfterSeconds);
+  }
+
+  UpstreamOAuth2Exception(
+      ErrorCode code,
+      @Nullable String description,
+      @Nullable String uri,
+      @Nullable Throwable cause,
+      int status,
+      @Nullable String identifier,
+      int delay) {
     super("upstream " + code.value() + (description == null ? "" : ": " + description), cause);
+    upstreamStatus = status;
+    upstreamCode = identifier;
+    retryAfterSeconds = delay;
     this.code = code;
     this.description = description;
     this.uri = uri;

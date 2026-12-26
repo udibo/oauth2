@@ -78,6 +78,21 @@ fn org_answer() -> Value {
 }
 
 #[test]
+fn preserves_check_refusal() {
+    let http = FakeHttp::answering(|| {
+        Ok(http::Response::builder()
+            .status(429)
+            .header("Retry-After", "12")
+            .body(Bytes::from_static(br#"{"error":"rate_limited"}"#))
+            .unwrap())
+    });
+    let err = block_on(check_permissions(http.as_ref(), &org_options())).unwrap_err();
+    assert_eq!(err.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(err.upstream_code(), Some("rate_limited"));
+    assert_eq!(err.retry_after_seconds(), Some(12));
+}
+
+#[test]
 fn posts_the_callers_question_with_their_bearer_token() {
     let http = FakeHttp::json(org_answer());
     let result = block_on(check_permissions(http.as_ref(), &org_options())).unwrap();

@@ -114,6 +114,13 @@ public sealed class OAuth2Exception : HttpErrorException
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1032", Justification = "An OAuth error requires a code and an upstream error can only originate in the client.")]
 public sealed class UpstreamOAuth2Exception : Exception
 {
+    /// <summary>HTTP status of a refused permission check.</summary>
+    public int? UpstreamStatus { get; internal init; }
+    /// <summary>Short error identifier returned by the check endpoint.</summary>
+    public string? UpstreamCode { get; internal init; }
+    /// <summary>A single numeric Retry-After delay, in seconds.</summary>
+    public int? RetryAfterSeconds { get; internal init; }
+
     internal bool RequiresFreshLogin { get; init; }
     internal UpstreamOAuth2Exception(ErrorCode code, string? message, string? errorUri, Exception? cause)
         : base(message, cause)

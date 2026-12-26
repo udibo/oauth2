@@ -25,6 +25,32 @@ public sealed class PermissionCases
         }
     }
 
+    private sealed class Limited : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Content = new StringContent("""{"error":"rate_limited"}""", Encoding.UTF8, "application/json")
+            };
+            response.Headers.Add("Retry-After", "12");
+            return Task.FromResult(response);
+        }
+    }
+
+    [Fact]
+    public async Task RetainsRefusal()
+    {
+        using var handler = new Limited();
+        using var http = new HttpClient(handler, false);
+        var checker = new PermissionChecker(new() { Endpoint = Endpoint, TrustedHttpClient = http });
+        var error = await Assert.ThrowsAsync<UpstreamOAuth2Exception>(() =>
+            checker.CheckPermissionsAsync(new("credential"), ["read"], null, TestContext.Current.CancellationToken));
+        Assert.Equal(429, error.UpstreamStatus);
+        Assert.Equal("rate_limited", error.UpstreamCode);
+        Assert.Equal(12, error.RetryAfterSeconds);
+    }
+
     [Fact]
     public async Task Answers()
     {

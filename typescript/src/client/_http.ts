@@ -400,6 +400,27 @@ interface BoundedBody {
   interrupted?: { cause: unknown };
 }
 
+/** Read an optional check error without trusting a partial or oversized body. */
+export async function checkErrorCode(
+  res: Response,
+): Promise<string | undefined> {
+  // A server may refuse before sending a body. Do not wait for an untyped open stream.
+  if (
+    !res.headers.get("content-type")?.includes("json") &&
+    !res.headers.has("content-length")
+  ) {
+    await res.body?.cancel().catch(() => undefined);
+    return undefined;
+  }
+  const body = await readBounded(res);
+  if (body.interrupted || body.truncated) return undefined;
+  const value = safeParse(body.text);
+  const code = isJsonObject(value) ? value.error : undefined;
+  return typeof code === "string" && /^[a-zA-Z0-9_.-]{1,128}$/.test(code)
+    ? code
+    : undefined;
+}
+
 async function readBounded(res: Response): Promise<BoundedBody> {
   if (!res.body) return { text: "", truncated: false };
   const reader = res.body.getReader();

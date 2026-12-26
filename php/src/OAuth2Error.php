@@ -32,6 +32,12 @@ final class OAuth2Error extends HttpError
         ?\Throwable $previous = null,
         bool $upstream = false,
         bool $resourceChallenge = false,
+        /** HTTP status of a permission check refusal. */
+        public readonly ?int $upstreamStatus = null,
+        /** Short error identifier returned by the permission endpoint. */
+        public readonly ?string $upstreamCode = null,
+        /** Numeric Retry-After, if unambiguous. */
+        public readonly ?int $retryAfterSeconds = null,
     ) {
         if (!mb_check_encoding([$message ?? '', $errorUri ?? ''], 'UTF-8')) {
             throw new \InvalidArgumentException('Invalid OAuth error text');
@@ -58,9 +64,23 @@ final class OAuth2Error extends HttpError
     }
 
     /** Mark an outbound exchange failure. It must never be relayed by a handler. */
-    public static function upstream(ErrorCode $error, ?string $message = null, ?\Throwable $previous = null): self
-    {
-        return new self($error, $message, previous: $previous, upstream: true);
+    public static function upstream(
+        ErrorCode $error,
+        ?string $message = null,
+        ?\Throwable $previous = null,
+        ?int $upstreamStatus = null,
+        ?string $upstreamCode = null,
+        ?int $retryAfterSeconds = null,
+    ): self {
+        return new self(
+            $error,
+            $message,
+            previous: $previous,
+            upstream: true,
+            upstreamStatus: $upstreamStatus,
+            upstreamCode: $upstreamCode,
+            retryAfterSeconds: $retryAfterSeconds,
+        );
     }
 
     /** Inspect only the outer exception at an endpoint boundary. */

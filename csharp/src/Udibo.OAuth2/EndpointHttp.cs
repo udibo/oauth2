@@ -87,7 +87,7 @@ internal sealed class EndpointHttp
     private static bool SameOrigin(Uri origin, Uri next) => origin.Scheme == next.Scheme &&
         string.Equals(origin.IdnHost, next.IdnHost, StringComparison.OrdinalIgnoreCase) && origin.Port == next.Port;
 
-    internal async Task<JsonElement> JsonAsync(Func<Uri, HttpRequestMessage> create, Uri uri, bool allowRedirects, int maxBytes, CancellationToken cancellationToken, Action<HttpResponseMessage>? observe = null, bool discardSuccess = false)
+    internal async Task<JsonElement> JsonAsync(Func<Uri, HttpRequestMessage> create, Uri uri, bool allowRedirects, int maxBytes, CancellationToken cancellationToken, Action<HttpResponseMessage>? observe = null, bool discardSuccess = false, bool permissionCheck = false)
     {
         using var deadline = new CancellationTokenSource(timeout, clock);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
@@ -110,6 +110,35 @@ internal sealed class EndpointHttp
                     target = next;
                     continue;
                 }
+                if (permissionCheck && !response.IsSuccessStatusCode)
+                {
+                    string? code = null;
+                    int? delay = null;
+                    if (response.Headers.NonValidated.TryGetValues("Retry-After", out var values)
+                        && values.Count == 1 && values.First() is { Length: >= 1 and <= 9 } value
+                        && value.All(char.IsAsciiDigit))
+                        delay = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+                    try
+                    {
+                        var body = await ReadAsync(response, maxBytes, token, readRefusal: true).ConfigureAwait(false);
+                        if (body.TryGetProperty("error", out var member) && member.ValueKind == JsonValueKind.String
+                            && member.GetString() is { Length: >= 1 and <= 128 } text
+                            && text.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-'))
+                            code = text;
+                    }
+                    catch (Exception ex) when (ex is UpstreamOAuth2Exception or IOException or HttpRequestException or OperationCanceledException or TimeoutException)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+                    int status = (int)response.StatusCode;
+                    throw new UpstreamOAuth2Exception(status >= 500 ? ErrorCode.TemporarilyUnavailable : ErrorCode.ServerError,
+                        "Issuer endpoint unavailable.", null, null)
+                    {
+                        UpstreamStatus = status,
+                        UpstreamCode = code,
+                        RetryAfterSeconds = delay
+                    };
+                }
                 observe?.Invoke(response);
                 if (discardSuccess && response.IsSuccessStatusCode) return default;
                 return await ReadAsync(response, maxBytes, token).ConfigureAwait(false);
@@ -122,7 +151,7 @@ internal sealed class EndpointHttp
         }
     }
 
-    internal static async Task<JsonElement> ReadAsync(HttpResponseMessage response, int maxBytes, CancellationToken cancellationToken)
+    internal static async Task<JsonElement> ReadAsync(HttpResponseMessage response, int maxBytes, CancellationToken cancellationToken, bool readRefusal = false)
     {
         byte[] buffer = ArrayPool<byte>.Shared.Rent(Math.Min(maxBytes + 1, 4096));
         try
@@ -149,7 +178,7 @@ internal sealed class EndpointHttp
             catch (InvalidOperationException) { throw Invalid("Invalid endpoint JSON text."); }
             var body = JsonElement.Parse(buffer.AsSpan(0, length), new JsonDocumentOptions { AllowDuplicateProperties = false });
             if (body.ValueKind != JsonValueKind.Object) throw Invalid("Expected an endpoint JSON object.");
-            if (!response.IsSuccessStatusCode) throw ReportedError(body) ?? Invalid("Endpoint request failed.");
+            if (!readRefusal && !response.IsSuccessStatusCode) throw ReportedError(body) ?? Invalid("Endpoint request failed.");
             return body;
         }
         catch (JsonException) { throw Invalid("Invalid endpoint JSON."); }

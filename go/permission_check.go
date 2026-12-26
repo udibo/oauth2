@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
+	"strconv"
 )
 
 // CheckResource names the resource a permission check is about.
@@ -68,11 +70,8 @@ func CheckPermissions(ctx context.Context, o PermissionCheck) (result *Permissio
 		return nil, upstreamError("temporarily_unavailable", "permission endpoint unavailable", err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode >= 500 {
-		return nil, upstreamError("temporarily_unavailable", "permission endpoint unavailable", nil)
-	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, upstreamError("server_error", "permission endpoint rejected request", nil)
+		return nil, checkRefusal(resp)
 	}
 	const limit = 64 << 10
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
@@ -117,4 +116,31 @@ func CheckPermissions(ctx context.Context, o PermissionCheck) (result *Permissio
 		}
 	}
 	return &PermissionCheckResult{Subject: subject, Resource: resource, Results: permissions}, nil
+}
+
+var checkIdentifier = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,128}$`)
+var checkDelay = regexp.MustCompile(`^[0-9]{1,9}$`)
+
+func checkRefusal(resp *http.Response) *Error {
+	err := upstreamError("server_error", "permission endpoint rejected request", nil)
+	if resp.StatusCode >= 500 {
+		err = upstreamError("temporarily_unavailable", "permission endpoint unavailable", nil)
+	}
+	if resp.StatusCode < 400 {
+		return err
+	}
+	err.upstreamStatus = resp.StatusCode
+	if values := resp.Header.Values("Retry-After"); len(values) == 1 && checkDelay.MatchString(values[0]) {
+		n, _ := strconv.Atoi(values[0])
+		err.retryAfterSeconds = &n
+	}
+	const limit = 64 << 10
+	if data, e := io.ReadAll(io.LimitReader(resp.Body, limit+1)); e == nil && len(data) <= limit {
+		if obj, e := readMembers(data); e == nil {
+			if code := memberString(obj, "error"); checkIdentifier.MatchString(code) {
+				err.upstreamCode = code
+			}
+		}
+	}
+	return err
 }

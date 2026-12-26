@@ -18,6 +18,53 @@ function fetchAnswering(
 }
 
 describe("checkPermissions", () => {
+  it("retains the check refusal without changing the local error", async () => {
+    const error = await rejection(
+      checkPermissions({
+        endpoint: "https://tenant.example.com/api/check",
+        accessToken: "test",
+        permissions: ["read"],
+        fetch: fetchAnswering(() =>
+          Response.json(
+            { error: "rate_limited" },
+            { status: 429, headers: { "Retry-After": "12" } },
+          ),
+        ),
+      }),
+    );
+    expect(error).toBeInstanceOf(ServerError);
+    expect(error).toMatchObject({
+      upstreamStatus: 429,
+      upstreamCode: "rate_limited",
+      retryAfterSeconds: 12,
+    });
+  });
+
+  it("keeps status on malformed refusals and ignores conflicting delays", async () => {
+    const error = await rejection(
+      () =>
+        checkPermissions({
+          endpoint: "https://tenant.example.com/api/check",
+          accessToken: "test",
+          permissions: "read",
+          fetch: fetchAnswering(
+            () =>
+              new Response("invalid", {
+                status: 503,
+                headers: {
+                  "content-type": "application/json",
+                  "retry-after": "2, 3",
+                },
+              }),
+          ),
+        }),
+      TemporarilyUnavailableError,
+    );
+    expect(error.upstreamStatus).toBe(503);
+    expect(error.retryAfterSeconds).toBeUndefined();
+    expect(error.upstreamCode).toBeUndefined();
+  });
+
   const RESULT = {
     subject: "user-1",
     resource: { type: "organization", id: "org-2" },

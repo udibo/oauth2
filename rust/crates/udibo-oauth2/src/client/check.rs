@@ -216,19 +216,40 @@ pub async fn check_permissions(
         })?;
     let response = send_guarded(http, request, WHAT).await?;
     let status = response.status();
-    if status.is_server_error() {
-        return Err(client_error(
-            ErrorCode::TemporarilyUnavailable,
-            format!("the check endpoint answered {}", status.as_u16()),
-        )
-        .with_status(status));
-    }
     if !status.is_success() {
-        return Err(client_error(
-            ErrorCode::Server,
-            format!("the check request was refused: {}", status.as_u16()),
-        )
-        .with_status(status));
+        let mut error = if status.is_server_error() {
+            client_error(
+                ErrorCode::TemporarilyUnavailable,
+                format!("the check endpoint answered {}", status.as_u16()),
+            )
+        } else {
+            client_error(
+                ErrorCode::Server,
+                format!("the check request was refused: {}", status.as_u16()),
+            )
+        }
+        .with_status(status);
+        let mut refusal = crate::error::CheckRefusal::default();
+        let mut delays = response.headers().get_all(http::header::RETRY_AFTER).iter();
+        if let (Some(delay), None) = (delays.next(), delays.next()) {
+            let bytes = delay.as_bytes();
+            if bytes.len() <= 9 && bytes.iter().all(u8::is_ascii_digit) {
+                refusal.retry_after_seconds = delay.to_str().ok().and_then(|s| s.parse().ok());
+            }
+        }
+        if let Ok(body) = serde_json::from_slice::<Value>(response.body()) {
+            refusal.upstream_code = body
+                .get("error")
+                .and_then(Value::as_str)
+                .filter(|s| {
+                    (1..=128).contains(&s.len())
+                        && s.bytes()
+                            .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
+                })
+                .map(Box::from);
+        }
+        error.refusal = Some(Box::new(refusal));
+        return Err(error);
     }
     let body: Value = serde_json::from_slice(response.body()).map_err(|error| {
         client_error(
