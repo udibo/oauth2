@@ -1,7 +1,7 @@
 // Run only on trusted guide text. The shell commands come directly from it.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
@@ -9,20 +9,35 @@ import { installEnv, versions } from "./versions.mjs";
 import { project } from "./process.mjs";
 
 const guide = process.argv[2];
-assert(["deno", "bun", "cloudflare-workers"].includes(guide));
+const next = guide === "nextjs";
+const edge = next && process.argv[3] === "edge";
+const workers = guide === "cloudflare-workers";
+assert(["deno", "bun", "cloudflare-workers", "nextjs"].includes(guide));
 const markdown = await readFile(
   new URL("../../docs/guides/" + guide + ".md", import.meta.url),
   "utf8",
 );
-const blocks = [...markdown.matchAll(/^```(\w+)\n([\s\S]*?)\n```$/gm)];
+const section = next
+  ? markdown.split("## Run the full app in a browser\n")[1]
+  : markdown;
+const blocks = [...section.matchAll(/^```(\w+)\n([\s\S]*?)\n```$/gm)];
 assert.deepEqual(
   blocks.map((b) => b[1]),
-  ["sh", "json", "sh", "js", "sh", "js", "sh"],
+  [
+    "sh",
+    "json",
+    "sh",
+    "js",
+    "sh",
+    ...(workers ? [] : ["js"]),
+    "sh",
+    ...(next ? ["sh"] : []),
+  ],
 );
-const [setup, config, idp, api, serveApi, app, serveApp] = blocks.map(
-  (b) => b[2],
-);
-if (guide === "cloudflare-workers") {
+const [setup, config, idp, api, serveApi, ...rest] = blocks.map((b) => b[2]);
+const app = workers ? undefined : rest.shift();
+const [serveApp, serveEdge] = rest;
+if (workers) {
   assert(setup.split(/\s+/).includes("wrangler@" + versions.wrangler));
 }
 const base = "http://127.0.0.1:";
@@ -56,16 +71,34 @@ await project(async (cwd, start) => {
   for (const [name, source] of [
     ["idp.json", config],
     ["api/index.mjs", api],
-    ["app/index.mjs", app],
+    ...(app ? [[next ? "app/handlers.js" : "app/index.mjs", app]] : []),
   ]) {
     assert(markdown.includes("Save as `" + name + "`"));
     await writeFile(join(cwd, name), source);
+  }
+  if (workers) {
+    for (const file of ["index.mjs", "sessions.mjs", "wrangler.json"]) {
+      assert(markdown.includes("examples/cloudflare-workers/" + file));
+      await copyFile(
+        "examples/cloudflare-workers/" + file,
+        join(cwd, "app", file),
+      );
+    }
+    await testObjects(cwd, start);
+  }
+  if (edge) {
+    assert(markdown.includes("examples/nextjs/middleware.js"));
+    await copyFile("examples/nextjs/middleware.js", join(cwd, "middleware.js"));
+    // Execute the route setup from the first run before adding middleware.
+    execFileSync("sh", ["-ec", serveApp.slice(0, serveApp.lastIndexOf("\n"))], {
+      cwd,
+    });
   }
   const servers = [];
   for (const [command, url, status] of [
     [idp, "9000/.well-known/openid-configuration", 200],
     [serveApi, "3200/orders", 401],
-    [serveApp, "3100/", 200],
+    [edge ? serveEdge : serveApp, "3100/", 200],
   ]) {
     const server = start("sh", ["-ec", command]);
     servers.push(server);
@@ -73,7 +106,7 @@ await project(async (cwd, start) => {
     // Require a banner from our child for the exact port before contacting it.
     await server.ready(
       new RegExp(
-        "(?:Listening on|Started server:|Ready on) http://(?:127[.]0[.]0[.]1|localhost):" +
+        "(?:Listening on|Started server:|Ready on|Local:)\\s+http://(?:127[.]0[.]0[.]1|localhost):" +
           port +
           "(?![0-9])",
       ),
@@ -86,6 +119,11 @@ await project(async (cwd, start) => {
   });
   const page = await browser.newPage();
   page.setDefaultTimeout(15000);
+  let pageRuntime;
+  page.on("response", (response) => {
+    if (response.url() === base + "3100/account" && response.status() === 200)
+      pageRuntime = response.headers()["x-orders-runtime"];
+  });
   await page.goto(base + "3100/");
   await page.getByText("Sign in").click();
   await page.getByLabel("Username").fill("alice@example.com");
@@ -94,9 +132,28 @@ await project(async (cwd, start) => {
   await page.waitForURL(base + "3100/account");
   // The initially issued access token must have expired before proxying.
   await delay((JSON.parse(config).accessTokenLifetime + 1) * 1000);
+  if (workers) {
+    // Both requests need fresh credentials. The store test counts exchanges,
+    // while this checks both callers get a response from the real local API.
+    const statuses = await page.evaluate(async () => {
+      const order = async () => {
+        const response = await fetch("/api/orders", {
+          headers: { "X-CSRF": "1" },
+        });
+        await response.text();
+        return response.status;
+      };
+      return Promise.all([order(), order()]);
+    });
+    assert.deepEqual(statuses, [200, 200]);
+  }
   const orders = page.waitForResponse(base + "3100/api/orders");
   await page.getByText("Orders").click();
   const response = await orders;
+  if (next) {
+    assert.equal(pageRuntime, edge ? "edge-runtime" : undefined);
+    assert.equal(response.headers()["x-orders-runtime"], pageRuntime);
+  }
   assert.equal(response.status(), 200, await response.text());
   assert.deepEqual(await response.json(), {
     client: "web-app",
@@ -115,5 +172,36 @@ await project(async (cwd, start) => {
     401,
   );
   for (const server of servers) server.running();
-  console.log("PASS", guide);
+  console.log("PASS", guide, edge ? "edge" : "");
 });
+
+async function testObjects(cwd, start) {
+  const dir = join(cwd, "contract");
+  await mkdir(dir);
+  for (const file of ["sessions.mjs", "wrangler.json"])
+    await copyFile(join(cwd, "app", file), join(dir, file));
+  await copyFile("scripts/runtimes/objects.mjs", join(dir, "index.mjs"));
+  await copyFile(
+    "scripts/runtimes/objects.vitest.mjs",
+    join(dir, "sessions.test.mjs"),
+  );
+  execFileSync(
+    "npm",
+    ["install", "--ignore-scripts", "--no-audit", "--save-dev", "vitest@5.1.2"],
+    { cwd, env: installEnv },
+  );
+  const key = crypto.randomUUID();
+  await writeFile(join(dir, ".dev.vars"), "TEST_KEY=" + key, { mode: 0o600 });
+  const worker = start(
+    join(cwd, "node_modules/.bin/wrangler"),
+    ["dev", "--local", "--port", "0", "--show-interactive-dev-session=false"],
+    { cwd: dir },
+  );
+  const url = await worker.ready(/Ready on (http:\/\/[^\s]+)/);
+  execFileSync(join(cwd, "node_modules/.bin/vitest"), ["run"], {
+    cwd: dir,
+    env: { ...process.env, TEST_KEY: key, TEST_URL: url },
+    stdio: "inherit",
+  });
+  worker.running();
+}

@@ -241,10 +241,14 @@ To check the published package, install Playwright Chromium with
 `pnpm exec playwright install chromium`. Run these commands one at a time
 on a trusted checkout. They execute the guide shell blocks, install from
 npm and use ports 3100, 3200 and 9000. Put Deno or Bun on PATH for its
-guide. The Workers guide installs Wrangler and runs entirely locally.
+guide. The Workers guide runs the session contracts in local Wrangler before
+the browser flow. Run both Next.js variants to cover Node with and without
+Edge Middleware.
 
 ```sh
 node scripts/runtimes/guide.mjs deno
 node scripts/runtimes/guide.mjs bun
 node scripts/runtimes/guide.mjs cloudflare-workers
+node scripts/runtimes/guide.mjs nextjs
+node scripts/runtimes/guide.mjs nextjs edge
 ```
