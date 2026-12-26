@@ -38,6 +38,11 @@ and the correct public URL. A sender-bound token cannot be used as Bearer.
 
 ## A Rails action
 
+In a Rails application, run `bundle add udibo-oauth2-rails`. To try this
+in an empty directory, run `bundle init`, `bundle add udibo-oauth2-rails`
+and `bundle add actionpack railties --version "~> 8.1.0"`. Save the code
+as `controller.rb` and run `bundle exec ruby controller.rb`.
+
 Include the controller concern and limit the filter to the protected
 actions. Use a trusted claims resolver to enforce additional permissions.
 The subject must also have access to the specific record.
@@ -304,6 +309,9 @@ of entries per worker. A cached answer can remain active after revocation
 until the earlier of the configured limit and the token expiry.
 
 ```ruby
+require "udibo/oauth2"
+
+model = Data.define(:id)
 def notes_reader(secret, lookup)
   Udibo::OAuth2::IntrospectionTokenReader.new(
     introspection_endpoint: "https://issuer.example/introspect",
