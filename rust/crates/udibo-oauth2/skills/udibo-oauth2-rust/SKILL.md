@@ -84,7 +84,7 @@ udibo-oauth2-axum = { version = "=0.10.0", features = ["bff", "resource"] }
 
 ## Your own authorization server
 
-For a local sign-in, run the development provider and follow the
+For local sign-in use synthetic users and disposable credentials. Follow the
 [quick start](https://github.com/udibo/oauth2/blob/main/rust/docs/quickstart.md):
 
 ```sh
@@ -92,12 +92,13 @@ cargo install udibo-oauth2-cli
 udibo-oauth2 idp dev --config idp.json
 ```
 
-Seed it with a synthetic user and a loopback issuer, and match its port and
-exact callback to the app's configuration. Open the app's protected page in a
-signed-out browser, sign in through the provider, and check that the callback
-returns to the protected page. Sign out and verify the application session
-was cleared. Stop the provider when finished: its in-memory state and printed
-credentials are for development and CI only.
+Set `users`, `scopesSupported` and `clients` in `idp.json`. Match web
+`redirectUris` exactly. Only for local HTTP, use `127.0.0.1` with
+`allow_private_network(true)` on the transport. Stop the test issuer.
+
+Give a separate confidential worker only `client_credentials`. Call
+`client.get_client_credentials_token(Some("read")).await?` on its
+`DirectClient`. Test a bad secret.
 [Run a local identity provider](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/run-a-local-identity-provider.md)
 
 For a deployed issuer, implement the client, authorization-code and token
@@ -114,21 +115,17 @@ and revocation before switching application traffic.
 
 ## Sign users in and protect an API
 
-For a browser app with a Rust backend, build `udibo_oauth2::bff::Bff` and
-mount `udibo_oauth2_axum::bff::BffRoutes`. Keep OAuth tokens and client
-secrets on the server; the browser holds only the session cookie and sends
-the CSRF header. Memory session stores serve one process; a multi-instance
-deployment needs a shared store checked with its contract suite. Verify that
-a signed-out request cannot read the protected page and that existing
-application sessions still work.
+Mount `udibo_oauth2_axum::bff::BffRoutes` over `udibo_oauth2::bff::Bff`.
+Keep tokens and secrets server-side. Share stores across instances.
+For a fixed issuer omit `resolve_origin`. Land on public HTML that fetches
+the protected route. Send `X-CSRF: 1` on cookie-authenticated API
+requests, even GET. Test missing headers and session clearing on logout.
 [Sign users in with a BFF](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/add-sign-in.md)
 
-For an API, wrap the routes in the `Protect` layer from
-`udibo_oauth2_axum::resource` with a JWKS or introspection token reader, add
-`Require` for the scope each route needs, and read the verified token through
-the `Protected` extractor. Check the verified subject's application permissions before
-returning a private record. Exercise a permitted request, a request without a
-token and a request whose token lacks the route's scope.
+Use `udibo_oauth2_axum::resource` with `Protect`, `Require` for scope
+and `Protected` for record checks. Supply issuer, audience and a
+`JwtAccessTokenMapper` to `JwksTokenReader`. Test success, wrong
+audience (401) and insufficient scope (403).
 [Protect an API](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md)
 
 ## Hosted path: connect a tenant

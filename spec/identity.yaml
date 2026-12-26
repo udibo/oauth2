@@ -116,6 +116,9 @@ errors:
     retry_after: never
     description: The request came from an origin the service does not accept.
 rules:
+  # Integration guidance for all ports: the floor is a minimum. Reset,
+  # sign-in link and sign-in code delivery hooks should return promptly
+  # after queue acceptance. A worker handles provider I/O and retries.
   - id: failed-sign-in-floor-real-time
     rule: >-
       A refused sign-in (no user returned), every password reset, sign-in link

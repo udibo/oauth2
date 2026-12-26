@@ -150,11 +150,87 @@ validate and save it then. Later sign-ins can omit this field.
 
 ### Discord, and other plain OAuth 2.0 providers
 
-`OAuth2Provider.discord(clientId, clientSecret)` is ready to use. For another
+`OAuth2Provider.discord(clientId, clientSecret)` uses fixed endpoints.
+Check the Discord issuer warning below before using it. For another
 provider that has no OpenID Connect, build one with
 `OAuth2Provider.builder(id, displayName)` from its endpoints and an
 `OAuth2ProfileMapper` that turns its user-info answer into an
 `ExternalProfile`.
+
+## Check the provider settings
+
+Register the exact callback URL you pass to the connector, including the path
+and trailing slash. Use separate development credentials. Keep secrets on the
+server. Give each provider its own callback and bind single-use state to the
+browser. Google, GitHub and generic OpenID Connect use S256 PKCE.
+
+**[Google](https://developers.google.com/identity/openid-connect/openid-connect).**
+In Google Cloud create a Web application OAuth client and add the authorized
+redirect URI. Supply the client ID and secret. The preset discovers endpoints
+from `https://accounts.google.com` and requests `openid email profile`. Key on
+`sub`. For Workspace restrictions check the validated `hd` claim against your
+allowlist. The email suffix and a login hint cannot establish membership.
+[Google warns](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+that even a verified third-party address outside Gmail and Workspace may have
+changed hands. Require fresh proof before linking such an address.
+
+**[GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).**
+Open Settings → Developer settings → OAuth Apps → New OAuth App. Register
+up to 10 callback URLs. Use the ID and secret with the
+[authorization code flow](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps).
+Keep `read:user` and `user:email`. The subject is the user ID, independent of
+login changes. The preset prefers the primary [email](https://docs.github.com/en/rest/users/emails),
+then a verified address, then the first available one. Only the chosen entry’s
+verification counts. A public profile fallback is unverified. Email can be absent.
+
+**[Apple](https://developer.apple.com/help/account/configure-app-capabilities/configure-sign-in-with-apple-for-the-web/).**
+Associate a Services ID (web client ID) with a primary App ID enabled for
+Sign in with Apple. Register the domain and HTTPS return URL. Apple excludes
+localhost, IP addresses and fragments. Keep the Team ID, Key ID and
+[one-time download](https://developer.apple.com/help/account/keys/create-a-private-key/)
+of the P-256 `.p8` key (PKCS#8 PEM) on the server. Use a separate signing
+configuration per Services ID. The [ES256 client secret](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret)
+goes in the token request body and lasts at most six months.
+With `name` or `email`, accept a size-limited form POST. Read code and state
+from the body, preserve duplicates and use a `Secure; HttpOnly; SameSite=None`
+transaction cookie. Keep state and nonce checks enabled. Apple uses no PKCE
+in this preset. Check a supplied callback `iss` against `https://appleid.apple.com`.
+Validate and save the [first authorization’s name](https://developer.apple.com/documentation/signinwithapple/configuring-your-webpage-for-sign-in-with-apple)
+from `user` after the callback succeeds. Later ID tokens cannot recover it.
+Use the profile’s verification flag for relay addresses too. Users can stop
+forwarding. [Register sending domains](https://developer.apple.com/help/account/configure-app-capabilities/configure-private-email-relay-service/)
+and authenticate mail with SPF or DKIM.
+
+**[Discord](https://docs.discord.com/developers/topics/oauth2).**
+Register the OAuth2 redirect in the Developer Portal and supply the client ID
+and secret. The preset uses fixed endpoints and [GET /users/@me](https://docs.discord.com/developers/resources/user)
+with `identify` for the stable user ID and `email` for an optional address
+and its `verified` flag. Display names can change.
+
+**Compatibility warning.** Discord [advertises](https://discord.com/.well-known/oauth-authorization-server)
+`iss=https://discord.com` on callbacks. The preset lacks an expected issuer
+and rejects that parameter. Never strip it. Use a configurable OAuth 2.0
+connector with `https://discord.com/api/oauth2/authorize`,
+`https://discord.com/api/oauth2/token` and `https://discord.com/api/users/@me`.
+Map the string ID to the subject and accept only Boolean true for verification.
+Require that exact issuer before exchange and enable S256 PKCE.
+On the OAuth2 builder use `.issuer("https://discord.com", true)` and
+`.usesPkce(true)`. The preset
+sends no PKCE challenge or OIDC nonce. State alone cannot
+bind a stolen code to an attempt. Keep codes out of logs and referrers.
+
+**[Generic OpenID Connect](https://openid.net/specs/openid-connect-core-1_0.html).**
+Configure a trusted HTTPS issuer, distinct provider ID, client ID and the
+secret for a confidential client. Request `openid` and add `profile email`
+as needed. Pin the exact [discovery issuer](https://openid.net/specs/openid-connect-discovery-1_0.html)
+and share the discovery cache when rebuilding connectors. Never take endpoints
+from request data. Reject insecure endpoints and redirects. Check callback
+[`iss`](https://www.rfc-editor.org/rfc/rfc9207.html) before exchange and require it
+when advertised. Require a signed ID token (RS256 or ES256) and verify it
+against the issuer’s keys. Keep issuer, audience, authorized party, nonce and
+time checks enabled. The default clock tolerance is 120 seconds. Keep the
+`at_hash` check when the claim is present. Require the same `sub` in UserInfo and the
+ID token. Never transfer verification to an address from another source.
 
 ## The two routes
 
@@ -269,3 +345,81 @@ from a same-origin `POST`, not a `GET`.
 A verified external profile is a first factor like a password. When the user
 has MFA, send them through the same challenge before the session starts (see
 [Add MFA](add-mfa.md#the-challenge-one-gate-for-every-sign-in-path)).
+
+### Try two callbacks
+
+Pass profiles only from trusted connectors. Allow automatic linking only when
+you trust the issuer to verify ownership of this particular mailbox.
+Assign each issuer a permanent, unique provider ID. Disable automatic linking
+for other sources, even when they report a verified email. Ignore raw flags.
+
+A positive ID selects an account.
+On `null`, stop and ask the owner to sign in the existing way. Never start a
+session or attach a method on that path. Finish required MFA before sign-in.
+
+The example starts with verified account 1 and unverified account 2.
+A Microsoft address matching account 1 cannot select it. Two first sign-ins
+without an email share new account 3. When the same identity later supplies
+account 1’s address, its existing link still wins.
+
+One shared lock protects both the lookup and the write in this single-process example.
+In production, commit account creation and identity insertion in one
+transaction with unique keys for the provider and subject pair and for
+nonempty email addresses. On a conflict roll back and retry the whole lookup.
+Use your account store’s email comparison rules. Never use an unverified
+address for recovery.
+
+Run the following class as `Accounts.java` with the identity dependency.
+
+```java
+import com.udibo.oauth2.identity.external.ExternalProfile;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+public final class Accounts {
+  record Key(String provider, String subject) {}
+  record Account(int id, boolean verified) {}
+
+  private final Map<Key, Integer> links = new HashMap<>();
+  private final Map<String, Account> accounts = new HashMap<>();
+  private int nextId = 3;
+
+  synchronized Integer resolve(ExternalProfile profile) {
+    var key = new Key(profile.provider(), profile.subject());
+    if (links.containsKey(key)) return links.get(key);
+    String email = profile.email();
+    Account account = accounts.get(email);
+    if (account != null) {
+      if (!profile.emailVerified() || !account.verified()) return null;
+    } else {
+      account = new Account(nextId++, profile.emailVerified());
+      if (email != null && !email.isEmpty()) accounts.put(email, account);
+    }
+    links.put(key, account.id());
+    return account.id();
+  }
+
+  static ExternalProfile sample(String provider, String subject, String email, boolean verified) {
+    return new ExternalProfile(provider, subject, email, verified, null, null, null, null,
+        provider.equals("microsoft") ? Map.of("xms_edov", true, "email_verified", true) : Map.of());
+  }
+
+  public static void main(String[] args) {
+    var store = new Accounts();
+    store.accounts.put("owner@example.org", new Account(1, true));
+    store.accounts.put("pending@example.org", new Account(2, false));
+    var ms = sample("microsoft", "tenant:object", "owner@example.org", false);
+    if (store.resolve(ms) != null
+        || store.resolve(sample("google", ms.subject(), "pending@example.org", true)) != null
+        || store.resolve(sample("google", ms.subject(), ms.email(), true)) != 1
+        || store.resolve(ms) != null) throw new AssertionError();
+    var first = sample("microsoft", ms.subject(), null, false);
+    var a = CompletableFuture.supplyAsync(() -> store.resolve(first));
+    var b = CompletableFuture.supplyAsync(() -> store.resolve(first));
+    if (a.join() != 3 || b.join() != 3 || store.resolve(ms) != 3
+        || store.resolve(sample("microsoft", "other", ms.email(), false)) != null)
+      throw new AssertionError();
+  }
+}
+```

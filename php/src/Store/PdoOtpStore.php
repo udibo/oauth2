@@ -35,7 +35,8 @@ final readonly class PdoOtpStore implements OtpStoreInterface
         $pair = self::pair($record->email, $record->purpose);
         $payload = json_encode([
             $record->id, $record->email, $record->purpose, $record->codeHash->expose(),
-            $record->expiresAt->format(self::TIME), $record->maxAttempts, $record->createdAt->format(self::TIME), $record->subject,
+            $record->expiresAt->format(self::TIME), $record->maxAttempts, $record->createdAt->format(self::TIME),
+            ...($record->subject === null ? [] : [$record->subject]),
         ], JSON_THROW_ON_ERROR);
         $this->withPair($pair, function () use ($record, $pair, $payload): void {
             $write = $this->db->prepare('INSERT INTO udibo_otp (id_key, pair_key, sequence_no, issued_us, attempts, active, payload)

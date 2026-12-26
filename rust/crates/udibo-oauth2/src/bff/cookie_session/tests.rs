@@ -49,6 +49,13 @@ fn opens_the_shared_cookie_vectors() {
         let opened = block_on(store.read(sealed.as_str().unwrap())).unwrap();
         assert_eq!(opened.as_ref(), Some(&expected), "{name}");
     }
+    for (source, sealed) in vectors["sealed_upgrade"].as_object().unwrap() {
+        let cookie = sealed.as_str().unwrap();
+        let session = block_on(store.read(cookie)).unwrap().unwrap();
+        let renewed = block_on(store.update(cookie, session)).unwrap();
+        let reopened = block_on(store.read(&renewed)).unwrap().unwrap();
+        assert_eq!(session_to_json(&reopened), vectors["upgrade"], "{source}");
+    }
     let minimal = session_from_json(&vectors["minimal"]).unwrap();
     for (name, sealed) in vectors["sealed_minimal"].as_object().unwrap() {
         let opened = block_on(store.read(sealed.as_str().unwrap())).unwrap();

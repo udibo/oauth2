@@ -70,6 +70,8 @@ class RunnerTest(unittest.TestCase):
 
     def test_registry_errors_only(self):
         for diagnostic in (
+            'go: github.com/udibo/oauth2/go/oauthtest@latest: no matching versions for query "latest"',
+            "go: github.com/udibo/oauth2/go@v0.24.0: invalid version: unknown revision go/v0.24.0",
             "npm error code E404",
             "failed to download from registry",
             "NU1301",
