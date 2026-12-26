@@ -10,6 +10,7 @@ TypeScript package and its ports behave the same.
 | `scenarios/` | Declarative scenarios, one file per protocol area, each case with a stable id |
 | `client-scenarios/` | Client scenarios against a scripted fake authorization server |
 | `bff-scenarios/` | BFF scenarios: the runner acts as a browser against a BFF harness, with fakes for the authorization server and the upstream API |
+| [`fixtures/local-development.json`](fixtures/local-development.json) | Raw startup URL inputs and expected results for the loopback-only development setting |
 | `vectors/` | Exact-answer fixtures for pure functions that each language loads in its unit tests |
 | `contracts/` | Store contract cases that cannot be tested over HTTP, by id |
 | `expected-failures/` | Each language's ledger of scenario ids it does not pass yet, with an issue for each |
