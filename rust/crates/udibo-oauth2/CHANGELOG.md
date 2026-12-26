@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.9.0...udibo-oauth2-v0.10.0) - 2026-12-26
+
+### Added
+
+- *(rust)* bind authorization codes to dpop_jkt ([#1663](https://github.com/udibo/oauth2/pull/1663))
+
+### Other
+
+- use the published 0.9 series in Rust README examples ([#1662](https://github.com/udibo/oauth2/pull/1662))
+
 ## [0.9.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.8.1...udibo-oauth2-v0.9.0) - 2026-12-26
 
 ### Added

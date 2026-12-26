@@ -84,6 +84,8 @@ pub struct GenerateAuthorizationCode<'a, T: OAuth2Types> {
     /// grant built [`with_resource_indicators`](AuthorizationCodeGrant::with_resource_indicators)
     /// accepts one.
     pub resource: Option<&'a str>,
+    /// RFC 9449 section 10 thumbprint. Stores must preserve it through save and lookup.
+    pub dpop_jkt: Option<&'a str>,
     /// The RFC 8693 actor acting for `user`, recorded on the code and named
     /// in the access token's `act`. A token with an actor gets no refresh
     /// token.
@@ -103,6 +105,7 @@ impl<'a, T: OAuth2Types> GenerateAuthorizationCode<'a, T> {
             nonce: None,
             authentication_context: None,
             resource: None,
+            dpop_jkt: None,
             actor: None,
         }
     }
@@ -303,7 +306,7 @@ where
 
     /// Generates and saves an authorization code through the context's code
     /// service. With an actor, `offline_access` is dropped from the code's
-    /// scope: a token with an actor never gets a refresh token. A code bound to a resource or an actor is read back after
+    /// scope: a token with an actor never gets a refresh token. A code bound to a DPoP key, resource or actor is read back after
     /// saving; when the store did not keep the exact value, the code is
     /// revoked and never returned.
     ///
@@ -328,6 +331,7 @@ where
             nonce,
             authentication_context,
             resource,
+            dpop_jkt,
             actor,
         } = options;
         if resource.is_some() && self.resource_policy.is_none() {
@@ -362,10 +366,26 @@ where
         code.nonce = non_empty(nonce);
         code.authentication_context = authentication_context.cloned();
         code.resource = resource.map(str::to_owned);
+        code.dpop_jkt = dpop_jkt.map(str::to_owned);
         code.actor = actor.cloned();
         let value = code.code.clone();
 
         let saved = codes.save(code).await?;
+        if let Some(expected) = dpop_jkt
+            && (saved.dpop_jkt.as_deref() != Some(expected)
+                || codes
+                    .get(value.expose_secret())
+                    .await?
+                    .is_none_or(|stored| stored.dpop_jkt.as_deref() != Some(expected)))
+        {
+            if let Err(error) = codes.revoke(value.expose_secret()).await {
+                tracing::error!(%error, "could not revoke a code whose store lost its DPoP binding");
+            }
+            return Err(OAuth2Error::new(
+                ErrorCode::Server,
+                "authorization code storage did not preserve dpop_jkt",
+            ));
+        }
         if let Some(actor) = actor
             && !keeps_actor(codes, &saved, value.expose_secret(), actor).await?
         {
@@ -396,6 +416,7 @@ where
         code: &AuthorizationCode<T>,
         client: &T::Client,
         form: &Form,
+        binding: Option<&TokenBinding>,
     ) -> Result<(), OAuth2Error> {
         if let Some(verifier) = form.get("code_verifier") {
             if !validate_code_verifier(verifier) {
@@ -443,6 +464,14 @@ where
                     "invalid resource",
                 ));
             }
+        }
+        if let Some(expected) = &code.dpop_jkt
+            && binding
+                .and_then(|proof| proof.confirmation.as_ref())
+                .map(|key| &key.jkt)
+                != Some(expected)
+        {
+            return Err(invalid_grant("invalid code"));
         }
         Ok(())
     }
@@ -668,29 +697,30 @@ where
         }
 
         let resource = authorization_code.resource.as_deref();
-        let generated = match self.check_exchange(&authorization_code, &client.client, form) {
-            Ok(()) => {
-                let mut generate = GenerateTokenRequest::new(&client.client);
-                generate.user = Some(&authorization_code.user);
-                generate.scope = authorization_code.scope.clone();
-                generate.authentication_context =
-                    authorization_code.authentication_context.as_ref();
-                generate.resource = resource;
-                generate.extensions = binding_extensions(binding);
-                generate
-                    .extensions
-                    .actor
-                    .clone_from(&authorization_code.actor);
-                generate_token(
-                    context.token_policy(),
-                    context.token_generator(),
-                    generate,
-                    self.allow_refresh_token.then_some(&*self.clock),
-                )
-                .await
-            }
-            Err(error) => Err(error),
-        };
+        let generated =
+            match self.check_exchange(&authorization_code, &client.client, form, binding) {
+                Ok(()) => {
+                    let mut generate = GenerateTokenRequest::new(&client.client);
+                    generate.user = Some(&authorization_code.user);
+                    generate.scope = authorization_code.scope.clone();
+                    generate.authentication_context =
+                        authorization_code.authentication_context.as_ref();
+                    generate.resource = resource;
+                    generate.extensions = binding_extensions(binding);
+                    generate
+                        .extensions
+                        .actor
+                        .clone_from(&authorization_code.actor);
+                    generate_token(
+                        context.token_policy(),
+                        context.token_generator(),
+                        generate,
+                        self.allow_refresh_token.then_some(&*self.clock),
+                    )
+                    .await
+                }
+                Err(error) => Err(error),
+            };
         let mut token = match generated {
             Ok(token) => token,
             Err(error) => {

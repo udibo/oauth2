@@ -252,7 +252,7 @@ For app-owned login, `verifyCaptcha` checks a bot-challenge token from a
 ## Examples
 
 From the `typescript/` directory of a checkout of this repository, with Node.js
-24.2 or later and pnpm:
+26 and pnpm, install the workspace and start the example:
 
 ```sh
 pnpm install
@@ -1036,7 +1036,7 @@ together per environment, and the
 
 ## Run the full example from a clone
 
-Install Node.js 24.2 or later, [pnpm](https://pnpm.io/installation), and Git,
+Install Node.js 26, [pnpm](https://pnpm.io/installation), and Git,
 then check out the public package repository. The TypeScript package lives in
 its `typescript/` directory, and the example is a workspace member
 that uses the package's built output, so build once before starting it:
@@ -3881,6 +3881,11 @@ and `AUTH_CLIENT_SECRET` in the server environment. Install the package alongsid
 Express with `npm install express @udibo/oauth2`. TypeScript apps can use their
 usual Express types.
 
+If your issuer signs ID tokens with Ed25519, as Better Auth does by default,
+set `idTokenAlgorithms: ["EdDSA"]` in the `DirectClient` options below.
+This replaces the default list (`ES256` and `RS256`) and requires Ed25519
+support in Web Crypto. The issuer must publish its Ed25519 public key.
+
 ## Mount the routes and protect a page
 
 ```ts
@@ -5347,8 +5352,8 @@ verifying as long as their key stays in the issuer's JWKS. Pinning it, as
 [Strategy 2](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#strategy-2-local-jwt-validation-against-the-jwks-endpoint)
 recommends when you know what your issuer signs with, means adding a new
 algorithm, such as `["ES256", "ML-DSA-44"]`, before the issuer starts signing
-with it. Verifying ML-DSA needs Node.js 24.7 or later; on an older runtime
-those tokens are refused.
+with it. Verification requires Web Crypto support for ML-DSA, available in
+Node.js 24.7 or later. A runtime without that support refuses those tokens.
 
 Opaque tokens carry no audience of their own, and the introspection reader
 does not check one (see the audience caveat under
@@ -14662,9 +14667,15 @@ this behaviour for every language (`spec/identity.yaml`,
   resource server opts in to accepting it. `DirectClient`
   with the `dpop` option keeps a generated key in memory only, so a public
   client that persists its refresh token must persist the key too, and
-  `HonoBff` does not use DPoP. With DPoP enabled, TypeScript accepts
-  `dpop_jkt` on authorization requests. The code store must preserve the
-  thumbprint. Other ports still ignore the parameter. `MemoryDpopReplayStore` is per process, so a deployment
+  `HonoBff` does not use DPoP. Check the authorization server guide for
+  your language and version before relying on `dpop_jkt` (RFC 9449 §10).
+  `dpop_signing_alg_values_supported` advertises proof algorithms. RFC 9449
+  defines no separate metadata field for authorization code binding.
+  A server that supports this parameter binds the code only when DPoP is
+  enabled and the authorization request supplies the key thumbprint.
+  The code store must preserve it, and the token request must prove possession
+  of the same key. Sending `dpop_jkt` to the token endpoint has no effect.
+  Keep using PKCE. `MemoryDpopReplayStore` is per process, so a deployment
   with several instances needs a shared `DpopReplayStore`. See
   [bind tokens to a client key](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
   and [accept DPoP-bound tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md)).

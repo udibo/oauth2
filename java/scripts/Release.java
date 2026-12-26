@@ -244,14 +244,14 @@ public final class Release {
     return PROPERTY.matcher(properties).replaceFirst("version=" + version);
   }
 
-  /** The README with every {@code com.udibo} install snippet at {@code version}. */
+  /** A documentation page with every OAuth2 install snippet at {@code version}. */
   static String readmeWithVersion(String readme, Version version) {
     String gradle =
-        Pattern.compile("(\"com\\.udibo:udibo-[a-z0-9-]+:)\\d+\\.\\d+\\.\\d+(\")")
+        Pattern.compile("(\"com\\.udibo:udibo-oauth2(?:-[a-z0-9-]+)?:)\\d+\\.\\d+\\.\\d+(\")")
             .matcher(readme)
             .replaceAll("$1" + version + "$2");
     return Pattern.compile(
-            "(<groupId>com\\.udibo</groupId>\\s*<artifactId>udibo-[a-z0-9-]+</artifactId>\\s*"
+            "(<groupId>com\\.udibo</groupId>\\s*<artifactId>udibo-oauth2(?:-[a-z0-9-]+)?</artifactId>\\s*"
                 + "<version>)\\d+\\.\\d+\\.\\d+(</version>)")
         .matcher(gradle)
         .replaceAll("$1" + version + "$2");
@@ -263,7 +263,7 @@ public final class Release {
         Pattern.compile("(?m)^(  version: \")\\d+\\.\\d+\\.\\d+(\")$")
             .matcher(skill)
             .replaceAll("$1" + version + "$2");
-    return Pattern.compile("(com\\.udibo:udibo-[a-z0-9-]+:)\\d+\\.\\d+\\.\\d+")
+    return Pattern.compile("(com\\.udibo:udibo-oauth2(?:-[a-z0-9-]+)?:)\\d+\\.\\d+\\.\\d+")
         .matcher(metadata)
         .replaceAll("$1" + version);
   }
@@ -302,6 +302,26 @@ public final class Release {
 
   private static List<String> lines(String value) {
     return value.isEmpty() ? List.of() : List.of(value.split("\n"));
+  }
+
+  /** Stage changed guides because the release workflow only adds the README by name. */
+  static void updateGuides(Path root, Version version) throws IOException, InterruptedException {
+    String tracked = git("-C", root.toString(), "ls-files", "-z", "--", "docs/*.md");
+    if (tracked.isEmpty()) return;
+    var changes = new java.util.LinkedHashMap<Path, String>();
+    for (String name : tracked.split("\0")) {
+      Path path = root.resolve(name);
+      String before = Files.readString(path);
+      String after = readmeWithVersion(before, version);
+      if (!before.equals(after)) {
+        git("diff", "--quiet", "HEAD", "--", path.toString());
+        changes.put(path, after);
+      }
+    }
+    for (var change : changes.entrySet()) {
+      Files.writeString(change.getKey(), change.getValue());
+      git("add", "--", change.getKey().toString());
+    }
   }
 
   public static void main(String[] args) throws Exception {
@@ -350,6 +370,7 @@ public final class Release {
     Optional<Plan> found = plan(last, current, commits, changelog);
     if (found.isEmpty()) return;
     Plan release = found.get();
+    if (!dryRun) updateGuides(root, release.version());
     if (!dryRun && !release.prepared()) {
       Files.writeString(propertiesPath, withVersion(properties, release.version()));
       Files.writeString(

@@ -5,8 +5,13 @@ without creating an account.
 
 ## Use the published packages
 
-With Gradle 9, [test a protected API](guides/protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot)
-to see which requests reach the controller. In a separate project,
+Start in an empty folder with Gradle 9 on your path.
+
+1. Save the [API test build](guides/protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot) as `build.gradle.kts`.
+2. Save the Java block immediately below it as `src/main/java/ApiCheck.java`, creating the directories when you save.
+3. Run `gradle run`. The API prints `401`, `401`, `403` and `200`. Only the last token has both the right audience and scope. The browser checks then print `302 403`.
+
+In a separate project,
 [try the sign-in test](guides/add-sign-in.md#test-server-side-pkce-in-java).
 It exchanges a code and prints `S256 exchange complete`. Both tests supply
 their own issuer.

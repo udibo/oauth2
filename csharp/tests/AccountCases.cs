@@ -135,7 +135,7 @@ public sealed partial class AccountCases
             clients.Register(new("client"));
             var service = new MemoryAuthorizationCodeService<TestClient, TestUser>(clients, users, clock);
             return Task.FromResult(new AuthorizationCodeFixture<TestClient, TestUser>(service, new("client"), new("u", "pat"), clock, service.OpenHandle));
-        })) yield return test;
+        }, includeDpop: true)) yield return test;
         foreach (var test in AccountContracts.Users<TestUser>(_ =>
         {
             var users = new MemoryUserService<TestUser>();

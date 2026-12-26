@@ -41,6 +41,8 @@ With the default `name` and `email` scopes, the callback is a form POST. If Appl
 
 Each provider needs a start route and a callback route. The start route keeps the transient in a sealed cookie and redirects. The callback route reads the cookie back, clears it, and finishes. This program runs both against a test provider:
 
+Use `ExampleFlow` with the imports and helpers in [`docs/external_example_test.go`](../../docs/external_example_test.go).
+
 <!-- example: docs/external_example_test.go/ExampleFlow -->
 ```go
 // ExampleFlow signs a user in with an OpenID Connect provider. The start

@@ -24,7 +24,7 @@ With Gradle:
 
 ```kotlin
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.4.1"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.5.0"))
   implementation("com.udibo:udibo-oauth2-servlet")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }
@@ -38,7 +38,7 @@ With Maven:
     <dependency>
       <groupId>com.udibo</groupId>
       <artifactId>udibo-oauth2-bom</artifactId>
-      <version>0.4.1</version>
+      <version>0.5.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -160,6 +160,30 @@ or [mount a Jakarta servlet](docs/guides/jakarta-servlet.md).
 Replace the memory services with persistent stores before deployment.
 If you are still deciding who should operate the issuer,
 [compare ways to run identity](https://www.udibo.com/docs/identity/compare#choose-how-you-want-to-run-identity).
+
+## Compile individual guide examples
+
+Use a separate Java 21 project for each example unless the guide tells you
+to combine files. For snippets without a build file, save the following as
+`build.gradle.kts`. It supplies the identity, servlet, Spring and testing
+libraries used across the guides. Save the example in `src/test/java` under
+the class name with a `.java` extension and run `gradle testClasses`.
+Keep any application credentials outside your source files.
+
+```kotlin
+plugins { java }
+repositories { mavenCentral() }
+dependencies {
+    testImplementation(platform("org.springframework.boot:spring-boot-dependencies:4.2.0"))
+    testImplementation(platform("com.udibo:udibo-oauth2-bom:0.5.0"))
+    testImplementation("com.udibo:udibo-oauth2-identity")
+    testImplementation("com.udibo:udibo-oauth2-spring-boot-starter")
+    testImplementation("com.udibo:udibo-oauth2-testing")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc")
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("org.jspecify:jspecify:1.0.0")
+}
+```
 
 ## Artifacts
 

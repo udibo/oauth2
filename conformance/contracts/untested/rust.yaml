@@ -1,3 +1,2 @@
 # Contract cases Rust lists but has not tagged yet, by the work that ports them.
-ids:
-  - authorization-code-service/preserves-dpop-jkt-through-save #785
+ids: []

@@ -9,6 +9,8 @@ to the client and cannot substitute for API access tokens.
 For a public client, register the callback before starting the code flow.
 This configuration creates a client for one browser session.
 
+Use the [NuGet project](../quickstart.md#start-with-nuget) and replace `Program.cs` with this block.
+
 ```csharp
 var client = new DirectClient(new()
 {

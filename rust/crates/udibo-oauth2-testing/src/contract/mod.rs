@@ -250,6 +250,11 @@ pub trait AuthorizationCodeFixture: ServicesFixture {
         None
     }
 
+    /// Enable the thumbprint round trip for a store used with DPoP.
+    fn supports_dpop_jkt(&self) -> bool {
+        false
+    }
+
     /// Whether the store keeps an RFC 8693 actor, as one behind an
     /// authorization server whose `AuthenticateUser` hook reports actors
     /// must; `false` skips that case.

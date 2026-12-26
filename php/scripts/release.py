@@ -218,6 +218,32 @@ def finalize_prepared(changelog: str, release: Plan, date: datetime) -> str:
                   changelog, count=1, flags=re.MULTILINE)
 
 
+def docs_at_version(source: str, target: str) -> str:
+    """Keep Composer's caret and its original precision for adapter and core installs."""
+    return re.sub(
+        r'(?<![\w/-])(udibo/oauth2(?:-laravel|-symfony)?[:"](?:\s*:\s*")?\^?)\d+\.\d+(\.\d+)?(?![\w.+-])',
+        lambda match: match[1] + (target if match[2] else target.rsplit(".", 1)[0]), source,
+    )
+
+
+def update_docs(root: Path, target: str) -> None:
+    """The release workflow stages a fixed list. Include only the tracked docs we change."""
+    changes = {}
+    names = _git("-C", str(root), "ls-files", "-z", "--", "README.md", "docs/*.md")
+    for name in names.split("\0"):
+        if not name:
+            continue
+        path = root / name
+        before = path.read_text(encoding="utf-8")
+        after = docs_at_version(before, target)
+        if before != after:
+            _git("diff", "--quiet", "HEAD", "--", str(path))
+            changes[path] = after
+    for path, content in changes.items():
+        path.write_text(content, encoding="utf-8")
+        _git("add", "--", str(path))
+
+
 def main(argv: list[str] | None = None) -> int:
     """Print the plan and, unless ``--dry-run``, write the bumped files."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -240,6 +266,8 @@ def main(argv: list[str] | None = None) -> int:
     release = plan(last, current, commits, changelog)
     if release is None:
         return 0
+    if not arguments.dry_run:
+        update_docs(root, text(release.version))
     if not arguments.dry_run and release.prepared:
         changelog_path.write_text(finalize_prepared(changelog, release, datetime.now(UTC)))
     if not arguments.dry_run and not release.prepared:

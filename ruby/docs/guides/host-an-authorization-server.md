@@ -16,6 +16,9 @@ and check the public key set URL before mounting the issuer in Rails.
 This example enables only client credentials. It uses the memory services
 for a local integration check. It deliberately has no registered clients.
 
+In an empty folder run `bundle init` and `bundle add udibo-oauth2-testing`.
+Save the example as `issuer.rb` and run `bundle exec ruby issuer.rb`.
+
 ```ruby
 require "udibo/oauth2/testing"
 
@@ -43,6 +46,8 @@ headers, body and every authentication challenge.
 Pass the public origin without a path. Preserve the original Host field
 at your reverse proxy. The adapter checks it before reading the body
 and uses the configured scheme even when TLS ends at the proxy.
+
+Append this block to `issuer.rb` so it shares the server above.
 
 ```ruby
 app = oauth::Rack::Endpoint.new(server, origin: "https://issuer.example")

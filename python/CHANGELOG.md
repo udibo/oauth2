@@ -7,6 +7,10 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 ML-DSA errors for ID tokens and passkeys now describe the required backend
 support, including builds that use AWS-LC or BoringSSL.
 
+With DPoP enabled, an authorization request can bind a code to a key with
+`dpop_jkt` (RFC 9449 §10). Code stores must preserve the thumbprint and
+redemption requires a proof from that key.
+
 Microsoft sign-in now supports personal accounts, organizations and individual
 Entra directories through `microsoft_provider`. Email stays unverified.
 
@@ -75,6 +79,18 @@ UserInfo request after a person signs in.
 
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
+
+## [0.7.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.7.0) (2026-12-26)
+
+### Features
+
+- bind authorization codes to dpop_jkt (#1670) (1ecf5365)
+
+## [0.6.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.6.1) (2026-12-26)
+
+### Bug fixes
+
+- describe ML-DSA backend support in Python errors (#1659) (701d11bb)
 
 ## [0.6.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.6.0) (2026-12-26)
 

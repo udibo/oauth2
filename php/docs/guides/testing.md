@@ -114,8 +114,12 @@ The supplied [fixture](../../tests/TenantContractTest.php) uses
 Advance a manual clock to check when a new pending login prunes an
 expired one. The store takes a lifetime in milliseconds.
 
+In an empty folder, run `composer require udibo/oauth2`. Save the following
+as `pending.php` and run `php -d zend.assertions=1 pending.php`.
+
 ```php
 <?php
+require_once 'vendor/autoload.php';
 use Udibo\OAuth2\{AuthRequestRecord, Secret};
 use Udibo\OAuth2\Store\MemoryAuthRequestStorage;
 use Udibo\OAuth2\Testing\ManualClock;

@@ -251,6 +251,59 @@ func skillAtVersion(skill string, p *plan) string {
 	return skillPin.ReplaceAllString(skill, "${1}"+version)
 }
 
+// Only stage tracked docs changed by this release. The workflow otherwise
+// stages the changelog and the skill by name.
+func updateDocs(p *plan) error {
+	names, err := git("ls-files", "-z", "--", "README.md", "docs/*.md")
+	if err != nil {
+		return err
+	}
+	changes := map[string]string{}
+	for _, name := range strings.Split(strings.TrimSuffix(names, "\x00"), "\x00") {
+		if name == "" {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		updated := docsAtVersion(string(data), p)
+		if updated != string(data) {
+			if _, err := git("diff", "--quiet", "HEAD", "--", name); err != nil {
+				return fmt.Errorf("check clean document %s: %w", name, err)
+			}
+			changes[name] = updated
+		}
+	}
+	for name, content := range changes {
+		if err := os.WriteFile(name, []byte(content), 0644); err != nil {
+			return err
+		}
+		if _, err := git("add", "--", name); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func docsAtVersion(source string, p *plan) string {
+	var out strings.Builder
+	start := 0
+	for _, m := range skillPin.FindAllStringSubmatchIndex(source, -1) {
+		if m[0] > 0 && !strings.ContainsRune(" \t\r\n'\"\x60(", rune(source[m[0]-1])) {
+			continue
+		}
+		if m[1] < len(source) && !strings.ContainsRune(" \t\r\n'\"\x60)", rune(source[m[1]])) {
+			continue
+		}
+		out.WriteString(source[start:m[3]])
+		out.WriteString(strings.TrimPrefix(p.Tag, "go/"))
+		start = m[1]
+	}
+	out.WriteString(source[start:])
+	return out.String()
+}
+
 func main() {
 	changelog := flag.String("changelog", "", "changelog file to add the release to")
 	skill := flag.String("skill", "", "agent skill whose version and pins follow the release")
@@ -279,6 +332,10 @@ func main() {
 		}
 	}
 	if *skill != "" {
+		if err := updateDocs(p); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		existing, err := os.ReadFile(*skill)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)

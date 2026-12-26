@@ -18,8 +18,9 @@ constructive, and professional in your communications.
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) 22.18 or later (`.nvmrc` pins 26). The scripts
-  are TypeScript that Node runs directly, which needs 22.18+.
+- Use [Node.js](https://nodejs.org/) 26 (`.nvmrc`) for the full workspace.
+  The React Router template also supports Node.js 24.19.0 or later in the
+  24.x line. The published library still supports Node.js 22 and later.
 - [pnpm](https://pnpm.io/) 12 (`packageManager` in `package.json` names the
   exact version; `corepack enable` installs it)
 - [Git](https://git-scm.com/)

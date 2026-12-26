@@ -1,5 +1,13 @@
 # Changes
 
+## [0.3.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.3.0) (2026-12-26)
+
+### Features
+
+- add Microsoft sign-in (#1652) (b098dfc5)
+- bind authorization codes to dpop_jkt (#1657) (f58005d9)
+- enforce dpop_jkt in TypeScript, storage only in Ruby and PHP (#1638) (b143c034)
+
 ## [0.2.3](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.2.3) (2026-12-24)
 
 ### Bug fixes

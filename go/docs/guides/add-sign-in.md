@@ -28,6 +28,8 @@ the repository's `go/` directory. For a separate module, run
 `go get github.com/udibo/oauth2/go/oauthtest/tenant@latest`, copy the
 [complete test file](../pkce_example_test.go) and run `go test -v .`.
 
+Use `Example_serverPKCE` with the imports and helpers in [`docs/pkce_example_test.go`](../../docs/pkce_example_test.go).
+
 <!-- example: docs/pkce_example_test.go/Example_serverPKCE -->
 ```go
 func Example_serverPKCE() {
@@ -85,6 +87,8 @@ Register a confidential client at your issuer with the callback `https://<your o
 and check the callback URL against the one you registered.
 
 This program signs a browser in against a test issuer, then calls two routes with different scope requirements:
+
+Use `ExampleHandler_Protect` with the imports and helpers in [`bff/example_test.go`](../../bff/example_test.go).
 
 <!-- example: bff/example_test.go/ExampleHandler_Protect -->
 ```go
@@ -215,6 +219,8 @@ into an empty module, then run
 `go get github.com/udibo/oauth2/go/oauthtest/tenant@latest github.com/labstack/echo/v5@v5.5.0`
 and `go test -v -run '^Example_echoLogin$' .`. The fixture has one
 signed-in user and a public client. The test needs no network listener.
+
+Use `Example_echoLogin` with the imports and helpers in [`docs/testdata/echo/echo_oidc_test.go`](../../docs/testdata/echo/echo_oidc_test.go).
 
 <!-- example: docs/testdata/echo/echo_oidc_test.go/Example_echoLogin -->
 ```go

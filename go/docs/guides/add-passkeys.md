@@ -27,6 +27,8 @@ This builds on [Add login over your database](add-login.md). Passkeys work as th
 
 The RP ID is the host your passkeys are bound to, such as `example.com` or `login.example.com`. It is permanent: changing it orphans every passkey. Configure it; never read it from a request's `Host` header. List every origin your sign-in pages run on. A response from any other origin is refused, and that check is what stops phishing.
 
+Use `newPasskeys` with the imports and helpers in [`docs/passkey_example_test.go`](../../docs/passkey_example_test.go).
+
 <!-- example: docs/passkey_example_test.go/newPasskeys -->
 ```go
 // newPasskeys is the relying party for https://auth.example.com. Production
@@ -61,6 +63,8 @@ Prove both with `contracttest.Passkeys`.
 ## Register and sign in
 
 Each ceremony has a start and a finish. The start answers a `passkey.Ceremony`: options for the browser and an ID. Bind the ceremony to the browser with the session argument (an opaque value from an `HttpOnly` cookie or your server session) and pass the same value to the finish. This example plays the browser with the software authenticator from `oauthtest`, so it runs as written:
+
+Use `ExampleService_BeginRegistration` with the imports and helpers in [`docs/passkey_example_test.go`](../../docs/passkey_example_test.go).
 
 <!-- example: docs/passkey_example_test.go/ExampleService_BeginRegistration -->
 ```go
@@ -120,6 +124,8 @@ Call `BeginRegistration` only for a user who has just proved who they are: right
 ## Serve the ceremonies over HTTP
 
 `Service.Handler` serves `POST /register/start`, `/register/finish`, `/authenticate/start` and `/authenticate/finish`. It checks the `Origin` header against your origins and leaves the session to two callbacks:
+
+Use `passkeyRoutes` with the imports and helpers in [`docs/passkey_example_test.go`](../../docs/passkey_example_test.go).
 
 <!-- example: docs/passkey_example_test.go/passkeyRoutes -->
 ```go

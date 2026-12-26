@@ -15,9 +15,13 @@ The test clock and in-memory pending store live for one simulated browser
 flow. The application requests an ID token and verifies it on callback.
 
 
+In an empty folder, run `composer require udibo/oauth2 nyholm/psr7`. Save the following
+as `signin.php` and run `php -d zend.assertions=1 signin.php`.
+
 <!-- sample: sign-in -->
 ```php
 <?php
+require_once 'vendor/autoload.php';
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Udibo\OAuth2\{Scope,Secret};
 use Udibo\OAuth2\Client\{ClientHttp,DirectClient};
@@ -58,6 +62,9 @@ The fixture grants read access alone. Check the specific permission for
 each operation. If the check fails or the service is unavailable, stop
 the operation.
 
+
+Append the following to `signin.php`, omitting the second `<?php` opening tag,
+then run the file again so both checks use the same tenant and tokens.
 
 <!-- sample: check-permissions -->
 ```php

@@ -27,6 +27,30 @@ module Release
     data.strip
   end
 
+  def docs_at_version(source, version)
+    name = /udibo-oauth2(?:-(?:testing|rails|identity))?/
+    prefix = /(?:gem ["']#{name}["'],\s*["'](?:=\s*)?|(?<![\w-])#{name} (?:-v|--version) )/
+    source.gsub(/(#{prefix})\d+\.\d+\.\d+(?![\w.+-])/) { "#{Regexp.last_match(1)}#{version}" }
+  end
+
+  def update_docs(version)
+    paths = git("ls-files", "-z", "--", "README.md", "docs/*.md", "udibo-*/README.md")
+    changes = {}
+    paths.split("\0").each do |path|
+      before = File.read(path)
+      after = docs_at_version(before, version)
+      next if before == after
+
+      git("diff", "--quiet", "HEAD", "--", path)
+      changes[path] = after
+    end
+    # The release workflow stages the skill and manifest by name.
+    changes.each do |path, content|
+      File.write(path, content)
+      git("add", "--", path)
+    end
+  end
+
   def plan
     tags = git("tag", "--merged", "HEAD", "--sort=-version:refname", "-l", "ruby/v*").lines.map(&:strip)
     last = tags.find { |tag| tag.match?(%r{\Aruby/v\d+\.\d+\.\d+\z}) }
@@ -39,6 +63,7 @@ module Release
 
     raise "invalid version" unless version.match?(/\A\d+\.\d+\.\d+\z/)
 
+    update_docs(version)
     changelog = File.read("CHANGELOG.md")
     heading = "## #{version}"
     if version != current

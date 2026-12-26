@@ -1,0 +1,6 @@
+# This is a Gradle generated file for dependency locking.
+# Manual edits can break the build and are not advised.
+# This file is expected to be part of source control.
+net.ltgt.errorprone:net.ltgt.errorprone.gradle.plugin:5.2.0=classpath
+net.ltgt.gradle:gradle-errorprone-plugin:5.2.0=classpath
+empty=

@@ -34,6 +34,8 @@ a missing token and accept one from the test issuer.
 
 This API authenticates to the issuer as its own confidential client and introspects each token. `Lookup` turns the client and user IDs the issuer reports into your application's types.
 
+Use `ExampleIntrospectionTokenReader` with the imports and helpers in [`docs/examples_test.go`](../../docs/examples_test.go).
+
 <!-- example: docs/examples_test.go/ExampleIntrospectionTokenReader -->
 ```go
 func ExampleIntrospectionTokenReader() {
@@ -126,6 +128,8 @@ repository's `go/` directory. The [test file](../jwt_example_test.go)
 uses the [serviceClient type](../examples_test.go) from the introspection
 example. The fake tenant signs three tokens and answers discovery and
 key requests in process.
+
+Use `Example_verifyJWTAccessTokens` with the imports and helpers in [`docs/jwt_example_test.go`](../../docs/jwt_example_test.go).
 
 <!-- example: docs/jwt_example_test.go/Example_verifyJWTAccessTokens -->
 ```go
@@ -225,6 +229,8 @@ For `https://notes.example/mcp`, use that full URL as the metadata
 `/.well-known/oauth-protected-resource/mcp`. Keep both URLs and the
 trusted issuer in server configuration.
 
+Use `mcpRoutes` with the imports and helpers in [`docs/mcp_example_test.go`](../../docs/mcp_example_test.go).
+
 <!-- example: docs/mcp_example_test.go/mcpRoutes -->
 ```go
 func mcpRoutes(keys *http.Client, lookup oauth2.ModelLookup,
@@ -311,6 +317,8 @@ trusts one [local test issuer](host-an-authorization-server.md#how-do-i-issue-jw
 It accepts only signed JWT access tokens for the reports API.
 `workerModels` recognizes the worker registered by that issuer.
 
+Use `workerAPI` with the imports and helpers in [`docs/worker_example_test.go`](../../docs/worker_example_test.go).
+
 <!-- example: docs/worker_example_test.go/workerAPI -->
 ```go
 func workerAPI(issuer *httptest.Server, clock oauth2.Clock) http.Handler {
@@ -363,6 +371,8 @@ The [Go test](../organization_example_test.go) protects
 `POST /north/reports` with a bearer token. It passes a JWT reader
 configured for the API's issuer, audience and signing algorithm to
 this handler.
+
+Use `publishReports` with the imports and helpers in [`docs/organization_example_test.go`](../../docs/organization_example_test.go).
 
 <!-- example: docs/organization_example_test.go/publishReports -->
 ```go

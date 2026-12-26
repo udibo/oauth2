@@ -2,7 +2,56 @@
 
 ## Start with NuGet
 
-With the .NET 10 SDK, follow the [ASP.NET Core API test](guides/protect-an-api.md#test-jwt-audience-and-scope-in-aspnet-core)
+Use the .NET 10 SDK in an empty folder. The test issuer handles both requests in memory.
+
+1. Save this as `Check.csproj`. The wildcard selects the latest stable testing package and its matching libraries.
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Udibo.OAuth2.Testing" Version="*" />
+    <Using Include="Udibo.OAuth2" />
+    <Using Include="Udibo.OAuth2.Identity" />
+    <Using Include="Udibo.OAuth2.Testing" />
+  </ItemGroup>
+</Project>
+```
+
+2. Save this as `Program.cs`.
+
+```csharp
+var provider = new MemoryAuthorizationServer<IClient, IUser>(new()
+{
+    Issuer = new("https://issuer.example"),
+    SigningKeys = new([SigningKey.Generate()])
+});
+using var http = provider.CreateHttpClient();
+using var discovery = await http.GetAsync("/.well-known/openid-configuration");
+discovery.EnsureSuccessStatusCode();
+var api = new ResourceServer<IClient, IUser>(provider.Tokens);
+using var request = new HttpRequestMessage(HttpMethod.Get, "https://api.example/notes");
+try
+{
+    await api.AuthenticateAsync(request, new() { Scope = Scope.Parse("notes:read") });
+    throw new InvalidOperationException("Expected a challenge.");
+}
+catch (OAuth2Exception error)
+{
+    using var response = api.CreateErrorResponse(error);
+    if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized) throw;
+    Console.WriteLine($"{(int)discovery.StatusCode} {(int)response.StatusCode}");
+}
+```
+
+3. Run `dotnet run`. Expect `200 401`. Discovery is public. Reading notes requires a token.
+
+For a protected route with a valid token, follow the [ASP.NET Core API test](guides/protect-an-api.md#test-jwt-audience-and-scope-in-aspnet-core)
 in an empty directory. It creates a web project, installs the packages and
 sends four requests to a local API. Expect `401 401 403 200`. The second
 401 shows that the API refuses a token meant for a different audience.

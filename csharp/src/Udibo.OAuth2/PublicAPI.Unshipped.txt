@@ -290,6 +290,8 @@ Udibo.OAuth2.AuthorizationCode<TClient, TUser>.ChallengeMethod.get -> string?
 Udibo.OAuth2.AuthorizationCode<TClient, TUser>.ChallengeMethod.init -> void
 Udibo.OAuth2.AuthorizationCode<TClient, TUser>.Client.get -> TClient!
 Udibo.OAuth2.AuthorizationCode<TClient, TUser>.Code.get -> Udibo.OAuth2.Secret!
+Udibo.OAuth2.AuthorizationCode<TClient, TUser>.DpopJkt.get -> string?
+Udibo.OAuth2.AuthorizationCode<TClient, TUser>.DpopJkt.init -> void
 Udibo.OAuth2.AuthorizationCode<TClient, TUser>.ExpiresAt.get -> System.DateTimeOffset
 Udibo.OAuth2.AuthorizationCode<TClient, TUser>.Nonce.get -> string?
 Udibo.OAuth2.AuthorizationCode<TClient, TUser>.Nonce.init -> void

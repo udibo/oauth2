@@ -1,5 +1,8 @@
 # Adopt the library with your current provider
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 You can move a Java application onto these artifacts without changing where
 its users sign in. Replace the OAuth library it uses today, and leave the
 issuer, the users and the client registrations as they are. Changing the

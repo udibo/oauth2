@@ -19,7 +19,7 @@ The router answers discovery, then handles a form POST at the token URL
 from that response.
 
 In an empty directory with 64-bit PHP 8.4 and Composer, run
-`composer require udibo/oauth2-laravel:^0.2 nyholm/psr7:^1.8 illuminate/events:^13.0`.
+`composer require udibo/oauth2-laravel:^0.3 nyholm/psr7:^1.8 illuminate/events:^13.0`.
 Save this as `issuer.php` and run `php -d zend.assertions=1 issuer.php`
 from that directory.
 

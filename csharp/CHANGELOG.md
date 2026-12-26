@@ -1,5 +1,11 @@
 # Changes
 
+## 0.3.0
+
+- feat(csharp): bind authorization codes to dpop_jkt (#1664)
+- feat(csharp): add Microsoft sign-in (#1651)
+- docs: link sign-up and stop pinning old releases (#1626)
+
 ## 0.2.3
 
 - fix: agree on request and key fetch timeouts (#826)

@@ -8,6 +8,8 @@ This example uses a test clock and a simulated authenticator. In your
 app, use the system clock and accept codes from the user's device.
 Never generate the user's response on the server.
 
+Use the [NuGet project](../quickstart.md#start-with-nuget) and replace `Program.cs` with this block.
+
 ```csharp
 var clock = new ManualClock();
 var device = new Totp(clock);

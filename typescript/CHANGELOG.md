@@ -1,3 +1,13 @@
+## [0.132.0](https://github.com/udibo/oauth2/compare/0.131.0...0.132.0) (2026-12-26)
+
+### Features
+
+* add Express BFF sign-in routes and page middleware ([#1655](https://github.com/udibo/oauth2/issues/1655)) ([d8fa3b1](https://github.com/udibo/oauth2/commit/d8fa3b176022de32dd0ef8d7e837e651fd339c85)), closes [#1627](https://github.com/udibo/oauth2/issues/1627)
+
+### Bug Fixes
+
+* align the React Router template with its Node dependencies ([#1665](https://github.com/udibo/oauth2/issues/1665)) ([a3711d1](https://github.com/udibo/oauth2/commit/a3711d13cce9409cb8e84c8102b85be032866fa8))
+
 ## [0.131.0](https://github.com/udibo/oauth2/compare/0.130.1...0.131.0) (2026-12-26)
 
 ### Features

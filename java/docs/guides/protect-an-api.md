@@ -1,5 +1,8 @@
 # Protect an API
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 A resource server accepts access tokens and answers only the requests they
 allow. This guide builds a Spring Boot API that checks tokens from your
 issuer, requires a scope per route, and reads who called. The same server
@@ -102,7 +105,7 @@ repositories { mavenCentral() }
 dependencies {
     implementation(platform("org.springframework.boot:spring-boot-dependencies:4.2.0"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
-    implementation(platform("com.udibo:udibo-oauth2-bom:0.4.1"))
+    implementation(platform("com.udibo:udibo-oauth2-bom:0.5.0"))
     implementation("com.udibo:udibo-oauth2-spring-boot-starter")
     implementation("com.udibo:udibo-oauth2-testing")
 }

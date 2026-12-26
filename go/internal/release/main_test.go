@@ -100,3 +100,11 @@ func TestSkillFollowsTheRelease(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestDocsFollowRelease(t *testing.T) {
+	input := "go get github.com/udibo/oauth2/go/oauthtest@v0.1.1 github.com/udibo/oauth2/go@v0.1.1 gin@v0.1.1\n`github.com/udibo/oauth2/go@v0.2.0` github.com/udibo/oauth2/go@v0.3.0-rc.1 notgithub.com/udibo/oauth2/go@v1.2.3"
+	want := "go get github.com/udibo/oauth2/go/oauthtest@v0.5.0 github.com/udibo/oauth2/go@v0.5.0 gin@v0.1.1\n`github.com/udibo/oauth2/go@v0.5.0` github.com/udibo/oauth2/go@v0.3.0-rc.1 notgithub.com/udibo/oauth2/go@v1.2.3"
+	if got := docsAtVersion(input, &plan{Tag: "go/v0.5.0"}); got != want {
+		t.Fatal(got)
+	}
+}

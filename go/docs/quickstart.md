@@ -10,11 +10,17 @@ Run the examples by package path so Go uses the version in your module.
 ```sh
 go mod init example.com/quickstart
 go get github.com/udibo/oauth2/go@latest
-go test -mod=mod -run 'Example' -v github.com/udibo/oauth2/go/docs github.com/udibo/oauth2/go/bff
+go test -mod=mod -run '^Example_verifyJWTAccessTokens$' -v github.com/udibo/oauth2/go/docs
 ```
 
 The first run downloads test dependencies and updates `go.mod` and `go.sum`.
-Look for `PASS` for both packages.
+Look for `PASS: Example_verifyJWTAccessTokens`. Go checks the three responses
+in the [API example](guides/protect-an-api.md). The API refuses a token
+for another audience with 401, refuses insufficient scope with 403 and
+accepts the reader with 200. Go only prints the response bodies if the test fails.
+
+To run all the published examples, including browser sign-in, use
+`go test -mod=mod -run Example -v github.com/udibo/oauth2/go/docs github.com/udibo/oauth2/go/bff`.
 
 ## Run the examples from a checkout
 

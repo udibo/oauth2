@@ -13,7 +13,7 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
     where TClient : class, IClient where TUser : class, IUser
 {
     private sealed record StoredAuthorizationCode(object Generation, string ClientId, string UserId, DateTimeOffset ExpiresAt, Scope? Scope,
-        string? Redirect, string? Challenge, string? Method, string? Nonce, AuthenticationContext? Context, string? Resource, ActorClaim? Actor);
+        string? Redirect, string? Challenge, string? Method, string? Nonce, AuthenticationContext? Context, string? Resource, ActorClaim? Actor, string? DpopJkt);
     private readonly ConcurrentDictionary<string, StoredAuthorizationCode> codes = new(StringComparer.Ordinal);
     private readonly IClientService<TClient, TUser> clients;
     private readonly IUserService<TUser> users;
@@ -62,7 +62,7 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
         ArgumentNullException.ThrowIfNull(code);
         cancellationToken.ThrowIfCancellationRequested();
         var stored = new StoredAuthorizationCode(new object(), code.Client.Id, code.User.Id, code.ExpiresAt, code.Scope, code.RedirectUri,
-            code.Challenge, code.ChallengeMethod, code.Nonce, code.AuthenticationContext, code.Resource, code.Actor);
+            code.Challenge, code.ChallengeMethod, code.Nonce, code.AuthenticationContext, code.Resource, code.Actor, code.DpopJkt);
         if (!codes.TryAdd(Key(code.Code.Expose()), stored)) throw new InvalidOperationException("Code already registered.");
         return Task.FromResult(code);
     }
@@ -84,6 +84,7 @@ public sealed class MemoryAuthorizationCodeService<TClient, TUser> : IAuthorizat
             Nonce = stored.Nonce,
             AuthenticationContext = stored.Context,
             Resource = stored.Resource,
+            DpopJkt = stored.DpopJkt,
             Actor = stored.Actor
         };
     }

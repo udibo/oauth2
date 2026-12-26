@@ -5,6 +5,9 @@ encoded hash until the user proves knowledge of their password. Select the
 verifier from trusted import metadata. For bcrypt or Argon2 install the
 optional `bcrypt` or `argon2` gem in the application bundle.
 
+In an empty folder run `bundle init` and `bundle add udibo-oauth2-identity bcrypt`.
+Save this as `migration.rb` and run `bundle exec ruby migration.rb`.
+
 ```ruby
 require "bcrypt"
 require "udibo/oauth2/identity"

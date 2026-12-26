@@ -6,6 +6,8 @@ The `oauthtest` package gives tests a real authorization server in memory, seede
 
 `oauthtest.NewServer` serves `https://issuer.example` through `Server.HTTPClient`, so a `DirectClient` given that client discovers and calls it. `Server.Authorize` stands in for the browser: it approves the first seeded user, or the one you pass, and returns the redirect.
 
+Use `ExampleNewServer_signIn` with the imports and helpers in [`docs/testing_example_test.go`](../../docs/testing_example_test.go).
+
 <!-- example: docs/testing_example_test.go/ExampleNewServer_signIn -->
 ```go
 func ExampleNewServer_signIn() {
@@ -83,6 +85,8 @@ Run `go test ./docs -run '^Example_workerJWT$' -v` from the repository's
 and a [JWT-only API](protect-an-api.md#verify-a-worker-without-a-signed-in-user).
 Each server runs on loopback with its own test credential. The request
 to the API stays in memory.
+
+Use `Example_workerJWT` with the imports and helpers in [`docs/worker_example_test.go`](../../docs/worker_example_test.go).
 
 <!-- example: docs/worker_example_test.go/Example_workerJWT -->
 ```go
@@ -176,6 +180,8 @@ With Go 1.26, run `go test -v ./docs -run '^Example_storedPKCE$'` from
 the repository's `go/` directory. The [test file](../pkce_example_test.go)
 includes the imports and the single-client example.
 
+Use `Example_storedPKCE` with the imports and helpers in [`docs/pkce_example_test.go`](../../docs/pkce_example_test.go).
+
 <!-- example: docs/pkce_example_test.go/Example_storedPKCE -->
 ```go
 func Example_storedPKCE() {
@@ -242,6 +248,8 @@ Run `go test -count=1 -v ./bff -run '^ExampleHandler_Protect$'` from
 the repository's `go/` directory. The test calls `GET /auth/session`
 with `X-CSRF: 1` before and after sign-in. This helper checks the
 response fields without printing the user's claims.
+
+Use `showSession` with the imports and helpers in [`bff/example_test.go`](../../bff/example_test.go).
 
 <!-- example: bff/example_test.go/showSession -->
 ```go

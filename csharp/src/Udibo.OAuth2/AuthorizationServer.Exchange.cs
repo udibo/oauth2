@@ -171,6 +171,8 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         try
         {
             await CheckCodeAsync(code, client, verifier, Single(form, "redirect_uri"), grant, cancellationToken).ConfigureAwait(false);
+            if (code.DpopJkt != null && code.DpopJkt != binding?.Jkt)
+                throw InvalidGrant("authorization code requires a matching DPoP proof");
             if (services.AcceptResourceAsync != null)
             {
                 var resources = form.Where(p => p.Key == "resource").ToArray();

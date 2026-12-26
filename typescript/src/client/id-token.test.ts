@@ -175,6 +175,39 @@ describe("ID tokens from the token endpoint (OIDC Core §3.1.3.7)", () => {
     expect(tokens.idToken?.expose()).toBe(token);
   });
 
+  describe("EdDSA ID tokens", () => {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const jwk = { ...publicKey.export({ format: "jwk" }), kid: "ed-1" };
+    const input = `${segment({ alg: "EdDSA", kid: jwk.kid })}.${segment(valid)}`;
+    const signature = nodeSign(null, Buffer.from(input), privateKey);
+    const token = `${input}.${signature.toString("base64url")}`;
+    const options = { idTokenAlgorithms: ["EdDSA"] };
+    const issuer = (key: JsonWebKey = jwk) =>
+      upstream({
+        metadata: { id_token_signing_alg_values_supported: ["EdDSA"] },
+        jwks: () => Response.json({ keys: [key] }),
+      });
+
+    it("requires opt-in even when discovery advertises EdDSA", async () => {
+      await refusal(exchangeWith(token, {}, issuer()), "alg");
+      const { tokens } = await exchangeWith(token, options, issuer());
+      expect(tokens.idToken?.expose()).toBe(token);
+    });
+
+    it("only accepts the Ed25519 curve", async () => {
+      await refusal(
+        exchangeWith(token, options, issuer({ ...jwk, crv: "Ed448" })),
+        "has no EdDSA key",
+      );
+    });
+
+    it("checks the signature with the published key", async () => {
+      const otherKey = generateKeyPairSync("ed25519").publicKey;
+      const up = issuer({ ...jwk, ...otherKey.export({ format: "jwk" }) });
+      await refusal(exchangeWith(token, options, up), "did not verify");
+    });
+  });
+
   it("accepts an RS256 ID token signed by a published key", async () => {
     await exchangeWith(jwt(valid, { key: "rsa" }));
   });

@@ -118,6 +118,7 @@ class TestMemoryAuthorizationCodeService(
     _MemoryRegistration, AuthorizationCodeServiceContract[Client, User]
 ):
     supported_resource: ClassVar[str | None] = "https://api.example.com/"
+    supports_dpop_jkt: ClassVar[bool] = True
     supports_actor: ClassVar[bool] = True
 
     async def make_services(self) -> AuthorizationCodeServices[Client, User]:

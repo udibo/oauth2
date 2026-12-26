@@ -368,8 +368,8 @@ verifying as long as their key stays in the issuer's JWKS. Pinning it, as
 [Strategy 2](#strategy-2-local-jwt-validation-against-the-jwks-endpoint)
 recommends when you know what your issuer signs with, means adding a new
 algorithm, such as `["ES256", "ML-DSA-44"]`, before the issuer starts signing
-with it. Verifying ML-DSA needs Node.js 24.7 or later; on an older runtime
-those tokens are refused.
+with it. Verification requires Web Crypto support for ML-DSA, available in
+Node.js 24.7 or later. A runtime without that support refuses those tokens.
 
 Opaque tokens carry no audience of their own, and the introspection reader
 does not check one (see the audience caveat under

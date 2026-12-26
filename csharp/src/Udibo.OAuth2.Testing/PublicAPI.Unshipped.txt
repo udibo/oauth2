@@ -114,6 +114,7 @@ override Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>
 override Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.GetHashCode() -> int
 override Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.ToString() -> string!
 static Udibo.OAuth2.Testing.Contracts.AuthorizationCodeContracts.Cases<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient!, TUser!>!>!>! create) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
+static Udibo.OAuth2.Testing.Contracts.AuthorizationCodeContracts.Cases<TClient, TUser>(System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient!, TUser!>!>!>! create, bool includeDpop) -> System.Collections.Generic.IReadOnlyList<Udibo.OAuth2.Testing.Contracts.ContractCase!>!
 ~Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.<Clone>$() -> Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>!
 ~Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.Equals(Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>? other) -> bool
 ~static Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>.operator !=(Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>? left, Udibo.OAuth2.Testing.Contracts.AuthorizationCodeFixture<TClient, TUser>? right) -> bool
