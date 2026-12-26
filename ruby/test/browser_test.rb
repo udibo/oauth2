@@ -28,6 +28,7 @@ class BrowserTest < Minitest::Test
     request = OAuth::Request.new(method: "POST", url: "https://app.example/auth/logout",
                                  headers: [%w[Origin https://other.example]])
     response = app.call(request)
+
     assert_equal 303, response.status
     assert_equal "https://app.example/", response.header("location")
   end
