@@ -23,7 +23,7 @@ repositories { mavenCentral() }
 dependencies {
     implementation(platform("org.springframework.boot:spring-boot-dependencies:4.2.0"))
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
-    implementation(platform("com.udibo:udibo-oauth2-bom:0.7.0"))
+    implementation(platform("com.udibo:udibo-oauth2-bom:0.7.1"))
     implementation("com.udibo:udibo-oauth2-spring-boot-starter")
     implementation("com.udibo:udibo-oauth2-testing")
 }
