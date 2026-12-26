@@ -16,7 +16,7 @@ with no key binding. When copying a bound code, retain its thumbprint with
 `code.toBuilder()` or set `dpopJkt` on the new builder.
 
 Record patterns must match the new component count when you recompile.
-Use accessors to avoid depending on component order. For example, replace
+Use accessors to avoid depending on component order. Consider
 this 0.5.0 pattern on an `Object` named `value`.
 
 ```text
@@ -27,7 +27,7 @@ if (value instanceof AuthorizationCode<?, ?>(var code, var expires, var client,
 }
 ```
 
-Use this type pattern and accessor instead.
+The same code can use a type pattern and an accessor.
 
 ```text
 if (value instanceof AuthorizationCode<?, ?> issued) {
