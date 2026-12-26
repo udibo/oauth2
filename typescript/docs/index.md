@@ -90,8 +90,8 @@ on the wire.
   to survive a full-page sign-in redirect.
 - [Vue 3 server rendering](guides/vue.md): render two sessions in
   parallel and check that a 401 shows a signed-out page.
-- [Next.js App Router](guides/nextjs.md): mount session and login
-  endpoints and verify the PKCE redirect before connecting an issuer.
+- [Next.js App Router](guides/nextjs.md#run-the-full-app-in-a-browser) covers Node route
+  handlers, Edge Middleware, sign-in, refresh and a protected API.
 - [React integration](guides/react.md) covers session state, rendering guards and
   app-owned forms. [Run the React login example in JavaScript or TypeScript](guides/react.md#run-a-react-login-example-in-javascript).
 - [Integration testing](guides/testing.md): route fixtures, persistent store

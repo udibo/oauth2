@@ -341,12 +341,13 @@ compatibility_flags = ["nodejs_compat", "fetch_redirect_error"]
 
 | Edge middleware | Local result for `/client`, `/hono/bff`, `/server/resource`, `/hono/resource-server`, `/crypto` and `/url` |
 | --- | --- |
-| Next.js 16.5.3 Edge Middleware | Loaded in the Edge runtime. Hash and return URL checks passed |
+| Next.js 16.5.3 Edge Middleware | Hash and return URL checks passed. Chromium also completed sign-in, protected page and API access, refresh and sign-out with Node handlers and Edge Middleware |
 | Astro 7.5.3 with `@astrojs/cloudflare` 15.0.0 | Loaded in local preview. Hash and return URL checks passed |
 | Nuxt 4.7.1 server middleware on Workers | Same checks passed with Node compatibility. Without it the Nitro bundle needed `node:events` |
 
-These middleware checks do not cover a complete sign-in. To sign in and
-call a separate API locally, follow the
+Astro and Nuxt checks did not include a complete sign-in. To sign in
+and call a separate API locally, follow the
+[Next.js](https://www.udibo.com/docs/oauth2/typescript/guides/nextjs#run-the-full-app-in-a-browser),
 [Workers](https://www.udibo.com/docs/oauth2/typescript/guides/cloudflare-workers),
 [Deno](https://www.udibo.com/docs/oauth2/typescript/guides/deno) or
 [Bun](https://www.udibo.com/docs/oauth2/typescript/guides/bun) guide.
@@ -486,8 +487,8 @@ on the wire.
   to survive a full-page sign-in redirect.
 - [Vue 3 server rendering](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/vue.md): render two sessions in
   parallel and check that a 401 shows a signed-out page.
-- [Next.js App Router](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md): mount session and login
-  endpoints and verify the PKCE redirect before connecting an issuer.
+- [Next.js App Router](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md#run-the-full-app-in-a-browser) covers Node route
+  handlers, Edge Middleware, sign-in, refresh and a protected API.
 - [React integration](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md) covers session state, rendering guards and
   app-owned forms. [Run the React login example in JavaScript or TypeScript](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/react.md#run-a-react-login-example-in-javascript).
 - [Integration testing](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md): route fixtures, persistent store
@@ -1238,7 +1239,7 @@ configuration.
 
 Run a browser app on port 3100 and an orders API on port 3200, both on
 Cloudflare Workers through local Wrangler. A local Node identity provider on port 9000 signs the
-access token. You need no account or deployment. Allow about 15 minutes.
+access token. You need no account or deployment. Allow about 20 minutes.
 
 ## Set up
 
@@ -1350,62 +1351,24 @@ npx --no-install wrangler dev api/index.mjs --local --port 3200 --compatibility-
 
 ## Sign in through the app
 
-Save as `app/index.mjs`. The backend for frontend (BFF) handles the
+Copy [sessions.mjs](https://github.com/udibo/oauth2/blob/main/typescript/examples/cloudflare-workers/sessions.mjs)
+and [wrangler.json](https://github.com/udibo/oauth2/blob/main/typescript/examples/cloudflare-workers/wrangler.json)
+into `app/`. The binding is private to the Worker. Never expose the object
+handler as a public route. For an existing Wrangler project, add the
+`SESSIONS` binding and a new migration with an unused tag and
+`new_sqlite_classes` set to `["SessionObject"]`.
+
+Copy [index.mjs](https://github.com/udibo/oauth2/blob/main/typescript/examples/cloudflare-workers/index.mjs)
+into `app/`. The backend for frontend (BFF) handles the
 callback, refresh and proxy. Browser JavaScript receives the orders
-response and never handles the bearer token.
-
-```js
-import process from "node:process";
-import { Hono } from "hono";
-import { DirectClient } from "@udibo/oauth2/client";
-import {
-  EncryptedCookieAuthRequestStorage,
-  EncryptedCookieSessionStore,
-  HonoBff,
-} from "@udibo/oauth2/hono/bff";
-
-const { AUTH_CLIENT_SECRET, SESSION_SECRET } = process.env;
-if (!AUTH_CLIENT_SECRET || !SESSION_SECRET) throw new Error("Missing app secrets");
-const client = new DirectClient({
-  issuer: "http://127.0.0.1:9000",
-  clientId: "web-app",
-  clientSecret: AUTH_CLIENT_SECRET,
-  redirectUri: "http://127.0.0.1:3100/auth/callback",
-});
-const keys = { secret: SESSION_SECRET, keyContext: "web-app-local" };
-const cookie = { secure: false }; // Loopback HTTP only
-const bff = new HonoBff({
-  client,
-  scope: "openid profile orders:read",
-  cookie,
-  sessionStore: new EncryptedCookieSessionStore(keys),
-  authRequestStorage: new EncryptedCookieAuthRequestStorage({ ...keys, cookie }),
-});
-const app = new Hono();
-app.route("/auth", bff.routes());
-app.get("/", (c) =>
-  c.html('<a href="/auth/login?return_to=/account">Sign in</a>'),
-);
-app.get("/account", async (c) => {
-  c.header("Cache-Control", "no-store");
-  if (!(await bff.readSession(c)).isAuthenticated) return c.redirect("/");
-  return c.html(`<button>Orders</button><pre></pre>
-    <a href="/auth/logout?return_to=/">Sign out</a>
-    <script>
-      document.querySelector("button").onclick = async () => {
-        const response = await fetch("/api/orders", { headers: { "X-CSRF": "1" } });
-        document.querySelector("pre").textContent = await response.text();
-      };
-    </script>`);
-});
-app.get("/api/orders", bff.proxy("http://127.0.0.1:3200", { stripPrefix: "/api" }));
-export default app;
-```
+response and never handles the bearer token. The entry point exports
+`SessionObject`, reads the `SESSIONS` binding from `env` and passes
+`new DurableSessions(env.SESSIONS)` as the BFF session store.
 
 In terminal three start the app.
 
 ```sh
-cd app && npx --no-install wrangler dev index.mjs --local --port 3100 --compatibility-date 2026-12-17 --compatibility-flags=nodejs_compat --compatibility-flags=fetch_redirect_error
+cd app && npx --no-install wrangler dev --local --port 3100
 ```
 
 Open <http://127.0.0.1:3100/> and select **Sign in**. Enter
@@ -1418,17 +1381,36 @@ Stop all three commands with Ctrl+C.
 ## When two copies run
 
 Memory stores are wrong for Workers. A different isolate may handle the callback or the next request, and an isolate may disappear.
-Here the browser carries pending sign-in data and the session in encrypted
-HttpOnly cookies. Two copies of this app can read them with the same key
-and key context. Give each deployment its own key. Use HTTPS and restore
-secure cookies outside this loopback example.
+Use the [copyable Durable Object example](https://github.com/udibo/oauth2/blob/main/typescript/examples/cloudflare-workers/sessions.mjs)
+above. KV is unsuitable because two readers can both see an unspent value
+before either write becomes visible, and KV has no atomic compare-and-set.
 
-Cookies have size limits. A copied cookie can outlive sign-out, and two
-copies can race to refresh the same token. For immediate revocation or
-one refresh across instances, use a shared server-side `SessionStore`
-with `RefreshLockStore` and a stable session ID. Reread after locking
-and reject writes from an expired lock holder. See the
-[store tests](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md).
+The browser holds a random session ID. Each ID addresses one SQLite-backed
+object holding the session and its refresh lease. Reads reject expired
+sessions immediately and an alarm removes the record after 14 days.
+Sign-out deletes the record. A separate instance of the same class holds a
+ten-minute marker per pending state. A callback needs both the encrypted
+browser cookie and an atomic claim on that marker. All copies must share
+the namespace, cookie key and key context. Use HTTPS and secure cookies
+outside loopback.
+
+Keep `SessionClient` paired with `DurableSessions`. The client records
+its intent before contacting the provider. If the app stops after the
+provider answers but before saving the new token, the user must sign in
+again because the old refresh token is never retried. This conservative
+choice can also end a session on a network failure. Use a provider that
+rotates refresh tokens. This example has no subject index for back-channel logout.
+
+## Cost
+
+Local Wrangler needs no Cloudflare account or payment. As of December 26,
+2026, SQLite-backed Durable Objects qualify for Workers Free. The daily
+allowances include 100,000 object requests, 13,000 GB-s of duration,
+5 million rows read and 100,000 rows written, plus 5 GB total storage.
+One sign-in uses multiple operations. Lock polling and alarms count too.
+Workers Paid starts at USD 5 per account per month with usage charges
+above the included amounts. See Cloudflare's [Durable Objects pricing](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+and [Workers plans](https://developers.cloudflare.com/workers/platform/pricing/).
 
 ---
 
@@ -7789,7 +7771,7 @@ which page to render.
 
 <!-- llms-full:source=docs/guides/nextjs.md -->
 
-# Start OAuth sign-in with the Next.js App Router
+# Sign in and protect an API with the Next.js App Router
 
 For OpenID Connect (OIDC) login, put the session, login and callback
 endpoints in
@@ -7804,6 +7786,9 @@ because the BFF owns multiple paths under `/auth`. The prefix in
 `app.route("/auth", ...)` must agree with the public path. Placing this file
 in `app/api/auth/` or stripping `/auth` before forwarding changes which
 requests reach the handlers.
+
+[Run the full app in a browser](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md#run-the-full-app-in-a-browser) or use the
+quick in-memory check below to debug route mounting.
 
 ## Check the two routes locally
 
@@ -7931,6 +7916,201 @@ Expect `404 400 302 302 42`.
   redirects back to `/`. Both responses have status `302`.
 - The session now identifies user `42` at the expected issuer. An
   independent request without the browser's cookies remains signed out.
+
+## Run the full app in a browser
+
+Allow about 15 minutes. Start in an empty directory with Node 24.15 or
+later on the 24.x line, npm and a POSIX shell. Use three terminals here.
+This runs Next.js 16.5.3 locally. No account or deployment is needed.
+
+```sh
+umask 077
+npm init -y
+npm pkg set type=module
+npm install --ignore-scripts @udibo/oauth2 hono@4.13.28 @hono/node-server@2.1.3 next@16.5.3 react@19.3.1 react-dom@19.3.1
+mkdir -p api 'app/auth/[...path]' app/account app/api/orders
+node -e "console.log('AUTH_CLIENT_SECRET=dev-secret'); console.log('SESSION_SECRET='+require('node:crypto').randomBytes(32).toString('hex'))" > .env.local
+```
+
+Keep `.env.local` and `idp.json` out of version control. Use this demo
+secret only on loopback. Keep the session key stable across app instances.
+
+Save as `idp.json`. The 15-second access token lets you exercise refresh.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ],
+  "accessTokenLifetime": 15
+}
+```
+
+In terminal one start the local provider.
+
+```sh
+npx --no-install udibo-oauth2 idp dev --config idp.json
+```
+
+Save as `api/index.mjs`. This server checks the JWT signature, issuer,
+audience and scope independently of the browser session.
+
+```js
+import { serve } from "@hono/node-server";
+import { Hono } from "hono";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+
+const tokenService = new JwksTokenReader({
+  issuer: "http://127.0.0.1:9000",
+  audience: "https://api.example.com",
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) =>
+    claims.sub && claims.sub !== claims.client_id ? { id: claims.sub } : undefined,
+});
+const resource = new HonoResourceServer({ services: { tokenService } });
+const api = new Hono();
+api.get("/orders", resource.protect("orders:read"), (c) => {
+  const { client, user } = resource.getContext(c);
+  return c.json({
+    client: client.id,
+    user: user && typeof user === "object" && "id" in user ? user.id : null,
+  });
+});
+serve({ fetch: api.fetch, hostname: "127.0.0.1", port: 3200 }, () => {
+  console.log("Listening on http://127.0.0.1:3200");
+});
+```
+
+In terminal two start the API.
+
+```sh
+node api/index.mjs
+```
+
+Save as `app/handlers.js`. Use the same Node handler for the page, the
+auth routes and the protected API route. Each route checks access on the
+server even if a request bypasses middleware.
+
+```js
+import process from "node:process";
+import { Hono } from "hono";
+import { DirectClient } from "@udibo/oauth2/client";
+import {
+  EncryptedCookieAuthRequestStorage,
+  EncryptedCookieSessionStore,
+  HonoBff,
+} from "@udibo/oauth2/hono/bff";
+
+const { AUTH_CLIENT_SECRET, SESSION_SECRET } = process.env;
+if (!AUTH_CLIENT_SECRET || !SESSION_SECRET) throw new Error("Missing app secrets");
+const client = new DirectClient({
+  issuer: "http://127.0.0.1:9000",
+  clientId: "web-app",
+  clientSecret: AUTH_CLIENT_SECRET,
+  redirectUri: "http://127.0.0.1:3100/auth/callback",
+});
+const keys = { secret: SESSION_SECRET, keyContext: "web-app-local" };
+const cookie = { secure: false, name: "orders_session" }; // Loopback HTTP only
+const bff = new HonoBff({
+  client,
+  scope: "openid profile orders:read",
+  cookie,
+  sessionStore: new EncryptedCookieSessionStore(keys),
+  authRequestStorage: new EncryptedCookieAuthRequestStorage({ ...keys, cookie }),
+});
+const app = new Hono();
+app.route("/auth", bff.routes());
+app.get("/", (c) =>
+  c.html('<a href="/auth/login?return_to=/account">Sign in</a>'),
+);
+app.get("/account", async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!(await bff.readSession(c)).isAuthenticated) return c.redirect("/");
+  return c.html(`<button>Orders</button><pre></pre>
+    <a href="/auth/logout?return_to=/">Sign out</a>
+    <script>
+      document.querySelector("button").onclick = async () => {
+        const response = await fetch("/api/orders", { headers: { "X-CSRF": "1" } });
+        document.querySelector("pre").textContent = await response.text();
+      };
+    </script>`);
+});
+app.get("/api/orders", bff.proxy("http://127.0.0.1:3200", { stripPrefix: "/api" }));
+/** @param {Request} request */
+export function GET(request) {
+  return app.fetch(request);
+}
+export const POST = GET;
+```
+
+In terminal three create the route files and start the production build.
+
+```sh
+echo 'export { GET, POST } from "../../handlers";' > 'app/auth/[...path]/route.js'
+echo 'export { GET } from "./handlers";' > app/route.js
+echo 'export { GET } from "../handlers";' > app/account/route.js
+echo 'export { GET } from "../../handlers";' > app/api/orders/route.js
+npx --no-install next build --webpack && npx --no-install next start -H 127.0.0.1 -p 3100
+```
+
+Visit <http://127.0.0.1:3100/>. Select **Sign in**, enter
+`alice@example.com` and `password`, then wait 16 seconds on `/account`.
+Select **Orders**. The BFF refreshes the token before proxying the
+request to port 3200. Expect `{"client":"web-app","user":"user-alice"}`.
+Select **Sign out**. Revisiting `/account` returns you to the start and
+the orders route with the same CSRF header returns 401.
+
+### Add Edge Middleware
+
+Stop terminal three. Copy [middleware.js](https://github.com/udibo/oauth2/blob/main/typescript/examples/nextjs/middleware.js)
+to the project root.
+Next.js 16 deprecates this convention in favor of Node-based Proxy.
+Use the middleware filename here specifically to exercise the Edge runtime.
+It verifies the sealed cookie before forwarding the request. Token exchange
+and authorization stay in the Node handlers.
+
+Rebuild in terminal three and repeat the same steps. Check for
+`X-Orders-Runtime: edge-runtime` on the page and orders responses.
+
+```sh
+npx --no-install next build --webpack && npx --no-install next start -H 127.0.0.1 -p 3100
+```
+
+Stop all three commands with Ctrl+C. The browser carries encrypted HttpOnly
+cookies in this example. Copies sharing a key can read them but can race
+during refresh, and a copied cookie can outlive logout. For immediate
+revocation and one refresh across processes use shared server-side sessions
+and refresh locking. Replace the middleware cookie check accordingly.
+Restore HTTPS and secure cookies outside loopback.
 
 ## Deploy the route
 
@@ -16524,9 +16704,9 @@ compatibility enabled.
   against a fixture JWKS, checked its DPoP proof and refused a replay.
 - In Chromium, the Hono BFF signed in against the local Node provider,
   refreshed the token, proxied UserInfo and signed out. The [Deno](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/deno.md),
-  [Bun](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/bun.md) and Workers guides use encrypted cookies and a
-  separate API. For a single refresh across copies use a shared session
-  store with refresh locking.
+  [Bun](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/bun.md) and [Next.js](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/nextjs.md) guides use encrypted
+  session cookies and a separate API. The [Workers guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/cloudflare-workers.md)
+  uses a SQLite-backed Durable Object per session with refresh locking.
 - Password hashing and verification accepted the correct password and
   rejected a wrong one. We also checked legacy PBKDF2 verification,
   passkey registration and authentication with a software authenticator,
