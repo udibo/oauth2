@@ -9,8 +9,9 @@
 * finish sign-out when the provider omits its revocation endpoint ([#1784](https://github.com/udibo/oauth2/issues/1784)) ([6f1a1fa](https://github.com/udibo/oauth2/commit/6f1a1fa416c9d34c00302bd94cd897c8dba93038)), closes [#1723](https://github.com/udibo/oauth2/issues/1723)
 * return invalid_request instead of invalid_grant for refused exchange tokens ([#1777](https://github.com/udibo/oauth2/issues/1777)) ([023b569](https://github.com/udibo/oauth2/commit/023b5698691e9d7efda956dc3e363bbe21f2526b)), closes [#1725](https://github.com/udibo/oauth2/issues/1725)
 
-## [Unreleased]
+## Compatibility notes
 
+- Discovery documents previously returned empty arrays for some configured lists. They now omit empty arrays (RFC 8414 §3.2). The required `response_types_supported` list stays present even when empty for client compatibility (RFC 8414 §2).
 - Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
 
 ## [0.133.1](https://github.com/udibo/oauth2/compare/0.133.0...0.133.1) (2026-12-26)

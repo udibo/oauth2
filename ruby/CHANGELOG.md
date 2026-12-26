@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+- fix: omit previously empty metadata arrays except response_types_supported (#1786)
+
 ## 0.6.0
 
 - fix: finish sign-out when the provider omits its revocation endpoint (#1784)
@@ -9,8 +13,9 @@
 - fix: reclaim expired Ruby sign-ins and sessions before live entries (#1780)
 - fix: read a DPoP-bound token back before issuing it in Go, Ruby and PHP (#1775)
 
-## [Unreleased]
+## Compatibility notes
 
+- Discovery documents previously returned empty arrays for some configured lists. They now omit empty arrays (RFC 8414 §3.2). The required `response_types_supported` list stays present even when empty for client compatibility (RFC 8414 §2).
 - Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
 
 ## 0.5.2

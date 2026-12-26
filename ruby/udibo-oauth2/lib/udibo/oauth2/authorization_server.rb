@@ -336,7 +336,10 @@ module Udibo
           next unless entry.fetch("when").all? { |flag| flags[flag] }
 
           key = entry.fetch("name")
-          result[key] = entry.fetch("value") { values.fetch(key) }
+          value = entry.fetch("value") { values.fetch(key) }
+          next if key != "response_types_supported" && value.is_a?(Array) && value.empty?
+
+          result[key] = value
         end
       end
 

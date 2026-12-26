@@ -1467,6 +1467,12 @@ public final class AuthorizationServer<
         metadata.put("acr_values_supported", acr);
       }
     }
+    metadata
+        .entrySet()
+        .removeIf(entry ->
+            !entry.getKey().equals("response_types_supported")
+                && entry.getValue() instanceof List<?> values
+                && values.isEmpty());
     return metadata;
   }
 

@@ -1330,6 +1330,17 @@ where
                     .filter(|values| !values.is_empty());
             }
         }
+        for field in [
+            &mut metadata.grant_types_supported,
+            &mut metadata.scopes_supported,
+            &mut metadata.claims_supported,
+            &mut metadata.prompt_values_supported,
+            &mut metadata.id_token_signing_alg_values_supported,
+        ] {
+            if field.as_ref().is_some_and(Vec::is_empty) {
+                *field = None;
+            }
+        }
         Ok(metadata)
     }
 
