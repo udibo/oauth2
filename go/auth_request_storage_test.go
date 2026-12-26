@@ -27,7 +27,7 @@ func TestAuthRequestIsolationAndExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	row := oauth2.AuthRequestRecord{MaxAge: oauth2.MaxAgeSeconds(5), RequireIssuer: new(true), CreatedAt: at.UnixMilli()}
+	row := oauth2.AuthRequestRecord{MaxAge: oauth2.MaxAgeSeconds(5), RequireIssuer: new(true), CreatedAt: at}
 	if err = s.Set(ctx, "a", row); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestAuthRequestIsolationAndExpiry(t *testing.T) {
 	if got, err = s.Take(ctx, "a"); err != nil || got != nil {
 		t.Fatal("accepted request at expiry")
 	}
-	row.CreatedAt = at.UnixMilli()
+	row.CreatedAt = at
 	if err = s.Set(ctx, "b", row); err != nil {
 		t.Fatal(err)
 	}

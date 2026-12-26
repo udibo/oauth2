@@ -31,7 +31,7 @@ func (h *Handler) withSessionToken(ctx context.Context, store SessionStore, cook
 			updated.IDToken = session.Tokens.IDToken
 			session.Tokens = updated
 			session.RefreshToken = next.RefreshToken
-			session.UpdatedAt = h.opts.Clock().UnixMilli()
+			session.UpdatedAt = h.opts.Clock().Truncate(time.Millisecond)
 			return l.Update(ctx, *session)
 		}
 		now := h.opts.Clock()

@@ -116,7 +116,7 @@ func (s *MemorySessionStore) Create(ctx context.Context, value Session) (string,
 	if err != nil {
 		return "", err
 	}
-	created := time.UnixMilli(value.CreatedAt)
+	created := value.CreatedAt.Truncate(time.Millisecond)
 	now := s.clock()
 	if created.After(now) || now.UnixMilli() >= created.Add(s.maxAge).UnixMilli() {
 		return "", ErrSession
@@ -168,7 +168,7 @@ func (s *MemorySessionStore) update(row *sessionRow, value Session) error {
 	} else {
 		value.Logout = nil
 	}
-	value.CreatedAt = row.created.UnixMilli()
+	value.CreatedAt = row.created
 	data, err := encodeSession(value)
 	if err != nil {
 		return err
@@ -285,7 +285,7 @@ func (s *MemorySessionStore) Attach(ctx context.Context, cookie string, next Ses
 		if l.r.user == "" || sessionSubject(next) != l.r.user || next.Tokens.AccessToken.IsEmpty() {
 			return ErrSession
 		}
-		next.CreatedAt = l.r.created.UnixMilli()
+		next.CreatedAt = l.r.created
 		data, err := encodeSession(next)
 		if err != nil {
 			return err
@@ -350,7 +350,7 @@ func (s *MemorySessionStore) ListSessions(ctx context.Context, user string) ([]i
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, identity.SessionSummary{ID: r.id, CreatedAt: r.created, LastSeenAt: time.UnixMilli(v.UpdatedAt)})
+		out = append(out, identity.SessionSummary{ID: r.id, CreatedAt: r.created, LastSeenAt: v.UpdatedAt})
 	}
 	slices.SortFunc(out, func(a, b identity.SessionSummary) int { return b.LastSeenAt.Compare(a.LastSeenAt) })
 	return out, nil

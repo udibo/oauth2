@@ -14,7 +14,7 @@ import (
 func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.AuthRequestStorage) {
 	t.Run("[contract:auth-request-storage/take-not-implemented-two-callbacks]", func(t *testing.T) { t.Skip("this fixture requires atomic take") })
 	at := time.UnixMilli(1800000000000)
-	row := oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret("verifier"), ReturnTo: "/me", Scope: "openid profile", MaxAge: oauth2.MaxAgeSeconds(300), ScopeForwarded: true, ScopeForwardedSet: true, ReplacesSession: oauth2.MustSecret("previous"), CreatedAt: at.UnixMilli(), Binding: "pinned", Issuer: "https://issuer.test", RequireIssuer: new(true)}
+	row := oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret("verifier"), ReturnTo: "/me", Scope: "openid profile", MaxAge: oauth2.MaxAgeSeconds(300), ScopeForwarded: true, ScopeForwardedSet: true, ReplacesSession: oauth2.MustSecret("previous"), CreatedAt: at, Binding: "pinned", Issuer: "https://issuer.test", RequireIssuer: new(true)}
 	run := func(id string, test func(*testing.T, oauth2.AuthRequestStorage)) {
 		t.Run("[contract:auth-request-storage/"+id+"]", func(t *testing.T) { test(t, fresh(t, func() time.Time { return at })) })
 	}
@@ -26,7 +26,7 @@ func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.Auth
 	}
 	expect := func(t *testing.T, v, want *oauth2.AuthRequestRecord, err error) {
 		t.Helper()
-		if err != nil || !reflect.DeepEqual(v, want) {
+		if err != nil || !samePendingRecord(v, want) {
 			t.Fatal("authorization record differs", err)
 		}
 	}
@@ -77,7 +77,7 @@ func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.Auth
 	})
 	run("set-get-delete/removes-record-past-any-lifetime", func(t *testing.T, s oauth2.AuthRequestStorage) {
 		old := row
-		old.CreatedAt = 0
+		old.CreatedAt = time.UnixMilli(0)
 		set(t, s, "a", old)
 		if err := s.Clear(t.Context()); err != nil {
 			t.Fatal(err)
@@ -131,7 +131,7 @@ func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.Auth
 			wg.Go(func() {
 				<-start
 				v, err := s.Take(t.Context(), key)
-				if err != nil || !reflect.DeepEqual(v, want) {
+				if err != nil || !samePendingRecord(v, want) {
 					t.Error("incorrect claim", err)
 				}
 			})
@@ -147,7 +147,7 @@ func AuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oauth2.Auth
 func IndependentAuthRequests(t *testing.T, open func(*testing.T, oauth2.Clock) (oauth2.AuthRequestStorage, func())) {
 	t.Run("[contract:auth-request-storage/independent-handles-not-covered]", func(t *testing.T) { t.Skip("this fixture tests independent handles") })
 	now := func() time.Time { return time.UnixMilli(1800000000000) }
-	row := oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret("shared verifier"), CreatedAt: now().UnixMilli(), MaxAge: oauth2.NoMaxAgeRequested(), RequireIssuer: new(true)}
+	row := oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret("shared verifier"), CreatedAt: now(), MaxAge: oauth2.NoMaxAgeRequested(), RequireIssuer: new(true)}
 	const prefix = "[contract:auth-request-storage/independent-handles/"
 	write := func(t *testing.T, key string) {
 		t.Helper()
@@ -162,11 +162,11 @@ func IndependentAuthRequests(t *testing.T, open func(*testing.T, oauth2.Clock) (
 		s, closeHandle := open(t, now)
 		defer closeHandle()
 		got, err := s.Get(t.Context(), "restart")
-		if err != nil || !reflect.DeepEqual(got, &row) {
+		if err != nil || !samePendingRecord(got, &row) {
 			t.Fatal("record did not survive close", err)
 		}
 		got, err = s.Take(t.Context(), "restart")
-		if err != nil || !reflect.DeepEqual(got, &row) {
+		if err != nil || !samePendingRecord(got, &row) {
 			t.Fatal("persisted record not claimable", err)
 		}
 	})
@@ -198,7 +198,7 @@ func IndependentAuthRequests(t *testing.T, open func(*testing.T, oauth2.Clock) (
 		for got := range results {
 			if got != nil {
 				count++
-				if !reflect.DeepEqual(got, &row) {
+				if !samePendingRecord(got, &row) {
 					t.Fatal("claimed wrong record")
 				}
 			}
@@ -221,7 +221,7 @@ func PrivateAuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oaut
 		now := func() time.Time { return time.UnixMilli(1800000000000) }
 		s := fresh(t, now)
 		for _, key := range []string{"a", "b"} {
-			if err := s.Set(t.Context(), key, oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret(key), CreatedAt: now().UnixMilli()}); err != nil {
+			if err := s.Set(t.Context(), key, oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret(key), CreatedAt: now()}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -235,4 +235,11 @@ func PrivateAuthRequests(t *testing.T, fresh func(*testing.T, oauth2.Clock) oaut
 			}
 		}
 	})
+}
+
+func samePendingRecord(a, b *oauth2.AuthRequestRecord) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return reflect.DeepEqual(a.Stored(), b.Stored())
 }

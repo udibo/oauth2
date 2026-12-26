@@ -79,7 +79,7 @@ func (s *cookieSessions) WithRefreshLock(ctx context.Context, cookie string, fn 
 	if err != nil {
 		return ErrSession
 	}
-	expires := time.UnixMilli(v.CreatedAt).Add(s.maxAge)
+	expires := v.CreatedAt.Add(s.maxAge)
 	lease := cookieLease{name: s.name, keys: s.Keys, session: *v}
 	var operationErr error
 	err = s.Uses.Use(ctx, key, expires, func() bool {

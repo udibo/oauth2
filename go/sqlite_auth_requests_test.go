@@ -66,7 +66,7 @@ func TestSQLiteClearIsolatesOwners(t *testing.T) {
 	}
 	stores := []oauth2.AuthRequestStorage{a, b, shared}
 	for _, s := range stores {
-		if err := s.Set(t.Context(), "same", oauth2.AuthRequestRecord{CreatedAt: now.UnixMilli(), CodeVerifier: oauth2.MustSecret("pkce")}); err != nil {
+		if err := s.Set(t.Context(), "same", oauth2.AuthRequestRecord{CreatedAt: now, CodeVerifier: oauth2.MustSecret("pkce")}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -93,8 +93,8 @@ func TestSQLitePendingLifetimeAcrossReopen(t *testing.T) {
 	clock := func() time.Time { return now }
 	path := filepath.Join(t.TempDir(), "pending.db")
 	s, closeDB := openRequestDB(t, path, clock)
-	expiry := now.Add(20 * time.Minute).UnixMilli()
-	record := oauth2.AuthRequestRecord{CreatedAt: now.UnixMilli(), ExpiresAt: &expiry, CodeVerifier: oauth2.MustSecret("pkce")}
+	expiry := now.Add(20 * time.Minute)
+	record := oauth2.AuthRequestRecord{CreatedAt: now, ExpiresAt: &expiry, CodeVerifier: oauth2.MustSecret("pkce")}
 	if err := s.Set(t.Context(), "pending", record); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestSQLitePendingLifetimeAcrossReopen(t *testing.T) {
 	if r, err := s.Get(t.Context(), "pending"); err != nil || r == nil {
 		t.Fatal("cleared live pending request", err)
 	}
-	now = time.UnixMilli(expiry)
+	now = expiry
 	if r, err := s.Take(t.Context(), "pending"); err != nil || r != nil {
 		t.Fatal("accepted expired request", err)
 	}
@@ -146,7 +146,7 @@ func TestSQLiteSealedAuthRequests(t *testing.T) {
 	clock := func() time.Time { return now }
 	s := sealed(t, clock, key)
 	verifier, replaces := oauth2.MustSecret("verifier-value-that-stays-private"), oauth2.MustSecret("session-id-that-stays-private")
-	if err := s.Set(t.Context(), "state", oauth2.AuthRequestRecord{CodeVerifier: verifier, ReplacesSession: replaces, ReturnTo: "/dashboard", CreatedAt: now.UnixMilli()}); err != nil {
+	if err := s.Set(t.Context(), "state", oauth2.AuthRequestRecord{CodeVerifier: verifier, ReplacesSession: replaces, ReturnTo: "/dashboard", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	db, err := sql.Open("sqlite3", path)

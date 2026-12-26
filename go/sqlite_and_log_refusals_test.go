@@ -48,7 +48,7 @@ func TestSQLiteStoresRefuseBadConfigurationAndClosedDatabases(t *testing.T) {
 	if _, err := requests.ForUser(""); err == nil {
 		t.Error("empty owner accepted")
 	}
-	record := oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret(oauth2.NewVerifier()), Binding: "b", CreatedAt: clock().UnixMilli()}
+	record := oauth2.AuthRequestRecord{CodeVerifier: oauth2.MustSecret(oauth2.NewVerifier()), Binding: "b", CreatedAt: clock()}
 	if err := requests.Set(ctx, "", record); err == nil {
 		t.Error("empty key accepted")
 	}
