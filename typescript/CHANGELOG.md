@@ -35,6 +35,10 @@
 
 ## [0.133.1](https://github.com/udibo/oauth2/compare/0.133.0...0.133.1) (2026-12-26)
 
+Discord sign-in failed from October 14, 2026, when [Discord began sending the callback issuer](https://docs.discord.com/developers/change-log).
+Version 0.133.1 fixes sign-in by checking `iss=https://discord.com` and using S256 PKCE.
+Restart any sign-in begun before upgrading.
+
 ### Bug Fixes
 
 * load password verifiers on Workers ([#1738](https://github.com/udibo/oauth2/issues/1738)) ([4365083](https://github.com/udibo/oauth2/commit/4365083e8813ccf432f3efa486a0b5c9c432c09f)), closes [#1728](https://github.com/udibo/oauth2/issues/1728)

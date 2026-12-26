@@ -28,6 +28,10 @@
 
 ## 0.3.1
 
+Discord sign-in failed from October 14, 2026, when [Discord began sending the callback issuer](https://docs.discord.com/developers/change-log).
+Version 0.3.1 fixes sign-in by checking `iss=https://discord.com` and using S256 PKCE.
+Restart any sign-in begun before upgrading.
+
 - fix: return invalid_grant when a replay revokes a token before its read-back (#1721)
 - fix: validate the Discord callback issuer and use S256 PKCE in all eight languages (#1718)
 
