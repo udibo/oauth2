@@ -5,8 +5,12 @@ metadata:
   version: "0.2.3"
 ---
 
-The intended first release is udibo/oauth2:0.2.3. Check [package status](../../README.md)
-before depending on it. Preserve repeated fields with Text::form(), check scopes
+This skill targets `udibo/oauth2:0.2.3` on Packagist. Follow the
+[installation guide](../../README.md) with 64-bit PHP 8.3 or later,
+OpenSSL, Sodium, Filter and mbstring. For ML-DSA, use PHP 8.4 or later with
+OpenSSL 3.5 or later and a provider that supports the chosen algorithm.
+
+Preserve repeated fields with Text::form(), check scopes
 by containment and keep credentials in Secret until a trusted wire boundary.
 
 ## Choose the entry point
