@@ -340,14 +340,21 @@ final class BffAdapterTest extends TestCase
     {
         $key = \Udibo\OAuth2\Crypto\SigningKey::generate();
         $jwt = $key->sign((object) ['iss' => 'https://issuer.test','aud' => 'web','sub' => 'alice','iat' => 100,'exp' => 250]);
+        $fetches = 0;
+        $keys = static function () use (&$fetches, $key): Response {
+            ++$fetches;
+            return new Response(200, [], json_encode(['keys' => [$key->publicJwk()]]));
+        };
+        $discovery = new Udibo\OAuth2\Client\MemoryDiscoveryCache($this->clock);
         $transport = $this->transport(static fn($r) => match ($r->getUri()->getPath()) {
             '/.well-known/oauth-authorization-server' => new Response(200, [], '{"issuer":"https://issuer.test","authorization_endpoint":"https://issuer.test/auth","token_endpoint":"https://issuer.test/token","jwks_uri":"https://issuer.test/keys","id_token_signing_alg_values_supported":["ES256"]}'),
             '/token' => new Response(200, [], json_encode(['access_token' => 'test','token_type' => 'Bearer','id_token' => $jwt->expose()])),
-            '/keys' => new Response(200, [], json_encode(['keys' => [$key->publicJwk()]])),
+            '/keys' => $keys(),
         });
         foreach (['Strict' => 1,'Lax' => 2] as $sameSite => $left) {
+            $fetches = 0;
             $store = new MemorySessionStore($this->clock);
-            $app = $this->build($store, $transport, sameSite: $sameSite);
+            $app = $this->build($store, $transport, sameSite: $sameSite, discovery: $discovery);
             $state = '';
             $send = static function (string $path) use ($app, &$state): Psr\Http\Message\ResponseInterface {
                 $response = $app->handle(new ServerRequest('GET', $path, $state === '' ? [] : ['Cookie' => $state]));
@@ -372,6 +379,7 @@ final class BffAdapterTest extends TestCase
                 $send('/auth/login');
                 self::assertSame(400, $send('/auth/callback?state=unknown&code=fixture')->getStatusCode());
             }
+            self::assertSame(1, $fetches);
             self::assertCount($left, array_filter($opened, static fn($id) => $store->read($id) !== null));
             self::assertNotNull($store->read($opened[1]));
         }
