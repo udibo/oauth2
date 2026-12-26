@@ -2,10 +2,10 @@
 name: udibo-oauth2-php
 description: Use Udibo OAuth2 protocol values safely in PHP applications.
 metadata:
-  version: "0.2.3"
+  version: "0.3.0"
 ---
 
-This skill targets `udibo/oauth2:0.2.3` on Packagist. Follow the
+This skill targets `udibo/oauth2:0.3.0` on Packagist. Follow the
 [installation guide](../../README.md) with 64-bit PHP 8.3 or later,
 OpenSSL, Sodium, Filter and mbstring. For ML-DSA, use PHP 8.4 or later with
 OpenSSL 3.5 or later and a provider that supports the chosen algorithm.

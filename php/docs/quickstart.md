@@ -7,7 +7,7 @@ Sodium, Filter and mbstring. All requests stay in memory.
 ## Test sign-in and permissions in PHP
 
 In an empty directory, run
-`composer require udibo/oauth2:^0.2 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.3 nyholm/psr7:^1.8`.
 This installs the [PHP library](https://packagist.org/packages/udibo/oauth2)
 and a PSR-7 implementation with a request factory.
 
