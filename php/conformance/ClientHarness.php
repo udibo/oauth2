@@ -59,6 +59,7 @@ final class FixtureHttp implements NetworkGuardInterface
 final class ClientHarness implements AuthRequestStorageInterface, DiscoveryCacheInterface
 {
     private ManualClock $clock;
+    private ?DpopProof $proof = null;
 
     public function __construct(private stdClass $state)
     {
@@ -108,6 +109,10 @@ final class ClientHarness implements AuthRequestStorageInterface, DiscoveryCache
         $factory = new Psr17Factory();
         $http = new ClientHttp(new FixtureHttp(), $factory, $factory, $c->timeout_ms ?? 10000, $c->allow_private_network ?? true);
         $proof = isset($this->state->privateKey) ? new DpopProof(openssl_pkey_get_private($this->state->privateKey)) : null;
+        $this->proof = $proof;
+        foreach ($this->state->nonces ?? [] as $origin => $nonce) {
+            $proof?->remember($origin, $nonce);
+        }
         return new DirectClient(
             $http,
             $this->clock,
@@ -158,6 +163,12 @@ final class ClientHarness implements AuthRequestStorageInterface, DiscoveryCache
             return [400,['error' => 'client_error','error_description' => 'Resource request failed']];
         } catch (Throwable) {
             return [400,['error' => 'client_error','error_description' => 'Client operation refused']];
+        } finally {
+            // Each command rebuilds the client, including in the SQLite worker.
+            // Snapshot only the nonce cache actually maintained by the library.
+            if ($this->proof !== null) {
+                $this->state->nonces = (new ReflectionProperty(DpopProof::class, 'nonces'))->getValue($this->proof);
+            }
         }
     }
 
@@ -169,7 +180,7 @@ final class ClientHarness implements AuthRequestStorageInterface, DiscoveryCache
                 throw new InvalidArgumentException('Unknown setting');
             }
             $this->clear();
-            unset($this->state->tokens,$this->state->privateKey,$this->state->subject,$this->state->document);
+            unset($this->state->nonces,$this->state->tokens,$this->state->privateKey,$this->state->subject,$this->state->document);
             if ($input->dpop ?? false) {
                 $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC,'curve_name' => 'prime256v1']);
                 if (!openssl_pkey_export($key, $private)) {

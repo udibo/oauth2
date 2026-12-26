@@ -219,9 +219,70 @@ jobs:
       - name: Run React browser tests
         run: pnpm test:browser
 
+  runtime:
+    name: Packed consumer (${{ matrix.tool }})
+    needs: changes
+    if: needs.changes.outputs.typescript == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        tool: [deno, bun, wrangler]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      NO_COLOR: "1"
+    steps:
+      - name: Clone repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - name: Setup pnpm
+        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        with:
+          package_json_file: typescript/package.json
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: typescript/pnpm-lock.yaml
+      - name: Use npm with release age exclusions
+        run: npm install -g npm@11.21.0
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install the server conformance runner
+        if: matrix.tool != 'wrangler'
+        working-directory: conformance/runner
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm build
+      - run: node scripts/runtimes/smoke.mjs ${{ matrix.tool }}
+
+  gate:
+    name: TypeScript CI
+    needs: [changes, test, package, react-browser, runtime]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - name: Require all applicable checks
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          REQUIRED: ${{ needs.changes.outputs.typescript }}
+        run: |
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+            *" skipped "*) test "$REQUIRED" = false ;;
+          esac
+
   release:
     name: Release @udibo/oauth2 to npm and JSR
-    needs: [changes, test, package, react-browser]
+    needs: [changes, test, package, react-browser, runtime, gate]
     if: >-
       github.event_name == 'push'
       && github.ref == 'refs/heads/main'

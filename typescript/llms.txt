@@ -60,6 +60,9 @@
 - [Documentation index](docs/index.md): choose managed or app-hosted integration
 - [Use Udibo](docs/guides/use-udibo.md): hosted-service configuration values, BFF wiring, server-side PKCE test, troubleshooting
 - [Quickstart](docs/quickstart.md): run a Node.js worker and test OIDC login in plain JavaScript or TypeScript
+- [Cloudflare Workers](docs/guides/cloudflare-workers.md): run a local BFF and JWT API with Wrangler and encrypted cookies
+- [Deno](docs/guides/deno.md): run a local BFF and JWT API with deno serve
+- [Bun](docs/guides/bun.md): run a local BFF and JWT API with Bun
 - [Express authorization server](docs/guides/express.md): test a token endpoint alongside an application body parser
 - [Passport.js OAuth2 callback](docs/guides/passport.md): test state and PKCE in an Express client with a local issuer
 - [NestJS OAuth2 server](docs/guides/nestjs.md): test provider discovery, JWKS and machine tokens with a global prefix
