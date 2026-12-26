@@ -86,6 +86,17 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.8.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.8.0) (2026-12-26)
+
+### Features
+
+- offer ES256 and RS256 in development identity providers (#1762) (59ec085d)
+
+### Bug fixes
+
+- finish sign-out when the provider omits its revocation endpoint (#1784) (6f1a1fa4)
+- return invalid_request instead of invalid_grant for refused exchange tokens (#1777) (023b5698)
+
 ## Compatibility notes
 
 - Discovery documents previously returned empty arrays for some configured lists. They now omit empty arrays (RFC 8414 §3.2). The required `response_types_supported` list stays present even when empty for client compatibility (RFC 8414 §2).

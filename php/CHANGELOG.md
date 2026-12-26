@@ -1,5 +1,11 @@
 # Changes
 
+## [0.4.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.4.1) (2026-12-26)
+
+### Bug fixes
+
+- finish sign-out when the provider omits its revocation endpoint (#1784) (6f1a1fa4)
+
 ## [0.4.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.4.0) (2026-12-26)
 
 ### Features

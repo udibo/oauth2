@@ -1,5 +1,25 @@
 # Changelog
 
+## [v0.25.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.25.0) (2026-12-26)
+
+### Features
+
+- add application-driven SQL cleanup in PHP and Go (#1769) (33c6e83a)
+- offer ES256 and RS256 in development identity providers (#1762) (59ec085d)
+
+### Bug fixes
+
+- explain ID token issuer mismatches and future timestamps after verification (#1779) (1afdace3)
+- finish sign-out when the provider omits its revocation endpoint (#1784) (6f1a1fa4)
+- read a DPoP-bound token back before issuing it in Go, Ruby and PHP (#1775) (ffd1a1c9)
+- redirect to provider logout even after the local session expires in Go, PHP and Ruby (#1719) (19168cd6)
+- retain updated DPoP nonces across token requests (#1772) (91cf0c7a)
+- return invalid_request instead of invalid_grant for refused exchange tokens (#1777) (023b5698)
+
+### Performance
+
+- reuse parsed Go signing keys for the lifetime of each JWKS document (#1763) (0973ae01)
+
 ## Compatibility notes
 
 - Discovery documents previously returned empty arrays for some configured lists. They now omit empty arrays (RFC 8414 §3.2). The required `response_types_supported` list stays present even when empty for client compatibility (RFC 8414 §2).
