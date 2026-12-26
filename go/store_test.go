@@ -19,8 +19,10 @@ func TestDiscovery(t *testing.T) {
 }
 
 func TestAuthorizationCodeStore(t *testing.T) {
-	contracttest.AuthorizationCodes(t, func(t *testing.T) (oauth2.AuthorizationCodeStore, oauth2.GrantSubject, oauth2.Clock) {
+	factory := func(t *testing.T) (oauth2.AuthorizationCodeStore, oauth2.GrantSubject, oauth2.Clock) {
 		store, sub, now := memoryFixture(t)
 		return store, sub, now
-	})
+	}
+	contracttest.AuthorizationCodes(t, factory)
+	contracttest.DPoPAuthorizationCodes(t, factory)
 }

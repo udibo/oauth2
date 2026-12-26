@@ -82,6 +82,34 @@ public interface AuthorizationCodeServiceContract<C extends Client, U extends Us
     return false;
   }
 
+  /**
+   * Whether the store supports codes bound to a DPoP key.
+   *
+   * @return whether the thumbprint case runs
+   */
+  default boolean supportsDpopJkt() {
+    return false;
+  }
+
+  /**
+   * Preserves the thumbprint through save and get.
+   *
+   * @throws Exception on failure
+   */
+  @Test
+  @DisplayName(
+      "Preserves the DPoP key [contract:authorization-code-service/preserves-dpop-jkt-through-save]")
+  default void preservesDpopJkt() throws Exception {
+    assumeTrue(supportsDpopJkt(), "the store declares no DPoP key support");
+    String jkt = "A".repeat(43);
+    AuthorizationCodeService<C, U> service = newService();
+    AuthorizationCode<C, U> saved = service.save(code(service).dpopJkt(jkt).build());
+    assertEquals(jkt, saved.dpopJkt());
+    AuthorizationCode<C, U> fetched = service.get(saved.code().expose());
+    assertNotNull(fetched);
+    assertEquals(jkt, fetched.dpopJkt());
+  }
+
   private AuthorizationCode.Builder<C, U> code(AuthorizationCodeService<C, U> service)
       throws Exception {
     return AuthorizationCode.builder(

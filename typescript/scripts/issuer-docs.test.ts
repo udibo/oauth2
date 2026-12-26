@@ -233,3 +233,45 @@ it("keeps the React Router template's Node minimum in step with its server", () 
     `Node.js ${minimum}`,
   );
 });
+
+it("refuses a Microsoft email collision in the social sign-in guide", () => {
+  const source = "docs/guides/social-sign-in.md";
+  const root = resolve(import.meta.dirname, "..");
+  const guide = readFileSync(resolve(root, source), "utf8");
+  const { snippets } = extractMarkdownSnippets(source, guide);
+  const resolver = snippets.find(({ code }) =>
+    code.includes("function resolveProfile("),
+  );
+  expect(resolver).toBeDefined();
+  checkProgram(
+    root,
+    resolver!.code +
+      `
+    import assert from "node:assert/strict";
+    const profile = {
+      provider: "microsoft",
+      subject: "72f988bf-86f1-41af-91ab-2d7cd011db47:aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+      email: "owner@example.org",
+      emailVerified: false,
+      raw: { xms_edov: true, email_verified: true },
+    };
+    const store = {
+      async findIdentity() { return null; },
+      async findUserByEmail(email) {
+        assert.equal(email, profile.email);
+        return { id: "owner", emailVerified: true };
+      },
+    };
+    assert.deepEqual(await resolveProfile(profile, store), { action: "verify_first" });
+    assert.deepEqual(await resolveProfile(profile, {
+      ...store,
+      async findIdentity(provider, subject) {
+        assert.equal(provider, profile.provider);
+        assert.equal(subject, profile.subject);
+        return { userId: "linked-user" };
+      },
+    }), { action: "sign_in", userId: "linked-user" });
+    `,
+    "",
+  );
+});

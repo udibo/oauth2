@@ -14,7 +14,7 @@ Everything here is in `udibo.oauth2.identity.external`.
 
 | Piece                   | Who writes it | What it does                                                        |
 | ----------------------- | ------------- | ------------------------------------------------------------------- |
-| A connector             | The package   | `oidc_provider`, `google_provider`, `apple_provider`, `github_provider`, `discord_provider`, or `oauth2_provider` |
+| A connector             | The package   | `oidc_provider`, `google_provider`, `microsoft_provider`, `apple_provider`, `github_provider`, `discord_provider`, or `oauth2_provider` |
 | `ExternalAuthFlow`      | The package   | Builds the redirect, checks the callback, redeems the code          |
 | `ExternalAuthTransient` | You keep it   | The attempt's `state`, PKCE verifier and nonce, between the two requests |
 | An identities table     | You           | Maps `(provider, subject)` to your users                            |
@@ -94,6 +94,53 @@ below use `https://example.com/auth/google/callback` as an example.
 ID token's signature, issuer, audience, expiry and nonce. To see why
 two providers can return the same subject for different people, run
 the [two-issuer example](adopt-with-your-current-provider.md#use-two-openid-connect-providers-in-python).
+
+### Sign in with Microsoft
+
+Choose who can sign in to your application in Microsoft’s global cloud.
+National clouds are unsupported.
+
+- `common` accepts work, school and personal accounts.
+- `organizations` accepts work and school accounts only.
+- A directory GUID such as `72f988bf-86f1-41af-91ab-2d7cd011db47` restricts
+  sign-in to that Microsoft Entra directory.
+
+In Microsoft Entra, open **App registrations** and choose supported account
+types that match `audience`. Register the exact callback URL (for example,
+`https://example.com/auth/microsoft/callback`) as a **Web** redirect URI. Use
+the application (client) ID and the client secret’s **value**. The secret ID
+will not work. Store the value on the server and replace it before it expires.
+
+Run this as `connector.py` in the virtual environment above. It prints
+`microsoft`. The example uses disposable credentials and makes no network
+requests.
+
+```python
+from secrets import token_urlsafe
+
+from udibo.oauth2.identity.external import ExternalAuthFlow, microsoft_provider
+
+microsoft = ExternalAuthFlow(
+    provider=microsoft_provider(
+        audience="common", client_id="demo-web", client_secret=token_urlsafe(32)
+    )
+)
+assert microsoft.provider.uses_pkce and microsoft.provider.uses_nonce
+print(microsoft.provider.id)
+```
+
+Keep both `openid` and `profile` if you customize scopes. Without `profile`,
+Microsoft omits the object ID (`oid`) and sign-in fails. Use the Microsoft
+connector for shared audiences because generic OpenID Connect rejects their
+issuer template.
+
+The subject is the lowercase directory and object ID pair `<tid>:<oid>`. It
+remains stable when you replace an app registration, while Microsoft’s `sub`
+changes.
+
+**Microsoft email is always unverified.** `email_verified` stays false even
+when `xms_edov` is true. A directory administrator can supply someone else’s
+address. Domain verification does not prove control of that mailbox.
 
 ### Sign in with Apple
 

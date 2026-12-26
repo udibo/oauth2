@@ -26,6 +26,12 @@ Upgrading from 0.104 or later? [Check which changes affect your
 application](upgrade-to-1.0.md). For 0.103 or earlier, start with
 [the cross-language upgrade guide](upgrade-to-the-standard.md).
 
+If you use encrypted BFF cookies and upgrade from before 0.34.0, deploy
+all instances together or drain the old ones before switching traffic.
+The two versions cannot read each other's session or pending sign-in
+cookies, even with the same secret. Users must sign in again and restart
+any sign-in already in progress. See the [0.34.0 release notes](../CHANGELOG.md).
+
 ### From 1.0
 
 - Breaking changes ship only in **majors**, batched rather than dribbled.

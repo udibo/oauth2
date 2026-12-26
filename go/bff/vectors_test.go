@@ -64,6 +64,8 @@ func TestSealedCookies(t *testing.T) {
 		Context          string `json:"key_context"`
 		Now              int64  `json:"now_ms"`
 		Session, Minimal bff.StoredSession
+		Upgrade          json.RawMessage
+		SealedUpgrade    map[string]string `json:"sealed_upgrade"`
 		Pending          map[string]oauth2.StoredAuthRequestRecord
 		Sealed           map[string]string
 		SealedMinimal    map[string]string `json:"sealed_minimal"`
@@ -118,6 +120,28 @@ func TestSealedCookies(t *testing.T) {
 					if string(wantJSON) != string(gotJSON) {
 						t.Fatalf("%s read %s, want %s", lang, gotJSON, wantJSON)
 					}
+				}
+			}
+			for source, cookie := range v.SealedUpgrade {
+				session, err := keys.OpenSession(cookie, time.Hour)
+				if err != nil {
+					t.Fatal(source, err)
+				}
+				updated, err := keys.SealSession(*session)
+				if err != nil {
+					t.Fatal(source, err)
+				}
+				reopened, err := keys.OpenSession(updated, time.Hour)
+				if err != nil {
+					t.Fatal(source, err)
+				}
+				stored, err := json.Marshal(reopened.Stored())
+				if err != nil {
+					t.Fatal(err)
+				}
+				var got, want map[string]any
+				if json.Unmarshal(stored, &got) != nil || json.Unmarshal(v.Upgrade, &want) != nil || !reflect.DeepEqual(got, want) {
+					t.Fatalf("renewal changed the session from %s", source)
 				}
 			}
 			session, err := v.Session.Restore()

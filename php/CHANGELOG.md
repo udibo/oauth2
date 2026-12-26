@@ -2,6 +2,10 @@
 
 ## [0.3.0](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.3.0) (2026-12-26)
 
+When upgrading to 0.3.0, update all token endpoint workers before
+enabling new authorization request features. If the same workers handle
+both endpoints, drain the older pool before routing traffic to the new one.
+
 ### Features
 
 - add Microsoft sign-in (#1652) (b098dfc5)
@@ -40,6 +44,10 @@
 - spend the same PBKDF2 work on legacy and current password checks (#1540) (872dd340)
 
 ## [0.1.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.1.1) (2026-12-18)
+
+When upgrading from 0.1.0, drain the old workers before switching
+to the new version. Ask anyone with a pending email sign-in code
+to request a new code after the switch.
 
 ### Bug fixes
 

@@ -1,4 +1,4 @@
-# External sign-in: Google, Apple, GitHub and any OpenID provider
+# External sign-in: Google, Apple, Microsoft, GitHub and any OpenID provider
 
 For blocks without their own project, use the
 [guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
@@ -16,7 +16,7 @@ sign-in is one more way for your sign-in page to find out who the user is.
 
 | Piece                   | Who writes it | What it does                                                        |
 | ----------------------- | ------------- | ------------------------------------------------------------------- |
-| An `ExternalProvider`   | The crate     | A connector: `OidcProvider`, Google, Apple, GitHub, Discord, or plain OAuth 2.0 |
+| An `ExternalProvider`   | The crate     | A connector: `OidcProvider`, Google, Apple, Microsoft, GitHub, Discord, or plain OAuth 2.0 |
 | `ExternalAuthFlow`      | The crate     | Builds the redirect, checks the callback, redeems the code          |
 | `ExternalAuthTransient` | You keep it   | The attempt's `state`, PKCE verifier and nonce, between the two requests |
 | An identities table     | You           | Maps `(provider, subject)` to your users                            |
@@ -96,6 +96,62 @@ OpenID Connect provider, set the trusted issuer and choose a distinct
 ID with `with_id`. At sign-in, `OidcProvider` reads the issuer's
 discovery document and verifies the ID token's signature, issuer,
 audience, expiry and nonce.
+
+### Sign in with Microsoft
+
+Choose who can sign in to your application in Microsoft’s global cloud.
+National clouds are unsupported.
+
+- `common` accepts work, school and personal accounts.
+- `organizations` accepts work and school accounts only.
+- A directory GUID such as `72f988bf-86f1-41af-91ab-2d7cd011db47` restricts
+  sign-in to that Microsoft Entra directory.
+
+In Microsoft Entra, open **App registrations** and choose supported account
+types that match `audience`. Register the exact callback URL (for example,
+`https://example.com/auth/microsoft/callback`) as a **Web** redirect URI. Use
+the application (client) ID and the client secret’s **value**. The secret ID
+will not work. Store the value on the server and replace it before it expires.
+
+Use the Cargo project above with the `reqwest` feature. Replace `src/main.rs`
+with this example and run `cargo run`. It prints `microsoft`. The example uses
+disposable credentials and makes no network requests.
+
+```rust
+use std::sync::Arc;
+
+use udibo_oauth2::{crypto::random_token, transport::ReqwestHttpClient};
+use udibo_oauth2_identity::external::{
+    ExternalAuthFlow, MicrosoftProvider, MicrosoftProviderOptions,
+};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let provider = MicrosoftProvider::new(
+        "common",
+        "demo-web",
+        random_token(32),
+        Arc::new(ReqwestHttpClient::new()?),
+        MicrosoftProviderOptions::new(),
+    )?;
+    let flow = ExternalAuthFlow::new(Arc::new(provider));
+    assert!(flow.provider().uses_pkce() && flow.provider().uses_nonce());
+    println!("{}", flow.provider().id());
+    Ok(())
+}
+```
+
+Keep both `openid` and `profile` if you customize scopes. Without `profile`,
+Microsoft omits the object ID (`oid`) and sign-in fails. Use the Microsoft
+connector for shared audiences because generic OpenID Connect rejects their
+issuer template.
+
+The subject is the lowercase directory and object ID pair `<tid>:<oid>`. It
+remains stable when you replace an app registration, while Microsoft’s `sub`
+changes.
+
+**Microsoft email is always unverified.** `email_verified` stays false even
+when `xms_edov` is true. A directory administrator can supply someone else’s
+address. Domain verification does not prove control of that mailbox.
 
 ### Sign in with Apple
 

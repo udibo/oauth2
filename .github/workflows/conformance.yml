@@ -215,7 +215,15 @@ jobs:
 
 
   typescript-bff:
-    name: Run the BFF suite against TypeScript
+    name: Run the BFF suite against TypeScript (${{ matrix.adapter }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - adapter: hono
+            harness: bff-harness.ts
+          - adapter: express
+            harness: express-bff-harness.ts
     needs: changes
     if: needs.changes.outputs.typescript == 'true'
     runs-on: ubuntu-latest
@@ -245,7 +253,7 @@ jobs:
         id: harness
         working-directory: typescript
         run: |
-          node conformance/bff-harness.ts > "$RUNNER_TEMP/bff-harness.log" 2>&1 &
+          node conformance/${{ matrix.harness }} > "$RUNNER_TEMP/bff-harness.log" 2>&1 &
           for _ in $(seq 1 100); do
             url="$(sed -n 's/^Listening on //p' "$RUNNER_TEMP/bff-harness.log")"
             if [ -n "$url" ]; then echo "url=$url" >> "$GITHUB_OUTPUT"; exit 0; fi
@@ -259,6 +267,7 @@ jobs:
           TARGET: ${{ steps.harness.outputs.url }}
         run: pnpm conformance --bff-target "$TARGET" --lang typescript --junit "$RUNNER_TEMP/conformance-typescript-bff.xml"
       - name: Run the TypeScript BffClient against the BFF
+        if: matrix.adapter == 'hono'
         working-directory: typescript
         env:
           UDIBO_OAUTH2_BFF_TARGET: ${{ steps.harness.outputs.url }}
@@ -270,12 +279,12 @@ jobs:
         working-directory: conformance/runner
         run: |
           test -f "$RUNNER_TEMP/conformance-typescript-bff.xml" || exit 0
-          node src/summary.ts "$RUNNER_TEMP/conformance-typescript-bff.xml" typescript-bff >> "$GITHUB_STEP_SUMMARY"
+          node src/summary.ts "$RUNNER_TEMP/conformance-typescript-bff.xml" typescript-bff-${{ matrix.adapter }} >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the JUnit report and harness log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: conformance-typescript-bff
+          name: conformance-typescript-bff-${{ matrix.adapter }}
           path: |
             ${{ runner.temp }}/conformance-typescript-bff.xml
             ${{ runner.temp }}/bff-harness.log

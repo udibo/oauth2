@@ -1,5 +1,5 @@
 {
-  "description": "BFF session cookies sealed by EncryptedCookieSessionStore (HKDF-SHA-256 label udibo:oauth2:bff:session-cookie:v1 plus ':context:' and the key context, AES-256-GCM as seal.json). The sealed JSON is {issuedAt, data}, with epoch-millisecond times and camelCase members. Each language must open every sealed value here at `now_ms` and read back `session` (the minimal one reads back `minimal`). `typescript_with_unknown_members` carries members neither language writes yet; they must be ignored. Values were sealed once by TypeScript and once by Rust and are fixed.",
+  "description": "BFF session cookies sealed by EncryptedCookieSessionStore (HKDF-SHA-256 label udibo:oauth2:bff:session-cookie:v1 plus ':context:' and the key context, AES-256-GCM as seal.json). The sealed JSON is {issuedAt, data}, with epoch-millisecond times and camelCase members. Each language must open every sealed value here at `now_ms` and read back `session` (the minimal one reads back `minimal`). `typescript_with_unknown_members` carries members neither language writes yet; they must be ignored. For sealed_upgrade, open the cookie saved by the named published package, update the session without changing its contents, then reopen it and compare the entire stored record with upgrade. This session has no ID token. Keep the sealed values fixed.",
   "secret": "bff-session-cookie-vector-secret-32b",
   "key_context": "https://app.example",
   "now_ms": 1800000000000,
@@ -40,5 +40,20 @@
   },
   "sealed_minimal": {
     "typescript": "zWXgN_5plcenrn8hpCkuATf2c4Ugo0SgoXpPSCcjiXA-TO7YDLsnnQeeZHP9Bv9dAtqWSnmy7DvksfuG849qp6DUHBW58EJDPA77zri03uXmaO3XGMi1Ba8yQjjIEdkru4-rmyTympul2At1oVD7O6oTY6BpE59oZCr0mghV6qLHMjC8qWBo23QtUh5LrI9j9o9wb61CKZzldfDj189sT2fsGuYYwdsJIHy6e9pLAZJx"
+  },
+  "upgrade": {
+    "tokens": {
+      "accessToken": "a",
+      "tokenType": "Bearer"
+    },
+    "refreshToken": "r",
+    "sid": "s1",
+    "sub": "u1",
+    "iss": "https://issuer.example",
+    "createdAt": 1800000000000,
+    "updatedAt": 1800000000000
+  },
+  "sealed_upgrade": {
+    "python_0_6_1": "KKGViXPuJ89ZH-2yW7OwUqRSNlAQVkerCxX11Ugz3BWDXuGLaTcYCcyW1pf16fDvEeTUS52GGfEttLAO_8YupSMBmB9T6eP7JX6LMGeVRw8q43H-rjhyNbjsbZkFnT69v095eYqZN0F91nQHI7DI_QZbLOuEU2jmgEqXLzSJiwQhK_nqMw-QDTPDUJdXcmhIabv3PnRFbHVbVCiNPXMGlb7y-JliIB5DgzUYf6VPGta50tCl2CSA_-ZPoKXq05yYgsgqkwOgRmmjRGSVttZ1ktWDZAX00rVYr7McMYTzQT747MD-VIVoCz4bulak"
   }
 }

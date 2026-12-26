@@ -168,14 +168,14 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
 
   /**
    * Issues and saves an authorization code. An actor's code never carries {@code offline_access}. A
-   * code bound to a resource or an actor is read back, and refused with {@code server_error} when
-   * the store dropped either.
+   * code bound to a resource, an actor or a DPoP key is read back, and refused with {@code
+   * server_error} when the store dropped either.
    *
    * @param request what to issue
    * @param services the services
    * @return the saved code
    * @throws OAuth2Exception {@code server_error} when a resource is given without resource
-   *     indicators, or the store does not keep the resource or actor
+   *     indicators, or the store does not keep the resource, actor or DPoP key
    * @throws Exception when a service fails
    */
   public AuthorizationCode<C, U> generateAuthorizationCode(
@@ -184,6 +184,7 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     AuthorizationCodeService<C, U> codes = services.authorizationCodeService();
     C client = request.client();
     U user = request.user();
+    String jkt = request.dpopJkt();
     String resource = request.resource();
     if (resource != null && resourcePolicy == null) {
       throw serverError("resource requires resourceIndicators");
@@ -211,11 +212,17 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
             .nonce(nonce == null || nonce.isEmpty() ? null : nonce)
             .authenticationContext(request.authenticationContext())
             .resource(resource)
+            .dpopJkt(jkt)
             .actor(actor)
             .build();
     AuthorizationCode<C, U> saved = codes.save(code);
     AuthorizationCode<C, U> readBack =
-        resource != null || actor != null ? codes.get(code.code().expose()) : null;
+        jkt != null || resource != null || actor != null ? codes.get(code.code().expose()) : null;
+    if (jkt != null
+        && (!jkt.equals(saved.dpopJkt()) || readBack == null || !jkt.equals(readBack.dpopJkt()))) {
+      revokeQuietly(codes, code, "dpop_jkt");
+      throw serverError("authorization code storage did not preserve dpop_jkt");
+    }
     if (actor != null
         && (!actor.equals(saved.actor()) || readBack == null || !actor.equals(readBack.actor()))) {
       revokeQuietly(codes, code, "actor");
@@ -262,6 +269,12 @@ public final class AuthorizationCodeGrant<C extends Client, U extends User>
     IssuedToken<C, U> token;
     try {
       checkExchange(authorizationCode, client, body);
+      String expectedJkt = authorizationCode.dpopJkt();
+      TokenConfirmation confirmation = binding.confirmation();
+      if (expectedJkt != null
+          && (confirmation == null || !expectedJkt.equals(confirmation.jkt()))) {
+        throw invalidGrant("authorization code requires a matching DPoP proof");
+      }
       ActorClaim actor = authorizationCode.actor();
       AccessTokenExtensions extensions = binding.extensions();
       if (actor != null) {
