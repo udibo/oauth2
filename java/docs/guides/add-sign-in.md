@@ -1,5 +1,8 @@
 # Sign users in with a backend-for-frontend
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 A backend-for-frontend (BFF) signs browser users in at an OpenID provider and
 keeps their tokens on the server. The browser holds only an HttpOnly session
 cookie; your backend turns it into the session's access token for each API

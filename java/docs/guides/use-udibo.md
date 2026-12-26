@@ -1,5 +1,8 @@
 # Use Udibo's identity service
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 Udibo handles sign-in and issues tokens. Your Java backend completes
 the callback, maintains a session and checks access to your data.
 

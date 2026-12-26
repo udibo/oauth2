@@ -1,5 +1,8 @@
 # Passwordless sign-in
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 Let users sign in with their email address alone: you mail them a link to
 click, or a short code to type. Both are methods on the same
 `IdentityService` as password sign-in, so the store and delivery setup from

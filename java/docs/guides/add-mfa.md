@@ -1,5 +1,8 @@
 # Add MFA
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 Add a second factor to an app that hosts its own sign-in: authenticator-app
 codes (TOTP, RFC 6238) and single-use recovery codes. `MfaService` runs
 enrollment and verification over a store you own; your sign-in flow decides

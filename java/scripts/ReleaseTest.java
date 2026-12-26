@@ -169,6 +169,12 @@ public final class ReleaseTest {
             + "<groupId>com.udibo</groupId>\n  <artifactId>udibo-oauth2</artifactId>\n"
             + "  <version>0.2.0</version>\n<version>9.9.9</version>\n",
         "bumps only the udibo install snippets");
+    equal(
+        Release.readmeWithVersion(
+            "platform(\"com.udibo:udibo-oauth2-bom:0.1.0\")\n\"com.udibo:udibo-http-error:0.1.0\"",
+            v(0, 4, 1)),
+        "platform(\"com.udibo:udibo-oauth2-bom:0.4.1\")\n\"com.udibo:udibo-http-error:0.1.0\"",
+        "updates guide BOM pins without changing independent Udibo dependencies");
     Release.Plan plan = new Release.Plan(v(0, 2, 0), "- x\n", false);
     equal(
         Release.withEntry(

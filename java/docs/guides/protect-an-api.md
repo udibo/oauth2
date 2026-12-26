@@ -1,5 +1,8 @@
 # Protect an API
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 A resource server accepts access tokens and answers only the requests they
 allow. This guide builds a Spring Boot API that checks tokens from your
 issuer, requires a scope per route, and reads who called. The same server

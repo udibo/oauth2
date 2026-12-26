@@ -1,5 +1,8 @@
 # Host an authorization server
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 Run your own OAuth 2.0 and OpenID Connect authorization server inside your
 Java app, when you want to own sign-in, consent and user data and issue
 tokens to your own pages, your API and other clients.
@@ -241,7 +244,7 @@ In an empty Java 21 project with Gradle 9, create an empty
 plugins { java }
 repositories { mavenCentral() }
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.3.0"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.4.1"))
   implementation("com.udibo:udibo-oauth2")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }

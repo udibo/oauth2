@@ -1,5 +1,8 @@
 # Run a local identity provider
 
+For Java blocks without their own build file, use the
+[guide dependencies and file layout](../../README.md#compile-individual-guide-examples).
+
 `udibo-oauth2 idp dev` runs a real OAuth 2.0 and OpenID Connect provider on a
 port of your machine, seeded from a JSON file: the library's own
 authorization server over in-memory stores, with a sign-in page, an optional
