@@ -546,6 +546,11 @@ mod refreshing {
         let (response, body) = refresh(&fixture, "r1", "&scope=read");
         assert_eq!(response.status(), StatusCode::OK, "{body}");
         assert_eq!(body["scope"], "read");
+        let successor = body["refresh_token"].as_str().unwrap();
+        let (_, denied) = refresh(&fixture, successor, "&scope=admin");
+        assert_eq!(denied["error"], "invalid_scope");
+        let (_, restored) = refresh(&fixture, successor, "");
+        assert_eq!(restored["scope"], "read write");
     }
 
     #[test]
