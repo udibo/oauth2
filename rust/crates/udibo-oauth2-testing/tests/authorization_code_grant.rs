@@ -20,7 +20,8 @@ use http::header::{AUTHORIZATION, CONTENT_TYPE};
 use http::{Method, StatusCode};
 use serde_json::Value;
 use udibo_oauth2::authorization::grants::{
-    AuthorizationCodeGrant, CodeReuseEvent, GenerateAuthorizationCode, OnCodeReuse,
+    AuthorizationCodeGrant, ClientCredentialsGrant, CodeReuseEvent, GenerateAuthorizationCode,
+    OnCodeReuse, RefreshTokenGrant,
 };
 use udibo_oauth2::authorization::{
     AuthenticatedClient, AuthorizationCodeContext, AuthorizationServer, ClientAuthMethod,
@@ -28,6 +29,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::crypto::sha256_hash;
+use udibo_oauth2::dpop::{DpopOptions, MemoryDpopReplayStore};
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
@@ -47,6 +49,10 @@ use udibo_oauth2::{OAuth2Types, Request, Response};
 use udibo_oauth2_testing::clock::ManualClock;
 use udibo_oauth2_testing::{MemoryAuthorizationCodeService, MemoryContext, MemoryTokenStore};
 
+#[path = "common/proof_key.rs"]
+mod proof_key;
+use proof_key::ProofKey;
+
 const ISSUER: &str = "https://auth.example.com";
 const START: u64 = 1_700_000_000;
 const REDIRECT: &str = "https://app.example.com/callback";
@@ -64,7 +70,11 @@ impl Client for TestClient {
 
     fn grants(&self) -> &[GrantType] {
         static GRANTS: std::sync::LazyLock<Vec<GrantType>> = std::sync::LazyLock::new(|| {
-            vec![GrantType::AuthorizationCode, GrantType::RefreshToken]
+            vec![
+                GrantType::AuthorizationCode,
+                GrantType::RefreshToken,
+                GrantType::ClientCredentials,
+            ]
         });
         &GRANTS
     }
@@ -105,6 +115,20 @@ enum Script {
     Unexpected,
 }
 
+/// What another presentation of the same credential revokes.
+enum Replay {
+    Code(String),
+    Family(String),
+}
+
+/// Which half of a new pair the store loses. It unbinds the refresh token it
+/// keeps when it loses the access token.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Lost {
+    Access,
+    Refresh,
+}
+
 /// The in-memory store, with the exchange's outcome scriptable and
 /// `revoke_code` calls counted.
 struct Scripted {
@@ -113,11 +137,26 @@ struct Scripted {
     revoke_code_calls: AtomicUsize,
     drop_resource: AtomicBool,
     spend_on_exchange: Mutex<Option<Arc<MemoryAuthorizationCodeService<App>>>>,
+    replay_on_read: Mutex<Option<Replay>>,
+    lost: Mutex<Option<Lost>>,
+    revoke_calls: AtomicUsize,
 }
 
 #[async_trait]
 impl TokenReader<App> for Scripted {
     async fn get_token(&self, access_token: &str) -> Result<Option<Token<App>>, ServiceError> {
+        let replay = self.replay_on_read.lock().unwrap().take();
+        match replay {
+            Some(Replay::Code(code)) => {
+                let client = TestClient("app".to_owned());
+                assert!(self.inner.revoke_code(&code, Some(&client), None).await?);
+            }
+            Some(Replay::Family(family)) => assert!(self.inner.revoke_family(&family).await?),
+            None => {}
+        }
+        if *self.lost.lock().unwrap() == Some(Lost::Access) {
+            return Ok(None);
+        }
         self.inner.get_token(access_token).await
     }
 }
@@ -128,7 +167,14 @@ impl TokenStore<App> for Scripted {
         &self,
         refresh_token: &str,
     ) -> Result<Option<RefreshToken<App>>, ServiceError> {
-        self.inner.get_refresh_token(refresh_token).await
+        let lost = *self.lost.lock().unwrap();
+        let mut token = self.inner.get_refresh_token(refresh_token).await?;
+        match (lost, &mut token) {
+            (Some(Lost::Refresh), _) => return Ok(None),
+            (Some(Lost::Access), Some(token)) => token.token.confirmation = None,
+            _ => {}
+        }
+        Ok(token)
     }
 
     async fn save(&self, token: Token<App>) -> Result<Token<App>, ServiceError> {
@@ -143,6 +189,7 @@ impl TokenStore<App> for Scripted {
     }
 
     async fn revoke(&self, value: &str, token_type: TokenTypeHint) -> Result<bool, ServiceError> {
+        self.revoke_calls.fetch_add(1, Ordering::SeqCst);
         self.inner.revoke(value, token_type).await
     }
 
@@ -425,6 +472,9 @@ fn fixture_with(options: Options) -> Fixture {
         revoke_code_calls: AtomicUsize::new(0),
         drop_resource: AtomicBool::new(false),
         spend_on_exchange: Mutex::new(None),
+        replay_on_read: Mutex::new(None),
+        lost: Mutex::new(None),
+        revoke_calls: AtomicUsize::new(0),
     });
     let resolver = StaticResolver::new(TestContext { memory, store });
     let context = block_on(
@@ -438,6 +488,11 @@ fn fixture_with(options: Options) -> Fixture {
     let server = AuthorizationServer::builder(resolver)
         .clock(clock.clone())
         .authorization_code(grant_with(&options, &clock, &reuses))
+        .client_credentials(ClientCredentialsGrant::new())
+        .refresh_token(RefreshTokenGrant::new().with_clock(clock.clone()))
+        .dpop(DpopOptions::new(
+            MemoryDpopReplayStore::new().with_clock(clock.clone()),
+        ))
         .build()
         .unwrap();
     Fixture {
@@ -1375,6 +1430,79 @@ mod replay {
             .unwrap()
             .is_none()
         );
+    }
+
+    #[test]
+    fn refuses_and_revokes_a_dpop_token_missing_or_unbound_at_the_read_back() {
+        let fixture = fixture();
+        let key = ProofKey::new(9);
+        let post = |jti: &str, body: &str| {
+            let proof = key.sign(&serde_json::json!({
+                "jti": jti, "htm": "POST", "htu": format!("{ISSUER}/token"), "iat": START,
+            }));
+            let mut request = request(Some(("app", "secret")), body);
+            request.headers_mut().insert("DPoP", proof.parse().unwrap());
+            send(&fixture, &request)
+        };
+        let bound = |code: &mut AuthorizationCode<App>| code.dpop_jkt = Some(key.jkt.clone());
+
+        let (_, first) = post("first", &form(&seed(&fixture, "app", bound), &pkce()));
+        let refresh = first["refresh_token"].as_str().unwrap();
+        let family = block_on(fixture.context.store.get_refresh_token(refresh))
+            .unwrap()
+            .unwrap()
+            .family_id
+            .unwrap();
+        let code = seed(&fixture, "app", bound);
+        for (jti, body, replay) in [
+            ("code", form(&code, &pkce()), Replay::Code(code.clone())),
+            (
+                "refresh",
+                format!("grant_type=refresh_token&refresh_token={refresh}"),
+                Replay::Family(family),
+            ),
+        ] {
+            *fixture.context.store.replay_on_read.lock().unwrap() = Some(replay);
+            let (response, body) = post(jti, &body);
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{jti}: {body}");
+            assert_eq!(body["error"], "invalid_grant", "{jti}");
+            assert!(body.get("access_token").is_none(), "{jti}");
+        }
+
+        for (jti, lost, body, status, error) in [
+            (
+                "unbound refresh",
+                Lost::Access,
+                form(&seed(&fixture, "app", bound), &pkce()),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "server_error",
+            ),
+            (
+                "lost refresh",
+                Lost::Refresh,
+                form(&seed(&fixture, "app", bound), &pkce()),
+                StatusCode::BAD_REQUEST,
+                "invalid_grant",
+            ),
+            (
+                "client credentials",
+                Lost::Access,
+                "grant_type=client_credentials".to_owned(),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "server_error",
+            ),
+        ] {
+            *fixture.context.store.lost.lock().unwrap() = Some(lost);
+            let revoked = fixture.context.store.revoke_calls.load(Ordering::SeqCst);
+            let (response, body) = post(jti, &body);
+            assert_eq!(response.status(), status, "{jti}: {body}");
+            assert_eq!(body["error"], error, "{jti}");
+            assert_eq!(
+                fixture.context.store.revoke_calls.load(Ordering::SeqCst),
+                revoked + 1,
+                "{jti}"
+            );
+        }
     }
 
     #[test]
