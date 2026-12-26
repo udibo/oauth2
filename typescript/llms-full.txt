@@ -4562,12 +4562,12 @@ declare const mailQueue: {
     template: string;
     url?: string;
     expiresAt: number;
-  }): void;
+  }): void | Promise<void>;
 };
 
 const delivery: DeliveryHooks = {
   sendPasswordReset(message) {
-    mailQueue.enqueue({
+    return mailQueue.enqueue({
       to: message.to,
       template: "password-reset",
       url: message.url,
@@ -4575,7 +4575,7 @@ const delivery: DeliveryHooks = {
     });
   },
   sendEmailVerification(message) {
-    mailQueue.enqueue({
+    return mailQueue.enqueue({
       to: message.to,
       template: "verify-email",
       url: message.url,
@@ -4583,7 +4583,7 @@ const delivery: DeliveryHooks = {
     });
   },
   sendAccountUnlock(message) {
-    mailQueue.enqueue({
+    return mailQueue.enqueue({
       to: message.to,
       template: "unlock-account",
       url: message.url,
@@ -4599,7 +4599,11 @@ Two rules:
   `requestPasswordReset` response body is enumeration-safe, but if the known-
   account path awaits an SMTP round-trip and the unknown-account path doesn't,
   response _timing_ reveals which emails have accounts. Hand the message to a
-  queue and return. Errors are enumeration-safe already: a token store that
+  queue and return as soon as it accepts the job. Bound that wait too.
+  If enqueueing returns a promise, return it from the hook so the service
+  reports a rejected handoff through `delivery.failed`. Let a worker handle provider retries and
+  [monitor both stages](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md#if-your-app-hosts-login).
+  Errors are enumeration-safe already: a token store that
   throws while minting is trapped like a throwing hook — the call still resolves
   `void`, nothing is sent, and a `credential_mint.failed` event is the only
   signal — so watch that event, because no error will reach your route.
@@ -9503,7 +9507,7 @@ import type { IdentityUserStore } from "@udibo/oauth2/identity";
 
 export function createIdentityService(
   users: IdentityUserStore<{ id: string }>,
-  mail: { enqueue(message: Record<string, unknown>): void },
+  mail: { enqueue(message: Record<string, unknown>): void | Promise<void> },
 ): IdentityService<{ id: string }> {
   return new IdentityService({
     users,
@@ -9666,8 +9670,10 @@ that throws while minting is trapped like a throwing delivery hook — the call
 still resolves `void`, nothing is sent, and `credential_mint.failed` is the only
 signal.) Two mitigations, both at your route:
 
-- **Enqueue the mail, don't await your provider.** A queue hand-off is
-  microseconds; an SMTP round-trip is hundreds of milliseconds of signal.
+- **Return from the hook as soon as the queue accepts the job.** The default
+  250 ms floor includes time spent in the hook. A slow queue can exceed it.
+  Bound the enqueue time, send and retry in a worker, and
+  [test with the worker paused](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md#if-your-app-hosts-login).
 - **Throttle by IP as well as by email.** The service has no request context —
   that seam is deliberately yours — and per-email limits alone don't stop a
   sweep across many addresses.
@@ -12975,6 +12981,13 @@ it preserves the authentication challenge.
       `MemoryRateLimitStore` and `MemoryLockoutStore` appear only in
       single-process, test and local configurations. See
       [rate limit and lockout storage](https://github.com/udibo/oauth2/blob/main/docs/known-limitations.md#rate-limit-and-lockout-storage-across-instances).
+- [ ] Password reset, sign-in link and sign-in code hooks return promptly
+      after a bounded handoff to a protected queue. A worker sends the mail
+      and handles retries. Drop expired jobs and keep codes and links out
+      of logs. Alert on enqueue failures and delivery failures separately.
+- [ ] In a staging test, pause the mail worker. A reset request for a test
+      account still returns the usual response while the job waits. Resume
+      the worker and confirm the message arrives before its expiry.
 - [ ] Email requests and OTP/MFA attempts are throttled; concurrent resend
       policy is explicit.
 - [ ] OTP consumption and recovery-code consumption permit one successful
@@ -15036,7 +15049,9 @@ boundary.
   Enumeration-sensitive refusals and mail requests wait out the failed-sign-in
   floor, but work that exceeds it remains visible. Set the floor above the
   slowest account-store and synchronous event-hook path, throttle requests, and
-  avoid synchronously waiting for network mail delivery.
+  keep mail provider calls out of the request. A slow queue can also exceed
+  the floor. Bound the time spent enqueueing and monitor it separately from
+  [worker delivery](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md#if-your-app-hosts-login).
 - The built-in PBKDF2 verifier checks a credential at its stored work factor,
   then performs a second derivation sized so credentials at or below the current
   policy consume its cost plus one iteration across two derivations. Unknown
