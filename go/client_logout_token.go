@@ -41,12 +41,12 @@ func (c *DirectClient) logoutSubject(payload []byte) (LogoutSubject, error) {
 	now := time.Unix(c.options.Clock().Unix(), 0)
 	issued, iatOK := numericDate(claims["iat"])
 	exp, expOK := numericDate(claims["exp"])
-	if !iatOK || !expOK || issued.After(now) || !now.Before(exp) {
+	if !iatOK || !expOK || issued.After(now.Add(DefaultIDTokenClockTolerance)) || !now.Before(exp.Add(DefaultIDTokenClockTolerance)) {
 		return LogoutSubject{}, ErrInvalidLogoutToken
 	}
 	if raw := claims["nbf"]; raw != nil {
 		nbf, ok := numericDate(raw)
-		if !ok || nbf.After(now) {
+		if !ok || nbf.After(now.Add(DefaultIDTokenClockTolerance)) {
 			return LogoutSubject{}, ErrInvalidLogoutToken
 		}
 	}

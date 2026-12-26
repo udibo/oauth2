@@ -77,7 +77,7 @@ public sealed partial class Bff
                 : await receiver.VerifyAsync(token, ct).ConfigureAwait(false);
         }
         catch (Exception e) when (e is FormatException or HttpRequestException or UpstreamOAuth2Exception) { return Error(); }
-        if (verified == null || verified.ExpiresAt <= options.Clock.GetUtcNow().AddSeconds(receiver.VerifyAsync == null ? ProtocolDefaults.IdTokenClockTolerance : 0)) return Error();
+        if (verified == null || verified.ExpiresAt <= options.Clock.GetUtcNow()) return Error();
         var key = "logout:" + Hash(options.Issuer.OriginalString) + ":" + Hash(verified.TokenId);
         if (!await receiver.ReplayStore.SpendAsync(key, verified.ExpiresAt, ct).ConfigureAwait(false)) return Error();
         var criteria = new LogoutCriteria(verified.Subject, verified.SessionId?.Expose());

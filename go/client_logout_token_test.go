@@ -15,8 +15,8 @@ func TestLogoutTokenClaims(t *testing.T) {
 		valid     bool
 	}{
 		{"valid", "", nil, true}, {"additional audience", "aud", []string{"other", "rp"}, true},
-		{"expired at equality", "exp", 200, false}, {"missing expiry", "exp", nil, false},
-		{"future issuance", "iat", 201, false}, {"future validity", "nbf", 201, false},
+		{"expired at equality", "exp", 80, false}, {"missing expiry", "exp", nil, false},
+		{"future issuance", "iat", 321, false}, {"future validity", "nbf", 321, false},
 		{"nonce present even as null", "nonce", nil, false}, {"missing JWT ID", "jti", "", false},
 		{"null SID with valid subject", "sid", nil, false}, {"foreign issuer", "iss", "https://other.example", false},
 		{"missing event", "events", map[string]any{}, false}, {"null event value", "events", map[string]any{logoutEvent: nil}, false},

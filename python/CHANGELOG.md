@@ -86,6 +86,12 @@ UserInfo request after a person signs in.
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
 
+## [0.8.2](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.8.2) (2026-12-26)
+
+### Bug fixes
+
+- align logout timing and replay retention with shared defaults (#1799) (b0520ea8)
+
 ## [0.8.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.8.1) (2026-12-26)
 
 ### Bug fixes

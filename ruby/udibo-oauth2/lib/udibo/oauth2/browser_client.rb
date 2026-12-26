@@ -59,6 +59,7 @@ module Udibo
       end
 
       def logout_claims(token)
+        tolerance = DEFAULTS.fetch("id_token_clock_tolerance")
         keys = id_token_key_set(token_kid(token))
         keys.each do |key|
           next unless key.is_a?(Hash)
@@ -66,9 +67,13 @@ module Udibo
           algorithm = key["alg"]
           next unless @id_token_algorithms.include?(algorithm)
 
-          claims = Jwt.verify(token, key: key, algorithm: algorithm, clock: @clock)
+          claims = Jwt.verify(token, key: key, algorithm: algorithm, clock: @clock, skew_seconds: tolerance)
           next unless claims && claims["iss"] == @issuer && Array(claims["aud"]).include?(@id)
           next unless claims["iat"].is_a?(Numeric) && claims["exp"].is_a?(Numeric) && !claims.key?("nonce")
+
+          latest = @clock.now.to_i + tolerance
+          next if claims["iat"] > latest
+          next if claims.key?("nbf") && !(claims["nbf"].is_a?(Numeric) && claims["nbf"] <= latest)
 
           events = claims["events"]
           next unless events.is_a?(Hash) && events["http://schemas.openid.net/event/backchannel-logout"].is_a?(Hash)
