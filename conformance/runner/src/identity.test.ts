@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, pendingOps, resolve, scenarioOps, sameAnswerProblems, secretProblems, shapeProblems, withDefaults, type IdentityScenario, type OpsFile, type SameAnswer } from "./identity.ts";
+import { Unsupported, checkExcludedFailure, expectAnswer, flattenSteps, lintScenario, loadExclusions, loadIdentityDefaults, loadIdentityScenarioFiles, loadOps, logProblems, pendingOps, resolve, scenarioOps, sameAnswerProblems, secretProblems, shapeProblems, withDefaults, type IdentityScenario, type OpsFile, type SameAnswer } from "./identity.ts";
 import { SUITE_ROOT } from "./scenario.ts";
 import { base32Decode, totpCode } from "./totp.ts";
 
@@ -467,6 +467,17 @@ describe("secretProblems", () => {
     expect(secretProblems({ ok: {}, outbox: [{ kind: "password_reset", note: "correct horse battery" }] }, new Set(), new Set(["correct horse"]))).toHaveLength(1);
     expect(secretProblems({ error: { code: "too_short", status: 422 } }, new Set(), new Set(["short"]))).toEqual([]);
     expect(secretProblems({ ok: { echo: "short" } }, new Set(), new Set(["short"]))).toHaveLength(1);
+  });
+});
+
+describe("logProblems", () => {
+  it("refuses a secret in the harness's log, once, including one written after its scenario ended", () => {
+    const path = join(mkdtempSync(join(tmpdir(), "harness-log-")), "harness.log");
+    writeFileSync(path, "Listening on http://127.0.0.1:1\n");
+    expect(logProblems(["upstream-refresh-token-1", "short"], path)).toEqual([]);
+    appendFileSync(path, "a short line\ntoken answer: upstream-refresh-token-1\n");
+    expect(logProblems([], path)).toEqual(["the harness log carries a secret"]);
+    expect(logProblems(["upstream-refresh-token-1"], path)).toEqual([]);
   });
 });
 

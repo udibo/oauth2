@@ -525,12 +525,37 @@ scenarios:
         expect: { error: { code: configuration }, events: [], upstream: [] }
 
   - id: identity.external_oauth2.callback-with-fragment-refused
-    title: A callback URI with a fragment or user information is refused before the sign-in starts
+    title: A callback URI with a fragment, even an empty one, or user information is refused before the sign-in starts
     configure: *oauth2
     steps:
       - call: external.start
         args: { redirect_uri: "https://app.test/callback#done", scopes: null, prompt: null }
         expect: { error: { code: configuration }, events: [], upstream: [] }
       - call: external.start
+        args: { redirect_uri: "https://app.test/callback#", scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
+        args: { redirect_uri: "https://app.test/callback?next=%2Fdocs#", scopes: null, prompt: null }
+        expect: { error: { code: configuration }, events: [], upstream: [] }
+      - call: external.start
         args: { redirect_uri: "https://user@app.test/callback", scopes: null, prompt: null }
         expect: { error: { code: configuration }, events: [], upstream: [] }
+
+  - id: identity.external_oauth2.callback-with-encoded-hash-kept
+    title: An encoded hash in the callback URI's query is not a fragment, and the URI is sent unchanged to both endpoints
+    configure: *oauth2
+    steps:
+      - call: external.start
+        args: { redirect_uri: "https://app.test/callback?next=%2Fdocs%23setup", scopes: null, prompt: null }
+        capture: { transient: ok.transient, state: ok.url.query.state }
+        expect: { ok: { url: { query: { redirect_uri: "https://app.test/callback?next=%2Fdocs%23setup" } } }, events: [], upstream: [] }
+      - upstream: { <<: [*token, *profile] }
+      - call: external.finish
+        args: { params: *callback, transient: "${transient}" }
+        expect:
+          ok: { subject: "4242" }
+          events: []
+          upstream:
+            - <<: *token-request
+              form: { code: code-1, redirect_uri: "https://app.test/callback?next=%2Fdocs%23setup" }
+            - *userinfo-request

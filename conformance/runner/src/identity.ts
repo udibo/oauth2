@@ -759,6 +759,28 @@ export function secretProblems(answer: CallAnswer, secrets: Set<string>, passwor
   ];
 }
 
+const unlogged = new Set<string>();
+const reported = new Set<string>();
+
+/**
+ * Whether the harness wrote a secret to its log: every secret of eight
+ * characters or more seen so far, since a log line can land after its
+ * scenario ends. `CONFORMANCE_HARNESS_LOG` names the file that receives the
+ * harness's stdout and stderr; without it nothing is checked. A secret is
+ * reported once, so one leak does not fail every scenario after it.
+ */
+export function logProblems(secrets: Iterable<string>, path = process.env.CONFORMANCE_HARNESS_LOG): string[] {
+  if (!path) return [];
+  for (const secret of secrets) if (secret.length >= SUBSTRING_SECRET_LENGTH && !reported.has(secret)) unlogged.add(secret);
+  const log = readFileSync(path, "utf8");
+  const found = [...unlogged].filter((secret) => log.includes(secret));
+  for (const secret of found) {
+    unlogged.delete(secret);
+    reported.add(secret);
+  }
+  return found.length ? ["the harness log carries a secret"] : [];
+}
+
 /** The fields two `same_answer` answers are compared on. */
 function comparable(answer: CallAnswer, ignore: string[]): unknown {
   const { now_ms: _now, waited_ms: _waited, outbox: _outbox, ...rest } = answer as CallAnswer & { now_ms?: number };
@@ -870,12 +892,17 @@ function expectParallel(answers: CallAnswer[], expected: ParallelExpect | undefi
  * Throws `Unsupported` when the harness refuses the configuration or an op,
  * which the suite fails unless the language's exclusion file names the
  * scenario. Every answer is held to the secrets rule: a delivered token or
- * code, or a password sent, never shows up in a later result, error or event.
+ * code, or a password sent, never shows up in a later result, error or event,
+ * or in the harness's log when `CONFORMANCE_HARNESS_LOG` names it.
  */
 export async function runIdentityScenario(target: string, scenario: IdentityScenario, ops: OpsFile): Promise<void> {
   const secrets = new Set<string>([CANARY]);
   const passwords = new Set<string>();
   const runs: Run[] = [];
+  const checkLog = (): void => {
+    const problems = logProblems([...secrets, ...passwords]);
+    if (problems.length) throw new Error(`${scenario.id}, or a scenario before it: ${problems.join("; ")}`);
+  };
   const begin = async (): Promise<Run> => {
     const run = await startRun(target, scenario, ops, secrets, passwords);
     runs.push(run);
@@ -904,9 +931,11 @@ export async function runIdentityScenario(target: string, scenario: IdentityScen
       }
       const problems = sameAnswerProblems(same, answers, caseVars);
       if (problems.length) throw new Error(`${where}:\n  ${problems.join("\n  ")}`);
+      checkLog();
       return;
     }
     await run.checkFired(`${scenario.id} end`);
+    checkLog();
   } finally {
     await Promise.all(runs.map((run) => run.close()));
   }

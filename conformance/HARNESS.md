@@ -496,6 +496,11 @@ secrets of eight characters or more, inside one; a password may not appear
 in an outbox either. Scenarios capture a token from the outbox
 (`capture: { token: outbox.0.token }`).
 
+The harness's own output is held to the same rule. When
+`CONFORMANCE_HARNESS_LOG` names the file that receives its stdout and stderr,
+the runner reads it after every scenario and fails if it holds a secret of
+eight characters or more. Every language's CI run sets it.
+
 **`same_answer` steps** pin that a request op answers every class of account
 the same way:
 
