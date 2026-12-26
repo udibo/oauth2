@@ -80,10 +80,15 @@ public sealed partial class AuthorizationServer<TClient, TUser>
             if (items.Length > 1 || items.Length == 1 && ResourceIndicator.Parse(items[0].Value) != token.Resource) throw new OAuth2Exception(ErrorCode.InvalidTarget, new() { Message = "invalid resource" });
         }
         else if (token.Resource != null) throw new OAuth2Exception(ErrorCode.InvalidTarget, new() { Message = "resource-bound refresh is not supported" });
-        if (requested != null && token.Scope?.Contains(requested) != true) throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "requested scope exceeds the scope of the original grant" });
+        var grant = current.RefreshScope ?? token.Scope;
+        if (requested != null && grant?.Contains(requested) != true) throw new OAuth2Exception(ErrorCode.InvalidScope, new() { Message = "requested scope exceeds the scope of the original grant" });
+        requested ??= grant;
+        var access = await Grants.AcceptScopeAsync(services.Policy, client, token.User, requested, cancellationToken).ConfigureAwait(false);
+        if (access != null && (requested?.Contains(access) != true ||
+            (services.ScopesSupported ?? options.ScopesSupported) is { } supported && !supported.Contains(access))) throw new OAuth2Exception(ErrorCode.InvalidScope);
         var issued = await GenerateUserTokenAsync(services, new(client, token.User)
         {
-            Scope = requested ?? token.Scope,
+            Scope = access,
             Resource = token.Resource,
             AuthenticationContext = token.AuthenticationContext,
             Extensions = new(null, binding)
