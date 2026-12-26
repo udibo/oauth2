@@ -1,3 +1,9 @@
+## [0.130.1](https://github.com/udibo/oauth2/compare/0.130.0...0.130.1) (2026-12-26)
+
+### Bug Fixes
+
+* handle malformed BFF cookies on Hono 4.7 ([#1639](https://github.com/udibo/oauth2/issues/1639)) ([71832f1](https://github.com/udibo/oauth2/commit/71832f10a65efaee99ecdacb9d2c018aade0d282)), closes [#1625](https://github.com/udibo/oauth2/issues/1625)
+
 ## [0.130.0](https://github.com/udibo/oauth2/compare/0.129.0...0.130.0) (2026-12-26)
 
 ### Features
