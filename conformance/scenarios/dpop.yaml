@@ -297,3 +297,151 @@ scenarios:
           headers: { dpop: malformed }
           form: { grant_type: client_credentials, scope: not-granted }
         expect: { status: 400, json: { error: invalid_scope } }
+
+  - id: dpop.code.matching-key
+    title: A matching proof redeems the bound code
+    steps:
+      - call: pkce
+      - call: dpop_key
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: spa
+            redirect_uri: https://spa.example/callback
+            state: s
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+            dpop_jkt: "${dpop_key_jkt}"
+        expect:
+          status: 302
+        capture: { code: location.query.code }
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: authorization_code, client_id: spa, code: "${code}", redirect_uri: https://spa.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json: { token_type: DPoP, access_token: { $type: string } }
+
+  - id: dpop.code.different-key
+    title: A different proof key cannot redeem the bound code
+    steps:
+      - call: pkce
+      - call: dpop_key
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: spa
+            redirect_uri: https://spa.example/callback
+            state: s
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+            dpop_jkt: "${dpop_key_jkt}"
+        expect:
+          status: 302
+        capture: { code: location.query.code }
+      - call: dpop_key
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: authorization_code, client_id: spa, code: "${code}", redirect_uri: https://spa.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 400
+          json: { error: invalid_grant, access_token: { $absent: true }, refresh_token: { $absent: true } }
+
+  - id: dpop.code.no-proof
+    title: A bound code needs a proof even for a client that normally needs none
+    steps:
+      - call: pkce
+      - call: dpop_key
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: spa
+            redirect_uri: https://spa.example/callback
+            state: s
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+            dpop_jkt: "${dpop_key_jkt}"
+        expect:
+          status: 302
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          form: { grant_type: authorization_code, client_id: spa, code: "${code}", redirect_uri: https://spa.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 400
+          json: { error: invalid_grant, access_token: { $absent: true }, refresh_token: { $absent: true } }
+
+  - id: dpop.code.malformed
+    title: A thumbprint with nonzero base64url pad bits is invalid
+    steps:
+      - call: pkce
+      - call: dpop_key
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: spa
+            redirect_uri: https://spa.example/callback
+            state: s
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+            dpop_jkt: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB
+        expect:
+          status: 302
+          location:
+            query: { state: s, error: invalid_request, code: { $absent: true } }
+
+  - id: dpop.code.repeated
+    title: Even identical thumbprints cannot be repeated
+    steps:
+      - call: pkce
+      - call: dpop_key
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: spa
+            redirect_uri: https://spa.example/callback
+            state: s
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+            dpop_jkt: ["${dpop_key_jkt}", "${dpop_key_jkt}"]
+        expect:
+          status: 302
+          location:
+            query: { state: s, error: invalid_request, code: { $absent: true } }
+
+  - id: dpop.code.disabled
+    title: With DPoP disabled the authorization endpoint ignores dpop_jkt
+    seed: { options: { dpop: false } }
+    steps:
+      - call: pkce
+      - call: dpop_key
+      - request:
+          path: /authorize
+          query:
+            response_type: code
+            client_id: spa
+            redirect_uri: https://spa.example/callback
+            state: s
+            code_challenge: "${pkce_challenge}"
+            code_challenge_method: S256
+            dpop_jkt: "${dpop_key_jkt}"
+        expect:
+          status: 302
+        capture: { code: location.query.code }
+      - request:
+          path: /token
+          form: { grant_type: authorization_code, client_id: spa, code: "${code}", redirect_uri: https://spa.example/callback, code_verifier: "${pkce_verifier}" }
+        expect:
+          status: 200
+          json: { token_type: Bearer, access_token: { $type: string } }

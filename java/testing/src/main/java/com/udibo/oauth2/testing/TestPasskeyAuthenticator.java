@@ -39,7 +39,7 @@ import org.jspecify.annotations.Nullable;
  * {@snippet class="com.udibo.oauth2.testing.snippets.TestingSnippets" region="passkey"}
  *
  * <p>The port of TypeScript's {@code TestPasskeyAuthenticator}. It also creates RS256 passkeys,
- * which Java's {@link PasskeyAlgorithm} lists; ML-DSA needs JDK 24 or later.
+ * which Java's {@link PasskeyAlgorithm} lists. ML-DSA requires provider support.
  */
 public final class TestPasskeyAuthenticator {
   private static final int FLAG_UP = 0x01;

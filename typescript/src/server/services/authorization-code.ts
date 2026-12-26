@@ -32,7 +32,8 @@ export interface AuthorizationCodeService<App extends OAuth2Types> {
 
   /**
    * Saves an authorization code, preserving its `authenticationContext`
-   * snapshot on save and retrieval. Leave legacy context absent. When the
+   * snapshot on save and retrieval. With DPoP enabled, preserve `dpopJkt`
+   * exactly on both save and retrieval. Leave legacy context absent. When the
    * authorization code grant enables `resourceIndicators`, also persist
    * `resource` exactly and restore it from {@linkcode get}; the grant reads
    * the code back after saving it and refuses to issue one that lost it.

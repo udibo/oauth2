@@ -24,12 +24,13 @@ public final class Keys {
 
   /**
    * Generates a signing key: ES256 (P-256), RS256 (2048-bit, e = 65537) or an ML-DSA parameter set
-   * (JDK 24 or later). The result is a private JWK with a random {@code kid} and its {@code alg}.
+   * supported by the JDK. The result is a private JWK with a random {@code kid} and its {@code
+   * alg}.
    *
    * @param alg the JWS algorithm
    * @return the private JWK
-   * @throws IllegalArgumentException for an algorithm the library does not sign with, or ML-DSA
-   *     below JDK 24
+   * @throws IllegalArgumentException for an algorithm the library does not sign with, or ML-DSA on
+   *     a JDK without ML-DSA support
    */
   public static Map<String, Object> generate(String alg) {
     Map<String, Object> jwk = new LinkedHashMap<>();

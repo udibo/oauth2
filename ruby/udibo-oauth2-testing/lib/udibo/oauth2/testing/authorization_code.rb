@@ -34,7 +34,8 @@ module Udibo
           fields = {
             scope: record.scope, redirect_uri: record.redirect_uri,
             challenge: record.challenge, challenge_method: record.challenge_method, nonce: record.nonce,
-            authentication_context: record.authentication_context, resource: record.resource, actor: record.actor
+            authentication_context: record.authentication_context, resource: record.resource, actor: record.actor,
+            dpop_jkt: record.dpop_jkt
           }
           stored = StoredCode.new(record.client.id.dup.freeze, record.user.id.dup.freeze, record.expires_at, fields.freeze)
           @lock.synchronize do

@@ -83,6 +83,13 @@ module Udibo
       #                                       client: model.new("client"), user: model.new("user")).resource
       attr_reader :resource
 
+      # Optional RFC 9449 section 10 key thumbprint for storage.
+      # @example
+      #   model = Data.define(:id)
+      #   Udibo::OAuth2::AuthorizationCode.new(code: Udibo::OAuth2::Secret.new("example"), expires_at: Time.at(1),
+      #                                       client: model.new("client"), user: model.new("user")).dpop_jkt
+      attr_reader :dpop_jkt
+
       # RFC 8693 delegation chain.
       # @example
       #   model = Data.define(:id)
@@ -96,7 +103,8 @@ module Udibo
       #   Udibo::OAuth2::AuthorizationCode.new(code: Udibo::OAuth2::Secret.new("example"), expires_at: Time.at(1),
       #                                       client: model.new("client"), user: model.new("user"))
       def initialize(code:, expires_at:, client:, user:, scope: nil, redirect_uri: nil, challenge: nil,
-                     challenge_method: nil, nonce: nil, authentication_context: nil, resource: nil, actor: nil)
+                     challenge_method: nil, nonce: nil, authentication_context: nil, resource: nil, actor: nil,
+                     dpop_jkt: nil)
         raise ArgumentError, "invalid code" unless code.is_a?(Secret) && !code.expose.empty?
         raise ArgumentError, "invalid user id" unless user.id.is_a?(String) && !user.id.empty?
         raise ArgumentError, "invalid client id" unless client.id.is_a?(String) && !client.id.empty?
@@ -112,6 +120,7 @@ module Udibo
         @nonce = nonce&.dup&.freeze
         @authentication_context = authentication_context && JSON.parse(JSON.generate(authentication_context), freeze: true)
         @resource = resource&.dup&.freeze
+        @dpop_jkt = dpop_jkt&.dup&.freeze
         @actor = actor && JSON.parse(JSON.generate(actor), freeze: true)
         freeze
       end

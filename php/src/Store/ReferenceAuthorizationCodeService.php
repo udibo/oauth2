@@ -89,6 +89,7 @@ final readonly class ReferenceAuthorizationCodeService implements AuthorizationC
             StoredToken::context($data->context ?? null),
             StoredToken::text($data, 'resource'),
             StoredToken::actor($data->actor ?? null),
+            StoredToken::text($data, 'dpopJkt'),
         );
         if (StoredAuthorizationCode::snapshot($record)->payload !== $wire) {
             throw new \UnexpectedValueException('Incomplete authorization record');

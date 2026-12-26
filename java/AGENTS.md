@@ -42,8 +42,8 @@ CI (`.github/workflows/java.yml`) runs these on JDK 21 and 25:
 
 ## Rules
 
-- Java 21 is the minimum (`options.release = 21`). ML-DSA needs JDK 24+ and is
-  refused at construction below that.
+- Java 21 is the minimum (`options.release = 21`). For ML-DSA, use JDK 24 or later
+  or a JDK 21 build that includes ML-DSA.
 - Every version is pinned in `gradle/libs.versions.toml`, with dependency
   locking and verification on. After changing a version, run
   `./gradlew resolveAndLockAll --write-locks --write-verification-metadata sha256 build spotlessCheck`

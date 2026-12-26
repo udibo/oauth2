@@ -564,6 +564,8 @@ const implemented: Record<string, string> = {
   oidcProvider: "identity.external.OidcProvider (OidcProvider.builder(issuer, clientId)...build() throws ExternalAuthException)",
   OidcProviderOptions: "identity.external.OidcProvider.Builder (clockTolerance(Duration) replaces clockToleranceSeconds; transport(HttpTransport) replaces fetch)",
   AzpPolicy: "identity.external.AzpPolicy (enum CONDITIONAL, IGNORE; value() is the TypeScript string)",
+  microsoftProvider: "identity.external.MicrosoftProvider.builder(audience, clientId, clientSecret)...build()",
+  MicrosoftProviderOptions: "identity.external.MicrosoftProvider.Builder",
   googleProvider: "identity.external.OidcProvider.google(clientId, clientSecret)...build()",
   GoogleProviderOptions: "the OidcProvider.Builder that OidcProvider.google answers",
   oauth2Provider: "identity.external.OAuth2Provider (OAuth2Provider.builder(id, displayName)...build())",
@@ -732,7 +734,6 @@ function disposition({ name, file, specifier }: PublicSymbol): [string, string] 
   if (specifier.includes("/express/") || specifier.includes("/hono/")) return ["Pending", issue(744)];
   if (specifier.includes("/testing/contract")) return ["Pending", issue(737)];
   if (specifier.includes("/identity/passkeys")) return ["Pending", issue(746)];
-  if (file === "identity/external/microsoft.ts") return ["Pending", issue(1630)];
   if (specifier.includes("/identity/external")) return ["Pending", issue(747)];
   if (specifier.includes("/identity")) return ["Pending", issue(745)];
   // The browser-side BFF client talks to a BFF from a web page; Java runs the BFF itself.

@@ -18,6 +18,7 @@ import com.udibo.oauth2.identity.external.ExternalAuthTransient;
 import com.udibo.oauth2.identity.external.ExternalProfile;
 import com.udibo.oauth2.identity.external.ExternalProvider;
 import com.udibo.oauth2.identity.external.GithubProvider;
+import com.udibo.oauth2.identity.external.MicrosoftProvider;
 import com.udibo.oauth2.identity.external.OAuth2ProfileMapping;
 import com.udibo.oauth2.identity.external.OAuth2Provider;
 import com.udibo.oauth2.identity.external.OAuth2TokenResult;
@@ -63,6 +64,7 @@ final class IdentityHarnessExternal {
           "uses_pkce",
           "scope_separator",
           "authorization_params",
+          "audience",
           "azp",
           "team_id",
           "key_id",
@@ -196,6 +198,19 @@ final class IdentityHarnessExternal {
           switch (provider) {
             case "oidc" -> oidc(config, clientId, clientSecret, scopes, clock, http);
             case "oauth2" -> oauth2(config, clientId, clientSecret, scopes, http);
+            case "microsoft" -> {
+              MicrosoftProvider.Builder builder =
+                  MicrosoftProvider.builder(
+                          text(config, "audience", "provider: microsoft needs audience"),
+                          clientId,
+                          required(clientSecret))
+                      .transport(http)
+                      .clock(clock);
+              if (scopes != null) {
+                builder.scopes(scopes);
+              }
+              yield builder.build();
+            }
             case "google" -> google(config, clientId, clientSecret, scopes, clock, http);
             case "github" -> {
               GithubProvider.Builder github =

@@ -21,6 +21,7 @@ require_once __DIR__ . '/Support.php';
 
 final class PdoStoreTest extends TestCase
 {
+    use Udibo\OAuth2\Testing\Contract\DpopAuthorizationCodeContract;
     use Refusals;
     use Udibo\OAuth2\Testing\Contract\SessionStoreContract;
     use DirectoryFixtures;

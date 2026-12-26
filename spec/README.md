@@ -20,6 +20,30 @@ or behavior differ.
 | [`presence.yaml`](presence.yaml) | The fields whose absence and `null` mean different things, what each state means, and the three-state form each language uses for it. Every other optional field treats `null` as absent. |
 | [`identity.yaml`](identity.yaml) | The identity error codes with their HTTP status and whether they carry a retry-after, and the identity rules every implementation applies exactly: the failed-sign-in floor runs on real time, how a lockout reservation counts and locks, the order the memory lockout store evicts in, the TOTP window and replay rule, and that protection stores fail closed. Each rule names the identity scenarios that check it. |
 
+## Authorization code binding (RFC 9449 §10)
+
+With DPoP enabled, after validating the redirect URI and before login, accept
+at most one `dpop_jkt` on an authorization request. Its decoded parameter
+value must be the canonical unpadded base64url encoding of 32 bytes (the
+SHA-256 JWK thumbprint), matching `[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]`
+over the entire string. Redirect with `invalid_request` and no code for an
+empty, malformed or repeated value, even when the values agree.
+
+Save the exact thumbprint on the code. Verify both the save result and a
+fresh lookup before returning it. If the binding is lost or changed, attempt
+revocation and answer `server_error` without returning the code.
+Before issuing tokens for a bound code, require the verified DPoP proof's
+thumbprint to match exactly. A missing proof or different key fails with
+`invalid_grant` and no tokens. Existing proof validation, client requirements,
+PKCE and atomic code consumption rules still apply.
+
+With DPoP disabled ignore the authorization parameter. The token endpoint
+always ignores a form parameter of that name. Discovery advertises DPoP
+algorithms only. See `conformance/scenarios/dpop.yaml` and the
+`authorization-code-service` contract.
+
+## Validation
+
 Each file has a JSON Schema (draft 2020-12) in [`schema/`](schema/) with the
 same base name. The TypeScript check is `typescript/src/spec.test.ts`: it
 validates every file against its schema, then compares the package with each

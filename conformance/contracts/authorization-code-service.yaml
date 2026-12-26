@@ -3,6 +3,9 @@ trait: AuthorizationCodeService
 runner: runAuthorizationCodeServiceContractTests
 source: typescript/src/testing/contract/authorization-code.ts
 cases:
+  - id: authorization-code-service/preserves-dpop-jkt-through-save
+    rule: "A code store used with DPoP preserves the exact dpop_jkt through save and get"
+    kind: behavior
   - id: authorization-code-service/generatecode-returns-unique-strings
     rule: "GenerateCode returns unique strings"
     kind: behavior

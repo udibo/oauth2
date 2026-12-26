@@ -274,3 +274,10 @@ The fixture generates a temporary credential. For a deployed service,
 load the credential from secret storage and [require the right scope
 at the API](protect-an-api.md). Use [authorization code with PKCE](add-sign-in.md)
 for browser sign-in.
+
+## DPoP code storage
+
+The PHP memory and PDO stores preserve the optional `AuthorizationCode::$dpopJkt`
+field in the existing code record. No schema migration is needed. Use
+`DpopAuthorizationCodeContract` to test a custom store. This is storage only.
+The endpoints do not yet enforce `dpop_jkt`.

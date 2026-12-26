@@ -293,3 +293,10 @@ The default `max_id_token_bytes` is 3900. If a signed ID token exceeds
 the limit, initial issuance fails before the store commit. A refresh
 omits the oversized ID token and logs the omission. Pass a standard
 Ruby logger with `logger:` to collect these messages.
+
+## DPoP code storage
+
+The Ruby memory store preserves the optional `AuthorizationCode#dpop_jkt`
+field. To test a custom store, pass `supports_dpop_jkt: true` to
+`Contracts.authorization_code_service`. This is storage only.
+The endpoints do not yet enforce `dpop_jkt`.

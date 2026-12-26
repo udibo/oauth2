@@ -179,7 +179,8 @@ is the same call as above.
 The default is Ed25519, ES256 and RS256 (`PasskeyAlgorithm.DEFAULTS`), which
 every current authenticator supports. `algorithms` changes the list, for
 example to put the post-quantum ML-DSA algorithms first as authenticators
-adopt them; ML-DSA needs Java 24 or later.
+adopt them. For ML-DSA, use Java 24 or later or a Java 21 build that
+includes ML-DSA.
 
 ```java
 import com.udibo.oauth2.identity.PasskeyAlgorithm;

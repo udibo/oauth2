@@ -11,7 +11,7 @@ class AuthorizationCodeTest < Minitest::Test
   CLOCK = Testing::ManualClock.new(now: Time.at(123))
   USER = USERS.add(Model.new("user"))
   CLIENT = CLIENTS.add(Model.new("client"))
-  CASES = Kit.authorization_code_service(client: CLIENT, user: USER, clock: CLOCK) do
+  CASES = Kit.authorization_code_service(client: CLIENT, user: USER, clock: CLOCK, supports_dpop_jkt: true) do
     Testing::MemoryAuthorizationCodeService.new(users: USERS, clients: CLIENTS, clock: CLOCK)
   end
   Kit.minitest(self, CASES)

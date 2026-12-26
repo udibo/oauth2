@@ -20,8 +20,10 @@ from udibo.oauth2._id_token_keys import (
     id_token_algorithms_problem,
 )
 from udibo.oauth2.clock import Clock
+from udibo.oauth2.crypto import timing_safe_equal_string
 from udibo.oauth2.identity.external import _shared
 from udibo.oauth2.identity.external.errors import ExternalAuthError, ExternalAuthErrorCode
+from udibo.oauth2.presence import ABSENT
 from udibo.oauth2.transport import HttpTransport
 
 __all__ = [
@@ -32,6 +34,7 @@ __all__ = [
     "ProviderKeySet",
     "VerifiedIdToken",
     "access_token_hash",
+    "assert_access_token_hash",
 ]
 
 
@@ -77,3 +80,22 @@ def ProviderKeySet(  # noqa: N802 - reads as the class it builds
         algorithms=algorithms,
         require_kid=require_kid,
     )
+
+
+def assert_access_token_hash(
+    provider: str, claims: dict[str, object], response: dict[str, object]
+) -> None:
+    """Check an optional ID token hash against the companion access token."""
+    at_hash = claims.get("at_hash", ABSENT)
+    access_token = response.get("access_token")
+    if at_hash is not ABSENT and not (
+        isinstance(at_hash, str)
+        and isinstance(access_token, str)
+        and timing_safe_equal_string(at_hash, access_token_hash(access_token))
+    ):
+        raise ExternalAuthError(
+            provider,
+            ExternalAuthErrorCode.PROVIDER_ERROR,
+            'id_token "at_hash" does not match the access token it came with (OpenID Connect '
+            "Core §3.1.3.8).",
+        )

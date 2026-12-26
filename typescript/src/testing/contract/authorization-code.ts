@@ -66,6 +66,8 @@ export interface AuthorizationCodeServiceContractOptions<
    * `actor`; leave it unset for stores that never see one.
    */
   supportsActor?: boolean;
+  /** Check the thumbprint round trip for a store used with DPoP. */
+  supportsDpopJkt?: boolean;
   /**
    * The clock the suite builds its fixture times from. Pass the store's own
    * clock, such as a `ManualClock`, so fixtures agree with it. Defaults to
@@ -154,6 +156,22 @@ export function runAuthorizationCodeServiceContractTests<
           (await codeService.get(code.expose()))?.resource,
           "a store must retain the accepted resource, not just return its input from save",
         ).toBe(resource);
+      });
+    }
+
+    if (options.supportsDpopJkt) {
+      it("preserves the DPoP thumbprint through save and get [contract:authorization-code-service/preserves-dpop-jkt-through-save]", async () => {
+        const dpopJkt = "NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs";
+        const code = Secret.from(await codeService.generateCode(client, user));
+        const saved = await codeService.save({
+          code,
+          expiresAt: await codeService.expiresAt(client, user),
+          client,
+          user,
+          dpopJkt,
+        });
+        expect(saved.dpopJkt).toBe(dpopJkt);
+        expect((await codeService.get(code.expose()))?.dpopJkt).toBe(dpopJkt);
       });
     }
 

@@ -2245,10 +2245,22 @@ const server = new AuthorizationServer({
 });
 ```
 
+To bind an authorization code to a key, send `dpop_jkt` once alongside
+PKCE at `/authorize`. Use the unpadded base64url SHA-256 JWK thumbprint
+of the public key (RFC 9449 §10). With `dpop` enabled, malformed or repeated
+values give `invalid_request`. Redeem the code with a proof signed by the
+same key. A different key or missing proof gives `invalid_grant`. Sending
+`dpop_jkt` to the token endpoint has no effect. Keep using PKCE.
+
+Persist `AuthorizationCode.dpopJkt` in your code store and return it from
+both `save` and `get`. The grant reads the code back before redirecting and
+refuses issuance if the binding was lost. Set `supportsDpopJkt: true` in
+`runAuthorizationCodeServiceContractTests` to check your store.
+
 A request with a valid proof gets tokens bound to the proof key: the response's
 `token_type` is `DPoP`, the token's `confirmation` holds the key's thumbprint,
 signed access tokens carry it as `cnf.jkt` and introspection reports it. A
-request without a proof gets a bearer token as before, unless the client's
+request without a proof for an unbound grant gets a bearer token, unless the client's
 registration sets `dpopBoundAccessTokens: true`, which refuses it with
 `invalid_dpop_proof`. A public client's bound refresh token works only with a
 proof from the same key; a confidential client may refresh without one or with
@@ -14650,8 +14662,9 @@ this behaviour for every language (`spec/identity.yaml`,
   resource server opts in to accepting it. `DirectClient`
   with the `dpop` option keeps a generated key in memory only, so a public
   client that persists its refresh token must persist the key too, and
-  `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
-  is not supported. `MemoryDpopReplayStore` is per process, so a deployment
+  `HonoBff` does not use DPoP. With DPoP enabled, TypeScript accepts
+  `dpop_jkt` on authorization requests. The code store must preserve the
+  thumbprint. Other ports still ignore the parameter. `MemoryDpopReplayStore` is per process, so a deployment
   with several instances needs a shared `DpopReplayStore`. See
   [bind tokens to a client key](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/host-an-authorization-server.md))
   and [accept DPoP-bound tokens](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](https://github.com/udibo/oauth2/blob/main/rust/docs/guides/protect-an-api.md)).

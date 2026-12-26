@@ -69,6 +69,7 @@ from udibo.oauth2.identity.external import (
     discord_provider,
     github_provider,
     google_provider,
+    microsoft_provider,
     oauth2_provider,
     oidc_provider,
     restore_external_auth_transient,
@@ -176,6 +177,7 @@ _CONFIG_KEYS: Final[dict[str, tuple[str, ...]]] = {
         "uses_pkce",
         "scope_separator",
         "authorization_params",
+        "audience",
         "azp",
         "team_id",
         "key_id",
@@ -939,6 +941,17 @@ class State:
             return self._oidc_provider(config, transport)
         if kind == "apple":
             return _apple_provider(config, transport, self.harness.clock)
+        if kind == "microsoft":
+            return microsoft_provider(
+                client_id=_str(config.get("client_id")),
+                client_secret=_str(config.get("client_secret")),
+                audience=_str(config.get("audience")),
+                scopes=[
+                    _str(scope) for scope in config.get("scopes", ["openid", "email", "profile"])
+                ],
+                transport=transport,
+                clock=self.harness.clock,
+            )
         if kind == "google":
             google: JsonObject = {
                 "client_id": _str(config.get("client_id")),

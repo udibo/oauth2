@@ -19,9 +19,9 @@ cargo install udibo-oauth2-cli
 udibo-oauth2 idp dev
 ```
 
-Until the crates are on crates.io, install from the repository with
-`cargo install --git https://github.com/udibo/oauth2 udibo-oauth2-cli`, or run
-`cargo run -p udibo-oauth2-cli -- idp dev` from `rust/` in a checkout.
+If your shell cannot find `udibo-oauth2`, add Cargo's binary directory
+(usually `$HOME/.cargo/bin`) to your `PATH`. To run the CLI from a checkout
+instead, use `cargo run -p udibo-oauth2-cli -- idp dev` from `rust/`.
 
 With no config it listens on `http://127.0.0.1:9000` and prints what it
 seeded: the user `alice@example.com` (password `password`), the confidential

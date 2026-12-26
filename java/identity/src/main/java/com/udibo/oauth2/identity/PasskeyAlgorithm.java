@@ -5,11 +5,11 @@ import java.util.Optional;
 
 /** A signature algorithm a passkey may use, by its COSE name. */
 public enum PasskeyAlgorithm {
-  /** ML-DSA-44 (FIPS 204), post-quantum. Needs JDK 24 or later. */
+  /** ML-DSA-44 (FIPS 204), post-quantum. Requires ML-DSA provider support. */
   ML_DSA_44("ML-DSA-44", -48),
-  /** ML-DSA-65 (FIPS 204), post-quantum. Needs JDK 24 or later. */
+  /** ML-DSA-65 (FIPS 204), post-quantum. Requires ML-DSA provider support. */
   ML_DSA_65("ML-DSA-65", -49),
-  /** ML-DSA-87 (FIPS 204), post-quantum. Needs JDK 24 or later. */
+  /** ML-DSA-87 (FIPS 204), post-quantum. Requires ML-DSA provider support. */
   ML_DSA_87("ML-DSA-87", -50),
   /** Ed25519. */
   EDDSA("EdDSA", -8),

@@ -322,6 +322,12 @@ public final class OidcProvider implements ExternalProvider {
               + "\" metadata does not advertise an authorization_endpoint — it cannot drive a"
               + " browser sign-in.");
     }
+    return authorizationUrl(id, clientId, endpoint, input);
+  }
+
+  static String authorizationUrl(
+      String provider, String clientId, String endpoint, ExternalAuthorizationUrlInput input)
+      throws ExternalAuthException {
     List<Map.Entry<String, String>> params = new ArrayList<>();
     params.add(Map.entry("response_type", "code"));
     params.add(Map.entry("client_id", clientId));
@@ -336,7 +342,8 @@ public final class OidcProvider implements ExternalProvider {
     try {
       return withQueryParams(endpoint, params);
     } catch (IllegalArgumentException e) {
-      throw fail(
+      throw new ExternalAuthException(
+          provider,
           ExternalAuthErrorCode.CONFIGURATION,
           "authorization endpoint \"" + endpoint + "\" is not a valid URL (" + describe(e) + ").");
     }
