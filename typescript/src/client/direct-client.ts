@@ -553,7 +553,9 @@ export interface DirectClientOptions extends BaseOptions {
   idTokenKeys?: { keys: readonly JsonWebKey[] };
   /**
    * The `alg` values an `id_token` may be signed with; `ES256` and `RS256`
-   * by default. Add `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` to accept a
+   * by default. Opt in to `EdDSA` for Ed25519 keys (`OKP` JWKs with
+   * `crv: "Ed25519"`) on runtimes with Ed25519 support in Web Crypto.
+   * Add `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` to accept a
    * post-quantum ID token from an issuer that signs with one; their keys must
    * be RFC 9964 `AKP` JWKs naming the same `alg`, and verifying them needs a
    * runtime whose Web Crypto supports ML-DSA, such as Node.js 24.7 or later.
