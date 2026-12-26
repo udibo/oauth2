@@ -46,9 +46,6 @@ with this example. Run `dotnet run` and expect `microsoft`. The example uses
 disposable credentials and makes no network requests.
 
 ```csharp
-using Udibo.OAuth2;
-using Udibo.OAuth2.Identity;
-
 var provider = ExternalProviders.Microsoft(new()
 {
     ClientId = "demo-web", ClientSecret = Pkce.GenerateVerifier()
