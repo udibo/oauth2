@@ -320,6 +320,36 @@ withdrawn rule keeps its number and says so.
     cancellation or `deinit` in Swift; a block form in Ruby; a returned
     `stop func()` in Go.
 
+### Local development for browser sign-in
+
+Reserve one opt-in name for the loopback-only behavior in
+[#1757](https://github.com/udibo/oauth2/issues/1757). This records the
+contract for implementations. It does not announce availability.
+
+| Languages | Boolean option, off by default |
+| --- | --- |
+| TypeScript, Java, PHP | `localDevelopment` |
+| C#, Go | `LocalDevelopment` |
+| Python, Ruby, Rust | `local_development` |
+
+Keep the existing individual options and defaults. Before listening, check
+every configured address, including the bind address, origin, issuer,
+callback, explicit endpoints, key URLs, APIs and proxy destinations. Accept
+only HTTP or HTTPS URLs whose raw host is `localhost`, `127.0.0.1` or
+`[::1]`. Inspect the authority before parsing can normalize an alternate
+address. Reject user information, malformed URLs, wildcard binds and other
+names, even names resolving to loopback. Pin connections to loopback,
+including those made for `localhost`. Apply these checks before every
+dynamic request, including discovery results and redirect hops. Reject
+transports or dynamic settings that cannot enforce them.
+
+Name the offending option and the allowed hosts in startup errors. Never
+include credentials. Warn once at startup that local HTTP and local cookies
+are enabled. Allow non-Secure pending and session cookies only on local
+HTTP. Keep Secure on HTTPS. Preserve HttpOnly, SameSite, binding, CSRF,
+issuer, audience, state, PKCE and redirect checks. An invalid configuration
+must fail before use.
+
 ## Tests
 
 20. **The contract kit runs in the language's own test framework** and is
