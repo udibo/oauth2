@@ -53,7 +53,7 @@ func TestDelegatedClient(t *testing.T) {
 	for _, org := range []string{"first", "second"} {
 		api := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/redirect" {
-				http.Redirect(w, r, "/private", 302)
+				http.Redirect(w, r, "/private", http.StatusFound)
 				return
 			}
 			if r.URL.Path != "/"+org || r.Header.Get("Authorization") != "DPoP "+org {
@@ -103,7 +103,7 @@ func TestDelegatedClient(t *testing.T) {
 			return
 		}
 		if r.URL.Path == "/redirect" {
-			http.Redirect(w, r, "/private", 307)
+			http.Redirect(w, r, "/private", http.StatusTemporaryRedirect)
 			return
 		}
 		if r.URL.Path == "/token" {
