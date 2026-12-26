@@ -36,8 +36,8 @@ the API's audience and scope.
 
 ```json
 {
-  "port": 9311,
-  "issuer": "http://127.0.0.1:9311",
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
   "consent": "auto",
   "scopesSupported": [
     "openid",
@@ -101,7 +101,7 @@ from udibo.oauth2.server import (
 )
 from udibo.oauth2.transport import AiohttpTransport
 
-issuer = "http://127.0.0.1:9311"
+issuer = "http://127.0.0.1:9000"
 transport = AiohttpTransport(allow_private_network=True)
 tokens = JwksTokenReader[Client, User](
     issuer=issuer,
@@ -174,7 +174,7 @@ async def home() -> HTMLResponse:
 """)
 ```
 
-In a second terminal with the same environment active, run
+Keep both terminals open while you test. In a second terminal with the same environment active, run
 `python -m uvicorn main:app --host 127.0.0.1 --port 3100 --no-access-log`. Serve `app`
 so the BFF handles the callback before FastAPI routes the request.
 Open <http://127.0.0.1:3100/> and choose **Sign in**. Use
