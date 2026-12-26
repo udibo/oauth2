@@ -40,6 +40,134 @@ explicit upstream destinations and keep proxy responses private.
 Use [Udibo](use-udibo.md) for hosted sign-in or
 [run a local issuer](run-a-local-identity-provider.md) for development.
 
+## Try Laravel routing on loopback
+
+Use encrypted cookies for this test. PHP rebuilds the app on each request. Start in an empty
+directory. For the [local provider](../../../python/docs/guides/run-a-local-identity-provider.md),
+use Python 3.11 or later in a fresh virtual environment and run
+`python -m pip install udibo-oauth2`. Save this as `idp.json`.
+
+    {
+      "port": 9000,
+      "issuer": "http://127.0.0.1:9000",
+      "consent": "auto",
+      "scopesSupported": [
+        "openid",
+        "profile",
+        "email",
+        "orders:read"
+      ],
+      "clients": [
+        {
+          "id": "web-app",
+          "secret": "dev-secret",
+          "redirectUris": [
+            "http://127.0.0.1:3100/auth/callback"
+          ],
+          "accessTokenFormat": "jwt",
+          "audience": "https://api.example.com"
+        }
+      ],
+      "users": [
+        {
+          "id": "user-alice",
+          "username": "alice@example.com",
+          "password": "password",
+          "claims": {
+            "name": "Alice Example",
+            "email": "alice@example.com"
+          }
+        }
+      ]
+    }
+
+Run `udibo-oauth2 idp dev --config idp.json`. Keep both terminals open while
+you test. In a second terminal, use the same directory.
+
+Use 64-bit PHP 8.4 and Composer. Run
+`composer require udibo/oauth2-laravel:^0.4 nyholm/psr7:^1.8 illuminate/events:^13.0 guzzlehttp/guzzle`.
+Save the following as `browser.php`. The standalone Laravel router needs
+a callable dispatcher. Keep the encryption key stable across requests
+and separate the two cookie contexts. Only the provider's protected
+UserInfo route is exposed through the proxy. **Orders** shows who is
+making the request.
+
+```php
+<?php
+require_once 'vendor/autoload.php';
+
+use Illuminate\Container\Container;
+use Illuminate\Events\Dispatcher;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Symfony\Bridge\PsrHttpMessage\Factory\{HttpFoundationFactory, PsrHttpFactory};
+use Udibo\OAuth2\Bff\{Bff, BffProxy, EncryptedCookieAuthRequestStorage, EncryptedCookieSessionStore};
+use Udibo\OAuth2\Client\ClientHttp;
+use Udibo\OAuth2\{Scope, Secret};
+
+$origin = 'http://127.0.0.1:3100';
+$issuer = 'http://127.0.0.1:9000';
+$factory = new Psr17Factory();
+$clock = new class implements Psr\Clock\ClockInterface {
+    public function now(): DateTimeImmutable { return new DateTimeImmutable(); }
+};
+$http = new ClientHttp(new GuzzleHttp\Client(['allow_redirects' => false]), $factory, $factory, allowPrivateNetwork: true);
+$key = new Secret(PHP_SAPI === 'cli' ? random_bytes(32) : hex2bin(getenv('BROWSER_KEY')));
+$bff = new Bff(
+    $origin, $issuer, 'web-app', $http, $clock, $factory, $factory,
+    new EncryptedCookieAuthRequestStorage($key, $origin . '/login', $clock),
+    new EncryptedCookieSessionStore($key, $origin . '/session', $clock),
+    clientSecret: new Secret('dev-secret'), scope: new Scope('openid profile orders:read'),
+    proxy: new BffProxy($http, $issuer), secure: false,
+);
+$app = new Container();
+$app->instance(Illuminate\Routing\Contracts\CallableDispatcher::class, new Illuminate\Routing\CallableDispatcher($app));
+$router = new Router(new Dispatcher($app), $app);
+$router->get('/', fn() => <<<'HTML'
+<a href="/auth/login">Sign in</a>
+<button id="orders">Orders</button> <button id="logout">Sign out</button>
+<output></output>
+<script>
+  const headers = {"X-CSRF": "1"};
+  document.querySelector("#orders").onclick = async () => {
+    const r = await fetch("/api/userinfo", {headers});
+    document.querySelector("output").textContent = r.status + " " + await r.text();
+  };
+  document.querySelector("#logout").onclick = async () => {
+    const r = await fetch("/auth/logout", {method: "POST", headers});
+    if (r.ok) location.replace("/");
+  };
+</script>
+HTML);
+$handle = function () use ($factory, $bff) {
+    $bridge = new PsrHttpFactory($factory, $factory, $factory, $factory);
+    $request = $bridge->createRequest(Request::capture());
+    return (new HttpFoundationFactory())->createResponse($bff->handle($request));
+};
+$router->get('/auth/login', $handle);
+$router->get('/auth/callback', $handle);
+$router->post('/auth/logout', $handle);
+$router->get('/api/userinfo', $handle);
+if (PHP_SAPI === 'cli') {
+    assert($router->dispatch(Request::create('/'))->getStatusCode() === 200);
+} else {
+    $router->dispatch(Request::capture())->send();
+}
+```
+
+Start the development server from the same directory. Generate a fresh
+key for this run and keep it out of the web root.
+
+    export BROWSER_KEY=$(php -r 'echo bin2hex(random_bytes(32));')
+    php -S 127.0.0.1:3100 browser.php
+
+Open <http://127.0.0.1:3100/> and choose **Sign in**. Use
+`alice@example.com` and `password`. **Orders** should show 200 and
+`user-alice`. Choose **Sign out**, then **Orders** again and expect 401.
+This ends the app session. The provider can still remember the user.
+Use the demo credentials and HTTP settings only on loopback.
+
 ## Store credentials
 
 Keep a MemoryTokenStorage instance private to one login session. For
