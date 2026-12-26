@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- feat: enforce dpop_jkt in TypeScript, storage only in Ruby and PHP (#1638)
+- test: drop duplicate and junk tests in every language (#1632)
+- docs: link sign-up and stop pinning old releases (#1626)
+
 ## 0.3.1
 
 - fix: agree on request and key fetch timeouts (#826)
