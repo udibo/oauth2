@@ -54,7 +54,7 @@ Use JDK 21 and Maven 3.9. Save this as `pom.xml`.
   <groupId>example</groupId><artifactId>browser</artifactId><version>1</version>
   <properties><maven.compiler.release>21</maven.compiler.release></properties>
   <dependencies>
-    <dependency><groupId>com.udibo</groupId><artifactId>udibo-oauth2-servlet</artifactId><version>0.8.0</version></dependency>
+    <dependency><groupId>com.udibo</groupId><artifactId>udibo-oauth2-servlet</artifactId><version>0.8.1</version></dependency>
     <dependency><groupId>org.apache.tomcat.embed</groupId><artifactId>tomcat-embed-core</artifactId><version>11.0.27</version></dependency>
     <dependency><groupId>jakarta.annotation</groupId><artifactId>jakarta.annotation-api</artifactId><version>3.0.0</version></dependency>
   </dependencies>
