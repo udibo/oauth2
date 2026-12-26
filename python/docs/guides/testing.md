@@ -347,6 +347,8 @@ without the sign-in round trip. `create_test_session` stores a session with
 whatever tokens you give it, for routes that only read the session. Requests
 with the cookie also need the CSRF header.
 
+In your BFF test file, install `pip install httpx` and supply your ASGI `app`, its `bff` and the same `token_store` used by the API.
+
 <!-- prelude
 from typing import cast
 from udibo.oauth2 import Client, User
@@ -393,6 +395,8 @@ plugin, so `pytest -m contract` selects them.
 
 Here `PgUsers` and `PgClients` stand for your own services; registering a
 user or client is not part of the Protocols, so the suite asks you how.
+
+In your store test file, import your two adapters as `PgUsers` and `PgClients` before this block.
 
 <!-- prelude
 from udibo.oauth2.testing import MemoryClientService as PgClients

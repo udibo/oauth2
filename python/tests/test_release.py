@@ -172,8 +172,14 @@ def test_the_script_bumps_the_files_from_the_git_history(
         '  version: "0.1.0"\n  targets: "udibo-oauth2==0.1.0"\n'
     )
     (root / "src" / "udibo" / "oauth2" / "a.py").write_text("A = 1\n")
+    guide = root / "docs/guides/api.md"
+    guide.parent.mkdir(parents=True)
+    guide.write_text('pip install "udibo-oauth2[fastapi]==0.0.3" other==0.0.3')
+    (root / "README.md").write_text("udibo-oauth2==0.1.0 udibo-oauth2>=0.1")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "-m", "chore: start")
+    draft = root / "docs/draft.md"
+    draft.write_text("udibo-oauth2==0.0.1")
     _git(repo, "tag", "python/v0.1.0")
     (root / "src" / "udibo" / "oauth2" / "a.py").write_text("A = 2\n")
     _git(repo, "commit", "-q", "-am", "feat(python): change A")
@@ -187,6 +193,12 @@ def test_the_script_bumps_the_files_from_the_git_history(
     assert 'version = "0.2.0"' in (root / "pyproject.toml").read_text()
     assert 'version = "0.2.0"' in (root / "uv.lock").read_text()
     assert "## [0.2.0]" in (root / "CHANGELOG.md").read_text()
+    assert draft.read_text() == "udibo-oauth2==0.0.1"
+    assert not _git(repo, "ls-files", "python/docs/draft.md")
+    assert _git(repo, "show", ":python/README.md") == "udibo-oauth2==0.2.0 udibo-oauth2>=0.1"
+    assert _git(repo, "show", ":python/docs/guides/api.md") == (
+        'pip install "udibo-oauth2[fastapi]==0.2.0" other==0.0.3'
+    )
     assert "udibo-oauth2==0.2.0" in (root / "skills/udibo-oauth2-python/SKILL.md").read_text()
 
     # Once tagged, the same history has nothing left to release.

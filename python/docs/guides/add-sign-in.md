@@ -170,6 +170,8 @@ shared storage. `key_context` binds the keys to this app; the client id is a
 good value. Use `MemorySessionStore` for one process, or implement
 `SessionStore` over your database when sessions must be revocable server-side.
 
+Start `main.py` with the first Python block in [Protect an API](protect-an-api.md) through the definition of `resource_server`. Append this code after setting the four environment variables read below.
+
 <!-- prelude
 from udibo.oauth2.server import ResourceServer
 from udibo.oauth2 import Client, User
@@ -222,6 +224,8 @@ accepts (see [Protect an API](protect-an-api.md)). It refreshes the access
 token when it is close to expiry and adds the new cookie to the answer. Mount
 the protected app under the path it guards; the FastAPI `protect` dependency
 then reads the context the BFF left without checking the token again.
+
+Append these routes to `main.py` after `site` and `bff` are defined.
 
 <!-- prelude
 from fastapi import FastAPI
@@ -303,6 +307,8 @@ reads the session, attaches the access token server-side, and sends the answer
 back. When the API answers `401 invalid_token` to a request without a body, it
 refreshes and retries once. The target is fixed when you build the proxy, so
 the browser cannot choose where the token goes.
+
+For a separate upstream, append this mount to `main.py` after the BFF setup.
 
 <!-- prelude
 from fastapi import FastAPI

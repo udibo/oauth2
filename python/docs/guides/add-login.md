@@ -53,6 +53,8 @@ own fields in your handler before calling the service; the store raises only
 keeps rows in memory to stay self-contained; the comments say what the
 database version does.
 
+Save this store as `accounts.py`.
+
 ```python
 import secrets
 from collections.abc import Mapping
@@ -175,6 +177,8 @@ writing the test class.
 is held to a floor (250 ms by default) so a wrong password and an unknown
 account take the same time.
 
+Append this to `accounts.py` after creating `users = Users()`.
+
 <!-- prelude
 from typing import Any, cast
 from udibo.oauth2.identity import IdentityUserStore
@@ -225,6 +229,8 @@ production; its contract suite is `TokenFlowStoreContract`.
 The service methods are the API; the routes in the next section only call
 them.
 
+For a separate local test, copy just the first block of `accounts.py` into `check_login.py` and append this test. The outbox is for tests only.
+
 <!-- prelude
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -267,12 +273,6 @@ class Users:
         return None
     async def clear_legacy_credential(self, user_id: str, /) -> None:
         return None
-from udibo.oauth2.identity import DeliveryMessage
-outbox: list[str] = []
-async def send(message: DeliveryMessage) -> None:
-    outbox.append(message.token.expose())
-def last_mailed_token() -> str:
-    return outbox.pop()
 -->
 ```python
 import asyncio
@@ -284,6 +284,19 @@ from udibo.oauth2.identity import (
     MemoryTokenFlowStore,
     TokenFlowService,
 )
+
+
+from udibo.oauth2.identity import DeliveryMessage
+
+outbox: list[str] = []
+
+
+async def send(message: DeliveryMessage) -> None:
+    outbox.append(message.token.expose())
+
+
+def last_mailed_token() -> str:
+    return outbox.pop()
 
 
 async def main() -> None:
@@ -350,6 +363,8 @@ switch on the code.
 `{"error": code}`. Starting the session stays in your `on_authenticated`
 hook, and the routes refuse form posts a browser reports as cross-site.
 
+In `accounts.py`, install `pip install fastapi`, add `from fastapi import FastAPI` and create `site = FastAPI()` before appending these routes.
+
 <!-- prelude
 from typing import Any, cast
 from fastapi import FastAPI
@@ -405,6 +420,8 @@ Four layers protect sign-in, and each is an option of the service. None is on
 by default: a service built without `rate_limiter` (or
 `rate_limiters.sign_in`) and `lockout` puts no limit on password guesses.
 Configure both before sign-in is reachable from the internet.
+
+In `accounts.py`, replace the service setup after `users = Users()` with this throttled version.
 
 <!-- prelude
 from typing import Any, cast

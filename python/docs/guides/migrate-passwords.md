@@ -57,6 +57,8 @@ WHERE id = $1 AND credential IS NOT DISTINCT FROM $2
 The `Users` store in [Add login](add-login.md#implement-identityuserstore-over-your-database)
 already does both. Then list the verifiers for the formats in your export:
 
+Install `pip install "udibo-oauth2[identity]"`. Copy the first block of [Add login](add-login.md) into `migrate.py` and append this test.
+
 <!-- prelude
 import secrets
 from collections.abc import Mapping
@@ -162,15 +164,17 @@ class Users:
         if row := self.rows.get(user_id):
             row.legacy_hash = None
 
-def import_user(users: Users, email: str, legacy_hash: str) -> None:
-    user = AppUser(id=email, email=email)
-    users.rows[user.id] = Row(user=user, credential=None, legacy_hash=legacy_hash)
 -->
 ```python
 import asyncio
 
 from udibo.oauth2.identity import IdentityService
 from udibo.oauth2.identity.migration import Pbkdf2Verifier, ScryptVerifier
+
+
+def import_user(users: Users, email: str, legacy_hash: str) -> None:
+    user = AppUser(id=email, email=email)
+    users.rows[user.id] = Row(user=user, credential=None, legacy_hash=legacy_hash)
 
 
 async def main() -> None:
