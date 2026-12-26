@@ -39,6 +39,131 @@ axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
+## Try axum on loopback
+
+Use one process and in-memory sessions for this test. Start in an empty
+directory. For the [local provider](../../../python/docs/guides/run-a-local-identity-provider.md),
+use Python 3.11 or later in a fresh virtual environment and run
+`python -m pip install udibo-oauth2`. Save this as `idp.json`.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ]
+}
+```
+
+Run `udibo-oauth2 idp dev --config idp.json`. Keep both terminals open while
+you test. In a second terminal, use the same directory.
+
+Run `cargo new browser` and `cd browser`. Replace the empty
+`[dependencies]` section in `Cargo.toml` with the one above. Save this
+as `src/main.rs`. The issuer uses a literal loopback address, so only the
+HTTP transport needs permission to reach the private network. Set
+`secure` to false only for this local HTTP cookie. **Orders** calls the
+provider's protected UserInfo API to show who is making the request.
+Expose only that route through the proxy.
+
+```rust,no_run
+use std::sync::Arc;
+use axum::{Router, response::Html, routing::get};
+use udibo_oauth2::bff::{
+    Bff, BffCookieOptions, MemoryAuthRequestStorageFactory, MemorySessionStore, ProxyOptions,
+};
+use udibo_oauth2::client::{DirectClient, DirectClientOptions};
+use udibo_oauth2::transport::ReqwestHttpClient;
+use udibo_oauth2_axum::bff::{BffRoutes, ReqwestProxyClient, tokio_spawn};
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let issuer = "http://127.0.0.1:9000";
+    let http = ReqwestHttpClient::builder().allow_private_network(true).build()?;
+    let client = DirectClient::new(
+        DirectClientOptions::new("web-app", Arc::new(http))
+            .with_issuer(issuer)
+            .with_client_secret("dev-secret")
+            .with_redirect_uri("http://127.0.0.1:3100/auth/callback"),
+    )?;
+    let mut cookie = BffCookieOptions::default();
+    cookie.cookie.secure = Some(false);
+    let bff = Bff::builder(
+        Arc::new(client),
+        Arc::new(MemorySessionStore::new()),
+        Arc::new(MemoryAuthRequestStorageFactory::new()),
+    )
+    .spawn(tokio_spawn())
+    .scope("openid profile orders:read")
+    .cookie(cookie)
+    .build()?;
+    let routes = BffRoutes::new(bff);
+    let api = routes.proxy(
+        issuer,
+        ProxyOptions::new().strip_prefix("/api"),
+        Arc::new(ReqwestProxyClient::new()?),
+    )?;
+    let app = routes.mount(Router::new()
+        .route("/", get(|| async { Html(PAGE) }))
+        .route("/api/userinfo", api));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:3100").await?;
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+const PAGE: &str = r##"
+<a href="/auth/login">Sign in</a>
+<button id="orders">Orders</button> <button id="logout">Sign out</button>
+<output></output>
+<script>
+  const headers = {"X-CSRF": "1"};
+  document.querySelector("#orders").onclick = async () => {
+    const r = await fetch("/api/userinfo", {headers});
+    document.querySelector("output").textContent = r.status + " " + await r.text();
+  };
+  document.querySelector("#logout").onclick = async () => {
+    const r = await fetch("/auth/logout", {method: "POST", headers});
+    if (r.ok) location.replace("/");
+  };
+</script>
+"##;
+```
+
+Run `cargo run`.
+
+Open <http://127.0.0.1:3100/> and choose **Sign in**. Use
+`alice@example.com` and `password`. **Orders** should show 200 and
+`user-alice`. Choose **Sign out**, then **Orders** again and expect 401.
+This ends the app session. The provider can still remember the user.
+Use the demo credentials and HTTP settings only on loopback.
+
 ## How sign-in flows
 
 1. The browser posts to `/auth/login`. The BFF stores the pending sign-in
