@@ -241,7 +241,7 @@ together per environment, and the
 
 ## Run the full example from a clone
 
-Install Node.js 24.2 or later, [pnpm](https://pnpm.io/installation), and Git,
+Install Node.js 26, [pnpm](https://pnpm.io/installation), and Git,
 then check out the public package repository. The TypeScript package lives in
 its `typescript/` directory, and the example is a workspace member
 that uses the package's built output, so build once before starting it:
