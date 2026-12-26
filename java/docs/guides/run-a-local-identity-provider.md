@@ -22,7 +22,7 @@ In an empty directory with Java 21 or later and Gradle 9, create an empty
 ```kotlin
 plugins { application }
 repositories { mavenCentral() }
-dependencies { implementation("com.udibo:udibo-oauth2-cli:0.4.1") }
+dependencies { implementation("com.udibo:udibo-oauth2-cli:0.5.0") }
 application { mainClass.set("com.udibo.oauth2.cli.Cli") }
 ```
 
