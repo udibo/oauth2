@@ -196,3 +196,6 @@ export type ResourcePolicy = PackedResourcePolicy<{
 export type SignedResourceArgument = Parameters<
   ReturnType<typeof jwtTokenGenerator>["generateAccessToken"]
 >[0]["resource"];
+
+import { ExpressBff } from "@udibo/oauth2/express/bff";
+export const expressBffCtor: typeof ExpressBff = ExpressBff;

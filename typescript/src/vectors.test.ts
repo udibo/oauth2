@@ -1,3 +1,4 @@
+import { cookieValue as expressCookieValue } from "./adapters/express/_bff-http.ts";
 import { scryptSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
@@ -398,6 +399,7 @@ describe("bff-cookie-header.json", () => {
         { headers: { cookie: c.cookie } },
       );
       expect(await response.json()).toStrictEqual({ value: c.value });
+      expect(expressCookieValue(c.cookie, c.cookie_name) ?? null).toBe(c.value);
     });
   }
 });

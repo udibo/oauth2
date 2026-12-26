@@ -49,13 +49,17 @@ of a few KiB, except the resource server's token search, which defaults to
   gets `413` with `error: "invalid_request"`: RFC 6749 §5.2 names no error code
   for size, and `413` tells the client that retrying the same body cannot
   succeed.
-- **The BFF** (`HonoBff`; `Bff` in Rust) caps the back-channel logout receiver with
+- **The BFF** (`HonoBff` and `ExpressBff` in TypeScript, `Bff` in Rust) caps the back-channel logout receiver with
   `backchannelLogout.maxBodyBytes`. An oversized body gets `400` with
   `error: "invalid_request"`, because OIDC Back-Channel Logout 1.0 §2.8 requires
   `400` for every failed logout request. `verifyLogoutToken` is not called. In
   TypeScript, when a middleware mounted before the receiver has already read the body (for
   example with `c.req.parseBody()`), the receiver reads Hono's parsed copy and
-  the cap does not apply, so that middleware needs its own limit.
+  the cap does not apply, so that middleware needs its own limit. Express
+  re-encodes single-valued fields from a parsed URL-encoded form and caps
+  the reconstructed body. Set a limit on the parser as well, since it already
+  read the original bytes. Mount the Express API proxy before body parsers.
+  It needs the original stream and refuses a consumed body with 400.
 - **`ResourceServer`** (and so `protect()`, `authenticate()` and an
   `AuthorizationServer`'s userinfo endpoint) looks for an RFC 6750 §2.2
   `access_token` in a form-encoded `POST` body when the request carries no
@@ -126,7 +130,7 @@ as well.
 ## BFF storage across instances
 
 The BFF requires `sessionStore` and `authRequestStorage` and has no default for
-either. In TypeScript, constructing `HonoBff` without one throws a `TypeError`
+either. In TypeScript, constructing `HonoBff` or `ExpressBff` without one throws a `TypeError`
 naming the option; in Rust both are arguments of `Bff::builder`.
 The memory stores, `MemorySessionStore` and `MemoryAuthRequestStorageFactory`,
 must be chosen explicitly and serve one process only: behind a load balancer a

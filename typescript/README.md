@@ -221,6 +221,7 @@ and examples in the [reference](https://jsr.io/@udibo/oauth2/doc).
 | `/hono/authorization-server`    | Hono authorization endpoints                                                                    |
 | `/hono/resource-server`         | Bearer authentication and scope middleware                                                      |
 | `/hono/bff`                     | BFF routes, server-held tokens, session and pending-login stores                                |
+| `/express/bff`                  | Sign-in routes, page sessions and an authenticated API proxy for Express                         |
 | `/express/authorization-server` | Express authorization endpoints                                                                 |
 | `/express/resource-server`      | Bearer authentication and scope middleware for Express                                          |
 | `/identity`                     | App-owned signup, login, password reset, email verification, passwordless, and protection hooks |

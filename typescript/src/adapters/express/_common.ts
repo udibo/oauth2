@@ -10,7 +10,6 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { OAuth2Types } from "../../models/types.ts";
-import { Readable } from "node:stream";
 
 import {
   assertRequireConditions,
@@ -121,7 +120,7 @@ export function toFetchRequest(
     const init: RequestInit & { duplex: "half" } = {
       method,
       headers,
-      body: Readable.toWeb(req) as ReadableStream<Uint8Array>,
+      body: requestBody(req),
       duplex: "half",
     };
     return new Request(url, init);
@@ -129,6 +128,26 @@ export function toFetchRequest(
   headers.delete("content-length");
   headers.delete("transfer-encoding");
   return new Request(url, { method, headers, body: parsedFormBody(req) });
+}
+
+// Cancelling Readable.toWeb(req) destroys the socket before a bounded
+// reader can send its rejection. Stop reading and let Node drain the rest.
+function requestBody(req: IncomingMessage): ReadableStream<Uint8Array> {
+  const chunks = req.iterator({ destroyOnReturn: false });
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        const chunk = await chunks.next();
+        if (chunk.done) controller.close();
+        else controller.enqueue(chunk.value as Uint8Array);
+      },
+      async cancel() {
+        await chunks.return?.();
+        req.resume();
+      },
+    },
+    { highWaterMark: 0 },
+  );
 }
 
 function hostHeaderCount(rawHeaders: string[]): number {
@@ -208,6 +227,18 @@ export async function sendFetchResponse(
   res: ServerResponse,
   response: Response,
 ): Promise<void> {
+  writeResponseHeaders(res, response);
+  const body = response.body
+    ? Buffer.from(await response.arrayBuffer())
+    : undefined;
+  res.end(body);
+}
+
+/** Copy status and headers before buffering or streaming the body. */
+export function writeResponseHeaders(
+  res: ServerResponse,
+  response: Response,
+): void {
   res.statusCode = response.status;
   for (const [name, value] of response.headers) {
     if (name !== "set-cookie") res.setHeader(name, value);
@@ -223,10 +254,6 @@ export async function sendFetchResponse(
           : [String(existing)];
     res.setHeader("set-cookie", [...earlier, ...cookies]);
   }
-  const body = response.body
-    ? Buffer.from(await response.arrayBuffer())
-    : undefined;
-  res.end(body);
 }
 
 /**

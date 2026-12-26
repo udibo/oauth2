@@ -685,6 +685,49 @@ A path marked _Planned_ names an item not written yet; every other path names an
 | `redactedRequestTarget` |  |  | Not ported: Rust logs through the `tracing` crate's spans and events instead of a logger option. |
 | `requestLogger` |  |  | Not ported: Rust logs through the `tracing` crate's spans and events instead of a logger option. |
 
+## `@udibo/oauth2/express/bff`
+
+| TypeScript | Rust | Feature | Note |
+| --- | --- | --- | --- |
+| `AuthRequestStorageFactory` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `EncryptedCookieAuthRequestStorage` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `encryptedCookieAuthRequestStorage` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `MemoryAuthRequestStorageFactory` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressBffResourceServer` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressBffOptions` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressBff` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressRequestLike` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressResponseLike` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressMiddleware` |  |  | Not ported: Express adapter; udibo-oauth2-axum is the Rust HTTP adapter. |
+| `ExpressBffCookieOptions` | `udibo_oauth2::bff::BffCookieOptions` | bff | `max_age` is a `CookieMaxAge`: `Session` or a `Duration`. |
+| `ExpressBffPaths` | `udibo_oauth2::bff::BffPaths` | bff |  |
+| `ExpressBffCsrfOptions` | `udibo_oauth2::bff::CsrfOptions` | bff |  |
+| `ExpressBffBackchannelOptions` | `udibo_oauth2::bff::BackchannelLogout` | bff | `BackchannelLogout::new(verifier)` over a `LogoutTokenVerifier`. |
+| `BffCallbackError` | `udibo_oauth2::bff::BffCallbackError` | bff |  |
+| `BackchannelLogoutSubject` | `udibo_oauth2::bff::BackchannelLogoutSubject` | bff |  |
+| `SessionCookieTooLargeError` | `udibo_oauth2::bff::SessionCookieTooLarge` | bff |  |
+| `AuthRequestCookieOptions` | `udibo_oauth2::bff::CookieOptions` | bff | One struct for every BFF cookie; `same_site` is the `SameSite` enum. |
+| `EncryptedCookieAuthRequestStorageOptions` | `udibo_oauth2::bff::EncryptedCookieAuthRequestStorageBuilder` | bff | `EncryptedCookieAuthRequestStorage::builder(secret)`; `build()` answers a `CookieStoreConfigError` instead of throwing, and derives the key then rather than on first use. |
+| `DEFAULT_PROXY_FORWARD_HEADERS` | `udibo_oauth2::bff::DEFAULT_PROXY_FORWARD_HEADERS` | bff |  |
+| `ExpressBffProxyOptions` | `udibo_oauth2::bff::ProxyOptions` | bff | `ProxyOptions::new()` with `strip_prefix`, `forward_headers` and `retry_on_401`. `Bff::proxy(target, options)` answers a `BffProxy` whose steps (`begin`, `answered`, `downstream_headers`, `unreachable`) an adapter drives with its own HTTP client. In axum, `BffRoutes::proxy` takes a `ProxyClient` in place of `fetch` (`ReqwestProxyClient` with the `reqwest` feature). |
+| `BackchannelLogoutStore` | `udibo_oauth2::bff::BackchannelLogoutStore` | bff |  |
+| `BoundedSessionStore` |  |  | Not ported: `SessionStore::max_age` answers the bound; there is no separate trait. |
+| `DEFAULT_SESSION_MAX_AGE_MS` | `udibo_oauth2::bff::DEFAULT_SESSION_MAX_AGE` | bff | A `Duration`. |
+| `EncryptedCookieSessionStore` | `udibo_oauth2::bff::EncryptedCookieSessionStore` | bff |  |
+| `EncryptedCookieSessionStoreOptions` | `udibo_oauth2::bff::EncryptedCookieSessionStoreBuilder` | bff | `EncryptedCookieSessionStore::builder(secret)`; `previous_secret` adds rotation entries and `build()` answers a `CookieStoreConfigError` instead of throwing. |
+| `matchesLogout` | `udibo_oauth2::bff::LogoutCriteria::matches` | bff |  |
+| `MemorySessionStore` | `udibo_oauth2::bff::MemorySessionStore` | bff |  |
+| `MemorySessionStoreOptions` |  |  | Not ported: `MemorySessionStore::with_clock`, `with_refresh_lease(lease, sleep)` and `with_refresh_lock_wait(wait, sleep)`; the caller supplies the `Sleep`, since the crate picks no runtime. |
+| `RefreshLease` | `udibo_oauth2::bff::RefreshLease` | bff |  |
+| `RefreshLockStore` | `udibo_oauth2::bff::RefreshLockStore` | bff |  |
+| `restoreSessionData` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `SessionData` | `udibo_oauth2::bff::SessionData` | bff |  |
+| `SessionStore` | `udibo_oauth2::bff::SessionStore` | bff |  |
+| `sessionStoreMaxAgeMs` |  |  | Not ported: `SessionStore::max_age()`. |
+| `StoredSessionData` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `storedSessionData` |  |  | Not ported: Rust's `SecretString` serializes the value with serde, so stored records need no separate plain-text form. |
+| `supportsBackchannelLogout` |  |  | Not ported: `SessionStore::backchannel_logout()` answers the capability or `None`. |
+
 ## `@udibo/oauth2/express/resource-server`
 
 | TypeScript | Rust | Feature | Note |

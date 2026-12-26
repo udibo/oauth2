@@ -1,5 +1,8 @@
 # Add login to an existing app
 
+For an Express app signing users in through an OpenID provider, see
+[Add sign-in to Express](add-sign-in.md).
+
 Wire sign-up, sign-in, password reset, email verification, and brute-force
 protection into an app that already has a users table. By the end you have an
 `IdentityService` running over your own database and sessions, with delivery
