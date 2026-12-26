@@ -103,16 +103,20 @@ func (p *oidcProvider) AuthorizationURL(ctx context.Context, in AuthorizationInp
 		return "", err
 	}
 	target := stringField(doc, "authorization_endpoint")
+	return oidcAuthorizationURL(p.o.ID, p.o.ClientID, target, in)
+}
+
+func oidcAuthorizationURL(id, clientID, target string, in AuthorizationInput) (string, error) {
 	if !httpsURL(target) {
-		return "", &Error{p.o.ID, Configuration, "issuer has no HTTPS authorization endpoint"}
+		return "", &Error{id, Configuration, "issuer has no HTTPS authorization endpoint"}
 	}
 	u, _ := url.Parse(target)
 	q, err := url.ParseQuery(u.RawQuery)
 	if err != nil {
-		return "", &Error{p.o.ID, Configuration, "invalid authorization endpoint query"}
+		return "", &Error{id, Configuration, "invalid authorization endpoint query"}
 	}
 	q.Set("response_type", "code")
-	q.Set("client_id", p.o.ClientID)
+	q.Set("client_id", clientID)
 	q.Set("redirect_uri", in.RedirectURI)
 	q.Set("scope", strings.Join(in.Scopes, " "))
 	q.Set("code_challenge_method", "S256")

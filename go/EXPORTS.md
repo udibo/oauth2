@@ -511,8 +511,8 @@ Regenerate from the repository with `node go/scripts/export-map.ts`. CI checks t
 | `OAuth2TokenResult` | external.TokenResult | Available |
 | `discordProvider` | external.NewDiscordProvider | Available |
 | `DiscordProviderOptions` | external.DiscordOptions | Available |
-| `microsoftProvider` | Pending | [#1630](https://github.com/udibo/oauth2/issues/1630) |
-| `MicrosoftProviderOptions` | Pending | [#1630](https://github.com/udibo/oauth2/issues/1630) |
+| `microsoftProvider` | external.NewMicrosoftProvider | Available |
+| `MicrosoftProviderOptions` | external.MicrosoftOptions | Available |
 | `appleProvider` | external.NewAppleProvider | Available |
 | `AppleProviderOptions` | external.AppleOptions | Available |
 | `APPLE_AUDIENCE` | external.AppleAudience | Available |

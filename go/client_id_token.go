@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/udibo/oauth2/go/internal/microsoft"
 )
 
 // ErrInvalidIDToken identifies a malformed or unverifiable ID token.
@@ -73,16 +75,45 @@ func (c *DirectClient) VerifyIDToken(ctx context.Context, token *ClientToken, no
 // VerifyIDTokenWithAudiencePolicy verifies issuer signature, expiry, audience,
 // nonce and token binding while applying the configured authorized-party rule.
 func (c *DirectClient) VerifyIDTokenWithAudiencePolicy(ctx context.Context, token *ClientToken, nonce string, policy IDTokenAudiencePolicy) (result map[string]json.RawMessage, failure error) {
+	return c.verifyIDToken(ctx, token, nonce, policy, nil)
+}
+
+// VerifyMicrosoftIDToken verifies a Microsoft v2 ID token against fixed keys
+// from the connector's discovery document. The issuer must identify a tenant
+// permitted by the configured Microsoft authority. The verifying key must be
+// published for that issuer or the Microsoft tenant template.
+func (c *DirectClient) VerifyMicrosoftIDToken(ctx context.Context, token *ClientToken, nonce string) (map[string]json.RawMessage, error) {
+	audience := microsoft.Directory(c.options.Issuer)
+	fixed := c.options.IDTokenKeys
+	if !microsoft.ValidAudience(audience) || fixed == nil || !fixed.RequireKeyID || nonce == "" {
+		return nil, ErrInvalidIDToken
+	}
+	return c.verifyIDToken(ctx, token, nonce, ConditionalAuthorizedParty, func(claims, key map[string]json.RawMessage) bool {
+		tid := memberString(claims, "tid")
+		issuer := microsoft.Issuer(tid)
+		published := memberString(key, "issuer")
+		return microsoft.Allows(audience, tid) && memberString(claims, "iss") == issuer && (published == microsoft.Template || published == issuer)
+	})
+}
+
+func (c *DirectClient) verifyIDToken(ctx context.Context, token *ClientToken, nonce string, policy IDTokenAudiencePolicy, tenantIssuer func(claims, key map[string]json.RawMessage) bool) (result map[string]json.RawMessage, failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if token == nil || token.IDToken.IsEmpty() || c.options.Issuer == "" {
 		return nil, ErrInvalidIDToken
 	}
-	payload, err := c.verifyIssuerJWT(ctx, token.IDToken.Expose(), "", "jwt", "application/jwt")
+	payload, key, err := c.verifyIssuerJWTWithKey(ctx, token.IDToken.Expose(), "", "jwt", "application/jwt")
 	if err != nil {
 		return nil, err
 	}
 	claims, err := readMembers(payload)
-	if err != nil || memberString(claims, "iss") != c.options.Issuer || memberString(claims, "sub") == "" || !hasAudience(claims["aud"], c.options.ClientID) {
+	if err != nil {
+		return nil, ErrInvalidIDToken
+	}
+	issuerOK := memberString(claims, "iss") == c.options.Issuer
+	if tenantIssuer != nil {
+		issuerOK = tenantIssuer(claims, key)
+	}
+	if !issuerOK || memberString(claims, "sub") == "" || !hasAudience(claims["aud"], c.options.ClientID) {
 		return nil, ErrInvalidIDToken
 	}
 	if events, _ := readMembers(claims["events"]); events[logoutEvent] != nil {
@@ -145,6 +176,11 @@ func singleAudience(raw json.RawMessage, client string) bool {
 }
 
 func (c *DirectClient) verifyIssuerJWT(ctx context.Context, compact string, types ...string) ([]byte, error) {
+	payload, _, err := c.verifyIssuerJWTWithKey(ctx, compact, types...)
+	return payload, err
+}
+
+func (c *DirectClient) verifyIssuerJWTWithKey(ctx context.Context, compact string, types ...string) ([]byte, map[string]json.RawMessage, error) {
 	reader := JWKSTokenReader{options: JWKSOptions{Issuer: c.options.Issuer, Algorithms: c.options.IDTokenAlgorithms}, http: c, keys: c.idKeys, failedAt: c.idKeysFailed}
 	if fixed := c.options.IDTokenKeys; fixed != nil {
 		reader.options.JWKSURL = fixed.URL
@@ -152,15 +188,15 @@ func (c *DirectClient) verifyIssuerJWT(ctx context.Context, compact string, type
 	} else {
 		doc, err := c.Discover(ctx)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		reader.options.JWKSURL = memberString(doc, "jwks_uri")
 		reader.refreshUnknownKey = true
 		if err := safeEndpoint(reader.options.JWKSURL, c.options.AllowLoopbackHTTP); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
-	return reader.verifyJWT(ctx, compact, types...)
+	return reader.verifyJWTWithKey(ctx, compact, types...)
 }
 
 // unverifiedClaims reads the payload of an ID token this client verified when

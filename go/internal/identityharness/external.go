@@ -33,6 +33,7 @@ type externalConfig struct {
 	UsesPKCE              bool              `json:"uses_pkce"`
 	ScopeSeparator        string            `json:"scope_separator"`
 	AuthorizationParams   map[string]string `json:"authorization_params"`
+	Audience              *string           `json:"audience"`
 	AZP                   *string           `json:"azp"`
 	TeamID                string            `json:"team_id"`
 	KeyID                 string            `json:"key_id"`
@@ -131,6 +132,11 @@ func (h *Handler) buildExternal(c *externalConfig) (*externalState, error) {
 			o.Issuer = *c.Issuer
 		}
 		provider, err = external.NewOAuth2Provider(o)
+	case "microsoft":
+		if c.Audience == nil {
+			return nil, errors.New("provider: microsoft needs audience")
+		}
+		provider, err = external.NewMicrosoftProvider(external.MicrosoftOptions{Audience: *c.Audience, ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Clock: h.now, Transport: transport})
 	case "google":
 		o := external.GoogleOptions{ClientID: c.ClientID, ClientSecret: secret, Scopes: c.Scopes, Clock: h.now, Transport: transport}
 		if c.AZP != nil {
