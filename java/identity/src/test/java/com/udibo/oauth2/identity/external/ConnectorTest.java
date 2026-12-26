@@ -450,19 +450,27 @@ class ConnectorTest {
         discord
             .buildAuthorizationUrl(
                 new ExternalAuthorizationUrlInput(
-                    REDIRECT_URI, "st", null, null, discord.defaultScopes(), null))
-            .startsWith("https://discord.com/oauth2/authorize?response_type=code&client_id=d-1"));
-    ExternalProfile ada = discord.fetchProfile(input(null));
+                    REDIRECT_URI, "st", Secret.of("verifier"), null, discord.defaultScopes(), null))
+            .startsWith(
+                "https://discord.com/api/oauth2/authorize?response_type=code&client_id=d-1"));
+    var callback =
+        new ExternalProfileInput(
+            Secret.of("the-code"),
+            REDIRECT_URI,
+            Secret.of("verifier"),
+            null,
+            "https://discord.com");
+    ExternalProfile ada = discord.fetchProfile(callback);
     assertEquals("42", ada.subject());
     assertEquals("Ada L", ada.name());
     assertTrue(ada.emailVerified());
     assertEquals("https://cdn.discordapp.com/avatars/42/a_0f1e.gif", ada.picture());
     assertEquals("https://discord.com/api/users/@me", transport.requests.get(1).uri().toString());
-    ExternalProfile bob = discord.fetchProfile(input(null));
+    ExternalProfile bob = discord.fetchProfile(callback);
     assertEquals("bob", bob.name());
     assertFalse(bob.emailVerified());
     assertEquals("https://cdn.discordapp.com/avatars/43/e.png", bob.picture());
-    ExternalProfile cy = discord.fetchProfile(input(null));
+    ExternalProfile cy = discord.fetchProfile(callback);
     assertEquals("cy", cy.name());
     assertNull(cy.picture());
   }

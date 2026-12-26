@@ -403,6 +403,26 @@ JSON array of the two JWKs, ES256 first, as `IDP_SIGNING_KEY` or `signingKey`.
 `signingAlgorithms` only applies when no key is pinned. Discovery lists every
 algorithm the server holds a key for, and `/jwks` publishes every key.
 
+## Connect an existing client
+
+Keep PKCE enabled. Register the callback the client actually sends and
+include `openid` in its scopes. The server also requires `state` even when
+the client uses PKCE.
+
+- **openid-client 6**. Generate a fresh value with `randomState()`, store it
+  with the PKCE verifier for that browser session and pass it as `state` to
+  `buildAuthorizationUrl`. Supply the stored value as `expectedState` to
+  `authorizationCodeGrant`.
+- **oidc-client-ts**. Register a public client without a secret and include
+  the browser origin in `corsOrigins`. The origin has no callback path.
+- **Spring Security 6.5**. For a confidential client, apply
+  `OAuth2AuthorizationRequestCustomizers.withPkce()` to the authorization
+  request resolver. For Spring's default ID token decoder, use the
+  [RS256 registration above](#rs256-id-tokens).
+- **oauth2-proxy**. Set `--code-challenge-method=S256`, register the
+  proxy's `/oauth2/callback` URL and seed a verified email in a domain the
+  proxy allows.
+
 ## Signing in
 
 `GET /authorize` behaves the way a hosted provider does: with no session it

@@ -139,7 +139,7 @@ module Udibo
           end
 
           @scopes = scope_list(scopes || SCOPES.fetch(provider))
-          @pkce = %w[oidc github google microsoft].include?(provider) || (provider == "oauth2" && uses_pkce)
+          @pkce = %w[oidc github google microsoft discord].include?(provider) || (provider == "oauth2" && uses_pkce)
           @oidc = %w[oidc google apple microsoft].include?(provider)
           @cache = discovery_cache || MemoryDiscoveryCache.new(clock: clock)
           @key_lock = Mutex.new
@@ -159,8 +159,9 @@ module Udibo
             fixed("https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token",
                   "https://api.github.com/user")
           when "discord"
-            fixed("https://discord.com/oauth2/authorize", "https://discord.com/api/oauth2/token",
-                  "https://discord.com/api/users/@me")
+            @issuer = "https://discord.com"
+            fixed("https://discord.com/api/oauth2/authorize", "https://discord.com/api/oauth2/token",
+                  "https://discord.com/api/users/@me", required: true)
           when "apple"
             @issuer = AppleClientSecret::AUDIENCE
             if apple_client_secret

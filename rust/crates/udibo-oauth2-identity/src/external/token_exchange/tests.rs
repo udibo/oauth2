@@ -473,7 +473,10 @@ mod connectors {
             }
         });
         let provider = (connector.provider)(http);
-        match block_on(provider.fetch_profile(profile_input())) {
+        match block_on(provider.fetch_profile(ExternalProfileInput {
+            iss: (connector.name == "discord").then_some("https://discord.com"),
+            ..profile_input()
+        })) {
             Ok(_) => panic!("{}: expected the exchange to fail", connector.name),
             Err(error) => error,
         }
@@ -620,6 +623,7 @@ mod connectors {
         let provider = discord(Arc::clone(&http));
         let profile = block_on(provider.fetch_profile(ExternalProfileInput {
             code: "discord-code",
+            iss: Some("https://discord.com"),
             ..profile_input()
         }))
         .unwrap();

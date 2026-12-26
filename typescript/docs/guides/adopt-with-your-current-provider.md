@@ -5,6 +5,10 @@ sign in. Replace the provider's SDK, or the OAuth library your own server is
 built on, and leave the issuer, the users and the client registrations as they
 are. Changing the authorization server then becomes a second, separate change.
 
+For Keycloak, node-oidc-provider, Dex or Ory Hydra, check the
+[provider settings for refresh, introspection and sign-out](https://github.com/udibo/oauth2/blob/main/docs/deploy-across-environments.md#settings-for-existing-providers)
+before testing the registration.
+
 | Phase | Change | Verify before continuing |
 | ----- | ------ | ------------------------ |
 | A | Replace the OAuth library. | Users can still sign in with the current issuer. The API accepts the expected access tokens. |

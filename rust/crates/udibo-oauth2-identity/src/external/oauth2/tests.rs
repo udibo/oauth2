@@ -477,7 +477,7 @@ mod discord {
         let parsed = url::Url::parse(url).unwrap();
         assert_eq!(
             format!("{}{}", parsed.origin().ascii_serialization(), parsed.path()),
-            "https://discord.com/oauth2/authorize"
+            "https://discord.com/api/oauth2/authorize"
         );
         assert_eq!(one(url, "response_type").as_deref(), Some("code"));
         assert_eq!(one(url, "client_id").as_deref(), Some(CLIENT_ID));
@@ -487,11 +487,14 @@ mod discord {
             one(url, "state").as_deref(),
             Some(started.transient.state.as_str())
         );
-        assert_eq!(one(url, "code_challenge"), None);
-        assert_eq!(started.transient.code_verifier, None);
+        assert_eq!(one(url, "code_challenge_method").as_deref(), Some("S256"));
+        assert!(started.transient.code_verifier.is_some());
         assert_eq!(started.transient.nonce, None);
         block_on(flow.finish(
-            &format!("code=discord-code&state={}", started.transient.state),
+            &format!(
+                "code=discord-code&iss=https%3A%2F%2Fdiscord.com&state={}",
+                started.transient.state
+            ),
             &started.transient,
         ))
     }
@@ -529,7 +532,10 @@ mod discord {
             ExternalAuthFlow::new(Arc::new(discord_provider(CLIENT_ID, CLIENT_SECRET, http)));
         let started = block_on(flow.start(REDIRECT_URI, ExternalAuthStart::default())).unwrap();
         let error = block_on(flow.finish(
-            &format!("code=discord-code&state={}", started.transient.state),
+            &format!(
+                "code=discord-code&iss=https%3A%2F%2Fdiscord.com&state={}",
+                started.transient.state
+            ),
             &started.transient,
         ))
         .unwrap_err();

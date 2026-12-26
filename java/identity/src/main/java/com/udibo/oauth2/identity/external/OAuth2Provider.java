@@ -30,7 +30,7 @@ import org.jspecify.annotations.Nullable;
  * {@snippet class="com.udibo.oauth2.identity.snippets.IdentitySnippets" region="oauth2-provider"}
  */
 public final class OAuth2Provider implements ExternalProvider {
-  private static final String DISCORD_AUTHORIZE_URL = "https://discord.com/oauth2/authorize";
+  private static final String DISCORD_AUTHORIZE_URL = "https://discord.com/api/oauth2/authorize";
   private static final String DISCORD_TOKEN_URL = "https://discord.com/api/oauth2/token";
   private static final String DISCORD_USER_URL = "https://discord.com/api/users/@me";
 
@@ -152,6 +152,8 @@ public final class OAuth2Provider implements ExternalProvider {
    */
   public static Builder discord(String clientId, Secret clientSecret) {
     return builder("discord", "Discord")
+        .issuer("https://discord.com", true)
+        .usesPkce(true)
         .authorizationEndpoint(DISCORD_AUTHORIZE_URL)
         .tokenEndpoint(DISCORD_TOKEN_URL)
         .userInfoEndpoint(DISCORD_USER_URL)

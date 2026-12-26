@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- fix(ruby): identify an unregistered redirect URI during sign-in (#1744)
+
 ## 0.5.0
 
 - feat(ruby): bind authorization codes to dpop_jkt (#1656)
