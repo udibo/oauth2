@@ -5,6 +5,10 @@ its users sign in. Replace the OAuth library it uses today, and leave the
 issuer, the users and the client registrations as they are. Changing the
 authorization server then becomes a second, separate change.
 
+For Keycloak, node-oidc-provider, Dex or Ory Hydra, check the
+[provider settings for refresh, introspection and sign-out](../../../docs/deploy-across-environments.md#settings-for-existing-providers)
+before testing the registration.
+
 | Phase | Change | Verify before continuing |
 | --- | --- | --- |
 | A | Replace the OAuth client library. | The existing issuer still handles sign-in and the API accepts the expected access tokens. |
