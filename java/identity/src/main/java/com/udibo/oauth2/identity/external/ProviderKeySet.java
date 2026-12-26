@@ -250,6 +250,15 @@ final class ProviderKeySet {
    */
   Map<String, @Nullable Object> verify(String jwksUri, String idToken)
       throws ExternalAuthException, InterruptedException {
+    return verifyWithKey(jwksUri, idToken).claims();
+  }
+
+  record Verified(Map<String, @Nullable Object> claims, Map<String, @Nullable Object> key) {}
+
+  private record Candidate(Jwk.JwsKey key, Map<String, @Nullable Object> published) {}
+
+  Verified verifyWithKey(String jwksUri, String idToken)
+      throws ExternalAuthException, InterruptedException {
     String[] parts = idToken.split("\\.", -1);
     if (parts.length != 3) {
       throw rejected(label + " returned a malformed id_token.");
@@ -302,7 +311,7 @@ final class ProviderKeySet {
               + "'s id_token header has no \"kid\" — refusing to bind it to an arbitrary JWKS"
               + " key.");
     }
-    List<Jwk.JwsKey> set = candidates(keys(jwksUri), alg, kid);
+    List<Candidate> set = candidates(keys(jwksUri), alg, kid);
     if (set.isEmpty() && kid != null) {
       List<Map<String, @Nullable Object>> refreshed = refetchForUnknownKid(jwksUri);
       if (refreshed != null) {
@@ -321,17 +330,17 @@ final class ProviderKeySet {
               + label
               + " does not publish.");
     }
-    for (Jwk.JwsKey key : set) {
-      if (Jws.verifySignature(idToken, key).isPresent()) {
-        return claims;
+    for (Candidate key : set) {
+      if (Jws.verifySignature(idToken, key.key()).isPresent()) {
+        return new Verified(claims, key.published());
       }
     }
     throw rejected(label + "'s id_token signature did not verify against its JWKS.");
   }
 
-  private static List<Jwk.JwsKey> candidates(
+  private static List<Candidate> candidates(
       List<Map<String, @Nullable Object>> keys, String alg, @Nullable String kid) {
-    List<Jwk.JwsKey> found = new ArrayList<>();
+    List<Candidate> found = new ArrayList<>();
     for (Map<String, @Nullable Object> jwk : keys) {
       if (kid != null && !kid.equals(jwk.get("kid"))) {
         continue;
@@ -352,7 +361,7 @@ final class ProviderKeySet {
       try {
         Jwk.JwsKey key = Jwk.importPublic(jwk);
         if (key.alg().equals(alg)) {
-          found.add(key);
+          found.add(new Candidate(key, jwk));
         }
       } catch (IllegalArgumentException e) {
         // Not a usable key for this algorithm: skip it.
