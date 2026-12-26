@@ -147,9 +147,20 @@ final readonly class Exchange
             }
             if ($pair?->refreshScope !== null) {
                 $token = new Token(
-                    $token->accessToken, $token->client, $token->user, $token->accessTokenExpiresAt,
-                    $pair->refreshScope, $token->resource, $token->claims, $token->code, $token->codeVerifierHash,
-                    $token->nonce, $token->authenticationContext, $token->actor, $token->exchangedFrom, $token->confirmation,
+                    $token->accessToken,
+                    $token->client,
+                    $token->user,
+                    $token->accessTokenExpiresAt,
+                    $pair->refreshScope,
+                    $token->resource,
+                    $token->claims,
+                    $token->code,
+                    $token->codeVerifierHash,
+                    $token->nonce,
+                    $token->authenticationContext,
+                    $token->actor,
+                    $token->exchangedFrom,
+                    $token->confirmation,
                 );
             }
             $expiry = $pair === null ? $token->accessTokenExpiresAt : $pair->refreshTokenExpiresAt;

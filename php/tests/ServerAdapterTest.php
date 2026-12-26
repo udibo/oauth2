@@ -555,8 +555,8 @@ final class ServerAdapterTest extends TestCase
         $token = new Token(new Secret('initial'), $this->client, $this->user, scope: new Scope('read write'));
         $prior = new RefreshToken($token, new Secret('renew'), familyId: 'family', familyCreatedAt: $this->clock->now());
         $store->method('getRefreshToken')->willReturn($prior);
-        $store->expects(self::once())->method('rotate')->willReturnCallback(static fn(RefreshToken $current, RefreshToken $next) =>
-            new RefreshToken($next->token, $next->refreshToken, familyId: $current->familyId, refreshScope: new Scope('admin')));
+        $store->expects(self::once())->method('rotate')->willReturnCallback(static fn(RefreshToken $current, RefreshToken $next)
+            => new RefreshToken($next->token, $next->refreshToken, familyId: $current->familyId, refreshScope: new Scope('admin')));
         $store->expects(self::once())->method('revokeFamily')->with('family')->willReturn(true);
         $services = $this->services(tokens: $store, refreshToken: new RefreshTokenGrant());
         [$status,$error] = $this->post($services, ['grant_type' => 'refresh_token','refresh_token' => 'renew','scope' => 'read']);
