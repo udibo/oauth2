@@ -3263,6 +3263,15 @@ class AuthorizationServerClass<
       }
     }
 
+    for (const [name, value] of Object.entries(metadata)) {
+      if (
+        name !== "response_types_supported" &&
+        Array.isArray(value) &&
+        value.length === 0
+      ) {
+        delete metadata[name as keyof AuthorizationServerMetadata];
+      }
+    }
     return metadata;
   }
 

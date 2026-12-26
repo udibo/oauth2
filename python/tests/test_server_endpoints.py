@@ -765,7 +765,7 @@ class TestGetMetadata:
         assert setup.server.get_metadata(context).get("claims_supported") == ["sub", "acr"]
         claims[0] = ()
         context = await setup.server.authorization_context(get_request(METADATA))
-        assert setup.server.get_metadata(context).get("claims_supported") == []
+        assert "claims_supported" not in setup.server.get_metadata(context)
 
     async def test_leaves_device_authorization_out_without_a_device_grant(self) -> None:
         setup = create_test_server()
@@ -1001,11 +1001,11 @@ class TestDiscoveryScopes:
         assert [document["issuer"] for document in documents] == [
             f"https://{host}" for host in hosts
         ]
-        assert [document["scopes_supported"] for document in documents] == [
+        assert [document.get("scopes_supported") for document in documents] == [
             defaults,
             ["openid", "profile"],
             ["openid", "email"],
-            [],
+            None,
         ]
         assert server.scopes_supported == tuple(defaults)
         assert (await metadata("default.example.com"))["scopes_supported"] == defaults

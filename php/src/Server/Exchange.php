@@ -69,6 +69,11 @@ final readonly class Exchange
         if ($s->keys !== null && $s->endSession !== null) {
             $data['end_session_endpoint'] = $urls['/end_session'];
         }
+        foreach ($data as $field => $value) {
+            if ($field !== 'response_types_supported' && $value === []) {
+                unset($data[$field]);
+            }
+        }
         return $data;
     }
 

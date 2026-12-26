@@ -1512,7 +1512,7 @@ mod metadata {
         let body = json_body(&block_on(
             server.handle_metadata_request(&metadata_request()),
         ));
-        assert_eq!(body["scopes_supported"], json!([]));
+        assert!(body.get("scopes_supported").is_none());
         assert_eq!(body["claims_supported"], json!(["email"]));
 
         let (server, _) = default_server();

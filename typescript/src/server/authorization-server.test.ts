@@ -2672,7 +2672,7 @@ describe("AuthorizationServer", () => {
         expect(
           server.getMetadata(await server.authorizationContext(request))
             .claims_supported,
-        ).toStrictEqual([]);
+        ).toBeUndefined();
       });
     });
 
@@ -4044,7 +4044,7 @@ describe("discovery scopes from per-request context", () => {
         defaults,
         ["openid", "profile"],
         ["openid", "email"],
-        [],
+        undefined,
       ]);
       expect(server.scopesSupported).toStrictEqual(defaults);
       expect(
