@@ -120,6 +120,9 @@ describe("release configuration", () => {
       "CHANGELOG.md",
       "package.json",
       "jsr.json",
+      "README.md",
+      "docs/**/*.md",
+      "llms-full.txt",
       "skills/udibo-oauth2/SKILL.md",
     ]);
   });
