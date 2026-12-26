@@ -499,8 +499,8 @@ Regenerate from the repository with `node java/scripts/export-map.ts`. CI checks
 | `OAuth2TokenResult` | identity.external.OAuth2TokenResult (record; accessToken is a Secret) | Available |
 | `discordProvider` | identity.external.OAuth2Provider.discord(clientId, clientSecret)...build() | Available |
 | `DiscordProviderOptions` | the OAuth2Provider.Builder that OAuth2Provider.discord answers (scopes, transport) | Available |
-| `microsoftProvider` | Pending | [#1630](https://github.com/udibo/oauth2/issues/1630) |
-| `MicrosoftProviderOptions` | Pending | [#1630](https://github.com/udibo/oauth2/issues/1630) |
+| `microsoftProvider` | identity.external.MicrosoftProvider.builder(audience, clientId, clientSecret)...build() | Available |
+| `MicrosoftProviderOptions` | identity.external.MicrosoftProvider.Builder | Available |
 | `appleProvider` | identity.external.AppleProvider (AppleProvider.builder(AppleClientSecretOptions)...build()) | Available |
 | `AppleProviderOptions` | identity.external.AppleProvider.Builder (AppleProvider.builder(clientId, AppleClientSecretFactory) replaces the clientSecret override; the lifetime is AppleClientSecretOptions.Builder.expiresIn) | Available |
 | `APPLE_AUDIENCE` | identity.external.AppleClientSecret.APPLE_AUDIENCE | Available |
