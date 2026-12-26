@@ -24,21 +24,21 @@
       "udibo.oauth2.aspnetcore": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.4.1, )",
-          "Udibo.OAuth2.Identity": "[0.4.1, )"
+          "Udibo.OAuth2": "[0.4.2, )",
+          "Udibo.OAuth2.Identity": "[0.4.2, )"
         }
       },
       "udibo.oauth2.identity": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.4.1, )"
+          "Udibo.OAuth2": "[0.4.2, )"
         }
       },
       "udibo.oauth2.testing": {
         "type": "Project",
         "dependencies": {
-          "Udibo.OAuth2": "[0.4.1, )",
-          "Udibo.OAuth2.Identity": "[0.4.1, )"
+          "Udibo.OAuth2": "[0.4.2, )",
+          "Udibo.OAuth2.Identity": "[0.4.2, )"
         }
       },
       "BouncyCastle.Cryptography": {

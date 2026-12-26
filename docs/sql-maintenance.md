@@ -56,6 +56,39 @@ machine. Times are elapsed time, not the time writers were blocked.
 Measure on a copy of your own data. Payload size, round trips, storage and
 concurrent traffic affect both phases.
 
+### Sign-in and refresh while upgrading
+
+A second run scheduled one sign-in and one refresh per second on **each**
+database, with independent PHP workers on dedicated PDO connections. They
+started before the migration and continued through the last batch. Each
+database started with one million synthetic authorization codes and the
+legacy token schema. The workers kept their pre-migration connections.
+The backfill used batches of 1,000.
+
+| Database and phase | Elapsed | Calls per operation | Longest sign-in | Longest refresh |
+| --- | ---: | ---: | ---: | ---: |
+| PostgreSQL 17, schema change | 6.60 s | 7 | 475 ms | 311 ms |
+| PostgreSQL 17, backfill | 1,097.60 s | 1,098 | 877 ms | 836 ms |
+| MySQL 8.4, schema change | 17.01 s | 17 | 267 ms | 73 ms |
+| MySQL 8.4, backfill | 981.48 s | 982 | 901 ms | 870 ms |
+
+All calls succeeded and both databases ended with deadlines on all one
+million codes. InnoDB recorded one 12 ms row-lock wait across the run.
+PostgreSQL reported no deadlocks. We did not measure PostgreSQL lock
+waits or metadata lock durations separately.
+
+Sign-in here covers saving and reading a code, exchanging it and reading back
+the access token. Refresh covers reading a refresh token and rotating it.
+These timings include SQL round trips and application work. They exclude
+browser navigation, password entry and the external provider. Each call is
+counted in the phase in which it started.
+
+Both databases ran simultaneously on a shared development machine with
+other work running. A slow call can include scheduling and I/O delays as
+well as lock waits. The maximum is an observation at this load, not a
+bound on lock duration. Repeat the measurement with your traffic and
+alert on failed calls or latency above your service's normal budget.
+
 ## Schedule and verify cleanup
 
 Start hourly with `$maintenance->pruneExpired(500)` or

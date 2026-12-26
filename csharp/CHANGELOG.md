@@ -1,5 +1,9 @@
 # Changes
 
+## 0.4.2
+
+- fix: align logout timing and replay retention with shared defaults (#1799)
+
 ## 0.4.1
 
 - fix: omit previously empty metadata arrays except response_types_supported (#1786)
