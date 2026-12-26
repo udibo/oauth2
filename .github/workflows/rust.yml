@@ -46,8 +46,8 @@ jobs:
             echo "exports=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed="$(git diff --name-only "$BASE"...HEAD)"
-          if grep -qE '^(rust/|docs/|spec/|conformance/|typescript/scripts/contract-coverage\.ts|\.github/workflows/rust)' <<< "$changed"; then
+          changed="$(git diff --name-only --no-renames "$BASE"...HEAD)"
+          if grep -qE '^(codecov\.yml$|typescript/src/server/_test_ml-dsa-44\.jose\.json$|typescript/scripts/_main\.ts$|typescript/((templates|examples/hono)/[^/]+/)?package\.json$|typescript/pnpm[^/]*\.yaml$|rust/|docs/|spec/|conformance/|typescript/scripts/contract-coverage\.ts|\.github/workflows/rust)' <<< "$changed"; then
             echo "rust=true" >> "$GITHUB_OUTPUT"
           else
             echo "rust=false" >> "$GITHUB_OUTPUT"

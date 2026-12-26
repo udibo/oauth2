@@ -78,6 +78,7 @@ import {
   ConsentRequiredError,
   InvalidClientError,
   InvalidDpopProofError,
+  InvalidGrantError,
   InvalidRequestError,
   InvalidScopeError,
   InvalidTargetError,
@@ -1846,7 +1847,13 @@ class AuthorizationServerClass<
         client,
         binding,
       );
-      await this.#assertBound(token, client.client, binding, context);
+      await this.#assertBound(
+        token,
+        client.client,
+        binding,
+        context,
+        grant.grantType,
+      );
 
       return this.#tokenResponse(
         token,
@@ -1901,6 +1908,7 @@ class AuthorizationServerClass<
     client: App["client"],
     binding: TokenRequestBinding | undefined,
     context: AuthorizationServerContext<App>,
+    grantType: string,
   ): Promise<void> {
     const jkt = binding?.confirmation?.jkt;
     if (token.confirmation === undefined) {
@@ -1914,12 +1922,24 @@ class AuthorizationServerClass<
     const storedRefresh = refreshToken
       ? await tokenService.getRefreshToken(refreshToken.expose())
       : undefined;
-    if (
+    const missing = !stored || (refreshToken !== undefined && !storedRefresh);
+    const changed =
       token.confirmation.jkt !== jkt ||
-      stored?.confirmation?.jkt !== jkt ||
-      (refreshToken !== undefined && storedRefresh?.confirmation?.jkt !== jkt)
-    ) {
+      (stored && stored.confirmation?.jkt !== jkt) ||
+      (storedRefresh && storedRefresh.confirmation?.jkt !== jkt);
+    if (missing || changed) {
       await this.#revokeUnbound(token, context);
+      if (
+        !changed &&
+        (grantType === "authorization_code" ||
+          grantType === "refresh_token" ||
+          grantType === TOKEN_EXCHANGE_GRANT_TYPE)
+      ) {
+        console.warn(
+          "[@udibo/oauth2] a new DPoP-bound token was gone when read back: it was revoked, as a replay does, or the token store lost it",
+        );
+        throw new InvalidGrantError("grant was revoked");
+      }
       throw new ServerError("token storage did not preserve the DPoP binding");
     }
   }

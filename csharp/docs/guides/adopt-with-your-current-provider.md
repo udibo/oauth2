@@ -6,6 +6,10 @@ Choose a signed-token reader if the issuer documents JWT access tokens and
 publishes keys. Otherwise use its introspection service. ID tokens belong
 to the client and cannot substitute for API access tokens.
 
+For Keycloak, node-oidc-provider, Dex or Ory Hydra, check the
+[provider settings for refresh, introspection and sign-out](../../../docs/deploy-across-environments.md#settings-for-existing-providers)
+before testing the registration.
+
 For a public client, register the callback before starting the code flow.
 This configuration creates a client for one browser session.
 

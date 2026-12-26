@@ -66,18 +66,19 @@ async def sign_in(stub: DiscordStub) -> ExternalProfile:
     )
     started = await flow.start(redirect_uri=REDIRECT_URI)
     url = URL(started.url)
-    assert url.origin + url.pathname == "https://discord.com/oauth2/authorize"
+    assert url.origin + url.pathname == "https://discord.com/api/oauth2/authorize"
     query = URLSearchParams(url.search)
     assert query.get("response_type") == "code"
     assert query.get("client_id") == CLIENT_ID
     assert query.get("redirect_uri") == REDIRECT_URI
     assert query.get("scope") == "identify email"
     assert query.get("state") == started.transient.state
-    assert not query.has("code_challenge")
-    assert started.transient.code_verifier is None
+    assert query.get("code_challenge_method") == "S256"
+    assert started.transient.code_verifier is not None
     assert started.transient.nonce is None
     return await flow.finish(
-        params=f"code=discord-code&state={started.transient.state}", transient=started.transient
+        params=f"code=discord-code&iss=https%3A%2F%2Fdiscord.com&state={started.transient.state}",
+        transient=started.transient,
     )
 
 
@@ -140,7 +141,7 @@ async def test_gives_no_picture_for_a_user_id_that_is_not_digits() -> None:
     assert profile.picture is None
 
 
-async def test_refuses_a_callback_iss_before_redeeming_the_code() -> None:
+async def test_refuses_a_wrong_callback_iss_before_redeeming_the_code() -> None:
     stub = DiscordStub()
     flow = ExternalAuthFlow(
         provider=discord_provider(
@@ -150,7 +151,7 @@ async def test_refuses_a_callback_iss_before_redeeming_the_code() -> None:
     started = await flow.start(redirect_uri=REDIRECT_URI)
     with pytest.raises(ExternalAuthError) as caught:
         await flow.finish(
-            params=f"code=c&state={started.transient.state}&iss=https%3A%2F%2Fdiscord.com",
+            params=f"code=c&state={started.transient.state}&iss=https%3A%2F%2Fwrong.example",
             transient=started.transient,
         )
     assert caught.value.code is ExternalAuthErrorCode.INVALID_CALLBACK
@@ -195,7 +196,7 @@ async def test_wraps_a_network_failure_instead_of_leaking_it() -> None:
     started = await flow.start(redirect_uri=REDIRECT_URI)
     with pytest.raises(ExternalAuthError) as caught:
         await flow.finish(
-            params=f"code=discord-code&state={started.transient.state}",
+            params=f"code=discord-code&iss=https%3A%2F%2Fdiscord.com&state={started.transient.state}",
             transient=started.transient,
         )
     assert caught.value.code is ExternalAuthErrorCode.PROVIDER_ERROR
