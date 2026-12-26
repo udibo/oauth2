@@ -7,6 +7,12 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [0.6.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.6.0) (2026-12-26)
+
+### Breaking changes
+
+- bind Java codes to dpop_jkt and migrate AuthorizationCode and GenerateAuthorizationCodeRequest patterns to accessors (#1690) (9cde9092)
+
 ## Migrating authorization code record patterns from 0.5.0
 
 `AuthorizationCode` and `GenerateAuthorizationCodeRequest` each gain a final
