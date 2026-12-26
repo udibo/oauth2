@@ -337,7 +337,7 @@ module Udibo
 
           key = entry.fetch("name")
           value = entry.fetch("value") { values.fetch(key) }
-          next if key != "response_types_supported" && value == []
+          next if key != "response_types_supported" && value.is_a?(Array) && value.empty?
 
           result[key] = value
         end

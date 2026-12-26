@@ -1,0 +1,19 @@
+issuer: http://127.0.0.1:9103
+storage:
+  type: memory
+web:
+  http: 127.0.0.1:9103
+expiry:
+  signingKeys: 45s
+enablePasswordDB: true
+staticPasswords:
+- email: alice@example.org
+  username: alice
+  userID: '1234'
+  hash: $2b$10$dnesxiEN8HCJ7mPlZZQ4FusaItOMdkAQnOoksu4WAFrOIxHwM5BPy
+staticClients:
+- id: lab
+  name: Lab
+  secret: lab-secret
+  redirectURIs: ['http://127.0.0.1:9100/cb']
+  postLogoutRedirectURIs: ['http://127.0.0.1:9100/done']

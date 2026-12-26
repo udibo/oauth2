@@ -58,8 +58,9 @@ class ClientHarness
 
       endpoints.fetch_values("authorization", "token", "jwks")
     end
+    @refresh = OAuth::MemoryRefreshTokenStorage.new
     @client = OAuth::DirectClient.new(auth_request_storage: OAuth::MemoryAuthRequestStorage.new,
-                                      refresh_token_storage: OAuth::MemoryRefreshTokenStorage.new,
+                                      refresh_token_storage: @refresh,
                                       issuer: data.fetch("issuer"), client_id: data.fetch("client_id"),
                                       redirect_uri: data["redirect_uri"],
                                       client_secret: data["client_secret"] && OAuth::Secret.new(data["client_secret"]),
@@ -90,6 +91,9 @@ class ClientHarness
     when "authorize" then { "url" => @client.authorize(scope: data["scope"], extra: data.fetch("extra", {})) }
     when "callback" then @client.callback(data.fetch("url"))
     when "refresh" then @client.refresh(scope: data["scope"])
+    when "logout"
+      @client.logout
+      { "cleared" => @refresh.get.nil? }
     when "revoke"
       @client.revoke(token_type_hint: data.fetch("token_type_hint"))
       {}

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -325,14 +326,29 @@ func (c *DirectClient) RefreshWithOptions(ctx context.Context, refresh string, o
 }
 
 // Revoke sends a credential to the issuer's RFC 7009 endpoint.
-func (c *DirectClient) Revoke(ctx context.Context, token, hint string) (failure error) {
+func (c *DirectClient) Revoke(ctx context.Context, token, hint string) error {
+	return c.revoke(ctx, token, hint, false)
+}
+
+func (c *DirectClient) revoke(ctx context.Context, token, hint string, logout bool) (failure error) {
 	defer finishClientExchange(ctx, &failure)
 	if token == "" {
 		return errors.New("missing token")
 	}
-	target, err := c.endpoint(ctx, "revocation_endpoint", c.options.RevocationEndpoint)
-	if err != nil {
-		return err
+	target := c.options.RevocationEndpoint
+	if target == "" {
+		fields, err := c.Discover(ctx)
+		if err != nil {
+			return err
+		}
+		if _, present := fields["revocation_endpoint"]; logout && !present {
+			slog.WarnContext(ctx, "Skipped refresh token revocation during sign-out: no revocation endpoint")
+			return nil
+		}
+		target = memberString(fields, "revocation_endpoint")
+		if err := safeEndpoint(target, c.options.AllowLoopbackHTTP); err != nil {
+			return err
+		}
 	}
 	form := url.Values{"token": {token}}
 	if hint != "" {

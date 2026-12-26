@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- fix: finish sign-out when the provider omits its revocation endpoint (#1784)
+- fix: return invalid_request instead of invalid_grant for refused exchange tokens (#1777)
+- feat: offer ES256 and RS256 in development identity providers (#1762)
+- fix: explain ID token issuer mismatches and future timestamps after verification (#1779)
+- fix: reclaim expired Ruby sign-ins and sessions before live entries (#1780)
+- fix: read a DPoP-bound token back before issuing it in Go, Ruby and PHP (#1775)
+
 ## Compatibility notes
 
 - Discovery documents previously returned empty arrays for some configured lists. They now omit empty arrays (RFC 8414 §3.2). The required `response_types_supported` list stays present even when empty for client compatibility (RFC 8414 §2).
