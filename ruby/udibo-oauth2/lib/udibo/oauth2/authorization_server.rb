@@ -585,7 +585,7 @@ module Udibo
         Grant.new(clock: @clock, policy: @policy, generator: generator, allow_refresh_token: refresh).generate_token(
           client: client, user: user, scope: scope, resource: resource, jkt: jkt, actor: actor, exchanged_from: parent,
           authentication_context: context, family_expires_at: ceiling,
-          family_created_at: current && (current.family_created_at || @clock.now),
+          family_created_at: current ? current.family_created_at || @clock.now : nil,
           refresh_scope: current ? current.refresh_scope || current.scope : scope,
           family_id: current&.family_id, code_verifier_hash: verifier
         )
