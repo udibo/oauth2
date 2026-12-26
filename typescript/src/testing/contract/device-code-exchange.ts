@@ -278,7 +278,7 @@ export function runDeviceCodeExchangeContractTests<
           userCode: Secret.from(await store.generateUserCode(client)),
           expiresAt: await store.expiresAt(client),
           client,
-          interval: store.interval,
+          intervalSeconds: store.intervalSeconds,
         };
         await store.save(authorization);
         const byUserCode = await store.getByUserCode(

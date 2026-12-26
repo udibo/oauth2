@@ -25,6 +25,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../utils/_time-options.ts";
 import { Secret } from "../models/secret.ts";
 import { isPast } from "../utils/_expiry.ts";
 import type { OAuth2Types } from "../models/types.ts";
@@ -860,7 +861,7 @@ export interface MemoryAuthorizationCodeServiceOptions<
   /** Resolves users when hydrating stored codes back into full records. */
   userService: UserService<App["user"]>;
   /** Lifetime in seconds. Defaults to 10 minutes. */
-  lifetime?: number;
+  lifetimeSeconds?: number;
   /** Time source for expiry and rotation. Defaults to {@linkcode systemClock}. */
   clock?: Clock;
 }
@@ -891,7 +892,7 @@ class MemoryAuthorizationCodeServiceClass<
 > implements AuthorizationCodeService<App> {
   readonly #clock: Clock;
   /** Authorization-code lifetime in seconds applied by {@linkcode expiresAt}. */
-  lifetime: number;
+  lifetimeSeconds: number;
   #clientService: ClientService<App>;
   #userService: UserService<App["user"]>;
   #codes = new Map<string, StoredAuthorizationCode>();
@@ -909,7 +910,8 @@ class MemoryAuthorizationCodeServiceClass<
     this.#clock = options.clock ?? systemClock;
     this.#clientService = options.clientService;
     this.#userService = options.userService;
-    this.lifetime = options.lifetime ?? 600;
+    rejectLegacyTime(options, "lifetime");
+    this.lifetimeSeconds = options.lifetimeSeconds ?? 600;
   }
 
   /** Mints a random opaque authorization code. */
@@ -927,7 +929,9 @@ class MemoryAuthorizationCodeServiceClass<
     _user: App["user"],
     _scope?: Scope | null,
   ): Promise<Date> {
-    return Promise.resolve(new Date(this.#clock.now() + this.lifetime * 1000));
+    return Promise.resolve(
+      new Date(this.#clock.now() + this.lifetimeSeconds * 1000),
+    );
   }
 
   /**
@@ -1046,9 +1050,9 @@ export interface MemoryDeviceAuthorizationServiceOptions<
   /** Resolves users when hydrating stored authorizations into full records. */
   userService: UserService<App["user"]>;
   /** Lifetime in seconds. Defaults to 30 minutes. */
-  lifetime?: number;
+  lifetimeSeconds?: number;
   /** Polling interval floor in seconds. Defaults to 5. */
-  interval?: number;
+  intervalSeconds?: number;
   /** Time source for expiry and rotation. Defaults to {@linkcode systemClock}. */
   clock?: Clock;
 }
@@ -1077,9 +1081,9 @@ class MemoryDeviceAuthorizationServiceClass<
 > implements DeviceAuthorizationService<App> {
   readonly #clock: Clock;
   /** Device-authorization lifetime in seconds applied by {@linkcode expiresAt}. */
-  lifetime: number;
+  lifetimeSeconds: number;
   /** Minimum seconds clients must wait between token-endpoint polls. */
-  interval: number;
+  intervalSeconds: number;
   #clientService: ClientService<App>;
   #userService: UserService<App["user"]>;
   #byDeviceCode = new Map<string, StoredDeviceAuthorization>();
@@ -1105,8 +1109,10 @@ class MemoryDeviceAuthorizationServiceClass<
     this.#clock = options.clock ?? systemClock;
     this.#clientService = options.clientService;
     this.#userService = options.userService;
-    this.lifetime = options.lifetime ?? 1800;
-    this.interval = options.interval ?? 5;
+    rejectLegacyTime(options, "lifetime");
+    rejectLegacyTime(options, "interval");
+    this.lifetimeSeconds = options.lifetimeSeconds ?? 1800;
+    this.intervalSeconds = options.intervalSeconds ?? 5;
   }
 
   /** Mints a random opaque device code (polled by the device). */
@@ -1138,7 +1144,9 @@ class MemoryDeviceAuthorizationServiceClass<
 
   /** Returns now plus {@linkcode lifetime}. */
   expiresAt(_client: App["client"], _scope?: Scope | null): Promise<Date> {
-    return Promise.resolve(new Date(this.#clock.now() + this.lifetime * 1000));
+    return Promise.resolve(
+      new Date(this.#clock.now() + this.lifetimeSeconds * 1000),
+    );
   }
 
   async #hydrate(
@@ -1158,7 +1166,7 @@ class MemoryDeviceAuthorizationServiceClass<
       expiresAt: stored.expiresAt,
       client,
       scope: stored.scope,
-      interval: stored.interval,
+      intervalSeconds: stored.interval,
       authorized: stored.authorized,
       user,
       denied: stored.denied,
@@ -1181,7 +1189,7 @@ class MemoryDeviceAuthorizationServiceClass<
       expiresAt: authorization.expiresAt,
       clientId: authorization.client.id,
       scope: authorization.scope,
-      interval: authorization.interval,
+      interval: authorization.intervalSeconds,
       authorized: authorization.authorized,
       userId: authorization.user?.id,
       denied: authorization.denied,

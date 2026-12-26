@@ -10,6 +10,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../../utils/_time-options.ts";
 import { Secret } from "../../models/secret.ts";
 
 /**
@@ -74,7 +75,7 @@ export interface ExternalAuthTransient {
   /** The redirect URI the authorization request was built with. */
   redirectUri: string;
   /** Unix ms when the attempt started; bounds the callback window. */
-  createdAt: number;
+  createdAtMs: number;
 }
 
 /**
@@ -83,8 +84,10 @@ export interface ExternalAuthTransient {
  */
 export interface StoredExternalAuthTransient extends Omit<
   ExternalAuthTransient,
-  "codeVerifier"
+  "codeVerifier" | "createdAtMs"
 > {
+  /** Start time in Unix milliseconds. */
+  createdAt: number;
   /** The PKCE code verifier's text. */
   codeVerifier?: string;
 }
@@ -107,7 +110,9 @@ export interface StoredExternalAuthTransient extends Omit<
 export function storedExternalAuthTransient(
   transient: ExternalAuthTransient,
 ): StoredExternalAuthTransient {
-  const { codeVerifier, ...rest } = transient;
+  rejectLegacyTime(transient, "createdAt", "Ms");
+  const { codeVerifier, createdAtMs, ...other } = transient;
+  const rest = { ...other, createdAt: createdAtMs };
   return codeVerifier === undefined
     ? rest
     : { ...rest, codeVerifier: codeVerifier.expose() };
@@ -137,7 +142,8 @@ export function storedExternalAuthTransient(
 export function restoreExternalAuthTransient(
   stored: StoredExternalAuthTransient,
 ): ExternalAuthTransient {
-  const { codeVerifier, ...rest } = stored;
+  const { codeVerifier, createdAt, ...other } = stored;
+  const rest = { ...other, createdAtMs: createdAt };
   return codeVerifier === undefined
     ? rest
     : { ...rest, codeVerifier: new Secret(codeVerifier) };

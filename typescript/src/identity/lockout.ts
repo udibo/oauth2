@@ -18,6 +18,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../utils/_time-options.ts";
 import { type Clock, systemClock } from "../utils/clock.ts";
 
 /** Per-account lockout state. */
@@ -31,7 +32,7 @@ export interface LockoutRecord {
    */
   failures: number;
   /** When the active lock expires (epoch ms); absent when not locked. */
-  lockedUntil?: number;
+  lockedUntilMs?: number;
 }
 
 /** Pluggable per-account state store for {@link DefaultAccountLockout}. */
@@ -54,7 +55,7 @@ export interface LockoutStore {
   increment(userId: string, now: number): Promise<LockoutRecord>;
   /**
    * Persist the account's record, replacing any existing one rather than
-   * merging: a record with no `lockedUntil` leaves the account unlocked.
+   * merging: a record with no `lockedUntilMs` leaves the account unlocked.
    * `DefaultAccountLockout` never calls it; admin tooling and
    * `runLockoutStoreContractTests` use it to put an account in a known state.
    */
@@ -64,7 +65,7 @@ export interface LockoutStore {
    * `record.failures`, keeping the stored count, and resolve the lock end now
    * in force, or `undefined` when the count no longer stands and nothing was
    * written. A lock still active at `now` is left alone and its end is the
-   * one resolved; otherwise `record.lockedUntil` is written and resolved. It
+   * one resolved; otherwise `record.lockedUntilMs` is written and resolved. It
    * must be one conditional write
    * (`UPDATE … SET locked_until = CASE WHEN locked_until > $now THEN
    * locked_until ELSE $until END WHERE failures >= $failures RETURNING
@@ -80,12 +81,12 @@ export interface LockoutStore {
    */
   lock(
     userId: string,
-    record: LockoutRecord & { lockedUntil: number },
+    record: LockoutRecord & { lockedUntilMs: number },
     now: number,
   ): Promise<number | undefined>;
   /**
    * Take back one attempt `increment` counted, as one atomic write:
-   * `failures - 1` (never below zero), dropping `lockedUntil` when the new
+   * `failures - 1` (never below zero), dropping `lockedUntilMs` when the new
    * count is below `maxAttempts`
    * (`UPDATE … SET failures = failures - 1, locked_until = CASE WHEN
    * failures - 1 < $max THEN NULL ELSE locked_until END WHERE failures > 0
@@ -135,7 +136,7 @@ export interface LockoutFailureResult {
   /** Whether THIS failure crossed the threshold and created the lock. */
   justLocked: boolean;
   /** When the lock expires (epoch ms); absent when not locked. */
-  lockedUntil?: number;
+  lockedUntilMs?: number;
 }
 
 /** The outcome of {@link DefaultAccountLockout.status}. */
@@ -145,7 +146,7 @@ export interface LockoutStatus {
   /** Consecutive failures recorded so far. */
   failures: number;
   /** When the active lock expires (epoch ms); absent when not locked. */
-  lockedUntil?: number;
+  lockedUntilMs?: number;
 }
 
 /**
@@ -175,12 +176,12 @@ export interface LockoutStatus {
  *   async status(userId) {
  *     const { failures, until } = await backoff.read(userId);
  *     const locked = until !== undefined && until > Date.now();
- *     return { locked, failures, lockedUntil: locked ? until : undefined };
+ *     return { locked, failures, lockedUntilMs: locked ? until : undefined };
  *   },
  *   async reserveAttempt(userId) {
  *     const { failures, until } = await backoff.bump(userId);
  *     const locked = until !== undefined && until > Date.now();
- *     return { failures, locked, justLocked: locked, lockedUntil: until };
+ *     return { failures, locked, justLocked: locked, lockedUntilMs: until };
  *   },
  *   async releaseAttempt(userId) {
  *     await backoff.unbump(userId);
@@ -266,11 +267,13 @@ export class DefaultAccountLockout implements AccountLockout {
     const now = this.#clock.now();
     const record = await this.#store.get(userId, now);
     if (!record) return { locked: false, failures: 0 };
-    const locked = record.lockedUntil !== undefined && record.lockedUntil > now;
+    rejectLegacyTime(record, "lockedUntil", "Ms");
+    const locked =
+      record.lockedUntilMs !== undefined && record.lockedUntilMs > now;
     return {
       locked,
       failures: record.failures,
-      lockedUntil: locked ? record.lockedUntil : undefined,
+      lockedUntilMs: locked ? record.lockedUntilMs : undefined,
     };
   }
 
@@ -309,19 +312,28 @@ export class DefaultAccountLockout implements AccountLockout {
     const record = await this.#store.increment(userId, now);
     const { failures } = record;
 
-    if (record.lockedUntil !== undefined && record.lockedUntil > now) {
+    rejectLegacyTime(record, "lockedUntil", "Ms");
+    if (record.lockedUntilMs !== undefined && record.lockedUntilMs > now) {
       return {
         failures,
         locked: true,
         justLocked: false,
-        lockedUntil: record.lockedUntil,
+        lockedUntilMs: record.lockedUntilMs,
       };
     }
 
     if (failures >= this.#maxAttempts) {
       const lockedUntil = await this.#store.lock(
         userId,
-        { failures, lockedUntil: now + this.#lockDurationMs },
+        Object.defineProperty(
+          { failures, lockedUntilMs: now + this.#lockDurationMs },
+          "lockedUntil",
+          {
+            get() {
+              throw new TypeError("Use lockedUntilMs instead of lockedUntil");
+            },
+          },
+        ),
         now,
       );
       if (lockedUntil === undefined) {
@@ -332,7 +344,7 @@ export class DefaultAccountLockout implements AccountLockout {
         failures,
         locked: true,
         justLocked: failures === this.#maxAttempts,
-        lockedUntil,
+        lockedUntilMs: lockedUntil,
       };
     }
 
@@ -454,13 +466,13 @@ export class MemoryLockoutStore implements LockoutStore {
     const record =
       entry && !this.#expired(entry, now) ? entry.record : undefined;
     const lockExpired =
-      record?.lockedUntil !== undefined && record.lockedUntil <= now;
+      record?.lockedUntilMs !== undefined && record.lockedUntilMs <= now;
     const next: LockoutRecord =
       record && !lockExpired
         ? {
             failures: record.failures + 1,
-            ...(record.lockedUntil !== undefined
-              ? { lockedUntil: record.lockedUntil }
+            ...(record.lockedUntilMs !== undefined
+              ? { lockedUntilMs: record.lockedUntilMs }
               : {}),
           }
         : { failures: 1 };
@@ -483,12 +495,12 @@ export class MemoryLockoutStore implements LockoutStore {
   /**
    * Lock `userId` when its live record still counts at least
    * `record.failures`, and resolve the lock end in force: the active lock's
-   * own end when it has one, `record.lockedUntil` otherwise. Resolves
+   * own end when it has one, `record.lockedUntilMs` otherwise. Resolves
    * `undefined`, writing nothing, when the count no longer stands.
    */
   lock(
     userId: string,
-    record: LockoutRecord & { lockedUntil: number },
+    record: LockoutRecord & { lockedUntilMs: number },
     now: number,
   ): Promise<number | undefined> {
     const entry = this.#entries.get(userId);
@@ -501,8 +513,8 @@ export class MemoryLockoutStore implements LockoutStore {
     }
     const active = lockEnd(entry, now);
     if (active !== undefined) return Promise.resolve(active);
-    entry.record = { ...entry.record, lockedUntil: record.lockedUntil };
-    return Promise.resolve(record.lockedUntil);
+    entry.record = { ...entry.record, lockedUntilMs: record.lockedUntilMs };
+    return Promise.resolve(record.lockedUntilMs);
   }
 
   /**
@@ -512,7 +524,7 @@ export class MemoryLockoutStore implements LockoutStore {
   release(userId: string, maxAttempts: number, now: number): Promise<void> {
     const entry = this.#entries.get(userId);
     if (!entry || this.#expired(entry, now)) return Promise.resolve();
-    const { lockedUntil } = entry.record;
+    const { lockedUntilMs: lockedUntil } = entry.record;
     if (lockedUntil !== undefined && lockedUntil <= now) {
       return Promise.resolve();
     }
@@ -522,7 +534,7 @@ export class MemoryLockoutStore implements LockoutStore {
     } else {
       entry.record =
         lockedUntil !== undefined && failures >= maxAttempts
-          ? { failures, lockedUntil }
+          ? { failures, lockedUntilMs: lockedUntil }
           : { failures };
     }
     return Promise.resolve();
@@ -535,7 +547,7 @@ export class MemoryLockoutStore implements LockoutStore {
   }
 
   #expired(entry: MemoryLockoutEntry, now: number): boolean {
-    const { lockedUntil } = entry.record;
+    const { lockedUntilMs: lockedUntil } = entry.record;
     if (lockedUntil !== undefined && lockedUntil > now) return false;
     return now - entry.touchedAt >= this.#ttlMs;
   }
@@ -573,7 +585,7 @@ export class MemoryLockoutStore implements LockoutStore {
 }
 
 function lockEnd(entry: MemoryLockoutEntry, now: number): number | undefined {
-  const { lockedUntil } = entry.record;
+  const { lockedUntilMs: lockedUntil } = entry.record;
   return lockedUntil !== undefined && lockedUntil > now
     ? lockedUntil
     : undefined;

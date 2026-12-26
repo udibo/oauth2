@@ -221,17 +221,23 @@ describe("ExternalAuthFlow with the embedded OIDC provider", () => {
       provider: "p",
       state: "s",
       redirectUri,
-      createdAt: 1,
+      createdAtMs: 1,
     };
-    expect(storedExternalAuthTransient(transient)).toStrictEqual(transient);
-    expect(restoreExternalAuthTransient(transient)).toStrictEqual(transient);
+    const stored = storedExternalAuthTransient(transient);
+    expect(stored).toStrictEqual({
+      provider: "p",
+      state: "s",
+      redirectUri,
+      createdAt: 1,
+    });
+    expect(restoreExternalAuthTransient(stored)).toStrictEqual(transient);
   });
 
   it("rejects a transient older than the default 10 minute window", async () => {
     const { flow, authorize } = await createHarness();
     const { url, transient } = await flow.start({ redirectUri });
     const callback = await authorize(url);
-    transient.createdAt = Date.now() - DEFAULT_MAX_TRANSIENT_AGE_MS - 1;
+    transient.createdAtMs = Date.now() - DEFAULT_MAX_TRANSIENT_AGE_MS - 1;
 
     const error = await rejection(
       () => flow.finish({ params: callback, transient }),
@@ -247,7 +253,7 @@ describe("ExternalAuthFlow with the embedded OIDC provider", () => {
     });
     const { url, transient } = await flow.start({ redirectUri });
     const callback = await authorize(url);
-    transient.createdAt = Date.now() - 2000;
+    transient.createdAtMs = Date.now() - 2000;
 
     const error = await rejection(
       () => flow.finish({ params: callback, transient }),

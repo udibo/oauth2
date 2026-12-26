@@ -7,6 +7,7 @@
  * @module
  */
 
+import { rejectLegacyTime } from "../../utils/_time-options.ts";
 import { Secret } from "../../models/secret.ts";
 import { type Clock, systemClock } from "../../utils/clock.ts";
 import { DUPLICATE_ISS_PROBLEM } from "../../client/_issuer-refusal.ts";
@@ -160,7 +161,7 @@ export class ExternalAuthFlow {
         nonce,
         provider: this.provider.id,
         redirectUri: input.redirectUri,
-        createdAt: this.#clock.now(),
+        createdAtMs: this.#clock.now(),
       },
     };
   }
@@ -204,7 +205,10 @@ export class ExternalAuthFlow {
           `restoreExternalAuthTransient.`,
       );
     }
-    if (transient.createdAt > this.#clock.now()) {
+    rejectLegacyTime(transient, "createdAt", "Ms");
+    if (!Number.isFinite(transient.createdAtMs))
+      throw new TypeError("Expected finite createdAtMs");
+    if (transient.createdAtMs > this.#clock.now()) {
       throw new ExternalAuthError(
         providerId,
         "transient_expired",
@@ -212,7 +216,7 @@ export class ExternalAuthFlow {
           `written by this flow. Ask the user to start signing in again.`,
       );
     }
-    if (this.#clock.now() - transient.createdAt >= this.#maxTransientAgeMs) {
+    if (this.#clock.now() - transient.createdAtMs >= this.#maxTransientAgeMs) {
       throw new ExternalAuthError(
         providerId,
         "transient_expired",

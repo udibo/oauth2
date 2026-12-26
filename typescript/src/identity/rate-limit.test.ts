@@ -18,6 +18,19 @@ function at<T>(now: number, call: () => Promise<T>): Promise<T> {
 }
 
 describe("DefaultRateLimiter store", () => {
+  it("refuses a store with a missing or invalid resetAtMs", async () => {
+    const store = new MemoryRateLimitStore();
+    for (const result of [
+      { count: 1, resetAt: 42 },
+      { count: 1, resetAtMs: NaN },
+    ]) {
+      Object.assign(store, { increment: () => Promise.resolve(result) });
+      await expect(
+        new DefaultRateLimiter({ store }).check("signin:a"),
+      ).rejects.toThrow("resetAtMs");
+    }
+  });
+
   it("two instances sharing a store agree on the limit", async () => {
     const store = new MemoryRateLimitStore();
     const first = new DefaultRateLimiter({
@@ -40,7 +53,7 @@ describe("DefaultRateLimiter store", () => {
     expect(await at(t0 + 400, () => second.check("signin:a"))).toStrictEqual({
       allowed: false,
       remaining: 0,
-      resetAt: t0 + 1000,
+      resetAtMs: t0 + 1000,
       retryAfterMs: 600,
     });
 
@@ -146,7 +159,7 @@ describe("enforceRateLimit", () => {
         return Promise.resolve({
           allowed,
           remaining: allowed ? allowAfter - hits : 0,
-          resetAt: 0,
+          resetAtMs: 0,
           retryAfterMs: allowed ? 0 : 4_242,
         });
       },

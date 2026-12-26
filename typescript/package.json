@@ -36,6 +36,7 @@
     "codemods/_lex.mjs",
     "codemods/migrate-to-standard.mjs",
     "codemods/migrate-to-1.0.mjs",
+    "codemods/time-properties.mjs",
     "codemods/table.json",
     "skills/udibo-oauth2/SKILL.md",
     "!dist/**/*.test.*",
