@@ -9,6 +9,12 @@ For Keycloak, node-oidc-provider, Dex or Ory Hydra, check the
 [provider settings for refresh, introspection and sign-out](../../../docs/deploy-across-environments.md#settings-for-existing-providers)
 before testing the registration.
 
+For API introspection, give `IntrospectionTokenReader` an HTTPS endpoint,
+even on loopback. For a trusted provider on a private network, pass
+`transport: Udibo::OAuth2::NetHttpTransport.new(allow_private_network: true)`
+to the reader. Limit this to a fixed endpoint under your control and keep
+certificate verification enabled.
+
 In an empty folder run `bundle init` and `bundle add udibo-oauth2`.
 Save this as `client.rb` and run `bundle exec ruby client.rb`.
 

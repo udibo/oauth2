@@ -72,6 +72,13 @@ Check these against the old code:
   address unless built with `allowPrivateNetwork(true)`, which a provider on
   your own network needs, and calls plain `http` only to a literal loopback
   address with `allowLoopbackHttp(true)`.
+- **Provider sign-out and token revocation are separate.** Dex 2.46.1
+  with sessions enabled advertises `end_session_endpoint` but no
+  `revocation_endpoint`. Use `DirectClient.endSessionUrl` with the ID token
+  hint and the registered return URL for provider sign-out. When a session
+  holds a refresh token, `ClientSession.logout()` clears the local credential
+  and then reports the unavailable revocation endpoint with
+  `UpstreamOAuth2Exception`. Treat the refresh token as potentially live.
 - **An expired access token with no refresh token needs a new sign-in.**
 
 ## Keep the existing login while testing the API
