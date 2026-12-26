@@ -30,6 +30,7 @@ class DevTest < Minitest::Test
 
   def test_default_algorithms
     output = StringIO.new
+
     Dev.run(%w[--port=0], output: output, env: {}) do
       assert_includes output.string, "ID token algorithms: ES256, RS256 (default ES256,"
     end

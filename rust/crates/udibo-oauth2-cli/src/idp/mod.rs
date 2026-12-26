@@ -143,13 +143,10 @@ fn resolve_signing_keys(
         let value = Value::Array(keys.iter().cloned().map(Value::Object).collect());
         return Ok((import_signing_keys(&value)?, "the config file"));
     }
-    let algorithms = config
-        .signing_algorithms
-        .clone()
-        .unwrap_or_else(|| {
-            use udibo_oauth2::models::SigningAlgorithm;
-            vec![SigningAlgorithm::Es256, SigningAlgorithm::Rs256]
-        });
+    let algorithms = config.signing_algorithms.clone().unwrap_or_else(|| {
+        use udibo_oauth2::models::SigningAlgorithm;
+        vec![SigningAlgorithm::Es256, SigningAlgorithm::Rs256]
+    });
     let keys = algorithms
         .into_iter()
         .map(|alg| SigningKey::generate(alg).map_err(|error| CommandError::new(error.to_string())))
