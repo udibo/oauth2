@@ -187,10 +187,10 @@ if (!session.isAuthenticated) {
   location.assign(url);
 }
 
-const response = await auth.fetch("/api/message");
+const response = await auth.fetch("/api/message", { headers: { "x-csrf": "1" } });
 ```
 
-`BffClient` sends the BFF's CSRF header. A custom fetch client must send the
+`BffClient` adds the default CSRF header automatically. The example shows it explicitly. A custom fetch client must send the
 same header on credentialed requests. Do not disable CSRF to make a browser
 request work.
 

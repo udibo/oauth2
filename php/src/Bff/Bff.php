@@ -212,9 +212,13 @@ final readonly class Bff implements RequestHandlerInterface
     {
         return $this->responses->createResponse($status)->withHeader('Location', $url)->withHeader('Cache-Control', 'no-store')->withHeader('Referrer-Policy', 'no-referrer');
     }
-    private function problem(int $status, string $code): ResponseInterface
+    private function problem(int $status, string $code, bool $needsHeader = false): ResponseInterface
     {
-        return (new HttpError($status, extensions: ['error' => $code], expose: true))->toResponse($this->responses, $this->streams)->withHeader('Cache-Control', 'no-store');
+        $extensions = ['error' => $code];
+        if ($needsHeader) {
+            $extensions['error_description'] = "Send the {$this->csrfHeader} header. See https://www.udibo.com/docs/oauth2/php/guides/add-sign-in";
+        }
+        return (new HttpError($status, extensions: $extensions, expose: true))->toResponse($this->responses, $this->streams)->withHeader('Cache-Control', 'no-store');
     }
     private function sameOrigin(ServerRequestInterface $request): bool
     {
@@ -268,7 +272,7 @@ final readonly class Bff implements RequestHandlerInterface
                 try {
                     $cookie = $this->cookie($request, $this->sessionName);
                     if ($this->csrf && $cookie !== '' && trim($request->getHeaderLine($this->csrfHeader)) === '') {
-                        return $this->problem(403, 'csrf_validation_failed');
+                        return $this->problem(403, 'csrf_validation_failed', true);
                     }
                     $session = $this->session($cookie);
                     if ($session !== null) {
@@ -447,7 +451,7 @@ final readonly class Bff implements RequestHandlerInterface
             return $this->problem(404, 'not_found');
         }
         if ($this->csrf && ($logout && $method === 'GET' ? !$this->sameOrigin($request) : $cookie !== '' && trim($request->getHeaderLine($this->csrfHeader)) === '')) {
-            return $this->problem(403, 'csrf_validation_failed');
+            return $this->problem(403, 'csrf_validation_failed', !$logout || $method !== 'GET');
         }
         $session = $this->session($cookie);
         if ($logout) {

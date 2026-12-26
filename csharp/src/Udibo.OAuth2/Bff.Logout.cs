@@ -35,7 +35,7 @@ public sealed partial class Bff
     {
         var cookie = Cookie(request);
         if (cookie is not null && options.CsrfEnabled && (request.Method == HttpMethod.Get ? !LocalNavigation(request) : MissingCsrf(request, cookie)))
-            return Error("csrf_validation_failed", HttpStatusCode.Forbidden);
+            return request.Method == HttpMethod.Get ? Error("csrf_validation_failed", HttpStatusCode.Forbidden) : CsrfHeaderError();
         var destination = new Uri(options.Origin, Destination(Query(url, "return_to")));
         var data = await ReadAsync(cookie, ct).ConfigureAwait(false);
         if (cookie is not null && (Shared || data != null))

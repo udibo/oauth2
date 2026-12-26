@@ -80,7 +80,10 @@ impl Bff {
                 && jar.get(&inner.cookie_name).is_some()
                 && !inner.csrf_header_ok(request)
             {
-                return Ok(Protected::Respond(finish(&jar, csrf_reject())));
+                return Ok(Protected::Respond(finish(
+                    &jar,
+                    csrf_reject(self.csrf_header_name()),
+                )));
             }
             match self
                 .resolve_session_entry(&jar, inner.origin_override(request))

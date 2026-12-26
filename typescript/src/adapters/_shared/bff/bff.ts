@@ -1744,12 +1744,13 @@ export class BffCore<C extends BffContext> {
     return false;
   }
 
-  #csrfReject(c: C): Response {
+  #csrfReject(c: C, needsHeader = true): Response {
     return c.json(
       {
         error: "csrf_validation_failed",
-        error_description:
-          "Missing or invalid CSRF header on a credentialed request.",
+        error_description: needsHeader
+          ? `Send the ${this.csrfHeaderName} header. See https://www.udibo.com/docs/oauth2/typescript/guides/add-sign-in`
+          : "Missing or invalid CSRF header on a credentialed request.",
       },
       403,
     );
@@ -2042,7 +2043,7 @@ export class BffCore<C extends BffContext> {
           c.req.method === "GET"
             ? this.#sameOriginOk(c)
             : this.#csrfHeaderOk(c);
-        if (!ok) return this.#csrfReject(c);
+        if (!ok) return this.#csrfReject(c, c.req.method !== "GET");
       }
       let idToken: Secret | undefined;
       if (cookieValue) {

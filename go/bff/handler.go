@@ -287,7 +287,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	proxy := h.opts.ProxyBase != "" && h.opts.Proxy.matches(r.URL.EscapedPath())
 	protected := r.URL.Path == h.opts.Paths.Session || proxy || unsafe && r.URL.Path == h.opts.Paths.Logout
 	if protected && h.readBrowserCookie(r, sessionCookie) != "" && !h.csrfOK(r) {
-		writeJSON(w, 403, map[string]string{"error": "csrf_validation_failed"})
+		h.rejectCSRFHeader(w)
 		return
 	}
 	if h.opts.ResolveAuthRequests != nil && (r.URL.Path == h.opts.Paths.Login || r.URL.Path == h.opts.Paths.Callback) {
@@ -768,4 +768,11 @@ func (h *Handler) proxy(w http.ResponseWriter, r *http.Request) error {
 	w.WriteHeader(res.StatusCode)
 	_, _ = io.Copy(w, res.Body)
 	return nil
+}
+
+func (h *Handler) rejectCSRFHeader(w http.ResponseWriter) {
+	writeJSON(w, http.StatusForbidden, map[string]string{
+		"error":             "csrf_validation_failed",
+		"error_description": "Send the " + h.opts.CSRF.Header + " header. See https://www.udibo.com/docs/oauth2/go/guides/add-sign-in",
+	})
 }
