@@ -283,16 +283,12 @@ Refetches are throttled to one per `minFetchIntervalMs` (default 30 seconds) so
 a flood of junk tokens can't turn your API into a DoS amplifier against the JWKS
 endpoint; the cost is that a rotation is picked up at most one interval late.
 
-A refresh that fails is absorbed — the cached keys keep serving — and once keys
-are cached the refresh happens **in the background**: requests are answered from
-the cache rather than blocked behind the issuer. That lasts for `maxStaleMs`
-(default 24 hours) after the last successful fetch; past it the cached keys are
-dropped and requests get `temporarily_unavailable` (or `server_error`, when the
-JWKS answers with an error status or a body that is not a key set) until a fetch
-succeeds, so a key the issuer withdrew stops verifying even on a server that
-cannot reach it. Keep `maxStaleMs` at least `minFetchIntervalMs`; the
-constructor refuses a shorter value. A background refresh that fails is silent,
-so alert on the JWKS endpoint itself if you want warning before that point.
+The first stale read waits for the shared refresh. Concurrent reads may still
+use the cached keys within `maxStaleMs` (24 hours by default). After a failed
+refresh, the initiating read checks that deadline again. Past it, the reader
+drops the cached keys and fails closed until a fetch succeeds. Keep
+`maxStaleMs` at least `minFetchIntervalMs`. Monitor the JWKS endpoint to
+detect failures while cached keys remain available.
 
 Requests are bounded by `fetchTimeoutMs` (default 5 seconds), so a blackholed
 JWKS host fails fast instead of hanging every request that joins the shared

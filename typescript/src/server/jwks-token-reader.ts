@@ -585,8 +585,8 @@ export class JwksTokenReader<
    * JwksTokenReaderOptions.minFetchIntervalMs}, shared by concurrent
    * callers. A token whose `kid` matched a cached key and still failed
    * verification is a forgery, not a rotation, and provokes no fetch. A
-   * stale cache refreshes in the background: requests are served from the
-   * cached keys rather than blocked on the issuer.
+   * stale read awaits its refresh. Concurrent reads can use cached keys
+   * within the stale limit while the refresh is in progress.
    *
    * @returns The token with client/user/scope info, or `undefined` when the
    *   token is malformed, signed by an unknown or unaccepted key, or fails
@@ -749,7 +749,21 @@ export class JwksTokenReader<
     alg: string,
     kid: string | undefined,
   ): Promise<boolean> {
-    await this.#ensureKeys();
+    // A known kid with a bad signature must still fail this read, even
+    // if the issuer reused that kid during the awaited refresh.
+    const before = this.#entries;
+    const age = this.#clock.now() - this.#fetchedAt;
+    const previous =
+      kid !== undefined && age > this.#cacheMaxAgeMs && age <= this.#maxStaleMs
+        ? this.#match(kid, alg)
+        : [];
+    await this.#ensureKeys(age);
+    if (
+      before !== this.#entries &&
+      previous.length > 0 &&
+      !(await this.#verifySignature(previous, alg, parsed))
+    )
+      return false;
 
     const candidates = this.#match(kid, alg);
     if (await this.#verifySignature(candidates, alg, parsed)) return true;
@@ -759,21 +773,29 @@ export class JwksTokenReader<
     return await this.#verifySignature(this.#match(kid, alg), alg, parsed);
   }
 
-  async #ensureKeys(): Promise<void> {
-    if (this.#clock.now() - this.#fetchedAt > this.#maxStaleMs) {
+  async #ensureKeys(age: number): Promise<void> {
+    if (age > this.#maxStaleMs) {
       this.#entries = [];
     }
     if (this.#entries.length === 0) {
       await this.#refresh();
       return;
     }
-    if (this.#clock.now() - this.#fetchedAt > this.#cacheMaxAgeMs) {
-      void this.#refreshQuietly();
+    if (!this.#inFlight && age > this.#cacheMaxAgeMs) {
+      await this.#refreshQuietly();
     }
   }
 
   async #refreshQuietly(): Promise<void> {
+    const fetchedAt = this.#fetchedAt;
     await this.#refresh().catch(() => {});
+    if (
+      this.#fetchedAt === fetchedAt &&
+      this.#clock.now() - fetchedAt > this.#maxStaleMs
+    ) {
+      this.#entries = [];
+      throw new TemporarilyUnavailableError("jwks is unavailable");
+    }
   }
 
   async #refresh(): Promise<void> {
