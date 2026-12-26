@@ -1,5 +1,11 @@
 # Changes
 
+## [0.4.2](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.4.2) (2026-12-26)
+
+### Bug fixes
+
+- omit previously empty metadata arrays except response_types_supported (#1786) (a75fa514)
+
 ## [0.4.1](https://github.com/udibo/oauth2/releases/tag/php%2Fv0.4.1) (2026-12-26)
 
 ### Bug fixes
