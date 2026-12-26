@@ -92,7 +92,9 @@ shows the whole shape in one process.
 
 Mount the `bff.Handler` from `bff.New` at `/auth/`. Use `Handler.Protect` on
 API routes. Keep tokens and secrets server-side. Send `X-CSRF` even on
-cookie-authenticated reads. Test signed-out and missing-header refusals.
+cookie-authenticated reads. POST logout with the configured `Origin` and
+`X-CSRF: 1`. Expect 303 before following redirects, then verify the old
+cookie no longer works. Test signed-out and missing-header refusals.
 Use shared session and pending stores across instances.
 
 For early sign-outs, check access token expiry, the session store lifetime
