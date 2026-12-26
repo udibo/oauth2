@@ -12,6 +12,8 @@ routes with it, and forwards calls to a separate API.
 The provider can be Udibo, your own authorization server, or any provider
 that speaks OAuth 2.0 and OpenID Connect.
 
+[Run sign-in and a protected API on loopback](servlet-browser.md) with embedded Tomcat and a local provider.
+
 ## Which Spring Boot OAuth2 client do I need?
 
 Decide which component will own the browser redirect and callback.

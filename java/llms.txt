@@ -41,6 +41,7 @@
 - [Documentation index](docs/index.md): every Java guide by task
 - [Protect an API](docs/guides/protect-an-api.md): accept access tokens on Spring Boot or any servlet container
 - [Sign users in with a BFF](docs/guides/add-sign-in.md): sign-in, sessions and protected routes
+- [Try browser sign-in on loopback](docs/guides/servlet-browser.md): sign in with Tomcat and call a protected API
 - [Use Udibo's identity service](docs/guides/use-udibo.md): connect to a Udibo tenant
 - [Host an authorization server](docs/guides/host-an-authorization-server.md): issue tokens from your own service
 - [Spring Boot OAuth2 server](docs/guides/spring-boot.md): check the starter's servlet registration on a local server
