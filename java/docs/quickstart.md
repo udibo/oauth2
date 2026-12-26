@@ -1,12 +1,22 @@
 # Quick start
 
-See sign-in, a protected API and a backend-for-frontend working on your
-machine in a few minutes, with no account anywhere. You need Java 21 or later
-and a checkout of this repository.
+You need Java 21 or later. You can try sign-in and a protected API locally
+without creating an account.
+
+## Use the published packages
+
+With Gradle 9, [test a protected API](guides/protect-an-api.md#test-jwt-audience-and-scope-in-spring-boot)
+to see which requests reach the controller. In a separate project,
+[try the sign-in test](guides/add-sign-in.md#test-server-side-pkce-in-java).
+It exchanges a code and prints `S256 exchange complete`. Both tests supply
+their own issuer.
+
+For an app that needs a running issuer,
+[start the local provider from Maven Central](guides/run-a-local-identity-provider.md#install-and-start-it).
 
 ## Run the examples
 
-From `java/`:
+From `java/` in a checkout of this repository:
 
 ```sh
 ./gradlew :examples:runAppWithOwnAuth
