@@ -16,8 +16,9 @@ module Udibo::OAuth2
     include _AuthRequestStorage
     @records: Hash[String, Hash[Symbol, untyped]]
     @limit: Integer
+    @clock: Jwt::_Clock
     @lock: Mutex
-    def initialize: (?limit: Integer) -> void
+    def initialize: (?limit: Integer, ?clock: Jwt::_Clock) -> void
     private
     def digest: (Secret) -> String
   end
