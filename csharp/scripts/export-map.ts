@@ -91,6 +91,8 @@ mapped.set("OidcProviderOptions","Identity.OidcProviderOptions");
 mapped.set("AzpPolicy","Identity.AzpPolicy");
 mapped.set("GoogleProviderOptions","Identity.SocialProviderOptions");
 members.set("googleProvider","Identity.ExternalProviders.Google");
+mapped.set("MicrosoftProviderOptions","Identity.SocialProviderOptions");
+members.set("microsoftProvider","Identity.ExternalProviders.Microsoft");
 for(const type of ["AppleProviderOptions","AppleClientSecretOptions","AppleClientSecretFactory"]) mapped.set(type,"Identity."+type);
 members.set("appleProvider","Identity.ExternalProviders.Apple");
 mapped.set("createAppleClientSecretFactory","Identity.AppleClientSecretFactory");
@@ -450,8 +452,6 @@ for (const [name, target] of Object.entries({
   VerifyTotpCodeOptions: "Totp.Verify",
 })) members.set(name, "Identity." + target);
 const platform = new Map([
-  ["microsoftProvider", "Planned in [#1630](https://github.com/udibo/oauth2/issues/1630)"],
-  ["MicrosoftProviderOptions", "Planned in [#1630](https://github.com/udibo/oauth2/issues/1630)"],
   ["isOAuth2Error", "Pattern match OAuth2Exception or UpstreamOAuth2Exception. Only the former may cross the local boundary."],
   ["ExpressMiddleware", "Microsoft.AspNetCore.Http.RequestDelegate"],
   ["ExpressNextFunction", "ASP.NET Core supplies the next RequestDelegate."],

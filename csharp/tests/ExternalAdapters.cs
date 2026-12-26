@@ -11,6 +11,39 @@ namespace Udibo.OAuth2.Tests;
 public sealed class ExternalAdapters
 {
     [Fact]
+    public async Task MicrosoftDiscoveryIsSeparateFromOpenIdAsync()
+    {
+        const string authority = "https://login.microsoftonline.com/common/v2.0";
+        const string callback = "https://app.example/callback";
+        var ct = TestContext.Current.CancellationToken;
+        var cache = new MemoryDiscoveryCache(TimeProvider.System);
+        var template = JsonElement.Parse("""
+            {"issuer":"https://login.microsoftonline.com/{tenantid}/v2.0",
+             "authorization_endpoint":"https://example.org/auth","token_endpoint":"https://example.org/token",
+             "jwks_uri":"https://example.org/keys"}
+            """);
+        using var http = new HttpClient(new NoRequests());
+        var options = new SocialProviderOptions { ClientId = "app", ClientSecret = new("test"), HttpClient = http };
+        await cache.ResolveAsync(authority + "#microsoft", _ => Task.FromResult(template), ct);
+        var flow = new ExternalAuthFlow(ExternalProviders.Microsoft(options, "common", cache));
+        await flow.StartAsync(callback, cancellationToken: ct);
+        var loaded = false;
+        await cache.ResolveAsync(authority, _ => { loaded = true; return Task.FromResult(template); }, ct);
+        Assert.True(loaded);
+        var generic = new ExternalAuthFlow(new OidcProvider(new() { Issuer = authority, ClientId = "app", DiscoveryCache = cache, HttpClient = http }));
+        await Assert.ThrowsAsync<ExternalAuthException>(() => generic.StartAsync(callback, cancellationToken: ct));
+        var other = new MemoryDiscoveryCache(TimeProvider.System);
+        await other.ResolveAsync(authority + "#microsoft", _ => Task.FromResult(JsonElement.Parse("""{"issuer":"wrong","authorization_endpoint":"https://example.org/auth","token_endpoint":"https://example.org/token","jwks_uri":"https://example.org/keys"}""")), ct);
+        var poisoned = new ExternalAuthFlow(ExternalProviders.Microsoft(options, "common", other));
+        await Assert.ThrowsAsync<ExternalAuthException>(() => poisoned.StartAsync(callback, cancellationToken: ct));
+    }
+
+    private sealed class NoRequests : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => throw new InvalidOperationException();
+    }
+
+    [Fact]
     public async Task StoredTransientRequiresExplicitExportAsync()
     {
         var clock = new ManualClock(DateTimeOffset.UnixEpoch);

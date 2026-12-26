@@ -51,7 +51,7 @@ public sealed record OidcProviderOptions
 /// <example><code>
 /// static IExternalProvider Configure(OidcProviderOptions options) =&gt; new OidcProvider(options);
 /// </code></example>
-public sealed class OidcProvider : IExternalProvider
+public sealed partial class OidcProvider : IExternalProvider
 {
     private readonly OidcProviderOptions options;
     private readonly HttpClient http;
@@ -60,7 +60,9 @@ public sealed class OidcProvider : IExternalProvider
     private readonly ProviderKeys keys;
     private readonly Uri root;
     /// <summary>Validate the registration before any discovery traffic.</summary>
-    public OidcProvider(OidcProviderOptions options)
+    public OidcProvider(OidcProviderOptions options) : this(options, null) { }
+
+    internal OidcProvider(OidcProviderOptions options, string? directory)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentException.ThrowIfNullOrEmpty(options.Id);
@@ -71,6 +73,7 @@ public sealed class OidcProvider : IExternalProvider
         ArgumentOutOfRangeException.ThrowIfNegative(options.ClockToleranceSeconds);
         if (!Enum.IsDefined(options.AuthorizedParty)) throw new ArgumentOutOfRangeException(nameof(options));
         this.options = options;
+        this.directory = directory;
         var uri = ExternalAuthFlow.Endpoint(Id, options.Issuer);
         if (uri.Query.Length > 0 || options.ClientSecret?.Expose().Length == 0) throw Configuration();
         root = new Uri(Trim(options.Issuer) + "/");
@@ -94,7 +97,7 @@ public sealed class OidcProvider : IExternalProvider
     private sealed record Metadata(string Issuer, bool Required, AuthorizationServerEndpoints Endpoints);
     private string ReadIssuer(JsonElement document)
     {
-        if (document.ValueKind != JsonValueKind.Object || !document.TryGetProperty("issuer", out var value) || value.ValueKind != JsonValueKind.String || value.GetString() is not { } issuer || Trim(issuer) != Trim(options.Issuer)) throw EndpointHttp.Invalid("Unexpected discovery issuer.");
+        if (document.ValueKind != JsonValueKind.Object || !document.TryGetProperty("issuer", out var value) || value.ValueKind != JsonValueKind.String || value.GetString() is not { } issuer || (directory == null ? Trim(issuer) != Trim(options.Issuer) : issuer != MicrosoftDocumentIssuer)) throw EndpointHttp.Invalid("Unexpected discovery issuer.");
         return issuer;
     }
     private Metadata Parse(JsonElement document)
@@ -103,6 +106,7 @@ public sealed class OidcProvider : IExternalProvider
         var endpoints = AuthorizationServerEndpoints.Read(document, false);
         foreach (var url in new[] { endpoints.Authorization, endpoints.Token, endpoints.UserInfo, endpoints.Jwks })
             if (url != null) ExternalAuthFlow.Endpoint(Id, url.OriginalString);
+        if (directory != null && (endpoints.Authorization?.Scheme != "https" || endpoints.Token?.Scheme != "https" || endpoints.Jwks?.Scheme != "https")) throw Configuration();
         return new(issuer, document.TryGetProperty("authorization_response_iss_parameter_supported", out var required) && required.ValueKind == JsonValueKind.True, endpoints);
     }
     private async Task<JsonElement> LoadAsync(CancellationToken ct)
@@ -119,6 +123,12 @@ public sealed class OidcProvider : IExternalProvider
             _ = ReadIssuer(document);
             return document;
         }
+        if (directory != null)
+        {
+            var microsoft = await GetAsync(".well-known/openid-configuration").ConfigureAwait(false);
+            _ = Parse(microsoft);
+            return microsoft;
+        }
         JsonElement selected;
         try { selected = await GetAsync(".well-known/oauth-authorization-server").ConfigureAwait(false); }
         catch (UpstreamOAuth2Exception) { selected = await GetAsync(".well-known/openid-configuration").ConfigureAwait(false); }
@@ -127,7 +137,7 @@ public sealed class OidcProvider : IExternalProvider
     }
     private async Task<Metadata> DiscoverAsync(CancellationToken ct)
     {
-        try { return Parse((await cache.ResolveAsync(options.Issuer, LoadAsync, ct).ConfigureAwait(false)).Metadata); }
+        try { return Parse((await cache.ResolveAsync(directory == null ? options.Issuer : options.Issuer + "#microsoft", LoadAsync, ct).ConfigureAwait(false)).Metadata); }
 #pragma warning disable CA1031 // A custom discovery cache is part of this provider boundary.
         catch (Exception) when (!ct.IsCancellationRequested) { throw Configuration(); }
 #pragma warning restore CA1031
@@ -149,6 +159,7 @@ public sealed class OidcProvider : IExternalProvider
         if (code.Expose().Length == 0) throw new ExternalAuthException(Id, ExternalAuthErrorCode.InvalidCallback);
         var ct = cancellationToken;
         var meta = await DiscoverAsync(ct).ConfigureAwait(false);
+        if (directory != null) return await MicrosoftAsync(meta, transient, code, issuer, ct).ConfigureAwait(false);
         ProviderHttp.CheckIssuer(Id, meta.Issuer, issuer, meta.Required);
         var client = new TokenEndpointClient(transport, options.Clock, meta.Endpoints.Token ?? throw Configuration(), options.ClientId, options.ClientSecret, options.ClientSecret is null ? ClientAuthenticationMethod.None : ClientAuthenticationMethod.ClientSecretBasic, null);
         PendingTokens tokens;
@@ -213,13 +224,13 @@ internal sealed class ProviderKeys(string id, string clientId, EndpointHttp tran
     private readonly Lock gate = new();
     private Uri? endpoint;
     private IssuerKeyCache? cache;
-    internal async Task<JsonObject> VerifyAsync(Secret token, Uri uri, string issuer, Secret nonce, CancellationToken ct)
+    internal async Task<JsonObject> VerifyAsync(Secret token, Uri uri, string issuer, Secret nonce, CancellationToken ct, bool microsoft = false)
     {
         try
         {
             var allowed = apple ? AppleAlgorithms : Algorithms;
             var header = IdTokenValidation.Header(token, allowed);
-            if (apple && (!header.TryGetProperty("kid", out var kid) || string.IsNullOrEmpty(kid.GetString()))) throw ProviderHttp.Refused(id);
+            if ((apple || microsoft) && (!header.TryGetProperty("kid", out var kid) || string.IsNullOrEmpty(kid.GetString()))) throw ProviderHttp.Refused(id);
             IssuerKeyCache current;
             lock (gate)
             {
@@ -228,8 +239,12 @@ internal sealed class ProviderKeys(string id, string clientId, EndpointHttp tran
             }
             var keys = await current.GetAsync(header, ct).ConfigureAwait(false);
             var validator = new IdTokenValidation(issuer, clientId, clock) { ToleranceSeconds = tolerance, IgnoreAuthorizedParty = party == AzpPolicy.Ignore };
-            var claims = validator.Verify(token, keys, allowed);
+            var (claims, signer) = validator.VerifySignature(token, keys, allowed);
+            if (microsoft) validator = validator with { Issuer = OidcProvider.MicrosoftIssuer(claims) };
+            validator.CheckClaims(claims, null, null, false);
             if (!claims.TryGetProperty("nonce", out var expected) || expected.ValueKind != JsonValueKind.String || !nonce.MatchesPresented(expected.GetString())) throw new ExternalAuthException(id, ExternalAuthErrorCode.NonceMismatch);
+            if (microsoft && (!signer.TryGetProperty("issuer", out var field) || field.ValueKind != JsonValueKind.String ||
+                field.GetString() != validator.Issuer && field.GetString() != OidcProvider.MicrosoftTemplate)) throw ProviderHttp.Refused(id);
             return JsonObject.Create(claims)!;
         }
         catch (UpstreamOAuth2Exception) { throw ProviderHttp.Refused(id); }

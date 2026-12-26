@@ -1416,3 +1416,4 @@ Udibo.OAuth2.Identity.IdentifierResolver<TUser>.PhoneAsync.init -> void
 Udibo.OAuth2.Identity.IdentifierResolver<TUser>.ResolveAsync(string! identifier, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TUser?>!
 Udibo.OAuth2.Identity.IdentifierResolver<TUser>.UsernameAsync.get -> System.Func<string!, System.Threading.CancellationToken, System.Threading.Tasks.Task<TUser?>!>?
 Udibo.OAuth2.Identity.IdentifierResolver<TUser>.UsernameAsync.init -> void
+static Udibo.OAuth2.Identity.ExternalProviders.Microsoft(Udibo.OAuth2.Identity.SocialProviderOptions! options, string! audience, Udibo.OAuth2.IDiscoveryCache? discoveryCache = null, int? clockToleranceSeconds = null) -> Udibo.OAuth2.Identity.OidcProvider!
