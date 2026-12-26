@@ -527,7 +527,13 @@ module Udibo
       end
 
       def revoke_on_logout(refresh)
-        post("revocation", { "token" => refresh.expose, "token_type_hint" => "refresh_token" }) if refresh
+        return unless refresh
+
+        fixed = @fixed
+        available = fixed ? fixed.key?("revocation") : metadata.key?("revocation_endpoint")
+        return warn "Skipped refresh token revocation during sign-out: no revocation endpoint" unless available
+
+        post("revocation", { "token" => refresh.expose, "token_type_hint" => "refresh_token" })
       rescue StandardError
         nil
       end

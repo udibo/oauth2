@@ -1773,12 +1773,36 @@ public final class DirectClient {
     if (token.isEmpty()) {
       throw new IllegalArgumentException("a token is required");
     }
+    revokeAt(endpoint("revocation_endpoint"), token, hint);
+  }
+
+  void revokeOnLogout(Secret token) throws InterruptedException {
+    String target = endpoints.get("revocation_endpoint");
+    if (target == null) {
+      var metadata = discover();
+      if (!metadata.containsKey("revocation_endpoint")) {
+        System.getLogger(DirectClient.class.getName())
+            .log(
+                System.Logger.Level.WARNING,
+                "Skipped refresh token revocation during sign-out: no revocation endpoint");
+        return;
+      }
+      if (!(metadata.get("revocation_endpoint") instanceof String found) || found.isEmpty()) {
+        throw serverError("the authorization server has no revocation_endpoint", null);
+      }
+      target = found;
+    }
+    revokeAt(target, token, TokenTypeHint.REFRESH_TOKEN);
+  }
+
+  private void revokeAt(String target, Secret token, @Nullable TokenTypeHint hint)
+      throws InterruptedException {
     Map<String, String> form = new LinkedHashMap<>();
     form.put("token", token.expose());
     if (hint != null) {
       form.put("token_type_hint", hint.value());
     }
-    HttpResponse response = send(endpoint("revocation_endpoint"), form, MAX_RESPONSE_BYTES);
+    HttpResponse response = send(target, form, MAX_RESPONSE_BYTES);
     if (response.status() != 200) {
       throw statusError(response);
     }

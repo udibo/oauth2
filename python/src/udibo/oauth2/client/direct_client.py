@@ -31,6 +31,7 @@ import asyncio
 import contextlib
 import functools
 import inspect
+import logging
 import math
 import re
 from collections import OrderedDict
@@ -1649,7 +1650,12 @@ class DirectClient:
         finally:
             if refresh_token is not None:
                 with contextlib.suppress(Exception):  # revocation is best effort
-                    await self.revoke(refresh_token, token_type_hint="refresh_token")  # noqa: S106
+                    if await self._endpoint("revocation"):
+                        await self.revoke(refresh_token, token_type_hint="refresh_token")  # noqa: S106
+                    else:
+                        logging.getLogger(__name__).warning(
+                            "Sign-out skipped refresh token revocation: no revocation endpoint"
+                        )
         try:
             end_session = await self._endpoint("end_session")
         except Exception:  # noqa: BLE001 - no end-session URL when discovery fails

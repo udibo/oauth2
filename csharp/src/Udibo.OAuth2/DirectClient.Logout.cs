@@ -85,7 +85,14 @@ public sealed partial class DirectClient
         {
             if (credential is not null)
             {
-                try { await RevokeAsync(credential, TokenTypeHint.RefreshToken, cancellationToken).ConfigureAwait(false); }
+                try
+                {
+                    var (endpoints, _) = await ResolveAsync(cancellationToken).ConfigureAwait(false);
+                    if (endpoints.Revocation is null)
+                        System.Diagnostics.Trace.TraceWarning("Skipped refresh token revocation during sign-out: no revocation endpoint");
+                    else
+                        await RevokeAsync(credential, TokenTypeHint.RefreshToken, cancellationToken).ConfigureAwait(false);
+                }
                 catch (Exception error) when (error is not OperationCanceledException canceled || !cancellationToken.IsCancellationRequested || canceled.CancellationToken != cancellationToken) { /* Local logout is final. */ }
             }
         }
