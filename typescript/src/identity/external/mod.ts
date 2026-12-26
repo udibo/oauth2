@@ -1,6 +1,6 @@
 /**
  * External-provider (social login) connectors: a storage-free flow that turns
- * "Sign in with Google/GitHub/any OIDC provider" into a verified, normalized
+ * "Sign in with Google/Microsoft/GitHub/any OIDC provider" into a verified, normalized
  * {@link ExternalProfile}.
  *
  * The library's job ends at the profile. It stores nothing — the only state

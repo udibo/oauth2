@@ -71,6 +71,15 @@ class SessionStoresTest {
       assertNotNull(data, entry.getKey());
       assertEquals(vector.get("minimal"), SessionJson.write(data), entry.getKey());
     }
+    Map<String, Object> upgrade = (Map<String, Object>) vector.get("sealed_upgrade");
+    for (Map.Entry<String, Object> entry : upgrade.entrySet()) {
+      String cookie = (String) entry.getValue();
+      SessionData data = store.read(cookie);
+      assertNotNull(data, entry.getKey());
+      SessionData renewed = store.read(store.update(cookie, data));
+      assertNotNull(renewed, entry.getKey());
+      assertEquals(vector.get("upgrade"), SessionJson.write(renewed), entry.getKey());
+    }
     SessionData reread = store.read(store.create(store.read((String) sealed.get("rust"))));
     assertNotNull(reread);
     assertEquals(vector.get("session"), SessionJson.write(reread));

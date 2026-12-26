@@ -37,9 +37,10 @@
   in your route before an identity flow. No provider means an unchallenged pass;
   reject a `"fail"` with `IdentityError("captcha_failed")`. Audit `degraded` and
   keep rate limits and lockout in place when a provider outage fails open.
-- Generic OIDC/Google connectors trust direct TLS exchange and validate ID-token
-  claims without signature verification. Apple verifies signatures and uses
-  form_post; its transient cookie requires SameSite=None; Secure. Never use these
+- Generic OIDC, Google, Microsoft and Apple connectors verify ID token
+  signatures and claims. Microsoft email is always unverified. Use the
+  provider and subject as the account key. Apple uses form_post and needs
+  SameSite=None and Secure on its transient cookie. Never use these
   connectors to accept arbitrary ID tokens from other channels.
 - Memory stores are development fixtures. EncryptedCookieSessionStore is stateless
   and cannot immediately revoke a copied cookie. Offline JWT validation cannot
@@ -437,6 +438,8 @@ while users keep signing in where they do today. Then
 one client at a time.
 
 ## Upgrading
+
+[Switch an Express sign-in route to ExpressBff](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/switch-to-express-bff.md) from Passport or express-openid-connect.
 
 Coming from 0.103 or earlier? [Upgrade to the cross-language standard](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md)
 with the codemod, then fix what the type checker reports. From 0.104 on, read
@@ -3880,6 +3883,10 @@ Use an OpenID Connect issuer to sign users in to an Express 4 or 5 app.
 The browser gets an HttpOnly session cookie. Express exchanges the authorization
 code and keeps the tokens on the server. For Hono, see [Mount the BFF](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/use-udibo.md#mount-the-bff).
 
+For a complete example without a hosted account, [run locally](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-sign-in.md#run-locally).
+
+## Configure a hosted issuer
+
 Register a confidential client with the exact HTTPS callback URL
 `https://app.example.com/auth/callback`. Set `AUTH_ISSUER`, `AUTH_CLIENT_ID`
 and `AUTH_CLIENT_SECRET` in the server environment. Install the package alongside
@@ -3892,6 +3899,10 @@ This replaces the default list (`ES256` and `RS256`) and requires Ed25519
 support in Web Crypto. The issuer must publish its Ed25519 public key.
 
 ## Mount the routes and protect a page
+
+Save the following as `app.mts` and import the default export from your
+server entry point. Call `app.listen` there. The example assumes HTTPS at
+the public origin.
 
 ```ts
 import express from "express";
@@ -3979,6 +3990,239 @@ For multi-origin deployments, `resolveOrigin(req)` must choose from trusted
 origins. To customize a refusal, return a web `Response` from
 `onCallbackError(req, error)`. Avoid sending upstream error details to users.
 An unexpected rejection reaches the Express error handler on both majors.
+
+
+## Run locally
+
+Use Node.js 22.18 or later. In an empty directory run
+`npm install express @udibo/oauth2`. For Express 4, use `express@4` in
+that command. This standalone example replaces the hosted setup above.
+
+Save this development-only configuration as `idp.json`. The provider and
+the app read the same callback URL. Use `127.0.0.1` throughout so the
+browser returns the pending sign-in cookie to the same host.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ]
+}
+```
+
+Start the [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md) with
+`npx udibo-oauth2 idp dev --config idp.json`. Keep it running. In the same
+directory save the following as `local.mjs`. It starts the app on port 3100
+and a separate API on port 3200. The API verifies the JWT's issuer, audience
+and scope. The audience is an identifier, independent of the proxy target.
+
+```js
+import express from "express";
+import { DirectClient } from "@udibo/oauth2/client";
+import {
+  ExpressBff,
+  MemoryAuthRequestStorageFactory,
+  MemorySessionStore,
+} from "@udibo/oauth2/express/bff";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { ExpressResourceServer } from "@udibo/oauth2/express/resource-server";
+import { readFileSync } from "node:fs";
+const idp = JSON.parse(readFileSync("idp.json", "utf8"));
+const registered = idp.clients[0];
+const client = new DirectClient({
+  issuer: idp.issuer,
+  clientId: registered.id,
+  clientSecret: registered.secret,
+  redirectUri: registered.redirectUris[0],
+});
+const bff = new ExpressBff({
+  client,
+  scope: "openid profile orders:read",
+  cookie: { secure: false },
+  sessionStore: new MemorySessionStore(),
+  authRequestStorage: new MemoryAuthRequestStorageFactory(),
+});
+const app = express();
+app.use("/auth", bff.routes());
+app.get("/", bff.readSession(), (_req, res) => {
+  res.send(
+    bff.getSession(res).isAuthenticated
+      ? '<a href="/account">Account</a>'
+      : '<a href="/auth/login?return_to=/account">Sign in</a>',
+  );
+});
+app.get("/account", bff.requireSession(), (_req, res) => {
+  res.send('<a href="/auth/logout?return_to=/">Sign out</a>');
+});
+app.use("/api", bff.proxy("http://127.0.0.1:3200", { stripPrefix: "/api" }));
+app.listen(3100, "127.0.0.1");
+const tokenReader = new JwksTokenReader({
+  issuer: idp.issuer,
+  audience: "https://api.example.com",
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) =>
+    claims.sub && claims.sub !== claims.client_id
+      ? { id: claims.sub }
+      : undefined,
+});
+const resourceServer = new ExpressResourceServer({
+  services: { tokenService: tokenReader },
+  realm: "Example API",
+});
+const api = express();
+api.get("/orders", resourceServer.protect("orders:read"), (_req, res) => {
+  const { client, user } = resourceServer.getContext(res);
+  res.json({
+    client: client.id,
+    user: user && typeof user === "object" && "id" in user ? user.id : null,
+  });
+});
+api.listen(3200, "127.0.0.1");
+```
+
+In a second terminal run `node local.mjs`. Open
+<http://127.0.0.1:3100/account> and sign in as `alice@example.com` with
+password `password`. On the account page run the [fetch example](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-sign-in.md#call-a-separate-api)
+in the browser console and inspect `orders`. Expect
+`{"client":"web-app","user":"user-alice"}`. The browser never needs the token.
+
+Select **Sign out** on that page. The link uses a same-origin navigation
+to end the app session. The provider still has its own session, so visiting
+`/account` again can sign you straight back in. To see the password form
+again, also visit <http://127.0.0.1:9000/logout> after signing out.
+
+Use `cookie: { secure: false }` only for local HTTP. For deployment restore
+the HTTPS default, replace the demo credentials and follow the storage
+guidance above.
+
+---
+
+<!-- llms-full:source=docs/guides/switch-to-express-bff.md -->
+
+# Switch an Express sign-in route to ExpressBff
+
+Two Express 5 apps used the [local identity provider](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/run-a-local-identity-provider.md).
+Both used authorization code flow with the same client and callback. Each
+protected `/account` and had a sign-out link. These are the route changes for
+those apps. Keep the old session middleware if other pages still use it.
+
+## Before the switch
+
+The [Passport](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/passport.md) app used passport 0.7, passport-oauth2 1.8 and
+express-session 1.19. Its strategy fetched UserInfo with the access token.
+It serialized the returned profile into the session.
+
+```diff
+- app.use(session({ secret: process.env.SESSION_SECRET, resave: false, saveUninitialized: false }));
+- app.use(passport.initialize(), passport.session());
+- app.get("/login", passport.authenticate("oauth2", { scope: ["openid", "profile"] }));
+- app.get("/auth/callback", passport.authenticate("oauth2", { successRedirect: "/account" }));
+- app.get("/account", (req, res) => req.isAuthenticated() ? res.send('<a href="/logout">Sign out</a>') : res.redirect("/login"));
+- app.get("/logout", (req, res, next) => req.logout(err => err ? next(err) : res.redirect("/")));
+```
+
+The express-openid-connect 3.4.1 app used a default import in Node ESM
+(`import oidc from "express-openid-connect"`) and took `auth` and
+`requiresAuth` from it.
+
+```diff
+- app.use(auth({
+-   authRequired: false, secret: process.env.SESSION_SECRET,
+-   baseURL: "http://127.0.0.1:3100", issuerBaseURL: "http://127.0.0.1:9000",
+-   clientID: "web-app", clientSecret: "dev-secret", idTokenSigningAlg: "ES256",
+-   authorizationParams: { response_type: "code", scope: "openid profile" },
+-   routes: { callback: "/auth/callback" },
+- }));
+- app.get("/account", requiresAuth(), (_req, res) => res.send('<a href="/logout">Sign out</a>'));
+```
+
+## After either switch
+
+Keep the registered callback and give its route to one handler. The example
+uses a test secret and HTTP on loopback only. Save it as `after.mjs` and
+run `node after.mjs` with the same provider and user as before.
+
+```js
+import express from "express";
+import { DirectClient } from "@udibo/oauth2/client";
+import {
+  ExpressBff, MemoryAuthRequestStorageFactory, MemorySessionStore,
+} from "@udibo/oauth2/express/bff";
+
+const app = express();
+const bff = new ExpressBff({
+  client: new DirectClient({
+    issuer: "http://127.0.0.1:9000",
+    clientId: "web-app",
+    clientSecret: "dev-secret",
+    redirectUri: "http://127.0.0.1:3100/auth/callback",
+    idTokenAlgorithms: ["ES256"],
+  }),
+  scope: "openid profile",
+  authRequestStorage: new MemoryAuthRequestStorageFactory(),
+  sessionStore: new MemorySessionStore(),
+  cookie: { secure: false },
+});
+app.use("/auth", bff.routes());
+app.get("/", (_req, res) => res.send('<a href="/auth/login?return_to=/account">Sign in</a>'));
+app.get("/account", bff.requireSession(), (_req, res) => {
+  res.send('<a href="/auth/logout?return_to=/">Sign out</a>');
+});
+app.listen(3100, "127.0.0.1");
+```
+
+| Before | After |
+| --- | --- |
+| Passport `authorizationURL` and `tokenURL`, or `issuerBaseURL` | `issuer` for discovery from this OIDC provider |
+| `clientID`, `clientSecret`, `callbackURL` or `baseURL` plus `routes.callback` | `clientId`, `clientSecret`, absolute `redirectUri` |
+| `idTokenSigningAlg`, `authorizationParams.scope` or Passport scope array | Client `idTokenAlgorithms` array and BFF `scope` string |
+| Passport `state: true, pkce: true` and session middleware | BFF pending sign-ins use `authRequestStorage`. Signed-in sessions use `sessionStore`. |
+| `req.isAuthenticated()` redirect or `requiresAuth()` | `bff.requireSession()` on the protected page |
+| `successRedirect` and `/logout` | `return_to` on login and `/auth/logout` |
+
+There is no direct replacement here for arbitrary express-session data,
+Passport's serialize/deserialize hooks or the custom UserInfo fetch.
+The example only checks sign-in. It does not migrate application profiles.
+For deployment, use HTTPS, take secrets from the environment and
+[choose durable storage](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/add-sign-in.md#choose-storage-and-hooks).
+
+## What happened to signed-in browsers
+
+With both sample apps, a browser that was already signed in started a new
+login on its first visit to `/account` after the switch. The replacement ran
+on the same port and Chromium retained the old cookies. The local provider
+still had a session and returned a code without asking for a password. The
+callback created a new app session and returned to `/account`. A fresh
+browser showed the password form. The sign-out link returned the browser
+to the home page.
 
 ---
 
@@ -14668,7 +14912,7 @@ has these limits:
 - **The Apple connector does not require `iss`.** It has no discovery step, and
   Apple does not advertise the parameter, so it refuses an `iss` other than
   `https://appleid.apple.com` but accepts a callback without one.
-- **The Microsoft connector (TypeScript only so far) checks `iss` twice.**
+- **The Microsoft connector checks `iss` twice.**
   Microsoft has one issuer per directory, so before redeeming the code it
   accepts any directory that `audience` allows, and afterwards requires the ID
   token's `iss`. Microsoft does not advertise the parameter today, so a callback
@@ -14973,10 +15217,10 @@ fix changes what a conforming client sees on the wire, it follows the
 
 ## OIDC connector validation
 
-Every OIDC connector (generic, Google and Apple in every language, and Microsoft
-in TypeScript) verifies the ID token's signature against the provider's JWKS
-(ES256 or RS256) and refuses an unsecured token or one whose JWKS cannot be
-fetched. It checks `iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and
+In every language, the generic OIDC, Google, Apple and Microsoft connectors
+verify the ID token's signature against the provider's JWKS
+(ES256 or RS256) and refuse an unsecured token or one whose JWKS cannot be
+fetched. They check `iss`, `aud`, `azp`, `nonce`, `at_hash` when present, and
 `exp`, `nbf` and `iat` with 120 seconds of clock tolerance. `acr` and
 `auth_time` are not checked. The connectors are still designed for a direct
 authorization-code exchange, not for ID tokens received out of band. Generic
@@ -15466,6 +15710,12 @@ semantic-release from Conventional Commits (see
 Upgrading from 0.104 or later? [Check which changes affect your
 application](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-1.0.md). For 0.103 or earlier, start with
 [the cross-language upgrade guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/upgrade-to-the-standard.md).
+
+If you use encrypted BFF cookies and upgrade from before 0.34.0, deploy
+all instances together or drain the old ones before switching traffic.
+The two versions cannot read each other's session or pending sign-in
+cookies, even with the same secret. Users must sign in again and restart
+any sign-in already in progress. See the [0.34.0 release notes](https://github.com/udibo/oauth2/blob/main/typescript/CHANGELOG.md).
 
 ### From 1.0
 

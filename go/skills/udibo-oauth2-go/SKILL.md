@@ -4,8 +4,8 @@ description: Build an OAuth2 authorization server for a Go application with the 
 license: MIT
 compatibility: Go 1.26 or later. Everything is net/http; any router that mounts an http.Handler works.
 metadata:
-  version: "0.23.0"
-  targets: "github.com/udibo/oauth2/go@v0.23.0"
+  version: "0.24.0"
+  targets: "github.com/udibo/oauth2/go@v0.24.0"
 ---
 
 # Build authorization with github.com/udibo/oauth2/go
@@ -63,7 +63,7 @@ local secret storage and out of the conversation.
 Pin the module to the version this skill targets:
 
 ```sh
-go get github.com/udibo/oauth2/go@v0.23.0
+go get github.com/udibo/oauth2/go@v0.24.0
 ```
 
 - `github.com/udibo/oauth2/go` (package `oauth2`): resource server and token
@@ -73,7 +73,7 @@ go get github.com/udibo/oauth2/go@v0.23.0
   proxy to a separate API.
 - `.../go/identity`: sign-up, sign-in, MFA, email links and codes, rate limits
   and lockout over your database. `identity/passkey` adds WebAuthn and
-  `identity/external` adds Google, Apple, GitHub and other OpenID providers.
+  `identity/external` adds Google, Apple, Microsoft, GitHub and other OpenID providers.
 - `.../go/oauthtest`: an in-memory issuer, a settable clock and fixtures for
   tests. `.../go/contracttest`: the store contract suites.
 - Tokens, codes and secrets are `oauth2.Secret`. Printing one writes
@@ -82,21 +82,22 @@ go get github.com/udibo/oauth2/go@v0.23.0
 
 ## Your own authorization server
 
-For a local sign-in, run the development provider and follow the
+For local sign-in use synthetic users and disposable credentials. Follow the
 [quick start](https://github.com/udibo/oauth2/blob/main/go/docs/quickstart.md):
 
 ```sh
-go run github.com/udibo/oauth2/go/cmd/udibo-oauth2@v0.23.0 idp dev --config idp.json
+go run github.com/udibo/oauth2/go/cmd/udibo-oauth2@v0.24.0 idp dev --config idp.json
 ```
 
-Seed it with a synthetic user and use `http://127.0.0.1:<port>` as the
-issuer: the client allows plain HTTP only on a literal loopback address, so
-`localhost` is refused. Match its port and exact callback to the app's
-configuration. Open the app's protected page in a signed-out browser, sign in
-through the provider, and check that the callback returns to the protected
-page. Sign out and verify the application session was cleared. Stop the
-provider when finished: its in-memory state and printed credentials are for
-development and CI only.
+In `idp.json`, set `users`, `scopesSupported` and `clients`. Match the web
+client's `redirectUris` exactly. For local HTTP only use a literal
+`http://127.0.0.1:<port>` and `AllowLoopbackHTTP: true`. Set `Clock: time.Now`
+on direct client, resource server and BFF options. Check login, callback
+and session clearing after logout. Stop the test provider.
+
+Give a separate confidential worker only `client_credentials`. Call
+`client.ClientCredentialsToken(ctx, scope)` on its `DirectClient`, passing
+a parsed `Scope`. Handle both results of `oauth2.NewSecret`. Test a bad secret.
 [Run a local identity provider](https://github.com/udibo/oauth2/blob/main/go/docs/guides/run-a-local-identity-provider.md)
 
 For a deployed issuer, implement `oauth2.ServerClients` and the token,
@@ -119,23 +120,18 @@ shows the whole shape in one process.
 
 ## Sign users in and protect an API
 
-For a browser app with a Go backend, build a `bff.Handler` with `bff.New` and
-mount it at `/auth/`. Wrap the app's own API routes with `Handler.Protect`.
-Keep OAuth tokens and client secrets on the server; the browser holds only
-the session cookie and sends the `X-CSRF` header. Memory session and
-pending-sign-in stores serve one process; a multi-instance deployment needs
-shared stores checked with their contract suites. Verify that a signed-out
-request cannot read the protected page and that existing application
-sessions still work.
+Mount the `bff.Handler` from `bff.New` at `/auth/`. Use `Handler.Protect` on
+API routes. Keep tokens and secrets server-side. Send `X-CSRF` even on
+cookie-authenticated reads. Test signed-out and missing-header refusals.
+Use shared session and pending stores across instances.
 [Sign users in with a BFF](https://github.com/udibo/oauth2/blob/main/go/docs/guides/add-sign-in.md),
 [example](https://github.com/udibo/oauth2/blob/main/go/examples/app-with-external-auth/README.md)
 
 For an API, wrap each route with `oauth2.NewResourceHandler`, using a
 `JWKSTokenReader` or an `IntrospectionTokenReader`, and set the scope the
 route requires in `ScopeRequirement`. Read the verified token with
-`oauth2.RequestToken(r.Context())`. Check the verified subject's application
-permissions before returning a private record. Exercise a permitted request,
-a request without a token and a request whose token lacks the route's scope.
+`oauth2.RequestToken(r.Context())`. Check record permissions. Test success, 401 for missing, expired or
+wrong-audience JWTs and 403 for insufficient scope.
 [Protect an API](https://github.com/udibo/oauth2/blob/main/go/docs/guides/protect-an-api.md),
 [example](https://github.com/udibo/oauth2/blob/main/go/examples/api-service/README.md)
 

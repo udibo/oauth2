@@ -4,8 +4,8 @@ description: Build an OAuth2 authorization server for a Node application with @u
 license: MIT
 compatibility: Node.js 22.18 or later for the TypeScript quickstart.
 metadata:
-  version: "0.132.0"
-  targets: "@udibo/oauth2@0.132.0"
+  version: "0.133.0"
+  targets: "@udibo/oauth2@0.133.0"
 ---
 
 # Build authorization with @udibo/oauth2
@@ -63,19 +63,18 @@ the person's local secret storage and out of the conversation.
 
 ## Your own authorization server
 
-For a local sign-in, follow the complete app in the [versioned quickstart](https://github.com/udibo/oauth2/blob/0.132.0/typescript/docs/quickstart.md).
+For a local sign-in, follow the complete app in the [versioned quickstart](https://github.com/udibo/oauth2/blob/0.133.0/typescript/docs/quickstart.md).
 In an existing project, keep its lockfile and package manager. Pin the package
 to the version this skill targets. For an npm project:
 
 ```sh
-npm install --save-exact @udibo/oauth2@0.132.0
+npm install --save-exact @udibo/oauth2@0.133.0
 ```
 
-For a local provider, create the quickstart's development configuration with
-a synthetic user and a loopback issuer. Match its port and exact callback to
-the app configuration. In the app's `package.json`, add this entry to
-`scripts`, keeping any existing scripts. If the name is taken, choose an unused one.
-
+In `idp.json`, set a loopback issuer, `port`, `users`, `scopesSupported`
+and `clients`. Give each client its own `id`, `secret` and `grants`.
+Register the web client's exact callback in `redirectUris`. Add this
+script to the app's `package.json`:
 ```json
 {
   "scripts": {
@@ -84,42 +83,39 @@ the app configuration. In the app's `package.json`, add this entry to
 }
 ```
 
-From the app directory, run that script with the project's package manager.
-For an npm project, run the following command. It uses the CLI installed
-for the app and reads its local `idp.json`.
+Start the local provider with synthetic users.
 
 ```sh
 npm run auth:dev
 ```
 
-Open the app's protected page in a signed-out browser, sign in through the
-provider, and check that the callback returns to the protected page. Sign
-out and verify the application session was cleared. To check that the provider
-prompts for sign-in again, revisit the protected page from a fresh browser session. Stop the
-development provider when finished. Its in-memory state and local credentials
-are for development and CI.
+Verify sign-in
+returns to the protected page. Return to a public page on logout,
+check session clearing and retry from a fresh browser. Stop the test issuer.
 
+For a worker, give a separate confidential client only `client_credentials`.
+Call `await client.getClientCredentialsToken({ scope })` on a `DirectClient`.
+Keep the token server-side. Test a bad secret.
 For a deployed issuer, implement the client, authorization-code and token
 stores for the application's database. Keep code consumption and refresh
 rotation atomic. Wire the authorization-code grant with PKCE and the refresh
 grant the application needs. Configure the issuer and registered redirects
 from the deployment settings. Run the package's store contract tests and
 exercise sign-in, refresh and revocation before switching application traffic.
-[Authorization server guide](https://github.com/udibo/oauth2/blob/0.132.0/typescript/docs/guides/host-an-authorization-server.md)
+[Authorization server guide](https://github.com/udibo/oauth2/blob/0.133.0/typescript/docs/guides/host-an-authorization-server.md)
 
 ## Connect a client and protect an API
 
-Use the server-side OAuth client from `@udibo/oauth2/client` for provider
-discovery and token exchange. In a Hono BFF, mount the login, callback and
-logout handlers from `@udibo/oauth2/hono/bff`. Keep OAuth tokens on the server. The browser uses a session cookie. Verify that a signed-out request
-cannot read the protected page and that existing application sessions still work.
+Use `DirectClient` from `@udibo/oauth2/client`. Mount `HonoBff` from
+`@udibo/oauth2/hono/bff` at `/auth`. For a fixed issuer omit `resolveOrigin`,
+which can retarget sign-in. Keep tokens on the server. Send `X-CSRF: 1`
+on session reads, proxy requests and logout. Test refusal without it.
 
-For an API, mount the bearer middleware from
-`@udibo/oauth2/hono/resource-server` with the issuer's token reader and the
-scope required by the route. Check the verified subject's application
-permissions before returning a private record. Exercise a permitted request,
-a request without a token and a request whose token lacks the route's scope.
-[Protect an API](https://github.com/udibo/oauth2/blob/0.132.0/typescript/docs/guides/protect-an-api.md)
+Use `HonoResourceServer` from `@udibo/oauth2/hono/resource-server`.
+Pin issuer and audience for JWTs. Require route scope and check record
+permissions. Test success, 401 for missing or wrong-audience tokens
+and 403 for insufficient scope.
+[Protect an API](https://github.com/udibo/oauth2/blob/0.133.0/typescript/docs/guides/protect-an-api.md)
 
 ## Hosted path: connect a tenant
 
@@ -128,7 +124,7 @@ application in their tenant and register the callback.
 Ask for its public issuer and client ID, and the name of the environment
 variable holding the secret. Use those settings on the server and repeat the
 client sign-in and protected API checks.
-[Hosted integration guide](https://github.com/udibo/oauth2/blob/0.132.0/typescript/docs/guides/use-udibo.md)
+[Hosted integration guide](https://github.com/udibo/oauth2/blob/0.133.0/typescript/docs/guides/use-udibo.md)
 
 ## Migrating between authorization servers
 
@@ -136,4 +132,4 @@ First adopt the package against the existing issuer. Verify sign-in, sign-out,
 session continuity and one protected request on that issuer. Before switching
 issuers or moving users, present a separate plan covering account identifiers,
 credentials, registrations, cutover and rollback. Wait for approval.
-[Migration guide](https://github.com/udibo/oauth2/blob/0.132.0/typescript/docs/guides/migrate-passwords.md)
+[Migration guide](https://github.com/udibo/oauth2/blob/0.133.0/typescript/docs/guides/migrate-passwords.md)

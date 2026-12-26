@@ -37,9 +37,10 @@
   in your route before an identity flow. No provider means an unchallenged pass;
   reject a `"fail"` with `IdentityError("captcha_failed")`. Audit `degraded` and
   keep rate limits and lockout in place when a provider outage fails open.
-- Generic OIDC/Google connectors trust direct TLS exchange and validate ID-token
-  claims without signature verification. Apple verifies signatures and uses
-  form_post; its transient cookie requires SameSite=None; Secure. Never use these
+- Generic OIDC, Google, Microsoft and Apple connectors verify ID token
+  signatures and claims. Microsoft email is always unverified. Use the
+  provider and subject as the account key. Apple uses form_post and needs
+  SameSite=None and Secure on its transient cookie. Never use these
   connectors to accept arbitrary ID tokens from other channels.
 - Memory stores are development fixtures. EncryptedCookieSessionStore is stateless
   and cannot immediately revoke a copied cookie. Offline JWT validation cannot
@@ -64,6 +65,7 @@
 - [NestJS OAuth2 server](docs/guides/nestjs.md): test provider discovery, JWKS and machine tokens with a global prefix
 - [Host authorization for your app](docs/guides/host-an-authorization-server.md): services, endpoints, grants, consent, refresh, and OIDC issuance
 - [Add sign-in to Express](docs/guides/add-sign-in.md): BFF routes, page middleware and authenticated API calls
+- [Switch to ExpressBff](docs/guides/switch-to-express-bff.md): move a protected page from Passport or express-openid-connect
 - [Add login](docs/guides/add-login.md): app-owned user/credential storage, sessions, mail, protections, and a CAPTCHA route example
 - [Protect an API](docs/guides/protect-an-api.md): introspection/JWKS, scopes, and BFF proxying
 - [Fastify JWT validation](docs/guides/fastify.md): distinguish the wrong API audience from a missing route scope

@@ -4,8 +4,8 @@ description: Build an OAuth2 authorization server for a Java application with th
 license: MIT
 compatibility: Java 21 or later (for ML-DSA keys, use Java 24 or later or a Java 21 build with ML-DSA support). Jakarta Servlet 6 containers through udibo-oauth2-servlet, and Spring Boot 4 through udibo-oauth2-spring-boot-starter.
 metadata:
-  version: "0.5.0"
-  targets: "com.udibo:udibo-oauth2-bom:0.5.0"
+  version: "0.6.0"
+  targets: "com.udibo:udibo-oauth2-bom:0.6.0"
 ---
 
 # Build authorization with udibo-oauth2
@@ -66,7 +66,7 @@ the other `com.udibo` artifacts, so they always match:
 
 ```kotlin
 dependencies {
-    implementation(platform("com.udibo:udibo-oauth2-bom:0.5.0"))
+    implementation(platform("com.udibo:udibo-oauth2-bom:0.6.0"))
     implementation("com.udibo:udibo-oauth2-spring-boot-starter") // or udibo-oauth2-servlet
     testImplementation("com.udibo:udibo-oauth2-testing")
 }
@@ -79,7 +79,7 @@ dependencies {
   in `com.udibo.oauth2.bff`.
 - `udibo-oauth2-identity`: sign-up, sign-in, MFA, email links and codes,
   rate limits and lockout over your database, with passkeys and Google,
-  Apple, GitHub and other OpenID providers.
+  Apple, Microsoft, GitHub and other OpenID providers.
 - `udibo-oauth2-servlet`: `OAuth2Filter`, `BffServlet`, `BffProtectFilter`,
   `BffProxyServlet`, `AuthorizationServerServlet` and `IdentityServlet`.
 - `udibo-oauth2-spring-boot-starter`: auto-configuration under
@@ -95,26 +95,23 @@ dependencies {
 
 ## Your own authorization server
 
-For a local sign-in, run the development provider and follow the
+For local sign-in use synthetic users and disposable credentials. Follow the
 [quick start](https://github.com/udibo/oauth2/blob/main/java/docs/quickstart.md):
 
 ```sh
 udibo-oauth2 idp dev --config idp.json
 ```
 
-The `udibo-oauth2` command is the `udibo-oauth2-cli` executable JAR; the guide
-below shows how to install it.
+Use the `udibo-oauth2-cli` executable JAR. In `idp.json`, set `users`,
+`scopesSupported` and `clients`. Match the web client's `redirectUris`
+exactly. Only in development, use `http://127.0.0.1:<port>` with both
+`allowLoopbackHttp(true)` and `allowPrivateNetwork(true)` on the direct
+client and JWT reader.
+Test login, callback and session clearing on logout. Stop the provider.
 
-Seed it with a synthetic user and use `http://127.0.0.1:<port>` as the
-issuer: `DirectClient` speaks plain HTTP only to a literal loopback address,
-and only with `allowLoopbackHttp(true)`. Token readers and other outbound
-calls refuse loopback and private addresses unless built with
-`allowPrivateNetwork(true)`, so set both only in development. Match its port
-and exact callback to the app's configuration. Open the app's protected page
-in a signed-out browser, sign in through the provider, and check that the
-callback returns to the protected page. Sign out and verify the application
-session was cleared. Stop the provider when finished: its in-memory state and
-printed credentials are for development and CI only.
+Give a separate confidential worker only `client_credentials`. Call
+`client.clientCredentialsToken(Scope.of("read"))` on its `DirectClient`.
+Test rejection of a bad secret.
 [Run a local identity provider](https://github.com/udibo/oauth2/blob/main/java/docs/guides/run-a-local-identity-provider.md)
 
 For a deployed issuer, implement the client and user services, the token
@@ -143,12 +140,9 @@ For a browser app with a Java backend, build a `Bff` over a `DirectClient`
 that verifies ID tokens, serve it with `BffServlet` at the paths
 `BffServlet.urlPatterns(bff)` lists, and put `BffProtectFilter` in front of
 the app's own API routes with the API's `ResourceServer` and required scope.
-Keep client secrets on the server; the browser holds only the session
-cookie, sealed when tokens live in it, and sends the `X-CSRF` header. The
-encrypted-cookie session and pending-sign-in stores need no shared storage;
-memory stores serve one process, and other shared stores are checked with
-their contract suites. Verify that a signed-out request cannot read the
-protected page and that existing application sessions still work.
+Keep secrets server-side. Require `X-CSRF` even on cookie-authenticated
+API reads. Test missing-header and signed-out refusals. For multiple
+instances use sealed cookies or shared session and pending stores.
 [Sign users in with a BFF](https://github.com/udibo/oauth2/blob/main/java/docs/guides/add-sign-in.md),
 [example](https://github.com/udibo/oauth2/blob/main/java/examples/README.md#app-with-external-auth)
 
@@ -156,12 +150,11 @@ For an API on Spring Boot, set `udibo.oauth2.resource-server.issuer` and
 `.audience`; the starter builds a `JwksTokenReader`, the `ResourceServer`
 and a security chain that requires a valid token. Require a scope per route
 with `UdiboAuthorization.scope(server, "...")`, or `RequireConditions`
-through `UdiboAuthorization.require`. Without Spring, build a
-`ResourceServer` over a `JwksTokenReader` or an `IntrospectionTokenReader`
-and register `OAuth2Filter`; `OAuth2Filter.token(request)` returns the
-verified token. Check the verified subject's application permissions before
-returning a private record. Exercise a permitted request, a request without
-a token and a request whose token lacks the route's scope.
+through `UdiboAuthorization.require`. Without Spring, build a `ResourceServer` and register `OAuth2Filter`.
+On `JwksTokenReader.builder(issuer, audience)`, supply `.client(...)` to
+map verified `client_id` and `.user(...)` for users. Check record permissions
+with `OAuth2Filter.token(request)`. Test success, 401 for missing or
+wrong-audience JWTs and 403 for insufficient scope.
 [Protect an API](https://github.com/udibo/oauth2/blob/main/java/docs/guides/protect-an-api.md),
 [example](https://github.com/udibo/oauth2/blob/main/java/examples/README.md#api-service)
 

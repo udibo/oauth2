@@ -244,7 +244,7 @@ In an empty Java 21 project with Gradle 9, create an empty
 plugins { java }
 repositories { mavenCentral() }
 dependencies {
-  implementation(platform("com.udibo:udibo-oauth2-bom:0.5.0"))
+  implementation(platform("com.udibo:udibo-oauth2-bom:0.6.0"))
   implementation("com.udibo:udibo-oauth2")
   testImplementation("com.udibo:udibo-oauth2-testing")
 }
@@ -359,6 +359,16 @@ until the tokens it signed expire; `RotatingSigningKeyProvider` serves both.
 side effects, because the token endpoint calls it before the token is saved.
 To issue JWT access tokens (RFC 9068) instead of opaque ones, use
 `JwtTokenGenerator` as the services' token generator.
+
+## Bind authorization codes to a DPoP key
+
+With DPoP enabled, send one optional `dpop_jkt` on the authorization
+request (RFC 9449 §10). Use the unpadded base64url SHA-256 JWK thumbprint.
+Malformed or repeated values yield `invalid_request`. The code store must
+retain `AuthorizationCode.dpopJkt()` through save and lookup. A bound code
+requires a proof from that key at exchange. A missing or different key yields
+`invalid_grant`. With DPoP disabled the server ignores the parameter.
+
 
 ## Before you deploy
 

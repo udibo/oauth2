@@ -1,6 +1,6 @@
 /**
  * External-provider (social sign-in) connectors: a storage-free flow that turns "Sign in with
- * Google, GitHub or any OpenID Connect provider" into a verified, normalized {@link
+ * Google, Microsoft, GitHub or any OpenID Connect provider" into a verified, normalized {@link
  * com.udibo.oauth2.identity.external.ExternalProfile}.
  *
  * <p>The library stores nothing: the caller keeps the {@link

@@ -11,24 +11,23 @@ Package version: 0.3.0
 or later. For ML-DSA, check `MLDsa.IsSupported` on the deployment host.
 Check the [support policy](../../docs/stability.md) before upgrading.
 
-1. Identify the API audience, issuer, callback, application type and required
-   scopes from trusted deployment settings. Read [API protection](../../docs/guides/protect-an-api.md).
-   Register the resource scheme and apply an authorization policy per endpoint.
-   Check for both 401 and 403. Reject proof-bound tokens presented as Bearer.
-2. For [browser sign-in](../../docs/guides/add-sign-in.md), use a singleton
-   BFF with shared session and pending request stores. Keep credential values
-   out of browser scripts, logs and exceptions. Require CSRF checks on reads
-   through the proxy as well as writes. For a direct client dedicate storage
-   to each browser session.
-3. If the application needs a provider, [Use Udibo](../../docs/guides/use-udibo.md)
-   shows sign-in and live permission checks. Keep the expected organization
-   explicit. Use the test tenant for local experiments. Do not create accounts
-   or change provider registrations on the user's behalf.
-4. For an application issuing its own credentials, follow the
-   [issuer guide](../../docs/guides/host-an-authorization-server.md).
-   Enable only required grants. Keep signing keys in protected storage.
-   Use the [store contracts](../../docs/guides/testing.md) before deploying.
-5. Pass request cancellation tokens through async calls. Use TimeProvider
-   for expiry. Keep upstream failures private and preserve caller cancellation.
-   Run the matching [example](../../examples/README.md) with smoke mode
-   and check the app's own refusal cases.
+1. Configure issuer, audience and callback from trusted settings. Register
+   [resource authentication](../../docs/guides/protect-an-api.md) and require
+   scope per route. Check 401, 403 and success.
+   Reject proof-bound tokens as Bearer. Test with `Confirmation = new(key.Thumbprint)`
+   in the test issuer's store. A client key alone does not establish binding.
+2. Use a singleton [BFF](../../docs/guides/add-sign-in.md) with shared session
+   and pending stores. Isolate direct clients per session. Require CSRF
+   on cookie reads and writes. Check the logout redirect and session clearing.
+   In TestServer populate RawTarget
+   and omit empty Cookie headers.
+3. Test locally with `MemoryAuthorizationServer` from `Udibo.OAuth2.Testing`.
+   Use `Udibo.OAuth2.AspNetCore` for middleware. Give a confidential worker
+   only `GrantType.ClientCredentials`. On its `DirectClient`, await
+   `GetClientCredentialsTokenAsync(Scope.Parse("read"), ct)`.
+4. [Hosted permissions](../../docs/guides/use-udibo.md) require an explicit
+   organization. Never create accounts or change registrations for users.
+5. [Issuers](../../docs/guides/host-an-authorization-server.md) must protect signing
+   keys, restrict grants and run [store contracts](../../docs/guides/testing.md).
+   Keep credentials and upstream errors private. Propagate cancellation,
+   use TimeProvider and run the [smoke example](../../examples/README.md).

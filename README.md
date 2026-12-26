@@ -17,7 +17,7 @@ If you need an issuer,
   device authorization grant and token exchange, with token revocation,
   introspection, DPoP and discovery metadata.
 - **Run your own login.** Add passwords, MFA, passkeys, passwordless sign-in and
-  Google, Apple, GitHub or any OpenID provider.
+  Google, Apple, Microsoft, GitHub or any OpenID provider.
 
 ## Install
 

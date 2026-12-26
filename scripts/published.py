@@ -12,6 +12,7 @@ import tomllib
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener, urlopen
 from xml.etree import ElementTree
 
@@ -23,11 +24,52 @@ LOGIN = "docs/guides/add-sign-in.md"
 FENCES = re.compile(r"^```([^\n]*)\n(.*?)^```[ \t]*$", re.MULTILINE | re.DOTALL)
 
 
+class DownloadError(RuntimeError):
+    """A package manager could not retrieve a dependency."""
+
+
+DOWNLOAD = re.compile(
+    r"(?:failed|unable) to (?:download|fetch|retrieve|load the service index)|"
+    r"could not (?:GET |download|fetch|resolve all files)|download failed|"
+    r"(?:registry|packages?|dependencies) (?:unavailable|could not be downloaded)|"
+    r"(?:npm (?:ERR!|error) (?:code )?)(?:E404|ETARGET|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|E5\d\d)|"
+    r"go: [^\n]+@latest: no matching versions for query |"
+    r"go: [^\n]+: invalid version: unknown revision |"
+    r"NU1301|no matching distribution found|Gem::RemoteFetcher|"
+    r"https?://(?:proxy\.golang\.org|registry\.npmjs\.org|repo\.maven\.apache\.org|"
+    r"pypi\.org|files\.pythonhosted\.org|api\.nuget\.org|repo\.packagist\.org|"
+    r"rubygems\.org|(?:index|static)\.crates\.io)/[^\n]*(?:[45]\d\d |timeout|no such host|connection reset|connection refused)|"
+    r"network failure seems to have happened|could not find gem|could not find a version that satisfies",
+    re.IGNORECASE,
+)
+
+
+def sample_from_error(label, logs):
+    """Identify a failed example in a combined compiler or test invocation."""
+    patterns = (
+        r"guides/([a-z0-9-]+-\d+\.[jt]sx?)\(",
+        r"src/test/java/([a-z0-9_]+/\w+\.java):",
+        r"([a-z0-9-]+\.md-\d+)\(",
+        r"--- FAIL: (Example\w+)",
+        r"test (?:src/lib.rs - )?([a-zA-Z0-9_:]+ \(line \d+\)) \.\.\. FAILED",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, logs)
+        if match:
+            return match[1]
+    if label.startswith("C# guide checks"):
+        blocks = re.findall(r"^([a-z0-9-]+\.md block \d+)$", logs, re.MULTILINE)
+        if blocks:
+            return blocks[-1]
+    return label
+
+
 class Consumer:
     def __init__(self, language, directory):
         self.docs = ROOT / language
         self.cwd = directory
         self.sample = "package install"
+        self.version = "latest (unresolved)"
         self.env = dict(os.environ)
         for name in (
             "PYTHONPATH",
@@ -81,7 +123,12 @@ class Consumer:
             check=False,
         )
         if result.returncode or expect not in result.stdout:
-            raise RuntimeError(
+            error = RuntimeError
+            logs = result.stdout + "\n" + result.stderr
+            self.sample = sample_from_error(self.sample, logs)
+            if result.returncode and DOWNLOAD.search(logs):
+                error = DownloadError
+            raise error(
                 f"{args} exited {result.returncode}, expected {expect!r}\n"
                 + result.stdout[-4000:]
                 + result.stderr[-4000:]
@@ -106,11 +153,10 @@ def python(c):
         "djangorestframework",
         "requests",
     )
-    print(
-        c.run(
-            py, "-c", "import importlib.metadata as m; print(m.version('udibo-oauth2'))"
-        )
-    )
+    c.version = c.run(
+        py, "-c", "import importlib.metadata as m; print(m.version('udibo-oauth2'))"
+    ).strip()
+    print(c.version)
     accounts = c.blocks("docs/guides/add-login.md", "python")[0]
     c.env["INTROSPECTION_SECRET"] = "example-secret"
     for path in [
@@ -152,6 +198,7 @@ def php(c):
         for item in releases
         if re.fullmatch(r"v?\d+\.\d+\.\d+", item["version"])
     )
+    c.version = latest
     series = latest.rsplit(".", 1)[0]
     for page in (README, QUICK):
         c.sample = f"{page} Composer install"
@@ -225,6 +272,7 @@ def ruby(c):
         "https://rubygems.org/api/v1/gems/udibo-oauth2.json", timeout=30
     ) as response:
         latest = json.load(response)["version"]
+    c.version = latest
     c.run("bundle", "add", "udibo-oauth2-testing", "--version", "=" + latest)
     print(c.run("bundle", "info", "udibo-oauth2", expect=f"udibo-oauth2 ({latest})"))
     for page, marker, expected in [
@@ -267,7 +315,8 @@ def go(c):
     module = "github.com/udibo/oauth2/go"
     c.run("go", "mod", "init", "example.com/issuer")
     c.run("go", "get", module + "/oauthtest@latest")
-    print(c.run("go", "list", "-m", module))
+    c.version = c.run("go", "list", "-m", "-f", "{{.Version}}", module).strip()
+    print(module, c.version)
     body = c.block(README, "go", "Example_discovery")
     if "package " not in body:
         body = (
@@ -351,6 +400,7 @@ def java(c):
         latest = ElementTree.parse(response).findtext("versioning/release")
     if not latest:
         raise ValueError("no Maven Central release")
+    c.version = latest
     print("com.udibo:udibo-oauth2", latest)
     base = c.cwd
     for page, name, task, folder in [
@@ -403,12 +453,28 @@ def java(c):
     c.run("gradle", "testClasses")
 
 
+def check_nuget(project, latest):
+    assets = json.loads((project / "obj/project.assets.json").read_text())
+    resolved = [key for key in assets["libraries"] if key.startswith("Udibo.OAuth2/")]
+    if resolved != [f"Udibo.OAuth2/{latest}"]:
+        raise ValueError(f"expected Udibo.OAuth2/{latest}, got {resolved}")
+
+
 def csharp(c):
     base = c.cwd
+    # NuGet can reuse a cached version list even in an empty project.
+    c.env["NUGET_HTTP_CACHE_PATH"] = str(base / "http-cache")
+    url = "https://api.nuget.org/v3-flatcontainer/udibo.oauth2/index.json"
+    with urlopen(url, timeout=30) as response:
+        versions = json.load(response)["versions"]
+    latest = next(v for v in reversed(versions) if re.fullmatch(r"\d+\.\d+\.\d+", v))
+    c.version = latest
+    print("Udibo.OAuth2", latest)
     c.cwd = base / "Quick"
     c.save("Check.csproj", c.block(QUICK, "xml"))
     c.save("Program.cs", c.block(QUICK, "csharp", "var provider ="))
     c.run("dotnet", "run", expect="200 401")
+    check_nuget(c.cwd, latest)
     for page, name in [
         (README, "IssuerCheck"),
         (API, "ApiCheck"),
@@ -439,6 +505,7 @@ def csharp(c):
                 source = "using Udibo.OAuth2;\nusing Udibo.OAuth2.Testing;\n" + source
         c.save("Program.cs", source)
         c.run("dotnet", "run", "--no-launch-profile", expect=expected)
+        check_nuget(c.cwd, latest)
 
     # Each project uses the packages above. Combine independent statements in
     # separate functions so one restore and build covers the other guide blocks.
@@ -489,6 +556,7 @@ def rust(c):
     latest = tomllib.loads((base / "Cargo.toml").read_text())["dependencies"][
         "udibo-oauth2"
     ]
+    c.version = latest
     print("udibo-oauth2", latest)
     c.env["CARGO_TARGET_DIR"] = str(base / "target")
     c.cwd = base / "routes"
@@ -538,6 +606,7 @@ def typescript(c):
     ).strip()
     if not re.fullmatch(r"\d+\.\d+\.\d+", latest):
         raise ValueError(f"unexpected latest npm version {latest!r}")
+    c.version = latest
     c.run("npm", "install", f"@udibo/oauth2@{latest}", "hono", "@hono/node-server")
     print(c.run("npm", "ls", "@udibo/oauth2", expect=f"@udibo/oauth2@{latest}"))
     for page, file, kind, marker, expected in [
@@ -658,20 +727,41 @@ CHECKS = {
 }
 
 
+def check(language, report=None):
+    for attempt in range(2):
+        with TemporaryDirectory(prefix="oauth-consumer-") as tmp:
+            folder = Path(tmp).resolve()
+            if folder.is_relative_to(ROOT):
+                raise SystemExit("Set TMPDIR outside the checkout")
+            consumer = Consumer(language, folder)
+            try:
+                CHECKS[language](consumer)
+            except Exception as error:
+                if attempt == 0 and isinstance(
+                    error, (DownloadError, URLError, TimeoutError)
+                ):
+                    print(f"Retrying {language} after a download failure", flush=True)
+                    time.sleep(10)
+                    continue
+                if report:
+                    report.write_text(
+                        json.dumps(
+                            {"sample": consumer.sample, "version": consumer.version}
+                        )
+                    )
+                raise SystemExit(
+                    f"FAIL {language} {consumer.version} {consumer.sample}: {error}"
+                ) from error
+            print("PASS", language, consumer.version)
+            return
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("language", choices=CHECKS)
-    language = parser.parse_args().language
-    with TemporaryDirectory(prefix="oauth-consumer-") as tmp:
-        folder = Path(tmp).resolve()
-        if folder.is_relative_to(ROOT):
-            raise SystemExit("Set TMPDIR outside the checkout")
-        consumer = Consumer(language, folder)
-        try:
-            CHECKS[language](consumer)
-        except Exception as error:
-            raise SystemExit(f"FAIL {language} {consumer.sample}: {error}") from error
-        print("PASS", language)
+    parser.add_argument("--failure-report", type=Path)
+    args = parser.parse_args()
+    check(args.language, args.failure_report)
 
 
 if __name__ == "__main__":

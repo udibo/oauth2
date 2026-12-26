@@ -508,7 +508,7 @@ metrics. Events never carry passwords or tokens.
 - [Add MFA](add-mfa.md): TOTP and recovery codes.
 - [Add passkeys](add-passkeys.md): WebAuthn as a first or second factor.
 - [Passwordless sign-in](passwordless.md): email codes and sign-in links.
-- [External sign-in](social-sign-in.md): Google, Apple, GitHub or any OpenID
+- [External sign-in](social-sign-in.md): Google, Apple, Microsoft, GitHub or any OpenID
   provider.
 - [Migrate passwords](migrate-passwords.md): sign users in with hashes from
   your previous system.

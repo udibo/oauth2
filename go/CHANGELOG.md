@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.24.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.24.0) (2026-12-26)
+
+### Features
+
+- bind dpop_jkt and name AuthorizationCode fields (before `AuthorizationCode{s, nil, false, v, "", "", "", "", "", nil, t}`, after `AuthorizationCode{GrantSubject: s, Code: v, ExpiresAt: t}`) (#1689) (10fc097a)
+
 ## [v0.23.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.23.0) (2026-12-26)
 
 ### Features
@@ -60,6 +66,11 @@
 - check a refreshed ID token's subject before the proxy retries (#1099) (6f471b18)
 
 ## [v0.19.0](https://github.com/udibo/oauth2/releases/tag/go%2Fv0.19.0) (2026-12-12)
+
+If your BFF uses encrypted session cookies and you are
+upgrading from before v0.19.0, drain the old workers before sending traffic
+to the new pool. Keep the cookie name, key context and encryption keys
+the same across the switch. Test a session renewal before resuming traffic.
 
 ### Features
 
