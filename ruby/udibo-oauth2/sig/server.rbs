@@ -7,8 +7,8 @@ module Udibo::OAuth2
   module HttpBoundary
     def self?.json: (parameters, ?status: Integer, ?cache: String, ?pragma: bool, ?headers: headers) -> Response
     def self?.failure: (StandardError, ?challenge: String?, ?format: :oauth2 | :problem_details, ?cache: bool, ?status_override: Integer?) -> Response
-    def self?.form: (Request, Integer) -> parameters
-    def self?.parameters: (String) -> parameters
+    def self?.form: (Request, Integer, ?bind_code: bool) -> parameters
+    def self?.parameters: (String, ?bind_code: bool) -> parameters
     def self?.realm: (String) -> String
   end
 
@@ -65,7 +65,7 @@ module Udibo::OAuth2
     def authorize: (parameters) -> Response
     def authorize_user: (_RegisteredClient, parameters) -> (AuthorizationCode | Response)
     def validate_actor: (untyped) -> void
-    def verify_code: (_RegisteredClient, parameters) -> AuthorizationCode
+    def verify_code: (_RegisteredClient, parameters, String?) -> AuthorizationCode
     def replay_code: (_RegisteredClient, String, String?) -> void
     def consume_code: (_RegisteredClient, String, String?) -> void
     def exchange: (_RegisteredClient, parameters, Token, AuthorizationCode?, DeviceAuthorization?) -> Token

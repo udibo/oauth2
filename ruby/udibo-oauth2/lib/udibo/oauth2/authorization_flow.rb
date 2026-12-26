@@ -31,8 +31,10 @@ module Udibo
           record = authorize_user(client, params)
           return record if record.is_a?(Response)
 
-          @codes.save(record)
-          if record.actor && @codes.get(record.code.expose)&.actor != record.actor
+          saved = @codes.save(record)
+          stored = @codes.get(record.code.expose) if record.actor || record.dpop_jkt
+          if (record.actor && stored&.actor != record.actor) ||
+             (record.dpop_jkt && (saved&.dpop_jkt != record.dpop_jkt || stored&.dpop_jkt != record.dpop_jkt))
             @codes.revoke(record.code.expose)
             reject!("server_error")
           end
@@ -57,6 +59,11 @@ module Udibo
           end
         elsif @pkce || params.key?("code_challenge_method")
           reject!("invalid_request")
+        end
+        if @dpop && params.key?("dpop_jkt")
+          thumbprint = params["dpop_jkt"]
+          reject!("invalid_request") unless /\A[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]\z/.match?(thumbprint)
+          thumbprint = thumbprint.dup.freeze
         end
         authentication = AuthenticationRequest.new(params)
         resource = read_resource(params)
@@ -98,7 +105,7 @@ module Udibo
                               code: @codes.generate_code(**data), expires_at: @codes.expires_at(**data),
                               redirect_uri: params["redirect_uri"], nonce: params["nonce"], challenge: challenge,
                               challenge_method: params["code_challenge_method"], authentication_context: context,
-                              actor: actor, resource: resource)
+                              actor: actor, resource: resource, dpop_jkt: thumbprint)
       end
 
       def validate_actor(actor)
@@ -113,7 +120,7 @@ module Udibo
         reject!("server_error")
       end
 
-      def verify_code(client, params)
+      def verify_code(client, params, jkt)
         value = params["code"]
         reject!("invalid_request") if value.to_s.empty?
         reject!("invalid_grant") if Secret.placeholder?(value)
@@ -140,6 +147,7 @@ module Udibo
           reject!("invalid_grant") if record.client.id != client.id || record.redirect_uri != params["redirect_uri"]
           resource = read_resource(params)
           reject!("invalid_target") if resource && record.resource != resource
+          reject!("invalid_grant") if record.dpop_jkt && record.dpop_jkt != jkt
         rescue StandardError
           consume_code(client, value, hash)
           raise
