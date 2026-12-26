@@ -208,7 +208,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
                 throw refusal.Error;
             case CodeExchangeOutcome<TClient, TUser>.Exchanged success:
                 var saved = success.Token;
-                await ClientCredentialsGrant.VerifySavedAsync(store, issued, saved, options, cancellationToken).ConfigureAwait(false);
+                await ClientCredentialsGrant.VerifySavedAsync(store, issued, saved, options, cancellationToken, replayCanRevoke: true).ConfigureAwait(false);
                 if (before != Basis(saved.Token)) id = await PrepareAsync(services, saved.Token, code.Nonce, false, cancellationToken).ConfigureAwait(false);
                 return TokenResponse(saved, id);
             default: throw new OAuth2Exception(ErrorCode.ServerError);

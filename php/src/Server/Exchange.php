@@ -703,8 +703,14 @@ final readonly class Exchange
         }
         if ($actor !== null) {
             $persisted = $saved instanceof RefreshToken ? $saved->token : $saved;
-            if (!self::sameActor($actor, $persisted->actor) || !self::sameActor($actor, $s->tokens->getToken($persisted->accessToken->expose())?->actor)) {
+            $kept = self::sameActor($actor, $persisted->actor);
+            $stored = $kept ? $s->tokens->getToken($persisted->accessToken->expose()) : null;
+            if (!$kept || !self::sameActor($actor, $stored?->actor)) {
                 $s->tokens->revoke($persisted->accessToken->expose(), TokenTypeHint::AccessToken);
+                if ($kept && $stored === null) {
+                    $this->observe(fn() => $this->logger?->warning('A new token was gone when read back: it was revoked, as a replay does, or the token store lost it'));
+                    throw new OAuth2Error(ErrorCode::InvalidGrant);
+                }
                 throw new OAuth2Error(ErrorCode::ServerError);
             }
         }

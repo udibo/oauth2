@@ -38,6 +38,22 @@
     ],
     "userinfo_endpoint": "https://openidconnect.googleapis.com/v1/userinfo"
   },
+  "google-oauth": {
+    "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth",
+    "authorization_response_iss_parameter_supported": true,
+    "code_challenge_methods_supported": [
+      "S256",
+      "plain"
+    ],
+    "issuer": "https://accounts.google.com",
+    "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
+    "token_endpoint": "https://oauth2.googleapis.com/token",
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post"
+    ],
+    "userinfo_endpoint": "https://openidconnect.googleapis.com/v1/userinfo"
+  },
   "microsoft-common": {
     "authorization_endpoint": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
     "issuer": "https://login.microsoftonline.com/{tenantid}/v2.0",

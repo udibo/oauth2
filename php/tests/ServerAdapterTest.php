@@ -605,6 +605,29 @@ final class ServerAdapterTest extends TestCase
         self::assertSame(400, $this->post($deny, $fields)[0]);
     }
 
+    public function testReplayDuringActorReadbackIsAnInvalidGrant(): void
+    {
+        $codes = $this->tokens->authorizationCodes();
+        $codes->save(new AuthorizationCode(new Secret('code'), $this->clock->now()->modify('+1 minute'), $this->client, $this->user, actor: new Udibo\OAuth2\ActorClaim('support', 'console')));
+        $grant = new AuthorizationCodeGrant($codes, fn() => $this->user, static fn() => true, false);
+        $fields = ['grant_type' => 'authorization_code','code' => 'code'];
+        $issued = $replay = null;
+        $store = $this->createMock(AuthorizationCodeTokenStoreInterface::class);
+        $store->method('getToken')->willReturnCallback($this->tokens->getToken(...));
+        $store->method('exchangeCode')->willReturnCallback(function ($code, $record, $token) use ($grant, $fields, &$issued, &$replay) {
+            $issued = $token->accessToken->expose();
+            $outcome = $this->tokens->exchangeCode($code, $record, $token);
+            $replay = $this->post($this->services(authorizationCode: $grant), $fields);
+            return $outcome;
+        });
+        $logger = $this->createMock(Psr\Log\LoggerInterface::class);
+        $logger->expects(self::once())->method('warning');
+        [$status,$body] = $this->post($this->services(tokens: $store, authorizationCode: $grant), $fields, logger: $logger);
+        self::assertSame([400,'invalid_grant'], [$status,$body->error]);
+        self::assertSame([400,'invalid_grant'], [$replay[0],$replay[1]->error]);
+        self::assertNull($this->tokens->getToken($issued));
+    }
+
     public function testFreshSignInAndStoreBoundaries(): void
     {
         $codes = $this->tokens->authorizationCodes();
