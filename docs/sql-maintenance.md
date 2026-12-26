@@ -58,7 +58,7 @@ concurrent traffic affect both phases.
 
 ### Sign-in and refresh while upgrading
 
-A second run started one sign-in and one refresh per second on **each**
+A second run scheduled one sign-in and one refresh per second on **each**
 database, with independent PHP workers on dedicated PDO connections. They
 started before the migration and continued through the last batch. Each
 database started with one million synthetic authorization codes and the
