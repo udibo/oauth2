@@ -25,6 +25,164 @@ Register your backend at the provider as a confidential client:
 pip install "udibo-oauth2[fastapi]"
 ```
 
+## Try FastAPI on loopback
+
+This standalone example uses in-memory sessions for one process. In an
+empty directory with a fresh Python 3.11+ virtual environment, run
+`python -m pip install "udibo-oauth2[fastapi]" uvicorn`. Save the following
+as `idp.json`. The default provider clients use `/callback`. This app
+registers the BFF route `/auth/callback` instead and requests a JWT with
+the API's audience and scope.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ]
+}
+```
+
+Run `udibo-oauth2 idp dev --config idp.json`. Keep it running and save
+this as `main.py` in the same directory. Only the token reader for this
+fixed local issuer needs private network access. Without that transport
+the browser can sign in but the API can return 503 when it fetches the
+issuer's keys. Keep the default transport and secure cookies in production.
+
+```python no_run
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+from typing import Annotated
+
+from fastapi import Depends, FastAPI
+from fastapi.responses import HTMLResponse
+
+from udibo.oauth2 import Client, User
+from udibo.oauth2.bff import (
+    Bff,
+    BffCookieOptions,
+    MemoryAuthRequestStorageFactory,
+    MemorySessionStore,
+)
+from udibo.oauth2.client import DirectClient
+from udibo.oauth2.fastapi import install_error_handler, protect
+from udibo.oauth2.server import (
+    AuthenticatedContext,
+    JwksTokenReader,
+    ResourceServer,
+    ResourceServerServices,
+)
+from udibo.oauth2.transport import AiohttpTransport
+
+issuer = "http://127.0.0.1:9000"
+transport = AiohttpTransport(allow_private_network=True)
+tokens = JwksTokenReader[Client, User](
+    issuer=issuer,
+    transport=transport,
+    audience="https://api.example.com",
+    get_client=lambda c: Client(id=str(c.get("client_id"))),
+    get_user=lambda c: User(id=str(c.get("sub"))),
+)
+resource_server = ResourceServer(
+    services=ResourceServerServices(token_service=tokens), realm="Example API"
+)
+client = DirectClient(
+    issuer=issuer,
+    client_id="web-app",
+    client_secret="dev-secret",
+    redirect_uri="http://127.0.0.1:3100/auth/callback",
+    scope="openid profile orders:read",
+)
+bff = Bff(
+    client=client,
+    session_store=MemorySessionStore(),
+    auth_request_storage=MemoryAuthRequestStorageFactory(),
+    resource_server=resource_server,
+    cookie=BffCookieOptions(secure=False),
+)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncGenerator[None, None]:
+    try:
+        yield
+    finally:
+        await transport.aclose()
+        await client.aclose()
+
+
+site = FastAPI(lifespan=lifespan)
+app = bff.asgi(site)
+api = FastAPI()
+install_error_handler(api)
+Reader = Annotated[
+    AuthenticatedContext[Client, User], Depends(protect(resource_server, "orders:read"))
+]
+
+
+@api.get("/orders")
+async def orders(auth: Reader) -> dict[str, str]:
+    return {"user": auth.user.id if auth.user else ""}
+
+
+site.mount("/api", bff.protect(api))
+
+
+@site.get("/")
+async def home() -> HTMLResponse:
+    return HTMLResponse("""<form action="/auth/login" method="post"><button>Sign in</button></form>
+<button id="orders">Orders</button> <button id="logout">Sign out</button>
+<output></output>
+<script>
+  const headers = {"X-CSRF": "1"};
+  document.querySelector("#orders").onclick = async () => {
+    const r = await fetch("/api/orders", {headers});
+    document.querySelector("output").textContent = r.status + " " + await r.text();
+  };
+  document.querySelector("#logout").onclick = async () => {
+    const r = await fetch("/auth/logout", {method: "POST", headers});
+    if (r.ok) location.replace("/");
+  };
+</script>
+""")
+```
+
+Keep both terminals open while you test. In a second terminal with the same environment active, run
+`python -m uvicorn main:app --host 127.0.0.1 --port 3100 --no-access-log`. Serve `app`
+so the BFF handles the callback before FastAPI routes the request.
+Open <http://127.0.0.1:3100/> and choose **Sign in**. Use
+`alice@example.com` and `password`. **Orders** should show 200 and
+`user-alice`. Choose **Sign out**, then **Orders** again and expect 401.
+This ends the app session. The provider can still remember the user.
+Use the demo credentials and HTTP settings only on loopback.
+
 ## How sign-in flows
 
 1. The browser posts to `/auth/login`. The BFF stores the pending sign-in
