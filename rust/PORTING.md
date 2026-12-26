@@ -65,7 +65,7 @@ export is mapped in the pull request that adds it.
 | A thrown `OAuth2Error` subclass | `Err(OAuth2Error)` with an `ErrorCode` |
 | `tryX()` returning `undefined` on failure | `try_x()` returning `Option`, written as `x().ok()` |
 | `Date`, `Date.now()` | The injected `Clock` and `SystemTime` |
-| Generic `<Client, User, Scope>` on every class | One `OAuth2Types` trait with associated `Client` and `User` types; scope is the concrete `Scope` |
+| An inferred or explicit `{ client: MyClient; user: MyUser }` type for APIs that use both models | One `OAuth2Types` trait with associated `Client` and `User` types; scope is the concrete `Scope` |
 | A `Record<string, Fn>` registry (`ChallengeMethods`) | A struct over `HashMap<String, Arc<dyn Trait>>` with `Default` holding the built-ins |
 | A regular expression on input | Hand-written byte checks; add a regex crate only for genuinely regular languages |
 | Web Crypto (`crypto.subtle`, `getRandomValues`) | `crate::crypto`, the provider; never a backend crate directly |
