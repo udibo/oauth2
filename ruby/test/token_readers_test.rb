@@ -10,7 +10,7 @@ class TokenReadersTest < Minitest::Test
   def setup
     @clock = OAuth::Testing::ManualClock.new(now: Time.at(DATA.fetch("now")))
     @issuer = DATA.fetch("issuer")
-    @options = { issuer: @issuer, audience: DATA.fetch("audience"), clock: @clock, clock_skew: 0,
+    @options = { issuer: @issuer, audience: DATA.fetch("audience"), clock: @clock, clock_skew_seconds: 0,
                  get_client: ->(row) { Model.new(row.fetch("client_id")) },
                  get_user: ->(row) { Model.new(row.fetch("sub")) } }
     @keys = DATA.fetch("keys").values.map { |row| row.except(*%w[d p q dp dq qi]) }
@@ -64,7 +64,8 @@ class TokenReadersTest < Minitest::Test
       reply(keys: @keys)
     end
     reader = OAuth::JwksTokenReader.new(**@options, transport: transport, jwks_uri: @url,
-                                                    cache_max_age: 1, max_stale: 3, min_fetch_interval: 2)
+                                                    cache_max_age_seconds: 1, max_stale_seconds: 3,
+                                                    min_fetch_interval_seconds: 2)
     reader.get_token(@jwt)
     offline = true
     @clock.advance(milliseconds: 2001)
@@ -78,7 +79,7 @@ class TokenReadersTest < Minitest::Test
   def test_configuration
     reader = OAuth::JwksTokenReader
 
-    [{ issuer: "http://issuer.example" }, { issuer: "bad url" }, { timeout: 0 }, { clock_skew: -1 },
+    [{ issuer: "http://issuer.example" }, { issuer: "bad url" }, { timeout_seconds: 0 }, { clock_skew_seconds: -1 },
      { algorithms: ["none"] }, { types: "jwt" }, { audience: [] }].each do |options|
       assert_raises(ArgumentError) { reader.new(**@options, **options) }
     end

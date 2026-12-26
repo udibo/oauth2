@@ -5,7 +5,7 @@ module Udibo::OAuth2::Testing
     @codes: Hash[String, untyped]
     @clients: ::Udibo::OAuth2::_ClientService
     @users: ::Udibo::OAuth2::_UserService
-    def initialize: (clients: ::Udibo::OAuth2::_ClientService, users: ::Udibo::OAuth2::_UserService, ?clock: ::Udibo::OAuth2::Jwt::_Clock, ?lifetime: Integer) -> void
+    def initialize: (clients: ::Udibo::OAuth2::_ClientService, users: ::Udibo::OAuth2::_UserService, ?clock: ::Udibo::OAuth2::Jwt::_Clock, ?lifetime_seconds: Integer) -> void
     def save: (::Udibo::OAuth2::AuthorizationCode) -> ::Udibo::OAuth2::AuthorizationCode
     def get: (String) -> ::Udibo::OAuth2::AuthorizationCode?
     def revoke: (String) -> bool

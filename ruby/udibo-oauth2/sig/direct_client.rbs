@@ -33,7 +33,7 @@ module Udibo::OAuth2
     @id_token_keys: IdTokenKeys?
     @id_token_algorithms: Array[String]
     DEFAULT_ID_TOKEN_ALGORITHMS: Array[String]
-    def initialize: (issuer: String, client_id: String, ?redirect_uri: String?, ?client_secret: Secret?, ?token_endpoint_auth_method: String?, ?endpoints: Hash[String,String]?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?discovery_cache: _DiscoveryCache?, ?auth_request_storage: _AuthRequestStorage?, ?token_storage: _TokenStorage, ?refresh_token_storage: _RefreshTokenStorage?, ?timeout: Integer | Float, ?id_token_algorithms: Array[String], ?allow_private_network: bool, ?allow_insecure_endpoints: bool, ?dpop: bool) -> void
+    def initialize: (issuer: String, client_id: String, ?redirect_uri: String?, ?client_secret: Secret?, ?token_endpoint_auth_method: String?, ?endpoints: Hash[String,String]?, ?clock: Jwt::_Clock, ?transport: _Transport?, ?discovery_cache: _DiscoveryCache?, ?auth_request_storage: _AuthRequestStorage?, ?token_storage: _TokenStorage, ?refresh_token_storage: _RefreshTokenStorage?, ?timeout_seconds: Integer | Float, ?id_token_algorithms: Array[String], ?allow_private_network: bool, ?allow_insecure_endpoints: bool, ?dpop: bool) -> void
     def inspect: () -> String
     def authorize: (?scope: scope, ?extra: Hash[String,String], ?origin: String?) -> String
     def verify_authorization_response_issuer: (parameters, ?origin: String?) -> nil

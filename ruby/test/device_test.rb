@@ -31,6 +31,6 @@ class DeviceTest < Minitest::Test
     store = Testing::MemoryDeviceAuthorizationService.new(users: USERS, clients: CLIENTS)
     assert_raises(ArgumentError) { store.revoke(device_code: "d", user_code: "u") }
     assert_raises(ArgumentError) { store.revoke }
-    assert_raises(ArgumentError) { Testing::MemoryDeviceAuthorizationService.new(users: USERS, clients: CLIENTS, interval: -1) }
+    assert_raises(ArgumentError) { Testing::MemoryDeviceAuthorizationService.new(users: USERS, clients: CLIENTS, interval_seconds: -1) }
   end
 end

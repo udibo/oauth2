@@ -362,7 +362,7 @@ class ServerSpecTest < Minitest::Test
     assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, tokens: Object.new, refresh_token: true) }
     assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, users: nil, password: true) }
     assert_raises(ArgumentError) { OAuth::AuthorizationServer.new(**@base, issuer: "http://example.org") }
-    assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, clock_skew: -1) }
+    assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, clock_skew_seconds: -1) }
     assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, realm: "invalid\n") }
     assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, max_token_body_bytes: 0) }
     assert_raises(ArgumentError) { OAuth::ResourceServer.new(token_reader: @tokens, error_format: :unknown) }

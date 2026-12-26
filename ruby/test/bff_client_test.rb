@@ -32,7 +32,7 @@ class BffClientTest < Minitest::Test
     ["/", "https://app.example/path", "http://example.org", "https://[", "https://me@app.example"].each do |origin|
       assert_raises(ArgumentError) { OAuth::BffClient.new(origin: origin) }
     end
-    [{ csrf_header: "Host" }, { csrf_value: OAuth::Secret.new("") }, { timeout: 0 }, { paths: { x: "/" } },
+    [{ csrf_header: "Host" }, { csrf_value: OAuth::Secret.new("") }, { timeout_seconds: 0 }, { paths: { x: "/" } },
      { paths: { session: "//x" } }, { paths: { session: "/auth/login" } }].each do |options|
       assert_raises(ArgumentError) { OAuth::BffClient.new(origin: ORIGIN, **options) }
     end

@@ -16,7 +16,10 @@ module Udibo
       # @example
       #   Udibo::OAuth2::BffClient.new(origin: "https://app.example")
       def initialize(origin:, paths: {}, cookie: nil, csrf_header: CONFIG.fetch("csrf_header"),
-                     csrf_value: Secret.new("1"), transport: NetHttpTransport.new, timeout: 10, clock: Clock.new)
+                     csrf_value: Secret.new("1"), transport: NetHttpTransport.new, timeout_seconds: 10,
+                     clock: Clock.new, **removed)
+        raise ArgumentError, "unknown keyword. Use timeout_seconds:" unless removed.empty?
+
         uri = URI.parse(origin)
         unless uri.is_a?(URI::HTTP) && uri.hostname && !uri.userinfo && !uri.query && !uri.fragment &&
                uri.path.to_s.empty? &&
@@ -27,7 +30,10 @@ module Udibo
                csrf_value.is_a?(Secret) && !csrf_value.expose.strip.empty?
           raise ArgumentError, "invalid CSRF settings"
         end
-        raise ArgumentError unless (timeout.is_a?(Integer) || timeout.is_a?(Float)) && timeout.finite? && timeout.positive?
+        unless (timeout_seconds.is_a?(Integer) || timeout_seconds.is_a?(Float)) &&
+               timeout_seconds.finite? && timeout_seconds.positive?
+          raise ArgumentError
+        end
         raise ArgumentError unless paths.is_a?(Hash) && (paths.keys - %i[session login logout]).empty?
 
         @origin = origin.dup.freeze
@@ -43,7 +49,7 @@ module Udibo
         @transport = transport
         @csrf_header = csrf_header.downcase.freeze
         @csrf_value = csrf_value
-        @timeout = timeout
+        @timeout = timeout_seconds
         @clock = clock
         @lock = Mutex.new
         @listeners = []
