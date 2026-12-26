@@ -70,6 +70,9 @@ scenarios:
     configure: { rp_initiated_logout: true }
     steps:
       - metadata: { end_session_endpoint: "${issuer}/end-session" }
+      # Discover the advertised endpoint without completing a sign-in.
+      - browser: GET /auth/login
+        expect: { status: 302, cookie_absent: [__Host-oauth2_session] }
       - fake:
           "POST /revoke": { status: 200 }
       - browser: POST /auth/logout
