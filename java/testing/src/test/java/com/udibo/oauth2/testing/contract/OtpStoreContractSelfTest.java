@@ -1,5 +1,6 @@
 package com.udibo.oauth2.testing.contract;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.udibo.oauth2.identity.OtpRecord;
@@ -29,8 +30,9 @@ class OtpStoreContractSelfTest {
   }
 
   @Test
-  void acceptsAStoreThatReplacesTheOlderCode() throws Exception {
-    new SingleCodeSuite(new ReplacingStore()).findActiveReplacesPairsActiveCode();
+  void acceptsAStoreThatReplacesTheOlderCode() {
+    var suite = new SingleCodeSuite(new ReplacingStore());
+    assertDoesNotThrow(suite::findActiveReplacesPairsActiveCode);
   }
 
   private static final class ReplacingStore implements OtpStore {
