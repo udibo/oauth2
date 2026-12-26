@@ -92,7 +92,7 @@ abstract readonly class ReferenceTokenStore implements RefreshTokenStoreInterfac
         }
         $record = $row->token;
         $access = $this->hydrate($record, '');
-        return $access === null ? null : new RefreshToken($access, new Secret($value), $record->refreshExpiry, $record->familyId, $record->familyCreatedAt, $row->rotatedAt);
+        return $access === null ? null : new RefreshToken($access, new Secret($value), $record->refreshExpiry, $record->familyId, $record->familyCreatedAt, $row->rotatedAt, $record->refreshScope);
     }
 
     /** @return Token<TClient,TUser>|null */
