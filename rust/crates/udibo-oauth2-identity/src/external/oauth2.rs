@@ -475,7 +475,7 @@ pub(crate) fn string_member(object: &Map<String, Value>, name: &str) -> Option<S
     object.get(name).and_then(Value::as_str).map(str::to_owned)
 }
 
-const DISCORD_AUTHORIZE_URL: &str = "https://discord.com/oauth2/authorize";
+const DISCORD_AUTHORIZE_URL: &str = "https://discord.com/api/oauth2/authorize";
 const DISCORD_TOKEN_URL: &str = "https://discord.com/api/oauth2/token";
 const DISCORD_USER_URL: &str = "https://discord.com/api/users/@me";
 
@@ -535,6 +535,8 @@ pub fn discord_provider(
         ),
         http,
     )
+    .with_issuer("https://discord.com", true)
+    .with_pkce(true)
     .with_scopes(["identify", "email"])
 }
 
