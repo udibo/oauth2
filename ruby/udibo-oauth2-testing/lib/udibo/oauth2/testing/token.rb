@@ -354,7 +354,7 @@ module Udibo
 
             refresh = digest(token.refresh_token.expose)
             fields.merge!(family_id: token.family_id, family_created_at: token.family_created_at,
-                          refresh_token_expires_at: token.refresh_token_expires_at)
+                          refresh_token_expires_at: token.refresh_token_expires_at, refresh_scope: token.refresh_scope)
           end
           code = presented || token.code&.expose
           StoredToken.new(digest(raw), refresh, token.client.id.dup.freeze, token.user&.id&.dup.freeze,

@@ -19,9 +19,10 @@ module Udibo::OAuth2
     attr_reader refresh_token: Secret
     attr_reader refresh_token_expires_at: Time?
     attr_reader family_id: String?
+    attr_reader refresh_scope: Scope?
     attr_reader family_created_at: Time?
     attr_reader rotated_at: Time?
-    def initialize: (refresh_token: Secret, ?refresh_token_expires_at: Time?, ?family_id: String?, ?family_created_at: Time?, ?rotated_at: Time?, access_token: Secret, ?claims: Hash[String,untyped]?, client: _Client, ?user: _User?, ?access_token_expires_at: Time?, ?scope: Scope?, ?resource: String?, ?actor: Hash[String, untyped]?, ?confirmation: Hash[String, untyped]?, ?authentication_context: Hash[String, untyped]?, ?exchanged_from: String?, ?code: Secret?, ?code_verifier_hash: String?) -> void
+    def initialize: (refresh_token: Secret, ?refresh_token_expires_at: Time?, ?family_id: String?, ?family_created_at: Time?, ?rotated_at: Time?, ?refresh_scope: Scope?, access_token: Secret, ?claims: Hash[String,untyped]?, client: _Client, ?user: _User?, ?access_token_expires_at: Time?, ?scope: Scope?, ?resource: String?, ?actor: Hash[String, untyped]?, ?confirmation: Hash[String, untyped]?, ?authentication_context: Hash[String, untyped]?, ?exchanged_from: String?, ?code: Secret?, ?code_verifier_hash: String?) -> void
   end
   module TokenReader
   end
