@@ -35,7 +35,7 @@ class PermissionsTest < Minitest::Test
 
   def test_check_refusal
     transport = lambda do |*|
-      OAuth::Response.new(status: 429, headers: [["Retry-After", "12"]], body: '{"error":"rate_limited"}')
+      OAuth::Response.new(status: 429, headers: [%w[Retry-After 12]], body: '{"error":"rate_limited"}')
     end
     error = assert_raises(OAuth::Error) { OAuth.check_permissions(**OPTIONS, transport: transport) }
     assert_equal 429, error.upstream_status
@@ -45,7 +45,7 @@ class PermissionsTest < Minitest::Test
 
   def test_check_refusal_with_ambiguous_delay
     transport = lambda do |*|
-      OAuth::Response.new(status: 503, headers: [["Retry-After", "2"], ["Retry-After", "3"]], body: "bad")
+      OAuth::Response.new(status: 503, headers: [%w[Retry-After 2], %w[Retry-After 3]], body: "bad")
     end
     error = assert_raises(OAuth::Error) { OAuth.check_permissions(**OPTIONS, transport: transport) }
     assert_equal 503, error.upstream_status

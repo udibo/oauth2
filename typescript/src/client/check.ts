@@ -165,10 +165,14 @@ export async function checkPermissions(
   if (!response.ok) {
     const error =
       response.status >= 500
-        ? new TemporarilyUnavailableError(
-            `check endpoint answered ${response.status}`,
+        ? markUpstream(
+            new TemporarilyUnavailableError(
+              `check endpoint answered ${response.status}`,
+            ),
           )
-        : new ServerError(`check request refused: ${response.status}`);
+        : markUpstream(
+            new ServerError(`check request refused: ${response.status}`),
+          );
     const delay = response.headers.get("retry-after");
     Object.defineProperties(error, {
       upstreamStatus: { value: response.status },
@@ -177,7 +181,7 @@ export async function checkPermissions(
         value: delay && /^[0-9]{1,9}$/.test(delay) ? Number(delay) : undefined,
       },
     });
-    throw markUpstream(error);
+    throw error;
   }
   return readAnswer(await receiveJson(response, CHECK_ENDPOINT), options);
 }

@@ -47,8 +47,13 @@ public class UpstreamOAuth2Exception extends RuntimeException {
     this(code, description, uri, cause, 0, null, -1);
   }
 
+  /** HTTP status of a refused permission check, or zero if unavailable. */
   private final int upstreamStatus;
+
+  /** Error identifier from the refused check, or null if missing or invalid. */
   private final @Nullable String upstreamCode;
+
+  /** Numeric Retry-After delay in seconds, or -1 if unavailable. */
   private final int retryAfterSeconds;
 
   /**
