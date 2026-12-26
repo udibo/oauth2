@@ -326,6 +326,8 @@ describe("bff-session-cookie.json", () => {
     minimal: Record<string, unknown>;
     sealed: Record<string, string>;
     sealed_minimal: Record<string, string>;
+    upgrade: Record<string, unknown>;
+    sealed_upgrade: Record<string, string>;
   }>("bff-session-cookie.json");
   const store = new EncryptedCookieSessionStore({
     secret: file.secret,
@@ -337,6 +339,14 @@ describe("bff-session-cookie.json", () => {
     it(`opens ${name}`, async () => {
       const data = await store.read(sealed);
       expect(data && storedSessionData(data)).toMatchObject(file.session);
+    });
+  }
+  for (const [name, sealed] of Object.entries(file.sealed_upgrade)) {
+    it(`renews a session saved by ${name}`, async () => {
+      const session = await store.read(sealed);
+      if (!session) throw new Error("Expected a session");
+      const reopened = await store.read(await store.update(sealed, session));
+      expect(reopened && storedSessionData(reopened)).toEqual(file.upgrade);
     });
   }
   for (const [name, sealed] of Object.entries(file.sealed_minimal)) {
