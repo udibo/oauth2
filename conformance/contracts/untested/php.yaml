@@ -1,5 +1,6 @@
 # Each conditional skip requires passing results from the listed cases.
-ids: []
+ids:
+  - authorization-code-service/preserves-dpop-jkt-through-save #785
 
 inapplicable:
   - id: token-store/revokecode/revokecode-ignores-presenting-client-any

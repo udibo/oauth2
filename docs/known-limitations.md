@@ -311,8 +311,9 @@ this behaviour for every language (`spec/identity.yaml`,
   resource server opts in to accepting it. `DirectClient`
   with the `dpop` option keeps a generated key in memory only, so a public
   client that persists its refresh token must persist the key too, and
-  `HonoBff` does not use DPoP. The `dpop_jkt` authorization request parameter
-  is not supported. `MemoryDpopReplayStore` is per process, so a deployment
+  `HonoBff` does not use DPoP. With DPoP enabled, TypeScript accepts
+  `dpop_jkt` on authorization requests. The code store must preserve the
+  thumbprint. Other ports still ignore the parameter. `MemoryDpopReplayStore` is per process, so a deployment
   with several instances needs a shared `DpopReplayStore`. See
   [bind tokens to a client key](../typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
   and [accept DPoP-bound tokens](../typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](../rust/docs/guides/protect-an-api.md)).

@@ -557,10 +557,22 @@ const server = new AuthorizationServer({
 });
 ```
 
+To bind an authorization code to a key, send `dpop_jkt` once alongside
+PKCE at `/authorize`. Use the unpadded base64url SHA-256 JWK thumbprint
+of the public key (RFC 9449 §10). With `dpop` enabled, malformed or repeated
+values give `invalid_request`. Redeem the code with a proof signed by the
+same key. A different key or missing proof gives `invalid_grant`. Sending
+`dpop_jkt` to the token endpoint has no effect. Keep using PKCE.
+
+Persist `AuthorizationCode.dpopJkt` in your code store and return it from
+both `save` and `get`. The grant reads the code back before redirecting and
+refuses issuance if the binding was lost. Set `supportsDpopJkt: true` in
+`runAuthorizationCodeServiceContractTests` to check your store.
+
 A request with a valid proof gets tokens bound to the proof key: the response's
 `token_type` is `DPoP`, the token's `confirmation` holds the key's thumbprint,
 signed access tokens carry it as `cnf.jkt` and introspection reports it. A
-request without a proof gets a bearer token as before, unless the client's
+request without a proof for an unbound grant gets a bearer token, unless the client's
 registration sets `dpopBoundAccessTokens: true`, which refuses it with
 `invalid_dpop_proof`. A public client's bound refresh token works only with a
 proof from the same key; a confidential client may refresh without one or with

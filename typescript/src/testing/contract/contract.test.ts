@@ -267,6 +267,7 @@ runAuthorizationCodeServiceContractTests<{
     "MemoryAuthorizationCodeService satisfies AuthorizationCodeService contract",
   supportedResource: "https://api.example.com/inventory",
   supportsActor: true,
+  supportsDpopJkt: true,
   makeServices: () => {
     const { userService, clientService } = memoryServices();
     const authorizationCodeService = new MemoryAuthorizationCodeService<{

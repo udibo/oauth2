@@ -217,6 +217,8 @@ export interface GenerateAuthorizationCodeOptions<App extends OAuth2Types> {
    * accepts one.
    */
   resource?: string | null;
+  /** SHA-256 JWK thumbprint required at redemption (RFC 9449 §10). */
+  dpopJkt?: string;
   /**
    * The RFC 8693 actor acting for `user`, to record on the code and name in
    * the access token's `act`. A token with an actor gets no refresh token.
@@ -408,14 +410,14 @@ class AuthorizationCodeGrantClass<
    * With an `actor`, `offline_access` is dropped from the code's scope: a
    * token with an actor never gets a refresh token.
    *
-   * A code bound to a `resource` or an `actor` is read back after saving;
+   * A code bound to a `resource`, `dpopJkt` or an `actor` is read back after saving;
    * when the store did not keep the exact value, the code is revoked and
    * never returned.
    *
    * @throws {ServerError} When `resource` is given to a grant without
    * `resourceIndicators`, `actor` is malformed (a level without a non-empty
    * string `sub` and `client_id`, or deeper than 8 levels), or the store does
-   * not round-trip either.
+   * not preserve a binding.
    */
   async generateAuthorizationCode(
     options: GenerateAuthorizationCodeOptions<App>,
@@ -436,6 +438,7 @@ class AuthorizationCodeGrantClass<
       challengeMethod,
       nonce,
       resource,
+      dpopJkt,
     } = options;
     if (resource != null && !this.resourcePolicy) {
       throw new ServerError("resource requires resourceIndicators");
@@ -468,12 +471,22 @@ class AuthorizationCodeGrantClass<
     }
     if (resource != null) authorizationCode.resource = resource;
     if (actor) authorizationCode.actor = actor;
+    if (dpopJkt != null) authorizationCode.dpopJkt = dpopJkt;
 
     const saved = await authorizationCodeService.save(authorizationCode);
     const readBack =
-      resource != null || actor
+      resource != null || actor || dpopJkt != null
         ? await authorizationCodeService.get(authorizationCode.code.expose())
         : undefined;
+    if (
+      dpopJkt != null &&
+      (saved.dpopJkt !== dpopJkt || readBack?.dpopJkt !== dpopJkt)
+    ) {
+      await this.#revokeUnsaved(authorizationCodeService, authorizationCode);
+      throw new ServerError(
+        "authorization code storage did not preserve dpop_jkt",
+      );
+    }
     if (
       actor &&
       (!sameActor(saved.actor, actor) || !sameActor(readBack?.actor, actor))
@@ -580,6 +593,12 @@ class AuthorizationCodeGrantClass<
     let token: Token<App>;
     try {
       await this.#checkExchange(authorizationCode, client, body);
+      if (
+        authorizationCode.dpopJkt != null &&
+        authorizationCode.dpopJkt !== binding?.confirmation?.jkt
+      ) {
+        throw new InvalidGrantError("invalid code");
+      }
       token = await generateToken(this, services, {
         client,
         user: authorizationCode.user,
@@ -639,7 +658,7 @@ class AuthorizationCodeGrantClass<
       await authorizationCodeService.revoke(authorizationCode.code.expose());
     } catch (error) {
       console.error(
-        "[@udibo/oauth2] could not revoke a code whose store dropped its actor:",
+        "[@udibo/oauth2] could not revoke a code whose store dropped a binding:",
         error instanceof Error ? error.message : error,
       );
     }

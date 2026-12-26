@@ -273,6 +273,47 @@ describe("AuthorizationCodeGrant", () => {
   });
 
   describe("generateAuthorizationCode", () => {
+    it.each(["save", "get"] as const)(
+      "revokes a code whose %s loses its DPoP binding",
+      async (operation) => {
+        const {
+          grant,
+          clientService,
+          authorizationCodeService: store,
+        } = await createTestGrant();
+        await clientService.add(testClient, "secret");
+        const revoke = vi.spyOn(store, "revoke");
+        if (operation === "get") {
+          const get = store.get.bind(store);
+          vi.spyOn(store, "get").mockImplementationOnce(async (value) => {
+            const found = await get(value);
+            if (found) delete found.dpopJkt;
+            return found;
+          });
+        } else {
+          const save = store.save.bind(store);
+          vi.spyOn(store, "save").mockImplementationOnce(async (code) => {
+            const saved = await save(code);
+            delete saved.dpopJkt;
+            return saved;
+          });
+        }
+        await rejection(
+          grant.generateAuthorizationCode(
+            {
+              client: testClient,
+              user: testUser,
+              dpopJkt: "A".repeat(43),
+            },
+            servicesOf(grant),
+          ),
+          ServerError,
+          "authorization code storage did not preserve dpop_jkt",
+        );
+        expect(revoke).toHaveBeenCalledOnce();
+      },
+    );
+
     it("should generate basic authorization code", async () => {
       const { grant, clientService } = await createTestGrant();
       await clientService.add(testClient, "secret");
@@ -1524,7 +1565,7 @@ describe("AuthorizationCodeGrant", () => {
       expect(reuseEvents).toHaveLength(1);
     });
 
-    async function grantHoldingNextGet() {
+    async function grantHoldingNextGet(dpopJkt?: string) {
       const replayGrant = await createReplayGrant();
       const { services, tokenService, reuseEvents } = replayGrant;
       const codes = services.authorizationCodeService;
@@ -1547,6 +1588,7 @@ describe("AuthorizationCodeGrant", () => {
           authorizationCodeService: passThrough(codes, {
             get: async (code: string) => {
               const found = await codes.get(code);
+              if (found && dpopJkt) found.dpopJkt = dpopJkt;
               const hold = heldGet;
               heldGet = undefined;
               if (hold) {
@@ -1570,6 +1612,29 @@ describe("AuthorizationCodeGrant", () => {
       };
       return { ...replayGrant, grant, holdNextGet };
     }
+
+    it("only the matching proof can win concurrent exchanges with different keys", async () => {
+      const matching = "A".repeat(43);
+      const { grant, holdNextGet } = await grantHoldingNextGet(matching);
+      const hold = holdNextGet();
+      const redeem = async (jkt: string) => {
+        const request = tokenRequest({
+          code: "replayed-code",
+          redirect_uri: "https://app.example/callback",
+        });
+        return grant.token(
+          { request, body: await request.formData() },
+          servicesOf(grant),
+          { client: testClient, method: "client_secret_basic" },
+          { confirmation: { jkt } },
+        );
+      };
+      const wrong = redeem("B".repeat(42) + "A");
+      await hold.reached.promise;
+      const right = await redeem(matching).finally(hold.release.resolve);
+      await rejection(wrong, InvalidGrantError, "invalid code");
+      expect(right.confirmation?.jkt).toBe(matching);
+    });
 
     it("revokes the winner's tokens when a concurrent presentation that fails its checks loses the claim", async () => {
       const { grant, tokenService, reuseEvents, holdNextGet } =

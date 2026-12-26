@@ -1,6 +1,7 @@
 # Ruby always runs the positive checks for these opt-out cases.
 # The runtime reporter requires every named counterpart to pass.
-ids: []
+ids:
+  - authorization-code-service/preserves-dpop-jkt-through-save #785
 
 inapplicable:
   - id: token-store/revokecode/revokecode-ignores-presenting-client-any

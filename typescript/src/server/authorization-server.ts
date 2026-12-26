@@ -739,7 +739,8 @@ export interface AuthorizationServerOptions<
    * `DPoP`, the token's `confirmation` is the key's thumbprint, and a public
    * client's refresh token works only with a proof from the same key. A
    * client with `dpopBoundAccessTokens` is refused any request without a
-   * proof. Requests without a `DPoP` header are unchanged. The proof's `htu`
+   * proof. A code issued with `dpop_jkt` requires a proof from that key.
+   * Code stores must preserve the thumbprint. The proof's `htu`
    * must name the context's token endpoint URL, never one built from the
    * request's `Host`. The UserInfo endpoint then accepts DPoP-bound tokens
    * as a resource server does, with proofs naming the context's UserInfo
@@ -2506,6 +2507,18 @@ class AuthorizationServerClass<
     const requestedScope = parseScope(params.scope);
     this.#assertScopeSupported(requestedScope, { scopesSupported });
     this.#validateChallenge(grant, params);
+    const thumbprints = this.#dpop
+      ? new URL(request.url).searchParams.getAll("dpop_jkt")
+      : [];
+    const dpopJkt = thumbprints[0];
+    // A SHA-256 thumbprint ends with four data bits and two zero pad bits.
+    if (
+      thumbprints.length > 1 ||
+      (dpopJkt !== undefined &&
+        !/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(dpopJkt))
+    ) {
+      throw new InvalidRequestError("invalid dpop_jkt");
+    }
     const resourcePolicy = grant.resourcePolicy;
     const resource = resourcePolicy
       ? resourceIndicatorOf(new URL(request.url).searchParams)
@@ -2582,12 +2595,16 @@ class AuthorizationServerClass<
         challengeMethod: params.challengeMethod ?? null,
         nonce: params.nonce ?? null,
         resource: resource ?? null,
+        ...(dpopJkt !== undefined ? { dpopJkt } : {}),
         authenticationContext,
         actor: actor ?? null,
       },
       services as unknown as AuthorizationCodeGrantServices<App>,
     );
 
+    if (dpopJkt !== undefined && authorizationCode.dpopJkt !== dpopJkt) {
+      throw new ServerError("authorization code did not keep its DPoP binding");
+    }
     if (
       resourcePolicy &&
       (authorizationCode.resource ?? undefined) !== resource
