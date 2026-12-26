@@ -258,7 +258,9 @@ async def send_to_provider(
     """
     if timeout is None:
         timeout = PROVIDER_REQUEST_TIMEOUT
-    limits = HttpLimits(timeout=timeout, max_response_bytes=MAX_PROVIDER_RESPONSE_BYTES)
+    limits = HttpLimits(
+        timeout=timedelta(seconds=timeout), max_response_bytes=MAX_PROVIDER_RESPONSE_BYTES
+    )
     try:
         async with asyncio.timeout(timeout):
             response = await transport.send(request, limits)

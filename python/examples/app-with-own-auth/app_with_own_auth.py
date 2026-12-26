@@ -376,7 +376,9 @@ async def create_app(origin: str, *, web_app_secret: Secret, worker_secret: Secr
             token_service=tokens,
             # A refresh-token family lasts at most 30 days, refreshes included.
             token_policy=ScopeCap(
-                default_token_policy(refresh_token_max_lifetime=30 * 24 * 60 * 60)
+                default_token_policy(
+                    refresh_token_max_lifetime=timedelta(seconds=30 * 24 * 60 * 60)
+                )
             ),
             token_generator=opaque_token_generator(),
             authorization_code_service=codes,

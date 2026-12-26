@@ -485,7 +485,7 @@ class DeviceAuthorizationServiceContract(RegistrationModelFactory[ClientT, UserT
         """update_last_polled by device code stores the interval it is given [contract:device-authorization-service/updatelastpolled-by-device-code]."""
         fixture = await self._fixture()
         saved = await self._save(fixture)
-        slower = saved.by_device_code.interval + 5
+        slower = saved.by_device_code.interval + timedelta(seconds=5)
         updated = await fixture.devices.update_last_polled(
             device_authorization_key(saved.by_device_code), slower
         )

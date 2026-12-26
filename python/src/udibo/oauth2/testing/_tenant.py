@@ -2553,7 +2553,9 @@ class _FakeTenantTransport:
                 f"{request.url!r} is not on the fake tenant's origin {self._tenant.issuer}"
             )
         try:
-            response = await asyncio.wait_for(self._tenant.handle(request), limits.timeout)
+            response = await asyncio.wait_for(
+                self._tenant.handle(request), limits.timeout.total_seconds()
+            )
         except TimeoutError as error:
             raise TransportTimeoutError(f"{request.method} {request.url} timed out") from error
         if len(response.body) > limits.max_response_bytes:

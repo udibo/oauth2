@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from typing import Generic
 
 from udibo.oauth2._crypto.password import PasswordCredential, PasswordHasher, Pbkdf2PasswordHasher
+from udibo.oauth2._duration import check_duration
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, is_past
 from udibo.oauth2.crypto import sha256_hash, timing_safe_equal_string
 from udibo.oauth2.errors import ServerError
@@ -241,13 +242,14 @@ class MemoryAuthorizationCodeService(Generic[ClientT, UserT]):
         *,
         client_service: ClientService[ClientT, UserT],
         user_service: UserService[UserT],
-        lifetime: int = 600,
+        lifetime: timedelta = timedelta(seconds=600),
         clock: Clock = SYSTEM_CLOCK,
     ) -> None:
         self._clients = client_service
         self._users = user_service
         self._clock = clock
         self._codes: dict[str, _StoredCode] = {}
+        check_duration("lifetime", lifetime)
         self.lifetime = lifetime
         """Seconds a code lives."""
 
@@ -260,7 +262,7 @@ class MemoryAuthorizationCodeService(Generic[ClientT, UserT]):
 
     async def expires_at(self, client: ClientT, user: UserT, scope: Scope | None, /) -> datetime:
         """Return now plus :attr:`lifetime`."""
-        return self._clock.now() + timedelta(seconds=self.lifetime)
+        return self._clock.now() + self.lifetime
 
     async def get(self, code: str, /) -> AuthorizationCode[ClientT, UserT] | None:
         """Return the unclaimed code, or ``None`` (also when its client or user is gone)."""
@@ -320,7 +322,7 @@ class _StoredDevice:
     expires_at: datetime
     client_id: str
     scope: Scope | None
-    interval: int
+    interval: timedelta
     authorized: bool
     user_id: str | None
     denied: bool
@@ -337,8 +339,8 @@ class MemoryDeviceAuthorizationService(Generic[ClientT, UserT]):
         *,
         client_service: ClientService[ClientT, UserT],
         user_service: UserService[UserT],
-        lifetime: int = 1800,
-        interval: int = 5,
+        lifetime: timedelta = timedelta(seconds=1800),
+        interval: timedelta = timedelta(seconds=5),
         clock: Clock = SYSTEM_CLOCK,
     ) -> None:
         self._clients = client_service
@@ -346,10 +348,12 @@ class MemoryDeviceAuthorizationService(Generic[ClientT, UserT]):
         self._clock = clock
         self._by_device: dict[str, _StoredDevice] = {}
         self._by_user: dict[str, _StoredDevice] = {}
+        check_duration("lifetime", lifetime)
         self.lifetime = lifetime
-        """Seconds a device authorization lives."""
+        """How long a device authorization lives."""
+        check_duration("interval", interval)
         self.interval = interval
-        """The polling interval in seconds."""
+        """The polling interval as a whole-second duration."""
 
     def _claim(self, device_code_hash: str) -> bool:
         stored = self._by_device.pop(device_code_hash, None)
@@ -369,7 +373,7 @@ class MemoryDeviceAuthorizationService(Generic[ClientT, UserT]):
 
     async def expires_at(self, client: ClientT, scope: Scope | None, /) -> datetime:
         """Return now plus :attr:`lifetime`."""
-        return self._clock.now() + timedelta(seconds=self.lifetime)
+        return self._clock.now() + self.lifetime
 
     async def _hydrate(
         self, stored: _StoredDevice, device_code: str, user_code: str
@@ -471,12 +475,13 @@ class MemoryDeviceAuthorizationService(Generic[ClientT, UserT]):
         return await self._hydrate_for(stored, key)
 
     async def update_last_polled(
-        self, key: DeviceAuthorizationKey, interval: int, /
+        self, key: DeviceAuthorizationKey, interval: timedelta, /
     ) -> DeviceAuthorization[ClientT, UserT]:
         """Record a poll now and the interval the device must keep."""
         stored = self._find(key)
         if stored is None:
             raise LookupError("update_last_polled: device authorization not found")
+        check_duration("interval", interval)
         stored.last_polled = self._clock.now()
         stored.interval = interval
         return await self._hydrate_for(stored, key)

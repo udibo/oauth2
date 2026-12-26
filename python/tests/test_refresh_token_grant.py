@@ -539,8 +539,10 @@ class PerClientCapPolicy(DelegatingPolicy):
         if refresh_token_max_lifetime is not None:
             sliding = min(sliding, refresh_token_max_lifetime)
         self._default = default_token_policy(
-            refresh_token_lifetime=sliding,
-            refresh_token_max_lifetime=refresh_token_max_lifetime,
+            refresh_token_lifetime=timedelta(seconds=sliding),
+            refresh_token_max_lifetime=None
+            if refresh_token_max_lifetime is None
+            else timedelta(seconds=refresh_token_max_lifetime),
             clock=clock,
         )
 

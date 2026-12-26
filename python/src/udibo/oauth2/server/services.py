@@ -18,6 +18,7 @@ from typing import Generic, Protocol
 
 from typing_extensions import TypeVar
 
+from udibo.oauth2._duration import check_duration
 from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
 from udibo.oauth2.errors import OAuth2Error
 from udibo.oauth2.models import (
@@ -546,13 +547,13 @@ class DeviceAuthorizationService(Protocol[ClientT, UserT]):
     """Issues, stores and decides device authorizations (RFC 8628)."""
 
     @property
-    def lifetime(self) -> int:
-        """Seconds a device authorization lives."""
+    def lifetime(self) -> timedelta:
+        """How long a device authorization lives."""
         ...
 
     @property
-    def interval(self) -> int:
-        """The polling interval in seconds."""
+    def interval(self) -> timedelta:
+        """The polling interval as a whole-second duration."""
         ...
 
     async def generate_device_code(self, client: ClientT, scope: Scope | None, /) -> str | Secret:
@@ -599,7 +600,7 @@ class DeviceAuthorizationService(Protocol[ClientT, UserT]):
         ...
 
     async def update_last_polled(
-        self, key: DeviceAuthorizationKey, interval: int, /
+        self, key: DeviceAuthorizationKey, interval: timedelta, /
     ) -> DeviceAuthorization[ClientT, UserT]:
         """Record a poll now and the interval the device must keep."""
         ...
@@ -611,9 +612,9 @@ class DeviceAuthorizationService(Protocol[ClientT, UserT]):
 
 @dataclass(frozen=True, slots=True)
 class _DefaultTokenPolicy(Generic[ClientT, UserT]):
-    access_token_lifetime: int
-    refresh_token_lifetime: int
-    refresh_token_max_lifetime: int | None
+    access_token_lifetime: timedelta
+    refresh_token_lifetime: timedelta
+    refresh_token_max_lifetime: timedelta | None
     clock: Clock
 
     async def accepted_scope(
@@ -624,12 +625,12 @@ class _DefaultTokenPolicy(Generic[ClientT, UserT]):
     async def access_token_expires_at(
         self, client: ClientT, user: UserT | None, scope: Scope | None, /
     ) -> datetime | None:
-        return self.clock.now() + timedelta(seconds=self.access_token_lifetime)
+        return self.clock.now() + self.access_token_lifetime
 
     async def refresh_token_expires_at(
         self, client: ClientT, user: UserT, scope: Scope | None, /
     ) -> datetime | None:
-        return self.clock.now() + timedelta(seconds=self.refresh_token_lifetime)
+        return self.clock.now() + self.refresh_token_lifetime
 
     async def refresh_token_family_expires_at(
         self,
@@ -641,14 +642,14 @@ class _DefaultTokenPolicy(Generic[ClientT, UserT]):
     ) -> datetime | None:
         if self.refresh_token_max_lifetime is None:
             return None
-        return family_created_at + timedelta(seconds=self.refresh_token_max_lifetime)
+        return family_created_at + self.refresh_token_max_lifetime
 
 
 def default_token_policy(
     *,
-    access_token_lifetime: int = 3600,
-    refresh_token_lifetime: int = 1_209_600,
-    refresh_token_max_lifetime: int | None = None,
+    access_token_lifetime: timedelta = timedelta(seconds=3600),
+    refresh_token_lifetime: timedelta = timedelta(seconds=1_209_600),
+    refresh_token_max_lifetime: timedelta | None = None,
     clock: Clock = SYSTEM_CLOCK,
 ) -> TokenPolicy[Client, User]:
     """Return a policy that accepts every requested scope and applies fixed lifetimes.
@@ -662,6 +663,13 @@ def default_token_policy(
         ValueError: When ``refresh_token_lifetime`` exceeds ``refresh_token_max_lifetime``.
 
     """
+    for name, value in (
+        ("access_token_lifetime", access_token_lifetime),
+        ("refresh_token_lifetime", refresh_token_lifetime),
+    ):
+        check_duration(name, value)
+    if refresh_token_max_lifetime is not None:
+        check_duration("refresh_token_max_lifetime", refresh_token_max_lifetime)
     if (
         refresh_token_max_lifetime is not None
         and refresh_token_lifetime > refresh_token_max_lifetime
@@ -689,18 +697,19 @@ def opaque_token_generator() -> TokenGenerator[Client, User]:
 
 @dataclass(frozen=True, slots=True)
 class _CodeDefaults:
-    lifetime: int
+    lifetime: timedelta
     clock: Clock
 
     async def generate_code(self, client: Client, user: User, scope: Scope | None, /) -> str:
         return str(uuid.uuid4())
 
     async def expires_at(self, client: Client, user: User, scope: Scope | None, /) -> datetime:
-        return self.clock.now() + timedelta(seconds=self.lifetime)
+        return self.clock.now() + self.lifetime
 
 
 def authorization_code_service_defaults(
-    *, lifetime: int = 600, clock: Clock = SYSTEM_CLOCK
+    *, lifetime: timedelta = timedelta(seconds=600), clock: Clock = SYSTEM_CLOCK
 ) -> AuthorizationCodeServiceDefaults[Client, User]:
     """Return UUID code generation and a fixed code lifetime (ten minutes by default)."""
+    check_duration("lifetime", lifetime)
     return _CodeDefaults(lifetime, clock)

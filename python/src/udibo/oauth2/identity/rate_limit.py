@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from time import monotonic_ns
 from typing import Final, Protocol
 
 from udibo.oauth2._time import add_saturating
-from udibo.oauth2.clock import SYSTEM_CLOCK, Clock
+from udibo.oauth2.clock import SYSTEM_CLOCK, Clock, SystemClock
 
 __all__ = [
     "DEFAULT_RATE_LIMIT",
@@ -70,6 +71,7 @@ class RateLimitStore(Protocol):
 class _Bucket:
     count: int
     reset_at: datetime
+    deadline_ns: int | None
 
 
 class MemoryRateLimitStore:
@@ -92,35 +94,50 @@ class MemoryRateLimitStore:
 
     async def increment(self, key: str, window: timedelta, now: datetime, /) -> RateLimitWindow:
         """Count a hit on ``key`` in one step."""
+        return self._increment(key, window, now, None)
+
+    def _increment(
+        self, key: str, window: timedelta, now: datetime, tick: int | None
+    ) -> RateLimitWindow:
         bucket = self._buckets.get(key)
-        if bucket is None or bucket.reset_at <= now:
-            bucket = _Bucket(0, add_saturating(now, window))
+        if bucket is None or self._expired(bucket, now, tick):
+            deadline = None if tick is None else tick + (window // timedelta(microseconds=1)) * 1000
+            bucket = _Bucket(0, add_saturating(now, window), deadline)
             self._buckets[key] = bucket
         bucket.count += 1
-        result = RateLimitWindow(bucket.count, bucket.reset_at)
-        self._collect(now)
-        return result
+        reset_at = bucket.reset_at
+        if tick is not None and bucket.deadline_ns is not None:
+            remaining = timedelta(microseconds=(bucket.deadline_ns - tick + 999) // 1000)
+            reset_at = add_saturating(now, remaining)
+        self._collect(now, tick)
+        return RateLimitWindow(bucket.count, reset_at)
+
+    @staticmethod
+    def _expired(bucket: _Bucket, now: datetime, tick: int | None) -> bool:
+        if bucket.deadline_ns is not None:
+            return bucket.deadline_ns <= (tick if tick is not None else monotonic_ns())
+        return bucket.reset_at <= now
 
     async def reset(self, key: str, /) -> None:
         """Forget ``key``'s counter."""
         self._buckets.pop(key, None)
 
-    def _collect(self, now: datetime) -> None:
+    def _collect(self, now: datetime, tick: int | None) -> None:
         self._writes_since_sweep += 1
         if self._writes_since_sweep >= _SWEEP_INTERVAL:
-            self._drop_lapsed(now)
+            self._drop_lapsed(now, tick)
         if len(self._buckets) <= _MAX_BUCKETS:
             return
-        self._drop_lapsed(now)
+        self._drop_lapsed(now, tick)
         if len(self._buckets) <= _MAX_BUCKETS:
             return
         coldest = sorted(self._buckets.items(), key=lambda item: (item[1].count, item[1].reset_at))
         for key, _ in coldest[: len(self._buckets) - _EVICTION_TARGET]:
             del self._buckets[key]
 
-    def _drop_lapsed(self, now: datetime) -> None:
+    def _drop_lapsed(self, now: datetime, tick: int | None) -> None:
         self._writes_since_sweep = 0
-        for key in [k for k, bucket in self._buckets.items() if bucket.reset_at <= now]:
+        for key in [k for k, bucket in self._buckets.items() if self._expired(bucket, now, tick)]:
             del self._buckets[key]
 
 
@@ -198,7 +215,12 @@ class DefaultRateLimiter:
     async def check(self, key: str, /) -> RateLimitResult:
         """Count a hit on ``key``; it is allowed while the window's count is within the limit."""
         now = self._clock.now()
-        hit = await self._store.increment(key, self._window, now)
+        # A shared store owns its portable wall-clock reset times. Only the
+        # built-in local store and system clock share this process's time base.
+        if type(self._store) is MemoryRateLimitStore and type(self._clock) is SystemClock:
+            hit = self._store._increment(key, self._window, now, monotonic_ns())
+        else:
+            hit = await self._store.increment(key, self._window, now)
         allowed = hit.count <= self._limit
         return RateLimitResult(
             allowed=allowed,

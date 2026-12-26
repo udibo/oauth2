@@ -118,7 +118,7 @@ async def fetch_json(
     transport that applies no deadline of its own; a body over
     ``max_response_bytes`` is refused even if the transport read it.
     """
-    limits = HttpLimits(timeout=timeout, max_response_bytes=max_response_bytes)
+    limits = HttpLimits(timeout=timedelta(seconds=timeout), max_response_bytes=max_response_bytes)
     try:
         async with asyncio.timeout(timeout):
             response = await transport.send(request, limits)
