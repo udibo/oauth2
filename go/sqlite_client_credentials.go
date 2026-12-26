@@ -138,8 +138,18 @@ func (l *sqliteCredentialLease) Replace(ctx context.Context, t *ClientToken) err
 		sealed = l.s.key.Seal(b)
 	}
 	now := l.s.clock()
-	res, err := l.s.db.ExecContext(ctx, `UPDATE udibo_oauth2_client_credentials SET credential=?,deadline=?
+	migrated, err := hasExpiry(ctx, l.s.db, "udibo_oauth2_client_credentials")
+	if err != nil {
+		return err
+	}
+	var res sql.Result
+	if migrated {
+		res, err = l.s.db.ExecContext(ctx, `UPDATE udibo_oauth2_client_credentials SET credential=?,deadline=?,expires_ms=?,expiry_checked=COALESCE(expiry_checked,0)+1
+ WHERE namespace=? AND session=? AND owner=? AND deadline>?`, sealed, now.Add(l.s.lifetime).UnixMilli(), credentialExpiry(t), l.s.namespace, l.digest[:], l.owner, now.UnixMilli())
+	} else {
+		res, err = l.s.db.ExecContext(ctx, `UPDATE udibo_oauth2_client_credentials SET credential=?,deadline=?
  WHERE namespace=? AND session=? AND owner=? AND deadline>?`, sealed, now.Add(l.s.lifetime).UnixMilli(), l.s.namespace, l.digest[:], l.owner, now.UnixMilli())
+	}
 	if err != nil {
 		return err
 	}

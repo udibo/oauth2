@@ -47,6 +47,7 @@ go get github.com/udibo/oauth2/go@v0.24.1
 
 Use `oauth2` for token readers, grants and `DirectClient`, `bff` for browser
 sessions and `oauthtest` for an in-memory issuer and controllable clock.
+Run `go mod tidy` after adding the imports to record transitive checksums.
 Keep tokens, codes and credentials in `oauth2.Secret`. Only call `Expose`
 where the value must leave the process. Persist the `Stored` form.
 
@@ -62,12 +63,14 @@ go run github.com/udibo/oauth2/go/cmd/udibo-oauth2@v0.24.1 idp dev --config idp.
 In `idp.json`, set `users`, `scopesSupported` and `clients`. Match the web
 client's `redirectUris` exactly. For local HTTP only use a literal
 `http://127.0.0.1:<port>` and `AllowLoopbackHTTP: true`. Set `Clock: time.Now`
-on direct client, resource server and BFF options. Check login, callback
-and session clearing after logout. Stop the test provider.
+on direct client, resource server and BFF options. Expect 302 on GET login and on callback.
+Verify session clearing after logout. Stop the test provider.
 
 Give a separate confidential worker only `client_credentials`. Call
 `client.ClientCredentialsToken(ctx, scope)` on its `DirectClient`, passing
-a parsed `Scope`. Handle both results of `oauth2.NewSecret`. Test a bad secret.
+a parsed `Scope`. Handle both results of `oauth2.NewSecret`. For a bad
+secret use `errors.As` to get `*oauth2.Error` and check `Code()` for
+`invalid_client`. `ProtocolError` masks upstream details at the HTTP boundary.
 [Run a local identity provider](https://github.com/udibo/oauth2/blob/main/go/docs/guides/run-a-local-identity-provider.md)
 
 For a deployed issuer, implement `oauth2.ServerClients` and the token,
@@ -93,8 +96,8 @@ shows the whole shape in one process.
 Mount the `bff.Handler` from `bff.New` at `/auth/`. Use `Handler.Protect` on
 API routes. Keep tokens and secrets server-side. Send `X-CSRF` even on
 cookie-authenticated reads. POST logout with the configured `Origin` and
-`X-CSRF: 1`. Expect 303 before following redirects, then verify the old
-cookie no longer works. Test signed-out and missing-header refusals.
+`X-CSRF: 1`. Expect 303 only on POST logout. Verify the old cookie
+no longer works. Test signed-out and missing-header refusals.
 Use shared session and pending stores across instances.
 
 For early sign-outs, check access token expiry, the session store lifetime
