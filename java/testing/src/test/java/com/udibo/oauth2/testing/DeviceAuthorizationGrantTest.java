@@ -413,6 +413,11 @@ class DeviceAuthorizationGrantTest {
 
   /** A device store that fails on demand, and answers the rest from the memory store. */
   private static final class Flaky implements DeviceAuthorizationService<App, Person> {
+    @Override
+    public Duration lifetime() {
+      return backing.lifetime();
+    }
+
     private final MemoryDeviceAuthorizationService<App, Person> backing;
     boolean failPollWrite;
     boolean consumeOnPollWrite;
