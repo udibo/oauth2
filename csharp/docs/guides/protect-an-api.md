@@ -7,7 +7,9 @@ return your own records. A client-credentials grant can have no human
 subject. Keep service principals distinct from user accounts.
 
 Register the authentication scheme once, then give each route a policy.
-This example constructs the policy in a minimal API project.
+In a .NET 10 minimal API project, run `dotnet add package Udibo.OAuth2.AspNetCore`.
+Add `using Udibo.OAuth2;` and `using Udibo.OAuth2.AspNetCore;` at the top
+of `Program.cs` before constructing the policy.
 
 ```csharp
 var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();

@@ -1,9 +1,15 @@
 # Run the development identity provider
 
-Use the .NET 10 SDK and the repository restore instructions. From `csharp/`
-run `dotnet run --project src/Udibo.OAuth2.Cli -- idp dev --help`.
-Start the provider with the same command without `--help`. The packaged
-tool uses `udibo-oauth2 idp dev`. Keep the default loopback binding on
+With the .NET 10 SDK, install the tool from NuGet in an empty directory:
+
+```sh
+dotnet tool install --tool-path ./tools Udibo.OAuth2.Cli
+./tools/udibo-oauth2 idp dev
+```
+
+If you have a checkout, follow the repository restore instructions and run
+`dotnet run --project src/Udibo.OAuth2.Cli -- idp dev` from `csharp/` instead.
+Keep the default loopback binding on
 port 9000. Use only development data.
 
 Copy the exact issuer from the startup banner. For the default public
@@ -13,8 +19,8 @@ Use a local HTTP exception only for development. Sign in from a browser
 and confirm the application receives the registered callback and exchanges
 the code with its original PKCE verifier.
 
-For repeatable keys generate a development key with `oidc keygen` and
-supply it through `IDP_SIGNING_KEY`. Protect any administration token with
+For repeatable keys, run `./tools/udibo-oauth2 oidc keygen` and
+supply the key through `IDP_SIGNING_KEY`. Protect any administration token with
 `IDP_ADMIN_TOKEN`. Never reuse a production key. Restarting clears memory
 state. For deterministic tests that need no listener, use the
 [in-process issuer](testing.md).
