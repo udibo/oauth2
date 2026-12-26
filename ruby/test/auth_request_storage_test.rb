@@ -21,6 +21,26 @@ class AuthRequestStorageTest < Minitest::Test
     cases.each { |id, check| assert_raises(RuntimeError, &check) if id.include?("independent-handles/") }
   end
 
+  def test_expired_input_cannot_displace_a_live_record
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
+    store = OAuth::MemoryAuthRequestStorage.new(limit: 1, clock: clock)
+    key = OAuth::Secret.new("live")
+    store.set(key, { created_at: clock.now })
+    store.set(OAuth::Secret.new("old"), { created_at: Time.at(0) })
+
+    assert store.take(key)
+  end
+
+  def test_expired_entries_go_before_older_writes
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
+    store = OAuth::MemoryAuthRequestStorage.new(limit: 2, clock: clock)
+    keys = %w[first expired last].map { |name| OAuth::Secret.new(name) }
+    keys.zip([600, 0, 600]).each { |key, at| store.set(key, { created_at: Time.at(at) }) }
+
+    assert store.take(keys.first)
+    assert_nil store.take(keys[1])
+  end
+
   def test_limit_and_empty_state
     assert_raises(ArgumentError) { OAuth::MemoryAuthRequestStorage.new(limit: 0) }
     store = OAuth::MemoryAuthRequestStorage.new(limit: 1)

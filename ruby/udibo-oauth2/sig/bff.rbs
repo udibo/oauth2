@@ -62,9 +62,10 @@ module Udibo::OAuth2
     include _BrowserRequests
     @capacity: Integer
     @limit: Integer
+    @clock: Jwt::_Clock
     @lock: Mutex
     @records: Hash[String, Hash[String, Hash[Symbol, untyped]]]
-    def initialize: (?browsers: Integer, ?limit: Integer) -> void
+    def initialize: (?browsers: Integer, ?limit: Integer, ?clock: Jwt::_Clock) -> void
     def call: (Request) -> self
     private
     def digest: (Secret) -> String
