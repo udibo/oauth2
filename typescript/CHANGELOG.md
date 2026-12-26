@@ -1,3 +1,10 @@
+## [0.134.3](https://github.com/udibo/oauth2/compare/0.134.2...0.134.3) (2026-12-26)
+
+### Bug Fixes
+
+* name the required CSRF header and sign-in guide on session requests ([#1802](https://github.com/udibo/oauth2/issues/1802)) ([c3ee76c](https://github.com/udibo/oauth2/commit/c3ee76c7d45d511a7710892d32d39b5fa4d7f2e2))
+* retain permission check refusal metadata across seven clients ([#1767](https://github.com/udibo/oauth2/issues/1767)) ([0f4e717](https://github.com/udibo/oauth2/commit/0f4e717c90f2146e958df526f477b8e1685536a2))
+
 ## [0.134.2](https://github.com/udibo/oauth2/compare/0.134.1...0.134.2) (2026-12-26)
 
 ### Bug Fixes
