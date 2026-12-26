@@ -12,7 +12,7 @@ module Udibo::OAuth2
     @access: Integer
     @refresh: Integer
     @maximum: Integer?
-    def initialize: (?clock: Jwt::_Clock, ?access_token_lifetime: Integer, ?refresh_token_lifetime: Integer, ?refresh_token_max_lifetime: Integer?) -> void
+    def initialize: (?clock: Jwt::_Clock, ?access_token_lifetime_seconds: Integer, ?refresh_token_lifetime_seconds: Integer, ?refresh_token_max_lifetime_seconds: Integer?) -> void
   end
   interface _TokenGenerator
     def generate_access_token: (client: _Client, ?user: _User?, ?scope: Scope?, ?authentication_context: Hash[String, untyped]?, ?expires_at: Time?, ?resource: String?, ?extensions: Hash[String, untyped]?) -> Secret
@@ -43,7 +43,7 @@ module Udibo::OAuth2
     @limit: Numeric
     @lifetime: Integer
     @claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?
-    def initialize: (?random: _TokenRandom, issuer: String, signing_keys: _SigningKeyProvider, ?audience: String?, ?lifetime: Integer, ?max_token_bytes: Numeric, ?clock: Jwt::_Clock, ?user_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?) -> void
+    def initialize: (?random: _TokenRandom, issuer: String, signing_keys: _SigningKeyProvider, ?audience: String?, ?lifetime_seconds: Integer, ?max_token_bytes: Numeric, ?clock: Jwt::_Clock, ?user_claims: (^(_User, Scope?, _Client, parameters?) -> parameters)?) -> void
     def generate_access_token: (client: _JwtClient, ?user: _User?, ?scope: Scope?, ?authentication_context: parameters?, ?expires_at: Time?, ?resource: String?, ?extensions: parameters?) -> Secret
   end
   def self.check_client_token_sizes: (_JwtClient, issuer: String, signing_keys: _SigningKeyProvider, ?id_token: bool, ?id_token_claims: parameters, ?access_token_claims: parameters, ?subject: String?, ?audience: String?, ?scope: String?, ?clock: Jwt::_Clock, ?max_id_token_bytes: Numeric, ?max_access_token_bytes: Numeric) -> Hash[Symbol, Hash[Symbol, untyped]]

@@ -17,7 +17,7 @@ module Udibo::OAuth2
     @names: Array[String]
     @cookies: Hash[String, [Secret, Time?]]
     @listeners: Array[DirectClient::listener]
-    def initialize: (origin: String, ?paths: Hash[Symbol,String], ?cookie: Secret?, ?csrf_header: String, ?csrf_value: Secret, ?transport: _Transport, ?timeout: Integer | Float, ?clock: Jwt::_Clock) -> void
+    def initialize: (origin: String, ?paths: Hash[Symbol,String], ?cookie: Secret?, ?csrf_header: String, ?csrf_value: Secret, ?transport: _Transport, ?timeout_seconds: Integer | Float, ?clock: Jwt::_Clock) -> void
     def login: (?return_to: String?) -> String
     private
     def target: (Symbol, String?) -> String

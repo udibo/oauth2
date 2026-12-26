@@ -15,11 +15,12 @@ module Udibo
       #   def reader.get_token(_value) = nil
       #   Udibo::OAuth2::ResourceServer.new(token_reader: reader)
       def initialize(token_reader:, realm: DEFAULTS.fetch("realm"), clock: Clock.new,
-                     clock_skew: DEFAULTS.fetch("resource_server_clock_skew"), dpop: nil,
+                     clock_skew_seconds: DEFAULTS.fetch("resource_server_clock_skew"), dpop: nil,
                      max_token_body_bytes: DEFAULTS.fetch("max_token_body_bytes"), error_format: :oauth2,
-                     scope_satisfied: nil)
+                     scope_satisfied: nil, **removed)
+        raise ArgumentError, "unknown keyword. Use clock_skew_seconds:" unless removed.empty?
         raise ArgumentError, "missing token reader" unless token_reader
-        raise ArgumentError, "invalid clock skew" unless clock_skew.is_a?(Integer) && clock_skew >= 0
+        raise ArgumentError, "invalid clock skew" unless clock_skew_seconds.is_a?(Integer) && clock_skew_seconds >= 0
         unless max_token_body_bytes.is_a?(Integer) && max_token_body_bytes.positive?
           raise ArgumentError, "invalid request limit"
         end
@@ -29,7 +30,7 @@ module Udibo
         @reader = token_reader
         @clock = clock
         @realm = HttpBoundary.realm(realm).freeze
-        @skew = clock_skew
+        @skew = clock_skew_seconds
         @limit = max_token_body_bytes
         @dpop = dpop
         @format = error_format

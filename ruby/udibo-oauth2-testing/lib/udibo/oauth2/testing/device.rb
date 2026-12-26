@@ -17,8 +17,8 @@ module Udibo
         #   users = kit::MemoryUserService.new
         #   clients = kit::MemoryClientService.new
         #   store = kit::MemoryDeviceAuthorizationService.new(clients: clients, users: users)
-        #   store.lifetime
-        attr_reader :lifetime
+        #   store.lifetime_seconds
+        attr_reader :lifetime_seconds
 
         # Initial polling interval in seconds.
         # @example
@@ -26,8 +26,8 @@ module Udibo
         #   users = kit::MemoryUserService.new
         #   clients = kit::MemoryClientService.new
         #   store = kit::MemoryDeviceAuthorizationService.new(clients: clients, users: users)
-        #   store.interval
-        attr_reader :interval
+        #   store.interval_seconds
+        attr_reader :interval_seconds
 
         # Configure the client and user directories used to restore records.
         # @example
@@ -36,14 +36,17 @@ module Udibo
         #   clients = kit::MemoryClientService.new
         #   store = kit::MemoryDeviceAuthorizationService.new(clients: clients, users: users)
         #   store
-        def initialize(clients:, users:, clock: Clock.new, lifetime: 1800, interval: 5)
-          raise ArgumentError, "invalid duration" unless [lifetime, interval].all? { |n| n.is_a?(Integer) && n.positive? }
+        def initialize(clients:, users:, clock: Clock.new, lifetime_seconds: 1800, interval_seconds: 5, **removed)
+          raise ArgumentError, "unknown keyword. Use lifetime_seconds:, interval_seconds:" unless removed.empty?
+          raise ArgumentError, "invalid duration" unless [lifetime_seconds, interval_seconds].all? do |n|
+            n.is_a?(Integer) && n.positive?
+          end
 
           @clients = clients
           @users = users
           @clock = clock
-          @lifetime = lifetime
-          @interval = interval
+          @lifetime_seconds = lifetime_seconds
+          @interval_seconds = interval_seconds
           @devices = {}
           @codes = {}
           @lock = Mutex.new
@@ -83,7 +86,7 @@ module Udibo
         #   app = clients.add(Data.define(:id).new("app"))
         #   store.expires_at(client: app)
         def expires_at(client:, scope: nil)
-          @clock.now + lifetime
+          @clock.now + lifetime_seconds
         end
         # rubocop:enable Lint/UnusedMethodArgument
 

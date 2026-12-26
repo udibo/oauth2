@@ -47,7 +47,7 @@ module Udibo::OAuth2
     @limit: Integer
     @dpop: DpopVerifier?
     @format: :oauth2 | :problem_details
-    def initialize: (token_reader: _TokenReader, ?realm: String, ?clock: Jwt::_Clock, ?clock_skew: Integer, ?dpop: DpopVerifier?, ?max_token_body_bytes: Integer, ?error_format: :oauth2 | :problem_details, ?scope_satisfied: (^(Scope, Scope) -> bool)?) -> void
+    def initialize: (token_reader: _TokenReader, ?realm: String, ?clock: Jwt::_Clock, ?clock_skew_seconds: Integer, ?dpop: DpopVerifier?, ?max_token_body_bytes: Integer, ?error_format: :oauth2 | :problem_details, ?scope_satisfied: (^(Scope, Scope) -> bool)?) -> void
     def authenticate: (Request, ?required_scope: Scope?) -> Token
     def protect: (Request, ?required_scope: Scope?) { (Token) -> Response } -> Response
     private

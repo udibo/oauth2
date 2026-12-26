@@ -18,8 +18,8 @@ module Udibo::OAuth2
   class DeviceDecisionError < StandardError
   end
   interface _DeviceAuthorizationService
-    def lifetime: () -> Integer
-    def interval: () -> Integer
+    def lifetime_seconds: () -> Integer
+    def interval_seconds: () -> Integer
     def generate_device_code: (client: _Client, ?scope: Scope?) -> Secret
     def generate_user_code: (client: _Client, ?scope: Scope?) -> Secret
     def expires_at: (client: _Client, ?scope: Scope?) -> Time

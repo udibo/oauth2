@@ -125,7 +125,7 @@ module Udibo
             @device = device.expose
             @code = code.expose
             @store.save(DeviceAuthorization.new(client: @client, device_code: device, user_code: code,
-                                                expires_at: expires, interval: @store.interval))
+                                                expires_at: expires, interval: @store.interval_seconds))
           end
 
           def by_device

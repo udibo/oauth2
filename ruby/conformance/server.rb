@@ -144,10 +144,10 @@ class ServerHarness
                                                          password]).empty?
 
     codes = Kit::MemoryAuthorizationCodeService.new(users: @users, clients: clients, clock: @clock,
-                                                    lifetime: options.fetch("authorization_code_lifetime", 600))
+                                                    lifetime_seconds: options.fetch("authorization_code_lifetime", 600))
     @devices = Kit::MemoryDeviceAuthorizationService.new(users: @users, clients: clients, clock: @clock,
-                                                         lifetime: options.fetch("device_code_lifetime", 1800),
-                                                         interval: options.fetch("device_code_interval", 5))
+                                                         lifetime_seconds: options.fetch("device_code_lifetime", 1800),
+                                                         interval_seconds: options.fetch("device_code_interval", 5))
     tokens = Kit::MemoryTokenStore.new(devices: @devices, users: @users, clients: clients, codes: codes, clock: @clock)
     intercept(clients, "client_lookup", :get, :get_authenticated)
     intercept(tokens, "token_lookup", :get_token, :get_refresh_token, :get_revoked_refresh_token)
@@ -157,8 +157,11 @@ class ServerHarness
     when nil then nil
     else raise ArgumentError
     end
-    policy = OAuth::TokenPolicy.new(clock: @clock, access_token_lifetime: options.fetch("access_token_lifetime", 3600),
-                                    refresh_token_lifetime: options.fetch("refresh_token_lifetime", 1_209_600))
+    policy = OAuth::TokenPolicy.new(clock: @clock,
+                                    access_token_lifetime_seconds: options.fetch(
+                                      "access_token_lifetime", 3600
+                                    ),
+                                    refresh_token_lifetime_seconds: options.fetch("refresh_token_lifetime", 1_209_600))
     policy = policy.dup
     intercept(policy, "token_policy", :accepted_scope)
     keys = data.fetch("signing_keys", []).map { |key| OAuth::SigningKey.new(OAuth::Secret.new(JSON.generate(key))) }

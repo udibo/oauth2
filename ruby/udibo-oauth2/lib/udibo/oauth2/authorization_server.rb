@@ -165,6 +165,13 @@ module Udibo
         if device_code
           raise ArgumentError, "missing device services" unless devices && verification_uri
 
+          # Check adapters compiled against the previous service protocol.
+          # @type var candidate: untyped
+          candidate = devices
+          unless candidate.respond_to?(:interval_seconds) && candidate.respond_to?(:lifetime_seconds)
+            raise ArgumentError, "device service must provide interval_seconds and lifetime_seconds"
+          end
+
           @tokens.public_method(:exchange_device_code)
           @devices = devices
           @verification_uri = verification_uri.dup.freeze
