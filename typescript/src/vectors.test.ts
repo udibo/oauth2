@@ -1,3 +1,4 @@
+import { localDevelopmentUrl } from "./client/_local-development.ts";
 import { cookieValue as expressCookieValue } from "./adapters/express/_bff-http.ts";
 import { scryptSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -707,7 +708,22 @@ describe("check-answer.json", () => {
 describe("conformance/vectors/private-address.json", () => {
   const file = vectors<{
     cases: { name: string; url: string; address: string; public: boolean }[];
+    localDevelopment: {
+      name: string;
+      url: string;
+      accepted: boolean;
+      message?: string;
+    }[];
   }>("private-address.json");
+
+  for (const c of file.localDevelopment) {
+    it(`local development: ${c.name}`, () => {
+      const parse = () => localDevelopmentUrl(c.url, "issuer");
+      if (c.accepted) expect(parse().href).toBe(new URL(c.url).href);
+      else if (c.message) expect(parse).toThrow(new TypeError(c.message));
+      else expect(parse).toThrow(/localDevelopment requires issuer/);
+    });
+  }
 
   for (const c of file.cases) {
     it(c.name, () => {
