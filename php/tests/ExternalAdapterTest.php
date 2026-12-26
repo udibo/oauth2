@@ -23,6 +23,45 @@ final class ExternalAdapterTest extends TestCase
         $factory = new Psr17Factory();
         return new OAuth2Provider('provider', 'Provider', 'https://site.test/start', 'https://site.test/token', 'client', new Secret('secret'), static fn(stdClass $data) => new OAuth2ProfileMapping($data->user), new ClientHttp($psr, $factory, $factory), ['default'], $userInfo, scopes: ['0']);
     }
+    public function testMicrosoftCacheIsolation(): void
+    {
+        $clock = new ManualClock(new DateTimeImmutable('@0'));
+        $cache = new \Udibo\OAuth2\Client\MemoryDiscoveryCache($clock);
+        $issuer = 'https://login.microsoftonline.com/common/v2.0';
+        $doc = (object) ['issuer' => 'https://login.microsoftonline.com/{tenantid}/v2.0','authorization_endpoint' => 'https://site.test/auth','token_endpoint' => 'https://site.test/token','jwks_uri' => 'https://site.test/jwks'];
+        $psr = $this->createMock(ClientInterface::class);
+        $psr->expects(self::once())->method('sendRequest')->willReturn(new Response(200, [], json_encode($doc, JSON_THROW_ON_ERROR)));
+        $factory = new Psr17Factory();
+        $http = new ClientHttp($psr, $factory, $factory);
+        $provider = new \Udibo\OAuth2\Identity\MicrosoftProvider('common', 'app', $http, $clock, new Secret('test'), discoveryCache: $cache);
+        $flow = new ExternalAuthFlow($provider, $clock);
+        $flow->start('https://site.test/callback');
+        $flow->start('https://site.test/callback');
+        foreach ([$cache,new \Udibo\OAuth2\Client\MemoryDiscoveryCache($clock)] as $shared) {
+            $oidc = $this->createMock(ClientInterface::class);
+            $oidc->expects(self::atLeastOnce())->method('sendRequest')->willReturnCallback(static fn() => new Response(200, [], json_encode($doc, JSON_THROW_ON_ERROR)));
+            $generic = new OidcProvider($issuer, 'app', new ClientHttp($oidc, $factory, $factory), $clock, discoveryCache: $shared);
+            try {
+                (new ExternalAuthFlow($generic, $clock))->start('https://site.test/callback');
+                self::fail('OIDC accepted a template');
+            } catch (ExternalAuthError $error) {
+                self::assertSame(ExternalAuthErrorCode::Configuration, $error->error);
+            }
+        }
+        $loaded = false;
+        $cache->resolve($issuer, static function () use (&$loaded, $issuer): stdClass {
+            $loaded = true;
+            return (object) ['issuer' => $issuer];
+        });
+        self::assertTrue($loaded);
+        $poisoned = new \Udibo\OAuth2\Client\MemoryDiscoveryCache($clock);
+        $doc->issuer = $issuer;
+        $poisoned->resolve($issuer . '#microsoft', static fn(): stdClass => (object) ['issuer' => $issuer . '#microsoft','document' => $doc]);
+        $other = new \Udibo\OAuth2\Identity\MicrosoftProvider('common', 'app', $http, $clock, new Secret('test'), discoveryCache: $poisoned);
+        $this->expectException(ExternalAuthError::class);
+        (new ExternalAuthFlow($other, $clock))->start('https://site.test/callback');
+    }
+
     public function testPsrResponseAndStoredRoundTrip(): void
     {
         $provider = $this->provider("\xef\xbb\xbf" . '{"access_token":"opaque","user":"0"}');
