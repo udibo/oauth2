@@ -266,9 +266,14 @@ final readonly class ServerServices
         ?AuthenticationContext $authenticationContext = null,
         ?string $resource = null,
         ?ActorClaim $actor = null,
+        ?string $dpopJkt = null,
     ): AuthorizationCode {
         $grant = $this->authorizationCode ?? throw new OAuth2Error(ErrorCode::UnsupportedGrantType);
         $codes = $grant->codes;
+        if ($dpopJkt !== null && $this->dpop === null) {
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        Parameters::checkDpopJkt($dpopJkt);
         $this->checkResource($client, $user, $resource, $scope, GrantType::AuthorizationCode);
         if ($challenge !== null) {
             $challengeMethod ??= 'S256';
@@ -298,9 +303,11 @@ final readonly class ServerServices
             $authenticationContext,
             $resource,
             $actor,
+            $dpopJkt,
         ));
-        $read = $actor !== null || $resource !== null ? $codes->get($code->expose()) : $stored;
+        $read = $actor !== null || $resource !== null || $dpopJkt !== null ? $codes->get($code->expose()) : $stored;
         if ($read === null || !Exchange::sameActor($stored->actor, $actor) || !Exchange::sameActor($read->actor, $actor)
+            || $stored->dpopJkt !== $dpopJkt || $read->dpopJkt !== $dpopJkt
             || $stored->resource !== $resource || $read->resource !== $resource || !$stored->code->matches($code->expose())) {
             $codes->revoke($code->expose());
             throw new OAuth2Error(ErrorCode::ServerError);

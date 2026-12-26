@@ -17,7 +17,7 @@ final class Parameters
     }
 
     /** @return array{array<array-key,string>,list<array{string,string}>} */
-    public static function form(#[\SensitiveParameter] ServerRequestInterface $request, int $limit, bool $authorization, bool $token, bool $collectResources = false): array
+    public static function form(#[\SensitiveParameter] ServerRequestInterface $request, int $limit, bool $authorization, bool $token, bool $collectResources = false, bool $bindCode = false): array
     {
         $pairs = [];
         $parts = $authorization ? [$request->getUri()->getQuery()] : [];
@@ -55,6 +55,11 @@ final class Parameters
                 if ($token && $name !== 'client_secret') {
                     $pairs[] = [$name,$value];
                 }
+                // Defer the refusal until after redirect validation. An empty thumbprint is invalid.
+                if ($bindCode && $name === 'dpop_jkt' && isset($fields[$name])) {
+                    $fields[$name] = '';
+                    continue;
+                }
                 if (isset($fields[$name]) && (!$token || in_array($name, ['grant_type','client_id','client_secret','scope'], true))) {
                     throw new OAuth2Error(ErrorCode::InvalidRequest);
                 }
@@ -62,6 +67,14 @@ final class Parameters
             }
         }
         return [$fields,$pairs];
+    }
+
+    /** Require canonical unpadded base64url for a SHA-256 JWK thumbprint. */
+    public static function checkDpopJkt(?string $thumbprint): void
+    {
+        if ($thumbprint !== null && preg_match('/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/D', $thumbprint) !== 1) {
+            throw new OAuth2Error(ErrorCode::InvalidRequest, 'invalid dpop_jkt');
+        }
     }
 
     /** @param array<array-key,string> $fields */

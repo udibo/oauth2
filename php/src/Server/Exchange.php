@@ -228,7 +228,7 @@ final readonly class Exchange
 
     public function authorize(): string
     {
-        [$fields,$targets] = Parameters::form($this->request, $this->limit, true, false, collectResources: true);
+        [$fields,$targets] = Parameters::form($this->request, $this->limit, true, false, collectResources: true, bindCode: $this->s->dpop !== null);
         $id = Parameters::required($fields, 'client_id');
         $s = $this->s;
         $client = self::lookup(fn() => $s->clients->get($id)) ?? throw new OAuth2Error(ErrorCode::InvalidClient);
@@ -258,6 +258,8 @@ final readonly class Exchange
             if ($challenge === null ? ($method !== null || $s->authorizationCode->requirePkce) : ($method !== 'S256' || !Pkce::valid($challenge))) {
                 throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
+            $dpopJkt = $s->dpop === null ? null : ($fields['dpop_jkt'] ?? null);
+            Parameters::checkDpopJkt($dpopJkt);
             if ($s->resourceIndicatorsEnabled() && count($targets) > 1) {
                 throw new OAuth2Error(ErrorCode::InvalidTarget);
             }
@@ -307,6 +309,7 @@ final readonly class Exchange
                 $context,
                 $resource,
                 $actor,
+                $dpopJkt,
             );
             $reply['code'] = $stored->code->expose();
         } catch (OAuth2Error $error) {
@@ -635,7 +638,7 @@ final readonly class Exchange
             $user = self::lookup(fn() => $s->legacyPassword?->getAuthenticated($username, $password)) ?? throw new OAuth2Error(ErrorCode::InvalidGrant);
             $scope = $this->scope($fields['scope'] ?? null);
         } elseif ($grant === GrantType::AuthorizationCode) {
-            $authorization = $this->redeem($client, $fields, $confidential);
+            $authorization = $this->redeem($client, $fields, $confidential, $binding);
             $user = $authorization->user;
             $scope = $authorization->scope;
             if (isset($fields['code_verifier'])) {
@@ -761,7 +764,7 @@ final readonly class Exchange
      * @param array<array-key,string> $fields
      * @return AuthorizationCode<TClient,TUser>
      */
-    private function redeem(ClientInterface $client, #[\SensitiveParameter] array $fields, bool $confidential): AuthorizationCode
+    private function redeem(ClientInterface $client, #[\SensitiveParameter] array $fields, bool $confidential, ?TokenConfirmation $binding): AuthorizationCode
     {
         $raw = Parameters::required($fields, 'code');
         $codes = $this->s->authorizationCode->codes ?? throw new OAuth2Error(ErrorCode::UnsupportedGrantType);
@@ -786,6 +789,9 @@ final readonly class Exchange
             }
             if (($record->challenge === null ? $verifier !== null : ($record->challengeMethod !== 'S256' || !Pkce::verify($verifier, $record->challenge)))
                 || $record->client->registration()->id !== $client->registration()->id || $record->redirectUri !== ($fields['redirect_uri'] ?? null)) {
+                throw new OAuth2Error(ErrorCode::InvalidGrant);
+            }
+            if ($record->dpopJkt !== null && $record->dpopJkt !== $binding?->jkt) {
                 throw new OAuth2Error(ErrorCode::InvalidGrant);
             }
             if ($this->s->resourceIndicatorsEnabled() && isset($fields['resource']) && $record->resource !== $fields['resource']) {

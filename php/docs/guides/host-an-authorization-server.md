@@ -275,9 +275,15 @@ load the credential from secret storage and [require the right scope
 at the API](protect-an-api.md). Use [authorization code with PKCE](add-sign-in.md)
 for browser sign-in.
 
-## DPoP code storage
+## Bind a code to a DPoP key
 
-The PHP memory and PDO stores preserve the optional `AuthorizationCode::$dpopJkt`
-field in the existing code record. No schema migration is needed. Use
-`DpopAuthorizationCodeContract` to test a custom store. This is storage only.
-The endpoints do not yet enforce `dpop_jkt`.
+When the server has a DPoP verifier, send one `dpop_jkt` alongside PKCE
+at `/authorize`. Use the unpadded base64url SHA-256 JWK thumbprint of the
+public key. A malformed or repeated value gives `invalid_request`. Sign the
+token request's DPoP proof with the same key. A missing proof or different
+key gives `invalid_grant`. A token form parameter cannot supply the binding.
+
+The memory and PDO stores preserve `AuthorizationCode::$dpopJkt` without a
+migration. Custom stores must return it unchanged on both save and lookup.
+The server checks both before returning the code. Use
+`DpopAuthorizationCodeContract` to test a custom store.
