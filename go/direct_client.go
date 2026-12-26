@@ -91,6 +91,12 @@ type DirectClient struct {
 	// idKeysFailed holds when the last ID token key fetch failed, in Unix
 	// nanoseconds, so a failing endpoint is asked at most every 30 seconds.
 	idKeysFailed *atomic.Int64
+	tokenNonce   *atomic.Pointer[tokenEndpointNonce]
+}
+
+type tokenEndpointNonce struct {
+	endpoint string
+	value    string
 }
 
 // Issuer returns the configured issuer identifier.
@@ -214,7 +220,7 @@ func NewDirectClient(o DirectClientOptions) (*DirectClient, error) {
 	if o.DiscoveryCache != nil {
 		memo = NewMemoryDiscoveryCache(o.Clock, DefaultDiscoveryTTL, 1)
 	}
-	return &DirectClient{options: o, http: client, cache: cache, discoveryMemo: memo, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1), idKeysFailed: new(atomic.Int64)}, nil
+	return &DirectClient{options: o, http: client, cache: cache, discoveryMemo: memo, idKeys: NewMemoryDiscoveryCache(o.Clock, keyTTL, 1), idKeysFailed: new(atomic.Int64), tokenNonce: new(atomic.Pointer[tokenEndpointNonce])}, nil
 }
 
 const defaultRequestTimeout = 10 * time.Second
@@ -293,6 +299,11 @@ func (c *DirectClient) postOrGet(ctx context.Context, target string, form url.Va
 	}
 	bind := form != nil && form.Has("grant_type") && c.options.DPoPKey != nil
 	nonce := ""
+	if bind {
+		if saved := c.tokenNonce.Load(); saved != nil && saved.endpoint == target {
+			nonce = saved.value
+		}
+	}
 	for attempt := 0; ; attempt++ {
 		if bind {
 			proof, err := c.options.DPoPKey.Proof(c.options.Clock, method, target, "", nonce)
@@ -309,11 +320,15 @@ func (c *DirectClient) postOrGet(ctx context.Context, target string, form url.Va
 		if err != nil {
 			return nil, 0, err
 		}
-		if bind && attempt == 0 && (resp.StatusCode == 400 || resp.StatusCode == 401) {
+		nonces := resp.Header.Values("DPoP-Nonce")
+		if bind && len(nonces) == 1 && nonces[0] != "" {
+			nonce = nonces[0]
+			c.tokenNonce.Store(&tokenEndpointNonce{endpoint: target, value: nonce})
+			if attempt != 0 || (resp.StatusCode != 400 && resp.StatusCode != 401) {
+				return body, resp.StatusCode, nil
+			}
 			fields, _ := readMembers(body)
-			nonces := resp.Header.Values("DPoP-Nonce")
-			if len(nonces) == 1 && nonces[0] != "" && memberString(fields, "error") == "use_dpop_nonce" {
-				nonce = nonces[0]
+			if memberString(fields, "error") == "use_dpop_nonce" {
 				req.Body, err = req.GetBody()
 				if err != nil {
 					return nil, 0, err
