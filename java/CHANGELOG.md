@@ -7,6 +7,38 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## Migrating authorization code record patterns from 0.5.0
+
+`AuthorizationCode` and `GenerateAuthorizationCodeRequest` each gain a final
+`dpopJkt` component for RFC 9449 §10. Existing constructors and builders
+still work. A constructor call using the old signature creates a record
+with no key binding. When copying a bound code, retain its thumbprint with
+`code.toBuilder()` or set `dpopJkt` on the new builder.
+
+Record patterns must match the new component count when you recompile.
+Use accessors to avoid depending on component order. For example, replace
+this 0.5.0 pattern on an `Object` named `value`.
+
+```text
+if (value instanceof AuthorizationCode<?, ?>(var code, var expires, var client,
+    var user, var scope, var uri, var challenge, var method, var nonce,
+    var auth, var resource, var actor)) {
+  consume(code);
+}
+```
+
+Use this type pattern and accessor instead.
+
+```text
+if (value instanceof AuthorizationCode<?, ?> issued) {
+  consume(issued.code());
+}
+```
+
+Likewise, replace a ten-component request pattern with
+`value instanceof GenerateAuthorizationCodeRequest<?, ?> request` and read
+the fields you need, for example `request.client()`.
+
 ## [0.5.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.5.0) (2026-12-26)
 
 ### Features
