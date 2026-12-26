@@ -439,6 +439,16 @@ class TestSessionCookieVector:
         assert found is not None
         assert session_to_json(found) == SESSION_COOKIE["session"]
 
+    @pytest.mark.parametrize("source", sorted(SESSION_COOKIE["sealed_upgrade"]))
+    async def test_renews_a_released_session(self, source: str) -> None:
+        store = self.store(key_context=SESSION_COOKIE["key_context"])
+        cookie = SESSION_COOKIE["sealed_upgrade"][source]
+        found = await store.read(cookie)
+        assert found is not None
+        reopened = await store.read(await store.update(cookie, found))
+        assert reopened is not None
+        assert session_to_json(reopened) == SESSION_COOKIE["upgrade"]
+
     @pytest.mark.parametrize("source", sorted(SESSION_COOKIE["sealed_minimal"]))
     async def test_opens_every_sealed_minimal_session(self, source: str) -> None:
         store = self.store(key_context=SESSION_COOKIE["key_context"])

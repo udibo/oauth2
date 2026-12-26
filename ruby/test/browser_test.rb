@@ -150,6 +150,16 @@ class BrowserTest < Minitest::Test
     end
   end
 
+  def test_renews_a_released_session
+    data = SharedInputs.vector("bff-session-cookie")
+    store = cookies(data)
+    data.fetch("sealed_upgrade").each_value do |value|
+      cookie = OAuth::Secret.new(value)
+      renewed = store.update(cookie, store.read(cookie))
+      assert_equal data.fetch("upgrade"), OAuth::SessionRecord.stored(store.read(renewed))
+    end
+  end
+
   def test_cookie_key_configuration_and_snapshot
     current = OAuth::Crypto.random_token
 
