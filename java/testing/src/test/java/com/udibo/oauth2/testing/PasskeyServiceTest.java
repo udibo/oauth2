@@ -846,9 +846,13 @@ class PasskeyServiceTest {
   @Test
   void refusesToOfferMlDsaOnAJdkThatCannotVerifyIt() {
     assumeFalse(mlDsaAvailable());
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> builder().algorithms(List.of(PasskeyAlgorithm.ML_DSA_44)));
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> builder().algorithms(List.of(PasskeyAlgorithm.ML_DSA_44)));
+    assertEquals(
+        "passkey algorithm ML-DSA-44 is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.",
+        e.getMessage());
   }
 
   @Test

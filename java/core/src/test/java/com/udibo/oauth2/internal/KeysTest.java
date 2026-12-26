@@ -20,7 +20,9 @@ class KeysTest {
   @ParameterizedTest
   @ValueSource(strings = {"ES256", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"})
   void generatedKeysSignAndVerify(String alg) {
-    assumeTrue(!alg.startsWith("ML-DSA") || MlDsa.isAvailable(), "ML-DSA needs JDK 24+");
+    assumeTrue(
+        !alg.startsWith("ML-DSA") || MlDsa.isAvailable(),
+        "ML-DSA is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.");
     Map<String, Object> jwk = Keys.generate(alg);
     assertEquals(alg, jwk.get("alg"));
     Map<String, Object> pub = Keys.publicJwk(jwk);
@@ -38,11 +40,13 @@ class KeysTest {
   }
 
   @Test
-  void mlDsaIsRefusedBelowJdk24() {
+  void mlDsaIsRefusedWithoutProvider() {
     assumeFalse(MlDsa.isAvailable());
     IllegalArgumentException e =
         assertThrows(IllegalArgumentException.class, () -> Keys.generate("ML-DSA-44"));
-    assertTrue(e.getMessage().contains("JDK 24"), e.getMessage());
+    assertEquals(
+        "ML-DSA is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.",
+        e.getMessage());
     Map<String, Object> akp = Map.of("kty", "AKP", "alg", "ML-DSA-44", "pub", "AAAA");
     assertThrows(IllegalArgumentException.class, () -> Jwk.importPublic(akp));
   }

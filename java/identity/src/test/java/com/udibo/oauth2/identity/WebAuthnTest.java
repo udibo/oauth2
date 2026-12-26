@@ -774,7 +774,9 @@ class WebAuthnTest {
 
     @Test
     void verifiesAnMlDsaAssertionWhereTheJdkHasMlDsa() throws Exception {
-      assumeTrue(PasskeyFixtures.mlDsaAvailable(), "ML-DSA needs JDK 24 or later");
+      assumeTrue(
+          PasskeyFixtures.mlDsaAvailable(),
+          "ML-DSA is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.");
       TestKey key = key(PasskeyAlgorithm.ML_DSA_65);
       assertEquals(
           0,

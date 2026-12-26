@@ -27,7 +27,9 @@ class SigningKeyTest {
   private static final boolean ML_DSA = Jws.isAvailable("ML-DSA-44");
 
   private static void assumeSupported(SigningAlgorithm alg) {
-    assumeTrue(!alg.keyType().equals("AKP") || ML_DSA, "no ML-DSA provider");
+    assumeTrue(
+        !alg.keyType().equals("AKP") || ML_DSA,
+        "ML-DSA is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.");
   }
 
   private static Map<String, @Nullable Object> json(Secret secret) {
@@ -235,12 +237,14 @@ class SigningKeyTest {
   }
 
   @Test
-  void namesMlDsaRuntimeNeedsBelowJdk24() {
+  void namesMlDsaRuntimeNeedsWithoutProvider() {
     assumeTrue(!ML_DSA);
     IllegalArgumentException e =
         assertThrows(
             IllegalArgumentException.class, () -> SigningKey.generate(SigningAlgorithm.ML_DSA_44));
-    assertEquals("ML-DSA-44 signing needs JDK 24 or later", e.getMessage());
+    assertEquals(
+        "ML-DSA-44 signing is unavailable. Use a JDK that provides ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support.",
+        e.getMessage());
   }
 
   @Test
