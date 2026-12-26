@@ -12,6 +12,10 @@ ini_set('display_errors', 'stderr');
 $pdo = new PDO($dsn, getenv('WINDOW_DB_USER') ?: null, getenv('WINDOW_DB_PASSWORD') ?: null);
 $clock = new ManualClock(new DateTimeImmutable('@123'));
 $store = $expiry === 'challenge' ? new Udibo\OAuth2\Store\PdoPasskeyChallengeStore($pdo, $clock) : new PdoWindowStore($pdo, $clock);
+if ($expiry === 'maintenance' && $index > 0) {
+    $expiry = $window === 'code' ? 'exchange-code' : 'device-action';
+    $window = 'exchange';
+}
 if (in_array($expiry, ['revoke', 'rotate', 'compete', 'device-action', 'exchange-code', 'claim-code'], true)) {
     $users = new Udibo\OAuth2\Store\PdoUserService($pdo);
     $clients = new Udibo\OAuth2\Store\PdoClientService($pdo, $users);
@@ -78,7 +82,10 @@ echo "ready\n";
 if (fgets(STDIN) !== "go\n") {
     throw new RuntimeException('Barrier closed');
 }
-if ($expiry === 'browser') {
+if ($expiry === 'maintenance') {
+    $clock->set(new DateTimeImmutable('@724'));
+    $result = (new Udibo\OAuth2\Store\PdoMaintenance($pdo, $clock))->pruneExpired(1) === 1;
+} elseif ($expiry === 'browser') {
     $sessions = new Udibo\OAuth2\Bff\PdoSessionStore($pdo, $clock, 'browser', new Udibo\OAuth2\Secret(str_repeat('k', 32)), 60);
     try {
         $sessions->withRefreshLock($key, function ($lease) use ($sessions, $key, $now, $window, &$result) {
