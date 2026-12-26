@@ -313,24 +313,43 @@ complete suite on Node 22, 24, and 26 on Linux, and on Node 26 on Windows and
 macOS. It also packs the npm tarball, installs it into an empty project, type
 checks a consumer of every entrypoint, and imports each one on Node.
 
-Only Node.js has a server support commitment. These are spot checks of
-0.133.0 on 2026-12-26 with Deno 2.9.9 (npm and JSR), Bun 1.5.0 and local
+Node.js is the supported server runtime. The checks below cover version
+0.133.1 on 2026-12-26 with Deno 2.9.9 (npm and JSR), Bun 1.5.0 and local
 Cloudflare Workers (Wrangler 4.177.0, compatibility date 2026-12-17).
 See [stability](https://www.udibo.com/docs/oauth2/typescript/stability#runtime-support)
-for the exact checks and the change since 0.133.0.
+for the test scope and CI coverage.
 
 | Surface | Node 22+ | Browser | Deno and Bun | Workers |
 | --- | --- | --- | --- | --- |
-| `/client`, `/react`, `/react/components` | Tested, including SSR | Client code only | DPoP and SSR | DPoP and SSR |
-| `/server`, `/server/*`, Hono authorization and resource servers | Tested | Backend only | Token issuance and validation | Validation in both modes. In-memory issuer needs Node compatibility in 0.133.0 |
-| `/hono/bff` | Tested | Backend only | Browser flow | Set `fetch_redirect_error` |
-| `/identity`, `/identity/migration`, `/hono/log` | Tested | Backend only | Passwords, migration and redaction | Enable Node compatibility in 0.133.0 |
-| `/identity/external`, `/identity/mfa`, `/identity/passkeys`, `/hono/identity` | Tested | Backend only | Cache, TOTP, passkeys and sign-in route | Same checks in both modes |
-| `/express/*` | Tested | Backend only | Token, API and login redirect | Use Node compatibility and an HTTP bridge |
-| `/crypto`, `/url`, `/clock` | Tested | See individual APIs | Hash, return URL and time | Same checks in both modes |
-| `/testing`, `/react/testing` | Tested | Not supported | Memory stores and mock provider | Memory stores need Node compatibility in 0.133.0. Mock provider rendered in both modes |
+| `/client`, `/react`, `/react/components` | Tested, including SSR | Client code only | DPoP and SSR | DPoP and SSR in both modes |
+| `/server`, `/server/*`, `/hono/authorization-server`, `/hono/resource-server` | Tested | Backend only | Token issuance and validation | Same in both modes |
+| `/hono/bff` | Tested | Backend only | Browser flow | Both modes with `fetch_redirect_error` |
+| `/identity`, `/hono/log` | Tested | Backend only | Passwords and log redaction | Require `nodejs_compat` |
+| `/identity/migration`, `/identity/external`, `/identity/mfa`, `/identity/passkeys`, `/hono/identity` | Tested | Backend only | PBKDF2, cache, TOTP, passkeys and sign-in route | Same in both modes |
+| `/express/bff`, `/express/authorization-server`, `/express/resource-server` | Tested | Backend only | Login redirect, token and API | Use `nodejs_compat` and a Node HTTP bridge. Only the last two import without it |
+| `/crypto`, `/url`, `/clock` | Tested | See individual APIs | Hash, return URL and time | Same in both modes |
+| `/testing`, `/react/testing` | Tested | Not supported | Memory stores and mock provider | Both modes, for tests only |
 | `/testing/contract`, `/hono/bff/testing` | Tested with Vitest | Not supported | Use npm with Vitest | Run outside the Worker |
 | `udibo-oauth2` command | Tested | Not supported | Not supported | Not supported |
+
+For Workers, set this line in `wrangler.toml` to enable Node compatibility
+and let the BFF refuse redirects during key retrieval.
+
+```toml
+compatibility_flags = ["nodejs_compat", "fetch_redirect_error"]
+```
+
+| Edge middleware | Local result for `/client`, `/hono/bff`, `/server/resource`, `/hono/resource-server`, `/crypto` and `/url` |
+| --- | --- |
+| Next.js 16.5.3 Edge Middleware | Loaded in the Edge runtime. Hash and return URL checks passed |
+| Astro 7.5.3 with `@astrojs/cloudflare` 15.0.0 | Loaded in local preview. Hash and return URL checks passed |
+| Nuxt 4.7.1 server middleware on Workers | Same checks passed with Node compatibility. Without it the Nitro bundle needed `node:events` |
+
+These middleware checks do not cover a complete sign-in. To sign in and
+call a separate API locally, follow the
+[Workers](https://www.udibo.com/docs/oauth2/typescript/guides/cloudflare-workers),
+[Deno](https://www.udibo.com/docs/oauth2/typescript/guides/deno) or
+[Bun](https://www.udibo.com/docs/oauth2/typescript/guides/bun) guide.
 
 The `udibo-oauth2` development command prints OIDC signing keys (`oidc keygen`),
 rotates them (`oidc rotate`) and runs a [local identity provider](https://www.udibo.com/docs/oauth2/typescript/guides/run-a-local-identity-provider)
@@ -385,6 +404,10 @@ To try the OAuth 2.0 client in JavaScript or TypeScript,
 [install the npm package and sign in to a local Hono app](https://www.udibo.com/docs/oauth2/typescript/quickstart#start-from-npm-no-account).
 The app uses `DirectClient` to discover the local issuer's endpoints.
 For a service without a browser, [call an API from a Node.js worker](https://github.com/udibo/oauth2/blob/main/typescript/docs/quickstart.md#call-an-api-from-a-nodejs-worker).
+
+To sign in and call a separate JWT-protected API on your own machine, choose
+[Cloudflare Workers](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/cloudflare-workers.md), [Deno](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/deno.md)
+or [Bun](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/bun.md). All three use the local identity provider.
 
 ## Use Udibo's identity service
 
@@ -1206,6 +1229,602 @@ local HTTP settings. Follow the
 [deployment guide](https://github.com/udibo/oauth2/blob/main/docs/production-deployment.md) and
 [checklist](https://github.com/udibo/oauth2/blob/main/docs/hardening-checklist.md); the demo is not a production
 configuration.
+
+---
+
+<!-- llms-full:source=docs/guides/cloudflare-workers.md -->
+
+# Sign in and protect an API on Cloudflare Workers
+
+Run a browser app on port 3100 and an orders API on port 3200, both on
+Cloudflare Workers through local Wrangler. A local Node identity provider on port 9000 signs the
+access token. You need no account or deployment. Allow about 15 minutes.
+
+## Set up
+
+Start in an empty directory with a POSIX shell, Node 24 or later and npm.
+These steps were tested with Wrangler 4.177.0. Use three terminals in
+this directory. Keep the demo on loopback and use `127.0.0.1` throughout.
+
+```sh
+umask 077
+npm init -y
+npm install --ignore-scripts @udibo/oauth2 hono@5.0.5
+npm install --save-dev --ignore-scripts wrangler@4.177.0
+mkdir api app
+node -e "console.log('AUTH_CLIENT_SECRET=dev-secret'); console.log('SESSION_SECRET='+require('node:crypto').randomBytes(32).toString('hex'))" > app/.dev.vars
+```
+
+This creates `app/.dev.vars` with a demo client secret and a random session
+key. Keep that file and `idp.json` out of version control. Use this client
+secret only with the local provider.
+
+Wrangler reads `app/.dev.vars` when started in the app directory.
+The app uses Node compatibility for `process.env`. Both commands enable
+`fetch_redirect_error` so key retrieval can refuse redirects. Without it,
+a callback can return 400 even after a successful login. Use Worker secret
+bindings for deployed secrets. Do not put secrets in Wrangler's plain `vars`.
+
+## Start the provider
+
+Save as `idp.json`. The short access token lifetime makes the first orders
+request exercise refresh. The audience identifies the API independently of its local URL.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ],
+  "accessTokenLifetime": 15
+}
+```
+
+In terminal one run the following command. Wait for the provider to listen.
+
+```sh
+npx --no-install udibo-oauth2 idp dev --config idp.json
+```
+
+## Verify the token in the API
+
+Save as `api/index.mjs`. The API checks the signature using the provider's
+public keys, checks issuer and audience, then requires `orders:read`.
+
+```js
+import { Hono } from "hono";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+
+const tokenService = new JwksTokenReader({
+  issuer: "http://127.0.0.1:9000",
+  audience: "https://api.example.com",
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) =>
+    claims.sub && claims.sub !== claims.client_id ? { id: claims.sub } : undefined,
+});
+const resource = new HonoResourceServer({ services: { tokenService } });
+const api = new Hono();
+api.get("/orders", resource.protect("orders:read"), (c) => {
+  const { client, user } = resource.getContext(c);
+  return c.json({
+    client: client.id,
+    user: user && typeof user === "object" && "id" in user ? user.id : null,
+  });
+});
+export default api;
+```
+
+In terminal two start the API.
+
+```sh
+npx --no-install wrangler dev api/index.mjs --local --port 3200 --compatibility-date 2026-12-17 --compatibility-flags=fetch_redirect_error
+```
+
+## Sign in through the app
+
+Save as `app/index.mjs`. The backend for frontend (BFF) handles the
+callback, refresh and proxy. Browser JavaScript receives the orders
+response and never handles the bearer token.
+
+```js
+import process from "node:process";
+import { Hono } from "hono";
+import { DirectClient } from "@udibo/oauth2/client";
+import {
+  EncryptedCookieAuthRequestStorage,
+  EncryptedCookieSessionStore,
+  HonoBff,
+} from "@udibo/oauth2/hono/bff";
+
+const { AUTH_CLIENT_SECRET, SESSION_SECRET } = process.env;
+if (!AUTH_CLIENT_SECRET || !SESSION_SECRET) throw new Error("Missing app secrets");
+const client = new DirectClient({
+  issuer: "http://127.0.0.1:9000",
+  clientId: "web-app",
+  clientSecret: AUTH_CLIENT_SECRET,
+  redirectUri: "http://127.0.0.1:3100/auth/callback",
+});
+const keys = { secret: SESSION_SECRET, keyContext: "web-app-local" };
+const cookie = { secure: false }; // Loopback HTTP only
+const bff = new HonoBff({
+  client,
+  scope: "openid profile orders:read",
+  cookie,
+  sessionStore: new EncryptedCookieSessionStore(keys),
+  authRequestStorage: new EncryptedCookieAuthRequestStorage({ ...keys, cookie }),
+});
+const app = new Hono();
+app.route("/auth", bff.routes());
+app.get("/", (c) =>
+  c.html('<a href="/auth/login?return_to=/account">Sign in</a>'),
+);
+app.get("/account", async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!(await bff.readSession(c)).isAuthenticated) return c.redirect("/");
+  return c.html(`<button>Orders</button><pre></pre>
+    <a href="/auth/logout?return_to=/">Sign out</a>
+    <script>
+      document.querySelector("button").onclick = async () => {
+        const response = await fetch("/api/orders", { headers: { "X-CSRF": "1" } });
+        document.querySelector("pre").textContent = await response.text();
+      };
+    </script>`);
+});
+app.get("/api/orders", bff.proxy("http://127.0.0.1:3200", { stripPrefix: "/api" }));
+export default app;
+```
+
+In terminal three start the app.
+
+```sh
+cd app && npx --no-install wrangler dev index.mjs --local --port 3100 --compatibility-date 2026-12-17 --compatibility-flags=nodejs_compat --compatibility-flags=fetch_redirect_error
+```
+
+Open <http://127.0.0.1:3100/> and select **Sign in**. Enter
+`alice@example.com` and `password`. Select **Orders** and expect
+`{"client":"web-app","user":"user-alice"}`. A direct visit to
+<http://127.0.0.1:3200/orders> without a token returns 401. Select
+**Sign out** and check that revisiting `/account` returns to sign-in.
+Stop all three commands with Ctrl+C.
+
+## When two copies run
+
+Memory stores are wrong for Workers. A different isolate may handle the callback or the next request, and an isolate may disappear.
+Here the browser carries pending sign-in data and the session in encrypted
+HttpOnly cookies. Two copies of this app can read them with the same key
+and key context. Give each deployment its own key. Use HTTPS and restore
+secure cookies outside this loopback example.
+
+Cookies have size limits. A copied cookie can outlive sign-out, and two
+copies can race to refresh the same token. For immediate revocation or
+one refresh across instances, use a shared server-side `SessionStore`
+with `RefreshLockStore` and a stable session ID. Reread after locking
+and reject writes from an expired lock holder. See the
+[store tests](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md).
+
+---
+
+<!-- llms-full:source=docs/guides/deno.md -->
+
+# Sign in and protect an API on Deno
+
+Run a browser app on port 3100 and an orders API on port 3200, both on
+Deno. A local Node identity provider on port 9000 signs the
+access token. You need no account or deployment. Allow about 10 minutes.
+
+## Set up
+
+Start in an empty directory with a POSIX shell, Node 24 or later and npm plus Deno.
+These steps were tested with Deno 2.9.9. Use three terminals in
+this directory. Keep the demo on loopback and use `127.0.0.1` throughout.
+
+```sh
+umask 077
+npm init -y
+npm install --ignore-scripts @udibo/oauth2 hono@5.0.5
+mkdir api app
+node -e "console.log('AUTH_CLIENT_SECRET=dev-secret'); console.log('SESSION_SECRET='+require('node:crypto').randomBytes(32).toString('hex'))" > app/.env
+```
+
+This creates `app/.env` with a demo client secret and a random session
+key. Keep that file and `idp.json` out of version control. Use this client
+secret only with the local provider.
+
+Deno serves the exported Fetch handlers and uses the local npm install.
+The commands allow loopback networking and environment reads. The app
+loads `app/.env` explicitly. Inject the same variables from your host's
+secret store when running outside the demo.
+
+## Start the provider
+
+Save as `idp.json`. The short access token lifetime makes the first orders
+request exercise refresh. The audience identifies the API independently of its local URL.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ],
+  "accessTokenLifetime": 15
+}
+```
+
+In terminal one run the following command. Wait for the provider to listen.
+
+```sh
+npx --no-install udibo-oauth2 idp dev --config idp.json
+```
+
+## Verify the token in the API
+
+Save as `api/index.mjs`. The API checks the signature using the provider's
+public keys, checks issuer and audience, then requires `orders:read`.
+
+```js
+import { Hono } from "hono";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+
+const tokenService = new JwksTokenReader({
+  issuer: "http://127.0.0.1:9000",
+  audience: "https://api.example.com",
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) =>
+    claims.sub && claims.sub !== claims.client_id ? { id: claims.sub } : undefined,
+});
+const resource = new HonoResourceServer({ services: { tokenService } });
+const api = new Hono();
+api.get("/orders", resource.protect("orders:read"), (c) => {
+  const { client, user } = resource.getContext(c);
+  return c.json({
+    client: client.id,
+    user: user && typeof user === "object" && "id" in user ? user.id : null,
+  });
+});
+export default api;
+```
+
+In terminal two start the API.
+
+```sh
+deno serve --host 127.0.0.1 --port 3200 --allow-net=127.0.0.1 --allow-env api/index.mjs
+```
+
+## Sign in through the app
+
+Save as `app/index.mjs`. The backend for frontend (BFF) handles the
+callback, refresh and proxy. Browser JavaScript receives the orders
+response and never handles the bearer token.
+
+```js
+import process from "node:process";
+import { Hono } from "hono";
+import { DirectClient } from "@udibo/oauth2/client";
+import {
+  EncryptedCookieAuthRequestStorage,
+  EncryptedCookieSessionStore,
+  HonoBff,
+} from "@udibo/oauth2/hono/bff";
+
+const { AUTH_CLIENT_SECRET, SESSION_SECRET } = process.env;
+if (!AUTH_CLIENT_SECRET || !SESSION_SECRET) throw new Error("Missing app secrets");
+const client = new DirectClient({
+  issuer: "http://127.0.0.1:9000",
+  clientId: "web-app",
+  clientSecret: AUTH_CLIENT_SECRET,
+  redirectUri: "http://127.0.0.1:3100/auth/callback",
+});
+const keys = { secret: SESSION_SECRET, keyContext: "web-app-local" };
+const cookie = { secure: false }; // Loopback HTTP only
+const bff = new HonoBff({
+  client,
+  scope: "openid profile orders:read",
+  cookie,
+  sessionStore: new EncryptedCookieSessionStore(keys),
+  authRequestStorage: new EncryptedCookieAuthRequestStorage({ ...keys, cookie }),
+});
+const app = new Hono();
+app.route("/auth", bff.routes());
+app.get("/", (c) =>
+  c.html('<a href="/auth/login?return_to=/account">Sign in</a>'),
+);
+app.get("/account", async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!(await bff.readSession(c)).isAuthenticated) return c.redirect("/");
+  return c.html(`<button>Orders</button><pre></pre>
+    <a href="/auth/logout?return_to=/">Sign out</a>
+    <script>
+      document.querySelector("button").onclick = async () => {
+        const response = await fetch("/api/orders", { headers: { "X-CSRF": "1" } });
+        document.querySelector("pre").textContent = await response.text();
+      };
+    </script>`);
+});
+app.get("/api/orders", bff.proxy("http://127.0.0.1:3200", { stripPrefix: "/api" }));
+export default app;
+```
+
+In terminal three start the app.
+
+```sh
+deno serve --host 127.0.0.1 --port 3100 --allow-net=127.0.0.1 --allow-env --env-file=app/.env app/index.mjs
+```
+
+Open <http://127.0.0.1:3100/> and select **Sign in**. Enter
+`alice@example.com` and `password`. Select **Orders** and expect
+`{"client":"web-app","user":"user-alice"}`. A direct visit to
+<http://127.0.0.1:3200/orders> without a token returns 401. Select
+**Sign out** and check that revisiting `/account` returns to sign-in.
+Stop all three commands with Ctrl+C.
+
+## When two copies run
+
+Memory stores belong to one process. Restarting it loses pending logins and sessions. Two processes have separate maps.
+Here the browser carries pending sign-in data and the session in encrypted
+HttpOnly cookies. Two copies of this app can read them with the same key
+and key context. Give each deployment its own key. Use HTTPS and restore
+secure cookies outside this loopback example.
+
+Cookies have size limits. A copied cookie can outlive sign-out, and two
+copies can race to refresh the same token. For immediate revocation or
+one refresh across instances, use a shared server-side `SessionStore`
+with `RefreshLockStore` and a stable session ID. Reread after locking
+and reject writes from an expired lock holder. See the
+[store tests](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md).
+
+---
+
+<!-- llms-full:source=docs/guides/bun.md -->
+
+# Sign in and protect an API on Bun
+
+Run a browser app on port 3100 and an orders API on port 3200, both on
+Bun. A local Node identity provider on port 9000 signs the
+access token. You need no account or deployment. Allow about 10 minutes.
+
+## Set up
+
+Start in an empty directory with a POSIX shell, Node 24 or later and npm plus Bun.
+These steps were tested with Bun 1.5.0. Use three terminals in
+this directory. Keep the demo on loopback and use `127.0.0.1` throughout.
+
+```sh
+umask 077
+npm init -y
+npm install --ignore-scripts @udibo/oauth2 hono@5.0.5
+mkdir api app
+node -e "console.log('AUTH_CLIENT_SECRET=dev-secret'); console.log('SESSION_SECRET='+require('node:crypto').randomBytes(32).toString('hex'))" > app/.env
+```
+
+This creates `app/.env` with a demo client secret and a random session
+key. Keep that file and `idp.json` out of version control. Use this client
+secret only with the local provider.
+
+Bun serves a default export with a `fetch` method. The app loads
+`app/.env` explicitly. The API needs no client or cookie secret. Inject
+those values into the app process through your host's secret store outside
+the demo.
+
+## Start the provider
+
+Save as `idp.json`. The short access token lifetime makes the first orders
+request exercise refresh. The audience identifies the API independently of its local URL.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ],
+  "accessTokenLifetime": 15
+}
+```
+
+In terminal one run the following command. Wait for the provider to listen.
+
+```sh
+npx --no-install udibo-oauth2 idp dev --config idp.json
+```
+
+## Verify the token in the API
+
+Save as `api/index.mjs`. The API checks the signature using the provider's
+public keys, checks issuer and audience, then requires `orders:read`.
+
+```js
+import { Hono } from "hono";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+
+const tokenService = new JwksTokenReader({
+  issuer: "http://127.0.0.1:9000",
+  audience: "https://api.example.com",
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) =>
+    claims.sub && claims.sub !== claims.client_id ? { id: claims.sub } : undefined,
+});
+const resource = new HonoResourceServer({ services: { tokenService } });
+const api = new Hono();
+api.get("/orders", resource.protect("orders:read"), (c) => {
+  const { client, user } = resource.getContext(c);
+  return c.json({
+    client: client.id,
+    user: user && typeof user === "object" && "id" in user ? user.id : null,
+  });
+});
+export default { hostname: "127.0.0.1", port: 3200, fetch: api.fetch };
+```
+
+In terminal two start the API.
+
+```sh
+bun run api/index.mjs
+```
+
+## Sign in through the app
+
+Save as `app/index.mjs`. The backend for frontend (BFF) handles the
+callback, refresh and proxy. Browser JavaScript receives the orders
+response and never handles the bearer token.
+
+```js
+import process from "node:process";
+import { Hono } from "hono";
+import { DirectClient } from "@udibo/oauth2/client";
+import {
+  EncryptedCookieAuthRequestStorage,
+  EncryptedCookieSessionStore,
+  HonoBff,
+} from "@udibo/oauth2/hono/bff";
+
+const { AUTH_CLIENT_SECRET, SESSION_SECRET } = process.env;
+if (!AUTH_CLIENT_SECRET || !SESSION_SECRET) throw new Error("Missing app secrets");
+const client = new DirectClient({
+  issuer: "http://127.0.0.1:9000",
+  clientId: "web-app",
+  clientSecret: AUTH_CLIENT_SECRET,
+  redirectUri: "http://127.0.0.1:3100/auth/callback",
+});
+const keys = { secret: SESSION_SECRET, keyContext: "web-app-local" };
+const cookie = { secure: false }; // Loopback HTTP only
+const bff = new HonoBff({
+  client,
+  scope: "openid profile orders:read",
+  cookie,
+  sessionStore: new EncryptedCookieSessionStore(keys),
+  authRequestStorage: new EncryptedCookieAuthRequestStorage({ ...keys, cookie }),
+});
+const app = new Hono();
+app.route("/auth", bff.routes());
+app.get("/", (c) =>
+  c.html('<a href="/auth/login?return_to=/account">Sign in</a>'),
+);
+app.get("/account", async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!(await bff.readSession(c)).isAuthenticated) return c.redirect("/");
+  return c.html(`<button>Orders</button><pre></pre>
+    <a href="/auth/logout?return_to=/">Sign out</a>
+    <script>
+      document.querySelector("button").onclick = async () => {
+        const response = await fetch("/api/orders", { headers: { "X-CSRF": "1" } });
+        document.querySelector("pre").textContent = await response.text();
+      };
+    </script>`);
+});
+app.get("/api/orders", bff.proxy("http://127.0.0.1:3200", { stripPrefix: "/api" }));
+export default { hostname: "127.0.0.1", port: 3100, fetch: app.fetch };
+```
+
+In terminal three start the app.
+
+```sh
+bun --env-file=app/.env run app/index.mjs
+```
+
+Open <http://127.0.0.1:3100/> and select **Sign in**. Enter
+`alice@example.com` and `password`. Select **Orders** and expect
+`{"client":"web-app","user":"user-alice"}`. A direct visit to
+<http://127.0.0.1:3200/orders> without a token returns 401. Select
+**Sign out** and check that revisiting `/account` returns to sign-in.
+Stop all three commands with Ctrl+C.
+
+## When two copies run
+
+Memory stores belong to one process. Restarting it loses pending logins and sessions. Two processes have separate maps.
+Here the browser carries pending sign-in data and the session in encrypted
+HttpOnly cookies. Two copies of this app can read them with the same key
+and key context. Give each deployment its own key. Use HTTPS and restore
+secure cookies outside this loopback example.
+
+Cookies have size limits. A copied cookie can outlive sign-out, and two
+copies can race to refresh the same token. For immediate revocation or
+one refresh across instances, use a shared server-side `SessionStore`
+with `RefreshLockStore` and a stable session ID. Reread after locking
+and reject writes from an expired lock holder. See the
+[store tests](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/testing.md).
 
 ---
 
@@ -15868,18 +16487,21 @@ subpath is a compatibility change.
 
 ### Deno, Bun and Cloudflare Workers
 
-The [runtime table](https://github.com/udibo/oauth2/blob/main/typescript/README.md#runtime-support) records a one-time check on
-2026-12-26. CI does not cover these runtimes. Use Node for a supported server
-or to run the local identity provider.
+The [runtime table](https://github.com/udibo/oauth2/blob/main/typescript/README.md#runtime-support) records local measurements
+on 2026-12-26. CI smoke-tests the packed npm package on Deno, Bun and
+local Workers. Deno and Bun also run the TypeScript server harness against
+the shared server suite. The scheduled Workers browser check runs the
+[published-package guide](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/cloudflare-workers.md). The JSR and edge
+middleware results are manual checks. Use Node for a supported server or
+to run the local identity provider.
 
-We installed 0.133.0 in clean consumers on Deno 2.9.9 (npm and JSR), Bun
+We installed 0.133.1 in clean consumers on Deno 2.9.9 (npm and JSR), Bun
 1.5.0 (npm) and local Workers (npm, Wrangler 4.177.0, workerd 1.20261217.1,
 compatibility date 2026-12-17). Check the version in your lockfile. Deno's
-default 24-hour age filter selected 0.129.0 and blocked even an explicit
-0.133.0 pin until we adjusted the filter for this test. All 27 code
-entry points loaded on Deno and Bun. The additional `/package.json` export is
-npm metadata and is absent on JSR. The TypeScript server harness at
-`22ed2985` passed all 189 shared server checks on each runtime.
+dependency age filter can delay a new release. All 27 code entry points
+loaded on Deno and Bun. The additional `/package.json` export is npm
+metadata and is absent on JSR. The server harness passed all 189 shared
+server checks on both Deno and Bun.
 
 The following checks passed on Deno, Bun and local Workers with Node
 compatibility enabled.
@@ -15888,8 +16510,10 @@ compatibility enabled.
   in-memory stores. A separate Hono API verified an ES256 access token
   against a fixture JWKS, checked its DPoP proof and refused a replay.
 - In Chromium, the Hono BFF signed in against the local Node provider,
-  refreshed the token, proxied UserInfo and signed out. The test used
-  in-memory sessions in one process. Use shared storage in production.
+  refreshed the token, proxied UserInfo and signed out. The [Deno](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/deno.md),
+  [Bun](https://github.com/udibo/oauth2/blob/main/typescript/docs/guides/bun.md) and Workers guides use encrypted cookies and a
+  separate API. For a single refresh across copies use a shared session
+  store with refresh locking.
 - Password hashing and verification accepted the correct password and
   rejected a wrong one. We also checked legacy PBKDF2 verification,
   passkey registration and authentication with a software authenticator,
@@ -15912,8 +16536,7 @@ At this compatibility date Node compatibility is on by default. With both
 checks, TOTP, discovery cache, sign-in route, React and utility checks still
 passed. These limits apply when opting out.
 
-- In 0.133.0, `/testing` and `/identity/migration` imported `node:crypto`
-  on load. The updated npm build passed in-memory issuance and both
+- `/testing` and `/identity/migration` passed in-memory issuance and both
   memory-store and legacy password checks using Workers' native
   `crypto.subtle.timingSafeEqual`.
 - Enable Node compatibility for `/identity` (synchronous sign-in link

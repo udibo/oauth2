@@ -60,18 +60,21 @@ subpath is a compatibility change.
 
 ### Deno, Bun and Cloudflare Workers
 
-The [runtime table](../README.md#runtime-support) records a one-time check on
-2026-12-26. CI does not cover these runtimes. Use Node for a supported server
-or to run the local identity provider.
+The [runtime table](../README.md#runtime-support) records local measurements
+on 2026-12-26. CI smoke-tests the packed npm package on Deno, Bun and
+local Workers. Deno and Bun also run the TypeScript server harness against
+the shared server suite. The scheduled Workers browser check runs the
+[published-package guide](guides/cloudflare-workers.md). The JSR and edge
+middleware results are manual checks. Use Node for a supported server or
+to run the local identity provider.
 
-We installed 0.133.0 in clean consumers on Deno 2.9.9 (npm and JSR), Bun
+We installed 0.133.1 in clean consumers on Deno 2.9.9 (npm and JSR), Bun
 1.5.0 (npm) and local Workers (npm, Wrangler 4.177.0, workerd 1.20261217.1,
 compatibility date 2026-12-17). Check the version in your lockfile. Deno's
-default 24-hour age filter selected 0.129.0 and blocked even an explicit
-0.133.0 pin until we adjusted the filter for this test. All 27 code
-entry points loaded on Deno and Bun. The additional `/package.json` export is
-npm metadata and is absent on JSR. The TypeScript server harness at
-`22ed2985` passed all 189 shared server checks on each runtime.
+dependency age filter can delay a new release. All 27 code entry points
+loaded on Deno and Bun. The additional `/package.json` export is npm
+metadata and is absent on JSR. The server harness passed all 189 shared
+server checks on both Deno and Bun.
 
 The following checks passed on Deno, Bun and local Workers with Node
 compatibility enabled.
@@ -80,8 +83,10 @@ compatibility enabled.
   in-memory stores. A separate Hono API verified an ES256 access token
   against a fixture JWKS, checked its DPoP proof and refused a replay.
 - In Chromium, the Hono BFF signed in against the local Node provider,
-  refreshed the token, proxied UserInfo and signed out. The test used
-  in-memory sessions in one process. Use shared storage in production.
+  refreshed the token, proxied UserInfo and signed out. The [Deno](guides/deno.md),
+  [Bun](guides/bun.md) and Workers guides use encrypted cookies and a
+  separate API. For a single refresh across copies use a shared session
+  store with refresh locking.
 - Password hashing and verification accepted the correct password and
   rejected a wrong one. We also checked legacy PBKDF2 verification,
   passkey registration and authentication with a software authenticator,
@@ -104,8 +109,7 @@ At this compatibility date Node compatibility is on by default. With both
 checks, TOTP, discovery cache, sign-in route, React and utility checks still
 passed. These limits apply when opting out.
 
-- In 0.133.0, `/testing` and `/identity/migration` imported `node:crypto`
-  on load. The updated npm build passed in-memory issuance and both
+- `/testing` and `/identity/migration` passed in-memory issuance and both
   memory-store and legacy password checks using Workers' native
   `crypto.subtle.timingSafeEqual`.
 - Enable Node compatibility for `/identity` (synchronous sign-in link
