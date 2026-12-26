@@ -1,3 +1,26 @@
+## [0.134.0](https://github.com/udibo/oauth2/compare/0.133.1...0.134.0) (2026-12-26)
+
+### Features
+
+* offer ES256 and RS256 in development identity providers ([#1762](https://github.com/udibo/oauth2/issues/1762)) ([59ec085](https://github.com/udibo/oauth2/commit/59ec085d38d95b943b560d02e1e9c21d88629ee7)), closes [#1723](https://github.com/udibo/oauth2/issues/1723)
+
+### Bug Fixes
+
+* finish sign-out when the provider omits its revocation endpoint ([#1784](https://github.com/udibo/oauth2/issues/1784)) ([6f1a1fa](https://github.com/udibo/oauth2/commit/6f1a1fa416c9d34c00302bd94cd897c8dba93038)), closes [#1723](https://github.com/udibo/oauth2/issues/1723)
+* return invalid_request instead of invalid_grant for refused exchange tokens ([#1777](https://github.com/udibo/oauth2/issues/1777)) ([023b569](https://github.com/udibo/oauth2/commit/023b5698691e9d7efda956dc3e363bbe21f2526b)), closes [#1725](https://github.com/udibo/oauth2/issues/1725)
+
+## [Unreleased]
+
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
+## [0.133.1](https://github.com/udibo/oauth2/compare/0.133.0...0.133.1) (2026-12-26)
+
+### Bug Fixes
+
+* load password verifiers on Workers ([#1738](https://github.com/udibo/oauth2/issues/1738)) ([4365083](https://github.com/udibo/oauth2/commit/4365083e8813ccf432f3efa486a0b5c9c432c09f)), closes [#1728](https://github.com/udibo/oauth2/issues/1728)
+* return invalid_grant when a replay revokes a token before its read-back ([#1721](https://github.com/udibo/oauth2/issues/1721)) ([6d48ef9](https://github.com/udibo/oauth2/commit/6d48ef9137d6519d6e56d45894987cc68e13557a)), closes [#1716](https://github.com/udibo/oauth2/issues/1716) [#1717](https://github.com/udibo/oauth2/issues/1717) [#785](https://github.com/udibo/oauth2/issues/785) [#1687](https://github.com/udibo/oauth2/issues/1687)
+* validate the Discord callback issuer and use S256 PKCE in all eight languages ([#1718](https://github.com/udibo/oauth2/issues/1718)) ([2e0e69f](https://github.com/udibo/oauth2/commit/2e0e69fac3a6cbf0a86f893eb5cd78c85f77f066))
+
 ## [0.133.0](https://github.com/udibo/oauth2/compare/0.132.0...0.133.0) (2026-12-26)
 
 ### Features

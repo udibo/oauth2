@@ -292,7 +292,7 @@ class TestDelegation:
         victim = await setup.issue(APP, USER, claims={"may_act": {"sub": "support-1"}})
         seen = await setup.issue(APP, SUPPORT)
         laundered = await setup.exchange({"subject_token": seen})
-        with pytest.raises(InvalidGrantError, match="actor_token was issued by token exchange"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange(
                 {
                     "subject_token": victim,
@@ -305,7 +305,7 @@ class TestDelegation:
         setup = await create_setup()
         subject_token = await setup.issue(APP, USER)
         actor_token = await setup.issue(AGENT, SUPPORT, actor=actor("someone"))
-        with pytest.raises(InvalidGrantError, match="actor_token was issued by token exchange"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange(
                 {
                     "subject_token": subject_token,
@@ -318,7 +318,7 @@ class TestDelegation:
         setup = await create_setup(impersonation=always)
         subject_token = await setup.issue(APP, USER)
         impersonated = await setup.exchange({"subject_token": await setup.issue(APP, SUPPORT)})
-        with pytest.raises(InvalidGrantError):
+        with pytest.raises(InvalidRequestError):
             await setup.exchange(
                 {
                     "subject_token": subject_token,
@@ -330,7 +330,7 @@ class TestDelegation:
     async def test_refuses_a_subject_token_with_no_user(self) -> None:
         setup = await create_setup()
         machine_token = await setup.issue(OTHER, scope=Scope("admin"))
-        with pytest.raises(InvalidGrantError, match="subject_token has no user"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange({"subject_token": machine_token})
 
     async def test_names_a_machine_actor_token_by_its_client_id(self) -> None:
@@ -350,7 +350,7 @@ class TestDelegation:
         setup = await create_setup()
         subject_token = await setup.issue(APP, USER)
         actor_token = await setup.issue(OTHER, SUPPORT)
-        with pytest.raises(InvalidGrantError):
+        with pytest.raises(InvalidRequestError):
             await setup.exchange(
                 {
                     "subject_token": subject_token,
@@ -386,13 +386,13 @@ class TestDelegation:
     async def test_refuses_an_exchange_beyond_max_actor_depth(self) -> None:
         setup = await create_setup(max_actor_depth=2)
         subject_token = await setup.issue(APP, USER, actor=actor("b", actor("a")))
-        with pytest.raises(InvalidGrantError, match="delegation chain too deep"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange({"subject_token": subject_token})
 
     async def test_refuses_an_actor_may_act_does_not_name(self) -> None:
         setup = await create_setup()
         subject_token = await setup.issue(APP, USER, claims={"may_act": {"sub": "someone-else"}})
-        with pytest.raises(InvalidGrantError):
+        with pytest.raises(InvalidRequestError):
             await setup.exchange({"subject_token": subject_token})
 
     async def test_accepts_an_actor_matching_may_act_and_its_issuer(self) -> None:
@@ -413,7 +413,7 @@ class TestDelegation:
         subject_token = await setup.issue(
             APP, USER, claims={"may_act": {"sub": "agent", "iss": "https://issuer.example"}}
         )
-        with pytest.raises(InvalidGrantError):
+        with pytest.raises(InvalidRequestError):
             await setup.exchange({"subject_token": subject_token})
 
     async def test_refuses_when_the_may_act_hook_does_not_return_true(self) -> None:
@@ -424,13 +424,13 @@ class TestDelegation:
             return False
 
         setup = await create_setup(may_act=may_act)
-        with pytest.raises(InvalidGrantError):
+        with pytest.raises(InvalidRequestError):
             await setup.exchange({"subject_token": await setup.issue(APP, USER)})
         assert seen == [actor("agent")]
 
     async def test_refuses_when_the_may_act_hook_returns_anything_but_true(self) -> None:
         setup = await create_setup(may_act=not_a_bool)
-        with pytest.raises(InvalidGrantError):
+        with pytest.raises(InvalidRequestError):
             await setup.exchange({"subject_token": await setup.issue(APP, USER)})
 
     async def test_issues_without_a_new_act_only_when_impersonation_allows(self) -> None:
@@ -506,7 +506,7 @@ class TestTokenTypes:
         revoked = await setup.issue(APP, USER)
         await setup.token_service.revoke(revoked, TokenTypeHint.ACCESS_TOKEN)
         for subject_token in ("unknown", expired, revoked):
-            with pytest.raises(InvalidGrantError, match="subject_token is not active"):
+            with pytest.raises(InvalidRequestError, match="invalid token exchange"):
                 await setup.exchange({"subject_token": subject_token})
 
 
@@ -682,7 +682,7 @@ class TestSignedSubjectTokens:
         key = generate_signing_key()
         setup = await create_setup(signing_keys=StaticSigningKeyProvider([key]))
         subject_token = await self._store_signed(setup, key)
-        with pytest.raises(InvalidGrantError, match="actor may not act for the subject"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange({"subject_token": subject_token})
 
     async def test_refuses_a_signed_subject_token_without_signing_keys(self) -> None:
@@ -694,7 +694,7 @@ class TestSignedSubjectTokens:
     async def test_refuses_a_signed_subject_token_no_configured_key_verifies(self) -> None:
         setup = await create_setup(signing_keys=StaticSigningKeyProvider([generate_signing_key()]))
         subject_token = await self._store_signed(setup, generate_signing_key())
-        with pytest.raises(InvalidGrantError, match="subject_token is not active"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange({"subject_token": subject_token})
 
     async def _store_signed(self, setup: Setup, key: SigningKey) -> str:
@@ -798,10 +798,10 @@ class TestEdgeCases:
         setup = await create_setup()
         subject_token = await setup.issue(APP, USER)
         calls = setup.token_service.get_calls
-        with pytest.raises(InvalidGrantError, match="subject_token is not active"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange({"subject_token": SECRET_PLACEHOLDER})
         assert calls == []
-        with pytest.raises(InvalidGrantError, match="actor_token is not active"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange(
                 {
                     "subject_token": subject_token,
@@ -819,7 +819,7 @@ class TestEdgeCases:
             SUPPORT,
             access_token_expires_at=datetime.now().astimezone() - timedelta(seconds=1),
         )
-        with pytest.raises(InvalidGrantError, match="actor_token is not active"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange(
                 {
                     "subject_token": subject_token,
@@ -851,7 +851,7 @@ class TestEdgeCases:
     async def test_refuses_a_malformed_may_act(self, may_act: object) -> None:
         setup = await create_setup()
         subject_token = await setup.issue(APP, USER, claims={"may_act": may_act})
-        with pytest.raises(InvalidGrantError, match="actor may not act for the subject"):
+        with pytest.raises(InvalidRequestError, match="invalid token exchange"):
             await setup.exchange({"subject_token": subject_token})
 
     async def test_answers_invalid_grant_when_the_token_is_revoked_before_its_read_back(

@@ -13,7 +13,7 @@ final class DiscordProvider
     /** @param list<string> $scopes Discord permissions, including email when needed. */
     public static function create(string $clientId, #[\SensitiveParameter] Secret $clientSecret, ClientHttp $http, array $scopes = ['identify','email']): OAuth2Provider
     {
-        return new OAuth2Provider('discord', 'Discord', 'https://discord.com/oauth2/authorize', 'https://discord.com/api/oauth2/token', $clientId, $clientSecret, self::profile(...), $http, $scopes, 'https://discord.com/api/users/@me');
+        return new OAuth2Provider('discord', 'Discord', 'https://discord.com/api/oauth2/authorize', 'https://discord.com/api/oauth2/token', $clientId, $clientSecret, self::profile(...), $http, $scopes, 'https://discord.com/api/users/@me', issuer: 'https://discord.com', authorizationResponseIssParameterSupported: true, usesPkce: true);
     }
     private static function profile(\stdClass $row): OAuth2ProfileMapping
     {

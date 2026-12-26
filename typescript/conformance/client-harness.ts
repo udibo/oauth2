@@ -180,6 +180,11 @@ async function run(
           : {}),
       });
       return { result: await tokenResponse(session) };
+    case "logout":
+      await client.logout();
+      return {
+        result: { cleared: (await session.refreshTokens.get()) === null },
+      };
     case "revoke": {
       const hint =
         body.token_type_hint === "refresh_token"

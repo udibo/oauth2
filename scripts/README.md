@@ -34,8 +34,9 @@ setup steps are excluded. The checker also runs or compiles guide examples.
   Hono app. It type-checks the guide programs including Playwright and password migration. It skips app-specific fragments.
 - Python runs the standalone modules and syntax-checks the `no_run` blocks.
   It also checks that the assembled FastAPI app exposes the items routes.
-- Go compares the marked examples with the installed module and runs its
-  example tests, including the separate Gin and Echo projects.
+- Go copies the marked example files from this checkout into fresh modules,
+  grouping files that share helpers by package. It runs their tests and
+  examples against the latest published version, including Gin and Echo.
 - Java runs the Gradle consumer projects and compiles guide classes in
   separate packages so repeated class names do not collide.
 - C# runs the console and web projects. The login example includes its

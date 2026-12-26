@@ -1,9 +1,10 @@
-import type { Secret } from "../models/secret.ts";
+import { Secret } from "../models/secret.ts";
 import { describe, expect, it, vi } from "vitest";
 import type { Token } from "../models/token.ts";
 import {
   basicAuthHeader,
   formRequest,
+  MemoryAuthorizationCodeService,
   MemoryClientService,
   MemoryTokenStore,
   MemoryUserService,
@@ -17,6 +18,7 @@ import {
   type AuthorizationServerOptions,
 } from "./authorization-server.ts";
 import { type DpopOptions, MemoryDpopReplayStore } from "./dpop.ts";
+import { AuthorizationCodeGrant } from "./grants/authorization-code.ts";
 import { ClientCredentialsGrant } from "./grants/client-credentials.ts";
 import {
   type AuthenticatedClient,
@@ -48,11 +50,13 @@ import {
   StaticSigningKeyProvider,
   verifyJwt,
 } from "./signing-keys.ts";
+import { challengeMethods, generateCodeVerifier } from "../utils/pkce.ts";
 
 const ISSUER = "https://auth.example.com";
 const HTU = `${ISSUER}/token`;
 const user: TestUser = { id: "user-1", username: "ada" };
 const grants = [
+  "authorization_code",
   "password",
   "refresh_token",
   "client_credentials",
@@ -120,12 +124,17 @@ async function setup(
   }>({
     userService,
   });
+  const authorizationCodeService = new MemoryAuthorizationCodeService<{
+    client: TestClient;
+    user: TestUser;
+  }>({ clientService, userService });
   const memoryTokenService = new MemoryTokenStore<{
     client: TestClient;
     user: TestUser;
   }>({
     clientService,
     userService,
+    authorizationCodeService,
   });
   const tokenService =
     options.tokenService?.(memoryTokenService) ?? memoryTokenService;
@@ -140,13 +149,21 @@ async function setup(
     tokenPolicy: defaultTokenPolicy(),
     tokenGenerator: options.tokenGenerator ?? opaqueTokenGenerator(),
   };
-  const allServices = { ...services, userService };
+  const allServices = {
+    ...services,
+    tokenService: tokenService as typeof memoryTokenService,
+    userService,
+    authorizationCodeService,
+  };
   const server = new AuthorizationServer({
     resolve: () =>
       options.issuer === null
         ? { services: allServices }
         : { services: allServices, issuer: ISSUER },
     grants: {
+      authorizationCode: new AuthorizationCodeGrant({
+        allowRefreshToken: true,
+      }),
       password: new PasswordGrant({ allowRefreshToken: true }),
       refreshToken: new RefreshTokenGrant(),
       clientCredentials: new ClientCredentialsGrant(),
@@ -202,7 +219,14 @@ async function setup(
     username: "ada",
     password: "password",
   };
-  return { server, services, tokenService, post, password };
+  return {
+    server,
+    services,
+    tokenService,
+    authorizationCodeService,
+    post,
+    password,
+  };
 }
 
 describe("DPoP at the token endpoint", () => {
@@ -442,6 +466,132 @@ describe("DPoP at the token endpoint", () => {
     ).toBeUndefined();
   });
 
+  it.for(["authorization_code", "refresh_token"])(
+    "is an invalid grant when a replay revokes a %s token before the read-back",
+    async (grantType) => {
+      using warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let replay: (() => Promise<unknown>) | undefined;
+      let issued: string | undefined;
+      const context = await setup({
+        tokenService: (service) => {
+          const getToken = service.getToken.bind(service);
+          service.getToken = async (accessToken) => {
+            const send = replay;
+            replay = undefined;
+            if (send) {
+              issued = accessToken;
+              await send();
+            }
+            return await getToken(accessToken);
+          };
+          return service;
+        },
+      });
+      const { post, password, tokenService, authorizationCodeService } =
+        context;
+      const key = await generateProofKey();
+      let fields: Record<string, string>;
+      if (grantType === "refresh_token") {
+        const { body } = await post(password, mobile, key);
+        fields = { refresh_token: body.refresh_token as string };
+      } else {
+        const verifier = generateCodeVerifier();
+        await authorizationCodeService.save({
+          code: new Secret("code"),
+          expiresAt: new Date(Date.now() + 60_000),
+          client: mobile,
+          user,
+          challenge: await challengeMethods.S256(verifier),
+          challengeMethod: "S256",
+          dpopJkt: key.jkt,
+        });
+        fields = { code: "code", code_verifier: verifier };
+      }
+      const send = () =>
+        post({ grant_type: grantType, ...fields }, mobile, key);
+      let replayed: Awaited<ReturnType<typeof send>> | undefined;
+      replay = async () => (replayed = await send());
+
+      const original = await send();
+
+      expect(replayed?.body.error).toBe("invalid_grant");
+      expect(original.status).toBe(400);
+      expect(original.body.error).toBe("invalid_grant");
+      expect(original.body).not.toHaveProperty("access_token");
+      expect(await tokenService.getToken(issued!)).toBeUndefined();
+      expect(warned).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.for([
+    { kept: "refresh", status: 500, error: "server_error" },
+    { kept: "access", status: 400, error: "invalid_grant" },
+  ])(
+    "revokes a refreshed pair of which only an $kept token is stored: $error",
+    async ({ kept, status, error }) => {
+      using _warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let faulty = false;
+      let revoke: { mock: { calls: unknown[][] } } | undefined;
+      const { post, password } = await setup({
+        tokenService: (service) => {
+          revoke = vi.spyOn(service, "revoke");
+          const getToken = service.getToken.bind(service);
+          const getRefreshToken = service.getRefreshToken.bind(service);
+          service.getToken = async (value) =>
+            faulty && kept === "refresh" ? undefined : await getToken(value);
+          const rotate = service.rotate.bind(service);
+          let rotated = false;
+          service.rotate = async (...args) => {
+            rotated = true;
+            return await rotate(...args);
+          };
+          service.getRefreshToken = async (value) => {
+            const token = await getRefreshToken(value);
+            if (!faulty || !rotated) return token;
+            if (kept === "access") return undefined;
+            if (token) delete token.confirmation;
+            return token;
+          };
+          return service;
+        },
+      });
+      const key = await generateProofKey();
+      const { body } = await post(password, mobile, key);
+      faulty = true;
+
+      const refreshed = await post(
+        {
+          grant_type: "refresh_token",
+          refresh_token: body.refresh_token as string,
+        },
+        mobile,
+        key,
+      );
+
+      expect(refreshed.status).toBe(status);
+      expect(refreshed.body.error).toBe(error);
+      expect(revoke?.mock.calls).toHaveLength(1);
+    },
+  );
+
+  it("is a server error when the store loses a token no replay can revoke", async () => {
+    const { post } = await setup({
+      tokenService: (service) => {
+        service.getToken = () => Promise.resolve(undefined);
+        return service;
+      },
+    });
+
+    const { status, body } = await post(
+      { grant_type: "client_credentials" },
+      app,
+      await generateProofKey(),
+    );
+
+    expect(status).toBe(500);
+    expect(body.error).toBe("server_error");
+  });
+
   describe("refresh", () => {
     async function issued(client: TestClient, key: ProofKey) {
       const context = await setup();
@@ -496,6 +646,42 @@ describe("DPoP at the token endpoint", () => {
   });
 
   describe("token exchange", () => {
+    it("is an invalid grant when the subject is revoked before the read-back", async () => {
+      using _warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let onRead: (() => Promise<unknown>) | undefined;
+      const { post, password, tokenService } = await setup({
+        tokenService: (service) => {
+          const getToken = service.getToken.bind(service);
+          service.getToken = async (value) => {
+            await onRead?.();
+            return await getToken(value);
+          };
+          return service;
+        },
+      });
+      const key = await generateProofKey();
+      const subject = (await post(password, app, key)).body
+        .access_token as string;
+      let reads = 0;
+      onRead = async () => {
+        if (++reads === 3) await tokenService.revoke(subject, "access_token");
+      };
+
+      const { status, body } = await post(
+        {
+          grant_type: TOKEN_EXCHANGE_GRANT_TYPE,
+          subject_token: subject,
+          subject_token_type: ACCESS_TOKEN_TYPE,
+        },
+        app,
+        key,
+      );
+
+      expect(reads).toBe(3);
+      expect(status).toBe(400);
+      expect(body.error).toBe("invalid_grant");
+    });
+
     async function exchangeSetup() {
       const context = await setup();
       const subjectKey = await generateProofKey();
@@ -518,7 +704,7 @@ describe("DPoP at the token endpoint", () => {
       for (const key of [undefined, await generateProofKey()]) {
         const { status, body } = await post(fields, app, key);
         expect(status).toBe(400);
-        expect(body.error).toBe("invalid_grant");
+        expect(body.error).toBe("invalid_request");
       }
     });
 
@@ -560,7 +746,7 @@ describe("DPoP at the token endpoint", () => {
       };
 
       const refused = await post(fields, app, await generateProofKey());
-      expect(refused.body.error).toBe("invalid_grant");
+      expect(refused.body.error).toBe("invalid_request");
       const accepted = await post(fields, app, actorKey);
       expect(accepted.status).toBe(200);
     });

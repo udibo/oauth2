@@ -101,14 +101,26 @@ at startup breaks existing sessions or token verification on every restart.
 
 ## Signing keys and rotation
 
-This section applies only when your app issues OIDC or JWT tokens. Generate a
-signing key with `udibo-oauth2 oidc keygen`, then store its output as a
-secret. The command is the same in both packages: `npx udibo-oauth2` runs
-the TypeScript package's, and `cargo install udibo-oauth2-cli` installs the
-Rust one. The package's issuer signs with ES256 by default; verify
-that your consumers accept that algorithm. For a relying party that needs RS256,
-also generate `oidc keygen --alg RS256` and pass both keys to the provider; for
-post-quantum signatures, `--alg ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` (see
+This section applies only when your app issues OIDC or JWT tokens. Generate
+both ES256 and RS256 keys in a private directory. Keep ES256 first so clients
+without a preference get the same algorithm as in development. For a client
+such as Spring Security, set `idTokenSignedResponseAlg` to `"RS256"` on its
+registration. Discovery advertises both algorithms.
+
+With the CLI on your path and `jq` installed, run this Bash command once per
+issuer. Use a new file and store the resulting private JWK array as a secret.
+
+```bash
+(
+  set -eC -o pipefail
+  umask 077
+  { udibo-oauth2 oidc keygen --alg ES256 && udibo-oauth2 oidc keygen --alg RS256; } |
+    jq -es 'select(map(.alg) == ["ES256", "RS256"])' > signing-keys.json
+)
+```
+
+Check the exit status before using the file. For post-quantum signatures,
+choose `--alg ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` (see
 [change signing algorithms](change-signing-algorithms.md)). Rotate each
 algorithm's key on its own: the current list holds one key per algorithm and
 `previous` holds the retired ones.

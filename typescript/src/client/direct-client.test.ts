@@ -2797,6 +2797,29 @@ describe("DirectClient unavailable endpoints", () => {
 });
 
 describe("DirectClient logout", () => {
+  it("logs missing revocation without losing the provider logout URL", async () => {
+    const refresh = seededRefreshStore();
+    const client = new DirectClient({
+      clientId: "spa",
+      endpoints: { token: TOKEN_URL, endSession: "https://as.example/logout" },
+      refreshTokenStorage: refresh,
+    });
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await client.logout()).toStrictEqual({
+        url: "https://as.example/logout",
+      });
+      expect(await refresh.get()).toBe(null);
+      expect(warning.mock.calls).toStrictEqual([
+        [
+          "Skipped refresh token revocation during sign-out: no revocation endpoint",
+        ],
+      ]);
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
   it("revokes the refresh token, clears state, and emits logged_out", async () => {
     const revoked: string[] = [];
     const tokens = seededTokenStore();

@@ -33,12 +33,15 @@ scenarios:
               dpop: { $jwt: { claims: { htm: GET, htu: "${issuer}/resource", ath: { $type: string } } } }
 
   - id: client.dpop.nonce-retry
-    title: On use_dpop_nonce the client retries once with the server's nonce
+    title: The client uses updated nonces from challenges and successes until replaced
     steps:
       - fake:
           "POST /token":
             - { status: 400, headers: { dpop-nonce: n-1 }, json: { error: use_dpop_nonce } }
-            - { json: { access_token: at-1, token_type: DPoP, expires_in: 3600 } }
+            - { headers: { dpop-nonce: n-2 }, json: { access_token: at-1, refresh_token: rt-1, token_type: DPoP, expires_in: 3600 } }
+            - { status: 400, headers: { dpop-nonce: n-3 }, json: { error: use_dpop_nonce } }
+            - { json: { access_token: at-2, refresh_token: rt-2, token_type: DPoP, expires_in: 3600 } }
+            - { json: { access_token: at-3, token_type: DPoP, expires_in: 3600 } }
       - client: configure
         with: { issuer: "${issuer}", client_id: rp, client_secret: rp-secret, redirect_uri: https://rp.example/callback, dpop: true }
       - client: authorize
@@ -52,3 +55,23 @@ scenarios:
           count: 2
           request:
             headers: { dpop: { $jwt: { claims: { nonce: n-1 } } } }
+      - client: refresh
+        expect: { status: 200, json: { access_token: at-2 } }
+      - received: POST /token
+        index: 2
+        expect:
+          count: 4
+          request:
+            headers: { dpop: { $jwt: { claims: { nonce: n-2 } } } }
+      - received: POST /token
+        expect:
+          count: 4
+          request:
+            headers: { dpop: { $jwt: { claims: { nonce: n-3 } } } }
+      - client: refresh
+        expect: { status: 200, json: { access_token: at-3 } }
+      - received: POST /token
+        expect:
+          count: 5
+          request:
+            headers: { dpop: { $jwt: { claims: { nonce: n-3 } } } }

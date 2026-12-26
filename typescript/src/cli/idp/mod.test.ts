@@ -180,7 +180,16 @@ describe("idp dev", () => {
     vi.stubEnv("IDP_SIGNING_KEY", "");
     const idp = await startIdp([]);
 
-    expect(idp.banner).toMatch(/Signing key: generated \(kid \S+\)/);
+    expect(idp.banner).toContain(
+      "ID token algorithms: ES256, RS256 (default ES256, client option idTokenSignedResponseAlg)",
+    );
+    const metadata = await (
+      await fetch(`${idp.url}/.well-known/openid-configuration`)
+    ).json();
+    expect(metadata.id_token_signing_alg_values_supported).toStrictEqual([
+      "ES256",
+      "RS256",
+    ]);
     expect(idp.stderr()).toContain("No IDP_SIGNING_KEY");
     expect(idp.stderr()).toContain("udibo-oauth2 oidc keygen");
   });

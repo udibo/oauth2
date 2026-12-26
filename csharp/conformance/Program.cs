@@ -164,6 +164,9 @@ internal sealed class ClientControl(HttpClient http) : IDisposable
                     foreach (var pair in reply.Headers.Concat(reply.Content.Headers)) headers[pair.Key.ToLowerInvariant()] = string.Join(", ", pair.Value);
                     return new() { ["status"] = (int)reply.StatusCode, ["body"] = value, ["headers"] = headers };
                 }
+            case "logout":
+                await active.LogoutAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+                return new() { ["cleared"] = await refresh.GetAsync(cancellationToken).ConfigureAwait(false) is null };
             case "revoke":
                 var hint = TokenTypeHint.Parse(body["token_type_hint"]!.GetValue<string>());
                 var credential = hint == TokenTypeHint.RefreshToken ? await refresh.GetAsync(cancellationToken).ConfigureAwait(false) :

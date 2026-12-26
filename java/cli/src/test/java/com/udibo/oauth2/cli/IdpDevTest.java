@@ -143,7 +143,10 @@ class IdpDevTest {
       assertTrue(banner.contains("Listening on " + idp.url + "\n"));
       assertTrue(banner.contains("Reachable from: this machine only (loopback)"));
       assertTrue(banner.contains("(derived from the bind address; pin it with --issuer)"));
-      assertTrue(banner.contains("Signing key: generated (kid "));
+      assertTrue(
+          banner.contains(
+              "ID token algorithms: ES256, RS256 (default ES256, client option"
+                  + " idTokenSignedResponseAlg)"));
       assertTrue(banner.contains("Admin token: " + idp.adminToken.expose() + "\n"));
       assertTrue(banner.contains("  Set IDP_ADMIN_TOKEN to choose it yourself."));
       assertTrue(banner.contains("alice@example.com  password: password  sub: user-alice"));

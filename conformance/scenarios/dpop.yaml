@@ -24,7 +24,10 @@ scenarios:
           form: { token: "${token}" }
         expect:
           status: 200
-          json: { active: true, cnf: { jkt: "${dpop_key_jkt}" } }
+          json:
+            active: true
+            token_type: { $one_of: [{ $absent: true }, { $regex: "^(?i:dpop)$" }] }
+            cnf: { jkt: "${dpop_key_jkt}" }
 
   - id: dpop.resource.proof-required
     title: The resource accepts a DPoP token with a proof bound to it and refuses it as a bearer token
@@ -232,6 +235,26 @@ scenarios:
           headers: { dpop: "${dpop}" }
           form: { grant_type: client_credentials }
         expect: { status: 200, json: { token_type: { $regex: "^(?i:dpop)$" } } }
+      # A fresh proof can use the same current nonce (RFC 9449 §8).
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token", nonce: "${nonce}" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect: { status: 200, json: { token_type: { $regex: "^(?i:dpop)$" } } }
+      - call: dpop
+        with: { key: "${dpop_key}", url: "${target}/token" }
+      - request:
+          path: /token
+          basic: { username: service, password: service-secret }
+          headers: { dpop: "${dpop}" }
+          form: { grant_type: client_credentials }
+        expect:
+          status: 400
+          headers: { dpop-nonce: { $type: string } }
+          json: { error: use_dpop_nonce }
 
   - id: dpop.nonce.wrong-nonce
     title: A proof with a nonce the server did not issue gets use_dpop_nonce

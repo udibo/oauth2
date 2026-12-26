@@ -36,7 +36,10 @@ public static partial class ExternalProviders
             ClientId = options.ClientId,
             ClientSecret = options.ClientSecret,
             DefaultScopes = options.Scopes ?? Scope.Parse("identify email"),
-            AuthorizationEndpoint = "https://discord.com/oauth2/authorize",
+            Issuer = "https://discord.com",
+            RequireIssuer = true,
+            UsesPkce = true,
+            AuthorizationEndpoint = "https://discord.com/api/oauth2/authorize",
             TokenEndpoint = "https://discord.com/api/oauth2/token",
             UserInfoEndpoint = "https://discord.com/api/users/@me",
             MapProfile = (json, _) =>

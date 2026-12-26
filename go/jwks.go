@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -129,7 +130,7 @@ func NewJWKSTokenReader(o JWKSOptions) (*JWKSTokenReader, error) {
 	return &JWKSTokenReader{options: o, skew: skew, http: &DirectClient{http: client}, keys: NewMemoryDiscoveryCache(o.Clock, 30*time.Second, 1)}, nil
 }
 
-func (r *JWKSTokenReader) load(ctx context.Context) (json.RawMessage, error) {
+func (r *JWKSTokenReader) load(ctx context.Context) (cacheEntry, error) {
 	endpoint := r.options.JWKSURL
 	if endpoint == "" {
 		u, _ := url.Parse(r.options.Issuer)
@@ -147,19 +148,43 @@ func (r *JWKSTokenReader) load(ctx context.Context) (json.RawMessage, error) {
 			}
 		}
 		if endpoint == "" {
-			return nil, errors.New("no usable issuer JWKS endpoint")
+			return cacheEntry{}, errors.New("no usable issuer JWKS endpoint")
 		}
 	}
 	fields, err := r.http.request(ctx, endpoint, nil, 262144)
 	if err != nil {
-		return nil, err
+		return cacheEntry{}, err
 	}
 	raw := fields["keys"]
 	var keys []json.RawMessage
 	if json.Unmarshal(raw, &keys) != nil || len(keys) == 0 || len(keys) > 128 {
-		return nil, errors.New("invalid issuer JWKS")
+		return cacheEntry{}, errors.New("invalid issuer JWKS")
 	}
-	return raw, nil
+	entry := r.keys.fetchedEntry(raw)
+	for _, rawKey := range keys {
+		fields, err := readMembers(rawKey)
+		if err != nil {
+			continue
+		}
+		// Keep even an unusable kid: only an unknown kid triggers a refetch.
+		entry.verificationKeys = append(entry.verificationKeys, verificationKey{
+			kid: memberString(fields, "kid"), members: fields,
+			public: sync.OnceValue(func() *jose.JSONWebKey {
+				if ops := fields["key_ops"]; ops != nil {
+					var values []string
+					if json.Unmarshal(ops, &values) != nil || !slices.Contains(values, "verify") {
+						return nil
+					}
+				}
+				var key jose.JSONWebKey
+				if json.Unmarshal(rawKey, &key) != nil || !key.IsPublic() {
+					return nil
+				}
+				return &key
+			}),
+		})
+	}
+	return entry, nil
 }
 
 func matchesJWK(key *jose.JSONWebKey, alg string) bool {
@@ -225,13 +250,7 @@ func (r *JWKSTokenReader) verifyJWTWithKey(ctx context.Context, compact string, 
 	if err != nil || !canonicalCompactJWS(compact) {
 		return nil, nil, nil
 	}
-	load := func(ctx context.Context) (cacheEntry, error) {
-		doc, err := r.load(ctx)
-		if err != nil {
-			return cacheEntry{}, err
-		}
-		return r.keys.fetchedEntry(doc), nil
-	}
+	load := r.load
 	for attempt := 0; attempt < 2; attempt++ {
 		if r.failedAt != nil {
 			if at := r.failedAt.Load(); at != 0 && r.keys.now().Sub(time.Unix(0, at)) < unknownKeyRefetchInterval {
@@ -247,11 +266,7 @@ func (r *JWKSTokenReader) verifyJWTWithKey(ctx context.Context, compact string, 
 			e, _ := NewError(ErrorOptions{Code: "temporarily_unavailable", Cause: err})
 			return nil, nil, e
 		}
-		var keys []json.RawMessage
-		if err := json.Unmarshal(entry.Metadata, &keys); err != nil {
-			return nil, nil, err
-		}
-		payload, key, found := verifyWithKeys(keys, jws, kid, alg)
+		payload, key, found := verifyWithKeys(entry.verificationKeys, jws, kid, alg)
 		if found || !r.refreshUnknownKey || kid == "" || attempt == 1 {
 			return payload, key, nil
 		}
@@ -265,7 +280,7 @@ func (r *JWKSTokenReader) verifyJWTWithKey(ctx context.Context, compact string, 
 		load = func(ctx context.Context) (cacheEntry, error) {
 			doc, err := r.load(ctx)
 			if err == nil {
-				return r.keys.fetchedEntry(doc), nil
+				return doc, nil
 			}
 			if ctx.Err() != nil {
 				return cacheEntry{}, err
@@ -278,6 +293,7 @@ func (r *JWKSTokenReader) verifyJWTWithKey(ctx context.Context, compact string, 
 			}
 			kept := r.keys.fetchedEntry(entry.Metadata)
 			kept.fetchedAt = entry.fetchedAt
+			kept.verificationKeys = entry.verificationKeys
 			if bound := entry.fetchedAt.Add(jwksMaxStale); kept.ExpiresAt.After(bound) {
 				kept.ExpiresAt = bound
 			}
@@ -287,31 +303,31 @@ func (r *JWKSTokenReader) verifyJWTWithKey(ctx context.Context, compact string, 
 	return nil, nil, nil
 }
 
-func verifyWithKeys(keys []json.RawMessage, jws *jose.JSONWebSignature, kid, alg string) ([]byte, map[string]json.RawMessage, bool) {
+// Parse a matching key once, without holding the discovery cache lock.
+// Preserve document order for duplicate kid values and tokens without kid.
+type verificationKey struct {
+	kid     string
+	members map[string]json.RawMessage
+	public  func() *jose.JSONWebKey
+}
+
+func verifyWithKeys(keys []verificationKey, jws *jose.JSONWebSignature, kid, alg string) ([]byte, map[string]json.RawMessage, bool) {
 	found := false
-	for _, rawKey := range keys {
-		members, err := readMembers(rawKey)
-		if err != nil {
-			continue
-		}
-		if kid != "" && memberString(members, "kid") != kid {
+	for _, candidate := range keys {
+		if kid != "" && candidate.kid != kid {
 			continue
 		}
 		found = true
-		if ops := members["key_ops"]; ops != nil {
-			var values []string
-			if json.Unmarshal(ops, &values) != nil || !slices.Contains(values, "verify") {
-				continue
-			}
-		}
-		var key jose.JSONWebKey
-		if err = json.Unmarshal(rawKey, &key); err != nil || !matchesJWK(&key, alg) {
+		key := candidate.public()
+		if key == nil || !matchesJWK(key, alg) {
 			continue
 		}
 		payload, err := jws.Verify(key.Key)
 		if err != nil {
 			continue
 		}
+		// An issuer callback may mutate its input. Give it request-local members.
+		members := cloneClaims(candidate.members)
 		return payload, members, true
 	}
 	return nil, nil, found

@@ -348,20 +348,20 @@ final readonly class Exchange
                 throw new OAuth2Error(ErrorCode::InvalidTarget);
             }
             $subject = $this->active($raw, $binding);
-            $user = $subject->user ?? throw new OAuth2Error(ErrorCode::InvalidGrant);
+            $user = $subject->user ?? throw new OAuth2Error(ErrorCode::InvalidRequest);
             $id = $client->registration()->id;
             $other = null;
             if (isset($fields['actor_token'])) {
                 $other = $this->active(Parameters::required($fields, 'actor_token'), $binding);
                 if ($other->client->registration()->id !== $id || $other->actor !== null || $other->exchangedFrom !== null) {
-                    throw new OAuth2Error(ErrorCode::InvalidGrant);
+                    throw new OAuth2Error(ErrorCode::InvalidRequest);
                 }
             }
             $actor = new ActorClaim($other?->user?->id() ?? $id, $id, $subject->actor);
             $depth = 0;
             for ($link = $actor;$link !== null;$link = $link->act) {
                 if (++$depth > $grant->maxActorDepth) {
-                    throw new OAuth2Error(ErrorCode::InvalidGrant);
+                    throw new OAuth2Error(ErrorCode::InvalidRequest);
                 }
             }
             $scope = $this->scope($fields['scope'] ?? null) ?? $subject->scope;
@@ -374,7 +374,7 @@ final readonly class Exchange
             }
             $this->checkDelegation($subject, $actor);
             if ($grant->mayAct !== null && ($grant->mayAct)($client, $subject, $actor, $scope, $resource, $other) !== true) {
-                throw new OAuth2Error(ErrorCode::InvalidGrant);
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
             $issuedActor = $grant->impersonate !== null && ($grant->impersonate)($client, $subject, $actor, $scope, $resource, $other) === true ? $subject->actor : $actor;
             $expiry = $s->policy->accessTokenExpiresAt($client, $user, $scope);
@@ -421,7 +421,7 @@ final readonly class Exchange
         $token = $raw === Secret::PLACEHOLDER ? null : self::lookup(fn() => $this->s->tokens->getToken($raw));
         if ($token === null || !$token->accessToken->matches($raw) || Expiry::stored($token->accessTokenExpiresAt, $this->s->clock->now())
             || ($token->confirmation !== null && $token->confirmation->jkt !== $binding?->jkt)) {
-            throw new OAuth2Error(ErrorCode::InvalidGrant);
+            throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
         return $token;
     }
@@ -452,19 +452,19 @@ final readonly class Exchange
                 }
             }
             if ($claims === null) {
-                throw new OAuth2Error(ErrorCode::InvalidGrant);
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
         }
         if ($claims === null || !property_exists($claims, 'may_act')) {
             return;
         }
         if (!$claims->may_act instanceof \stdClass) {
-            throw new OAuth2Error(ErrorCode::InvalidGrant);
+            throw new OAuth2Error(ErrorCode::InvalidRequest);
         }
         $expected = ['sub' => $actor->sub,'client_id' => $actor->clientId,'iss' => $this->s->issuer];
         foreach ((array) $claims->may_act as $name => $value) {
             if (!isset($expected[$name]) || $expected[$name] !== $value) {
-                throw new OAuth2Error(ErrorCode::InvalidGrant);
+                throw new OAuth2Error(ErrorCode::InvalidRequest);
             }
         }
     }
@@ -701,10 +701,19 @@ final readonly class Exchange
         if (($authorization !== null || $prior !== null || $grant === GrantType::ClientCredentials) && ($resource !== null || $s->resourceIndicatorsEnabled())) {
             $this->assertStoredResource($saved, $resource, $grant !== GrantType::ClientCredentials);
         }
+        if ($binding !== null) {
+            $this->assertStoredBinding($saved, $binding, $authorization !== null || $prior !== null);
+        }
         if ($actor !== null) {
             $persisted = $saved instanceof RefreshToken ? $saved->token : $saved;
-            if (!self::sameActor($actor, $persisted->actor) || !self::sameActor($actor, $s->tokens->getToken($persisted->accessToken->expose())?->actor)) {
+            $kept = self::sameActor($actor, $persisted->actor);
+            $stored = $kept ? $s->tokens->getToken($persisted->accessToken->expose()) : null;
+            if (!$kept || !self::sameActor($actor, $stored?->actor)) {
                 $s->tokens->revoke($persisted->accessToken->expose(), TokenTypeHint::AccessToken);
+                if ($kept && $stored === null) {
+                    $this->observe(fn() => $this->logger?->warning('A new token was gone when read back: it was revoked, as a replay does, or the token store lost it'));
+                    throw new OAuth2Error(ErrorCode::InvalidGrant);
+                }
                 throw new OAuth2Error(ErrorCode::ServerError);
             }
         }
@@ -714,6 +723,28 @@ final readonly class Exchange
             return $body + $additional;
         }
         return $additional + $this->response($saved, $eligible && !$reuse, $reuse && is_string($body['id_token'] ?? null) ? $body['id_token'] : null, $prior !== null);
+    }
+
+    /** @param Token<TClient,TUser>|RefreshToken<TClient,TUser> $issued */
+    private function assertStoredBinding(#[\SensitiveParameter] Token|RefreshToken $issued, TokenConfirmation $binding, bool $replayable): void
+    {
+        $token = $issued instanceof RefreshToken ? $issued->token : $issued;
+        $store = $this->s->tokens;
+        $access = $token->accessToken->expose();
+        $halves = [$token, $store->getToken($access)];
+        if ($issued instanceof RefreshToken) {
+            $halves[] = $store->getRefreshToken($issued->refreshToken->expose())?->token;
+        }
+        $changed = array_filter($halves, static fn(?Token $half): bool => $half !== null && $half->confirmation?->jkt !== $binding->jkt) !== [];
+        if (!$changed && !in_array(null, $halves, true)) {
+            return;
+        }
+        $this->observe(static fn() => $store->revoke($access, TokenTypeHint::AccessToken));
+        if ($changed || !$replayable) {
+            throw new OAuth2Error(ErrorCode::ServerError);
+        }
+        $this->observe(fn() => $this->logger?->warning('A new token was gone when read back: it was revoked, as a replay does, or the token store lost it'));
+        throw new OAuth2Error(ErrorCode::InvalidGrant);
     }
 
     /** @param Token<TClient,TUser>|RefreshToken<TClient,TUser> $issued */

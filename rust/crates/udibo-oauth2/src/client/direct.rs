@@ -2363,9 +2363,21 @@ impl DirectClient {
             });
         }
         if let Some(refresh_token) = refresh_token {
-            let _ = self
-                .revoke(refresh_token.expose_secret(), Some("refresh_token"))
-                .await;
+            match self.endpoint(Endpoint::Revocation).await {
+                Ok(Some(_)) => {
+                    let _ = self
+                        .revoke(refresh_token.expose_secret(), Some("refresh_token"))
+                        .await;
+                }
+                Ok(None) => {
+                    use std::io::Write;
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "Skipped refresh token revocation during sign-out: no revocation endpoint"
+                    );
+                }
+                Err(_) => {}
+            }
         }
         cleared?;
         let Ok(Some(end_session)) = self.endpoint(Endpoint::EndSession).await else {

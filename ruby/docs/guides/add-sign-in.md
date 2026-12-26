@@ -37,6 +37,107 @@ Already have an issuer? [Keep your current provider](adopt-with-your-current-pro
 and check its PKCE support. If you change the callback URL, register both
 exact URLs until pending requests to the old one have finished or expired.
 
+## Try Rails routing on loopback
+
+Use one process and in-memory sessions for this test. Start in an empty
+directory. For the [local provider](../../../python/docs/guides/run-a-local-identity-provider.md),
+use Python 3.11 or later in a fresh virtual environment and run
+`python -m pip install udibo-oauth2`. Save this as `idp.json`.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ]
+}
+```
+
+Run `udibo-oauth2 idp dev --config idp.json`. Keep both terminals open while
+you test. In a second terminal, use the same directory.
+
+With Ruby 3.4 and Bundler, run `bundle init` and
+`bundle add udibo-oauth2 railties rackup puma`. Save this as `config.ru`.
+Use Rails routing with the Rack adapter. The transport permits local
+addresses, while the BFF permits plain HTTP. Keep both settings local.
+Here **Orders** checks who is signed in by calling the provider's protected
+UserInfo API. Only that API path is exposed through the proxy.
+
+```ruby
+require "action_dispatch"
+require "udibo/oauth2"
+
+oauth = Udibo::OAuth2
+origin = "http://127.0.0.1:3100"
+issuer = "http://127.0.0.1:9000"
+local = { allow_insecure_endpoints: true, transport: oauth::NetHttpTransport.new(allow_private_network: true) }
+bff = oauth::Bff.new(origin: origin, issuer: issuer, client_id: "web-app",
+                     client_secret: oauth::Secret.new("dev-secret"), secure: false,
+                     api_upstream: issuer, scope: "openid profile orders:read", **local)
+page = <<~HTML
+  <a href="/auth/login">Sign in</a>
+  <button id="orders">Orders</button> <button id="logout">Sign out</button>
+  <output></output>
+  <script>
+    const headers = {"X-CSRF": "1"};
+    document.querySelector("#orders").onclick = async () => {
+      const r = await fetch("/api/userinfo", {headers});
+      document.querySelector("output").textContent = r.status + " " + await r.text();
+    };
+    document.querySelector("#logout").onclick = async () => {
+      const r = await fetch("/auth/logout", {method: "POST", headers});
+      if (r.ok) location.replace("/");
+    };
+  </script>
+HTML
+routes = ActionDispatch::Routing::RouteSet.new
+routes.draw do
+  get "/", to: ->(_env) { [200, { "content-type" => "text/html" }, [page]] }
+  handle = lambda { |env|
+    oauth::Rack.response(bff.call(oauth::Rack.request(env, origin: origin)))
+  }
+  match "/auth/*path", via: [:get, :post], to: handle
+  get "/api/userinfo", to: handle
+end
+run routes if respond_to?(:run, true)
+```
+
+Run `bundle exec rackup -s puma -o 127.0.0.1 -p 3100`. Rack supplies
+`run` when it loads the file.
+
+Open <http://127.0.0.1:3100/> and choose **Sign in**. Use
+`alice@example.com` and `password`. **Orders** should show 200 and
+`user-alice`. Choose **Sign out**, then **Orders** again and expect 401.
+This ends the app session. The provider can still remember the user.
+Use the demo credentials and HTTP settings only on loopback.
+
 ## A server-side client
 
 For an application managing callbacks itself, create one DirectClient per

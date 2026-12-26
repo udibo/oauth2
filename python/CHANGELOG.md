@@ -4,6 +4,10 @@ All notable changes to `udibo-oauth2` are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+Permission check failures now retain the upstream status, error identifier and numeric Retry-After delay without forwarding them to callers of the protected API.
+
+The porting guide corrects the installation extras and the keyword-only scope in BFF authentication.
+
 The FastAPI sign-in guide includes a loopback example with a protected API and sign-out.
 
 ML-DSA errors for ID tokens and passkeys now describe the required backend
@@ -81,6 +85,35 @@ UserInfo request after a person signs in.
 
 On 2026-12-19 five examples in the quickstart and guides updated
 their install commands to use 0.4.0.
+
+## [0.8.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.8.0) (2026-12-26)
+
+### Features
+
+- offer ES256 and RS256 in development identity providers (#1762) (59ec085d)
+
+### Bug fixes
+
+- finish sign-out when the provider omits its revocation endpoint (#1784) (6f1a1fa4)
+- return invalid_request instead of invalid_grant for refused exchange tokens (#1777) (023b5698)
+
+## [Unreleased]
+
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
+## [0.7.2](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.7.2) (2026-12-26)
+
+### Bug fixes
+
+- retain permission check refusal metadata in Python (#1753) (8e099216)
+- return invalid_grant when a replay revokes a token before its read-back (#1721) (6d48ef91)
+- validate the Discord callback issuer and use S256 PKCE in all eight languages (#1718) (2e0e69fa)
+
+## [0.7.1](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.7.1) (2026-12-26)
+
+### Performance
+
+- speed up Python token checks and encrypted cookies with native Base64url conversion (#1731) (d132b0f3)
 
 ## [0.7.0](https://github.com/udibo/oauth2/releases/tag/python%2Fv0.7.0) (2026-12-26)
 

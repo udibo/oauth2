@@ -50,6 +50,7 @@ internal static partial class Program
                 Discovery {new Uri(local, "/.well-known/openid-configuration")}
                 JWKS {new Uri(local, "/jwks")}
                 Development only. Use test data only.
+                ID token algorithms: {string.Join(", ", config.Keys.Algorithms)} (default {config.Keys.Algorithms[0]}, client option idTokenSignedResponseAlg)
                 Signing keys: {(config.Pinned ? "configured" : "ephemeral")}
                 Consent: {(config.Prompt ? "prompt" : "auto")}
                 PKCE required: {config.PkceRequired}

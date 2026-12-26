@@ -7,6 +7,17 @@ release workflow adds each section from the Conventional Commits that change a
 published file; a section written by hand in a pull request, with the version
 in `gradle.properties` bumped to match, is released as written.
 
+## [Unreleased]
+
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
+## [0.6.1](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.6.1) (2026-12-26)
+
+### Bug fixes
+
+- return invalid_grant when a replay revokes a token before its read-back (#1721) (6d48ef91)
+- validate the Discord callback issuer and use S256 PKCE in all eight languages (#1718) (2e0e69fa)
+
 ## [0.6.0](https://github.com/udibo/oauth2/releases/tag/java%2Fv0.6.0) (2026-12-26)
 
 ### Breaking changes

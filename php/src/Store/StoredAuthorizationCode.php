@@ -11,7 +11,7 @@ final readonly class StoredAuthorizationCode
 {
     private const string TIME = 'Y-m-d\TH:i:s.uP';
 
-    private function __construct(public string $hash, public string $payload) {}
+    private function __construct(public string $hash, public string $payload, public \DateTimeImmutable $expiresAt) {}
 
     /** @param AuthorizationCode<ClientInterface,UserInterface> $record */
     public static function snapshot(#[\SensitiveParameter] AuthorizationCode $record): self
@@ -43,6 +43,6 @@ final readonly class StoredAuthorizationCode
             'actor' => $record->actor,
             // Omit absent bindings so legacy rows still pass the exact payload check.
             ...($record->dpopJkt === null ? [] : ['dpopJkt' => $record->dpopJkt]),
-        ], JSON_THROW_ON_ERROR));
+        ], JSON_THROW_ON_ERROR), $record->expiresAt);
     }
 }

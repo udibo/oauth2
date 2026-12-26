@@ -13,7 +13,7 @@ See the [documentation index](docs/index.md) and [PHP decisions](PORTING.md).
 ## Test a PHP OAuth2 server in 20 lines
 
 In an empty directory, run
-`composer require udibo/oauth2:^0.3 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2:^0.4 nyholm/psr7:^1.8`.
 Use PHP 8.3 or later with 64-bit integers. Save the following code
 as `issuer.php` and run `php -d zend.assertions=1 issuer.php` from
 that directory. It sends a discovery request in memory.

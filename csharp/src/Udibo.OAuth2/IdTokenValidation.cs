@@ -5,6 +5,9 @@ namespace Udibo.OAuth2;
 
 internal sealed record IdTokenValidation(string Issuer, string ClientId, TimeProvider Clock)
 {
+    internal const string IssuerMismatch = "ID token issuer does not match the configured issuer";
+    internal const string NotYetValid = "ID token is not valid yet. Check the client and provider clocks.";
+
     internal string? AlternateIssuer { get; init; }
     internal bool IgnoreAuthorizedParty { get; init; }
     internal int ToleranceSeconds { get; init; } = ProtocolDefaults.IdTokenClockTolerance;
@@ -110,12 +113,17 @@ internal sealed record IdTokenValidation(string Issuer, string ClientId, TimePro
     {
         var now = Clock.GetUtcNow().ToUnixTimeSeconds();
         var skew = ToleranceSeconds;
-        bool Timely(JsonElement date) => date.ValueKind == JsonValueKind.Number && date.GetDouble() <= now + skew;
+        bool Timely(JsonElement date)
+        {
+            if (date.ValueKind != JsonValueKind.Number) return false;
+            if (date.GetDouble() <= now + skew) return true;
+            throw logout ? Refused() : EndpointHttp.Invalid(NotYetValid);
+        }
         var subject = Text(claims, "sub");
         var issuer = Text(claims, "iss");
-        if (string.IsNullOrEmpty(Issuer) || string.IsNullOrEmpty(ClientId) || string.IsNullOrEmpty(issuer) ||
-            issuer != Issuer && issuer != AlternateIssuer ||
-            !logout && string.IsNullOrEmpty(subject) ||
+        if (string.IsNullOrEmpty(Issuer) || string.IsNullOrEmpty(ClientId) || string.IsNullOrEmpty(issuer)) throw Refused();
+        if (issuer != Issuer && issuer != AlternateIssuer) throw logout ? Refused() : EndpointHttp.Invalid(IssuerMismatch);
+        if (!logout && string.IsNullOrEmpty(subject) ||
             !claims.TryGetProperty("exp", out var exp) || Expiry.IsJwtExpired(now, exp, true, TimeSpan.FromSeconds(skew)) ||
             !claims.TryGetProperty("iat", out var iat) || !Timely(iat) ||
             claims.TryGetProperty("nbf", out var nbf) && !Timely(nbf) ||

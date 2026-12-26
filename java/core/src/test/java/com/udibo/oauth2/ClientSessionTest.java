@@ -371,6 +371,26 @@ class ClientSessionTest {
   }
 
   @Test
+  void logoutWithoutRevocationEndpointClearsTheSession() throws Exception {
+    Queue queue =
+        new Queue().then(200, token("at1", "rt1")).then(200, "{\"issuer\":\"" + AS + "\"}");
+    ClientSession session =
+        DirectClient.builder("app")
+            .issuer(AS)
+            .endpoint("authorization_endpoint", AS + "/authorize")
+            .endpoint("token_endpoint", AS + "/token")
+            .requireAuthorizationResponseIssuer(false)
+            .clock(CLOCK)
+            .transport(queue)
+            .build()
+            .newSession();
+    session.callback(returnUrl(session.authorize(AuthorizeOptions.builder(REDIRECT).build())));
+    session.logout();
+    assertNull(session.readToken());
+    assertEquals(2, queue.sent.size());
+  }
+
+  @Test
   void logoutClearsLocallyEvenWhenRevocationFails() throws Exception {
     Queue queue = new Queue();
     ClientSession session = signedIn(queue, new MemoryClientCredentialStore(), "at1");

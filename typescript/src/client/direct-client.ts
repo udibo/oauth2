@@ -2485,9 +2485,17 @@ export class DirectClient implements OAuth2Client {
       this.emit({ type: "logged_out", reason: "user" });
     } finally {
       if (refreshToken) {
-        await this.revoke(refreshToken, {
-          tokenTypeHint: "refresh_token",
-        }).catch(() => {});
+        try {
+          if (await this.#endpoint("revocation")) {
+            await this.revoke(refreshToken, { tokenTypeHint: "refresh_token" });
+          } else {
+            console.warn(
+              "Skipped refresh token revocation during sign-out: no revocation endpoint",
+            );
+          }
+        } catch {
+          // Revocation remains best effort after clearing the session.
+        }
       }
     }
     let endSession: string | undefined;

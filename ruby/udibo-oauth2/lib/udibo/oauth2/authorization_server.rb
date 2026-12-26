@@ -453,11 +453,33 @@ module Udibo
         else
           Grant.save_issued_token(@tokens, token)
         end
-        if token.actor && @tokens.get_token(token.access_token.expose)&.actor != token.actor
-          @tokens.revoke(token.access_token.expose)
-          reject!("server_error")
+        check_stored_binding(token, jkt, grant) if jkt
+        if token.actor
+          stored = @tokens.get_token(token.access_token.expose)
+          unless stored&.actor == token.actor
+            @tokens.revoke(token.access_token.expose)
+            reject!("server_error") if stored
+            log_failure("A new token was gone when read back: it was revoked, as a replay does, or the token store lost it")
+            reject!("invalid_grant")
+          end
         end
         response
+      end
+
+      def check_stored_binding(token, jkt, grant)
+        halves = [token, @tokens.get_token(token.access_token.expose)]
+        halves << @tokens.get_refresh_token(token.refresh_token.expose) if token.is_a?(RefreshToken)
+        changed = halves.compact.any? { |half| half.confirmation&.dig("jkt") != jkt }
+        return unless changed || halves.any?(&:nil?)
+
+        begin
+          @tokens.revoke(token.access_token.expose)
+        rescue StandardError => e
+          log_failure("Could not revoke a token refused for its DPoP binding: #{e.class}")
+        end
+        reject!("server_error") if changed || !%w[authorization_code refresh_token].include?(grant)
+        log_failure("A new token was gone when read back: it was revoked, as a replay does, or the token store lost it")
+        reject!("invalid_grant")
       end
 
       def read_resource(params)

@@ -18,9 +18,15 @@ services.AddAuthorizationBuilder().AddPolicy("publish", policy =>
 ```
 
 Apply `RequireAuthorization("publish")` to the route. The scheme returns
-a Bearer challenge on authentication failure. Keep the DPoP binding check
-enabled. If TLS terminates before the application, restrict forwarded
-headers to trusted proxies so the proof target matches the public URI.
+a Bearer challenge on authentication failure.
+
+To accept DPoP-bound tokens, set `ResourceServerOptions.ProofVerifier` to a
+`DpopVerifier` and `PublicOrigin` to the API's public origin. Give the
+verifier an `IDpopReplayStore` that every instance shares, because
+`MemoryDpopReplayStore` is per process. Without a verifier the API refuses
+bound tokens. Leave `AcceptBoundTokensAsBearer` off, since turning it on lets
+a stolen bound token be replayed. If TLS terminates before the application,
+restrict forwarded headers to trusted proxies.
 
 For opaque credentials use an introspection reader with a confidential
 registration. Bound the cache lifetime by how long the application can

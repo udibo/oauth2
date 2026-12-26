@@ -21,7 +21,7 @@ Test both routes together so you catch a mismatch between the URL
 the server advertises and the one Symfony serves.
 
 In an empty directory with 64-bit PHP 8.4 and Composer, run
-`composer require udibo/oauth2-symfony:^0.3 nyholm/psr7:^1.8`.
+`composer require udibo/oauth2-symfony:^0.4 nyholm/psr7:^1.8`.
 Save this as `issuer.php` and run `php -d zend.assertions=1 issuer.php`
 from that directory.
 

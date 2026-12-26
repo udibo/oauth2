@@ -6,7 +6,7 @@ Follow the [shared porting standard](../PORTING.md) and [tracking issue](https:/
 | --- | --- |
 | Ruby 3.4+, synchronous duck types with RBS | Integrates with threaded Ruby servers. Cancellation outside StandardError propagates. |
 | Four gems with one VERSION and development lock | Identity, testing and Rails have different dependency needs. |
-| The development Gemfile pins HTTP Error by commit | Reproducible installs while the registry package is unavailable. Replace the pin and gemspec constraint before release. |
+| The Gemfile and gemspec use `udibo-http_error` from RubyGems | The lockfile pins the version used in development. |
 | Railties and Action Pack come from the host Rails application | The adapter loads the host framework and names the gems to install when absent. Pulling Railties into every consumer would install framework tooling, including RDoc, outside the shared runtime license allowlist. CI exercises both host configurations. |
 | Frozen Scope with Enumerable and string JSON | Iteration preserves insertion order. Equality and hashing use set membership. Parsing raises ArgumentError so the caller can distinguish corrupt storage from invalid requests. |
 | Secret holds a frozen copy in a closure | A reflective dump of instance variables sees a Proc. Marshal refuses it and YAML serialization raises. Compare fixed-size digests with OpenSSL and reject empty credentials. |
@@ -164,9 +164,9 @@ The test HTTP adapter forwards only to the runner's configured loopback fakes.
 
 ### Authorization request storage
 
-DirectClient owns a bounded MemoryAuthRequestStorage by default. Supply
-`auth_request_storage:` for persistence and isolate its keys per client and
-browser session. A callback always uses atomic `take`. Snapshot records use
+For browser sign-in, supply `auth_request_storage:` and `refresh_token_storage:`
+to `DirectClient`. Both default to `nil`. Isolate pending requests by client
+and browser session. A callback always uses atomic `take`. Snapshot records use
 symbol keys at this Ruby boundary, a wrapped `:code_verifier`, UTC `:created_at`
 and a three-state `:max_age`. Only a missing key consults the callback fallback.
 The contract opener receives a fixture and a block so connection-backed

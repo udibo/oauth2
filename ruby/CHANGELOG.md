@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0
+
+- fix: finish sign-out when the provider omits its revocation endpoint (#1784)
+- fix: return invalid_request instead of invalid_grant for refused exchange tokens (#1777)
+- feat: offer ES256 and RS256 in development identity providers (#1762)
+- fix: explain ID token issuer mismatches and future timestamps after verification (#1779)
+- fix: reclaim expired Ruby sign-ins and sessions before live entries (#1780)
+- fix: read a DPoP-bound token back before issuing it in Go, Ruby and PHP (#1775)
+
+## [Unreleased]
+
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
+## 0.5.2
+
+- fix: redirect to provider logout even after the local session expires in Go, PHP and Ruby (#1719)
+- perf: reuse Ruby verification keys within each fetched JWKS (#1758)
+- fix: return invalid_grant when a replay revokes a token before its read-back (#1721)
+- fix: validate the Discord callback issuer and use S256 PKCE in all eight languages (#1718)
+
+## 0.5.1
+
+- fix(ruby): identify an unregistered redirect URI during sign-in (#1744)
+
 ## 0.5.0
 
 - feat(ruby): bind authorization codes to dpop_jkt (#1656)

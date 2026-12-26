@@ -9,6 +9,7 @@ import com.udibo.oauth2.DeviceAuthorizationResponse;
 import com.udibo.oauth2.DirectClient;
 import com.udibo.oauth2.DpopKey;
 import com.udibo.oauth2.MemoryAuthRequestStorage;
+import com.udibo.oauth2.MemoryClientCredentialStore;
 import com.udibo.oauth2.ResourceResponse;
 import com.udibo.oauth2.Scope;
 import com.udibo.oauth2.Secret;
@@ -214,6 +215,24 @@ public final class ClientHarness {
                     VerifyIssuerOptions.DEFAULTS,
                     held.idToken());
         yield tokenResponse();
+      }
+      case "logout" -> {
+        var store = new MemoryClientCredentialStore();
+        var session =
+            current
+                .client()
+                .openSession(
+                    key -> {
+                      var lease = store.acquire(key);
+                      if (token != null) {
+                        lease.replace(token);
+                        token = null;
+                      }
+                      return lease;
+                    },
+                    "harness");
+        session.logout();
+        yield Map.of("cleared", session.readToken() == null);
       }
       case "revoke" -> {
         ClientToken held = requireToken();

@@ -189,6 +189,9 @@ class OAuth2Error(HttpError):
     __slots__ = ("_code", "_error_uri")
     _fixed_code: ClassVar[ErrorCode | None] = None
 
+    _upstream_status: int | None = None
+    _upstream_code: str | None = None
+    _retry_after_seconds: int | None = None
     _code: ErrorCode | str
     _error_uri: str | None
 
@@ -296,6 +299,26 @@ class OAuth2Error(HttpError):
     def description(self) -> str:
         """The ``error_description`` sent to the client: the public detail."""
         return self.detail
+
+    def _record_refusal(self, status: int, code: str | None, delay: int | None) -> None:
+        self._upstream_status = status
+        self._upstream_code = code
+        self._retry_after_seconds = delay
+
+    @property
+    def upstream_status(self) -> int | None:
+        """HTTP status of a 4xx or 5xx permission check refusal, when available."""
+        return self._upstream_status
+
+    @property
+    def upstream_code(self) -> str | None:
+        """The check endpoint's short error identifier, if supplied."""
+        return self._upstream_code
+
+    @property
+    def retry_after_seconds(self) -> int | None:
+        """Check refusal delay in seconds, or None without a single delay of one to nine digits."""
+        return self._retry_after_seconds
 
     @property
     def is_upstream(self) -> bool:

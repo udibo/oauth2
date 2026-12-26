@@ -315,8 +315,12 @@ this behaviour for every language (`spec/identity.yaml`,
   resource server opts in to accepting it. `DirectClient`
   with the `dpop` option keeps a generated key in memory only, so a public
   client that persists its refresh token must persist the key too, and
-  `HonoBff` does not use DPoP. Check the authorization server guide for
-  your language and version before relying on `dpop_jkt` (RFC 9449 §10).
+  `HonoBff` does not use DPoP.
+  Every language binds an authorization code to a key with `dpop_jkt`
+  (RFC 9449 §10), starting with TypeScript 0.131.0, Rust 0.10.0, Go 0.24.0,
+  Python 0.7.0, Java 0.6.0, Ruby 0.5.0, C# 0.3.0 and PHP 0.3.0. Earlier
+  releases ignore the parameter and issue an unbound code, so upgrade the
+  authorization server before relying on it.
   `dpop_signing_alg_values_supported` advertises proof algorithms. RFC 9449
   defines no separate metadata field for authorization code binding.
   A server that supports this parameter binds the code only when DPoP is
@@ -324,9 +328,27 @@ this behaviour for every language (`spec/identity.yaml`,
   The code store must preserve it, and the token request must prove possession
   of the same key. Sending `dpop_jkt` to the token endpoint has no effect.
   Keep using PKCE. `MemoryDpopReplayStore` is per process, so a deployment
-  with several instances needs a shared `DpopReplayStore`. See
-  [bind tokens to a client key](../typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop) (TypeScript; [Rust](../rust/docs/guides/host-an-authorization-server.md))
-  and [accept DPoP-bound tokens](../typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens) (TypeScript; [Rust](../rust/docs/guides/protect-an-api.md)).
+  with several instances needs a shared `DpopReplayStore`.
+
+  Bind codes and tokens to a client key:
+  [TypeScript](../typescript/docs/guides/host-an-authorization-server.md#bind-tokens-to-a-client-key-with-dpop),
+  [Rust](../rust/docs/guides/host-an-authorization-server.md#bind-a-code-to-a-dpop-key),
+  [Go](../go/docs/guides/host-an-authorization-server.md#bind-a-code-to-a-dpop-key),
+  [Python](../python/docs/guides/host-an-authorization-server.md#bind-authorization-codes-to-a-dpop-key),
+  [Java](../java/docs/guides/host-an-authorization-server.md#bind-authorization-codes-to-a-dpop-key),
+  [Ruby](../ruby/docs/guides/host-an-authorization-server.md#bind-a-code-to-a-dpop-key),
+  [C#](../csharp/docs/guides/host-an-authorization-server.md#bind-authorization-codes-to-a-dpop-key),
+  [PHP](../php/docs/guides/host-an-authorization-server.md#bind-a-code-to-a-dpop-key).
+
+  Accept DPoP-bound tokens at an API:
+  [TypeScript](../typescript/docs/guides/protect-an-api.md#accept-dpop-bound-tokens),
+  [Rust](../rust/docs/guides/protect-an-api.md),
+  [Go](../go/docs/guides/protect-an-api.md),
+  [Python](../python/docs/guides/protect-an-api.md),
+  [Java](../java/docs/guides/protect-an-api.md),
+  [Ruby](../ruby/docs/guides/protect-an-api.md),
+  [C#](../csharp/docs/guides/protect-an-api.md),
+  [PHP](../php/docs/guides/protect-an-api.md).
 
 - **Token exchange (RFC 8693) accepts this server's access tokens only.**
   `TokenExchangeGrant` takes
@@ -584,12 +606,14 @@ boundary.
 - **Signing is ES256, RS256 or ML-DSA** (Web Crypto, zero dependencies). ES256
   is the default. ML-DSA (RFC 9964) is opt-in, needs a runtime whose Web Crypto
   implements it, such as Node.js 24.7 or later, and few client libraries verify
-  it yet. RS256, which OpenID Connect Core §15.1 makes mandatory to implement
-  for an OP, is opt-in: add an RS256 key to the signing key provider and set a
-  client's `idTokenSignedResponseAlg` to `"RS256"`. There is no dynamic client
+  it yet. OpenID Connect Core §15.1 requires providers to support RS256.
+  `idp dev` generates ES256 and RS256 keys unless you supply keys or algorithms.
+  In production, configure both keys with ES256 first. Set a client's
+  `idTokenSignedResponseAlg` to `"RS256"` when it needs RS256. There is no dynamic client
   registration, so the client store sets it. Discovery lists RS256 only while a
   current RS256 key is configured, so a deployment with ES256 alone does not
-  satisfy that requirement. JWT access tokens always use the default key.
+  satisfy that requirement. JWT access tokens use the default key unless
+  the client has its own `accessTokenSignedResponseAlg` setting.
 - `id_token` claims are released per scope through the app-provided `userClaims`
   hook; there is no `claims` request-parameter support. `claims_supported`
   (RECOMMENDED by OIDC Discovery §3) is advertised only when the

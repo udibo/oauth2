@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
+## [0.10.1](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.10.0...udibo-oauth2-v0.10.1) - 2026-12-26
+
+### Fixed
+
+- return invalid_grant when a replay revokes a token before its read-back ([#1721](https://github.com/udibo/oauth2/pull/1721))
+
+### Other
+
+- verify Rust session refresh on a protected request ([#1751](https://github.com/udibo/oauth2/pull/1751))
+- clarify the Rust agent skill for workers and sign-in ([#1713](https://github.com/udibo/oauth2/pull/1713))
+- renew a released BFF session in all eight ports ([#1693](https://github.com/udibo/oauth2/pull/1693))
+- describe the deployment order for encrypted BFF sessions ([#1695](https://github.com/udibo/oauth2/pull/1695))
+- check Cargo guide pins and document a three-step route test ([#1678](https://github.com/udibo/oauth2/pull/1678))
+
 ## [0.10.0](https://github.com/udibo/oauth2/compare/udibo-oauth2-v0.9.0...udibo-oauth2-v0.10.0) - 2026-12-26
 
 ### Added

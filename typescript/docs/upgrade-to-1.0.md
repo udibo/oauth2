@@ -46,8 +46,8 @@ node node_modules/@udibo/oauth2/codemods/migrate-to-1.0.mjs src
 | 0.120.0 | [GitHub and Discord sign-in check the profile more strictly](#github-and-discord-sign-in-check-the-profile-more-strictly) |
 | 0.120.0 | [External sign-in refuses an unsafe callback URI](#external-sign-in-refuses-an-unsafe-callback-uri) |
 | 0.121.0 | [Passkey origins must be on the RP ID](#passkey-origins-must-be-on-the-rp-id) |
-| the next release | [An `expires_in` of 0 means the token has expired](#an-expires_in-of-0-means-the-token-has-expired) |
-| the next release | [A loopback redirect URI matches only as written](#a-loopback-redirect-uri-matches-only-as-written) |
+| 0.121.4 | [An `expires_in` of 0 means the token has expired](#an-expires_in-of-0-means-the-token-has-expired) |
+| 0.124.0 | [A loopback redirect URI matches only as written](#a-loopback-redirect-uri-matches-only-as-written) |
 
 ## Error responses carry only the headers the spec allows
 
@@ -670,7 +670,7 @@ Released in 0.120.0.
 `ExternalAuthFlow.start` refuses a `redirectUri` that is not an absolute
 https URL with `configuration`, before it builds the authorization URL. Plain
 http is allowed only on a host written exactly `localhost`, `127.0.0.1` or
-`[::1]`, or (since the next release) on a `*.localhost` host such as
+`[::1]`, or (since 0.126.0) on a `*.localhost` host such as
 `http://tenant.app.localhost:3000`, for development. A callback URI with user information, a fragment or
 a backslash is refused too. The Rust and Go ports apply the same rule.
 
@@ -684,11 +684,11 @@ Released in 0.121.0.
 `PasskeyService` throws a `TypeError` from every start and finish call when
 an entry of `relyingParty.origins` is not a serialised https origin whose host
 is the RP ID or a subdomain of it, such as `https://login.example.com` for the
-RP ID `example.com`. Plain http is allowed only on `localhost` (and, since the
-next release, on a `*.localhost` host). A path, a trailing slash, a default
+RP ID `example.com`. Plain http is allowed only on `localhost` (and, since
+0.126.0, on a `*.localhost` host). A path, a trailing slash, a default
 port or upper-case letters are refused too. A browser accepts a passkey from
 an origin outside the RP ID only as a related origin, which goes in the
-`relatedOrigins` option added in the next release. The Rust port refuses it in
+`relatedOrigins` option added in 0.126.0. The Rust port refuses it in
 `PasskeyRelyingParty::new` with `PasskeyConfigError::Origin`, and the Go port
 already refused it in `passkey.New`.
 
@@ -699,7 +699,7 @@ origin on another domain, such as a customer's own domain, to
 
 ## An `expires_in` of 0 means the token has expired
 
-Released in the next release.
+Released in 0.121.4.
 
 `DirectClient` used to treat a token response with `expires_in: 0` as having
 no known expiry, so the access token was used until a resource refused it. It
@@ -715,7 +715,7 @@ instead.
 
 ## A loopback redirect URI matches only as written
 
-Released in the next release.
+Released in 0.124.0.
 
 `matchRedirectUri` lets a request to a registered loopback IP literal such as
 `http://127.0.0.1/callback` use any port, as RFC 8252 section 7.3 asks. It used

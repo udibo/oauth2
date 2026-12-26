@@ -33,6 +33,7 @@ use udibo_oauth2::authorization::{
 };
 use udibo_oauth2::basic_auth::encode_basic_auth;
 use udibo_oauth2::crypto::sha256_hash;
+use udibo_oauth2::dpop::{DpopOptions, MemoryDpopReplayStore};
 use udibo_oauth2::error::{ErrorCode, OAuth2Error, ServiceError};
 use udibo_oauth2::models::GrantType;
 use udibo_oauth2::models::{
@@ -48,6 +49,10 @@ use udibo_oauth2::services::{
 };
 use udibo_oauth2::{OAuth2Types, Request};
 use udibo_oauth2_testing::{MemoryContext, MemoryTokenStore};
+
+#[path = "common/proof_key.rs"]
+mod proof_key;
+use proof_key::ProofKey;
 
 const ISSUER: &str = "https://auth.example.com";
 const API: &str = "https://api.example.com/";
@@ -137,7 +142,7 @@ fn drop_field(token: &mut Token<App>, field: Field) {
 struct Faults {
     drop_on_save: Option<Field>,
     drop_on_read: Option<Field>,
-    hide_exchanged: bool,
+    hide_exchanged_after: Option<usize>,
     fail_revoke: bool,
     nameless_user_on: Option<String>,
 }
@@ -155,7 +160,7 @@ impl TokenReader<App> for Store {
         let Some(mut token) = self.inner.get_token(access_token).await? else {
             return Ok(None);
         };
-        let faults = self.faults.lock().unwrap();
+        let mut faults = self.faults.lock().unwrap();
         if faults.nameless_user_on.as_deref() == Some(access_token) {
             token.user = Some(TestUser {
                 id: "",
@@ -163,8 +168,10 @@ impl TokenReader<App> for Store {
             });
         }
         if token.exchanged_from.is_some() {
-            if faults.hide_exchanged {
-                return Ok(None);
+            match &mut faults.hide_exchanged_after {
+                Some(0) => return Ok(None),
+                Some(reads) => *reads -= 1,
+                None => {}
             }
             if let Some(field) = faults.drop_on_read {
                 drop_field(&mut token, field);
@@ -669,8 +676,8 @@ mod delegation {
                 ("actor_token", value(&laundered)),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
-            Some("actor_token was issued by token exchange"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -688,8 +695,8 @@ mod delegation {
                 ("actor_token", &actor_token),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
-            Some("actor_token was issued by token exchange"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -713,7 +720,7 @@ mod delegation {
                 ("actor_token", value(&impersonated)),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
+            ErrorCode::InvalidRequest,
             None,
         );
     }
@@ -727,8 +734,8 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &machine)]),
-            ErrorCode::InvalidGrant,
-            Some("subject_token has no user"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -779,8 +786,8 @@ mod delegation {
                 ("actor_token", &actor_token),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
-            Some("actor_token was not issued to this client"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -818,8 +825,8 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("delegation chain too deep"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -833,8 +840,8 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("actor may not act for the subject"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -867,7 +874,7 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
+            ErrorCode::InvalidRequest,
             None,
         );
     }
@@ -881,8 +888,8 @@ mod delegation {
 
             refused(
                 fixture.exchange(&[("subject_token", &subject_token)]),
-                ErrorCode::InvalidGrant,
-                Some("actor may not act for the subject"),
+                ErrorCode::InvalidRequest,
+                Some("invalid token exchange"),
             );
         }
     }
@@ -898,8 +905,8 @@ mod delegation {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("actor may not act for the subject"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
         assert_eq!(*hooks.seen.lock().unwrap(), [actor("agent")]);
     }
@@ -1091,8 +1098,8 @@ mod token_types {
         for subject_token in ["unknown", &expired, &revoked] {
             refused(
                 fixture.exchange(&[("subject_token", subject_token)]),
-                ErrorCode::InvalidGrant,
-                Some("subject_token is not active"),
+                ErrorCode::InvalidRequest,
+                Some("invalid token exchange"),
             );
         }
     }
@@ -1111,8 +1118,8 @@ mod token_types {
                 ("actor_token", &actor_token),
                 ("actor_token_type", ACCESS_TOKEN_TYPE),
             ]),
-            ErrorCode::InvalidGrant,
-            Some("actor_token is not active"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 }
@@ -1467,8 +1474,8 @@ mod signed_subject_tokens {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("actor may not act for the subject"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 
@@ -1489,8 +1496,8 @@ mod signed_subject_tokens {
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
-            ErrorCode::InvalidGrant,
-            Some("subject_token is not active"),
+            ErrorCode::InvalidRequest,
+            Some("invalid token exchange"),
         );
     }
 }
@@ -1567,7 +1574,7 @@ mod audit {
 
         refused(
             fixture.exchange(&[("subject_token", "unknown")]),
-            ErrorCode::InvalidGrant,
+            ErrorCode::InvalidRequest,
             None,
         );
 
@@ -1631,7 +1638,7 @@ mod storage {
     fn answers_invalid_grant_when_the_issued_token_is_revoked_before_its_read_back() {
         let fixture = setup(|grant| grant);
         let subject_token = fixture.issue(for_user("app", ADA));
-        fixture.faults().hide_exchanged = true;
+        fixture.faults().hide_exchanged_after = Some(0);
 
         refused(
             fixture.exchange(&[("subject_token", &subject_token)]),
@@ -1697,8 +1704,8 @@ mod dpop {
         for binding in [None, Some(bound("other-key"))] {
             refused(
                 fixture.exchange_bound(&pairs(&subject_token, None), "agent", binding.as_ref()),
-                ErrorCode::InvalidGrant,
-                Some("subject_token is bound to another DPoP key"),
+                ErrorCode::InvalidRequest,
+                Some("invalid token exchange"),
             );
             refused(
                 fixture.exchange_bound(
@@ -1706,8 +1713,8 @@ mod dpop {
                     "agent",
                     binding.as_ref(),
                 ),
-                ErrorCode::InvalidGrant,
-                Some("actor_token is bound to another DPoP key"),
+                ErrorCode::InvalidRequest,
+                Some("invalid token exchange"),
             );
         }
     }
@@ -1781,6 +1788,7 @@ mod endpoints {
         let context = fixture.context.clone();
         let server = AuthorizationServer::builder(StaticResolver::new(fixture.context))
             .token_exchange(fixture.grant)
+            .dpop(DpopOptions::new(MemoryDpopReplayStore::new()))
             .build()
             .unwrap();
         (server, context)
@@ -1821,6 +1829,40 @@ mod endpoints {
         assert_eq!(body["token_type"], "Bearer");
         assert!(body.get("refresh_token").is_none());
         assert!(body.get("id_token").is_none());
+    }
+
+    #[test]
+    fn answers_invalid_grant_when_the_token_is_revoked_before_the_dpop_read_back() {
+        let fixture = setup(|grant| grant);
+        let key = ProofKey::new(9);
+        let mut subject = for_user("app", ADA);
+        subject.confirmation = Some(TokenConfirmation {
+            jkt: key.jkt.clone(),
+        });
+        let subject_token = fixture.issue(subject);
+        fixture.faults().hide_exchanged_after = Some(1);
+        let (server, context) = server(fixture);
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let proof = key.sign(&json!({
+            "jti": "exchange", "htm": "POST", "htu": format!("{ISSUER}/token"), "iat": now,
+        }));
+        let mut request = post(
+            "/token",
+            format!(
+                "grant_type={TOKEN_EXCHANGE_GRANT_TYPE}&subject_token={subject_token}&subject_token_type={ACCESS_TOKEN_TYPE}"
+            ),
+        );
+        request.headers_mut().insert("DPoP", proof.parse().unwrap());
+
+        let response = block_on(server.handle_token_request(&request));
+        let body = json_of(&response);
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{body}");
+        assert_eq!(body["error"], "invalid_grant");
+        assert_eq!(context.store.revoked.lock().unwrap().len(), 1);
     }
 
     #[test]

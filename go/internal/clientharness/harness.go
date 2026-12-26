@@ -135,6 +135,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			if err == nil {
 				result = map[string]string{"access_token": token.AccessToken.Expose(), "refresh_token": token.RefreshToken.Expose(), "token_type": token.TokenType}
 			}
+		case "logout":
+			err = h.session.Logout(ctx)
+			result = map[string]bool{"cleared": h.session.Token() == nil}
 		case "revoke":
 			token := h.session.Token()
 			if token == nil {

@@ -215,6 +215,21 @@ async def _request(session: _Session, body: dict[str, Any]) -> dict[str, Any]:
     return {"status": response.status, "headers": merged, "body": _parse_body(response.body)}
 
 
+async def _revoke(session: _Session, body: dict[str, Any]) -> None:
+    hint: Literal["access_token", "refresh_token"] = (
+        "refresh_token" if body.get("token_type_hint") == "refresh_token" else "access_token"
+    )
+    token: Secret | None
+    if hint == "refresh_token":
+        token = await session.refresh_tokens.get()
+    else:
+        bundle = await session.tokens.get()
+        token = None if bundle is None else bundle.access_token
+    if token is None or token.is_empty:
+        raise UnsupportedConfigurationError(f"no {hint} held")
+    await session.client.revoke(token, token_type_hint=hint)
+
+
 async def _run(session: _Session, name: str, body: dict[str, Any]) -> object:  # noqa: PLR0911
     client = session.client
     if name == "authorize":
@@ -247,19 +262,11 @@ async def _run(session: _Session, name: str, body: dict[str, Any]) -> object:  #
         interval = _as_int(body.get("interval"))
         await client.poll_device_token(device_code, interval=interval)
         return await _token_response(session)
+    if name == "logout":
+        await client.logout()
+        return {"cleared": await session.refresh_tokens.get() is None}
     if name == "revoke":
-        hint: Literal["access_token", "refresh_token"] = (
-            "refresh_token" if body.get("token_type_hint") == "refresh_token" else "access_token"
-        )
-        token: Secret | None
-        if hint == "refresh_token":
-            token = await session.refresh_tokens.get()
-        else:
-            bundle = await session.tokens.get()
-            token = None if bundle is None else bundle.access_token
-        if token is None or token.is_empty:
-            raise UnsupportedConfigurationError(f"no {hint} held")
-        await client.revoke(token, token_type_hint=hint)
+        await _revoke(session, body)
         return {}
     if name == "request":
         return await _request(session, body)
