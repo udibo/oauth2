@@ -146,6 +146,20 @@ module Udibo
         }
       end
 
+      # Observe session changes while the block runs, even when it raises.
+      # @example
+      #   client = Udibo::OAuth2::BffClient.new(origin: "https://app.example")
+      #   events = []
+      #   client.with_subscription(->(event) { events << event }) { :done }
+      def with_subscription(listener)
+        stop = subscribe { |event| listener.call(event) }
+        begin
+          yield
+        ensure
+          stop.call
+        end
+      end
+
       private
 
       def emit(event)

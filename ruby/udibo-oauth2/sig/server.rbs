@@ -30,6 +30,15 @@ module Udibo::OAuth2
   end
 
   class ResourceServer
+    def self.resolve: () { (Request) -> ResourceServer } -> RequestResolver
+    class RequestResolver
+      @resolver: ^(Request) -> ResourceServer
+      def initialize: () { (Request) -> ResourceServer } -> void
+      def authenticate: (Request, ?required_scope: Scope?) -> Token
+      def protect: (Request, ?required_scope: Scope?) { (Token) -> Response } -> Response
+      private
+      def select_server: (Request) -> ResourceServer
+    end
     @scope_satisfied: (^(Scope, Scope) -> bool)?
     @reader: _TokenReader
     @clock: Jwt::_Clock

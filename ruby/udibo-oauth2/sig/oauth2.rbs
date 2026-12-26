@@ -53,7 +53,7 @@ module Udibo::OAuth2
   module Basic
     def self.parse: (String) -> [String, Secret]?
     def self.encode: (String, Secret) -> String
-    def self.decode: (String) -> String
+    private def self.decode: (String) -> String
   end
 end
 
