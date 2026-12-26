@@ -30,7 +30,13 @@ export function readCookie(c: Context, name: string): string | undefined {
       );
     })
     .join(";");
-  if (kept === header) return getCookie(c, name);
-  const headers = new Headers({ cookie: kept });
-  return getCookie({ req: { raw: { headers } } } as unknown as Context, name);
+  try {
+    if (kept === header) return getCookie(c, name);
+    const headers = new Headers({ cookie: kept });
+    return getCookie({ req: { raw: { headers } } } as unknown as Context, name);
+  } catch (error) {
+    // Hono 4.7 throws on malformed percent escapes in the cookie value.
+    if (error instanceof URIError) return undefined;
+    throw error;
+  }
 }
