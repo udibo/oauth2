@@ -17,7 +17,7 @@ Everything here is in `com.udibo.oauth2.identity.external`.
 
 | Piece                   | Who writes it | What it does                                                        |
 | ----------------------- | ------------- | ------------------------------------------------------------------- |
-| An `ExternalProvider`   | The library   | A connector: `OidcProvider`, Google, Apple, GitHub, Discord, or plain OAuth 2.0 |
+| An `ExternalProvider`   | The library   | A connector: `OidcProvider`, Google, Apple, Microsoft, GitHub, Discord, or plain OAuth 2.0 |
 | `ExternalAuthFlow`      | The library   | Builds the redirect, checks the callback, redeems the code          |
 | `ExternalAuthTransient` | You keep it   | The attempt's `state`, PKCE verifier and nonce, between the two requests |
 | An identities table     | You           | Maps `(provider, subject)` to your users                            |
@@ -56,8 +56,8 @@ final class Providers {
   }
 
   /**
-   * Any OpenID Connect provider, by its issuer: your company's identity provider, Microsoft Entra
-   * ID, Okta, Keycloak.
+   * Any OpenID Connect provider, by its issuer: your company's identity provider,
+   * Okta or Keycloak.
    */
   static ExternalAuthFlow company() throws ExternalAuthException {
     return ExternalAuthFlow.builder(
@@ -84,6 +84,56 @@ final class Providers {
 `OidcProvider` reads the issuer's discovery document, verifies the ID token's
 signature, issuer, audience, expiry and nonce, and uses PKCE. Give each
 provider a distinct `id`; the id is how you key identities.
+
+### Sign in with Microsoft
+
+Choose who can sign in to your application in Microsoft’s global cloud.
+National clouds are unsupported.
+
+- `common` accepts work, school and personal accounts.
+- `organizations` accepts work and school accounts only.
+- A directory GUID such as `72f988bf-86f1-41af-91ab-2d7cd011db47` restricts
+  sign-in to that Microsoft Entra directory.
+
+In Microsoft Entra, open **App registrations** and choose supported account
+types that match `audience`. Register the exact callback URL (for example,
+`https://example.com/auth/microsoft/callback`) as a **Web** redirect URI. Use
+the application (client) ID and the client secret’s **value**. The secret ID
+will not work. Store the value on the server and replace it before it expires.
+
+Save this as `MicrosoftLogin.java` with the [guide
+dependencies](../../README.md#compile-individual-guide-examples). Call
+`configure` with your application ID and a `Secret` from server-side
+configuration.
+
+```java
+import com.udibo.oauth2.Secret;
+import com.udibo.oauth2.identity.external.ExternalAuthException;
+import com.udibo.oauth2.identity.external.ExternalAuthFlow;
+import com.udibo.oauth2.identity.external.MicrosoftProvider;
+
+final class MicrosoftLogin {
+  static ExternalAuthFlow configure(String clientId, Secret clientSecret)
+      throws ExternalAuthException {
+    return ExternalAuthFlow.builder(
+            MicrosoftProvider.builder("common", clientId, clientSecret).build())
+        .build();
+  }
+}
+```
+
+Keep both `openid` and `profile` if you customize scopes. Without `profile`,
+Microsoft omits the object ID (`oid`) and sign-in fails. Use the Microsoft
+connector for shared audiences because generic OpenID Connect rejects their
+issuer template.
+
+The subject is the lowercase directory and object ID pair `<tid>:<oid>`. It
+remains stable when you replace an app registration, while Microsoft’s `sub`
+changes.
+
+**Microsoft email is always unverified.** `emailVerified()` stays false even
+when `xms_edov` is true. A directory administrator can supply someone else’s
+address. Domain verification does not prove control of that mailbox.
 
 ### Sign in with Apple
 
