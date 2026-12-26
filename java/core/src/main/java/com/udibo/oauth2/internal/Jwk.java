@@ -75,7 +75,7 @@ public final class Jwk {
   /**
    * Imports a public key for verification. The algorithm is the key's {@code alg} member when it
    * has one; otherwise ES256 for a P-256 key and RS256 for an RSA key. An {@code AKP} key must name
-   * its ML-DSA parameter set, and needs JDK 24 or later.
+   * its ML-DSA parameter set and requires a provider that supports it.
    *
    * @param jwk the key's members
    * @return the key

@@ -589,7 +589,8 @@ public final class PasskeyService {
      * PasskeyAlgorithm#DEFAULTS}). They are sent as {@code pubKeyCredParams}; a registration made
      * with any other is refused. Passkeys already stored keep signing in whatever their algorithm,
      * so changing the list never locks anyone out. The ML-DSA algorithms need a JDK that implements
-     * ML-DSA (JDK 24 or later); stored ML-DSA passkeys also need it to sign in.
+     * ML-DSA, such as JDK 24 or later or a JDK 21 build with ML-DSA support. Stored ML-DSA passkeys
+     * also need it to sign in.
      *
      * @param algorithms the algorithms, not empty, none repeated
      * @return this builder

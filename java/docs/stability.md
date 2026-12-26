@@ -47,9 +47,9 @@ version and upgrade minors on purpose.
 ## Minimum supported Java version
 
 The artifacts need **Java 21** or later. They are compiled with
-`--release 21`, and CI tests every artifact on JDK 21 and JDK 25. ML-DSA keys
-need JDK 24 or later, because they use the JDK's own provider; on older JDKs
-generating or importing one throws an error that names JDK 24.
+`--release 21`, and CI tests every artifact on JDK 21 and JDK 25. For ML-DSA,
+use JDK 24 or later or a JDK 21 build that includes ML-DSA. Generating or
+importing an ML-DSA key requires a provider that supports the algorithm.
 
 - A raise ships only in a minor (a `0.X.0` before 1.0), never in a patch, and
   the changelog says so.

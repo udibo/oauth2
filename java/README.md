@@ -7,7 +7,8 @@ starter and test helpers. It is the Java port of
 [`@udibo/oauth2`](../typescript/README.md), with the same protocol behavior,
 proven by the shared [conformance suite](../conformance/).
 
-It needs Java 21 or later; ML-DSA signing keys need Java 24 or later.
+It needs Java 21 or later. For ML-DSA signing keys, use Java 24 or later
+or a Java 21 build that includes ML-DSA.
 The [Java OAuth2 guides](https://www.udibo.com/docs/oauth2/java) start with
 installation. To try the server in memory, [check OAuth and OpenID Connect
 discovery](#check-a-java-oauth2-server-in-20-lines).

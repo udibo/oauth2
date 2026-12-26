@@ -315,8 +315,8 @@ public final class DirectClient {
     /**
      * The signature algorithms {@link DirectClient#verifyIdToken} accepts; {@link
      * DirectClient#DEFAULT_ID_TOKEN_ALGORITHMS} by default. Name {@code ML-DSA-44}, {@code
-     * ML-DSA-65} or {@code ML-DSA-87} to accept post-quantum ID tokens, which needs JDK 24 or
-     * later.
+     * ML-DSA-65} or {@code ML-DSA-87} to accept post-quantum ID tokens. Use JDK 24 or later or a
+     * JDK 21 build with ML-DSA support.
      *
      * @param algorithms JWS algorithm names
      * @return this builder
