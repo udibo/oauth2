@@ -1,5 +1,8 @@
 # Protect an API
 
+For blocks without their own project, use the
+[guide test manifest and `example.md`](../quickstart.md#run-guide-snippets-as-rust-documentation-tests).
+
 A resource server accepts access tokens and answers only the requests they
 allow. This guide builds an axum API that checks tokens from your issuer,
 requires a scope per route, and reads who called. The same server works
@@ -12,8 +15,8 @@ there.
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.8", features = ["resource", "reqwest"] }
-udibo-oauth2-axum = { version = "0.8", features = ["resource"] }
+udibo-oauth2 = { version = "0.10", features = ["resource", "reqwest"] }
+udibo-oauth2-axum = { version = "0.10", features = ["resource"] }
 axum = "0.8"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
@@ -170,8 +173,8 @@ Run `cargo new api-trust` and put these dependencies in
 
 ```toml
 [dependencies]
-udibo-oauth2 = { version = "0.8", features = ["resource"] }
-udibo-oauth2-testing = { version = "0.8", features = ["tenant"] }
+udibo-oauth2 = { version = "0.10", features = ["resource"] }
+udibo-oauth2-testing = { version = "0.10", features = ["tenant"] }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 

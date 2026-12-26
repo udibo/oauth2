@@ -125,6 +125,10 @@ Each method's contract, including what it must do for enumeration safety:
 
 Over Drizzle/Postgres:
 
+Install `drizzle-orm` and your PostgreSQL driver. Save this adapter as
+`user-store.ts` next to your app's `db.ts` (connected database) and
+`schema.ts` (the users table and its `AppUser` row type).
+
 ```ts ignore
 import { and, eq, isNull } from "drizzle-orm";
 import { IdentityError, type IdentityUserStore } from "@udibo/oauth2/identity";
@@ -257,6 +261,10 @@ factor consistent with your security and latency requirements.
 
 **Bring your own hasher.** `passwords` is typed as `PasswordHasher`, not as
 the concrete class, so argon2id or scrypt from your own dependency drops in:
+
+Add this adapter to your password module where you define `argon2id`
+and `isBelowPolicy`. The wrapper must produce and verify a
+`PasswordCredential` using your application's hashing policy.
 
 ```ts ignore
 import type {
@@ -768,6 +776,8 @@ whatever your infrastructure knows (IP, IP+identifier).
 every threshold crossing still emits its event (with `enforced: false`), so you
 can watch a week of real traffic, confirm the defaults don't catch legitimate
 users, then flip to `"enforce"` (the default) with numbers in hand.
+
+Add this property to the options object in the `new IdentityService<AppUser>` setup below.
 
 ```ts ignore
 protectionMode: "log-only",

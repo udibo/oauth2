@@ -131,6 +131,9 @@ where that matters, or keep it to seconds. The `fetch` option remains
 the seam for mTLS, retries, or a different bound; note that an injected `fetch`
 which ignores `AbortSignal` also ignores `fetchTimeoutMs`:
 
+In the first introspection example, keep the reader's existing options
+and add this `fetch` property alongside them.
+
 ```ts ignore
 const tokenReader = new IntrospectionTokenReader<{ client: Client; user: User }>({
   // …
