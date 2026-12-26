@@ -56,7 +56,8 @@ func TestResolveProfile(t *testing.T) {
 	for range 2 {
 		go func() { results <- resolve(first) }()
 	}
-	if <-results != 3 || <-results != 3 || resolve(ms) != 3 {
+	a, b := <-results, <-results
+	if a != 3 || b != a || resolve(ms) != a {
 		t.Fatal("lost identity")
 	}
 	ms.Subject = "other"
