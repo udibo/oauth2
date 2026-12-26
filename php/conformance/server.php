@@ -32,9 +32,11 @@ if (isset($options['sqlite'])) {
     }
     $url = $match[0];
     Loop::addReadStream($pipes[2], static function ($stream): void {
-        if (fgets($stream) === false) {
+        $line = fgets($stream);
+        if ($line === false) {
             throw new RuntimeException('SQLite harness exited');
         }
+        fwrite(STDERR, $line);
     });
 } else {
     $socket = new SocketServer("127.0.0.1:$port");

@@ -111,7 +111,8 @@ client; PKCE is on either way.
 the provider, and the redirect URI you register must match the `redirectUri` you
 pass to `start` **exactly** — scheme, host, port, path, no trailing slash
 mismatch. A mismatch shows up as a `provider_error` naming
-`redirect_uri_mismatch`.
+`redirect_uri_mismatch`. The connector refuses a `redirectUri` with a `#`,
+even at the very end. Write a hash inside a query value as `%23`.
 
 - **Google** — Google Cloud console → APIs & Services → Credentials → OAuth
   client ID, application type "Web application". Add
@@ -129,6 +130,16 @@ mismatch. A mismatch shows up as a `provider_error` naming
   The preset prefers the primary [email](https://docs.github.com/en/rest/users/emails),
   then a verified address, then the first listed. Only the chosen entry’s
   verification counts. The profile fallback is unverified and may be absent.
+
+  GitHub user tokens can expire after eight hours, and new GitHub apps can’t turn
+  that off from January 5, 2027. The preset reads the profile once during the
+  callback, then discards the access and refresh tokens, so sign-in never needs to
+  refresh them. Your app’s session has its own lifetime and doesn’t end when
+  GitHub’s token does.
+
+  GitHub.com rejects callback URLs with a fragment from February 1, 2027. If yours
+  has one, register the URL without it, then change the URL your app sends.
+
 - **Generic OIDC** — whatever the provider's console calls a confidential
   client; you need a trusted HTTPS [issuer](https://openid.net/specs/openid-connect-discovery-1_0.html),
   a distinct provider ID, client ID and secret. Keep `openid` and request

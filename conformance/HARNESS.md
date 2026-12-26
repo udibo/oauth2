@@ -67,7 +67,7 @@ The seed describes:
 | `users` | `id`, `username`, `password`, and OpenID Connect `claims`. |
 | `clients` | `id`, optional `secret` (absent means public), `redirect_uris`, `post_logout_redirect_uris`, `grant_types`, `token_endpoint_auth_method`, `access_token_format` (`opaque` or `jwt`), `id_token_signed_response_alg`, `audience`, `owner_user_id`. |
 | `login` | Who is signed in when `/authorize` runs, and what they approve; see _Login and consent_. |
-| `options` | Server options that scenarios vary: `require_pkce`, lifetimes, enabled grants, DPoP, resource indicators. Unknown options are an error, never ignored. |
+| `options` | Server options that scenarios vary: `require_pkce`, lifetimes, `refresh_replay_grace` (seconds), enabled grants, DPoP, resource indicators. Unknown options are an error, never ignored. |
 
 Lifetimes and other defaults not given in the seed come from
 `spec/defaults.yaml`, so a scenario that relies on a default checks the same
@@ -495,6 +495,14 @@ later `ok`, `error`, `events` or `before_answers`, as a whole string or, for
 secrets of eight characters or more, inside one; a password may not appear
 in an outbox either. Scenarios capture a token from the outbox
 (`capture: { token: outbox.0.token }`).
+
+The harness's own output is held to the same rule. When
+`CONFORMANCE_HARNESS_LOG` names its log file, the runner reads it after every
+scenario that passes and fails if it holds a secret of eight characters or
+more. Every language's CI run sets it. The harness MUST send the library's
+logger there. A harness in its own process also sends its stdout and stderr;
+one inside a test process (Go, PHP, Ruby) sends what it can redirect: Go's
+`log` package, PHP's error log, and Ruby's `$stdout` and `$stderr`.
 
 **`same_answer` steps** pin that a request op answers every class of account
 the same way:

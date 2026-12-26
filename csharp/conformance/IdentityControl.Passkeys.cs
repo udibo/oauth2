@@ -22,6 +22,7 @@ internal sealed partial class IdentityControl
                 Challenges = this,
                 Clock = clock,
                 OnEventAsync = CaptureEventAsync,
+                Logger = StderrLogger.Instance,
                 MaxPasskeysPerUser = (int?)settings["max_passkeys_per_user"] ?? 25,
                 ChallengeLifetime = Duration(settings, "challenge_ttl_ms") ?? TimeSpan.FromMinutes(5),
                 RequireUserVerification = (string?)settings["user_verification"] switch { null or "preferred" => false, "required" => true, _ => throw new FormatException() },

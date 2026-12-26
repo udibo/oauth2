@@ -115,6 +115,7 @@ const SUPPORTED_OPTIONS = new Set([
   "require_pkce",
   "access_token_lifetime",
   "refresh_token_lifetime",
+  "refresh_replay_grace",
   "faults",
   "drop_actor",
 ]);
@@ -448,6 +449,9 @@ export async function buildFromSeed(
   if (grantTypes.has("refresh_token")) {
     grants.refreshToken = new RefreshTokenGrant({
       resourceIndicators: resources !== undefined,
+      ...(typeof options.refresh_replay_grace === "number"
+        ? { replayGraceSeconds: options.refresh_replay_grace }
+        : {}),
       clock,
     });
   }

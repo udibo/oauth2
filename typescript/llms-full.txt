@@ -11075,7 +11075,8 @@ client; PKCE is on either way.
 the provider, and the redirect URI you register must match the `redirectUri` you
 pass to `start` **exactly** — scheme, host, port, path, no trailing slash
 mismatch. A mismatch shows up as a `provider_error` naming
-`redirect_uri_mismatch`.
+`redirect_uri_mismatch`. The connector refuses a `redirectUri` with a `#`,
+even at the very end. Write a hash inside a query value as `%23`.
 
 - **Google** — Google Cloud console → APIs & Services → Credentials → OAuth
   client ID, application type "Web application". Add
@@ -11093,6 +11094,16 @@ mismatch. A mismatch shows up as a `provider_error` naming
   The preset prefers the primary [email](https://docs.github.com/en/rest/users/emails),
   then a verified address, then the first listed. Only the chosen entry’s
   verification counts. The profile fallback is unverified and may be absent.
+
+  GitHub user tokens can expire after eight hours, and new GitHub apps can’t turn
+  that off from January 5, 2027. The preset reads the profile once during the
+  callback, then discards the access and refresh tokens, so sign-in never needs to
+  refresh them. Your app’s session has its own lifetime and doesn’t end when
+  GitHub’s token does.
+
+  GitHub.com rejects callback URLs with a fragment from February 1, 2027. If yours
+  has one, register the URL without it, then change the URL your app sends.
+
 - **Generic OIDC** — whatever the provider's console calls a confidential
   client; you need a trusted HTTPS [issuer](https://openid.net/specs/openid-connect-discovery-1_0.html),
   a distinct provider ID, client ID and secret. Keep `openid` and request
@@ -16447,6 +16458,24 @@ boundary.
   two callbacks processed at the same moment. A session cookie with
   `cookie.maxAge: "session"` gets no record, so its value is never kept in the
   login-state cookie, which outlives the browser session.
+- **A refresh whose reply never arrives can end in a new sign-in.** When the
+  connection drops during a refresh, the client cannot tell whether the
+  authorization server rotated the refresh token. It reports a failed request,
+  and the stored refresh token stays in place. Retry once, promptly. If the
+  server never rotated, the retry succeeds. If it did, the retry is refused
+  with `invalid_grant`, because the server does not hand the lost tokens out
+  again: whoever holds a spent token would then receive a working one. The
+  user signs in again. Don't treat every `invalid_grant` as temporary. A
+  retry that arrives after the server's `replayGraceSeconds` counts as reuse,
+  revokes the whole rotation family and fires `onTokenReuse` for what was a
+  network failure. The grace is `0` by default, so without it every such retry
+  counts as reuse. `HonoBff` keeps the session after a lost reply and presents
+  the same token on the browser's next request that needs a refresh, however
+  late that is, so expect such reports from it too. `ClientSession` in Go and
+  Java, given a credential store, spends the token in the store before sending
+  it and so never retries. It keeps its access token, but if the server did
+  rotate, that token is revoked too, and only an API that verifies JWTs without
+  asking the authorization server still accepts it.
 - **Refreshing across instances needs a store with a refresh lock.** `HonoBff`
   shares one token refresh between concurrent requests for a session on the
   same instance. Across instances it relies on the session store: a store that

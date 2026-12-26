@@ -224,6 +224,11 @@
           "type": "integer",
           "minimum": 1
         },
+        "refresh_replay_grace": {
+          "description": "Seconds after a rotation in which the spent refresh token is refused without revoking its family.",
+          "type": "integer",
+          "minimum": 1
+        },
         "refresh_token_rotation": {
           "type": "boolean"
         },

@@ -53,7 +53,7 @@ use super::faults::{
 use super::seed::{Approve, DeviceDecision, Login, Seed, SeedClient};
 use crate::clock::{DEFAULT_CLOCK_SECONDS, HarnessClock};
 
-const SUPPORTED_OPTIONS: [&str; 9] = [
+const SUPPORTED_OPTIONS: [&str; 10] = [
     "faults",
     "drop_actor",
     "resource_indicators",
@@ -63,6 +63,7 @@ const SUPPORTED_OPTIONS: [&str; 9] = [
     "require_pkce",
     "access_token_lifetime",
     "refresh_token_lifetime",
+    "refresh_replay_grace",
 ];
 
 /// A seeded user and the claims its tokens may carry.
@@ -691,6 +692,9 @@ pub(crate) fn build(seed: Seed, origin: &str) -> Result<Built, String> {
         let mut grant = RefreshTokenGrant::new().with_clock(shared_clock.clone());
         if allowed.is_some() {
             grant = grant.with_resource_indicators();
+        }
+        if let Some(grace) = seconds(&seed, "refresh_replay_grace")? {
+            grant = grant.with_replay_grace(grace);
         }
         builder = builder.refresh_token(grant);
     }

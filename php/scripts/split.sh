@@ -13,6 +13,8 @@ if [[ -z ${2:-} ]]; then
   scratch=$(mktemp -d)
   trap 'rm -rf "$scratch"' EXIT
   git init -q --bare "$scratch"
+  # A detached auto-maintenance would still be writing here when the trap deletes it.
+  git --git-dir="$scratch" config receive.autogc false
   git push "$scratch" "$split:refs/heads/main"
   test "$(git --git-dir="$scratch" rev-parse main)" = "$split"
 elif [[ "$ref" =~ ^php/(v[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then

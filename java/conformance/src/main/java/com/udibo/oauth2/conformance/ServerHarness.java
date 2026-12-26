@@ -115,6 +115,7 @@ public final class ServerHarness {
           "require_pkce",
           "access_token_lifetime",
           "refresh_token_lifetime",
+          "refresh_replay_grace",
           "faults",
           "drop_actor");
 
@@ -782,9 +783,11 @@ public final class ServerHarness {
       builder.grant(code.build());
     }
     if (grantTypes.contains("refresh_token")) {
+      Duration replayGrace = seconds(options, "refresh_replay_grace");
       builder.grant(
           RefreshTokenGrant.<HarnessClient, HarnessUser>builder()
               .resourceIndicators(resources != null)
+              .replayGrace(replayGrace == null ? Duration.ZERO : replayGrace)
               .clock(clock)
               .build());
     }

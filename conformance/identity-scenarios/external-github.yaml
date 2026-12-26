@@ -86,6 +86,27 @@ scenarios:
           events: []
           upstream: [*token-request, *user-request, *emails-request]
 
+  - id: identity.external_github.expiring-token
+    title: An expiring user token with a refresh token signs in once, and neither token is refreshed or shown
+    configure: *github
+    steps:
+      - *start
+      - upstream:
+          <<: [*user, *emails]
+          "POST https://github.com/login/oauth/access_token":
+            json:
+              access_token: upstream-access-token-1
+              expires_in: 28800
+              refresh_token: upstream-refresh-token-1
+              refresh_token_expires_in: 15897600
+              scope: "read:user,user:email"
+              token_type: bearer
+      - <<: *finish
+        expect:
+          ok: { provider: github, subject: "583231", email: octocat@example.com, email_verified: true, name: The Octocat, raw: { login: octocat } }
+          events: []
+          upstream: [*token-request, *user-request, *emails-request]
+
   - id: identity.external_github.passes-scopes-and-prompt
     title: Start sends the scopes and prompt it is given instead of the defaults
     configure: *github

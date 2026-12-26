@@ -11,7 +11,8 @@ class ServerHarness
                        :id_token_signed_response_alg, :access_token_format, :audience, :dpop_bound_access_tokens,
                        :access_token_signed_response_alg)
   OPTIONS = %w[drop_actor device_code_lifetime device_code_interval require_pkce dpop dpop_nonce resource_indicators
-               authorization_code_lifetime access_token_lifetime refresh_token_lifetime faults].freeze
+               authorization_code_lifetime access_token_lifetime refresh_token_lifetime
+               refresh_replay_grace faults].freeze
   FAULTS = %w[client_lookup token_lookup can_introspect introspection_claims token_policy user_claims].freeze
 
   def initialize
@@ -181,6 +182,7 @@ class ServerHarness
       token_exchange: grants.include?(exchange) ? ->(_context) { true } : nil,
       client_credentials: grants.include?("client_credentials"), password: grants.include?("password"),
       authorization_code: grants.include?("authorization_code"), refresh_token: grants.include?("refresh_token"),
+      replay_grace_seconds: options.fetch("refresh_replay_grace", 0),
       require_pkce: options.fetch("require_pkce", true),
       login: lambda { |_client, _params|
         @login.merge("auth_time" => @login["auth_time"] || @clock.now.to_i)

@@ -85,6 +85,7 @@ internal sealed partial class IdentityControl
                 FailedSignInFloor = Duration(config, "failed_sign_in_floor_ms") ?? TimeSpan.FromMilliseconds(250),
                 DelayAsync = (wait, _) => { capture.Value!.Waited += (long)wait.TotalMilliseconds; return Task.CompletedTask; },
                 OnEventAsync = CaptureEventAsync,
+                Logger = StderrLogger.Instance,
                 Lockout = config.ContainsKey("lockout") ? policy : null,
                 LogOnly = (bool?)config["log_only"] ?? false,
                 SignInLimiter = Build("sign_in") ?? fallback,

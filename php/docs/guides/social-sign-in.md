@@ -115,7 +115,9 @@ address. Domain verification does not prove control of that mailbox.
 ## Check the provider settings
 
 Register the exact callback URL you pass to the connector, including the path
-and trailing slash. Use separate development credentials. Keep secrets on the
+and trailing slash. Leave out any fragment. The connector refuses a callback URL
+with a `#`, even at the very end. Write a hash inside a query value as `%23`.
+Use separate development credentials. Keep secrets on the
 server. Give each provider its own callback and bind single-use state to the
 browser. Google, GitHub and generic OpenID Connect use S256 PKCE.
 
@@ -137,6 +139,15 @@ Keep `read:user` and `user:email`. The subject is the user ID, independent of
 login changes. The preset prefers the primary [email](https://docs.github.com/en/rest/users/emails),
 then a verified address, then the first available one. Only the chosen entry’s
 verification counts. A public profile fallback is unverified. Email can be absent.
+
+GitHub user tokens can expire after eight hours, and new GitHub apps can’t turn
+that off from January 5, 2027. The preset reads the profile once during the
+callback, then discards the access and refresh tokens, so sign-in never needs to
+refresh them. Your app’s session has its own lifetime and doesn’t end when
+GitHub’s token does.
+
+GitHub.com rejects callback URLs with a fragment from February 1, 2027. If yours
+has one, register the URL without it, then change the URL your app sends.
 
 **[Apple](https://developer.apple.com/help/account/configure-app-capabilities/configure-sign-in-with-apple-for-the-web/).**
 Associate a Services ID (web client ID) with a primary App ID enabled for
