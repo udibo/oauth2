@@ -18,11 +18,11 @@ func TestDelegationRestrictions(t *testing.T) {
 		allow                 bool
 		want                  string
 	}{
-		{"bound subject without proof", "key", "", nil, true, "invalid_grant"},
-		{"bound subject different key", "key", "other", nil, true, "invalid_grant"},
-		{"may act denies", "", "", json.RawMessage(`{"sub":"somebody-else"}`), true, "invalid_grant"},
-		{"may act unknown member", "", "", json.RawMessage(`{"unknown":"value"}`), true, "invalid_grant"},
-		{"explicit policy denial", "", "", nil, false, "invalid_grant"},
+		{"bound subject without proof", "key", "", nil, true, "invalid_request"},
+		{"bound subject different key", "key", "other", nil, true, "invalid_request"},
+		{"may act denies", "", "", json.RawMessage(`{"sub":"somebody-else"}`), true, "invalid_request"},
+		{"may act unknown member", "", "", json.RawMessage(`{"unknown":"value"}`), true, "invalid_request"},
+		{"explicit policy denial", "", "", nil, false, "invalid_request"},
 		{"matching holder and actor", "key", "key", json.RawMessage(`{"sub":"app","client_id":"app"}`), true, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

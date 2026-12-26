@@ -144,7 +144,7 @@ final class ProviderTest extends TestCase
     }
     public function testInvalidConfig(): void
     {
-        foreach (['[]','{"clients":[{"id":"a"}]}','{"clients":[{"id":"a","grants":[],"audience":"a"}]}','{"unknown":true}','{"grants":{"password":0}}','{"requirePKCE":null}','{"consent":"yes"}','{"signingKey":{},"signingAlgorithms":[]}','{"signingKey":[1]}','{"signingAlgorithms":[]}','{"port":-1}','{"issuer":false}','{"users":[{}]}','{"users":{}}','{"users":[{"claims":[]}]}','{"clients":[{"grants":["other"]}]}','{"clients":[{"id":"a","redirectUris":["https://example.org/"],"idTokenSignedResponseAlg":"RS256"}]}','{"scopesSupported":[1]}','{"corsOrigins":["https://app.example/a"]}'] as $input) {
+        foreach (['[]','{"clients":[{"id":"a"}]}','{"clients":[{"id":"a","grants":[],"audience":"a"}]}','{"unknown":true}','{"grants":{"password":0}}','{"requirePKCE":null}','{"consent":"yes"}','{"signingKey":{},"signingAlgorithms":[]}','{"signingKey":[1]}','{"signingAlgorithms":[]}','{"port":-1}','{"issuer":false}','{"users":[{}]}','{"users":{}}','{"users":[{"claims":[]}]}','{"clients":[{"grants":["other"]}]}','{"signingAlgorithms":["ES256"],"clients":[{"id":"a","redirectUris":["https://example.org/"],"idTokenSignedResponseAlg":"RS256"}]}','{"scopesSupported":[1]}','{"corsOrigins":["https://app.example/a"]}'] as $input) {
             try {
                 new ProviderConfig(new Secret($input));
                 self::fail($input);

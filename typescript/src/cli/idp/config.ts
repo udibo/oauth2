@@ -200,8 +200,8 @@ export interface DevIdpConfig {
     | (JsonWebKey & { kid?: string })[];
   /**
    * Algorithms to generate per-process signing keys for when no key is
-   * pinned, default first. Defaults to `["ES256"]`; add `"RS256"` to serve
-   * relying parties that need it, or an ML-DSA level (which needs a runtime
+   * pinned, default first. Defaults to `["ES256", "RS256"]`. You can add
+   * an ML-DSA level (which needs a runtime
    * whose Web Crypto implements it). Cannot be combined with `signingKey`.
    */
   signingAlgorithms?: SigningAlgorithm[];

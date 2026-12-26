@@ -175,15 +175,13 @@ def _earliest(*dates: datetime | None) -> datetime | None:
     return min(present) if present else None
 
 
-def _assert_proof_holder(
-    token: Token[Any, Any], binding: TokenRequestBinding | None, parameter: str
-) -> None:
+def _assert_proof_holder(token: Token[Any, Any], binding: TokenRequestBinding | None) -> None:
     if token.confirmation is not None and (
         binding is None
         or binding.confirmation is None
         or binding.confirmation.jkt != token.confirmation.jkt
     ):
-        raise InvalidGrantError(f"{parameter} is bound to another DPoP key")
+        raise InvalidRequestError("invalid token exchange")
 
 
 class TokenExchangeGrant(Generic[ClientT, UserT]):
@@ -382,13 +380,13 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
             else await token_service.get_token(subject_token)
         )
         if subject is None or not _is_active(subject, self.clock.now()):
-            raise InvalidGrantError("subject_token is not active")
+            raise InvalidRequestError("invalid token exchange")
         record["subject_client_id"] = subject.client.id
         record["exchanged_from"] = sha256_hash(subject_token)
         if subject.user is None:
-            raise InvalidGrantError("subject_token has no user")
+            raise InvalidRequestError("invalid token exchange")
         record["user"] = subject.user
-        _assert_proof_holder(subject, binding, "subject_token")
+        _assert_proof_holder(subject, binding)
         actor_token: Token[ClientT, UserT] | None = None
         if actor_token_value is not None:
             resolved = (
@@ -397,12 +395,12 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
                 else await token_service.get_token(actor_token_value)
             )
             if resolved is None or not _is_active(resolved, self.clock.now()):
-                raise InvalidGrantError("actor_token is not active")
+                raise InvalidRequestError("invalid token exchange")
             if resolved.client.id != client.id:
-                raise InvalidGrantError("actor_token was not issued to this client")
+                raise InvalidRequestError("invalid token exchange")
             if resolved.actor is not None or resolved.exchanged_from is not None:
-                raise InvalidGrantError("actor_token was issued by token exchange")
-            _assert_proof_holder(resolved, binding, "actor_token")
+                raise InvalidRequestError("invalid token exchange")
+            _assert_proof_holder(resolved, binding)
             actor_token = resolved
             sub = resolved.client.id if resolved.user is None else subject_of(resolved.user)
             actor = ActorClaim(sub=sub, client_id=client.id, act=subject.actor)
@@ -410,7 +408,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
             actor = ActorClaim(sub=client.id, client_id=client.id, act=subject.actor)
         record["actor"] = actor
         if _actor_depth(actor) > self.max_actor_depth:
-            raise InvalidGrantError("delegation chain too deep")
+            raise InvalidRequestError("invalid token exchange")
         scope = await _attenuated_scope(
             body,
             client,
@@ -447,7 +445,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
         )
         await self._assert_may_act(subject_token, subject, actor)
         if self._may_act is not None and await _answer(self._may_act(context)) is not True:
-            raise InvalidGrantError("actor may not act for the subject")
+            raise InvalidRequestError("invalid token exchange")
         impersonate = (
             self._impersonation is not None and await _answer(self._impersonation(context)) is True
         )
@@ -497,7 +495,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
             claims = verify_jwt(subject_token, key, clock=self.clock)
             if claims is not None:
                 return claims
-        raise InvalidGrantError("subject_token is not active")
+        raise InvalidRequestError("invalid token exchange")
 
     async def _assert_may_act(
         self, subject_token: str, subject: Token[ClientT, UserT], actor: ActorClaim
@@ -507,7 +505,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
             return
         may_act = claims["may_act"]
         if not isinstance(may_act, Mapping):
-            raise InvalidGrantError("actor may not act for the subject")
+            raise InvalidRequestError("invalid token exchange")
         entries: Mapping[object, object] = may_act  # pyright: ignore[reportUnknownVariableType]
         for name, value in entries.items():
             matches: bool
@@ -520,7 +518,7 @@ class TokenExchangeGrant(Generic[ClientT, UserT]):
             else:
                 matches = False
             if not matches:
-                raise InvalidGrantError("actor may not act for the subject")
+                raise InvalidRequestError("invalid token exchange")
 
 
 def _requested_target(body: Form) -> str | None:

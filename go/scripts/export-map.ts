@@ -21,7 +21,7 @@ const contractInputs: Record<string, string> = {
   TokenRotationContractOptions: "fixture factories passed to contracttest.RefreshRotation, TokenPersistence and HeldClaims",
   TokenRotationContractServices: "contracttest.HeldClaimFixture and RefreshTokenStore",
   CodeExchangeBarriers: "contracttest.HeldClaimFixture.HoldNextInsert",
-  CodeExchangeContractOptions: "fixture factories passed to contracttest.CodeExchange, IndependentDeviceCodeExchange, CodeClaims and HeldClaims",
+  CodeExchangeContractOptions: "fixture factories passed to contracttest.CodeExchange, IndependentCodeExchange, CodeClaims and HeldClaims",
   CodeExchangeContractServices: "contracttest.ExchangeStore and GrantSubject",
   DeviceCodeExchangeBarriers: "contracttest.HeldClaimFixture.HoldNextInsert",
   DeviceCodeExchangeContractOptions: "fixture factories passed to contracttest.CodeExchange, IndependentDeviceCodeExchange, CodeClaims and HeldClaims",

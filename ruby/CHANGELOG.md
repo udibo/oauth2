@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+- Token exchange now returns `invalid_request` instead of `invalid_grant` for rejected subject or actor tokens (RFC 8693 §2.2.2). Resource and audience failures still return `invalid_target`.
+
+## 0.5.2
+
+- fix: redirect to provider logout even after the local session expires in Go, PHP and Ruby (#1719)
+- perf: reuse Ruby verification keys within each fetched JWKS (#1758)
+- fix: return invalid_grant when a replay revokes a token before its read-back (#1721)
+- fix: validate the Discord callback issuer and use S256 PKCE in all eight languages (#1718)
+
+## 0.5.1
+
+- fix(ruby): identify an unregistered redirect URI during sign-in (#1744)
+
 ## 0.5.0
 
 - feat(ruby): bind authorization codes to dpop_jkt (#1656)

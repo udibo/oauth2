@@ -43,7 +43,7 @@ jobs:
             echo "csharp=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed="$(git diff --name-only "$BASE"...HEAD)"
+          changed="$(git diff --name-only --no-renames "$BASE"...HEAD)"
           if grep -qE '^(csharp/|conformance/|typescript/|spec/|docs/|codecov\.yml$|rust/deny\.toml$|\.github/workflows/csharp[^/]*\.yml$)' <<< "$changed"; then
             echo "csharp=true" >> "$GITHUB_OUTPUT"
           else

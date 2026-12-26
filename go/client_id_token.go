@@ -113,6 +113,9 @@ func (c *DirectClient) verifyIDToken(ctx context.Context, token *ClientToken, no
 	if tenantIssuer != nil {
 		issuerOK = tenantIssuer(claims, key)
 	}
+	if !issuerOK && tenantIssuer == nil {
+		return nil, upstreamError("server_error", "ID token issuer does not match the configured issuer", ErrInvalidIDToken)
+	}
 	if !issuerOK || memberString(claims, "sub") == "" || !hasAudience(claims["aud"], c.options.ClientID) {
 		return nil, ErrInvalidIDToken
 	}
@@ -141,12 +144,18 @@ func (c *DirectClient) verifyIDToken(ctx context.Context, token *ClientToken, no
 	latest := now.Add(c.options.IDTokenClockTolerance)
 	issued, ok := numericDate(claims["iat"])
 	exp, okExp := numericDate(claims["exp"])
-	if !ok || !okExp || issued.After(latest) || !exp.After(issued) || JWTExpired(now, claims["exp"], c.options.IDTokenClockTolerance, true) {
+	if ok && issued.After(latest) {
+		return nil, upstreamError("server_error", "ID token is not valid yet. Check the client and provider clocks.", ErrInvalidIDToken)
+	}
+	if !ok || !okExp || !exp.After(issued) || JWTExpired(now, claims["exp"], c.options.IDTokenClockTolerance, true) {
 		return nil, ErrInvalidIDToken
 	}
 	if raw := claims["nbf"]; raw != nil {
 		nbf, ok := numericDate(raw)
-		if !ok || nbf.After(latest) {
+		if ok && nbf.After(latest) {
+			return nil, upstreamError("server_error", "ID token is not valid yet. Check the client and provider clocks.", ErrInvalidIDToken)
+		}
+		if !ok {
 			return nil, ErrInvalidIDToken
 		}
 	}

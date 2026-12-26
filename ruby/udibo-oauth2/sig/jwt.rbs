@@ -1,5 +1,11 @@
 module Udibo::OAuth2
   class JwsKey
+    class Published < Hash[String, untyped]
+      @lock: Mutex
+      @verifiers: Hash[String, JwsKey]
+      def initialize: (Hash[String, untyped]) -> void
+      def verifier: (String) -> JwsKey
+    end
     def self.verified_parts: (String, Hash[String,untyped], String) -> [Hash[String,untyped], Hash[String,untyped]]?
     CURVES: Hash[String, [String, String, Integer]]
     ML: Hash[String, Integer]

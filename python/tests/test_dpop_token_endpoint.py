@@ -5,16 +5,19 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
 
-from udibo.oauth2 import Client, Token, User
+from udibo.oauth2 import AuthorizationCode, Client, Secret, Token, User
 from udibo.oauth2.errors import InvalidDpopProofError
 from udibo.oauth2.http import Request
 from udibo.oauth2.models import TokenConfirmation
+from udibo.oauth2.pkce import generate_code_verifier, s256_challenge
 from udibo.oauth2.server import (
     AuthenticatedClient,
+    AuthorizationCodeGrant,
     AuthorizationServer,
     AuthorizationServerContext,
     AuthorizationServerGrants,
@@ -52,7 +55,14 @@ from .test_dpop_proof import NOW, ProofKey, ath, create_proof, generate_proof_ke
 ISSUER = "https://auth.example.com"
 HTU = f"{ISSUER}/token"
 USER = User(id="user-1", username="ada")
-GRANTS = ("password", "refresh_token", "client_credentials", TOKEN_EXCHANGE_GRANT_TYPE, "custom")
+GRANTS = (
+    "authorization_code",
+    "password",
+    "refresh_token",
+    "client_credentials",
+    TOKEN_EXCHANGE_GRANT_TYPE,
+    "custom",
+)
 APP = Client(id="app", grants=GRANTS)
 MOBILE = Client(id="mobile", grants=GRANTS)
 MACHINE = Client(id="machine", grants=GRANTS)
@@ -113,6 +123,8 @@ class Response:
 class Setup:
     server: AuthorizationServer[Client, User]
     token_service: Any
+    code_service: Any
+    clock: ManualClock
 
     async def post(
         self,
@@ -157,6 +169,7 @@ async def setup(
         resolve=resolve,
         clock=test.clock,
         grants=AuthorizationServerGrants(
+            authorization_code=AuthorizationCodeGrant(allow_refresh_token=True, clock=test.clock),
             password=PasswordGrant(allow_refresh_token=True, clock=test.clock),
             refresh_token=RefreshTokenGrant(clock=test.clock),
             client_credentials=ClientCredentialsGrant(clock=test.clock),
@@ -166,7 +179,7 @@ async def setup(
         dpop=dpop,
         **server_options,
     )
-    return Setup(server, test.token_service)
+    return Setup(server, test.token_service, test.authorization_code_service, test.clock)
 
 
 def jkt_of(key: ProofKey) -> TokenConfirmation:
@@ -372,6 +385,108 @@ async def test_refuses_and_revokes_a_token_whose_refresh_token_read_drops_the_bi
     assert await s.token_service.get_token(saved.calls[0][0].access_token.expose()) is None
 
 
+@pytest.mark.parametrize("grant_type", ["authorization_code", "refresh_token"])
+async def test_is_an_invalid_grant_when_a_replay_revokes_the_token_before_the_read_back(
+    grant_type: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    replays: list[Callable[[], Any]] = []
+    issued: list[str] = []
+    replayed: list[Response] = []
+
+    def wrap(store: Any) -> Any:
+        async def get_token(access_token: str, /) -> Any:
+            if replays:
+                send = replays.pop()
+                issued.append(access_token)
+                replayed.append(await send())
+            return await store.get_token(access_token)
+
+        return PassThrough(store, get_token=get_token)
+
+    s = await setup(token_service=wrap)
+    key = generate_proof_key()
+    if grant_type == "refresh_token":
+        first = await s.post(PASSWORD, MOBILE, key)
+        fields = {"refresh_token": first.body["refresh_token"]}
+    else:
+        verifier = generate_code_verifier()
+        await s.code_service.save(
+            AuthorizationCode(
+                code=Secret("code"),
+                expires_at=s.clock.now() + timedelta(minutes=1),
+                client=MOBILE,
+                user=USER,
+                challenge=s256_challenge(verifier),
+                challenge_method="S256",
+                dpop_jkt=key.jkt,
+            )
+        )
+        fields = {"code": "code", "code_verifier": verifier}
+
+    async def send() -> Response:
+        return await s.post({"grant_type": grant_type, **fields}, MOBILE, key)
+
+    replays.append(send)
+    with caplog.at_level(logging.WARNING, logger="udibo.oauth2.server"):
+        original = await send()
+    assert [r.body["error"] for r in replayed] == ["invalid_grant"]
+    assert original.status == 400
+    assert original.body["error"] == "invalid_grant"
+    assert "access_token" not in original.body
+    assert await s.token_service.get_token(issued[0]) is None
+    assert len([r for r in caplog.records if "gone when read back" in r.getMessage()]) == 1
+
+
+@pytest.mark.parametrize(
+    ("kept", "status", "error"),
+    [("refresh", 500, "server_error"), ("access", 400, "invalid_grant")],
+)
+async def test_revokes_a_refreshed_pair_of_which_only_one_token_is_stored(
+    kept: str, status: int, error: str
+) -> None:
+    rotated = Recorder()
+    revoke = Recorder()
+
+    def wrap(store: Any) -> Any:
+        async def get_token(access_token: str, /) -> Any:
+            if rotated.calls and kept == "refresh":
+                return None
+            return await store.get_token(access_token)
+
+        async def get_refresh_token(refresh_token: str, /) -> Any:
+            token = await store.get_refresh_token(refresh_token)
+            if not rotated.calls or token is None:
+                return token
+            return None if kept == "access" else replace(token, confirmation=None)
+
+        return PassThrough(
+            store,
+            get_token=get_token,
+            get_refresh_token=get_refresh_token,
+            rotate=rotated.wrap(store.rotate),
+            revoke=revoke.wrap(store.revoke),
+        )
+
+    s = await setup(token_service=wrap)
+    key = generate_proof_key()
+    first = await s.post(PASSWORD, MOBILE, key)
+    refresh = {"grant_type": "refresh_token", "refresh_token": first.body["refresh_token"]}
+    response = await s.post(refresh, MOBILE, key)
+    assert response.status == status
+    assert response.body["error"] == error
+    assert len(revoke.calls) == 1
+
+
+async def test_is_a_server_error_when_the_store_loses_a_token_no_replay_can_revoke() -> None:
+    async def get_token(_access_token: str, /) -> None:
+        return None
+
+    s = await setup(token_service=lambda store: PassThrough(store, get_token=get_token))
+    response = await s.post({"grant_type": "client_credentials"}, APP, generate_proof_key())
+    assert response.status == 500
+    assert response.body["error"] == "server_error"
+
+
 class TestRefresh:
     async def issued(self, client: Client, key: ProofKey) -> tuple[Setup, str]:
         s = await setup()
@@ -408,6 +523,35 @@ class TestRefresh:
 
 
 class TestTokenExchange:
+    async def test_is_an_invalid_grant_when_the_subject_is_revoked_before_the_read_back(
+        self,
+    ) -> None:
+        subject: list[str] = []
+        reads: list[str] = []
+
+        def wrap(store: Any) -> Any:
+            async def get_token(access_token: str, /) -> Any:
+                if subject:
+                    reads.append(access_token)
+                    if len(reads) == 3:
+                        await store.revoke(subject[0], "access_token")
+                return await store.get_token(access_token)
+
+            return PassThrough(store, get_token=get_token)
+
+        s = await setup(token_service=wrap)
+        key = generate_proof_key()
+        subject.append((await s.post(PASSWORD, APP, key)).body["access_token"])
+        fields = {
+            "grant_type": TOKEN_EXCHANGE_GRANT_TYPE,
+            "subject_token": subject[0],
+            "subject_token_type": ACCESS_TOKEN_TYPE,
+        }
+        response = await s.post(fields, APP, key)
+        assert len(reads) == 3
+        assert response.status == 400
+        assert response.body["error"] == "invalid_grant"
+
     async def exchange_setup(self) -> tuple[Setup, ProofKey, str]:
         s = await setup()
         subject_key = generate_proof_key()
@@ -424,7 +568,7 @@ class TestTokenExchange:
         for key in (None, generate_proof_key()):
             response = await s.post(fields, APP, key)
             assert response.status == 400
-            assert response.body["error"] == "invalid_grant"
+            assert response.body["error"] == "invalid_request"
 
     async def test_binds_the_exchanged_token_to_the_requests_proof_key(self) -> None:
         s, subject_key, subject_token = await self.exchange_setup()
@@ -455,7 +599,7 @@ class TestTokenExchange:
             "actor_token_type": ACCESS_TOKEN_TYPE,
         }
         refused = await s.post(fields, APP, generate_proof_key())
-        assert refused.body["error"] == "invalid_grant"
+        assert refused.body["error"] == "invalid_request"
         accepted = await s.post(fields, APP, actor_key)
         assert accepted.status == 200, accepted.body
 

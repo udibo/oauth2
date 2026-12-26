@@ -43,9 +43,9 @@ jobs:
             echo "python=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed="$(git diff --name-only "$BASE"...HEAD)"
+          changed="$(git diff --name-only --no-renames "$BASE"...HEAD)"
           # A new or moved TypeScript export needs a row in the Python export map.
-          if grep -qE '^(python/|docs/|spec/|conformance/|typescript/src/|typescript/jsr\.json|typescript/scripts/(_exports|contract-coverage)\.ts|\.github/workflows/python|\.readthedocs\.yaml)' <<< "$changed"; then
+          if grep -qE '^(typescript/docs/(extension-points|stability|guides/(migrate-passwords|react|run-a-local-identity-provider))\.md$|codecov\.yml$|typescript/scripts/_main\.ts$|typescript/((templates|examples/hono)/[^/]+/)?package\.json$|typescript/pnpm[^/]*\.yaml$|python/|docs/|spec/|conformance/|typescript/src/|typescript/jsr\.json|typescript/scripts/(_exports|contract-coverage)\.ts|\.github/workflows/python|\.readthedocs\.yaml)' <<< "$changed"; then
             echo "python=true" >> "$GITHUB_OUTPUT"
           else
             echo "python=false" >> "$GITHUB_OUTPUT"

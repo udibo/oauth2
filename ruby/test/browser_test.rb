@@ -22,6 +22,22 @@ class BrowserTest < Minitest::Test
     assert_equal "/start?state=x", OAuth.login_continuation("/start?state=x", authorize_endpoint: "/start")
   end
 
+  def test_sessionless_cross_site_post_stays_local
+    metadata = { issuer: "https://issuer.example", end_session_endpoint: "https://issuer.example/end" }
+    transport = ->(_request, **) { OAuth::Response.new(status: 200, body: JSON.generate(metadata)) }
+    app = OAuth::Bff.new(origin: "https://app.example", issuer: "https://issuer.example", client_id: "web",
+                         rp_initiated_logout: true, transport: transport)
+    request = OAuth::Request.new(method: "POST", url: "https://app.example/auth/logout",
+                                 headers: [%w[Origin https://other.example]])
+    response = app.call(request)
+
+    assert_equal 303, response.status
+    assert_equal "https://app.example/", response.header("location")
+    same = OAuth::Request.new(method: "POST", url: request.url, headers: [%w[Origin https://app.example]])
+
+    assert app.call(same).header("location").start_with?("https://issuer.example/end?")
+  end
+
   def test_routing_configuration
     options = { origin: "https://app.example", issuer: "https://issuer.example", client_id: "web" }
 
@@ -209,6 +225,34 @@ end
 
 class BrowserRequestsTest < Minitest::Test
   OAuth = Udibo::OAuth2
+
+  def test_expired_input_cannot_displace_a_live_record
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
+    store = OAuth::MemoryBrowserRequests.new(browsers: 1, limit: 1, clock: clock)
+    state = OAuth::Secret.new("state")
+    row = { created_at: clock.now, code_verifier: OAuth::Secret.new("verifier") }
+    first = store.save(nil, state, row)
+    store.save(first, OAuth::Secret.new("expired"), row.merge(created_at: Time.at(0)))
+    store.save(nil, state, row.merge(created_at: Time.at(0)))
+
+    assert store.take(first, state)
+  end
+
+  def test_expired_entries_go_before_older_writes
+    clock = OAuth::Testing::ManualClock.new(now: Time.at(600))
+    store = OAuth::MemoryBrowserRequests.new(browsers: 2, limit: 2, clock: clock)
+    state = OAuth::Secret.new("state")
+    row = { created_at: clock.now, code_verifier: OAuth::Secret.new("verifier") }
+    expired = row.merge(created_at: Time.at(0))
+    first = store.save(nil, state, row)
+    store.save(nil, state, expired)
+    store.save(nil, state, row)
+    store.save(first, OAuth::Secret.new("old"), expired)
+    store.save(first, OAuth::Secret.new("new"), row)
+
+    assert store.take(first, state)
+    assert_nil store.take(first, OAuth::Secret.new("old"))
+  end
 
   def test_concurrent_callbacks
     store = OAuth::MemoryBrowserRequests.new(limit: 2, browsers: 2)

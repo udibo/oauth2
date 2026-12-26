@@ -249,7 +249,7 @@ npx udibo-oauth2 idp dev --config idp.json
 | `accessTokenLifetime`    | `3600`                                | Seconds. Drop it to a few seconds to test expiry handling.                                                                                                       |
 | `grants`                 | all but `password`                    | Server-wide switches; each client also lists its own grants.                                                                                                     |
 | `signingKey`             | generated per process                 | A private JWK, or one per algorithm with the default first. See below.                                                                                           |
-| `signingAlgorithms`      | `["ES256"]`                           | Algorithms to generate per-process keys for when no key is pinned. Add `"RS256"` or an ML-DSA level for relying parties that need it. See [RS256 ID tokens](#rs256-id-tokens). |
+| `signingAlgorithms`      | `["ES256", "RS256"]`                  | Algorithms to generate when no key is pinned. The first key is the default. See [RS256 ID tokens](#rs256-id-tokens). |
 | `users[].id`             | the username                          | Becomes the `sub` claim.                                                                                                                                         |
 | `users[].claims`         | `{}`                                  | Released in the id_token and UserInfo response. Standard claims need their scope (`name` needs `profile`, `email` needs `email`); other claims are always released. |
 | `clients[].secret`       | none                                  | Omit for a public (PKCE-only) client, which cannot use `client_credentials`.                                                                                     |
@@ -380,13 +380,12 @@ on stderr — if you see that warning in CI, the key is not reaching the process
 
 ### RS256 ID tokens
 
-ID tokens are signed with ES256 unless a client asks for RS256. To serve a
-relying party that only verifies RS256, give the server an RS256 key as well and
-set `idTokenSignedResponseAlg` on that client:
+The development provider generates ES256 and RS256 keys and advertises both.
+It signs ID tokens with ES256 by default. For a client such as Spring Security
+that expects RS256, set `idTokenSignedResponseAlg` on that client.
 
 ```json
 {
-  "signingAlgorithms": ["ES256", "RS256"],
   "clients": [
     {
       "id": "legacy-rp",
@@ -402,6 +401,26 @@ To pin both keys, generate the second with `oidc keygen --alg RS256` and pass a
 JSON array of the two JWKs, ES256 first, as `IDP_SIGNING_KEY` or `signingKey`.
 `signingAlgorithms` only applies when no key is pinned. Discovery lists every
 algorithm the server holds a key for, and `/jwks` publishes every key.
+
+## Connect an existing client
+
+Keep PKCE enabled. Register the callback the client actually sends and
+include `openid` in its scopes. The server also requires `state` even when
+the client uses PKCE.
+
+- **openid-client 6**. Generate a fresh value with `randomState()`, store it
+  with the PKCE verifier for that browser session and pass it as `state` to
+  `buildAuthorizationUrl`. Supply the stored value as `expectedState` to
+  `authorizationCodeGrant`.
+- **oidc-client-ts**. Register a public client without a secret and include
+  the browser origin in `corsOrigins`. The origin has no callback path.
+- **Spring Security 6.5**. For a confidential client, apply
+  `OAuth2AuthorizationRequestCustomizers.withPkce()` to the authorization
+  request resolver. For Spring's default ID token decoder, use the
+  [RS256 registration above](#rs256-id-tokens).
+- **oauth2-proxy**. Set `--code-challenge-method=S256`, register the
+  proxy's `/oauth2/callback` URL and seed a verified email in a domain the
+  proxy allows.
 
 ## Signing in
 

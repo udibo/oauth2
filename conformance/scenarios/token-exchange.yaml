@@ -132,16 +132,16 @@ scenarios:
           path: /token
           basic: { username: gateway, password: gateway-secret }
           form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
-        expect: { status: 400, json: { error: { $one_of: [invalid_grant, invalid_request] }, access_token: { $absent: true } } }
+        expect: { status: 400, json: { error: invalid_request, access_token: { $absent: true } } }
 
   - id: token-exchange.subject.unknown-token
-    title: An unknown subject token answers invalid_grant
+    title: An unknown subject token answers invalid_request
     steps:
       - request:
           path: /token
           basic: { username: gateway, password: gateway-secret }
           form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: not-a-token, subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
-        expect: { status: 400, json: { error: invalid_grant } }
+        expect: { status: 400, json: { error: invalid_request, access_token: { $absent: true } } }
 
   - id: token-exchange.subject.unsupported-type
     title: An unsupported subject_token_type answers invalid_request
@@ -155,7 +155,7 @@ scenarios:
           path: /token
           basic: { username: gateway, password: gateway-secret }
           form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:saml2" }
-        expect: { status: 400, json: { error: invalid_request } }
+        expect: { status: 400, json: { error: invalid_request, access_token: { $absent: true } } }
 
   - id: token-exchange.revocation.follows-subject
     title: Revoking the subject token also revokes the token exchanged from it
@@ -177,6 +177,11 @@ scenarios:
         expect: { status: 200 }
       - request: { path: /__resource, bearer: "${exchanged}" }
         expect: { status: 401 }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        expect: { status: 400, json: { error: invalid_request, access_token: { $absent: true } } }
 
   - id: token-exchange.client.not-registered
     title: A client not registered for token exchange answers unauthorized_client
@@ -254,6 +259,12 @@ scenarios:
             actor_token: "${actor}"
             actor_token_type: "urn:ietf:params:oauth:token-type:access_token"
         expect: { status: 200, json: { expires_in: 3000 } }
+      - clock: { advance: 3000 }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token", actor_token: "${actor}", actor_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        expect: { status: 400, json: { error: invalid_request, access_token: { $absent: true } } }
 
   - id: token-exchange.target.audience-with-policy
     title: The accepted audience URI binds the delegated token to that resource
@@ -277,3 +288,32 @@ scenarios:
           status: 200
           json:
             access_token: { $jwt: { claims: { aud: { $one_of: ["https://api.example/", ["https://api.example/"]] } } } }
+
+  - id: token-exchange.actor.unknown-token
+    title: An unknown actor with an active subject answers invalid_request
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read write }
+        capture: { subject: json.access_token }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token", actor_token: "unknown-actor", actor_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        expect: { status: 400, json: { error: invalid_request, access_token: { $absent: true } } }
+
+  - id: token-exchange.subject.expired
+    title: An expired subject answers invalid_request
+    steps:
+      - request:
+          path: /token
+          basic: { username: legacy-app, password: legacy-secret }
+          form: { grant_type: password, username: alice@example.com, password: alice-password, scope: read write }
+        capture: { subject: json.access_token }
+      - clock: { advance: 3600 }
+      - request:
+          path: /token
+          basic: { username: gateway, password: gateway-secret }
+          form: { grant_type: "urn:ietf:params:oauth:grant-type:token-exchange", subject_token: "${subject}", subject_token_type: "urn:ietf:params:oauth:token-type:access_token" }
+        expect: { status: 400, json: { error: invalid_request, access_token: { $absent: true } } }

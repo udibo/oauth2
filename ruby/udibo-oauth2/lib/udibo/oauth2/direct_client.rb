@@ -839,13 +839,18 @@ module Udibo
           claims = Jwt.verify(token, key: key, algorithm: algorithm, clock: @clock, skew_seconds: 120)
           break if claims
         end
-        unless claims && claims["iss"] == @issuer && claims["exp"].is_a?(Numeric) && claims["iat"].is_a?(Numeric) &&
+        raise TransportError, "ID token issuer does not match the configured issuer" if claims && claims["iss"] != @issuer
+        unless claims && claims["exp"].is_a?(Numeric) && claims["iat"].is_a?(Numeric) &&
                claims["sub"].is_a?(String) && !claims["sub"].empty?
           raise TransportError, "invalid ID token"
         end
 
-        if claims.key?("nbf") && !(claims["nbf"].is_a?(Numeric) && claims["nbf"] <= @clock.now.to_i + 120)
-          raise TransportError, "invalid not-before time"
+        if claims.key?("nbf")
+          raise TransportError, "invalid not-before time" unless claims["nbf"].is_a?(Numeric)
+          unless claims["nbf"] <= @clock.now.to_i + 120
+            raise TransportError,
+                  "ID token is not valid yet. Check the client and provider clocks."
+          end
         end
 
         audiences = Array(claims["aud"])

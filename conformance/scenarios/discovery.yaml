@@ -27,6 +27,8 @@ scenarios:
       - request: { path: /.well-known/openid-configuration }
         expect:
           status: 200
+          headers:
+            content-type: { $regex: '^(?i:application/json)[ \t]*(;|$)' }
           json:
             issuer: "${issuer}"
             jwks_uri: "${issuer}/jwks"

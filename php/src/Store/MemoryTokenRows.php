@@ -9,6 +9,8 @@ final class MemoryTokenRows implements TokenRowsInterface
 {
     /** @var array<string,TokenRow> */
     private array $rows = [];
+    /** @var array<string,string> Refresh digest to access digest, including retired rows for replay checks. */
+    private array $byRefresh = [];
     /** @var array<string,true> */
     private array $blocked = [];
     /** @var array<string,true> */
@@ -16,11 +18,11 @@ final class MemoryTokenRows implements TokenRowsInterface
 
     public function atomic(#[\SensitiveParameter] \Closure $operation): mixed
     {
-        $before = [$this->rows, $this->blocked, $this->forgotten, $this->codes, $this->devices, $this->userCodes];
+        $before = [$this->rows, $this->byRefresh, $this->blocked, $this->forgotten, $this->codes, $this->devices, $this->userCodes];
         try {
             return $operation();
         } catch (\Throwable $e) {
-            [$this->rows, $this->blocked, $this->forgotten, $this->codes, $this->devices, $this->userCodes] = $before;
+            [$this->rows, $this->byRefresh, $this->blocked, $this->forgotten, $this->codes, $this->devices, $this->userCodes] = $before;
             throw $e;
         }
     }
@@ -29,6 +31,10 @@ final class MemoryTokenRows implements TokenRowsInterface
     {
         if ($index === TokenIndex::Access) {
             return isset($this->rows[$hash]) ? [$this->rows[$hash]] : [];
+        }
+        if ($index === TokenIndex::Refresh) {
+            $access = $this->byRefresh[$hash] ?? null;
+            return $access === null ? [] : [$this->rows[$access]];
         }
         $found = [];
         foreach ($this->rows as $row) {
@@ -45,6 +51,9 @@ final class MemoryTokenRows implements TokenRowsInterface
             throw new \RuntimeException('Credential collision');
         }
         $this->rows[$token->accessHash] = new TokenRow($token, $live);
+        if ($token->refreshHash !== null) {
+            $this->byRefresh[$token->refreshHash] = $token->accessHash;
+        }
     }
 
     public function retire(string $accessHash, ?\DateTimeImmutable $rotatedAt = null, ?StoredToken $linked = null): bool

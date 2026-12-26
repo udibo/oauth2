@@ -14,7 +14,7 @@ import (
 func TestEndSessionAnswersABrowserWithAPageOrASeeOther(t *testing.T) {
 	c := defaults()
 	c.Issuer = "https://issuer.example"
-	keys, err := c.keys("")
+	keys, _, err := c.keys("")
 	if err != nil {
 		t.Fatal(err)
 	}

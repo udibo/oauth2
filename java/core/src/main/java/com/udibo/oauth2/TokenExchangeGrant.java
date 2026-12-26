@@ -232,11 +232,11 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
    * Exchanges a subject token for a new access token.
    *
    * @throws OAuth2Exception {@code invalid_request} for a missing or unsupported parameter or token
-   *     type; {@code invalid_grant} when the subject or actor token is not active, the actor token
-   *     was issued to another client, {@code may_act} or the {@code mayAct} hook refuses the actor,
-   *     or the {@code act} chain would be too deep; {@code invalid_scope} when the scope exceeds
-   *     the subject's or actor's; {@code invalid_target} for a malformed, conflicting or refused
-   *     target; {@code server_error} when storage drops the actor or exchange link
+   *     type; {@code invalid_request} when the subject or actor token is not active, the actor
+   *     token was issued to another client, {@code may_act} or the {@code mayAct} hook refuses the
+   *     actor, or the {@code act} chain would be too deep; {@code invalid_scope} when the scope
+   *     exceeds the subject's or actor's; {@code invalid_target} for a malformed, conflicting or
+   *     refused target; {@code server_error} when storage drops the actor or exchange link
    */
   @Override
   public IssuedToken<C, U> token(
@@ -311,16 +311,16 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     Token<C, U> subject =
         Secret.isPlaceholder(subjectToken) ? null : tokenService.getToken(subjectToken);
     if (subject == null || !isActive(subject, now)) {
-      throw invalidGrant("subject_token is not active");
+      throw invalidRequest("invalid token exchange");
     }
     audit.subjectClientId = subject.client().id();
     audit.exchangedFrom = Crypto.sha256Hex(subjectToken);
     U user = subject.user();
     audit.user = user;
     if (user == null) {
-      throw invalidGrant("subject_token has no user");
+      throw invalidRequest("invalid token exchange");
     }
-    assertProofHolder(subject, binding, "subject_token");
+    assertProofHolder(subject, binding);
 
     Token<C, U> actorToken = null;
     ActorClaim actor;
@@ -328,15 +328,15 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
       Token<C, U> resolved =
           Secret.isPlaceholder(actorTokenValue) ? null : tokenService.getToken(actorTokenValue);
       if (resolved == null || !isActive(resolved, now)) {
-        throw invalidGrant("actor_token is not active");
+        throw invalidRequest("invalid token exchange");
       }
       if (!resolved.client().id().equals(client.id())) {
-        throw invalidGrant("actor_token was not issued to this client");
+        throw invalidRequest("invalid token exchange");
       }
       if (resolved.actor() != null || resolved.exchangedFrom() != null) {
-        throw invalidGrant("actor_token was issued by token exchange");
+        throw invalidRequest("invalid token exchange");
       }
-      assertProofHolder(resolved, binding, "actor_token");
+      assertProofHolder(resolved, binding);
       actorToken = resolved;
       actor = new ActorClaim(Client.subject(resolved.client(), resolved.user()), client.id(), null);
     } else {
@@ -347,7 +347,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     }
     audit.actor = actor;
     if (actorDepth(actor) > maxActorDepth) {
-      throw invalidGrant("delegation chain too deep");
+      throw invalidRequest("invalid token exchange");
     }
 
     Scope scope = attenuatedScope(body, client, user, subject, actorToken, services.tokenPolicy());
@@ -370,7 +370,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     assertMayAct(subjectToken, subject, actor);
     ExchangePolicy<C, U> mayActHook = mayAct;
     if (mayActHook != null && !mayActHook.allows(context)) {
-      throw invalidGrant("actor may not act for the subject");
+      throw invalidRequest("invalid token exchange");
     }
     ExchangePolicy<C, U> impersonationHook = impersonation;
     boolean impersonate = impersonationHook != null && impersonationHook.allows(context);
@@ -478,7 +478,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
         return claims.get();
       }
     }
-    throw invalidGrant("subject_token is not active");
+    throw invalidRequest("invalid token exchange");
   }
 
   private void assertMayAct(String subjectToken, Token<C, U> subject, ActorClaim actor)
@@ -488,7 +488,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
       return;
     }
     if (!(claims.get("may_act") instanceof Map<?, ?> mayActClaim)) {
-      throw invalidGrant("actor may not act for the subject");
+      throw invalidRequest("invalid token exchange");
     }
     for (Map.Entry<?, ?> entry : mayActClaim.entrySet()) {
       Object value = entry.getValue();
@@ -500,7 +500,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
             default -> false;
           };
       if (!matches) {
-        throw invalidGrant("actor may not act for the subject");
+        throw invalidRequest("invalid token exchange");
       }
     }
   }
@@ -551,15 +551,14 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     }
   }
 
-  private static void assertProofHolder(
-      Token<?, ?> token, TokenRequestBinding binding, String parameter) {
+  private static void assertProofHolder(Token<?, ?> token, TokenRequestBinding binding) {
     TokenConfirmation bound = token.confirmation();
     if (bound == null) {
       return;
     }
     TokenConfirmation presented = binding.confirmation();
     if (presented == null || !bound.jkt().equals(presented.jkt())) {
-      throw invalidGrant(parameter + " is bound to another DPoP key");
+      throw invalidRequest("invalid token exchange");
     }
   }
 
@@ -680,7 +679,7 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
 
     /**
      * Sets the most {@code act} levels an issued token may carry. An exchange that would exceed it
-     * is refused with {@code invalid_grant}.
+     * is refused with {@code invalid_request}.
      *
      * @param value from 1 to {@value TokenExchangeGrant#MAX_ACTOR_DEPTH_LIMIT}
      * @return this builder
@@ -756,8 +755,8 @@ public final class TokenExchangeGrant<C extends Client, U extends User>
     /**
      * Sets the keys this server signs access tokens with. A signed subject token whose claims the
      * token store does not return is verified with them, so its {@code may_act} is enforced; one
-     * that none of them verifies, or that has expired, is {@code invalid_grant}. Without them, such
-     * a subject token is refused with {@code server_error}.
+     * that none of them verifies, or that has expired, is {@code invalid_request}. Without them,
+     * such a subject token is refused with {@code server_error}.
      *
      * @param value the signing keys
      * @return this builder

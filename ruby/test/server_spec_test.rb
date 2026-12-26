@@ -97,6 +97,100 @@ class ServerSpecTest < Minitest::Test
     refute_includes events.first.keys, :subject_token
   end
 
+  def test_replay_during_actor_readback_is_an_invalid_grant
+    verifier = OAuth::Crypto.random_token
+    actor = { "sub" => "support", "client_id" => "console" }
+    @codes.save(OAuth::AuthorizationCode.new(code: OAuth::Secret.new("code"), expires_at: @clock.now + 60,
+                                             client: @client, user: @user, actor: actor,
+                                             challenge: OAuth::Crypto.challenge(verifier), challenge_method: "S256"))
+    params = { "grant_type" => "authorization_code", "code" => "code", "code_verifier" => verifier.expose }
+    request = OAuth::Request.new(method: "POST", url: "#{ISSUER}/token")
+    redeem = -> { assert_raises(OAuth::Error) { @server.send(:issue, request, @client, "none", params) }.code }
+    replayed = nil
+    issued = nil
+    read = @tokens.method(:get_token)
+    @tokens.define_singleton_method(:get_token) do |value|
+      unless issued
+        issued = value
+        replayed = redeem.call
+      end
+      read.call(value)
+    end
+
+    _, logged = capture_io { assert_equal "invalid_grant", redeem.call }
+
+    assert_match(/gone when read back/, logged)
+    assert_equal "invalid_grant", replayed
+    assert_nil read.call(issued)
+  end
+
+  def test_dpop_binding_is_read_back_from_storage
+    jkt = "J" * 43
+    verifier = OAuth::DpopVerifier.new(replay: OAuth::MemoryDpopReplayStore.new(clock: @clock), clock: @clock)
+    verifier.define_singleton_method(:verify) { |*, **| jkt }
+    client = @client.with(id: "bound", grant_types: %w[authorization_code refresh_token client_credentials])
+    @clients.add(client)
+    server = OAuth::AuthorizationServer.new(**@base, refresh_token: true, client_credentials: true, dpop: verifier,
+                                                     authorization_code: true, codes: @codes, login: ->(*) {})
+    request = OAuth::Request.new(method: "POST", url: "#{ISSUER}/token", headers: [%w[dpop proof]])
+    reads = { get_token: @tokens.method(:get_token), get_refresh_token: @tokens.method(:get_refresh_token) }
+    faults = {}
+    issued = nil
+    reads.each do |name, read|
+      @tokens.define_singleton_method(name) do |value|
+        issued = value if name == :get_token
+        token = read.call(value)
+        next token if value.start_with?("parent")
+
+        next token if token.nil? || faults[name].nil?
+        next if faults[name] == :gone
+
+        token.dup.tap { |copy| copy.instance_variable_set(:@confirmation, faults[name]) }
+      end
+    end
+
+    unbound = {}
+    rekeyed = { "jkt" => "K" * 43 }
+    [["refresh_token", nil, nil, nil], ["refresh_token", unbound, nil, "server_error"],
+     ["refresh_token", rekeyed, nil, "server_error"], ["refresh_token", nil, rekeyed, "server_error"],
+     ["refresh_token", nil, unbound, "server_error"], ["refresh_token", :gone, :gone, "invalid_grant"],
+     ["refresh_token", :gone, unbound, "server_error"], ["client_credentials", unbound, nil, "server_error"],
+     ["authorization_code", nil, nil, nil], ["authorization_code", :gone, :gone, "invalid_grant"],
+     ["client_credentials", :gone, nil, "server_error"]].each_with_index do |(grant, access, refresh, code), index|
+      faults.replace(get_token: access, get_refresh_token: refresh)
+      @tokens.save_refresh_token(OAuth::RefreshToken.new(
+                                   access_token: OAuth::Secret.new("parent-access-#{index}"), client: client, user: @user,
+                                   refresh_token: OAuth::Secret.new("parent-#{index}"), family_id: "family-#{index}",
+                                   family_created_at: @clock.now, confirmation: { "jkt" => jkt }
+                                 ))
+      proof = OAuth::Crypto.random_token
+      @codes.save(OAuth::AuthorizationCode.new(code: OAuth::Secret.new("code-#{index}"), expires_at: @clock.now + 60,
+                                               client: client, user: @user, challenge_method: "S256",
+                                               challenge: OAuth::Crypto.challenge(proof)))
+      params = { "grant_type" => grant, "refresh_token" => "parent-#{index}", "code" => "code-#{index}",
+                 "code_verifier" => proof.expose }
+      issue = -> { server.send(:issue, request, client, "client_secret_basic", params) }
+      if code
+        capture_io { assert_equal code, assert_raises(OAuth::Error, &issue).code }
+        assert_nil reads.fetch(:get_token).call(issued)
+      else
+        assert_equal 200, issue.call.status
+        refute_nil reads.fetch(:get_token).call(issued)
+      end
+    end
+
+    faults.replace(get_token: :gone)
+    @tokens.define_singleton_method(:revoke) { |*, **| raise IOError }
+    @tokens.save_refresh_token(OAuth::RefreshToken.new(access_token: OAuth::Secret.new("parent-last"), client: client,
+                                                       user: @user, refresh_token: OAuth::Secret.new("parent-end"),
+                                                       family_id: "end", family_created_at: @clock.now))
+    params = { "grant_type" => "refresh_token", "refresh_token" => "parent-end" }
+    capture_io do
+      error = assert_raises(OAuth::Error) { server.send(:issue, request, client, "client_secret_basic", params) }
+      assert_equal "invalid_grant", error.code, "a failed revocation keeps the answer"
+    end
+  end
+
   def test_login_hook_rejects_ruby_truthiness_and_incomplete_records
     request = OAuth::AuthenticationRequest.new("max_age" => "0")
 

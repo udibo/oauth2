@@ -16,7 +16,7 @@ func TestExchangePolicyBounds(t *testing.T) {
 		depth                            int
 		want                             string
 	}{
-		{"depth refused", false, false, false, 1, "invalid_grant"},
+		{"depth refused", false, false, false, 1, "invalid_request"},
 		{"public refused", true, false, false, 2, "invalid_client"},
 		{"public opted in", true, true, false, 2, ""},
 		{"retain existing chain on impersonation", false, false, true, 2, ""},

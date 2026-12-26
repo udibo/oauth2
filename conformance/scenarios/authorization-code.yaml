@@ -37,7 +37,8 @@ scenarios:
         expect:
           status: 200
           headers:
-            cache-control: { $includes: no-store }
+            cache-control: { $regex: '(^|,)[ \t]*(?i:no-store)[ \t]*(,|$)' }
+            pragma: { $regex: '(^|,)[ \t]*(?i:no-cache)[ \t]*(,|$)' }
           json:
             token_type: { $regex: "^(?i:bearer)$" }
             access_token: { $type: string }
