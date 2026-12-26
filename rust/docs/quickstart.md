@@ -1,12 +1,21 @@
 # Quick start
 
-See sign-in, a protected API and a backend-for-frontend working on your
-machine in a few minutes, with no account anywhere. You need Rust 1.88 or
-later and a checkout of this repository.
+You need Rust 1.88 or later. The following examples run locally without
+an account.
+
+## Use the published crates
+
+Start with the [offline API test](guides/protect-an-api.md#test-a-jwt-issuer-and-audience-offline)
+to check which tokens your API accepts. Then [test sign-in with PKCE](guides/add-sign-in.md#test-server-side-pkce-in-rust)
+in a separate project. A successful code exchange prints `S256 exchange complete`.
+Both examples use an in-process issuer.
+
+For an application that needs an HTTP issuer,
+[install and start the development provider](guides/run-a-local-identity-provider.md#install-and-start-it).
 
 ## Run the examples
 
-From `rust/`:
+To try the full applications, start in `rust/` in a checkout of this repository:
 
 ```sh
 cargo run -p example-app-with-own-auth
