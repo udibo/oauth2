@@ -42,7 +42,7 @@ jobs:
             echo "php=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          changed="$(git diff --name-only "$BASE"...HEAD)"
+          changed="$(git diff --name-only --no-renames "$BASE"...HEAD)"
           if grep -qE '^(php/|docs/|conformance/|spec/|typescript/|codecov\.yml$|\.github/workflows/php[^/]*\.yml$)' <<< "$changed"; then
             echo "php=true" >> "$GITHUB_OUTPUT"
           else
