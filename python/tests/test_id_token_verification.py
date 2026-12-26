@@ -497,7 +497,7 @@ async def test_an_akp_key_must_name_the_tokens_ml_dsa_level(alg: str | None) -> 
     await refused(client.verify_id_token(token), "has no ML-DSA-44 key")
 
 
-def test_ml_dsa_without_openssl_support_is_refused_at_construction(
+def test_ml_dsa_without_backend_support_is_refused_at_construction(
     monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     def unsupported() -> object:
@@ -506,7 +506,9 @@ def test_ml_dsa_without_openssl_support_is_refused_at_construction(
     monkeypatch.setattr(jose, "_MLDSA_GENERATE", {"ML-DSA-44": unsupported})
     ml_dsa_supported.cache_clear()
     request.addfinalizer(ml_dsa_supported.cache_clear)
-    with pytest.raises(ValueError, match=r'"ML-DSA-44" needs an OpenSSL .* \(3\.5 or later\)'):
+    with pytest.raises(
+        ValueError, match=r'"ML-DSA-44" needs a cryptography backend with ML-DSA support'
+    ):
         client_for(FakeAuthServer(), id_token_algorithms=["ML-DSA-44"])
 
 

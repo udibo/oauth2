@@ -191,7 +191,7 @@ class TestKeygen:
         try:
             generate_signing_key(alg)  # type: ignore[arg-type]
         except UnsupportedAlgorithm:  # pragma: no cover - cryptography 48 wheels have ML-DSA
-            pytest.skip("this OpenSSL has no ML-DSA")
+            pytest.skip("this cryptography backend has no ML-DSA")
         assert await run_cli(["oidc", "keygen", "--alg", alg]) == 0
         out, err = capsys.readouterr()
         jwk = json.loads(out)

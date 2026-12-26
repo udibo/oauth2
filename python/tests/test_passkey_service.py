@@ -171,7 +171,7 @@ def test_rejects_an_unusable_algorithm_list_at_construction(algorithms: Any, mes
         PasskeyService(**base(), algorithms=algorithms)
 
 
-def test_refuses_ml_dsa_on_an_openssl_that_cannot_verify_it(
+def test_refuses_ml_dsa_on_a_backend_that_cannot_verify_it(
     monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     def unsupported() -> mldsa.MLDSA65PrivateKey:
@@ -180,7 +180,9 @@ def test_refuses_ml_dsa_on_an_openssl_that_cannot_verify_it(
     monkeypatch.setattr(mldsa.MLDSA65PrivateKey, "generate", unsupported)
     _ml_dsa_supported.cache_clear()
     request.addfinalizer(_ml_dsa_supported.cache_clear)
-    with pytest.raises(ValueError, match=r"ML-DSA-65 needs an OpenSSL"):
+    with pytest.raises(
+        ValueError, match=r"ML-DSA-65 needs a cryptography backend with ML-DSA support"
+    ):
         PasskeyService(**base(), algorithms=[PasskeyAlgorithm.ML_DSA_65, PasskeyAlgorithm.ES256])
     PasskeyService(**base(), algorithms=[PasskeyAlgorithm.ML_DSA_44, PasskeyAlgorithm.ES256])
 

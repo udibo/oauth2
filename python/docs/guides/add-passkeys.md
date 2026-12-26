@@ -194,8 +194,9 @@ passkeys = PasskeyService(
 
 Removing an algorithm locks out users whose passkeys use it, so only add to
 the list once passkeys exist. The service checks when it is built that the
-OpenSSL under `cryptography` can verify every algorithm listed; ML-DSA needs
-OpenSSL 3.5 or later.
+backend used by `cryptography` can verify every algorithm listed. For ML-DSA,
+use a build with ML-DSA support. [cryptography 48](https://cryptography.io/en/latest/changelog/#v48-0-0)
+supports ML-DSA with OpenSSL 3.5 or later, AWS-LC and BoringSSL.
 
 ## Use a passkey as the second factor
 
