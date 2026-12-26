@@ -20,7 +20,7 @@ protected API on your machine in a few minutes.
 | Add a second factor                                 | [Add MFA](guides/add-mfa.md)                                      |
 | Sign in with passkeys                               | [Add passkeys](guides/add-passkeys.md)                            |
 | Sign in with an emailed link or code                | [Passwordless sign-in](guides/passwordless.md)                    |
-| Sign in with Google, Apple, GitHub or any OpenID provider | [External sign-in](guides/social-sign-in.md) |
+| Sign in with Google, Apple, Microsoft, GitHub or any OpenID provider | [External sign-in](guides/social-sign-in.md) |
 | Move users and their password hashes from another system | [Migrate existing passwords](guides/migrate-passwords.md) |
 | Move an app off another OAuth library without changing provider | [Adopt with your current provider](guides/adopt-with-your-current-provider.md) |
 | Sign in locally and in CI without a hosted provider | [Run a local identity provider](guides/run-a-local-identity-provider.md) |

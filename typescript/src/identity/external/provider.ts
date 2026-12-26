@@ -1,7 +1,7 @@
 /**
  * The contract between {@link ExternalAuthFlow} and a concrete external
  * provider connector ({@link oidcProvider}, {@link googleProvider},
- * {@link githubProvider}, or your own).
+ * {@link githubProvider}, {@link microsoftProvider}, or your own).
  *
  * A provider's job ends at returning a verified, normalized
  * {@link ExternalProfile}. What the app does with it — create a user, link an

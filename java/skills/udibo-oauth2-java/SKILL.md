@@ -79,7 +79,7 @@ dependencies {
   in `com.udibo.oauth2.bff`.
 - `udibo-oauth2-identity`: sign-up, sign-in, MFA, email links and codes,
   rate limits and lockout over your database, with passkeys and Google,
-  Apple, GitHub and other OpenID providers.
+  Apple, Microsoft, GitHub and other OpenID providers.
 - `udibo-oauth2-servlet`: `OAuth2Filter`, `BffServlet`, `BffProtectFilter`,
   `BffProxyServlet`, `AuthorizationServerServlet` and `IdentityServlet`.
 - `udibo-oauth2-spring-boot-starter`: auto-configuration under
