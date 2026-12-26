@@ -1,10 +1,10 @@
 ---
 name: udibo-oauth2-ruby
 description: Protect an API, add sign-in, test an application or implement a Ruby OAuth2 service.
-version: 0.6.3
+version: 0.6.4
 ---
 
-This source tree targets `udibo-oauth2` version `0.6.3`. Read the
+This source tree targets `udibo-oauth2` version `0.6.4`. Read the
 [Ruby overview](../../README.md), [stability policy](../../docs/stability.md)
 and [export map](../../EXPORTS.md) before using a feature.
 
