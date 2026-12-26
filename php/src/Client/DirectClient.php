@@ -56,9 +56,11 @@ final readonly class DirectClient
         private ?\Closure $onEvent = null,
         private ?\Psr\Log\LoggerInterface $logger = null,
         array $idTokenAlgorithms = ['RS256','ES256'],
-        ?IdTokenKeyMemo $idTokenKeyMemo = null,
     ) {
-        $this->keyMemo = $idTokenKeyMemo ?? new IdTokenKeyMemo();
+        if (func_num_args() > 16) {
+            throw new \ArgumentCountError('DirectClient no longer accepts idTokenKeyMemo. Use jwksCache for shared keys.');
+        }
+        $this->keyMemo = $cache instanceof BffDiscoveryCache ? $cache->keys : new IdTokenKeyMemo();
         $this->idTokenAlgorithms = \Udibo\OAuth2\Client\IdTokenVerifier::algorithms($idTokenAlgorithms);
         ClientHttp::endpoint($issuer);
         if ($clientId === '' || str_contains($issuer, '?') || ($redirectUri === null) !== ($requests === null)) {
