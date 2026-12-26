@@ -1,4 +1,4 @@
-# Start OAuth sign-in with the Next.js App Router
+# Sign in and protect an API with the Next.js App Router
 
 For OpenID Connect (OIDC) login, put the session, login and callback
 endpoints in
@@ -13,6 +13,9 @@ because the BFF owns multiple paths under `/auth`. The prefix in
 `app.route("/auth", ...)` must agree with the public path. Placing this file
 in `app/api/auth/` or stripping `/auth` before forwarding changes which
 requests reach the handlers.
+
+[Run the full app in a browser](#run-the-full-app-in-a-browser) or use the
+quick in-memory check below to debug route mounting.
 
 ## Check the two routes locally
 
@@ -140,6 +143,201 @@ Expect `404 400 302 302 42`.
   redirects back to `/`. Both responses have status `302`.
 - The session now identifies user `42` at the expected issuer. An
   independent request without the browser's cookies remains signed out.
+
+## Run the full app in a browser
+
+Allow about 15 minutes. Start in an empty directory with Node 24.15 or
+later on the 24.x line, npm and a POSIX shell. Use three terminals here.
+This runs Next.js 16.5.3 locally. No account or deployment is needed.
+
+```sh
+umask 077
+npm init -y
+npm pkg set type=module
+npm install --ignore-scripts @udibo/oauth2 hono@4.13.28 @hono/node-server@2.1.3 next@16.5.3 react@19.3.1 react-dom@19.3.1
+mkdir -p api 'app/auth/[...path]' app/account app/api/orders
+node -e "console.log('AUTH_CLIENT_SECRET=dev-secret'); console.log('SESSION_SECRET='+require('node:crypto').randomBytes(32).toString('hex'))" > .env.local
+```
+
+Keep `.env.local` and `idp.json` out of version control. Use this demo
+secret only on loopback. Keep the session key stable across app instances.
+
+Save as `idp.json`. The 15-second access token lets you exercise refresh.
+
+```json
+{
+  "port": 9000,
+  "issuer": "http://127.0.0.1:9000",
+  "consent": "auto",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email",
+    "orders:read"
+  ],
+  "clients": [
+    {
+      "id": "web-app",
+      "secret": "dev-secret",
+      "redirectUris": [
+        "http://127.0.0.1:3100/auth/callback"
+      ],
+      "accessTokenFormat": "jwt",
+      "audience": "https://api.example.com"
+    }
+  ],
+  "users": [
+    {
+      "id": "user-alice",
+      "username": "alice@example.com",
+      "password": "password",
+      "claims": {
+        "name": "Alice Example",
+        "email": "alice@example.com"
+      }
+    }
+  ],
+  "accessTokenLifetime": 15
+}
+```
+
+In terminal one start the local provider.
+
+```sh
+npx --no-install udibo-oauth2 idp dev --config idp.json
+```
+
+Save as `api/index.mjs`. This server checks the JWT signature, issuer,
+audience and scope independently of the browser session.
+
+```js
+import { serve } from "@hono/node-server";
+import { Hono } from "hono";
+import { JwksTokenReader } from "@udibo/oauth2/server/resource";
+import { HonoResourceServer } from "@udibo/oauth2/hono/resource-server";
+
+const tokenService = new JwksTokenReader({
+  issuer: "http://127.0.0.1:9000",
+  audience: "https://api.example.com",
+  getClient: (claims) => ({ id: String(claims.client_id) }),
+  getUser: (claims) =>
+    claims.sub && claims.sub !== claims.client_id ? { id: claims.sub } : undefined,
+});
+const resource = new HonoResourceServer({ services: { tokenService } });
+const api = new Hono();
+api.get("/orders", resource.protect("orders:read"), (c) => {
+  const { client, user } = resource.getContext(c);
+  return c.json({
+    client: client.id,
+    user: user && typeof user === "object" && "id" in user ? user.id : null,
+  });
+});
+serve({ fetch: api.fetch, hostname: "127.0.0.1", port: 3200 }, () => {
+  console.log("Listening on http://127.0.0.1:3200");
+});
+```
+
+In terminal two start the API.
+
+```sh
+node api/index.mjs
+```
+
+Save as `app/handlers.js`. Use the same Node handler for the page, the
+auth routes and the protected API route. Each route checks access on the
+server even if a request bypasses middleware.
+
+```js
+import process from "node:process";
+import { Hono } from "hono";
+import { DirectClient } from "@udibo/oauth2/client";
+import {
+  EncryptedCookieAuthRequestStorage,
+  EncryptedCookieSessionStore,
+  HonoBff,
+} from "@udibo/oauth2/hono/bff";
+
+const { AUTH_CLIENT_SECRET, SESSION_SECRET } = process.env;
+if (!AUTH_CLIENT_SECRET || !SESSION_SECRET) throw new Error("Missing app secrets");
+const client = new DirectClient({
+  issuer: "http://127.0.0.1:9000",
+  clientId: "web-app",
+  clientSecret: AUTH_CLIENT_SECRET,
+  redirectUri: "http://127.0.0.1:3100/auth/callback",
+});
+const keys = { secret: SESSION_SECRET, keyContext: "web-app-local" };
+const cookie = { secure: false, name: "orders_session" }; // Loopback HTTP only
+const bff = new HonoBff({
+  client,
+  scope: "openid profile orders:read",
+  cookie,
+  sessionStore: new EncryptedCookieSessionStore(keys),
+  authRequestStorage: new EncryptedCookieAuthRequestStorage({ ...keys, cookie }),
+});
+const app = new Hono();
+app.route("/auth", bff.routes());
+app.get("/", (c) =>
+  c.html('<a href="/auth/login?return_to=/account">Sign in</a>'),
+);
+app.get("/account", async (c) => {
+  c.header("Cache-Control", "no-store");
+  if (!(await bff.readSession(c)).isAuthenticated) return c.redirect("/");
+  return c.html(`<button>Orders</button><pre></pre>
+    <a href="/auth/logout?return_to=/">Sign out</a>
+    <script>
+      document.querySelector("button").onclick = async () => {
+        const response = await fetch("/api/orders", { headers: { "X-CSRF": "1" } });
+        document.querySelector("pre").textContent = await response.text();
+      };
+    </script>`);
+});
+app.get("/api/orders", bff.proxy("http://127.0.0.1:3200", { stripPrefix: "/api" }));
+/** @param {Request} request */
+export function GET(request) {
+  return app.fetch(request);
+}
+export const POST = GET;
+```
+
+In terminal three create the route files and start the production build.
+
+```sh
+echo 'export { GET, POST } from "../../handlers";' > 'app/auth/[...path]/route.js'
+echo 'export { GET } from "./handlers";' > app/route.js
+echo 'export { GET } from "../handlers";' > app/account/route.js
+echo 'export { GET } from "../../handlers";' > app/api/orders/route.js
+npx --no-install next build --webpack && npx --no-install next start -H 127.0.0.1 -p 3100
+```
+
+Visit <http://127.0.0.1:3100/>. Select **Sign in**, enter
+`alice@example.com` and `password`, then wait 16 seconds on `/account`.
+Select **Orders**. The BFF refreshes the token before proxying the
+request to port 3200. Expect `{"client":"web-app","user":"user-alice"}`.
+Select **Sign out**. Revisiting `/account` returns you to the start and
+the orders route with the same CSRF header returns 401.
+
+### Add Edge Middleware
+
+Stop terminal three. Copy [middleware.js](https://github.com/udibo/oauth2/blob/main/typescript/examples/nextjs/middleware.js)
+to the project root.
+Next.js 16 deprecates this convention in favor of Node-based Proxy.
+Use the middleware filename here specifically to exercise the Edge runtime.
+It verifies the sealed cookie before forwarding the request. Token exchange
+and authorization stay in the Node handlers.
+
+Rebuild in terminal three and repeat the same steps. Check for
+`X-Orders-Runtime: edge-runtime` on the page and orders responses.
+
+```sh
+npx --no-install next build --webpack && npx --no-install next start -H 127.0.0.1 -p 3100
+```
+
+Stop all three commands with Ctrl+C. The browser carries encrypted HttpOnly
+cookies in this example. Copies sharing a key can read them but can race
+during refresh, and a copied cookie can outlive logout. For immediate
+revocation and one refresh across processes use shared server-side sessions
+and refresh locking. Replace the middleware cookie check accordingly.
+Restore HTTPS and secure cookies outside loopback.
 
 ## Deploy the route
 
