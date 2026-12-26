@@ -96,7 +96,7 @@ public sealed partial class AuthorizationServer<TClient, TUser>
         if (Expiry.IsExpired(options.Clock, current.RefreshTokenExpiresAt) || Expiry.IsExpired(options.Clock, next.Refresh.RefreshTokenExpiresAt)) throw InvalidGrant("invalid refresh_token");
         var rotated = await store.RotateAsync(current, next.Refresh, cancellationToken).ConfigureAwait(false) ?? throw InvalidGrant("refresh_token was already consumed");
         var saved = new IssuedToken<TClient, TUser>.WithRefresh(rotated);
-        await ClientCredentialsGrant.VerifySavedAsync(store, issued, saved, options, cancellationToken).ConfigureAwait(false);
+        await ClientCredentialsGrant.VerifySavedAsync(store, issued, saved, options, cancellationToken, replayCanRevoke: true).ConfigureAwait(false);
         return TokenResponse(saved, id);
     }
 }

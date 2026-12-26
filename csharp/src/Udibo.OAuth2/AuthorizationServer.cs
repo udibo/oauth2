@@ -163,7 +163,7 @@ public sealed class ClientCredentialsGrant
     private static readonly Action<ILogger, string, Exception?> CleanupFailed = LoggerMessage.Define<string>(LogLevel.Error, new EventId(2, "CleanupFailure"), "Token cleanup failed with {ErrorType}");
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031", Justification = "Cleanup cannot replace the original failure.")]
-    internal static async Task VerifySavedAsync<TClient, TUser>(ITokenStore<TClient, TUser> store, IssuedToken<TClient, TUser> issued, IssuedToken<TClient, TUser> committed, AuthorizationServerOptions<TClient, TUser> options, CancellationToken cancellationToken)
+    internal static async Task VerifySavedAsync<TClient, TUser>(ITokenStore<TClient, TUser> store, IssuedToken<TClient, TUser> issued, IssuedToken<TClient, TUser> committed, AuthorizationServerOptions<TClient, TUser> options, CancellationToken cancellationToken, bool replayCanRevoke = false)
         where TClient : class, IClient where TUser : class, IUser
     {
         var expected = issued.Token;
@@ -211,7 +211,8 @@ public sealed class ClientCredentialsGrant
                 options.Report(CleanupFailed, cleanup);
             }
             cancellationToken.ThrowIfCancellationRequested();
-            if (gone && (expected.Resource != null || expected.ExchangedFrom != null || expected.Actor != null)) throw new OAuth2Exception(ErrorCode.InvalidGrant, new() { Message = "grant was revoked" });
+            // A concurrent replay can revoke the committed token before the binding readback.
+            if (gone && (replayCanRevoke || expected.Resource != null || expected.ExchangedFrom != null || expected.Actor != null)) throw new OAuth2Exception(ErrorCode.InvalidGrant, new() { Message = "grant was revoked" });
             throw new OAuth2Exception(ErrorCode.ServerError, new() { Cause = failure });
         }
     }

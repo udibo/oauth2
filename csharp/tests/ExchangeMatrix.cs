@@ -10,15 +10,23 @@ public sealed class ExchangeMatrix
 {
     private sealed record Client(string Id) : IClient
     {
-        public IReadOnlySet<GrantType> Grants { get; } = new HashSet<GrantType> { GrantType.AuthorizationCode, GrantType.DeviceCode };
+        public IReadOnlySet<GrantType> Grants { get; } = new HashSet<GrantType> { GrantType.AuthorizationCode, GrantType.DeviceCode, GrantType.RefreshToken };
     }
     private sealed record User(string Id) : IUser;
-    private sealed class Store(string outcome, MemoryTokenStore<Client, User> inner) : IDeviceCodeTokenStore<Client, User>, IAuthorizationCodeTokenStore<Client, User>
+    private sealed class Store(string outcome, MemoryTokenStore<Client, User> inner) : IDeviceCodeTokenStore<Client, User>, IAuthorizationCodeTokenStore<Client, User>, IRefreshTokenStore<Client, User>
     {
+        internal readonly TaskCompletionSource<string> Reading = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<RefreshToken<Client, User>?> RotateAsync(RefreshToken<Client, User> current, RefreshToken<Client, User> successor, CancellationToken cancellationToken = default)
+            => inner.RotateAsync(current, successor, cancellationToken);
+        public Task<bool> HasLiveRefreshTokenAsync(string familyId, CancellationToken cancellationToken = default)
+            => inner.HasLiveRefreshTokenAsync(familyId, cancellationToken);
+        public Task<bool> IsWithinReplayGraceAsync(RefreshToken<Client, User> tombstone, TimeSpan grace, CancellationToken cancellationToken = default)
+            => inner.IsWithinReplayGraceAsync(tombstone, grace, cancellationToken);
         internal bool Replay;
         internal bool Called;
         public Task<CodeExchangeOutcome<Client, User>> ExchangeDeviceCodeAsync(string deviceCode, DeviceAuthorization<Client, User> authorization, IssuedToken<Client, User> token, CancellationToken cancellationToken = default) => Outcome(token);
-        public Task<CodeExchangeOutcome<Client, User>> ExchangeCodeAsync(string code, AuthorizationCode<Client, User> authorizationCode, IssuedToken<Client, User> token, CancellationToken cancellationToken = default) => Outcome(token);
+        public Task<CodeExchangeOutcome<Client, User>> ExchangeCodeAsync(string code, AuthorizationCode<Client, User> authorizationCode, IssuedToken<Client, User> token, CancellationToken cancellationToken = default) => outcome == "race" ? inner.ExchangeCodeAsync(code, authorizationCode, token, cancellationToken) : Outcome(token);
         private Task<CodeExchangeOutcome<Client, User>> Outcome(IssuedToken<Client, User> token)
         {
             Called = true;
@@ -39,10 +47,19 @@ public sealed class ExchangeMatrix
         public Task<bool> RevokeCodeAsync(string code, Client? client, string? codeVerifierHash, CancellationToken cancellationToken = default)
         {
             Replay = true;
+            if (outcome == "race") return inner.RevokeCodeAsync(code, client, codeVerifierHash, cancellationToken);
             return Task.FromResult(true);
         }
 
-        public Task<Token<Client, User>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default) { return inner.GetTokenAsync(accessToken, cancellationToken); }
+        public async Task<Token<Client, User>?> GetTokenAsync(string accessToken, CancellationToken cancellationToken = default)
+        {
+            if (outcome == "race")
+            {
+                Reading.TrySetResult(accessToken);
+                await Resume.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            return await inner.GetTokenAsync(accessToken, cancellationToken).ConfigureAwait(false);
+        }
         public Task<RefreshToken<Client, User>?> GetRefreshTokenAsync(string refreshToken, CancellationToken cancellationToken = default)
         {
 
@@ -72,6 +89,96 @@ public sealed class ExchangeMatrix
         public Task<bool> RevokeByUserAsync(string userId, CancellationToken cancellationToken = default)
         {
             return inner.RevokeByUserAsync(userId, cancellationToken);
+        }
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReplayDuringProofReadbackAsync(bool refresh)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new ManualClock(DateTimeOffset.UnixEpoch);
+        var people = new MemoryUserService<User>();
+        var user = new User("person");
+        people.Register(user, "alice", new("password"));
+        var client = new Client("client");
+        var clients = new MemoryClientService<Client, User>(people);
+        clients.Register(client, new("secret"));
+        var codes = new MemoryAuthorizationCodeService<Client, User>(clients, people, clock);
+        var inner = new MemoryTokenStore<Client, User>(clients, people, clock, codes);
+        var endpoint = new Uri("https://issuer.example/token");
+        using var key = DpopKey.Generate(clock);
+        using var other = DpopKey.Generate(clock);
+        for (var i = 0; i < 50; i++)
+        {
+            var store = new Store("race", inner);
+            var server = new AuthorizationServer<Client, User>(new()
+            {
+                Services = new()
+                {
+                    Clients = clients,
+                    Tokens = store,
+                    Policy = new DefaultTokenPolicy<Client, User>(clock, familyLifetime: TimeSpan.FromDays(15)),
+                    Generator = new OpaqueTokenGenerator<Client, User>(),
+                    Codes = codes,
+                    TokenEndpoint = endpoint
+                },
+                AuthorizationCode = new(),
+                RefreshToken = new(),
+                ProofVerifier = new DpopVerifier(new MemoryDpopReplayStore(clock), clock),
+                Clock = clock
+            });
+            var code = Guid.NewGuid().ToString("N");
+            var verifier = Pkce.GenerateVerifier();
+            string form;
+            if (refresh)
+            {
+                var accessToken = new Token<Client, User>(new("at-" + code), client, user) { Confirmation = new(key.Thumbprint) };
+                await inner.SaveRefreshTokenAsync(new(accessToken, new(code)) { FamilyId = code, FamilyCreatedAt = clock.GetUtcNow() }, ct).ConfigureAwait(true);
+                form = $"grant_type=refresh_token&refresh_token={code}";
+            }
+            else
+            {
+                await codes.SaveAsync(new(new(code), clock.GetUtcNow().AddMinutes(1), client, user)
+                {
+                    DpopJkt = key.Thumbprint, Challenge = Pkce.Challenge(verifier), ChallengeMethod = "S256"
+                }, ct).ConfigureAwait(true);
+                form = $"grant_type=authorization_code&code={code}&code_verifier={verifier.Expose()}";
+            }
+            async Task<HttpResponseMessage> RedeemAsync(string proof)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+                {
+                    Content = new StringContent(form, Encoding.UTF8, "application/x-www-form-urlencoded")
+                };
+                request.Headers.Add("Authorization", new BasicAuth("client", new("secret")).Encode().Expose());
+                request.Headers.Add("DPoP", proof);
+                return await server.HandleTokenRequestAsync(request, ct).ConfigureAwait(true);
+            }
+            var first = RedeemAsync(key.CreateProof(new(HttpMethod.Post, endpoint)).Expose());
+            // Hold the first response after atomic exchange until replay has revoked its token.
+            var access = await store.Reading.Task.WaitAsync(TimeSpan.FromSeconds(10), ct).ConfigureAwait(true);
+            using var replay = await RedeemAsync((!refresh && i % 2 == 0 ? other : key).CreateProof(new(HttpMethod.Post, endpoint)).Expose()).ConfigureAwait(true);
+            store.Resume.SetResult();
+            using var original = await first.ConfigureAwait(true);
+            if (refresh)
+            {
+                Assert.False(await inner.HasLiveRefreshTokenAsync(code, ct).ConfigureAwait(true));
+            }
+            else
+            {
+                Assert.True(store.Replay);
+                Assert.Null(await codes.GetAsync(code, ct).ConfigureAwait(true));
+            }
+            Assert.Null(await inner.GetTokenAsync(access, ct).ConfigureAwait(true));
+            foreach (var response in new[] { replay, original })
+            {
+                Assert.Equal(400, (int)response.StatusCode);
+                var body = JsonElement.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(true));
+                Assert.Equal("invalid_grant", body.GetProperty("error").GetString());
+                Assert.False(body.TryGetProperty("access_token", out _));
+                Assert.False(body.TryGetProperty("refresh_token", out _));
+            }
         }
     }
     [Fact]
