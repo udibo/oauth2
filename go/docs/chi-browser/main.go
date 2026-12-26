@@ -54,7 +54,7 @@ func main() {
 	}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, _ := oauth2.RequestToken(r.Context())
 		if token.User == nil {
-			http.Error(w, "user required", 403)
+			http.Error(w, "user required", http.StatusForbidden)
 			return
 		}
 		fmt.Fprint(w, token.User.UserID())
