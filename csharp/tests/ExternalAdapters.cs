@@ -22,7 +22,8 @@ public sealed class ExternalAdapters
              "authorization_endpoint":"https://example.org/auth","token_endpoint":"https://example.org/token",
              "jwks_uri":"https://example.org/keys"}
             """);
-        using var http = new HttpClient(new NoRequests());
+        using var handler = new NoRequests();
+        using var http = new HttpClient(handler, disposeHandler: false);
         var options = new SocialProviderOptions { ClientId = "app", ClientSecret = new("test"), HttpClient = http };
         await cache.ResolveAsync(authority + "#microsoft", _ => Task.FromResult(template), ct);
         var flow = new ExternalAuthFlow(ExternalProviders.Microsoft(options, "common", cache));
