@@ -1,3 +1,9 @@
+## [0.130.0](https://github.com/udibo/oauth2/compare/0.129.0...0.130.0) (2026-12-26)
+
+### Features
+
+* **identity:** add a Microsoft sign-in connector ([#1631](https://github.com/udibo/oauth2/issues/1631)) ([d23e65a](https://github.com/udibo/oauth2/commit/d23e65aae744afa416ae8b160dd630ecf089946a)), closes [#1619](https://github.com/udibo/oauth2/issues/1619) [#1630](https://github.com/udibo/oauth2/issues/1630) [#1619](https://github.com/udibo/oauth2/issues/1619) [#1619](https://github.com/udibo/oauth2/issues/1619)
+
 ## [0.129.0](https://github.com/udibo/oauth2/compare/0.128.2...0.129.0) (2026-12-24)
 
 ### Features
