@@ -69,6 +69,8 @@ permissions.
 
 ```php
 <?php
+require_once 'vendor/autoload.php';
+
 use Udibo\OAuth2\Scope;
 
 $required = new Scope('posts:read');
@@ -77,8 +79,8 @@ assert($required->satisfiedBy($granted));
 assert(!$required->satisfiedBy(null));
 ```
 
-The example runs against the development checkout. It assumes the application
-has already verified the access token. A parsed scope alone cannot authenticate
+Run this from the directory where you installed the package with Composer.
+It assumes the application has already verified the access token. A parsed scope alone cannot authenticate
 a request.
 
 See the [three loopback HTTP examples](examples/README.md) for runnable routes.
@@ -105,6 +107,8 @@ Issue a session only after any required second factor also succeeds.
 
 ```php
 <?php
+require_once 'vendor/autoload.php';
+
 use Udibo\OAuth2\Identity\{DefaultAccountLockout, DefaultRateLimiter, IdentityService};
 use Udibo\OAuth2\Secret;
 use Udibo\OAuth2\Store\{MemoryIdentitySessionService, MemoryIdentityUserStore, MemoryLockoutStore, MemoryRateLimitStore};

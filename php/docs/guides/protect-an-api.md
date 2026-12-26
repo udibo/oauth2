@@ -262,6 +262,8 @@ after all conditions pass.
 
 ```php
 <?php
+require_once 'vendor/autoload.php';
+
 use Udibo\OAuth2\{OrganizationRequirement,RequireConditions,Scope};
 
 $conditions = new RequireConditions(
