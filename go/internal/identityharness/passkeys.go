@@ -33,7 +33,7 @@ var passkeyAlgorithms = map[string]passkey.Algorithm{
 	"ML-DSA-44": passkey.MLDSA44, "ML-DSA-65": passkey.MLDSA65, "ML-DSA-87": passkey.MLDSA87,
 }
 
-func (h *Handler) buildPasskeys(st *state, c *passkeysConfig, limiter func(*limit) *identity.RateLimiter) (*passkey.Service, error) {
+func (h *Handler) buildPasskeys(st *state, c *passkeysConfig, limiter func(*limit) *identity.DefaultRateLimiter) (*passkey.Service, error) {
 	credentials, err := passkey.NewMemoryStore(h.now)
 	if err != nil {
 		return nil, err

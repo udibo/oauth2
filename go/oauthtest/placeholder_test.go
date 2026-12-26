@@ -17,7 +17,7 @@ func TestEndpointsRefuseThePlaceholderAsAPresentedCredential(t *testing.T) {
 	ctx := t.Context()
 	clock := func() time.Time { return time.Unix(1000, 0) }
 	grants := []oauth2.GrantType{oauth2.AuthorizationCodeGrantType, oauth2.RefreshTokenGrantType, oauth2.ClientCredentialsGrantType, oauth2.DeviceCodeGrantType}
-	s, err := oauthtest.NewServer(ctx, oauthtest.ServerOptions{Clock: clock, Hasher: identity.PasswordHasher{Iterations: 1000}, Grants: grants})
+	s, err := oauthtest.NewServer(ctx, oauthtest.ServerOptions{Clock: clock, Hasher: identity.PBKDF2PasswordHasher{Iterations: 1000}, Grants: grants})
 	if err != nil {
 		t.Fatal(err)
 	}

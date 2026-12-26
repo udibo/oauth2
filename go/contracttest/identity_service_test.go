@@ -28,7 +28,7 @@ func TestIdentityPasswordService(t *testing.T) {
 	var waited time.Duration
 	cfg := identity.ServiceOptions[profile, account]{
 		Users: f.Store, Imported: f.Imported, LegacyVerifiers: []identity.LegacyPasswordVerifier{identity.PBKDF2Verifier{}},
-		Passwords: identity.PasswordHasher{Iterations: 10}, Clock: now, FailedSignInFloor: &testFloor,
+		Passwords: identity.PBKDF2PasswordHasher{Iterations: 10}, Clock: now, FailedSignInFloor: &testFloor,
 		Wait: func(_ context.Context, d time.Duration) error { waited = d; return nil },
 		Mail: &identity.MailOptions{Tokens: flow, Deliver: func(_ context.Context, m identity.DeliveryMessage) error { message = m; return nil }},
 	}
@@ -128,7 +128,7 @@ func TestIdentityUpgradeLosesToReset(t *testing.T) {
 	f := identityUserFixture(t)
 	ctx := t.Context()
 	entered, release := make(chan struct{}), make(chan struct{})
-	hash := gatedHasher{PasswordHasher: identity.PasswordHasher{Iterations: 10}, entered: entered, release: release}
+	hash := gatedHasher{PBKDF2PasswordHasher: identity.PBKDF2PasswordHasher{Iterations: 10}, entered: entered, release: release}
 	s, err := identity.NewService(identity.ServiceOptions[profile, account]{
 		Users: f.Store, Clock: func() time.Time { return time.Unix(1, 0) }, Passwords: hash, FailedSignInFloor: new(time.Duration),
 		Imported: f.Imported, LegacyVerifiers: []identity.LegacyPasswordVerifier{identity.PBKDF2Verifier{}},
@@ -152,7 +152,7 @@ func TestIdentityUpgradeLosesToReset(t *testing.T) {
 		result <- id
 	}()
 	<-entered
-	newPassword, err := hash.PasswordHasher.Hash(ctx, "reset password")
+	newPassword, err := hash.PBKDF2PasswordHasher.Hash(ctx, "reset password")
 	if err == nil {
 		_, err = f.Store.ResetCredential(ctx, u.id, newPassword)
 	}
@@ -166,7 +166,7 @@ func TestIdentityUpgradeLosesToReset(t *testing.T) {
 }
 
 type gatedHasher struct {
-	identity.PasswordHasher
+	identity.PBKDF2PasswordHasher
 	entered, release chan struct{}
 }
 
@@ -175,7 +175,7 @@ func (h gatedHasher) Hash(ctx context.Context, p string) (identity.PasswordCrede
 		close(h.entered)
 		<-h.release
 	}
-	return h.PasswordHasher.Hash(ctx, p)
+	return h.PBKDF2PasswordHasher.Hash(ctx, p)
 }
 
 // Adapt only profile creation. The handler and service use the same account store.
@@ -198,7 +198,7 @@ func TestIdentityServiceHandler(t *testing.T) {
 	f := identityUserFixture(t)
 	users := jsonAccounts{f.Store}
 	clock := func() time.Time { return time.Unix(20, 0) }
-	opts := identity.ServiceOptions[map[string]json.RawMessage, account]{Users: users, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, FailedSignInFloor: new(time.Duration)}
+	opts := identity.ServiceOptions[map[string]json.RawMessage, account]{Users: users, Clock: clock, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10}, FailedSignInFloor: new(time.Duration)}
 	s, err := identity.NewService(opts)
 	if err != nil {
 		t.Fatal(err)
@@ -236,7 +236,7 @@ func TestIdentityServiceHandler(t *testing.T) {
 func TestResolvedIdentityMustBeBound(t *testing.T) {
 	f := identityUserFixture(t)
 	clock := func() time.Time { return time.Unix(20, 0) }
-	hasher := identity.PasswordHasher{Iterations: 10}
+	hasher := identity.PBKDF2PasswordHasher{Iterations: 10}
 	opts := identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: hasher, FailedSignInFloor: new(time.Duration)}
 	p := f.Profile(1)
 	credential, err := hasher.Hash(t.Context(), "current password")
@@ -274,7 +274,7 @@ func TestIdentityMailFailure(t *testing.T) {
 	clock := func() time.Time { return time.Unix(20, 0) }
 	var issued string
 	flow := identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()}
-	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10},
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10},
 		Mail: &identity.MailOptions{Tokens: flow, Deliver: func(_ context.Context, m identity.DeliveryMessage) error {
 			issued = m.Token.Expose()
 			return errors.New("mail unavailable")
@@ -314,11 +314,11 @@ func TestIdentityMailedSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lock := &identity.AccountLockout{Store: store, Clock: clock, MaxAttempts: 1}
+	lock := &identity.DefaultAccountLockout{Store: store, Clock: clock, MaxAttempts: 1}
 	mail := &identity.MailOptions{BaseURL: "https://example.org/app/", Tokens: flow, Deliver: func(_ context.Context, v identity.DeliveryMessage) error { link = v; return nil },
 		OTP: otp, DeliverCode: func(_ context.Context, v identity.CodeDeliveryMessage) error { code = v; return nil }}
 	noWait := func(context.Context, time.Duration) error { return nil }
-	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Lockout: lock, Wait: noWait})
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10}, Mail: mail, Lockout: lock, Wait: noWait})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,7 +424,7 @@ func TestAccountLifecycleObserver(t *testing.T) {
 		}
 		return nil
 	}}
-	cfg := identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Mail: mail, Passwords: identity.PasswordHasher{Iterations: 10}, FailedSignInFloor: new(time.Duration(0)),
+	cfg := identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Mail: mail, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10}, FailedSignInFloor: new(time.Duration(0)),
 		OnEvent: func(_ context.Context, e identity.IdentityEvent) {
 			events = append(events, e)
 			panic("observer offline")
@@ -482,13 +482,13 @@ func TestAccountLifecycleObserver(t *testing.T) {
 func TestIdentityObservedLimits(t *testing.T) {
 	f := identityUserFixture(t)
 	clock := func() time.Time { return time.Unix(100, 0) }
-	limiter := &identity.RateLimiter{Store: identity.NewMemoryRateLimitStore(), Clock: clock, Limit: 1}
+	limiter := &identity.DefaultRateLimiter{Store: identity.NewMemoryRateLimitStore(), Clock: clock, Limit: 1}
 	locks, err := identity.NewMemoryLockoutStore(identity.MemoryLockoutOptions{Clock: clock})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var events []identity.IdentityEvent
-	cfg := identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, FailedSignInFloor: new(time.Duration(0)), RateLimiter: limiter, LogOnly: true, Lockout: identity.AccountLockout{Store: locks, Clock: clock, MaxAttempts: 1}, OnEvent: func(_ context.Context, e identity.IdentityEvent) { events = append(events, e) }}
+	cfg := identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10}, FailedSignInFloor: new(time.Duration(0)), RateLimiter: limiter, LogOnly: true, Lockout: identity.DefaultAccountLockout{Store: locks, Clock: clock, MaxAttempts: 1}, OnEvent: func(_ context.Context, e identity.IdentityEvent) { events = append(events, e) }}
 	service, err := identity.NewService(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -548,7 +548,7 @@ func mailedService(t *testing.T, wait func(context.Context, time.Duration) error
 	mail := &identity.MailOptions{BaseURL: "https://example.org/app/", Tokens: identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()},
 		Deliver: func(context.Context, identity.DeliveryMessage) error { return nil },
 		OTP:     otp, DeliverCode: func(_ context.Context, v identity.CodeDeliveryMessage) error { *code = v; return nil }}
-	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PasswordHasher{Iterations: 10}, Mail: mail, Wait: wait, FailedSignInFloor: &testFloor})
+	s, err := identity.NewService(identity.ServiceOptions[profile, account]{Users: f.Store, Clock: clock, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10}, Mail: mail, Wait: wait, FailedSignInFloor: &testFloor})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -630,7 +630,7 @@ func TestMailFlowsAreLimitedPerAddressByDefault(t *testing.T) {
 				t.Fatal(err)
 			}
 			s, err := identity.NewService(identity.ServiceOptions[profile, account]{
-				Users: f.Store, Clock: now, Passwords: identity.PasswordHasher{Iterations: 10},
+				Users: f.Store, Clock: now, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10},
 				Wait: func(context.Context, time.Duration) error { return nil },
 				Mail: &identity.MailOptions{
 					Tokens:  identity.TokenFlow{Clock: now, Store: identity.NewMemoryTokenFlowStore()},
@@ -687,7 +687,7 @@ func TestVerifyEmailAnswersAnExpiredLinkAsAStatusWithItsEvent(t *testing.T) {
 	var message identity.DeliveryMessage
 	var events []identity.IdentityEvent
 	s, err := identity.NewService(identity.ServiceOptions[profile, account]{
-		Users: f.Store, Passwords: identity.PasswordHasher{Iterations: 10}, Clock: clock,
+		Users: f.Store, Passwords: identity.PBKDF2PasswordHasher{Iterations: 10}, Clock: clock,
 		OnEvent: func(_ context.Context, e identity.IdentityEvent) { events = append(events, e) },
 		Mail: &identity.MailOptions{
 			Tokens:  identity.TokenFlow{Clock: clock, Store: identity.NewMemoryTokenFlowStore()},

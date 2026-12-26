@@ -16,7 +16,7 @@ import (
 var passlibPBKDF2 = regexp.MustCompile(`^\$pbkdf2(?:-(sha1|sha256|sha512))?\$([1-9][0-9]{0,9})\$([./A-Za-z0-9]+)\$([./A-Za-z0-9]+)$`)
 
 // PBKDF2Verifier checks imported Django, PHC or passlib credentials. Name overrides
-// the default verifier ID "pbkdf2". New credentials use PasswordHasher.
+// the default verifier ID "pbkdf2". New credentials use PBKDF2PasswordHasher.
 type PBKDF2Verifier struct{ Name string }
 
 // ID returns Name, or "pbkdf2" when Name is empty.

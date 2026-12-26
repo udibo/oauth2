@@ -14,7 +14,7 @@ func TestMemoryIssuerFixture(t *testing.T) {
 	ctx := t.Context()
 	clock := func() time.Time { return time.Unix(1000, 0) }
 	const callback = "https://client.example/callback"
-	s, err := oauthtest.NewServer(ctx, oauthtest.ServerOptions{Clock: clock, Hasher: identity.PasswordHasher{Iterations: 1000}})
+	s, err := oauthtest.NewServer(ctx, oauthtest.ServerOptions{Clock: clock, Hasher: identity.PBKDF2PasswordHasher{Iterations: 1000}})
 	if err != nil {
 		t.Fatal(err)
 	}

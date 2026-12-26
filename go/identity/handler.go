@@ -101,7 +101,7 @@ type HandlerOptions struct {
 	Paths HandlerPaths
 	// RateLimit can enforce a per-route or network-key limit before the
 	// handler reads credentials. Applications select the key from trusted
-	// request data and can use RateLimiter.Require.
+	// request data and can use DefaultRateLimiter.Require.
 	RateLimit func(context.Context, *http.Request) error
 	// Origin is the public browser origin of these routes, including behind a proxy.
 	Origin         string

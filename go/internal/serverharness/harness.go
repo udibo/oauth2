@@ -179,7 +179,7 @@ func (h *Handler) build(ctx context.Context, s seed) (http.Handler, *atomic.Int6
 		reg := oauth2.RegisteredClient{Client: clientID(c.ID), Owner: owner, PostLogoutRedirectURIs: c.LogoutURIs, RedirectURIs: c.RedirectURIs, AccessTokenFormat: c.AccessFormat, AccessTokenAlgorithm: c.AccessAlg, IDTokenAlgorithm: c.IDAlg, Public: c.Secret == "", RequireDPoP: c.RequireDPoP, GrantTypes: c.Grants}
 		clientFixtures = append(clientFixtures, oauthtest.ClientFixture{Registration: reg, Secret: c.Secret})
 	}
-	clients, err := oauthtest.NewDirectory(ctx, userFixtures, clientFixtures, identity.PasswordHasher{Iterations: 1000})
+	clients, err := oauthtest.NewDirectory(ctx, userFixtures, clientFixtures, identity.PBKDF2PasswordHasher{Iterations: 1000})
 	if err != nil {
 		return nil, nil, err
 	}

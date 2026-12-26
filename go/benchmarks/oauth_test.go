@@ -218,7 +218,7 @@ func BenchmarkOAuth(b *testing.B) {
 			case "Cookie":
 				op = cookie(b)
 			case "Password":
-				op = func(int) { _, err := (identity.PasswordHasher{}).Hash(b.Context(), "benchmark"); check(b, err) }
+				op = func(int) { _, err := (identity.PBKDF2PasswordHasher{}).Hash(b.Context(), "benchmark"); check(b, err) }
 			default:
 				op = resource(b, name)
 			}
