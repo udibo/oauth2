@@ -25,7 +25,11 @@ module Udibo
           end
           target = client.redirect_uris.first
         end
-        reject!("unauthorized_client") unless RedirectUri.match(client.redirect_uris, target)
+        unless RedirectUri.match(client.redirect_uris, target)
+          raise Error.new(code: "unauthorized_client",
+                          message: "redirect_uri must match a callback registered for this client")
+        end
+
         fields = { "state" => params["state"], "iss" => @issuer }
         begin
           record = authorize_user(client, params)
